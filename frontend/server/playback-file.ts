@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { languageBase } from '@filmes/finder/source-details'
 import type { Stream } from './addons/stremio'
 
 /** Only an opaque id crosses the resolver boundary. Signed links rotate. */
@@ -24,15 +25,56 @@ export function remainingFiles(
 }
 
 /** Keep the original cursors for manual selection. Only eligible files
- * participate, and the provider must still authorize the chosen file. */
+ * participate, and the provider must still authorize the chosen file. The
+ * file goes behind the first ones that are `ahead` of it (#2705). */
 export function preferFile<T>(
   files: T[],
   preferred: string | undefined,
   id: (item: T) => string,
+  ahead: (item: T, preferred: T) => boolean = () => false,
 ) {
   if (!preferred) return
   const index = files.findIndex((item) => id(item) === preferred)
-  if (index > 0) files.unshift(...files.splice(index, 1))
+  if (index <= 0) return
+  const [file] = files.splice(index, 1)
+  let to = 0
+  while (to < index && ahead(files[to], file)) to++
+  files.splice(to, 0, file)
+}
+
+/** What a play says of the last file and of the language it looks for. */
+export type LastFile = {
+  preferredFile?: string
+  /** She chose that file, or its language, by hand. */
+  pickedFile?: boolean
+  language: string | readonly string[]
+  requestedAudio?: string
+  avoidAudio?: string
+}
+
+/** A reopened title goes back to its last file, unless that file says it has
+ * no audio in the wanted language and she did not pick it: then the files in
+ * that language come first (#2705). */
+export function preferLastFile<
+  T extends Pick<Stream, 'hash' | 'index' | 'audio'>,
+>(
+  files: T[],
+  { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
+) {
+  const speaks = ({ audio }: T, wanted: string | readonly string[]) =>
+    [wanted]
+      .flat()
+      .some((l) => audio.some((tag) => languageBase(tag) === languageBase(l)))
+  preferFile(files, preferredFile, playbackFile, (item, last) => {
+    if (avoidAudio) return speaks(last, avoidAudio)
+    const wanted = requestedAudio ?? language
+    return (
+      !pickedFile &&
+      last.audio.length > 0 &&
+      !speaks(last, wanted) &&
+      speaks(item, wanted)
+    )
+  })
 }
 
 /** The cursor still addresses manual choices and clients without history. */

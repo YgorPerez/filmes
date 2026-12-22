@@ -7,14 +7,16 @@ import org.json.JSONObject
  * The audio language one play asks the resolver for (#2607), in the web's order (`preferredFirst`, #2578).
  * An automatic play asks for the profile's language first; once its files run out, and only if one of
  * them was tried, the list is refreshed once for it; then any language plays, with the profile's still
- * the one the resolver ranks first. A Perfil that asks for the original asks for no language.
+ * the one the resolver ranks first. A Perfil that asks for the original asks for the title's own
+ * language from the moment an answer says which it is ([learn], #2702).
  * A language she [picked] in the player (#2636) takes the profile's place in that order.
  */
 internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null) {
     /** The profile's audio language, sent on every resolve so the resolver ranks by it. */
     val profile: String? = profile?.optString("preferredAudioLanguage")?.takeIf { it.isNotBlank() }
     /** The language the play looks for first: the one she picked, else the profile's, unless it is the original. */
-    val preferred: String? = picked ?: this.profile?.takeIf { it != "original" }
+    val preferred: String? get() = picked ?: profile?.takeIf { it != "original" } ?: original
+    private var original: String? = null
 
     private enum class Step { PREFERRED, REFRESHED, ANY }
     private var step = if (preferred == null) Step.ANY else Step.PREFERRED
@@ -30,7 +32,35 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     fun write(body: JSONObject, asking: Boolean): JSONObject {
         profile?.let { body.put("audio", it) }
         if (asking) requested?.let { body.put("requestedAudio", it) }
+        avoided?.let { body.put("avoidAudio", it) }
         return body
+    }
+
+    /**
+     * The title's original languages, as the resolver told them: a play that asks for the original
+     * looks for the one its files speak. False when it learned nothing.
+     */
+    fun learn(codes: JSONArray?, details: JSONArray?): Boolean {
+        if (picked != null || profile != "original" || original != null) return false
+        val known = List(codes?.length() ?: 0) { codes!!.optString(it) }.filter { it.isNotBlank() }
+        original = known.firstOrNull { spokenBy(details, it) } ?: known.firstOrNull() ?: return false
+        step = Step.PREFERRED
+        return true
+    }
+
+    /** No file speaks it: any language plays. */
+    fun giveUp() {
+        step = Step.ANY
+    }
+
+    /** The language she stopped waiting for: its files go behind the others in this play. */
+    var avoided: String? = null
+        private set
+
+    /** "Assistir em outro idioma" (#2703). */
+    fun avoid() {
+        avoided = preferred
+        giveUp()
     }
 
     /** A file was offered to the device: one the request [asked] in the language, or one whose [audio] speaks it. */
@@ -63,7 +93,12 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
         return unseen
     }
 
-    private fun speaks(audio: JSONArray?) = preferred != null && speaksLanguage(audio, preferred)
+    fun speaks(audio: JSONArray?) = preferred?.let { speaksLanguage(audio, it) } == true
+
+    /** Whether one of the listed files speaks [code]. */
+    fun spokenBy(details: JSONArray?, code: String) = (0 until (details?.length() ?: 0)).any {
+        speaksLanguage(details!!.optJSONObject(it)?.optJSONArray("audio"), code)
+    }
 }
 
 /** The engine's `AUDIO_LANGUAGES`, the languages Idioma do áudio offers (`LANGUAGES` in packages/finder/settings.ts). */

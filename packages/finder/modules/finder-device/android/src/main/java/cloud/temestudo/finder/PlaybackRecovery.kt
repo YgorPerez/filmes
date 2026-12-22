@@ -8,6 +8,41 @@ package cloud.temestudo.finder
 internal object PlaybackRecovery {
     fun attemptNote(n: Int) = "Tentando fonte compatível · tentativa $n"
 
+    /**
+     * The files in the wanted language, searched side by side (#2703, #2801):
+     * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas".
+     */
+    fun languageNote(code: String, tried: Int, total: Int): String {
+        val discarded = minOf(tried, total)
+        return "Procurando em $total ${if (total == 1) "fonte" else "fontes"} em ${inSentence(code)}" +
+            (if (total == 1) "" else " ao mesmo tempo") +
+            when (discarded) {
+                0 -> ""
+                1 -> " · 1 descartada"
+                else -> " · $discarded descartadas"
+            }
+    }
+
+    /** None of them opened: which language plays instead, when the file says it. */
+    fun missedNote(code: String, playing: String?) = "Nenhuma fonte abriu em ${inSentence(code)}. " +
+        (if (playing.isNullOrBlank()) "Tocando em outro idioma." else "Tocando em ${inSentence(playing)}.")
+
+    /** A language in the middle of a sentence: "alemão". */
+    private fun inSentence(code: String) = languageName(code).replaceFirstChar { it.lowercase() }
+
+    /** While another language plays (#2704): what is said of the wanted one, and the button for it. */
+    fun offerLabels(offer: LanguageSearch.Offer, code: String): Pair<String?, String?> {
+        val name = inSentence(code)
+        return when (offer) {
+            LanguageSearch.Offer.ASK -> null to "Tentar em $name"
+            LanguageSearch.Offer.SEARCHING -> "Procurando em $name" to null
+            LanguageSearch.Offer.NONE -> "Nenhuma fonte nova em $name." to null
+            LanguageSearch.Offer.READY -> "Encontramos uma fonte em $name." to "Trocar para $name"
+        }
+    }
+
+    const val OTHER_LANGUAGE = "Assistir em outro idioma"
+
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
     const val RESOLVER_TIMEOUT_MS = 60_000L
 
@@ -133,12 +168,29 @@ internal class StallWatch {
     private var since = 0L
     private var position = -1L
     private var buffered = -1L
-    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean): Boolean {
+    /** How long the video has not moved. */
+    fun still(now: Long) = now - since
+
+    /**
+     * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
+     * still trickles in (#2819). With none, bytes that [arrived], by the same clock, buy it time (#2794).
+     */
+    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
         if (!waiting || at != position || end > buffered) since = now
         position = at
         buffered = end
-        if (now - since < 15_000L) return false
+        val limit = if (others) READY_MS else STUCK_MS
+        if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
         since = now
         return true
+    }
+
+    companion object {
+        /** A source in trouble this long has others looked for beside it. */
+        const val TROUBLE_MS = 3_000L
+        private const val READY_MS = 8_000L
+        private const val QUIET_MS = 15_000L
+        /** The longest wait without the video moving, however much still arrives. */
+        private const val STUCK_MS = 40_000L
     }
 }

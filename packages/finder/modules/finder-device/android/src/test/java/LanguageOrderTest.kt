@@ -39,6 +39,10 @@ class LanguageOrderTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        val beside = mutableListOf<Pair<JSONObject, (JSONObject) -> Unit>>()
+        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            beside += JSONObject(body.toString()) to done
+        }
         companion object {
             val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
         }
@@ -157,6 +161,133 @@ class LanguageOrderTest {
         assertFalse(viewing.asked.last().has("requestedAudio"))
     }
 
+    private fun listed(vararg files: Pair<String, String>) = JSONArray(files.mapIndexed { i, (file, audio) ->
+        JSONObject().put("next", i + 1).put("fileId", file).put("audio", JSONArray().put(audio))
+    })
+
+    private fun Viewing.notice() = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+
+    @Test fun theOriginalIsLookedForInTheTitlesOwnLanguageOnceTheResolverSaysIt() {
+        val viewing = open("original")
+        val files = listed(german to "de", english to "en")
+        viewing.reply(source(1, german, "de").put("originalAudio", JSONArray("[\"de\"]")).put("sourceDetails", files))
+        ready()
+        error()
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        viewing.reply(JSONObject().put("error", "no_source"))
+        assertTrue(viewing.asked.last().getBoolean("refresh"))
+        viewing.reply(JSONObject().put("sourceDetails", files))
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        viewing.reply(source(2, english, "en"))
+        ready()
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.notice())
+    }
+
+    @Test fun withNoFileInTheOriginalLanguageThePlaySaysSoAndGoesOn() {
+        val viewing = open("original")
+        viewing.reply(source(2, english, "en").put("originalAudio", JSONArray("[\"de\"]")).put("sourceDetails", listed(english to "en")))
+        ready()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.notice())
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun phoneOffersAnotherLanguageWhileItLooksForHers() = anotherLanguage(false)
+
+    @Test fun tvOffersAnotherLanguageWhileItLooksForHers() = anotherLanguage(true)
+
+    private fun anotherLanguage(tv: Boolean) {
+        val viewing = open(tv = tv)
+        val button = viewing.screen().allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Assistir em outro idioma" }
+        assertTrue(viewing.screen().allViews.filterIsInstance<Button>().any { it.isShown && it.text == "Cancelar" })
+        if (tv) assertTrue(button.hasFocus())
+        val late = viewing.answer
+        button.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        assertEquals("de", viewing.asked.last().getString("avoidAudio"))
+        // What was on its way in her language changes nothing.
+        late(source(1, german, "de"))
+        viewing.reply(source(2, english, "en"))
+        ready()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+        assertFalse(viewing.shown("Assistir em outro idioma"))
+    }
+
+    private fun Viewing.button(text: String) =
+        screen().allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.text == text }
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** An English file plays for want of a German one: the device says nothing of its connection. */
+    private fun fellBack(tv: Boolean = false): Viewing {
+        val viewing = open(tv = tv)
+        viewing.reply(JSONObject().put("error", "no_source"))
+        viewing.reply(source(2, english, "en"))
+        ready()
+        idle()
+        return viewing
+    }
+
+    /** One round finds [german] and gets it ready. */
+    private fun Viewing.round() {
+        val (refresh, listing) = beside.last()
+        assertTrue(refresh.getBoolean("refresh"))
+        assertEquals("de", refresh.getString("requestedAudio"))
+        listing(JSONObject().put("sources", JSONArray("[1,2]")).put("sourceDetails", listed(german to "de", english to "en")))
+        val (request, answer) = beside.last()
+        assertEquals(german, request.getString("expectedFile"))
+        answer(source(1, german, "de"))
+        idle()
+    }
+
+    @Test fun phoneSwitchesInPlaceToTheLanguageFoundBesideTheVideo() = foundBeside(false)
+
+    @Test fun tvSwitchesInPlaceToTheLanguageFoundBesideTheVideo() = foundBeside(true)
+
+    private fun foundBeside(tv: Boolean) {
+        val viewing = fellBack(tv)
+        assertTrue(viewing.beside.isEmpty())
+        requireNotNull(viewing.button("Tentar em alemão")).performClick()
+        assertTrue(viewing.shown("Procurando em alemão"))
+        viewing.round()
+        // Offered, never switched to on its own.
+        assertEquals("https://fixture.test/2", viewing.player().url)
+        requireNotNull(viewing.button("Trocar para alemão")).performClick()
+        idle()
+        ready()
+        assertEquals("https://fixture.test/1", viewing.player().url)
+        assertNull(viewing.button("Tentar em alemão"))
+    }
+
+    @Test fun aDeclinedLanguageIsNotLookedForAgain() {
+        val viewing = fellBack()
+        requireNotNull(viewing.button("Agora não")).performClick()
+        assertNull(viewing.button("Tentar em alemão"))
+        error()
+        viewing.reply(source(3, secondGerman, "es"))
+        ready()
+        idle()
+        assertNull(viewing.button("Tentar em alemão"))
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun onWifiTheSearchRunsByItselfAndLeavingItStops() {
+        val connectivity = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+        fun connected(transport: Int) = shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork,
+            org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(transport) })
+        connected(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+        val viewing = fellBack()
+        assertNull(viewing.button("Tentar em alemão"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LanguageSearch.ROUNDS_MS[0]))
+        assertEquals(1, viewing.beside.size)
+        viewing.round()
+        assertNotNull(viewing.button("Trocar para alemão"))
+        connected(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        shadowOf(connectivity).networkCallbacks.forEach { it.onLost(requireNotNull(connectivity.activeNetwork)) }
+        idle()
+        assertNull(viewing.button("Trocar para alemão"))
+    }
+
     @Test fun phoneSourceSheChoosesAsksForNoLanguage() = chosenSource(false)
 
     @Test fun tvSourceSheChoosesAsksForNoLanguage() = chosenSource(true)
@@ -188,6 +319,8 @@ class LanguageOrderTest {
         val again = open()
         val reopened = again.asked.last()
         assertEquals(english, reopened.getString("preferredFile"))
+        // Nobody picked it: the resolver looks for her language ahead of it (#2705).
+        assertFalse(reopened.has("pickedFile"))
         assertFalse(reopened.has("requestedAudio"))
         again.reply(source(2, english, "en"))
         ready()
@@ -195,6 +328,23 @@ class LanguageOrderTest {
         // Once it fails, the profile's language comes first again.
         assertFalse(again.asked.last().has("preferredFile"))
         assertEquals("de", again.asked.last().getString("requestedAudio"))
+    }
+
+    @Test fun theLastFileComesBackOnceHerLanguageRanOut() {
+        val first = open()
+        first.reply(source(2, english, "en"))
+        ready()
+        first.finish()
+        val again = open()
+        // The resolver put the German file ahead, and it does not open.
+        again.reply(source(1, german, "de"))
+        error()
+        assertEquals("de", again.asked.last().getString("requestedAudio"))
+        assertFalse(again.asked.last().has("preferredFile"))
+        again.reply(JSONObject().put("error", "no_source"))
+        again.reply(JSONObject().put("sourceDetails", listed(german to "de", english to "en")))
+        assertFalse(again.asked.last().has("requestedAudio"))
+        assertEquals(english, again.asked.last().getString("preferredFile"))
     }
 
     @Test fun everyTagOfALanguageIsTheSameLanguage() {

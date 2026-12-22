@@ -39,6 +39,9 @@ function finderTracker(signal: string) {
 
 /** How long a torrent may take to reach a peer and read what it holds. */
 const BROWSER_TORRENT_WAIT_MS = 20_000
+/** How long a peer that gave the file list may send none of the video
+ * (#2738): it may never send any. */
+const SILENT_MS = 12_000
 
 /** Whether this browser can play a torrent: WebRTC, which a browser or its
  * settings may turn off, and a service worker in charge of the page. */
@@ -96,10 +99,10 @@ async function start() {
   }
 }
 
-/** Until `torrent` is ready, a peer having given its metadata, or fails;
- * TorrentUnavailable after `wait`. */
-function ready(
+/** Until `torrent` tells `event`, or fails; TorrentUnavailable after `wait`. */
+function told(
   torrent: ReturnType<Client['add']>,
+  event: 'ready' | 'download',
   signal: AbortSignal,
   wait: number,
 ) {
@@ -109,15 +112,18 @@ function ready(
       wait,
     )
     const stop = () => finish(signal.reason)
+    const failed = () => finish(new TorrentUnavailable('torrent'))
+    const heard = () => finish()
     signal.addEventListener('abort', stop, { once: true })
     function finish(error?: unknown) {
       clearTimeout(timer)
       signal.removeEventListener('abort', stop)
+      torrent.off(event, heard)
       if (error === undefined) done()
       else fail(error)
     }
-    torrent.once('ready', () => finish())
-    torrent.once('error', () => finish(new TorrentUnavailable('torrent')))
+    torrent.once(event, heard)
+    torrent.once('error', failed)
   })
 }
 
@@ -125,8 +131,8 @@ function ready(
  * bytes a second it gets from them. */
 export type TorrentObservation = { peers: number; throughput: number }
 
-/** The file of `source` this browser plays, once a peer gave the torrent's
- * metadata: its address for the <video>; `seen`, what it gets from its
+/** The file of `source` this browser plays, once the first bytes of it
+ * arrived: its address for the <video>; `seen`, what it gets from its
  * peers now (as it was at the close, once closed); and `close`, which stops
  * its peers, what this browser shares of it and its store, and the client
  * with the last one. A torrent nobody reaches within `wait` fails with
@@ -170,10 +176,12 @@ export async function openBrowserTorrent(
         replaced.destroy({ destroyStore: true }, done),
       )
     torrent = client.add(magnet(source), { destroyStoreOnDestroy: true })
-    await ready(torrent, signal, wait)
+    await told(torrent, 'ready', signal, wait)
     const file = torrent.files[source.fileIdx ?? 0]
     if (!file) throw new TorrentUnavailable('no_file')
     for (const other of torrent.files) if (other !== file) other.deselect()
+    if (!torrent.downloaded && !file.done)
+      await told(torrent, 'download', signal, SILENT_MS)
     return { url: file.streamURL, seen, close }
   } catch (error) {
     close()

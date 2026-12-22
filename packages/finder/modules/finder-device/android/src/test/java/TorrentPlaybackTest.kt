@@ -44,6 +44,14 @@ class TorrentPlaybackTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        /** What the race asks for, by file: answered at once with its torrent, as the resolver does. */
+        val alternatives = mutableListOf<String>()
+        var torrents = emptyMap<String, JSONObject>()
+        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            val file = body.getString("expectedFile")
+            alternatives += file
+            done(torrents.getValue(file))
+        }
     }
 
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
@@ -54,6 +62,8 @@ class TorrentPlaybackTest {
 
     @After fun reset() {
         fake.create = 200
+        fake.dead = ""
+        fake.silent = ""
         synchronized(fake.requests) { fake.requests.clear() }
     }
 
@@ -76,8 +86,10 @@ class TorrentPlaybackTest {
     private fun removed() = fake.paths().filter { it.endsWith("/remove") }.map { it.split("/")[1].first() }
 
     @Test fun withoutDebridTheAppPlaysTheTorrentSwitchesSourceAndClosesItWhenPlaybackEnds() {
-        assertTrue(phone.asked.single().getBoolean("torrents"))
         val starts = fake.starts
+        assertTrue(phone.asked.single().getBoolean("torrents"))
+        // It starts with the player, before the resolver answers (#2794).
+        assertEquals(starts + 1, fake.starts)
         phone.answer(torrent('a', 1))
         playing('a')
         screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
@@ -116,6 +128,93 @@ class TorrentPlaybackTest {
         playing('c')
         assertEquals(3, phone.asked.size)
         assertEquals("""["file1","file2"]""", phone.asked.last().getJSONArray("failedFiles").toString())
+        controller.pause().stop().destroy()
+    }
+
+    /** The first of six files is answered, each with its torrent, all of them on offer to the race. */
+    private fun answerSix() {
+        val letters = "abcdef"
+        val details = JSONArray(letters.mapIndexed { i, c ->
+            JSONObject().put("next", i + 1).put("fileId", "file$c").put("torrent", torrent(c, i + 1).getJSONObject("torrent"))
+        })
+        phone.torrents = letters.mapIndexed { i, c ->
+            "file$c" to torrent(c, i + 1).put("fileId", "file$c").put("remaining", 5)
+                .put("sources", JSONArray((1..6).toList())).put("sourceDetails", details)
+        }.toMap()
+        phone.answer(phone.torrents.getValue("filea"))
+        idle()
+    }
+
+    @Test fun aFirstTorrentNobodySharesDoesNotHoldBackTheOthersCheckedBesideIt() {
+        assertTrue(phone.asked.single().getBoolean("check"))
+        fake.dead = "abcd"
+        answerSix()
+        // Every file was checked from the start; only those someone shares were asked of the resolver.
+        val checked = fake.paths().filter { it.endsWith("/create") }.map { it.split("/")[1].first() }
+        assertEquals("abcdef".toList(), checked.distinct().sorted())
+        assertEquals(listOf("filee", "filef"), phone.alternatives)
+        assertEquals(1, phone.asked.size)
+        playing('e')
+        controller.pause().stop().destroy()
+    }
+
+    /** #2819: the film goes on from a source that was ready all along. */
+    @Test fun twoSourcesStayReadyForAsLongAsTheFilmPlaysAndTakeOverWhenItStops() {
+        answerSix()
+        playing('a')
+        video.view!!.player!!.seekTo(20_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertTrue(removed().none { it in "abc" })
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("lost", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        playing('b')
+        assertEquals(1, phone.asked.size)
+        assertEquals(listOf('a'), removed().filter { it in "abc" })
+        controller.pause().stop().destroy()
+        assertTrue(removed().containsAll("abc".toList()))
+    }
+
+    @Test fun aTorrentThatOpensButSendsNoVideoLosesToOneThatDoes() {
+        fake.silent = "ab"
+        answerSix()
+        playing('c')
+        assertEquals(1, phone.asked.size)
+        assertTrue(removed().containsAll(listOf('a', 'b')))
+        controller.pause().stop().destroy()
+    }
+
+    private fun onWifi() {
+        val connectivity = phone.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork,
+            org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            })
+    }
+
+    @Test fun onWifiTheTorrentThatPlayedWaitsForTheNextPlay() {
+        onWifi()
+        val stops = fake.stops
+        phone.answer(torrent('a', 1))
+        playing('a')
+        video.view!!.player!!.seekTo(20_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        controller.pause().stop().destroy()
+        assertTrue(removed().isEmpty())
+        assertEquals(stops, fake.stops)
+        phone.torrentEngine.dropWaiting(keepPlayed = false)
+        assertEquals(listOf('a'), removed())
+        assertEquals(stops + 1, fake.stops)
+    }
+
+    @Test fun theNextEpisodeStartsFromTheTorrentTheLastOnePlayedFrom() {
+        intent.putExtra("viewing", """{"film":"tt9000200","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9000202","season":1,"number":2,"code":"T1E2","title":"Dois"}}""")
+        phone.store.saveShowTorrent("bruno", "tt9000200", "c".repeat(40))
+        fake.silent = "abdef"
+        answerSix()
+        // Asked for first, ahead of better ranked ones.
+        assertEquals("filec", phone.alternatives.first())
+        playing('c')
         controller.pause().stop().destroy()
     }
 

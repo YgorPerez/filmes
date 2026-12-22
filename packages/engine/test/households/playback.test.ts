@@ -36,6 +36,7 @@ import {
   DEFAULT_AUDIO_PROFILE,
   childBirthYearSet,
   childMayPlay,
+  originalLanguages,
   tvSearch,
   dismissPlayback,
 } from '../../src/index.ts'
@@ -234,6 +235,12 @@ test('Finder: a child profile is "Infantil" and sees and plays only what her age
   await asBruno(f, childBirthYearSet({ person: 'iara', birthYear: 2016 }))
   expect(await plays(['teo', 'iara'], 'tt9000104')).toBe(false)
   expect(await plays(['teo', 'iara'], 'tt9000101')).toBe(true)
+})
+
+test("a title's original languages come as codes, none when the Catálogo does not know them (#2702)", async () => {
+  const f = useFixture()
+  expect(await f.ok(originalLanguages('tt9000102'))).toEqual(['pt'])
+  expect(await f.ok(originalLanguages('tt9999999'))).toEqual([])
 })
 
 test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {

@@ -117,6 +117,27 @@ class ReplayTest {
         assertEquals(2, reads.size)
     }
 
+    @Test fun aNewCorruptPieceDropsWhatWasKeptOfItsFileAlone() {
+        val other = "a".repeat(40) + "/3"
+        fun told(bad: Int) = VideoCache.checked("http://127.0.0.1:${server.port}/$file", bad)
+        read(torrent = file)
+        read(torrent = other)
+        told(0)
+        read(torrent = file)
+        assertEquals(2, reads.size)
+        told(1)
+        read(torrent = file)
+        read(torrent = other)
+        assertEquals(3, reads.size)
+        // The same count again is the same piece.
+        told(1)
+        read(torrent = file)
+        assertEquals(3, reads.size)
+        told(2)
+        read(torrent = file)
+        assertEquals(4, reads.size)
+    }
+
     @Test fun directAndTorrentRangesCompeteForSpaceAndClearTogetherWithoutRemovingDownloads() {
         val downloads = DownloadStore(app)
         val film = Download("bruno", "Bruno", "tt9000102", "Sal e Ferrugem", 720)

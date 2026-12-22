@@ -394,14 +394,17 @@ export function FilmPlayer({
       />
       <SuppliedMedia playing={source?.url} supply={player.supply} />
       <PreferredInApp offer={player.preferredInApp} />
-      <HeldContinuation
-        target={{
-          film: props.film,
-          season: props.episode?.season,
-          episode: props.episode?.episode,
-        }}
-        continueAgain={player.continueAgain}
-      />
+      {/* The failed play offers the same button. */}
+      {!player.failure?.continueInApp && (
+        <HeldContinuation
+          target={{
+            film: props.film,
+            season: props.episode?.season,
+            episode: props.episode?.episode,
+          }}
+          continueAgain={player.continueAgain}
+        />
+      )}
       <PhoneDownload {...props} />
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
       <PlaybackTerms
@@ -555,14 +558,21 @@ function StreamActions({ player, household, ...play }: SourceActionsProps) {
         {control}
       </>
     )
+  const choices = !source
+    ? // While it looks, the player says the step (#1972).
+      !pending && <PlayRow {...play} play={retry} />
+    : failure?.mediaFailed && <SourceChoices player={player} source={source} />
+  // The way that works comes ahead of the files that did not (#2762).
+  if (failure?.mediaFailed)
+    return (
+      <>
+        {notice}
+        {choices}
+      </>
+    )
   return (
     <>
-      {!source
-        ? // While it looks, the player says the step (#1972).
-          !pending && <PlayRow {...play} play={retry} />
-        : failure?.mediaFailed && (
-            <SourceChoices player={player} source={source} />
-          )}
+      {choices}
       {notice}
     </>
   )
@@ -704,15 +714,18 @@ function SourceFailure({
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
   household: string
 }) {
-  const { links, message, details, installers, actions } = failure
+  const { links, message, details, installers, actions, blocked } = failure
   return (
     <>
-      {links && (
+      {links ? (
         <PlayerHandoff
           links={links}
           resume={failure.resume}
           continueInApp={failure.continueInApp}
+          installers={installers}
         />
+      ) : (
+        installers && <MotorInstallers installers={installers} />
       )}
       {/* The hand-off to a player already says it could not play. */}
       <FailureMessage
@@ -720,6 +733,7 @@ function SourceFailure({
         episode={episode}
         alert={!links?.some(external)}
       />
+      {blocked && <p>{blockedLine(blocked)}</p>}
       {/* The technical cause, so a screenshot says it (#2147). */}
       {message && details && (
         <p className="text-caption text-fg-2">{details}</p>
@@ -727,10 +741,14 @@ function SourceFailure({
       {/* Retrying and the other sources are the play row and the source
           choices. */}
       {actions && <RecoveryLinks actions={actions} household={household} />}
-      {installers && <MotorInstallers installers={installers} />}
     </>
   )
 }
+
+const blockedLine = (count: number) =>
+  count === 1
+    ? 'O Real-Debrid bloqueou 1 fonte deste título.'
+    : `O Real-Debrid bloqueou ${count} fontes deste título.`
 
 /** The next steps that leave the player: a refused account is fixed in the
  * Casa (#2092), and a browser that left the account signs in again, back on
@@ -796,7 +814,7 @@ function MotorInstallers({ installers }: { installers: readonly Installer[] }) {
           <AppLink
             key={label}
             href={href}
-            className={buttonClass({ variant: i ? 'quiet' : 'secondary' })}
+            className={buttonClass({ variant: i ? 'quiet' : 'primary' })}
           >
             {label}
           </AppLink>
@@ -836,7 +854,9 @@ function TorrentSources({
             key={label}
             href={href}
             rel="noreferrer"
-            className={buttonClass({ variant: 'secondary' })}
+            className={buttonClass({
+              variant: installers.length ? 'secondary' : 'primary',
+            })}
           >
             {label}
           </AppLink>
@@ -920,48 +940,94 @@ function TorrentRow({
 /** A link to another player that gets the file itself: VLC. */
 const external = ({ label }: { label: string }) => label !== 'Abrir no Finder'
 
-/** The browser's options ran out: the Finder app first, opened or installed
- * (#2577), and VLC after it, with the authorized file, by her tap. */
+/** The browser's options ran out: first the way that works on this device
+ * (#2762), the Finder app on a phone (#2577) or the Motor on a computer
+ * without it. VLC comes after them, folded, with the authorized file. */
 function PlayerHandoff({
   links,
   resume,
   continueInApp,
+  installers = [],
 }: {
   links: ReturnType<typeof playbackLinks>
   resume?: PlaybackResume
   continueInApp?: (plain: string) => Promise<string>
+  installers?: readonly Installer[]
 }) {
   const app = links.find((link) => !external(link))
   const players = links.filter(external)
+  const better = Boolean(app) || installers.length > 0
   return (
     <div id="player" className="flex flex-col gap-2">
       {players.length > 0 && (
-        <>
-          <p role="alert">Não foi possível reproduzir neste navegador.</p>
-          <VlcGuidance resume={resume} />
-        </>
+        <p role="alert">
+          Não foi possível reproduzir neste navegador.
+          {better && ' ' + wayOut(app ? 'app' : 'motor', resume)}
+        </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        {app && (
+      {app ? (
+        <div className="flex flex-wrap gap-2">
           <OpenInFinder
             href={app.href}
-            label={app.label}
+            label={continueInApp ? 'Continuar no app' : app.label}
             continueInApp={continueInApp}
+            primary
           />
-        )}
+        </div>
+      ) : (
+        <MotorInstallers installers={installers} />
+      )}
+      <OtherPlayers players={players} resume={resume} folded={better} />
+    </div>
+  )
+}
+
+/** VLC with the authorized file, behind a button when another way leads. */
+function OtherPlayers({
+  players,
+  resume,
+  folded,
+}: {
+  players: ReturnType<typeof playbackLinks>
+  resume?: PlaybackResume
+  folded: boolean
+}) {
+  if (!players.length) return null
+  const others = (
+    <>
+      <VlcGuidance resume={resume} />
+      <div className="flex flex-wrap gap-2">
         {players.map(({ label, href }) => (
           <AppLink
             key={label}
             href={href}
             rel="noreferrer"
-            className={buttonClass({ variant: app ? 'quiet' : 'secondary' })}
+            className={buttonClass({ variant: 'secondary' })}
           >
             {label}
           </AppLink>
         ))}
       </div>
-    </div>
+    </>
   )
+  if (!folded) return others
+  return (
+    <details>
+      <summary className={buttonClass({ variant: 'quiet' })}>
+        Usar outro player
+      </summary>
+      <div className="flex flex-col gap-2 pt-2">{others}</div>
+    </details>
+  )
+}
+
+/** What the way out does, with the place it keeps. */
+function wayOut(way: 'app' | 'motor', resume?: PlaybackResume) {
+  if (way === 'motor')
+    return 'Com o Motor do filmes instalado neste computador, ele toca aqui.'
+  return resume?.position
+    ? `O app do Finder continua de ${clockText(resume.position)}.`
+    : 'O app do Finder toca este título.'
 }
 
 /** The browser could not open the file: the player is gone, so the other

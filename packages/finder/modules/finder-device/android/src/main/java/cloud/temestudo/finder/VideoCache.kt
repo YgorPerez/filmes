@@ -59,6 +59,7 @@ internal object VideoCache {
 
     @Synchronized fun clear(context: Context) {
         if (Fresco.hasBeenInitialized()) Fresco.getImagePipeline().clearCaches()
+        TorrentMemory.folder(context.cacheDir).deleteRecursively()
         release()
         SimpleCache.delete(File(context.cacheDir, "video"), StandaloneDatabaseProvider(context.applicationContext))
     }
@@ -72,6 +73,19 @@ internal object VideoCache {
         }
         if (input.optBoolean("clear")) clear(context)
         return JSONObject().put("limit", limit(context)).put("available", budget(context.cacheDir.usableSpace, limit(context)) / MB)
+    }
+
+    /** What each torrent file is kept under, and how many corrupt pieces it had so far. */
+    private val keys = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    private val corrupt = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** The engine counts [bad] corrupt pieces in the torrent of [url]. The player may have read a new one
+     * before its check (#2818), so what is kept of the file goes and is downloaded again. */
+    @Synchronized fun checked(url: String, bad: Int) {
+        val file = identity(url) ?: return
+        if (bad <= (corrupt.put(file, bad) ?: 0)) return
+        val cache = current ?: return
+        for (key in keys[file].orEmpty() + file) runCatching { cache.removeResource(key) }
     }
 
     @Synchronized fun release() {
@@ -148,10 +162,11 @@ internal object VideoCache {
             runCatching {
                 if (!torrent) return@runCatching validated(app, link, scope, bytes)
                 if (bytes <= 0) return@runCatching null
-                // The engine verifies torrent pieces before serving them. Only the port
-                // changes on restart. Check the persisted bytes again on every hit.
+                // The engine hands a piece over as it arrives and says when one was corrupt ([checked]).
+                // Only the port changes on restart. Check the persisted bytes again on every hit.
                 val file = identity(url) ?: return@runCatching null
                 val key = digest(JSONArray(listOf("torrent", scope, file)).toString())
+                keys.merge(file, setOf(key)) { a, b -> a + b }
                 0L to checked(app, bytes, key).setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
             }.getOrNull()
         }

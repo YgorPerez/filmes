@@ -349,6 +349,8 @@ export default defineConfig({
     // The public addons' addresses, which the deploy writes from its secrets
     // (#2613): hosts that never resolve, so every test stubs the fetch.
     env: {
+      // No UDP to the trackers (#2814).
+      FILMES_SEED_SCRAPE: 'off',
       FILMES_TORRENTIO_URL: 'https://torrentio.test/',
       FILMES_BRAZUCA_URL: 'https://brazuca.test/',
       FILMES_MEDIAFUSION_PUBLIC_URL: 'https://mediafusion.test/public/',

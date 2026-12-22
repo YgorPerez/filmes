@@ -4,11 +4,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * After a source fails, the play prepares the next alternatives side by side (#2588, the port of
- * packages/finder/source-race.ts, #2575): up to two at once, best first, a failed one replaced by
- * the next. The best ready source starts; a worse one ready in the same language waits at most
- * [GRACE_MS] for a better one still preparing, and starts sooner if that one fails. What lost is
- * cancelled, and a late answer changes nothing. SourceRaceTest replays the web's timelines.
+ * A play gets its files ready side by side (#2588, #2699), best first, in two stages. A torrent
+ * is first checked ([Check]): whether anyone shares it, up to [CHECKED_AT_ONCE] at once, each for at
+ * most [CHECK_MS]. The best [PREPARED_AT_ONCE] that answered are prepared; what needs no check (a
+ * Real-Debrid file) has a queue of its own, as long. One nobody answered for, or that may open [later],
+ * gets a second check once every other failed.
+ *
+ * The best ready source starts; a worse one ready in the same language waits at most [GRACE_MS] for a
+ * better one still on its way, and starts sooner if that one fails. What lost is cancelled, and a late
+ * answer changes nothing. With [keepsOthers] the ones already preparing stay beside the winner, the best
+ * [BESIDE] of them for as long as it plays ([settle]). When the winner stops moving, [hurry] looks for
+ * more beside it, and [lost] goes on with the one that is ready (#2780, #2819). SourceRaceTest replays
+ * the web's timelines (packages/finder/source-race.ts).
  *
  * Single-threaded: [start], [cancel], each `prepare` answer and each timer run on one thread (the
  * main looper in the player).
@@ -28,85 +35,227 @@ internal class SourceRace<C, T>(
     private val waiting: (C) -> Unit = {},
     /** The winner and what it prepared, or why none won ([RaceExhausted], a fatal failure, a cancel). */
     private val finished: (Result<Pair<C, T>>) -> Unit,
+    private val check: Check<C>? = null,
+    /** Told how many files were tried without opening, each time one more was. */
+    private val tried: (Int) -> Unit = {},
+    private val checkedAtOnce: Int = CHECKED_AT_ONCE,
+    private val preparedAtOnce: Int = PREPARED_AT_ONCE,
+    private val keepsOthers: Boolean = false,
+    /** A failure to prepare that a second try may mend. */
+    private val later: (Throwable) -> Boolean = { false },
 ) {
+    /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
+    class Check<C>(
+        val needs: (C) -> Boolean,
+        val run: (candidate: C, cancel: RaceCancel, done: (Result<Unit>) -> Unit) -> Unit,
+    )
+
     private sealed interface State<out T> {
         data object Idle : State<Nothing>
         data object Failed : State<Nothing>
+        /** Nobody answered, or sent anything, in time: checked again once every other failed. */
+        data object Silent : State<Nothing>
+        data class Checking(val stop: RaceCancel) : State<Nothing>
+        data class Checked(val stop: RaceCancel) : State<Nothing>
         data class Preparing(val stop: RaceCancel) : State<Nothing>
         data class Ready<T>(val stop: RaceCancel, val value: T) : State<T>
+        /** Handed to the player, the others kept beside it. */
+        data class Playing(val stop: RaceCancel) : State<Nothing>
     }
 
     private val states = MutableList<State<T>>(candidates.size) { State.Idle }
     private var done = false
+    private val attempted = mutableSetOf<Int>()
+    private var secondRound = false
     private var lastError: Throwable? = null
     private var graceOver = false
     private var timer: Any? = null
+    /** The winner is in trouble: others are looked for beside it. */
+    private var hurried = false
 
     fun start() {
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
     }
 
-    /** The play no longer wants a source: what is preparing is cancelled, later answers ignored. */
+    /** The play no longer wants a source: what is on its way is cancelled, later answers ignored. */
     fun cancel(reason: Throwable = RaceCancelled()) {
-        if (!done) finish(null, reason)
+        if (!playing) {
+            if (!done) finish(null, reason)
+            return
+        }
+        done = true
+        for (state in states) if (state !is State.Playing) stopOf(state)?.cancel()
+    }
+
+    /** A winner plays with the others kept beside it. */
+    val playing get() = !done && states.any { it is State.Playing }
+
+    /** Another one can start at once. */
+    val ready get() = !done && states.any { it is State.Ready }
+
+    /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
+    fun settle() {
+        if (!playing) return
+        hurried = false
+        // It plays on: one that stopped before may be tried twice again.
+        secondRound = false
+        val beside = states.indices.filter { states[it] is State.Ready || states[it] is State.Preparing }
+            .sortedBy { states[it] !is State.Ready }.take(BESIDE)
+        states.forEachIndexed { i, state -> if (state !is State.Playing && i !in beside) release(i) }
+    }
+
+    /** The winner stopped moving: others are looked for while it may still come back. */
+    fun hurry() {
+        if (!playing || hurried) return
+        hurried = true
+        launch()
+    }
+
+    /**
+     * The winner stopped: the next one ready starts, or the race goes on. One that [played] goes to
+     * the end of the line, once. False with no winner playing.
+     */
+    fun lost(error: Throwable, played: Boolean = false): Boolean {
+        if (!playing) return false
+        hurried = false
+        val i = states.indexOfFirst { it is State.Playing }
+        stopOf(states[i])?.cancel()
+        // It waited for a better one once already.
+        graceOver = true
+        lose(i, error, silent = played && !secondRound)
+        if (!paused) launch()
+        return true
+    }
+
+    /** Over, or waiting to see whether the winner plays: nothing starts and nobody is told. */
+    private val paused get() = done || (playing && !hurried)
+
+    /** Closes what [i] has open; it may start again. */
+    private fun release(i: Int) {
+        val stop = stopOf(states[i]) ?: return
+        states[i] = State.Idle
+        stop.cancel()
     }
 
     private fun stopOf(state: State<T>) = when (state) {
+        is State.Checking -> state.stop
+        is State.Checked -> state.stop
         is State.Preparing -> state.stop
         is State.Ready -> state.stop
+        is State.Playing -> state.stop
         else -> null
     }
 
+    /** Starts [i], the others still beside it; a torrent not yet preparing lets its connections go. */
+    private fun play(i: Int, won: State.Ready<T>) {
+        timer?.let(timers::cancel)
+        timer = null
+        states[i] = State.Playing(won.stop)
+        states.forEachIndexed { other, state ->
+            if (state is State.Checking || state is State.Checked) release(other)
+        }
+        finished(Result.success(candidates[i] to won.value))
+    }
+
     private fun finish(winner: Int?, error: Throwable?) {
+        val ready = winner?.let { states[it] } as? State.Ready<T>
+        if (keepsOthers && winner != null && ready != null) return play(winner, ready)
         done = true
         timer?.let(timers::cancel)
         states.forEachIndexed { i, state -> if (i != winner) stopOf(state)?.cancel() }
-        val won = winner?.let { states[it] } as? State.Ready<T>
-        finished(if (won != null) Result.success(candidates[winner] to won.value) else Result.failure(error!!))
+        finished(if (ready != null) Result.success(candidates[winner] to ready.value) else Result.failure(error!!))
     }
 
-    private fun start(i: Int) {
+    private fun checked(i: Int) = check?.needs?.invoke(candidates[i]) == true
+
+    private fun startCheck(i: Int) {
         val stop = RaceCancel()
+        states[i] = State.Checking(stop)
+        var answered = false
+        var limit: Any? = null
+        fun answer(result: Result<Unit>) {
+            if (done || answered || stop.cancelled) return
+            answered = true
+            limit?.let(timers::cancel)
+            if (result.isSuccess) states[i] = State.Checked(stop)
+            else {
+                stop.cancel()
+                lose(i, result.exceptionOrNull()!!, silent = !secondRound)
+            }
+            if (!paused) launch()
+        }
+        limit = timers.schedule(CHECK_MS) { answer(Result.failure(NobodyAnswered())) }
+        check!!.run(candidates[i], stop, ::answer)
+    }
+
+    private fun startPreparing(i: Int) {
+        val stop = (states[i] as? State.Checked)?.stop ?: RaceCancel()
         states[i] = State.Preparing(stop)
         var answered = false
         prepare(candidates[i], stop) { result ->
-            if (done || answered) return@prepare
+            if (done || answered || stop.cancelled) return@prepare
             answered = true
             result.fold({ value ->
                 states[i] = State.Ready(stop, value)
                 decide()
             }, { error ->
-                states[i] = State.Failed
-                if (fatal(error)) return@fold finish(null, error)
-                lastError = error
-                failed(candidates[i], error)
-                decide()
-                if (!done) launch()
+                // What its check left open closes.
+                if (checked(i)) stop.cancel()
+                lose(i, error, silent = checked(i) && !secondRound && later(error))
             })
+            if (!paused) launch()
         }
     }
 
-    // Counted again before each start: a `prepare` that answers at once may have started others.
+    private fun lose(i: Int, error: Throwable, silent: Boolean) {
+        states[i] = if (silent) State.Silent else State.Failed
+        if (!done && !playing && fatal(error)) return finish(null, error)
+        lastError = error
+        if (!silent) failed(candidates[i], error)
+        attempted += i
+        tried(attempted.size)
+        decide()
+    }
+
+    /** The next file to prepare in one of the two queues, when it has room. */
+    private fun nextToPrepare(afterCheck: Boolean): Int? {
+        val queue = states.indices.filter { checked(it) == afterCheck }
+        if (queue.count { states[it] is State.Preparing || states[it] is State.Ready } >= preparedAtOnce) return null
+        return queue.firstOrNull { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
+    }
+
+    private fun nextToCheck(): Int? {
+        if (states.count { it is State.Checking } >= checkedAtOnce) return null
+        // Enough answered already: more would only hold connections.
+        if (states.count { it is State.Checked } >= preparedAtOnce) return null
+        return states.indices.firstOrNull { states[it] == State.Idle && checked(it) }
+    }
+
+    // Counted again before each start: one that answers at once may have started others.
     private fun launch() {
-        for (i in states.indices) {
-            if (done || states.count { stopOf(it) != null } >= PREPARED_AT_ONCE) break
-            if (states[i] == State.Idle) start(i)
+        while (!paused) {
+            val preparing = nextToPrepare(true) ?: nextToPrepare(false)
+            if (preparing != null) startPreparing(preparing) else startCheck(nextToCheck() ?: break)
         }
     }
 
     private fun decide() {
+        if (done || playing) return
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
-            if (states.all { it == State.Failed }) finish(null, RaceExhausted(lastError))
+            if (states.any { it == State.Idle || stopOf(it) != null }) return
+            if (secondRound || states.none { it == State.Silent }) return finish(null, RaceExhausted(lastError))
+            secondRound = true
+            for (i in states.indices) if (states[i] == State.Silent) states[i] = State.Idle
             return
         }
-        val better = (0 until ready).filter { states[it] is State.Preparing }
+        val better = (0 until ready).filter { stopOf(states[it]) != null }
         val held = better.any { !graceOver || !sameLanguage(candidates[it], candidates[ready]) }
         if (!held) return finish(ready, null)
         if (timer != null) return
         timer = timers.schedule(GRACE_MS) {
             graceOver = true
-            if (!done) decide()
+            decide()
         }
         waiting(candidates[ready])
     }
@@ -114,8 +263,14 @@ internal class SourceRace<C, T>(
     companion object {
         /** How long a ready source waits for a better one in its language. */
         const val GRACE_MS = 5_000L
-        /** Alternatives prepared at once. */
-        const val PREPARED_AT_ONCE = 2
+        /** Files prepared at once, in each queue: Real-Debrid allows 250 requests a minute. */
+        const val PREPARED_AT_ONCE = 3
+        /** Torrents checked at once. */
+        const val CHECKED_AT_ONCE = 12
+        /** How long a check waits for someone to answer. */
+        const val CHECK_MS = 20_000L
+        /** Files that stay ready beside the one that plays. */
+        const val BESIDE = 2
     }
 }
 
@@ -148,6 +303,9 @@ internal interface RaceTimers {
 /** No candidate opened: [cause] is the last failure. */
 internal class RaceExhausted(cause: Throwable?) : Exception("exhausted", cause)
 
+/** Nobody shared the torrent within [SourceRace.CHECK_MS]. */
+internal class NobodyAnswered : Exception("nobody answered")
+
 /** The play stopped the race. */
 internal class RaceCancelled : Exception("cancelled")
 
@@ -161,16 +319,18 @@ internal class AlternativeFailure(val code: String) : Exception(code)
 internal val FILE_FAILURES = setOf("no_source", "preparing", "file_restricted")
 
 /**
- * The files a failed play prepares side by side (#2588), from the resolver's answer [data]: each
- * file of `sourceDetails` once, best first, among its `sources`, but the one that failed ([failed],
- * its number), those already [excluded] and those above the [cap]. In a language the play [wanted]
- * (hers or the profile's, before it ran out) only files in it take part.
+ * The files a play gets ready side by side (#2588), from the resolver's answer [data]: each file of
+ * `sourceDetails` once, best first, among its `sources`, but the one that failed ([failed], its
+ * number; none before the first was tried, #2699), those already [excluded] and those above the [cap]. In a language the play [wanted]
+ * (hers or the profile's, before it ran out) only files in it take part. Her last file, [first], leads.
  */
-internal fun raceCandidates(data: JSONObject, failed: Int, excluded: Set<String>, cap: Int, wanted: String?): List<JSONObject> {
+internal fun raceCandidates(
+    data: JSONObject, failed: Int?, excluded: Set<String>, cap: Int, wanted: String?, first: String? = null,
+): List<JSONObject> {
     val sources = data.optJSONArray("sources") ?: return emptyList()
     val choices = List(sources.length()) { sources.optInt(it) }.toSet()
     val details = data.optJSONArray("sourceDetails") ?: return emptyList()
-    val failedFile = data.optString("fileId")
+    val failedFile = failed?.let { data.optString("fileId") }
     val seen = mutableSetOf<String>()
     return List(details.length()) { details.optJSONObject(it) }.filterNotNull().filter { d ->
         val file = d.optString("fileId")
@@ -178,7 +338,7 @@ internal fun raceCandidates(data: JSONObject, failed: Int, excluded: Set<String>
         file.isNotBlank() && file != failedFile && file !in excluded && next != failed && next in choices &&
             (cap <= 0 || d.optInt("resolution") <= cap) &&
             (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted)) && seen.add(file)
-    }.sortedBy { it.optInt("next") }
+    }.sortedWith(compareBy({ it.optString("fileId") != first }, { it.optInt("next") }))
 }
 
 /** Whether one of [audio]'s tags is in the language of [tag] (`pt-BR` speaks `pt`, `ger` speaks `de`). */

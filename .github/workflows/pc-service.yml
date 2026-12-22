@@ -6,7 +6,7 @@ name: PC service
   pull_request:
     paths:
       - 'packages/pc-service/**'
-      - 'packages/finder/modules/finder-device/android/engine/pin.env'
+      - 'packages/finder/modules/finder-device/android/engine/**'
       - '.github/workflows/pc-service.yml'
   push:
     tags:
@@ -31,6 +31,11 @@ jobs:
           go vet ./...
           GOOS=windows go vet ./...
           go test ./...
+      - name: A player's bytes come before the rest of their piece (#2818)
+        run: |
+          . packages/finder/modules/finder-device/android/engine/source.sh
+          engine_source "$(mktemp -d)"
+          cd "$dir/../torrent" && GOWORK=off go test -run 'TestReaderGetsItsBytes|TestResponsiveReader' .
       - name: Build
         run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist linux/amd64 linux/arm64
       - name: Install, answer the site's origin only, uninstall

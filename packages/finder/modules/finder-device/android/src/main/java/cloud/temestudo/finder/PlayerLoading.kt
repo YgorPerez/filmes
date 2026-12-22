@@ -227,6 +227,13 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         alternative.visibility = GONE
     }
 
+    /** Rewrites the line under the step; the choices, and the remote's focus on them, stay. */
+    fun note(text: String) {
+        if (!loading) return
+        if (details.text.toString() != text) details.text = text
+        details.visibility = VISIBLE
+    }
+
     /** Two choices under the message: [first] on the main button, [second] beside it. */
     fun offer(first: String, second: String) {
         game.visibility = GONE

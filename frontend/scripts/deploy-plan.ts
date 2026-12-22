@@ -793,8 +793,9 @@ fi`
 }
 
 /** How many times the swap asks the new container, 2 s apart: the reload
- * and the warm-up take about 100 s on the VPS (#1798). */
-const PROBE_TRIES = 120
+ * and the warm-up take about 100 s on the VPS (#1798), and the homes made
+ * ahead (#2795) up to 2 minutes more. */
+const PROBE_TRIES = 180
 
 function startAndProbe(paths: VpsPaths) {
   const { container, ports, host } = APP

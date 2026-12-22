@@ -14,11 +14,25 @@ const COMMENTARY = 1320
 
 /** The film plays `file` from the stand-in server; nothing she does here is
  * saved, so the phone and the desktop runs share no position. */
-async function playFile(page: Page, file: string) {
+async function playFile(
+  page: Page,
+  file: string,
+  {
+    language,
+    position = 0,
+    remux = false,
+  }: {
+    /** The profile's audio: what the title's original is, here. */
+    language?: string
+    position?: number
+    /** The server says a browser may not open it (#2764). */
+    remux?: boolean
+  } = {},
+) {
   await page.route('**/api/tv/posicao', (route) => {
     const sample = route.request().postDataJSON() as { position?: number }
     return route.fulfill({
-      json: { position: sample.position ?? 0, revisions: [] },
+      json: { position: sample.position ?? position, revisions: [] },
     })
   })
   await page.route('**/api/tv/assistida', (route) =>
@@ -30,7 +44,8 @@ async function playFile(page: Page, file: string) {
       json: {
         ...original,
         url: `http://localhost:${GOOGLE_PORT}/${file}`,
-        remux: false,
+        remux,
+        originalAudio: language && [language],
         sourceDetails: undefined,
       },
     })
@@ -447,4 +462,102 @@ test('a Dolby track the device cannot convert, a video MSE refuses or a full buf
     video,
     'Este navegador não consegue converter o áudio desta faixa.',
   )
+})
+
+// A file the server says a browser may not open plays from its start, read
+// by the page, with no Motor on the computer (#2764).
+
+/** The chunk that reads the file: what the page fetches of it. */
+function readerLoads(page: Page) {
+  const loads: string[] = []
+  page.on('request', (request) => {
+    if (/embedded-audio-stream/.test(request.url())) loads.push(request.url())
+  })
+  return loads
+}
+
+test('an MKV with German Dolby sound starts converted where she stopped, with seeks, the audio list and the subtitle, and no Motor', async ({
+  page,
+}) => {
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  await loginAsBruno(page)
+  const video = await playFile(page, 'dolby-tracks.mkv', {
+    language: 'de',
+    position: 12_000,
+    remux: true,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  expect((await position(video)).time).toBeGreaterThanOrEqual(12)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 36))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+
+  await pauseAt(video, 6, true)
+  const german = (await audioGroup(page)).getByRole('radio', {
+    name: /^Faixa 2 · Alemão/,
+  })
+  const english = (await audioGroup(page)).getByRole('radio', {
+    name: /^Faixa 1 · Inglês/,
+  })
+  await expect(german).toBeChecked()
+  await english.click()
+  await expect(english).toBeChecked()
+  await expect.poll(() => position(video)).toEqual({ paused: true, time: 6 })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+  await german.click()
+  await expect(german).toBeChecked()
+  await expect.poll(() => position(video)).toEqual({ paused: true, time: 6 })
+  await page.keyboard.press('Escape')
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
+test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const video = await playFile(page, 'audio-tracks.mkv', {
+    language: 'en',
+    remux: true,
+  })
+  await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
+
+  // A browser that opens no MKV.
+  await page.addInitScript(() => {
+    Element.prototype.setAttribute = new Proxy(
+      Reflect.get(Element.prototype, 'setAttribute') as (
+        name: string,
+        value: string,
+      ) => void,
+      {
+        apply(set, element: Element, [name, value]: [string, string]) {
+          if (name === 'src' && value.endsWith('.mkv'))
+            element.dispatchEvent(new Event('error'))
+          else Reflect.apply(set, element, [name, value])
+        },
+      },
+    )
+  })
+  const read = await playFile(page, 'audio-tracks.mkv', {
+    language: 'en',
+    position: 7000,
+    remux: true,
+  })
+  await expect(read).toHaveAttribute('src', /^blob:/)
+  await listen(read)
+  await expectTone(page, ENGLISH)
+  await expectMoving(read)
+})
+
+test('a file that plays as it is loads no converter', async ({ page }) => {
+  const loads = readerLoads(page)
+  await loginAsBruno(page)
+  await playFile(page, 'audio-tracks.mkv')
+  expect(loads).toEqual([])
 })

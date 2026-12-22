@@ -218,6 +218,8 @@ const device: {
   updateScreen(safe: boolean, ready: boolean): void
   editingForm: (active: boolean) => void
   view(body: string): void
+  /** Looks for the sources [body] would play, ahead of the tap (#2803); null when its page was left. */
+  prepare(body: string | null): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
 } = FinderDevice
@@ -233,6 +235,29 @@ async function network(action: string, body?: Record<string, unknown>) {
 }
 /** The native player, with the play's JSON. */
 const openPlayer = (body: string) => device.view(body)
+/** A title page she stays on gets the play of its main button ready (#2803). */
+function GetReady({ body }: { body: string }) {
+  useEffect(() => {
+    let timer = setTimeout(() => device.prepare(body), 1000)
+    // What waited closed when the app left the screen.
+    const back = AppState.addEventListener('change', (state) => {
+      clearTimeout(timer)
+      if (state === 'active')
+        timer = setTimeout(() => device.prepare(body), 1000)
+    })
+    return () => {
+      clearTimeout(timer)
+      back.remove()
+    }
+  }, [body])
+  useEffect(
+    () => () => {
+      device.prepare(null)
+    },
+    [],
+  )
+  return null
+}
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
  * the play's household and attendees after it, from the native player. */
 const TERMS_RECOVERY = 'terms '
@@ -759,6 +784,7 @@ function ShowEpisodes({
   initialAttendees,
   profiles,
   play,
+  getReady,
   viewerProgress,
   header,
   actions,
@@ -778,6 +804,7 @@ function ShowEpisodes({
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
+  getReady: (episode: Episode, attendees: string[]) => ReactNode
 }) {
   const [pairedClient] = useState(() =>
     personalClient(async (_, input) =>
@@ -920,6 +947,7 @@ function ShowEpisodes({
     chosen.episodes[0]
   return (
     <>
+      {primary && getReady(primary.item, attendees)}
       {header(
         <View className="flex-row flex-wrap items-center gap-2">
           {primary && (
@@ -940,7 +968,7 @@ function ShowEpisodes({
               setChoosing(true)
             }}
           >
-            <Text className={primary ? label : 'text-title-s text-on-brand'}>
+            <Text className={primary ? label : primaryLabel}>
               {chooseEpisode}
             </Text>
           </Choice>
@@ -2656,7 +2684,7 @@ function Finder({ children }: { children: ReactNode }) {
       const unfinished = search ? [] : (shelf.unfinished ?? [])
       const first =
         unfinished[0] ?? restoreCard(films, selected, selected ? column : 0)
-      const view = (
+      const playBody = (
         id?: string,
         episode?: Episode,
         participants = attendees,
@@ -2668,39 +2696,37 @@ function Finder({ children }: { children: ReactNode }) {
           episode,
           device.television ? participants : undefined,
         )
-        watch(
-          JSON.stringify({
-            household,
-            target: screen.target,
-            ...selection,
-            downloadName: device.television ? undefined : primary.name,
-            film: id,
-            title: viewing?.id === id ? viewing?.title : undefined,
-            details:
-              viewing && viewing.id === id
-                ? playbackDetails(viewing)
-                : undefined,
-            resolution:
-              playback &&
-              playback.person === selection.chooser &&
-              playback.film === id &&
-              playback.episodeId === episode?.episode &&
-              playback.position > 0
-                ? playback.resolution
-                : undefined,
-            films: device.television
-              ? [
-                  ...unfinished.filter(
-                    (f) => !films.some((item) => item.id === f.id),
-                  ),
-                  ...films,
-                ]
-                  .filter((item) => item.kind !== 'show')
-                  .map(playbackDetails)
-              : [],
-          }),
-        )
+        return JSON.stringify({
+          household,
+          target: screen.target,
+          ...selection,
+          downloadName: device.television ? undefined : primary.name,
+          film: id,
+          title: viewing?.id === id ? viewing?.title : undefined,
+          details:
+            viewing && viewing.id === id ? playbackDetails(viewing) : undefined,
+          resolution:
+            playback &&
+            playback.person === selection.chooser &&
+            playback.film === id &&
+            playback.episodeId === episode?.episode &&
+            playback.position > 0
+              ? playback.resolution
+              : undefined,
+          films: device.television
+            ? [
+                ...unfinished.filter(
+                  (f) => !films.some((item) => item.id === f.id),
+                ),
+                ...films,
+              ]
+                .filter((item) => item.kind !== 'show')
+                .map(playbackDetails)
+            : [],
+        })
       }
+      const view = (...play: Parameters<typeof playBody>) =>
+        watch(playBody(...play))
       const resume = shelf.unfinished?.find((item) => item.id === film?.id)
       const sendToPhone = phoneDestination(
         household,
@@ -2936,9 +2962,17 @@ function Finder({ children }: { children: ReactNode }) {
                         play={(episode, attendees) =>
                           view(film.id, episode, attendees)
                         }
+                        getReady={(episode, attendees) =>
+                          plays && (
+                            <GetReady
+                              body={playBody(film.id, episode, attendees)}
+                            />
+                          )
+                        }
                       />
                     ) : (
                       <>
+                        {plays && <GetReady body={playBody(film.id)} />}
                         {header(
                           plays && (
                             <Choice

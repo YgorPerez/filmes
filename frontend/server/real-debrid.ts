@@ -1,8 +1,9 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
 import { languageBase } from '@filmes/finder/source-details'
+import { withLiveSeeds } from './live-seeds'
 import { rankedRecovery } from './ranked-recovery'
 import {
-  preferFile,
+  preferLastFile,
   playbackFile,
   remainingFiles,
   untried,
@@ -14,7 +15,7 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
-import { browserPlays, discover, rank, type Ranking } from './sources'
+import { playsAsItIs, discover, rank, type Ranking } from './sources'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -385,11 +386,8 @@ export async function torrentSources(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const streams = await discover(
-      media,
-      AbortSignal.timeout(15000),
-      from,
-      options.refresh,
+    const streams = await withLiveSeeds(
+      await discover(media, AbortSignal.timeout(15000), from, options.refresh),
     )
     return { choices: numbered(rank(streams, { ...options, debrid: false })) }
   } catch (error) {
@@ -627,11 +625,17 @@ async function rankedCandidates(
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline
-  const [streams, cached] = await Promise.all([
+  const [found, cached] = await Promise.all([
     // The public listing can have other waiters. Only cancel this play’s private work.
     discover(media, deadline, from, options.refresh),
     held(key, signal),
   ])
+  // Seeds only matter for what the device plays as a torrent, and never for
+  // what Real-Debrid already holds (#2814).
+  const streams = await withLiveSeeds(
+    found,
+    (s) => !cached.has(s.hash) && options.independent?.(s) === true,
+  )
   const choices = numbered(
     rank(streams, { ...options, debrid: true, cached: new Set(cached.keys()) }),
   )
@@ -639,7 +643,7 @@ async function rankedCandidates(
     ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
     : choices
   const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
-  preferFile(compatible, options.preferredFile, playbackFile)
+  preferLastFile(compatible, options)
   return { allowed, compatible, signal, cached }
 }
 
@@ -750,7 +754,8 @@ export async function resolveAddon(
       compatible,
       cached,
     })
-    if ('advance' in opened) return { advance: opened.advance }
+    if ('advance' in opened)
+      return { advance: opened.advance, choices: allowed }
     const { remaining, choices, rejectedFiles } = whatIsLeft(
       opened.rejected,
       options,
@@ -776,7 +781,7 @@ export async function resolveAddon(
       resolution: selected.resolution,
       audio: selected.audio,
       /** A browser opens it as it is; otherwise it goes through the remux. */
-      native: browserPlays(selected),
+      native: playsAsItIs(selected, options.capabilities),
       remaining,
       choices,
       rejectedFiles,
