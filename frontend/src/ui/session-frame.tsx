@@ -1,5 +1,5 @@
 import { AppLink } from './ds/button'
-import { ScreenBackLink } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import {
   type ReactNode,
   useEffect,
