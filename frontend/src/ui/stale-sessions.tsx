@@ -677,6 +677,7 @@ function episodeSummary({
     <EpisodePreview
       item={preview}
       image={page.details.backdrop ?? page.poster}
+      playable={householdOf(page, episode) !== undefined}
       status={
         page.viewer?.episodePlayback?.interrupted === episode.episode
           ? 'Continuar'
@@ -730,7 +731,12 @@ function EpisodeRow({
       className="border-b border-line py-2 last:border-b-0"
     >
       {episodeSummary({ page, episode, preview, seen, next: mark === 'next' })}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* One row; the player, once it plays, takes a whole one. */}
+      <div className="flex flex-wrap items-center gap-2 pt-2 empty:hidden">
+        <EpisodePlayback
+          episode={{ ...episode, title: preview.title }}
+          {...playback}
+        />
         {mark === 'later' ? (
           <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
             {button}
@@ -739,10 +745,6 @@ function EpisodeRow({
           button
         )}
       </div>
-      <EpisodePlayback
-        episode={{ ...episode, title: preview.title }}
-        {...playback}
-      />
     </li>
   )
 }
@@ -756,27 +758,32 @@ type EpisodePlaybackProps = {
   currentHousehold?: string
 }
 
+/** Her Casa that plays the episode, when one does. */
+const householdOf = (page: FilmPage, { season, number }: PageEpisode) =>
+  page.viewer?.episodePlayback?.households[`${season}:${number}`]
+
 function EpisodePlayback(props: EpisodePlaybackProps) {
   const { episode, page, playing, select, advance } = props
   if (!page.viewer?.episodePlayback) return null
   const playback = page.viewer.episodePlayback
   const { season, number, code } = episode
-  const household =
-    props.currentHousehold ?? playback.households[`${season}:${number}`]
+  const household = props.currentHousehold ?? householdOf(page, episode)
   if (!household || !season || !number || !code) return null
   return (
-    <EpisodeAction
-      playing={playing}
-      select={select}
-      advance={(id) => advance(id, household)}
-      household={household}
-      film={page.id}
-      details={{ ...page, episodeTitle: episode.title }}
-      person={page.viewer.person}
-      position={0}
-      profile={playback.profile}
-      episode={{ season, episode: number, code, episodeId: episode.episode }}
-    />
+    <div className={playing ? 'min-w-0 basis-full' : undefined}>
+      <EpisodeAction
+        playing={playing}
+        select={select}
+        advance={(id) => advance(id, household)}
+        household={household}
+        film={page.id}
+        details={{ ...page, episodeTitle: episode.title }}
+        person={page.viewer.person}
+        position={0}
+        profile={playback.profile}
+        episode={{ season, episode: number, code, episodeId: episode.episode }}
+      />
+    </div>
   )
 }
 

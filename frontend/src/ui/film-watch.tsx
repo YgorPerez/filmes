@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import {
   PairedDownload,
   type DownloadPreview,
@@ -334,10 +343,32 @@ function ViewingOutcome({
 const readSpeech: SpeechReader = (request) =>
   import('./speech-reading').then((reading) => reading.readSpeech(request))
 
+/** Assistir's width on a title's page: the phone's whole column, and a
+ * button's own from the tablet up. */
+export const PLAY_WIDTH = 'w-full min-[560px]:max-w-88'
+
+/** What the player offers besides Assistir, in `slot` when the page gives
+ * one (its Mais, #2829: null until it is drawn), else under the player. */
+function Extras({
+  slot,
+  children,
+}: {
+  slot: HTMLElement | null | undefined
+  children: ReactNode
+}) {
+  if (slot === undefined) return children
+  return slot && createPortal(children, slot)
+}
+
 export function FilmPlayer({
   fullWidth,
+  extras,
   ...props
-}: FilmPlayerProps & { fullWidth?: boolean }) {
+}: FilmPlayerProps & {
+  fullWidth?: boolean
+  /** Where her own media and the download go (`Extras`). */
+  extras?: HTMLElement | null
+}) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress, readSpeech)
   const removal = useRemoval(props)
@@ -392,7 +423,10 @@ export function FilmPlayer({
         episode={props.episode?.code}
         {...removal}
       />
-      <SuppliedMedia playing={source?.url} supply={player.supply} />
+      <Extras slot={extras}>
+        <SuppliedMedia playing={source?.url} supply={player.supply} />
+        <PhoneDownload {...props} />
+      </Extras>
       <PreferredInApp offer={player.preferredInApp} />
       <HeldContinuation
         target={{
@@ -402,7 +436,6 @@ export function FilmPlayer({
         }}
         continueAgain={player.continueAgain}
       />
-      <PhoneDownload {...props} />
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
       <PlaybackTerms
         open={player.failure?.terms === true}
@@ -629,10 +662,7 @@ function PlayRow({
           </Button>
         </>
       ) : (
-        <Button
-          className={fullWidth ? 'w-full max-w-88' : undefined}
-          onClick={play}
-        >
+        <Button className={fullWidth ? PLAY_WIDTH : undefined} onClick={play}>
           <PlayIcon />
           {start
             ? 'Continuar de ' + clockText(start)
