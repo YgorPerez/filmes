@@ -1,0 +1,58 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
+
+// `/perfis`, a Casa open on a shared screen: what its page reads. The page's
+// route loads it, so it goes in every page's first chunk; what the page
+// writes is in `shared-household-actions.ts`.
+
+export function searchText(value: unknown) {
+  return typeof value === 'string' ? value : undefined
+}
+
+export const readSharedHousehold = createServerFn({ method: 'GET' })
+  .validator(
+    (value: {
+      person: string
+      session: string
+      explore?: string
+      film?: string
+      refresh?: boolean
+    }) => ({
+      refresh: value?.refresh === true,
+      film: searchText(value?.film),
+      person: searchText(value?.person) ?? '',
+      explore: searchText(value?.explore)?.slice(0, 8000),
+      session: searchText(value?.session) ?? '',
+    }),
+  )
+  .handler(async ({ data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { householdView, householdTitle } =
+      await import('#/platform/households')
+    const view = await householdView(
+      getRequest(),
+      data.person,
+      data.session,
+      data.explore,
+      data.film,
+      data.refresh ? 'refresh' : 'saved',
+    )
+    return (
+      view && { ...view, title: await householdTitle(view.selected, data.film) }
+    )
+  })
+
+export type SharedHouseholdView = NonNullable<
+  Awaited<ReturnType<typeof readSharedHousehold>>
+>
+
+/** Who watches, as the page has it once each PIN is in. */
+export type SharedSelection = NonNullable<SharedHouseholdView['selected']>
+
+/** What the address asks of the Casa, which every write repeats. */
+export type SharedHouseholdAsk = {
+  person: string
+  session: string
+  explore: string | undefined
+  film: string | undefined
+}
