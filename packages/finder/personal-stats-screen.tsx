@@ -2,7 +2,7 @@ import { ReviewStory, HouseholdTotals } from './annual-review'
 import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, Platform, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, onBrandLabel } from './access'
 import { body, heading, alert } from './cinema'
 import type { PersonalClient } from './personal'
 import {
@@ -546,7 +546,7 @@ export function PersonalStatsArea({
               setRequest({ ...request, attempt: request.attempt + 1 })
             }
           >
-            <Text className={label}>Tentar novamente</Text>
+            <Text className={onBrandLabel}>Tentar novamente</Text>
           </Choice>
         </>
       )}

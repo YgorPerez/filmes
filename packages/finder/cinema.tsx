@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect, type ReactNode } from 'react'
 import { useColors } from './palette'
-import { theme } from './theme'
+import { light, theme } from './theme'
 import {
   Image,
   Modal,
@@ -54,11 +54,12 @@ function asset(icon: string) {
   return { uri: 'asset:/' + icon + '.png' }
 }
 export function Brand({ onHome }: { onHome?: () => void }) {
+  const colors = useColors()
   const logo = (
     <Image
       accessibilityLabel="Finder"
       accessible={false}
-      source={asset('finder')}
+      source={asset(colors === light ? 'finder-light' : 'finder')}
       style={{ width: 100, height: 35 }}
     />
   )

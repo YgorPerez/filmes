@@ -23,7 +23,7 @@ import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, alert } from './cinema'
-import { Choice, Credential, label, link } from './access'
+import { Choice, Credential, label, onBrandLabel, link } from './access'
 import { SETTINGS } from './settings'
 import {
   AvatarSettings,
@@ -304,7 +304,7 @@ export function Manage({
                 </Text>
               )}
               <Choice primary preferred onPress={retryVerification}>
-                <Text className={label}>
+                <Text className={onBrandLabel}>
                   {busy
                     ? 'Verificando…'
                     : pairing
@@ -350,7 +350,11 @@ export function Manage({
                 primary={!personal || television}
                 onPress={() => void change({ action: 'open' })}
               >
-                <Text className={label}>Já autorizei</Text>
+                <Text
+                  className={!personal || television ? onBrandLabel : label}
+                >
+                  Já autorizei
+                </Text>
               </Choice>
               {web && !personal && (
                 <>

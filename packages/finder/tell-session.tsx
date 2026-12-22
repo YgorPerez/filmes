@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, onBrandLabel } from './access'
 import { body, alert, heading } from './cinema'
 import type { SessionAccess, SessionResponse, Report } from './session-access'
 
@@ -118,7 +118,7 @@ export function TellSession({
             ))}
           {draft.rating !== null && !busy && (
             <Choice primary onPress={() => void run(true)}>
-              <Text className={label}>
+              <Text className={onBrandLabel}>
                 {draft.reports.some((r) =>
                   draft.others.some((o) => o.person === r.person),
                 )

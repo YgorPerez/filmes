@@ -4,7 +4,7 @@ import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Text, View } from 'react-native'
-import { Choice, label, link } from './access'
+import { Choice, label, onBrandLabel, link } from './access'
 import { body, codeStyle, heading, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
@@ -383,7 +383,7 @@ export function PersonalArea({
           </Text>
           <Text className={body}>Confira sua conexão e tente de novo.</Text>
           <Choice primary onPress={load}>
-            <Text className={label}>Tentar novamente</Text>
+            <Text className={onBrandLabel}>Tentar novamente</Text>
           </Choice>
           {backButton}
         </>
@@ -405,7 +405,7 @@ export function PersonalArea({
             neste celular, como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
-            <Text className={label}>Entrar com Google</Text>
+            <Text className={onBrandLabel}>Entrar com Google</Text>
           </Choice>
           {backButton}
         </>
@@ -432,7 +432,7 @@ export function PersonalArea({
             <Text className={label}>Abrir o navegador</Text>
           </Choice>
           <Choice primary onPress={() => void confirm(state.pairing)}>
-            <Text className={label}>Já confirmei</Text>
+            <Text className={onBrandLabel}>Já confirmei</Text>
           </Choice>
           {backButton}
         </>
