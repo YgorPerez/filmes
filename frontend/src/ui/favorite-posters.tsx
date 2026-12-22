@@ -2,12 +2,10 @@ import type { ProfileFavorite } from '#/platform/favorites'
 import { titlePath } from '#/content/paths'
 import { AppLink } from './ds/button'
 import { Poster } from './ds/poster'
+import { PROFILE } from './social-labels'
 
 // Her Favoritos as she sees them on Meu gosto (#2834) and everyone on her Perfil (#1174): up to 4 posters in her
 // order, each a link to the film's page, the title under it.
-
-export const favoriteTitle = (title: string, year: number | null) =>
-  year === null ? title : `${title} (${year})`
 
 export function FavoritePosters({
   favorites,
@@ -28,7 +26,7 @@ export function FavoritePosters({
               sizes="(min-width: 720px) 166px, 25vw"
             />
             <span className="line-clamp-2 text-caption text-pretty">
-              {favoriteTitle(favorite.title, favorite.year)}
+              {PROFILE.favorites.titled(favorite.title, favorite.year)}
             </span>
           </AppLink>
         </li>

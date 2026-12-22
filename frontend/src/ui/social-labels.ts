@@ -262,6 +262,8 @@ export const PROFILE = {
   /** Her Favoritos (#1174): "O Farol de Areia (2012)". */
   favorites: {
     title: 'Favoritos',
+    titled: (title: string, year: number | null) =>
+      year === null ? title : `${title} (${year})`,
   },
   /** No Lista and nothing in the Histórico to show (#929). */
   nothingYet: 'Nada público no Histórico nem nas Listas ainda.',

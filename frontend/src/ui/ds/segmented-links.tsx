@@ -62,17 +62,20 @@ export function SegmentedLinks({
           className={linkClass(scroll, o.current)}
         >
           {o.label}
-          {!!o.count && (
-            <>
-              {' '}
-              <span className="ml-1 font-normal text-fg-2 tabular-nums">
-                {o.count}
-              </span>
-            </>
-          )}
+          <Count of={o.count} />
         </AppLink>
       ))}
     </nav>
+  )
+}
+
+function Count({ of }: { of?: number }) {
+  if (!of) return null
+  return (
+    <>
+      {' '}
+      <span className="ml-1 font-normal text-fg-2 tabular-nums">{of}</span>
+    </>
   )
 }
 

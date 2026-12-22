@@ -159,6 +159,23 @@ function VideoSection({ values }: { values: PlaybackProfile }) {
   )
 }
 
+function ThemeSection({ values }: { values: PlaybackProfile }) {
+  return (
+    <Panel
+      id="aparencia"
+      title="Aparência"
+      lead="Catálogo, títulos, player e TV ficam sempre no escuro."
+    >
+      <SelectField
+        name="tema"
+        label="Tema no celular e na web"
+        options={options(THEME_OPTIONS)}
+        defaultValue={values.theme ?? 'system'}
+      />
+    </Panel>
+  )
+}
+
 /** `/reproducao`: a Pessoa's playback preferences, her Avatar and her PIN,
  * and, on her own page, this browser's and the Casa's settings. */
 export function PlaybackSettings({
@@ -192,18 +209,7 @@ export function PlaybackSettings({
       >
         {(changed) => (
           <>
-            <Panel
-              id="aparencia"
-              title="Aparência"
-              lead="Catálogo, títulos, player e TV ficam sempre no escuro."
-            >
-              <SelectField
-                name="tema"
-                label="Tema no celular e na web"
-                options={options(THEME_OPTIONS)}
-                defaultValue={values.theme ?? 'system'}
-              />
-            </Panel>
+            <ThemeSection values={values} />
             <AudioSection values={values} />
             <SubtitleSection values={values} changed={changed} />
             <AppearanceSection values={values} />

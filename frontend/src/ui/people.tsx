@@ -112,7 +112,7 @@ import type {
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
-import { FavoritePosters, favoriteTitle } from './favorite-posters'
+import { FavoritePosters } from './favorite-posters'
 import { ratingFromFive } from './ds/nota'
 import { TargetField, type Target } from './film-lookup'
 import { useHydrated } from '@tanstack/react-router'
@@ -804,6 +804,8 @@ const FAVORITES = {
   down: (title: string) => `Descer ${title}`,
   remove: (title: string) => `Tirar ${title} dos Favoritos`,
   removeShort: 'Tirar',
+  titled: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
 } as const
 
 // Meu gosto's "Quem cuida de você" (#518): the Contas that kept her before she claimed her Pessoa.
@@ -961,7 +963,7 @@ function FavoriteRow({
   return (
     <li className="flex flex-wrap items-center justify-between gap-sm border-rule py-sm not-first:border-t">
       <span className="min-w-0 flex-1 basis-[200px]">
-        {favoriteTitle(f.title, f.year)}
+        {FAVORITES.titled(f.title, f.year)}
       </span>
       <span className="flex flex-wrap gap-xs">
         {i > 0 && (
