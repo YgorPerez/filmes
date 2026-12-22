@@ -10,7 +10,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.facebook.cache.disk.DiskCacheConfig
@@ -105,7 +104,7 @@ internal object VideoCache {
         if (current == null || bytes < capacity) {
             release()
             capacity = bytes
-            current = SimpleCache(File(app.cacheDir, "video"), LeastRecentlyUsedCacheEvictor(bytes),
+            current = SimpleCache(File(app.cacheDir, "video"), EdgesLast(bytes),
                 StandaloneDatabaseProvider(app))
         }
         return requireNotNull(current)
@@ -213,7 +212,7 @@ internal object VideoCache {
                 }
             }
         }
-        return Phone(factory, kept) {
+        return Phone(BufferedReads(factory), kept) {
             cached?.first?.let { size ->
                 if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).execute().use {
                     if (it.isSuccessful) it.header("Content-Length")?.toLongOrNull()?.takeIf { n -> n > 0 } else null
@@ -231,6 +230,6 @@ internal object VideoCache {
             .setUpstreamDataSourceFactory(EngineUpstream(DefaultDataSource.Factory(app)))
             .setCacheKeyFactory { spec -> if (spec.uri.toString() == url) key else digest(spec.uri.toString()) }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return DefaultMediaSourceFactory(cached)
+        return DefaultMediaSourceFactory(BufferedReads(cached))
     }
 }

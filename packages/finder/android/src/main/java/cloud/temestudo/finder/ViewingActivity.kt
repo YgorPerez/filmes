@@ -499,7 +499,7 @@ open class ViewingActivity : Activity() {
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
             } ?: return finish()
             getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
-            keepEngine()
+            if (!session.has("film")) keepEngine()
         }
         loading = PlayerLoading(this, LiveSocket.http).apply {
             action.setOnClickListener { chooseSource() }
@@ -578,8 +578,7 @@ open class ViewingActivity : Activity() {
                 followMarkers()
                 loadingStep()
                 loading.estimate()
-                if (replay?.address?.waited != true || controls.prepared != null) replayWaited = 0
-                else if (++replayWaited > 2) leaveReplay(titleId, dead = false)
+                replay?.let(::followReplay)
                 main.postDelayed(this, 500)
                 checkStall()
             }
@@ -1206,8 +1205,13 @@ open class ViewingActivity : Activity() {
         if (isTelevision() && !loading.alternative.hasFocus()) loading.action.requestFocus()
     }
 
-    /** Half seconds a play from the device has waited, before its first frame, for a byte it lacks. */
-    private var replayWaited = 0
+    /** Every half second of a play from the device: the engine starts by itself when no frame starts it. */
+    private fun followReplay(self: Replay) {
+        self.ticks++
+        if (self.address.waited || self.ticks > 4) self.open()
+        if (!self.address.waited || controls.prepared != null) self.waits = 0
+        else if (++self.waits > REPLAY_WAITS) leaveReplay(titleId, dead = false)
+    }
 
     private fun checkStall() {
         val source = playingSource ?: return
@@ -1461,7 +1465,9 @@ open class ViewingActivity : Activity() {
         endReplay()
         replayKey = keyOfPlay(id)
         val wanted = session.optInt("resolution")
-        if (!startReplay(id, wanted)) resolve(id, 0, wanted.takeIf { it > 0 })
+        if (startReplay(id, wanted)) return
+        keepEngine()
+        resolve(id, 0, wanted.takeIf { it > 0 })
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
         }
@@ -1543,6 +1549,19 @@ open class ViewingActivity : Activity() {
         var url: String? = null
         val waiting = mutableListOf<(String) -> Unit>()
         var confirmed = false
+        var ticks = 0
+        /** Half seconds it has waited, before the first frame, for a byte the device lacks. */
+        var waits = 0
+        /** The player went back to the whole frame before the saved place. */
+        var aligned = false
+        /** Opens the torrent, once: starting the engine beside the first frame would hold that back. */
+        var connect: (() -> Unit)? = null
+
+        fun open() {
+            val run = connect ?: return
+            connect = null
+            run()
+        }
 
         fun settle() {
             if (confirmed && url != null && replay === this) replay = null
@@ -1554,6 +1573,8 @@ open class ViewingActivity : Activity() {
     private var replayAddress: EngineAddress? = null
 
     private fun endReplay() {
+        // Closed for good, or another way in: the engine may no longer wait for a frame.
+        if (replay?.connect != null) keepEngine()
         replay = null
     }
 
@@ -1594,19 +1615,22 @@ open class ViewingActivity : Activity() {
         replayAddress = address
         load(id, source, null)
         fun gone() = ended || replayAddress !== address
-        openInEngine(engine, data, torrent, ::gone, { opening = it }) { opened ->
-            if (gone()) return@openInEngine false
-            opened.onSuccess {
-                val url = it.getString("url")
-                address.give(url)
-                self.url = url
-                self.waiting.forEach { run -> run(url) }
-                self.settle()
-            }.onFailure {
-                address.fail(it)
-                if (replay === self) leaveReplay(id, dead = true)
+        self.connect = {
+            keepEngine()
+            openInEngine(engine, data, torrent, ::gone, { opening = it }) { opened ->
+                if (gone()) return@openInEngine false
+                opened.onSuccess {
+                    val url = it.getString("url")
+                    address.give(url)
+                    self.url = url
+                    self.waiting.forEach { run -> run(url) }
+                    self.settle()
+                }.onFailure {
+                    address.fail(it)
+                    if (replay === self) leaveReplay(id, dead = true)
+                }
+                opened.isSuccess
             }
-            opened.isSuccess
         }
         confirmReplay(id, self)
         return true
@@ -2083,12 +2107,15 @@ open class ViewingActivity : Activity() {
     /** The engine stays up from the tap on play until this player closes (#2794). */
     private fun keepEngine() {
         val engine = torrentEngine ?: return
+        if (engineKept) return
+        engineKept = true
         torrentWorker.execute {
             val stay = runCatching { engine.stay(System.identityHashCode(this)) }.getOrNull() ?: return@execute
             synchronized(staying) { if (isDestroyed) engine.close(stay) else staying += stay }
         }
     }
 
+    private var engineKept = false
     private val staying = mutableListOf<String>()
 
     /** The player closed: nothing keeps the engine up. */
@@ -2830,12 +2857,21 @@ open class ViewingActivity : Activity() {
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
                 outcomes.rendered()
+                replay?.open()
                 rendered()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
                 if (ended || titleView !== view) return
                 playback.speechSync?.select(tracks)
+                if (tracks.groups.isNotEmpty() && replay?.aligned == false) {
+                    // The picture can only start at a whole frame, some seconds apart: decoding from there
+                    // to the exact place would take longer than everything else (#2846).
+                    replay?.aligned = true
+                    media.setSeekParameters(androidx.media3.exoplayer.SeekParameters.PREVIOUS_SYNC)
+                    media.seekTo(media.currentPosition)
+                    media.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+                }
                 if (tracks.groups.isNotEmpty()) {
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
@@ -2944,6 +2980,8 @@ open class ViewingActivity : Activity() {
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
 /** How much of a source plays before most of the others the race got ready close. */
 private const val SETTLED_MS = 20_000L
+/** Half seconds a play from the device waits for the engine to bring a byte it lacks; then the others are tried. */
+private const val REPLAY_WAITS = 12
 /** How long a play from the device waits to ask the server again, when it could not. */
 private const val CONFIRM_AGAIN_MS = 5_000L
 /** The server refuses the play itself: no account, no permission, a login that ended. */

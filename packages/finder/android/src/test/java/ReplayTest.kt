@@ -120,6 +120,49 @@ class ReplayTest {
         assertEquals(2, reads.size)
     }
 
+    @Test fun aLongPlayPushesOutItsOwnMiddleBeforeTheStart() {
+        val url = "http://127.0.0.1:${server.port}/$file"
+        val tail = 5 * 1024 * 1024
+        sample = "abcd" + "m".repeat(tail)
+        fun part(start: Long, size: Long) {
+            val source = VideoCache.phone(app, url, "viewer/film", 8, torrent = true).createDataSource()
+            source.open(DataSpec(Uri.parse(url), start, size))
+            DataSourceUtil.readToEnd(source)
+            source.close()
+        }
+        part(0, 4)
+        for (start in listOf(100L, 200L, 300L)) part(start, 4)
+        reads.clear()
+        part(300, 4)
+        part(0, 4)
+        assertEquals(emptyList<String>(), reads)
+        part(100, 4)
+        assertEquals(listOf("bytes=100-103"), reads)
+    }
+
+    @Test fun smallReadsComeFromMemoryAndNothingIsLostBetweenThemAndLargeOnes() {
+        sample = (0 until 20_000).joinToString("") { ('a' + it % 23).toString() }
+        var disk = 0
+        val under = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        val source = BufferedReads {
+            val http = under.createDataSource()
+            object : androidx.media3.datasource.DataSource by http {
+                override fun read(buffer: ByteArray, offset: Int, length: Int) = http.read(buffer, offset, length).also { disk++ }
+            }
+        }.createDataSource()
+        source.open(DataSpec(Uri.parse(server.url("/film.mp4").toString()), 0, 20_000))
+        val got = StringBuilder()
+        val part = ByteArray(5_000)
+        while (true) {
+            val n = source.read(part, 0, if (got.length < 6_000) 2 else part.size)
+            if (n < 0) break
+            got.append(String(part, 0, n))
+        }
+        source.close()
+        assertEquals(sample, got.toString())
+        assertTrue("$disk reads", disk < 100)
+    }
+
     @Test fun aFinishedTitleIsForgottenAndAWeekOldOneToo() {
         var now = System.currentTimeMillis()
         val plays = LastPlays(LastPlays.folder(app.cacheDir)) { now }

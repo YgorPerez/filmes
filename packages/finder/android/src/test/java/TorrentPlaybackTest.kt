@@ -258,10 +258,12 @@ class TorrentPlaybackTest {
             val first = player()!!
             assertEquals(onDevice, first.url)
             assertEquals(17_000L, first.currentPosition)
-            // The server is asked meanwhile, and the engine opens the torrent.
+            // The server is asked meanwhile, and the engine opens the torrent after the first frame.
             assertEquals(1, phone.asked.size)
-            assertTrue(fake.paths().any { it.endsWith("/create") })
+            assertFalse(fake.paths().any { it.endsWith("/create") })
+            PlayerEvents.listener.onRenderedFirstFrame()
             PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            assertEquals(1, fake.paths().count { it.endsWith("/create") })
             phone.answer(film())
             idle()
             assertSame(first, player())
@@ -288,6 +290,7 @@ class TorrentPlaybackTest {
         playedTo(17_000)
         fake.create = 504
         again { phone, player ->
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
             assertNull(player())
             assertEquals(JSONArray().put("a".repeat(64)).toString(), phone.asked.last().getJSONArray("failedFiles").toString())
             // The bytes went with the cache: nothing else starts by itself either.
