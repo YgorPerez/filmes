@@ -12,6 +12,14 @@ const config = mergeConfig(getDefaultConfig(__dirname), {
           type: 'sourceFile',
           filePath: require.resolve(name.replace(/^react/, 'native-react')),
         }
+      // The path alias of components.json and tsconfig.json (#2748): the
+      // React Native Reusables pieces import `@/cn` and `@/ui/text`.
+      if (name.startsWith('@/'))
+        return context.resolveRequest(
+          context,
+          path.join(__dirname, name.slice(2)),
+          platform,
+        )
       return context.resolveRequest(context, name, platform)
     },
   },

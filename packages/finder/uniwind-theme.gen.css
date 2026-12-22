@@ -44,6 +44,25 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 20px;
+  --color-background: #130c10;
+  --color-foreground: #f6eff2;
+  --color-card: #1d151a;
+  --color-card-foreground: #f6eff2;
+  --color-popover: #1d151a;
+  --color-popover-foreground: #f6eff2;
+  --color-primary: #d42855;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #1d151a;
+  --color-secondary-foreground: #f6eff2;
+  --color-muted: #2a1f25;
+  --color-muted-foreground: #b9abb2;
+  --color-accent: #46363f;
+  --color-accent-foreground: #f6eff2;
+  --color-destructive: #ff8a5c;
+  --color-border: #382a32;
+  --color-input: #7e6d76;
+  --color-ring: #f6eff2;
+  --radius: 12px;
 }
 
 @utility text-display {
