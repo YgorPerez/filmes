@@ -45,10 +45,16 @@ import { ListFilterControls, TriToggle } from './list-filters'
 // address, or a new Session when a group watches.
 
 type ListGroup = (typeof LIST_GROUPS)[number]
+/** The values on of a group that it does not list. */
+function unlisted(group: Group | FilterGroup, on: object = {}) {
+  const listed = new Set(group.options.map(({ value }) => value))
+  return Object.keys(on).filter((value) => !listed.has(value))
+}
+
 type Names = Readonly<Record<string, Readonly<Record<string, string>>>>
 
 /** The list groups the row's chips hold: the sheet shows the rest. */
-const QUICK: readonly string[] = ['genres', 'decades', 'services']
+const QUICK = new Set(['genres', 'decades', 'services'])
 
 /** The groups too large to list, each found by a search. */
 const SEARCHES: Partial<Record<ListGroup, string>> = {
@@ -92,9 +98,7 @@ function useNames(person: string, groups: readonly Group[], state: ListState) {
     const field = GALLERY_PARAMS[id].include
     const group = groups.find((g) => g.key === field)
     if (!group?.lookup || id === 'tags') return []
-    return Object.keys(state[id] ?? {})
-      .filter((value) => !group.options.some((o) => o.value === value))
-      .map((value) => ({ id, field, value }))
+    return unlisted(group, state[id]).map((value) => ({ id, field, value }))
   })
   const asked = useQuery({
     queryKey: ['casa-filter-names', person, unknown],
@@ -153,9 +157,10 @@ function useListGroups(
     listed.map((group) => ({
       ...group,
       options: [
-        ...Object.keys(state[group.id] ?? {})
-          .filter((value) => !group.options.some((o) => o.value === value))
-          .map((value) => ({ value, label: nameOf(group.id, value) })),
+        ...unlisted(group, state[group.id]).map((value) => ({
+          value,
+          label: nameOf(group.id, value),
+        })),
         ...group.options,
       ],
     }))
@@ -226,7 +231,7 @@ function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
 function Offers({ groups, draft, set }: Draft) {
   const group = groups.find(({ key }) => key === 'oferta')
   if (!group) return null
-  const on: readonly string[] = offersOf(draft)
+  const on = new Set<string>(offersOf(draft))
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className="mb-1.5 p-0 text-control-s">{group.title}</legend>
@@ -235,14 +240,14 @@ function Offers({ groups, draft, set }: Draft) {
           <TriChip
             key={value}
             label={label}
-            state={on.includes(value) ? 'include' : 'none'}
+            state={on.has(value) ? 'include' : 'none'}
             onCycle={() =>
               set(
                 gallerySearch({
                   ...draft,
                   oferta: offerField(
-                    on.includes(value)
-                      ? on.filter((offer) => offer !== value)
+                    on.has(value)
+                      ? [...on].filter((offer) => offer !== value)
                       : [...on, value],
                   ),
                 }),
@@ -269,7 +274,7 @@ function GroupChips({
   const seen = groups.find((group) => group.key === 'visto')
   if (!people) return null
   const { destaque: _, ...own } = filters
-  const on = filters.grupo?.split(',') ?? []
+  const on = new Set(filters.grupo?.split(','))
   const everyone = seen && pick(own, seen, 'todos')
   return (
     <>
@@ -279,7 +284,7 @@ function GroupChips({
         choices={people.options.map(({ value, label }) => ({
           key: value,
           label,
-          on: on.includes(value),
+          on: on.has(value),
           next: pick(own, people, value),
         }))}
         hrefOf={hrefOf}
@@ -405,16 +410,15 @@ const highlighted = (choices: ExploreChrome['highlights']) =>
     return { ...choice, next: destaque ? { destaque } : {} }
   })
 
-export function CasaExploreHead(props: ExploreHeadProps) {
-  const { person, filters, page, hrefOf, open } = props
-  const { groups, chrome } = page
-  const { search, count, apply, own, served } = useCasaSearch(props)
-  const { named, learn } = useListGroups(person, groups, search)
-  const alone = !filters.grupo
-  const listed = !!filters.destaque
-  const topRated = groups.find((group) => group.key === 'maior_nota')
-  const row = (band: ReactNode, openFacet: (facet: string) => void) => ({
-    kinds: <KindChips search={search} none={listed} {...own} />,
+/** The row's chips: kinds, Destaques, quick filters and Ordenar. */
+function headerRow(
+  { filters, page: { groups, chrome }, hrefOf, open }: ExploreHeadProps,
+  { search, own, served }: ReturnType<typeof useCasaSearch>,
+  band: ReactNode,
+  openFacet: (facet: string) => void,
+) {
+  return {
+    kinds: <KindChips search={search} none={!!filters.destaque} {...own} />,
     highlights: chrome && !search.q && (
       <HighlightChips lists={false} arrivals={false}>
         <ShelfChips
@@ -448,11 +452,21 @@ export function CasaExploreHead(props: ExploreHeadProps) {
       />
     ),
     active: band,
-  })
+  }
+}
+
+export function CasaExploreHead(props: ExploreHeadProps) {
+  const { person, filters, page, open } = props
+  const { groups } = page
+  const casa = useCasaSearch(props)
+  const { search, count, apply } = casa
+  const { named, learn } = useListGroups(person, groups, search)
+  const alone = !filters.grupo
+  const topRated = groups.find((group) => group.key === 'maior_nota')
   return (
     <ListFilterControls
       applied={search}
-      groups={(state) => named(state).filter(({ id }) => !QUICK.includes(id))}
+      groups={(state) => named(state).filter(({ id }) => !QUICK.has(id))}
       named={named}
       inline
       pages
@@ -461,10 +475,12 @@ export function CasaExploreHead(props: ExploreHeadProps) {
           search={
             <>
               <Search filters={filters} go={open} />
-              {!listed && <FiltersButton on={on} onOpen={() => openSheet()} />}
+              {!filters.destaque && (
+                <FiltersButton on={on} onOpen={() => openSheet()} />
+              )}
             </>
           }
-          row={row(band, openSheet)}
+          row={headerRow(props, casa, band, openSheet)}
         />
       )}
       sheet={SHEET}

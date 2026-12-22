@@ -21,7 +21,7 @@ import {
   FinderHome,
 } from './ds/finder-home'
 import { Alert, EmptyState } from './ds/notice'
-import { ScreenBackLink } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { TabBar } from './ds/tab-bar'
 import {
   DeviceSettings,

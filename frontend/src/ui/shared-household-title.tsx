@@ -26,6 +26,19 @@ import {
 // the title page over what the server sends of it. All of them open, as on
 // `/filme`.
 
+/** Her avatar, for a name beside it. */
+export const CasaFace = ({ name, avatar }: Omit<Viewer, 'person'>) => (
+  <Avatar
+    named
+    person={{
+      ...avatar,
+      name,
+      initial: avatar?.initial ?? name.slice(0, 1),
+      color: avatar?.color ?? 1,
+    }}
+  />
+)
+
 /** Who watches: each face with its name. */
 export function CasaViewers({ viewers }: { viewers: readonly Viewer[] }) {
   const label = useId()
@@ -37,15 +50,7 @@ export function CasaViewers({ viewers }: { viewers: readonly Viewer[] }) {
       <ul aria-labelledby={label} className="flex flex-wrap gap-x-4 gap-y-2">
         {viewers.map(({ person, name, avatar }) => (
           <li key={person} className="flex items-center gap-2 text-control-m">
-            <Avatar
-              named
-              person={{
-                ...avatar,
-                name,
-                initial: avatar?.initial ?? name.slice(0, 1),
-                color: avatar?.color ?? 1,
-              }}
-            />
+            <CasaFace name={name} avatar={avatar} />
             {name}
           </li>
         ))}
@@ -220,5 +225,5 @@ export function CasaSections({ page }: { page: TitlePage }) {
     cast: <Cast key="cast" cast={about.cast ?? []} />,
     ficha: <Ficha key="ficha" rows={about.ficha ?? []} />,
   }
-  return titleShortcuts(page).map((key) => drawn[key])
+  return <>{titleShortcuts(page).map((key) => drawn[key])}</>
 }

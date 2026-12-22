@@ -19,11 +19,10 @@ import type {
   SharedSelection,
 } from '#/content/shared-household'
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
-import { Avatar } from './ds/avatar'
 import { buttonClass } from './ds/button-class'
 import { EpisodeAction, FilmPlayer } from './film-watch'
 import { EpisodePreview, useSeason } from './season-previews'
-import { CasaSections } from './shared-household-title'
+import { CasaFace, CasaSections } from './shared-household-title'
 import { activeViewer } from './shared-household-viewer'
 import { useShowControls } from './show-controls'
 
@@ -113,13 +112,7 @@ function PlayerActions({
     <>
       {selected.viewers.length > 1 && (
         <p className="flex items-center gap-2 text-body-m">
-          <Avatar
-            person={{
-              ...chooser.avatar,
-              color: chooser.avatar.color ?? 0,
-              name: chooser.name,
-            }}
-          />
+          <CasaFace name={chooser.name} avatar={chooser.avatar} />
           Quem escolhe · {chooser.name}
         </p>
       )}
