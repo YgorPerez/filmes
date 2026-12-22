@@ -3527,6 +3527,9 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   expect(asked.map((a) => a.from)).toEqual([0, 1, 0])
 })
 
+// For the tests that count or hold a request: on a page the service worker
+// controls, one now and then reaches the server without passing by
+// `page.route` (#2839), and the film plays with the test none the wiser.
 const networkTest = test.extend({ serviceWorkers: 'block' })
 
 networkTest(
@@ -4499,70 +4502,71 @@ test('video cache reuses verified bytes only in the authorized profile', async (
 
 for (const attempt of [1, 2]) {
   const step = attempt === 1 ? 'discovering' : 'replacing'
-  test(`opening a film page from a list while ${step} a source keeps the original request @layout`, async ({
-    page,
-  }) => {
-    await loginAsBruno(page)
-    const list = await engineRun((engine) =>
-      engine.run(
-        listCreate({
-          title: 'Faróis',
-          ranked: false,
-          visibility: 'private',
-          items: [{ film: 'tt9000101' }],
-        }),
-        { owner: 'bruno' },
-      ),
-    )
-    const origin = '/explorar?lista_id=' + list.id
-    await page.goto(origin)
-    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
-    await reactHydrated(poster)
-    await poster.click()
-    const sheet = page.getByRole('dialog')
-    if (attempt === 2) {
-      await page.route('**/fixture.webm', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'video/webm',
-          body: 'broken',
-        }),
+  networkTest(
+    `opening a film page from a list while ${step} a source keeps the original request @layout`,
+    async ({ page }) => {
+      await loginAsBruno(page)
+      const list = await engineRun((engine) =>
+        engine.run(
+          listCreate({
+            title: 'Faróis',
+            ranked: false,
+            visibility: 'private',
+            items: [{ film: 'tt9000101' }],
+          }),
+          { owner: 'bruno' },
+        ),
       )
-    }
-    const release = Promise.withResolvers<void>()
-    let requests = 0
-    await page.route('**/api/tv/resolver', async (route) => {
-      requests++
-      if (requests === attempt) await release.promise
-      await route.continue()
-    })
-    try {
+      const origin = '/explorar?lista_id=' + list.id
+      await page.goto(origin)
+      const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+      await reactHydrated(poster)
+      await poster.click()
+      const sheet = page.getByRole('dialog')
+      if (attempt === 2) {
+        await page.route('**/fixture.webm', (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'video/webm',
+            body: 'broken',
+          }),
+        )
+      }
+      const release = Promise.withResolvers<void>()
+      let requests = 0
+      await page.route('**/api/tv/resolver', async (route) => {
+        requests++
+        if (requests === attempt) await release.promise
+        await route.continue()
+      })
+      try {
+        await sheet
+          .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+          .click()
+        await expect.poll(() => requests).toBe(attempt)
+        await sheet.getByRole('link', { name: 'Abrir página' }).click()
+        await expect(page).toHaveURL(/\/filme\/tt9000101$/)
+        await expect(sheet).toHaveAttribute('data-size', 'page')
+      } finally {
+        release.resolve()
+      }
+      const video = sheet.locator('video')
+      await expect(video).toBeVisible()
+      await expect(video).toHaveJSProperty('paused', false)
+      await expect(video).toBeInViewport({ ratio: 0.99 })
+      await page.goBack()
+      await expect(sheet).toHaveAttribute('data-size', 'tall')
+      await expect(video).toHaveJSProperty('paused', false)
+      expect(requests).toBe(attempt)
       await sheet
-        .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+        .getByRole('button', { name: 'Fechar', exact: true })
+        .first()
         .click()
-      await expect.poll(() => requests).toBe(attempt)
-      await sheet.getByRole('link', { name: 'Abrir página' }).click()
-      await expect(page).toHaveURL(/\/filme\/tt9000101$/)
-      await expect(sheet).toHaveAttribute('data-size', 'page')
-    } finally {
-      release.resolve()
-    }
-    const video = sheet.locator('video')
-    await expect(video).toBeVisible()
-    await expect(video).toHaveJSProperty('paused', false)
-    await expect(video).toBeInViewport({ ratio: 0.99 })
-    await page.goBack()
-    await expect(sheet).toHaveAttribute('data-size', 'tall')
-    await expect(video).toHaveJSProperty('paused', false)
-    expect(requests).toBe(attempt)
-    await sheet
-      .getByRole('button', { name: 'Fechar', exact: true })
-      .first()
-      .click()
-    await expect(page.locator('video')).toHaveCount(0)
-    await expect(page).toHaveURL(origin)
-    await expect(poster).toBeVisible()
-  })
+      await expect(page.locator('video')).toHaveCount(0)
+      await expect(page).toHaveURL(origin)
+      await expect(poster).toBeVisible()
+    },
+  )
 }
 
 for (const surface of ['sheet', 'title']) {
