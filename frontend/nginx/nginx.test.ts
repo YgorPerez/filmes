@@ -244,6 +244,28 @@ describe('the finder.temestudo.cloud vhost, its uploads and files', () => {
     ).toEqual([['Cache-Control', 'no-cache', 'always']])
   })
 
+  test("Android reads the app's links from the app on the Finder itself, with no redirect (#2756)", () => {
+    const https = servers.find(
+      (s) =>
+        named(s.children, 'server_name').some((d) =>
+          d.args.includes('finder.temestudo.cloud'),
+        ) && named(s.children, 'listen').some((l) => l.args.includes('ssl')),
+    )
+    const path = '/.well-known/assetlinks.json'
+    const taking = named(https?.children, 'location').filter((l) => {
+      const [modifier, value] = l.args.length > 1 ? l.args : ['', l.args[0]]
+      return modifier.startsWith('~')
+        ? new RegExp(value).test(path)
+        : path.startsWith(value)
+    })
+    // Only `location /`: the acme-challenge one is a sibling under /.well-known.
+    expect(taking.map((l) => l.args.join(' '))).toEqual(['/'])
+    expect(named(taking[0].children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+    expect(named(taking[0].children, 'return')).toEqual([])
+  })
+
   test('the deploy installs every file here, each under a filmes name', () => {
     expect(HOST_CONFIG.map(([name]) => name).sort()).toEqual([
       'cloudflare-ips.conf',

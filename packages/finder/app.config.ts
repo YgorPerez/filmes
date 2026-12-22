@@ -2,6 +2,7 @@
 // from this, the plugins in plugins/ and the local modules in modules/.
 import type { ExpoConfig } from 'expo/config'
 import { existsSync } from 'node:fs'
+import { LINK_HOST } from './app-links.ts'
 import version from './app-version.json' with { type: 'json' }
 
 const link = (host: string, path?: string) => ({
@@ -22,6 +23,22 @@ const ROUTED = [
   'amigos',
   'downloads',
 ]
+/** The site's pages that open in the app (#2756): the routes of ROUTED the
+ * site has too, on verified https links. Plain `path` and `pathPrefix`: an
+ * older Android ignores `pathAdvancedPattern` and would then take the whole
+ * site, /entrar included. */
+const SITE_PATHS = [
+  { pathPrefix: '/filme/' },
+  { pathPrefix: '/serie/' },
+  { pathPrefix: '/nome/' },
+  { path: '/sessoes' },
+  { pathPrefix: '/sessoes/' },
+  { path: '/explorar' },
+  { path: '/buscar' },
+  { path: '/voce' },
+  { path: '/amigos' },
+]
+
 /** The certificate of the key the site signs updates with (#2757), which
  * `frontend/scripts/updates-wizard.sh` writes; the key never comes here. */
 export const UPDATES_CERTIFICATE = './certs/updates.pem'
@@ -81,6 +98,18 @@ const config: ExpoConfig = {
       {
         ...link('filme'),
         data: ROUTED.map((host) => ({ scheme: 'finder', host })),
+      },
+      // The same pages from the site, without asking which app: Android checks
+      // the site's /.well-known/assetlinks.json names this APK (#2756).
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        category: ['DEFAULT', 'BROWSABLE'],
+        data: SITE_PATHS.map((path) => ({
+          scheme: 'https',
+          host: LINK_HOST,
+          ...path,
+        })),
       },
     ],
   },

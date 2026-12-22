@@ -25,6 +25,7 @@ import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
+import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
@@ -209,6 +210,12 @@ const TraktRoute = TraktRouteImport.update({
   path: '/trakt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownAssetlinksDotjsonRoute =
+  DotwellKnownAssetlinksDotjsonRouteImport.update({
+    id: '/.well-known/assetlinks.json',
+    path: '/.well-known/assetlinks.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const OwnerChegouRoute = OwnerChegouRouteImport.update({
   id: '/chegou',
   path: '/chegou',
@@ -771,6 +778,7 @@ export interface FileRoutesByFullPath {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
@@ -891,6 +899,7 @@ export interface FileRoutesByTo {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
@@ -1014,6 +1023,7 @@ export interface FileRoutesById {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
@@ -1137,6 +1147,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
     | '/feed'
@@ -1257,6 +1268,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
     | '/feed'
@@ -1379,6 +1391,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
     | '/_owner/dica'
     | '/_owner/feed'
@@ -1502,6 +1515,7 @@ export interface RootRouteChildren {
   SaudeRoute: typeof SaudeRoute
   TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
+  DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
   AppAtualizacaoRoute: typeof AppAtualizacaoRouteWithChildren
   AvataresSplatRoute: typeof AvataresSplatRoute
@@ -1668,6 +1682,13 @@ declare module '@tanstack/react-router' {
       path: '/trakt'
       fullPath: '/trakt'
       preLoaderRoute: typeof TraktRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/assetlinks.json': {
+      id: '/.well-known/assetlinks.json'
+      path: '/.well-known/assetlinks.json'
+      fullPath: '/.well-known/assetlinks.json'
+      preLoaderRoute: typeof DotwellKnownAssetlinksDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_owner/chegou': {
@@ -2552,6 +2573,7 @@ const rootRouteChildren: RootRouteChildren = {
   SaudeRoute: SaudeRoute,
   TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
+  DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   AceiteExcluirContaRoute: AceiteExcluirContaRoute,
   AppAtualizacaoRoute: AppAtualizacaoRouteWithChildren,
   AvataresSplatRoute: AvataresSplatRoute,
