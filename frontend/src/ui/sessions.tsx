@@ -168,7 +168,10 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
       </button>
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        // As Cancelar: off while the post runs.
+        onClose={() => {
+          if (busy === null) setOpen(false)
+        }}
         look="confirm"
         labelledBy={heading}
         describedBy={description}
