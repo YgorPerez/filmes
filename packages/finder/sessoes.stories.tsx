@@ -5,7 +5,8 @@ import { storySessions } from './story-sessions'
 
 // Sessões on the phone and the TV (#2723): Pedir filme with Ana and
 // Iara in the room, then the Casa's Sessões, the open ones first and two on
-// the same day, and the way in with a Código. The page scrolls on its own, in her shell.
+// the same day, and the way in with a Código. As in the app, the page sits
+// in the frame's own scroll and margin.
 
 export default {
   title: 'Screens/Sessoes',
@@ -36,15 +37,21 @@ const PROFILES = [
   { person: 'teo', name: 'Teo' },
 ]
 
-function Sessoes({ television }: { television: boolean }) {
+function Sessoes({
+  television,
+  viewers = ['ana', 'iara'],
+}: {
+  television: boolean
+  viewers?: string[]
+}) {
   return (
-    <ScreenFrame television={television} tab="sessions" scrolls={false}>
+    <ScreenFrame television={television} tab="sessions">
       <SessionsScreen
         enter={press}
         tv={television}
         access={access}
         profiles={PROFILES}
-        viewers={['ana', 'iara']}
+        viewers={viewers}
         chosen="ana"
         back={press}
         open={press}
@@ -54,5 +61,11 @@ function Sessoes({ television }: { television: boolean }) {
 }
 
 export const Phone = { ...phone, render: () => <Sessoes television={false} /> }
+
+/** Ana alone: the hint says why Recomendar já waits (#2885). */
+export const PhoneAlone = {
+  ...phone,
+  render: () => <Sessoes television={false} viewers={['ana']} />,
+}
 
 export const TV = { ...tv, render: () => <Sessoes television /> }

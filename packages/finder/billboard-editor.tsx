@@ -14,6 +14,7 @@ import type {
   SessionView,
   SessionCard,
 } from './session-view'
+import { BarRoom } from './viewport-root'
 
 type Props = {
   view: SessionView
@@ -431,16 +432,18 @@ export function BillboardEditor(props: Props) {
       )}
       {visible && (
         <Modal onRequestClose={close}>
-          <ScrollView
-            className="bg-sunken"
-            contentContainerClassName="p-6 gap-4"
-          >
-            {status === 'sending' ? (
-              <Text className={body}>Enviando…</Text>
-            ) : (
-              <EditForm {...props} state={state} />
-            )}
-          </ScrollView>
+          <BarRoom className="bg-sunken">
+            <ScrollView
+              className="bg-sunken"
+              contentContainerClassName="p-6 gap-4"
+            >
+              {status === 'sending' ? (
+                <Text className={body}>Enviando…</Text>
+              ) : (
+                <EditForm {...props} state={state} />
+              )}
+            </ScrollView>
+          </BarRoom>
         </Modal>
       )}
     </>

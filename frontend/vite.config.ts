@@ -265,9 +265,10 @@ export default defineConfig({
                 // the Friends screen, and the Friends screen none of the popovers.
                 // The data attributes are what those pieces read of the tooltip and the
                 // collapsible: in another chunk, this one imports it back and breaks initialization.
+                // `theme-of` is theirs too, too small for a file of its own.
                 {
                   name: 'floating',
-                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
+                  test: /\/ui\/ds\/theme-of\.ts$|\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
                   minShareCount: 2,
                   priority: 7,
                 },
@@ -310,8 +311,9 @@ export default defineConfig({
                   // Friends and Explore share the list controls. Keep filters
                   // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
+                  // The Casa's fields are built on the ones here.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

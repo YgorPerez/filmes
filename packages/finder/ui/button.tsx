@@ -6,9 +6,12 @@
 // the variant's own fill or outline is a face drawn inside it. `Choice`
 // (access.tsx) is this Button with the props the screens already pass.
 import * as React from 'react'
-import { Pressable, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import { cn } from '@/cn'
+import { useLanding } from '../use-landing'
 import { choiceLook, type ChoiceVariant } from '../choice-look'
+import { focusOn } from '../question'
+import { startsFocus } from '../tv-focus'
 import { TextClassContext } from './text'
 
 type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'children'> & {
@@ -55,8 +58,12 @@ function Button({
   selected,
   excluded,
   children,
+  hasTVPreferredFocus,
+  onFocus,
+  ref,
   ...props
 }: ButtonProps) {
+  const landing = useLanding(!!hasTVPreferredFocus, ref)
   const look = buttonVariants({
     variant,
     size,
@@ -71,6 +78,12 @@ function Button({
         // (Choice's `checked`) stays a switch.
         role={props.accessibilityRole ? undefined : 'button'}
         {...props}
+        hasTVPreferredFocus={startsFocus(Platform.isTV, hasTVPreferredFocus)}
+        ref={landing}
+        onFocus={(event) => {
+          if (Platform.isTV) focusOn(landing.current)
+          onFocus?.(event)
+        }}
         className={cn(look.box, className)}
       >
         {look.face && <View className={look.face} />}

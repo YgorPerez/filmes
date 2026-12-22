@@ -16,12 +16,15 @@ export function TellSession({
   session,
   film,
   primary = false,
+  preferred = false,
 }: {
   access: SessionAccess
   session: string
   film?: string
   /** Telling how it went is what this page is for now. */
   primary?: boolean
+  /** The TV's focus lands on it. */
+  preferred?: boolean
 }) {
   const [draft, edit] = useState<SessionResponse>()
   const [busy, wait] = useState(false)
@@ -63,7 +66,11 @@ export function TellSession({
       )}
       {!!message && <Text className={body}>{message}</Text>}
       {!draft ? (
-        <Choice primary={primary} onPress={() => void run(false)}>
+        <Choice
+          primary={primary}
+          preferred={preferred}
+          onPress={() => void run(false)}
+        >
           <Text className={primary ? primaryLabel : label}>
             Contar como foi
           </Text>

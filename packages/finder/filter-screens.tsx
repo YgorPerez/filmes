@@ -19,6 +19,8 @@ import {
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
+import { pageFrame } from './page-frame'
+import { PageFrameContext } from './use-landing'
 import { Text as Words } from './ui/text'
 import { Separator } from './ui/separator'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
@@ -56,11 +58,15 @@ export function FilterScreen(props: FilterScreenProps) {
   const { groups, facet, television, back, draft } = props
   const group =
     facet === undefined ? undefined : groups.find((g) => g.key === facet)
+  const [frame] = useState(pageFrame)
+  const { attach, scrolled } = frame
   return (
     <View className="flex-1 bg-canvas">
       <View
         className="flex-row items-center gap-2 border-b border-line px-4 py-2"
-        style={television ? { paddingHorizontal: 48 } : undefined}
+        style={
+          television ? { paddingHorizontal: 48, paddingTop: 28 } : undefined
+        }
       >
         {!television && (
           <Choice quiet onPress={back}>
@@ -74,6 +80,8 @@ export function FilterScreen(props: FilterScreenProps) {
       <ScrollView
         // A new screen starts at its top.
         key={facet ?? ''}
+        ref={attach}
+        onScroll={scrolled}
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -83,11 +91,13 @@ export function FilterScreen(props: FilterScreenProps) {
           maxWidth: television ? 960 : undefined,
         }}
       >
-        {group ? (
-          <FacetPage {...props} group={group} />
-        ) : (
-          <Facets {...props} preferred={draft.last} />
-        )}
+        <PageFrameContext value={frame}>
+          {group ? (
+            <FacetPage {...props} group={group} />
+          ) : (
+            <Facets {...props} preferred={draft.last} />
+          )}
+        </PageFrameContext>
       </ScrollView>
       <Foot {...props} group={group} />
     </View>

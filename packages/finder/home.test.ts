@@ -28,6 +28,7 @@ import {
   heroRow,
   focusRow,
   restoreCard,
+  shownCard,
   groupShelf,
   returnToShelf,
   homeRows,
@@ -36,9 +37,12 @@ import {
   youtubeId,
 } from './home.ts'
 
-void test('one tap on Explorar from Home opens a focused title field on the phone', () => {
-  const opening = { filters: {}, query: '', fromHome: true }
-  assert.equal(searchEntry(opening, false), 'focus')
+void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {
+  assert.equal(searchEntry({ filters: {}, query: '' }, false), 'field')
+  assert.equal(
+    searchEntry({ filters: {}, query: '', focusSearch: true }, false),
+    'focus',
+  )
 })
 
 void test('returning to an empty Explorar keeps the field without reopening the keyboard', () => {
@@ -107,7 +111,11 @@ void test('Home from a search result keeps the group and chooser but leaves both
   const home = returnToShelf(detail)
   assert.deepEqual(home, { ...session, film: undefined, search: undefined })
   assert.deepEqual(
-    returnToShelf({ ...detail, fromSession: { id: 'old' } }),
+    returnToShelf({
+      ...detail,
+      fromSession: { id: 'old' },
+      from: { kind: 'you' },
+    }),
     home,
   )
   assert.deepEqual(returnToShelf(home), home)
@@ -366,16 +374,22 @@ void test('estimates keep time for later steps and never report completion durin
   const times = [1000, 2000, 3000]
   assert.equal(
     estimateProgress(1, times, 1000),
-    'Etapa 2 de 3 · ≈33% · faltam ≈4 s',
+    'Etapa 2 de 3 · ≈33% · faltam\u00a0≈4\u00a0s',
   )
   assert.equal(
     estimateProgress(2, times, 20000),
-    'Etapa 3 de 3 · ≈85% · faltam ≈4 s',
+    'Etapa 3 de 3 · ≈97% · faltam\u00a0≈1\u00a0s',
   )
-  assert.equal(
-    estimateProgress(2, times, 6000, 1),
-    'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
-  )
+})
+
+void test('a late read never says more is left than it said before (#2885)', () => {
+  let left = Infinity
+  for (let elapsed = 0; elapsed <= 60000; elapsed += 500) {
+    const said = estimateProgress(0, [3000, 2000], elapsed)
+    const now = Number(/≈(\d+)\u00a0s$/.exec(said)?.[1])
+    assert.ok(now <= left, `${said} after ≈${left} s`)
+    left = now
+  }
 })
 
 void test('Explore reopens by Casa and chooser with independent Todos and series filters', async () => {
@@ -809,4 +823,17 @@ void test('Lançamentos keeps the saved filters of each kind, and tapped off res
     assert.deepEqual(shelf.filters, { premio: 'Q179808' })
     assert.deepEqual(stored, { ...slots, kind: 'todos' })
   }
+})
+
+await test('the card she is on follows its refreshed shelf (#2884)', () => {
+  const row = (position: number, ids: string[]) => ({
+    key: 'continuar',
+    title: 'Continuar assistindo',
+    films: ids.map((id) => ({ id, title: id, position })),
+  })
+  const shown = { id: 'tt1', row: 'continuar' }
+  assert.equal(shownCard([row(100, ['tt1'])], shown)?.film.position, 100)
+  assert.equal(shownCard([row(900, ['tt2', 'tt1'])], shown)?.film.position, 900)
+  assert.equal(shownCard([row(900, ['tt2'])], shown), undefined)
+  assert.equal(shownCard([row(900, ['tt1'])]), undefined)
 })

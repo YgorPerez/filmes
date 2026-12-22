@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
 import { body } from './cinema'
 import {
@@ -24,12 +24,14 @@ import {
   useAct,
   useRead,
   type SocialNav,
+  type OpenTitle,
 } from './social-parts'
 import type {
   FavoriteView,
   HistoryWatchView,
   ProfileView,
 } from './social-views'
+import { ask } from './question'
 
 // Another Perfil, the follow lists and an item's Curtidas and comments on the phone (#2155), as the site's
 // `/u/<handle>`, `/seguidores` and the reactions under a watch or a Lista show them. What she may see is the engine's.
@@ -107,16 +109,20 @@ export function ProfileHeader({
 export function WatchCard({
   watch,
   nav,
+  openTitle: given,
 }: {
   watch: HistoryWatchView
   nav?: SocialNav
+  openTitle?: OpenTitle
 }) {
+  const openTitle = given ?? nav?.openTitle
   return (
     <EntryCard
       title={titled(watch)}
       details={watchDetails(watch)}
       text={watch.text}
       spoiler={watch.spoiler}
+      open={openTitle && (() => openTitle(watch.film))}
       cover={
         <Cover film={watch.film} title={watch.title} poster={watch.poster} />
       }
@@ -156,19 +162,18 @@ function ProfileActions({
     if (await act.run('seguir', { handle, on })) reload()
   }
   function block() {
-    Alert.alert(
-      `Bloquear ${name}?`,
-      'Nenhuma das duas verá a outra, e o Seguir entre vocês sai.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
+    ask({
+      title: `Bloquear ${name}?`,
+      text: 'Nenhuma das duas verá a outra, e o Seguir entre vocês sai.',
+      answers: [
         {
           text: 'Bloquear',
-          style: 'destructive',
+          danger: true,
           onPress: () =>
             void act.run('bloquear', { handle }).then((done) => done && gone()),
         },
       ],
-    )
+    })
   }
   return (
     <View className="gap-2">

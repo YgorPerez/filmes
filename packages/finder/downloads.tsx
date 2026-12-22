@@ -8,7 +8,6 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from './ui/alert-dialog'
-import { Switch } from './ui/switch'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { freeSpaceText, libraryGroups } from './client'
 import type {
@@ -21,6 +20,7 @@ import type {
 import { Choice, dangerLabel, label, primaryLabel } from './access'
 import { body, alert } from './cinema'
 import { PageTitle, SectionTitle } from './page-parts'
+import { PreferenceSwitch } from './settings-screens'
 import { useColors } from './palette'
 import { PlayLabel } from './play-action'
 
@@ -32,7 +32,9 @@ function Action({
   run,
   short,
   look,
+  preferred = false,
 }: {
+  preferred?: boolean
   title: string
   run: () => void
   /** The word on the button when `title` stays only for the screen reader. */
@@ -44,6 +46,7 @@ function Action({
   const words = short ?? title
   return (
     <Choice
+      preferred={preferred}
       quiet={!!look && look !== 'play'}
       onPress={run}
       accessibilityLabel={short || look === 'icon' ? title : undefined}
@@ -132,6 +135,7 @@ export function Library({
   retry,
   discard,
   play,
+  continuing,
   children,
 }: {
   name: string
@@ -141,6 +145,8 @@ export function Library({
   discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
   play: (id: string) => void
+  /** Whether she left this title halfway (#2885). */
+  continuing?: (id: string) => boolean
 }) {
   const [error, fail] = useState('')
   function action(
@@ -185,6 +191,7 @@ export function Library({
           )}
           {group.items.map((film) => {
             const { progress } = film
+            const watch = continuing?.(film.id) ? 'Continuar' : 'Assistir'
             const failed =
               progress === 'failed' ||
               progress === 'unsupported' ||
@@ -214,8 +221,8 @@ export function Library({
                 <View className="flex-row flex-wrap gap-2">
                   {!progress && (
                     <Action
-                      title={'Assistir · ' + film.title}
-                      short="Assistir"
+                      title={watch + ' · ' + film.title}
+                      short={watch}
                       look="play"
                       run={() => play(film.id)}
                     />
@@ -256,7 +263,10 @@ export function DownloadAction({
   mode,
   save,
   icon = false,
+  preferred = false,
 }: {
+  /** The TV's focus opens on it. */
+  preferred?: boolean
   /** The download icon alone, on a row of many (an episode's). */
   icon?: boolean
   description?: string
@@ -330,6 +340,7 @@ export function DownloadAction({
         title={title}
         short={short}
         look={icon ? 'icon' : undefined}
+        preferred={preferred}
         run={() => void run()}
       />
       {saved && (
@@ -339,7 +350,7 @@ export function DownloadAction({
       )}
       {!draft && message}
       {/* React Native Reusables' AlertDialog (#2748): the screen waits on
-       * it; Back and Cancelar cancel, the room behind does not. */}
+       * it; Cancelar, Back and a press on the room behind cancel. */}
       {draft && (
         <AlertDialog open onOpenChange={(open) => open || cancel()}>
           <AlertDialogContent
@@ -348,7 +359,11 @@ export function DownloadAction({
             className="max-h-[90%] bg-raised"
           >
             <ScrollView className="grow-0">
-              <View className="gap-3 p-5">
+              <View
+                className={
+                  Platform.isTV ? 'gap-3 px-12 py-[30px]' : 'gap-3 p-5'
+                }
+              >
                 <AlertDialogTitle>{title}</AlertDialogTitle>
                 {description && (
                   <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -419,16 +434,11 @@ function Options({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <View className="min-h-11 flex-row items-center justify-between">
-        <Text className={label} style={{ flexShrink: 1 }}>
-          Permitir dados móveis
-        </Text>
-        <Switch
-          accessibilityLabel="Permitir dados móveis"
-          checked={cellular}
-          onCheckedChange={(cellular) => change({ ...options, cellular })}
-        />
-      </View>
+      <PreferenceSwitch
+        title="Permitir dados móveis"
+        on={cellular}
+        toggle={() => change({ ...options, cellular: !cellular })}
+      />
       <Text className={body}>
         {cellular
           ? 'Os downloads podem consumir seu pacote de dados.'

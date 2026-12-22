@@ -1,7 +1,8 @@
 // React Native Reusables' AlertDialog (#2748), added by `pnpm --filter
 // @filmes/finder ui:add alert-dialog`: a question the screen waits on (save
-// or cancel), in `SheetFrame`'s Modal. The room behind does not close it;
-// Back is its cancel, and so is its own quiet choice.
+// or cancel), in `SheetFrame`'s Modal. A press on the room behind cancels it
+// (#2871), as Back and its own quiet choice do: no answer that acts runs from
+// there.
 import {
   Content,
   Description,
@@ -11,8 +12,9 @@ import {
   useRootContext,
 } from '@rn-primitives/alert-dialog'
 import * as React from 'react'
+import { Pressable } from 'react-native'
 import { cn } from '@/cn'
-import { PANEL, ROOM, SheetFrame, type Side } from './sheet-frame'
+import { PANEL, PanelRoom, ROOM, SheetFrame, type Side } from './sheet-frame'
 
 /** The question's state. It takes no room in the screen's layout. */
 function AlertDialog({
@@ -35,9 +37,19 @@ function AlertDialogContent({
   const { open, onOpenChange } = useRootContext()
   return (
     <SheetFrame open={open} close={() => onOpenChange(false)} side={side}>
-      <Overlay className={cn(ROOM, overlayClassName)} />
+      {/* The primitive's room takes no press; this one is out of the D-pad's
+       * way, as the Dialog's. */}
+      <Overlay asChild>
+        <Pressable
+          accessible={false}
+          focusable={false}
+          onPress={() => onOpenChange(false)}
+          className={cn(ROOM, overlayClassName)}
+        />
+      </Overlay>
       <Content className={cn(PANEL[side], className)} {...props}>
         {children}
+        <PanelRoom side={side} />
       </Content>
     </SheetFrame>
   )

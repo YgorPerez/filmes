@@ -84,8 +84,6 @@ export const TV = { ...tv, render: () => <Importar television /> }
 
 export const PhonePrevia = { ...Phone, play: pickFile }
 
-export const TVPrevia = { ...TV, play: pickFile }
-
 export const PhoneTitulo = { ...Phone, play: resolveTitle }
 
 export const TVTitulo = { ...TV, play: resolveTitle }

@@ -11,8 +11,8 @@ import {
 
 // A question the screen waits on (#2748), as the downloads' Salvar e
 // baixar asks it: React Native Reusables' AlertDialog, a sheet on the
-// phone and a panel in the middle of the TV. Back and Cancelar cancel; the
-// room behind does not.
+// phone and a panel in the middle of the TV. Back, Cancelar and
+// a press on the room behind cancel.
 
 export default { title: 'Screens/AlertDialog', decorators: [framed] }
 

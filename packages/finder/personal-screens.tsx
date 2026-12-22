@@ -6,7 +6,7 @@ import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Text, View } from 'react-native'
+import { AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
 import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
@@ -23,7 +23,12 @@ import {
   type PersonalPairing,
 } from './personal'
 import type { HistoryView, ProfileView } from './social-views'
-import { Failed, type SocialNav, type SocialRoute } from './social-parts'
+import {
+  Failed,
+  type OpenTitle,
+  type SocialNav,
+  type SocialRoute,
+} from './social-parts'
 import {
   FollowsScreen,
   ProfileHeader,
@@ -31,6 +36,8 @@ import {
   ReactionsScreen,
   WatchCard,
 } from './social-screens'
+import { ask } from './question'
+import { toast } from './toast'
 
 type State =
   | { kind: 'locked' }
@@ -65,7 +72,11 @@ function HistorySection({
   return (
     <>
       <PageTitle>Histórico</PageTitle>
-      <EpisodeHistory series={history.series ?? []} remove={remove} />
+      <EpisodeHistory
+        series={history.series ?? []}
+        remove={remove}
+        openTitle={nav.openTitle}
+      />
       {!history.series?.length && history.items.length === 0 && (
         <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
@@ -161,7 +172,7 @@ function RouteScreen({
           web={() =>
             void nav.account
               .openSite('/meu-gosto/importar')
-              .catch(() => Alert.alert('Não foi possível abrir o site.'))
+              .catch(() => toast('Não foi possível abrir o site.'))
           }
         />
       )
@@ -260,6 +271,7 @@ export function PersonalArea({
   back,
   listen,
   accountChanged,
+  openTitle,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
   viewer?: string
@@ -270,6 +282,7 @@ export function PersonalArea({
   back: () => void
   /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
   listen?: (listener: (event: PageEvent) => void) => () => void
+  openTitle?: OpenTitle
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const load = useCallback(() => {
@@ -332,11 +345,10 @@ export function PersonalArea({
   }
   function signOut(person: string) {
     const edits = account.edits(person)
-    Alert.alert(
-      'Sair da sua Conta neste celular?',
-      'O acesso da Casa e os downloads continuam.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
+    ask({
+      title: 'Sair da sua Conta neste celular?',
+      text: 'O acesso da Casa e os downloads continuam.',
+      answers: [
         {
           text: 'Sair',
           onPress: () =>
@@ -356,7 +368,7 @@ export function PersonalArea({
             ).catch(storageFailed),
         },
       ],
-    )
+    })
   }
   const backButton = <BackLink label={initial && 'Você'} onPress={back} />
 
@@ -459,6 +471,7 @@ export function PersonalArea({
           change={setState}
           signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
+          openTitle={openTitle}
         />
       )
   }
@@ -475,6 +488,7 @@ function SignedIn({
   change,
   signOut,
   backButton,
+  openTitle,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -484,6 +498,7 @@ function SignedIn({
   signOut: () => void
   friendsOnly: boolean
   backButton: ReactNode
+  openTitle?: OpenTitle
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -496,6 +511,7 @@ function SignedIn({
     me: state.profile.profile.handle,
     actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
+    openTitle,
   }
   const top = stack.at(-1)
   function back() {

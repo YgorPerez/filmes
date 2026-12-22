@@ -10,6 +10,21 @@ export const framed = (Story: () => ReactNode) => (
   </StoryFrame>
 )
 
+/** The same frame with the phone's light theme on. */
+export const framedLight = (Story: () => ReactNode) => (
+  <StoryFrame light>
+    <Story />
+  </StoryFrame>
+)
+
+/** The same frame under the phone's system bars (#2885): 40 at the top, 24
+ * of gesture bar at the bottom. */
+export const framedInBars = (Story: () => ReactNode) => (
+  <StoryFrame insets={{ top: 40, right: 0, bottom: 24, left: 0 }}>
+    <Story />
+  </StoryFrame>
+)
+
 /** A phone story: the 412×915 viewport in Storybook, and the phone run of
  * `pnpm test:stories`. */
 export const phone = {

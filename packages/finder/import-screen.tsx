@@ -267,7 +267,9 @@ export function ImportScreen({
     )
   return (
     <>
-      {step.kind === 'start' && <BackLink label="Você" onPress={back} />}
+      {step.kind === 'start' && (
+        <BackLink preferred={false} label="Você" onPress={back} />
+      )}
       <PageTitle>Importar para {name}</PageTitle>
       {error ? (
         <Text accessibilityRole="alert" className={body}>
@@ -283,9 +285,12 @@ export function ImportScreen({
             Letterboxd, Trakt, IMDb, Simkl, TV Time, Netflix ou outro CSV. Até
             20 MB. Você confere a prévia antes de salvar.
           </Text>
-          {mainAction('Escolher arquivo', pick)}
+          {/* A TV has no file picker (#2884): there the site takes the file. */}
+          {television
+            ? mainAction('Importar pelo site', web)
+            : mainAction('Escolher arquivo', pick)}
           {action('Resolver títulos pendentes', queue)}
-          {action('Importar pelo site', web)}
+          {!television && action('Importar pelo site', web)}
         </>
       )}
       {step.kind === 'map' && (
@@ -329,9 +334,10 @@ export function ImportScreen({
               ? 'Escolha um título para procurar no catálogo.'
               : 'Nenhum título pendente.'}
           </Text>
-          {step.queue.map((item) => (
+          {step.queue.map((item, index) => (
             <ListRow
               key={item.id}
+              preferred={index === 0}
               title={itemName(item)}
               onPress={() => search(item, item.name)}
             />

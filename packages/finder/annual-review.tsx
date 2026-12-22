@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Image, Platform, Share, Text, View } from 'react-native'
+import { Image, Platform, Share, Text, View } from 'react-native'
 import { FinderDevice } from './device'
 import { Choice, primaryLabel } from './access'
 import { Artwork, body } from './cinema'
-import { PageTitle, SectionTitle } from './page-parts'
+import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { toast } from './toast'
 import { plural } from './personal-words'
 import {
   chosenLine,
@@ -15,9 +16,9 @@ import {
 /** A part of the story: a stop for the TV's remote, which scrolls the page
  * as it goes from one to the next. */
 const Part = ({ children }: { children: ReactNode }) => (
-  <View focusable={Platform.isTV} className="gap-3">
+  <ReadingRow accessible={false} className="mx-[-8px] my-[-3px] gap-3 px-[5px]">
     {children}
-  </View>
+  </ReadingRow>
 )
 
 /** The numbers that lead: each one large, over what it counts. */
@@ -82,7 +83,7 @@ function ShareReview({
         setQr(result.qr)
       } else await Share.share({ message: device.origin + path })
     } catch {
-      Alert.alert('Não foi possível compartilhar. Tente novamente.')
+      toast('Não foi possível compartilhar. Tente novamente.')
     }
   }
   return (

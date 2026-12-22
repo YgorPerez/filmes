@@ -2,7 +2,7 @@ import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
-import { Alert, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
 import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
@@ -14,6 +14,8 @@ import {
   optionLabel,
   type PlaybackPreferences,
 } from './settings'
+import { ask } from './question'
+import { toast } from './toast'
 
 const hint = 'text-body-m text-fg-2'
 
@@ -81,7 +83,7 @@ export function SettingsMenu({
   const start = focus && rows[focus] ? focus : groups[0]?.shown[0]?.row
   return (
     <>
-      <BackLink onPress={back} />
+      <BackLink preferred={!start} onPress={back} />
       <View className="flex-row items-center gap-4">
         {avatar}
         <View className="shrink">
@@ -135,7 +137,10 @@ function Picker({
             <Text className="text-title-s text-brand-ink">Fechar</Text>
           </Choice>
         </View>
-        <ScrollView contentContainerClassName="gap-2 pb-4">
+        <ScrollView
+          className="m-[-3px]"
+          contentContainerClassName="gap-2 p-[3px] pb-4"
+        >
           {children}
         </ScrollView>
       </DialogContent>
@@ -378,7 +383,7 @@ export function PinSettings({
       />
       <Choice
         onPress={() => {
-          if (!valid) return Alert.alert('Use quatro números.')
+          if (!valid) return toast('Use quatro números.')
           save({ action: 'pin', person, pin: value })
           setValue('')
         }}
@@ -389,13 +394,17 @@ export function PinSettings({
         <Choice
           danger
           onPress={() =>
-            Alert.alert('Remover o PIN?', SETTINGS.withoutPin, [
-              { text: 'Cancelar', style: 'cancel' },
-              {
-                text: 'Remover',
-                onPress: () => save({ action: 'pin', person, pin: null }),
-              },
-            ])
+            ask({
+              title: 'Remover o PIN?',
+              text: SETTINGS.withoutPin,
+              answers: [
+                {
+                  text: 'Remover',
+                  danger: true,
+                  onPress: () => save({ action: 'pin', person, pin: null }),
+                },
+              ],
+            })
           }
         >
           <Text className={dangerLabel}>Remover PIN</Text>

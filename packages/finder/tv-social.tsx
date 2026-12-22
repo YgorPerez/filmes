@@ -5,28 +5,26 @@ import {
   useEffect,
   type ReactNode,
 } from 'react'
-import { BackHandler, Text, View } from 'react-native'
+import { BackHandler, Text } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { EpisodeHistory } from './episode-history'
 import type { TvProfile } from './client'
 import { CreateList, ListEditor } from './list-editor'
 import type { finderClient } from './client'
-import { listDetails, memberSince, profileCounts } from './personal'
+import { memberSince, profileCounts } from './personal'
 import {
   Busy,
-  Cover,
   Failed,
   Field,
-  card,
-  titled,
   useRead,
   type SocialNav,
   type SocialRoute,
+  type OpenTitle,
 } from './social-parts'
 import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
-import { ListRows } from './personal-lists'
+import { ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import {
@@ -60,6 +58,7 @@ function ProfilePage({
   section,
   page,
   open,
+  openTitle,
   back,
 }: {
   create: ReactNode
@@ -67,6 +66,7 @@ function ProfilePage({
   remove: (episode: string) => Promise<void>
   page: TvProfile
   open: (id: string) => void
+  openTitle?: OpenTitle
   back: () => void
 }) {
   const { profile } = page.profile
@@ -103,7 +103,6 @@ function ProfilePage({
             lists={page.profile.lists}
             owner={section === 'preview' ? profile.name : null}
             open={(list) => open(list.id)}
-            preferred={section === 'lists'}
           />
         </>
       )}
@@ -114,86 +113,17 @@ function ProfilePage({
             <EpisodeHistory
               series={page.history.series ?? []}
               remove={remove}
+              openTitle={openTitle}
             />
           )}
           {!page.history.series?.length && page.history.items.length === 0 && (
             <Text className={body}>Nenhum registro no Histórico.</Text>
           )}
           {page.history.items.map((watch) => (
-            <WatchCard key={watch.id} watch={watch} />
+            <WatchCard key={watch.id} watch={watch} openTitle={openTitle} />
           ))}
         </>
       )}
-    </>
-  )
-}
-
-function OpenList({
-  editor,
-  read,
-  back,
-  from,
-}: {
-  editor?: { origin: string; person: string; client: Reads }
-  read: () => Promise<ListView>
-  back: () => void
-  /** The page Voltar goes to. */
-  from: string
-}) {
-  const { value, reload } = useRead(read)
-  if (value === 'busy') return <Busy />
-  if (value === 'failed' || value === 'missing')
-    return (
-      <>
-        <BackLink label={from} onPress={back} />
-        <Failed>Não deu para abrir esta Lista.</Failed>
-      </>
-    )
-  const { list } = value
-  if (editor && value.viewer === 'owner' && list.owner === editor.person) {
-    const { client, person, origin } = editor
-    return (
-      <>
-        <BackLink label={from} onPress={back} />
-        <PageTitle>{list.title}</PageTitle>
-        <ListEditor
-          tv
-          origin={origin}
-          view={value}
-          search={(query) => client.search(person, query)}
-          save={async (body) => {
-            await client.saveList(person, body)
-            reload()
-          }}
-        />
-      </>
-    )
-  }
-  return (
-    <>
-      <BackLink label={from} onPress={back} />
-      <PageTitle>{list.title}</PageTitle>
-      <Text className={body}>{`${value.name} · ${listDetails(list)}`}</Text>
-      {list.description && <Text className={body}>{list.description}</Text>}
-      {list.items.length === 0 && (
-        <Text className={body}>Esta Lista ainda não tem filmes.</Text>
-      )}
-      {list.items.map((item, index) => (
-        <View key={item.film} className={card}>
-          <Cover
-            film={item.film}
-            title={item.title}
-            poster={value.covers[item.film]}
-          />
-          <View className="flex-1 gap-1">
-            <Text className={label}>
-              {list.ranked ? `${index + 1}. ` : ''}
-              {titled(item)}
-            </Text>
-            {item.note && <Text className={body}>{item.note}</Text>}
-          </View>
-        </View>
-      ))}
     </>
   )
 }
@@ -205,12 +135,14 @@ export function TvSocial({
   client,
   person,
   back,
+  openTitle,
 }: {
   origin: string
   section: SocialSection
   client: Reads
   person: string
   back: () => void
+  openTitle?: OpenTitle
 }) {
   const readProfile = useCallback(
     () => client.socialProfile(person, section !== 'preview'),
@@ -232,10 +164,24 @@ export function TvSocial({
   )
   if (opened || shared)
     return (
-      <OpenList
+      <ListPage
         key={opened ?? shared}
-        editor={section === 'lists' ? { origin, person, client } : undefined}
+        me={section === 'lists' ? person : undefined}
         read={readList}
+        actions={(view, owner, reloadList) =>
+          owner && (
+            <ListEditor
+              tv
+              origin={origin}
+              view={view}
+              search={(query) => client.search(person, query)}
+              save={async (body) => {
+                await client.saveList(person, body)
+                reloadList()
+              }}
+            />
+          )
+        }
         from={section === 'lists' ? 'Listas' : 'Perfil'}
         back={() => {
           setShared(null)
@@ -278,6 +224,7 @@ export function TvSocial({
           setUpdated({ person, page: await readProfile() })
         }}
         open={setOpened}
+        openTitle={openTitle}
         back={back}
       />
       {section === 'lists' && (
@@ -304,10 +251,12 @@ export function PairedFriends({
   client,
   person,
   back,
+  openTitle,
 }: {
   client: { friends: (person: string) => PersonalClient }
   person: string
   back: () => void
+  openTitle?: OpenTitle
 }) {
   const account = useMemo(() => client.friends(person), [client, person])
   const { value, reload } = useRead(account.profile)
@@ -350,6 +299,7 @@ export function PairedFriends({
     actor: value.profile.name,
     paired: true,
     go: (route) => setStack((routes) => [...routes, route]),
+    openTitle,
   }
   if (top?.kind === 'profile')
     return (
@@ -374,7 +324,7 @@ export function PairedFriends({
       />
     )
   if (top?.kind === 'list')
-    return <OpenList read={readList} back={pop} from={from} />
+    return <ListPage read={readList} back={pop} from={from} />
   return (
     <>
       <BackLink label="Você" onPress={back} />
