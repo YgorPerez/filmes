@@ -1657,6 +1657,45 @@ test('without Real-Debrid, the torrents handed off to a browser name the languag
   ).toBeUndefined()
 })
 
+test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
+  const { post } = personalPlayback(useFixture())
+  const original = {
+    name: 'Torrentio 720p',
+    title: 'Film.2021.Portuguese.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  const dub = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.English.1080p.WEB.H264.mkv\n👤 90 ⚙️ IndiceDois',
+    infoHash: 'c'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('original-audio', undefined, [dub, original])
+  const request = {
+    household: playback.household,
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+    audio: 'original',
+  }
+  const known = await post('resolver', { ...request, film: 'tt9000102' })
+  expect(await known.json()).toMatchObject({
+    torrent: { infoHash: original.infoHash },
+    originalAudio: ['pt'],
+  })
+  // What the client claims never replaces what the Catálogo knows, and a
+  // title without an original language keeps the order it had.
+  const unknown = await post('resolver', {
+    ...request,
+    film: 'tt9000106',
+    originalAudio: ['pt'],
+  })
+  const answer = await unknown.json()
+  expect(answer).toMatchObject({ torrent: { infoHash: dub.infoHash } })
+  expect(answer).not.toHaveProperty('originalAudio')
+})
+
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'finder-tracker'

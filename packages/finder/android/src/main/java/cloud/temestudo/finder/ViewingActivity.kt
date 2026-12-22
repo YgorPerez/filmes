@@ -1908,6 +1908,9 @@ open class ViewingActivity : Activity() {
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
         outcomes.begin(source.data)
+        source.data.optJSONArray("originalAudio")?.let { codes ->
+            media?.originalAudio = List(codes.length()) { codes.optString(it) }
+        }
         loadingTorrent = source.torrent
         loading.sourceType = if (source.torrent != null) "torrent" else "direct"
         loading.connect(sourceNote)

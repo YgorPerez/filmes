@@ -198,6 +198,7 @@ import {
   childAges,
   childBirthYears,
   childMayPlay,
+  originalLanguages,
   groupLimit,
   stricterRating,
   sessionRequestEditDraft,
@@ -2414,6 +2415,11 @@ function addonSource(
   }
 }
 
+/** The title's original languages, which `sourceAnswer` read for a profile
+ * that asks for the original (#2702); `original` alone when nobody knows. */
+const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
+  strings(known) && known.length ? known : 'original'
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
@@ -2442,7 +2448,7 @@ function sourceOptions(body: Record<string, unknown>) {
     resolution: body.resolution,
     language:
       audio === 'original'
-        ? audio
+        ? originalOf(body)
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
@@ -2641,15 +2647,18 @@ function spokenIn(
   choices: readonly Stream[],
   options: ReturnType<typeof sourceOptions>,
 ) {
-  const wanted = options.requestedAudio ?? options.language
-  if (wanted === 'original') return undefined
-  const speaking = choices.filter((c) =>
-    c.audio.some((tag) => languageBase(tag) === languageBase(wanted)),
-  )
+  const wanted = [options.requestedAudio ?? options.language].flat()
+  const speaking = choices.filter((c) => spoken(c, wanted))
   const unreachable = (c: Stream) =>
     ['browser', 'peers'].includes(browserReason(c, options) ?? '')
-  return speaking.length && speaking.every(unreachable) ? wanted : undefined
+  return speaking.length && speaking.every(unreachable)
+    ? wanted.find((l) => speaking.some((c) => spoken(c, [l])))
+    : undefined
 }
+const spoken = (c: Stream, wanted: readonly string[]) =>
+  c.audio.some((tag) =>
+    wanted.some((l) => languageBase(tag) === languageBase(l)),
+  )
 const magnet = ({ hash, trackers = [] }: Stream) =>
   'magnet:?xt=urn:btih:' +
   hash +
@@ -2841,13 +2850,13 @@ async function debridPlayback(
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
-  body: Record<string, unknown>,
+  asked: Record<string, unknown>,
   recovery: PlaybackRecovery,
   owner?: Owner,
 ) {
-  const request = playbackRequest(body)
+  const request = playbackRequest(asked)
   if (!request) return invalid()
-  const session = typeof body.session === 'string' ? body.session : undefined
+  const session = typeof asked.session === 'string' ? asked.session : undefined
   const { household, attendees } = request
   // Resolving asks the Termos de reprodução too (#2611); listing does not.
   const authorizePlayback = () =>
@@ -2857,8 +2866,9 @@ async function sourceAnswer(
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
-  if (body.navigationOnly === true)
+  if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
+  const body = { ...asked, originalAudio: await originals(engine, asked) }
   if (dynamicSources())
     return access.output?.torrentio
       ? debridPlayback(
@@ -2882,6 +2892,13 @@ async function sourceAnswer(
     authorizePlayback,
     recovery,
   )
+}
+/** The original languages of the title a play in the original asks for; none
+ * when the Catálogo does not know them, and the order stays as it was. */
+async function originals(engine: Engine, body: Record<string, unknown>) {
+  if (body.audio !== 'original' || typeof body.film !== 'string') return
+  const read = await engine.run(originalLanguages(body.film))
+  return read.exitCode === 0 && read.output.length ? read.output : undefined
 }
 /** The playing file's release name (#2640), as the resolver listed it: none,
  * or a name cut to 300 characters; anything else is refused. */
@@ -3153,11 +3170,14 @@ function playbackOptions(
   const listed = body.sources === true
   const sources = listed ? choices.map((c) => c.next) : undefined
   const sourceDetails = listed ? choices.map(sourceDetail) : undefined
-  if (body.qualities !== true) return { sources, sourceDetails }
+  // The language "Áudio original" stands for, for the player's tracks (#2702).
+  const { originalAudio } = body
+  if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
     sources,
     sourceDetails,
+    originalAudio,
     qualities: [...new Set(heights)],
     resolution: validResolution(resolution) ? resolution : undefined,
   }

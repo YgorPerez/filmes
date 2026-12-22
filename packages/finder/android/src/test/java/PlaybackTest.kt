@@ -106,6 +106,17 @@ class PlaybackTest {
         assertEquals(0, plan.subtitleIndex("por", listOf(Caption("pt", forced = true))))
     }
 
+    @Test fun theOriginalAudioIsTheTitlesOwnLanguageBeforeTheFallback() {
+        val plan = FinderPlaybackPlan.of(JSONObject("""{
+            "preferredAudioLanguage":"original", "fallbackAudioLanguage":"en",
+            "subtitleLanguage":"pt-BR", "subtitlesOnlyWhenAudioDiffers":true
+        }"""))
+        assertEquals(1, plan.audioIndex(listOf("eng", "ger"), listOf("de")))
+        // Nobody knows the original, or the file lacks it: the fallback, as before.
+        assertEquals(0, plan.audioIndex(listOf("eng", "ger")))
+        assertEquals(1, plan.audioIndex(listOf("fra", "eng"), listOf("de")))
+    }
+
     @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->
         val playback = TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{
             "preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
