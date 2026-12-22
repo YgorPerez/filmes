@@ -26,6 +26,8 @@ export function SegmentedLinks({
   options: readonly {
     href: string
     label: string
+    /** How many the view holds, after its name; none while zero. */
+    count?: number
     current: boolean
   }[]
   /** With the JavaScript, opens the view at `href` in place. */
@@ -60,9 +62,20 @@ export function SegmentedLinks({
           className={linkClass(scroll, o.current)}
         >
           {o.label}
+          <Count of={o.count} />
         </AppLink>
       ))}
     </nav>
+  )
+}
+
+function Count({ of }: { of?: number }) {
+  if (!of) return null
+  return (
+    <>
+      {' '}
+      <span className="ml-1 font-normal text-fg-2 tabular-nums">{of}</span>
+    </>
   )
 }
 

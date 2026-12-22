@@ -148,7 +148,7 @@ function useShortcutFocus(handle: string) {
  * her taste (one door, Meu gosto, which holds Notas and Importar, #1456),
  * her record, her account and devices (with "Instalar o app"
  * on a phone's browser, #1302), Operações for an admin, the sources'
- * credits (#1537), and Sair. Each
+ * credits (#1537), Sair, and last, quiet, the version (#2834). Each
  * place once (#1230): what lives in Meu gosto (Programas, Como o app
  * escolhe, Importar, the queue, the Trakt) is reached from there, and
  * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
@@ -181,17 +181,19 @@ export function YouLanding({
   return (
     <Landing
       title={name}
+      avatar={
+        <Avatar
+          medium
+          person={{
+            name,
+            color: 1,
+            initial: name.slice(0, 1).toUpperCase(),
+            ...(avatar && { id: avatar }),
+          }}
+        />
+      }
       lead={
         <>
-          <Avatar
-            named
-            person={{
-              name,
-              color: 1,
-              initial: name.slice(0, 1).toUpperCase(),
-              ...(avatar && { id: avatar }),
-            }}
-          />{' '}
           <span className="sr-only">{you.signedInAs} </span>
           {email}
         </>
@@ -214,8 +216,8 @@ export function YouLanding({
         >
           <InstallRow />
         </LinkList>
-        <Updates />
         <Logout />
+        <Updates />
       </div>
     </Landing>
   )

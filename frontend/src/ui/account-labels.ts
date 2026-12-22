@@ -330,8 +330,6 @@ export const PEOPLE = {
   title: 'Pessoas',
   lead: 'Quem assiste com você e o que o Finder sabe de cada gosto.',
   myTaste: 'Meu gosto',
-  /** The way to the Casas (#487). */
-  households: 'Ver as Casas',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) => `também ${aliases.join(', ')}`,
   empty: 'Nenhuma Pessoa ainda. Acrescente quem assiste com você.',
@@ -593,8 +591,6 @@ export const PERSON = {
     noDatabase: 'As Notas aparecem depois que o banco for reconstruído.',
   },
   contents: 'Nesta página',
-  /** Gosto's chip for what she said of her taste: the tab (#1419). */
-  said: 'O que você disse',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) =>
     namesOnly(aliases).length === 0
