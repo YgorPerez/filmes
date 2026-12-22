@@ -33,6 +33,10 @@ const EMPTY_PIECES = 3
 const RETRY_MS = 1000
 /** A piece that sends nothing for this long is over. */
 const SILENCE_MS = 10_000
+/** The same before its first film, which takes some 3 s: a converter that is
+ * down says nothing for 20 s, and the file itself must still open before the
+ * player takes the play for a stalled one. */
+const FIRST_SILENCE_MS = 7000
 /** Seconds a seek may land past the film buffered and still wait for the
  * piece in flight, which gets there before a new one starts. */
 const SOON = 6
@@ -247,7 +251,10 @@ class Pieces {
     let timer = 0
     const heard = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => silence.abort(), SILENCE_MS)
+      timer = window.setTimeout(
+        () => silence.abort(),
+        this.works ? SILENCE_MS : FIRST_SILENCE_MS,
+      )
     }
     try {
       heard()
