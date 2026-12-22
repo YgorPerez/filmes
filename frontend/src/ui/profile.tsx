@@ -52,14 +52,10 @@ import { SkeletonText, Skeleton } from './ds/skeleton'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
-import type { ProfileFavorite, ReactionsData } from '#/platform/lists'
-import {
-  titlePath,
-  followerViewPath,
-  publicStatsPath,
-  myTastePath,
-} from '#/content/paths'
-import { Poster } from './ds/poster'
+import type { ProfileFavorite } from '#/platform/favorites'
+import type { ReactionsData } from '#/platform/lists'
+import { FavoritePosters } from './favorite-posters'
+import { followerViewPath, publicStatsPath, myTastePath } from '#/content/paths'
 import {
   BLOCKED_PATH,
   profilePath,
@@ -1016,25 +1012,7 @@ export function ProfileFavorites({
       >
         {PROFILE.favorites.title}
       </h2>
-      <ul className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
-        {favorites.map((favorite) => (
-          <li key={favorite.film}>
-            <AppLink
-              href={titlePath(favorite.film, 'film')}
-              className="flex flex-col gap-1.5 rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-            >
-              <Poster
-                src={favorite.poster}
-                title={favorite.title}
-                sizes="(min-width: 720px) 166px, 25vw"
-              />
-              <span className="line-clamp-2 text-caption text-pretty">
-                {PROFILE.favorites.titled(favorite.title, favorite.year)}
-              </span>
-            </AppLink>
-          </li>
-        ))}
-      </ul>
+      <FavoritePosters favorites={favorites} />
     </section>
   )
 }

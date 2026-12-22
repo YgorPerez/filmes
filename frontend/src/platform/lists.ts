@@ -51,7 +51,6 @@ import {
   historyWatch,
   setProfilePublic,
   setShowHistory,
-  type FavoriteJson,
   type HistoryDay,
   type HistoryItem,
   type ViewAs,
@@ -148,6 +147,7 @@ import {
   sessionLinkSearch,
   sessionLinkPath,
 } from '#/content/paths'
+import { type ProfileFavorite, withPosters } from './favorites'
 import { peopleFromEngine, type People } from './people'
 import { cardsById, resolveSessionLink, type WantedList } from './session-link'
 import { WANTED_COPY } from '#/ui/household-settings'
@@ -830,23 +830,6 @@ export type ProfilePage = {
   asFollower?: 'open' | 'closed'
 }
 
-/** A Favorito on the Perfil: the film and its poster, null where TMDB has
- * none. */
-export type ProfileFavorite = FavoriteJson & { readonly poster: string | null }
-
-/** Her Favoritos with their posters; without them when TMDB fails. */
-async function favoritesOf(
-  engine: Engine,
-  favorites: readonly FavoriteJson[],
-): Promise<ProfileFavorite[]> {
-  if (favorites.length === 0) return []
-  const covers = await engine.run(
-    filmCovers({ films: favorites.map((f) => f.film) }),
-  )
-  const posters = covers.exitCode === 0 ? covers.output : {}
-  return favorites.map((f) => ({ ...f, poster: posters[f.film] ?? null }))
-}
-
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
  * none for him, null when the engine cannot run. With `as: 'follower'`
  * (#1683), her own Perfil as one of her followers sees it: when they see
@@ -863,7 +846,7 @@ export async function profilePage(
   if (profile === null || profile === 'unknown') return profile
   const [lists, favorites] = await Promise.all([
     engine.run(listsOf({ handle, viewer, as })),
-    favoritesOf(engine, profile.favorites),
+    withPosters(engine, profile.favorites),
   ])
   if (lists.exitCode !== 0) {
     logEngineError(lists)
