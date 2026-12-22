@@ -123,24 +123,34 @@ class SourceTest {
         }
     }
 
+    /** The phone's bar is the web's and the TV's (#2720): the shared actions in their order, and no screen lock. */
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun thePhoneBarHasTheSharedActionsAndNoLock() {
+        start()
+        val controls = screen.allViews.filterIsInstance<PlayerControls>().single()
+        val actions = (0 until controls.actions.childCount).mapNotNull { (controls.actions.getChildAt(it) as? Button)?.contentDescription?.toString() }
+        assertEquals(PlayerOptions.bar, actions)
+        assertTrue(screen.allViews.none { it.contentDescription == "Bloquear tela" || it.contentDescription == "Desbloquear tela" })
+    }
+
     @Config(shadows = [SilentTitle::class, BilingualTitle::class])
     @Test fun thePhoneShowsTheCurrentTracksBeforeOfferingAlternatives() {
         start()
         fun entry(prefix: String) = screen.allViews.single {
             it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
         }
-        bar("Áudio").performClick()
+        bar("Áudio e legendas").performClick()
         assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Faixa 2") == true })
-        entry("Faixa, Faixa 1 · Inglês").performClick()
+        entry("Áudio, Faixa 1 · Inglês").performClick()
         entry("Faixa 2 · Português").performClick()
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
-        bar("Legendas").performClick()
+        bar("Áudio e legendas").performClick()
         entry("Atraso da legenda, 0,0 s").performClick()
         shownButton("+0,1 s").performClick()
         entry("Voltar ao menu").performClick()
         entry("Atraso da legenda, +0,1 s")
-        entry("Idioma e faixa, Inglês 1").performClick()
+        entry("Legenda, Inglês 1").performClick()
         entry("Português 1, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
         shownButton("Sem legendas").performClick()
@@ -222,8 +232,8 @@ class SourceTest {
         player.seekTo(17000)
         player.pause()
         if (tv) bar("Áudio e legendas").performClick() else {
-            bar("Áudio").performClick()
-            screen.allViews.single { it.isShown && it.tag == "menu:Faixa" }.performClick()
+            bar("Áudio e legendas").performClick()
+            screen.allViews.single { it.isShown && it.tag == "menu:Áudio" }.performClick()
         }
         val alternative = screen.allViews.filterIsInstance<Button>().single {
             it.isShown && it.text.startsWith("Outras fontes com áudio")
@@ -455,9 +465,9 @@ class SourceTest {
         assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
         update("por", full)
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
-        bar(if (television) "Áudio e legendas" else "Legendas").performClick()
+        bar("Áudio e legendas").performClick()
         if (!television) screen.allViews.single {
-            it.isShown && it.contentDescription?.toString()?.startsWith("Idioma e faixa,") == true
+            it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true
         }.performClick()
         fun pick(name: String) {
             val choice = screen.allViews.filterIsInstance<Button>().single {
@@ -794,13 +804,10 @@ class SourceTest {
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
-        bar("Áudio").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Faixa")))
-        assertFalse("Aparência da legenda" in shown())
-        closePanel()
-        bar("Legendas").performClick()
-        assertTrue(shown().containsAll(listOf("Idioma e faixa", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
-        assertFalse("Faixa" in shown())
+        // One Áudio e legendas, as on the web and the TV (#2720): the audio first, then the subtitle's rows.
+        bar("Áudio e legendas").performClick()
+        assertTrue(shown().containsAll(listOf("Fechar", "Áudio", "Legenda", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
+        assertTrue(shown().indexOf("Áudio") < shown().indexOf("Legenda"))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
@@ -814,7 +821,7 @@ class SourceTest {
         start()
         fun appearance(value: String) = run {
             closePanel()
-            bar("Legendas").performClick()
+            bar("Áudio e legendas").performClick()
             screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value" }
         }
         appearance("Com fundo").performClick()
