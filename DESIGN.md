@@ -319,6 +319,10 @@ Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro 
 
 O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI) com o `<dialog>` nativo como janela, no lugar da página: o foco fica dentro, Esc e o Voltar do celular fecham, um toque na sala escurecida fecha. Dois tamanhos: `auto` (sobe até a altura do conteúdo) e `full`. Cabeçalho com Fechar (44px), título e uma ação; corpo que rola; pé fixo com a ação principal, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
 
+### Janela: `modal.tsx`
+
+O que precisa de resposta antes de a página seguir, sobre o mesmo Dialog da folha (#2870): não desliza e um toque fora não fecha; Esc e o Voltar do celular fecham e o foco volta para o que a abriu. Quatro formas: `confirm`, a pergunta antes do que não tem volta (Excluir Sessão); `question`, a pequena sobre os votos, sempre escura; `reading`, uma coluna para ler sobre a página; e `cover`, a tela inteira (o QR code).
+
 ### Popover, menu e combobox: `popover.tsx`, `combobox.tsx`
 
 Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de um card ou de uma linha, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.

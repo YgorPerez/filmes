@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import { BrowserCasting } from '@filmes/finder/casting'
 import { ApprovalForm } from '@filmes/finder/approval'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
@@ -28,12 +29,7 @@ import {
   type RefObject,
   type ComponentProps,
 } from 'react'
-import {
-  buttonClass,
-  FIELD,
-  FIELD_BOX,
-  formButtonClass,
-} from './ds/button-class'
+import { buttonClass, FIELD, formButtonClass } from './ds/button-class'
 import {
   type CollectionNotice,
   type CollectionRefusal,
@@ -269,18 +265,18 @@ function FilmRow({
         >
           {(busy) => (
             <>
-              <button
+              <Button
                 type="submit"
                 disabled={busy}
                 // The confirmation is the danger step (#1428).
-                className={buttonClass({ variant: 'danger' })}
+                variant="danger"
               >
                 <BusyLabel
                   busy={busy}
                   label={COLLECTION.removeLabel(film.title)}
                   pending={COLLECTION.removing}
                 />
-              </button>
+              </Button>
             </>
           )}
         </ValidatedForm>
@@ -323,17 +319,13 @@ function AddForm({ household }: { household: string }) {
                 ))}
               </div>
             </fieldset>
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'secondary' })}
-            >
+            <Button type="submit" disabled={busy} variant="secondary">
               <BusyLabel
                 busy={busy}
                 label={COLLECTION.add}
                 pending={COLLECTION.adding}
               />
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -603,18 +595,18 @@ function RemoveForm({
       >
         {(busy) => (
           <>
-            <button
+            <Button
               type="submit"
               disabled={busy}
               // The confirmation is the danger step (#1428).
-              className={buttonClass({ variant: 'danger' })}
+              variant="danger"
             >
               <BusyLabel
                 busy={busy}
                 label={t.removeLabel(title)}
                 pending={t.removing}
               />
-            </button>
+            </Button>
           </>
         )}
       </ValidatedForm>
@@ -686,16 +678,14 @@ function HouseholdListAddForm({
             describe={describe}
             onPick={(target) => setPicked(target !== null)}
           />
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className={buttonClass({
-              variant: picked ? 'primary' : 'secondary',
-              className: 'self-start',
-            })}
+            variant={picked ? 'primary' : 'secondary'}
+            className="self-start"
           >
             <BusyLabel busy={busy} label={t.add} pending={t.adding} />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -769,13 +759,11 @@ function Toggle({
   return (
     <li className="flex">
       <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
-        <input
-          type="checkbox"
+        <Checkbox
           name="servico"
-          value={service.id}
+          value={String(service.id)}
           checked={checked}
-          onChange={(e) => onChange(e.target.checked)}
-          className="size-5 shrink-0 accent-ink"
+          onCheckedChange={onChange}
         />
         <ServiceLogo name={name} logo={service.logo} />
         <span className="min-w-0 font-display text-control text-ink">
@@ -868,17 +856,13 @@ function usePicked(
 function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-md">
-      <button
-        type="submit"
-        disabled={busy}
-        className={buttonClass({ variant: 'secondary' })}
-      >
+      <Button type="submit" disabled={busy} variant="secondary">
         <BusyLabel
           busy={busy}
           label={SERVICES.save}
           pending={SERVICES.saving}
         />
-      </button>
+      </Button>
       {listed && (
         <span className="text-source text-ink-2">{SERVICES.attribution}</span>
       )}
@@ -1417,19 +1401,19 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
           >
             {(busy) => (
               <>
-                <button
+                <Button
                   type="submit"
                   disabled={busy}
                   // Takes her out of the Casa: the confirmation is the
                   // danger step, the row's Tirar is quiet (#1428).
-                  className={buttonClass({ variant: 'danger' })}
+                  variant="danger"
                 >
                   <BusyLabel
                     busy={busy}
                     label={page.removeLabel(member.name)}
                     pending={page.removing}
                   />
-                </button>
+                </Button>
               </>
             )}
           </ActionForm>
@@ -1463,17 +1447,13 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
           <>
             <p className="text-meta text-pretty text-ink-2">{page.leaveLead}</p>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'danger' })}
-            >
+            <Button type="submit" disabled={busy} variant="danger">
               <BusyLabel
                 busy={busy}
                 label={page.leaveConfirm}
                 pending={page.removing}
               />
-            </button>
+            </Button>
           </>
         )}
       </ActionForm>
@@ -1541,16 +1521,14 @@ function AddMember({ household }: { household: HouseholdPage }) {
             }))}
           />
           {/* As tall as the select, on its line (#2836). */}
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'min-h-12',
-            })}
+            variant="secondary"
+            className="min-h-12"
           >
             <BusyLabel busy={busy} label={page.add} pending={page.adding} />
-          </button>
+          </Button>
         </>
       )}
     </ActionForm>
@@ -1570,14 +1548,12 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
         label={page.delete}
       >
         {(busy) => (
-          <button
+          <Button
             type="submit"
             disabled={busy}
             // Deletes the Casa: danger and its bin (#1366).
-            className={buttonClass({
-              variant: 'danger',
-              className: 'self-start',
-            })}
+            variant="danger"
+            className="self-start"
           >
             <Icon name="trash" size={20} className="shrink-0" />
             <BusyLabel
@@ -1585,7 +1561,7 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
               label={page.deleteConfirm(household.name)}
               pending={page.deleting}
             />
-          </button>
+          </Button>
         )}
       </ActionForm>
     </FoldRow>
@@ -1645,20 +1621,18 @@ function Manage({
 
 function RenameSubmit({ busy }: { busy: boolean }) {
   return (
-    <button
+    <Button
       type="submit"
       disabled={busy}
-      className={buttonClass({
-        variant: 'secondary',
-        className: 'self-start',
-      })}
+      variant="secondary"
+      className="self-start"
     >
       <BusyLabel
         busy={busy}
         label={page.renameSubmit}
         pending={page.renaming}
       />
-    </button>
+    </Button>
   )
 }
 
@@ -2081,17 +2055,13 @@ export function NewHousehold({
               )}
               <NameField name={name} refusal={refusal} />
               <WhoField people={people} />
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ className: 'self-start' })}
-              >
+              <Button type="submit" disabled={busy} className="self-start">
                 <BusyLabel
                   busy={busy}
                   label={copy.submit}
                   pending={copy.submitting}
                 />
-              </button>
+              </Button>
             </>
           )}
         </ValidatedForm>
@@ -2247,14 +2217,14 @@ function Remove({ name }: { name: string }) {
       {(busy) => (
         <>
           {/* The danger outline (#1364): it takes the Programa away. */}
-          <button
+          <Button
             type="submit"
             disabled={busy}
             aria-label={list.removeLabel(name)}
-            className={buttonClass({ variant: 'danger' })}
+            variant="danger"
           >
             {list.remove}
-          </button>
+          </Button>
         </>
       )}
     </ProgramForm>
@@ -2532,9 +2502,9 @@ function TvPairingForm({
             <Label htmlFor={field}>
               {phone ? 'Código do celular' : 'Código da TV'}
             </Label>
-            <input
+            <Input
               id={field}
-              className={`block min-h-12 w-full tracking-widest uppercase ${FIELD_BOX}`}
+              code="text"
               name="codigo"
               autoComplete="one-time-code"
               autoCapitalize="characters"

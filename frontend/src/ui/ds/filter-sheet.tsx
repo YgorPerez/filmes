@@ -332,63 +332,57 @@ export function FilterBand({
       }
     >
       {button && (
-        <button
+        <Button
           type="button"
           onClick={onOpen}
-          className={cx(
-            'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-            on > 0
-              ? 'border-brand bg-brand-tint font-bold text-fg'
-              : 'border-line-strong bg-raised text-fg',
-          )}
+          size="seat"
+          selected={on > 0}
+          className="shrink-0"
         >
           <Icon name="filter" size={18} />
           Filtros
           {on > 0 && <span className="tabular-nums">· {on}</span>}
-        </button>
+        </Button>
       )}
       {values.map(({ group, value, state }) => {
         const label = labelOf(group, value)
         return (
-          <button
+          <Button
             key={`${group}:${value}`}
             type="button"
             onClick={() => onChange(setState(filters, group, value, 'none'))}
             aria-label={`Tirar ${state === 'include' ? label : `sem ${label}`}`}
-            className={cx(
-              CHIP,
-              state === 'include'
-                ? CHIP_ON
-                : 'border-excluded bg-excluded text-on-excluded',
-            )}
+            size="seat"
+            selected={state === 'include'}
+            excluded={state === 'exclude'}
+            className="shrink-0"
           >
             <span
-              className={cx(state === 'exclude' && 'line-through decoration-2')}
+              className={cx(
+                'text-control-s',
+                state === 'exclude' && 'line-through decoration-2',
+              )}
             >
               {label}
             </span>
-            <Icon name="close" size={16} />
-          </button>
+            <Icon name="close" size={16} className="-ml-0.5" />
+          </Button>
         )
       })}
       {others.map(({ key, label }) => (
-        <button
+        <Button
           key={key}
           type="button"
           onClick={() => onRemoveOther?.(key)}
           aria-label={`Tirar ${label}`}
-          className={cx(CHIP, CHIP_ON)}
+          size="seat"
+          selected
+          className="shrink-0"
         >
-          <span>{label}</span>
-          <Icon name="close" size={16} />
-        </button>
+          <span className="text-control-s">{label}</span>
+          <Icon name="close" size={16} className="-ml-0.5" />
+        </Button>
       ))}
     </div>
   )
 }
-
-const CHIP =
-  'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-
-/** A filter that is on: the chosen look, never the action's full velvet. */
-const CHIP_ON = 'border-brand bg-brand-tint text-fg'

@@ -93,7 +93,7 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
     page.locator(`input[name="reacao.${slug}"][value${value}]`)
   await expect(reaction(dono.slug, '^="relato:"')).toHaveCount(0)
   await expect(reaction('lara', '^="relato:"')).not.toHaveCount(0)
-  await page.locator('input[name="filme"]').first().check()
+  await page.getByRole('checkbox').first().check()
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
   // The form takes no tap before it hydrates.

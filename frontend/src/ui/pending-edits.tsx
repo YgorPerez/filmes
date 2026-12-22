@@ -9,7 +9,7 @@ import {
   retryEdit,
   syncEdits,
 } from '#/content/edits'
-import { buttonClass } from './ds/button-class'
+import { ShadcnButton as Button } from './shadcn/button'
 
 type Rows = Edit[] | null | undefined
 
@@ -156,27 +156,26 @@ function EditRow({
   busy: boolean
   resolve: (send: boolean, one?: Edit) => Promise<void>
 }) {
-  const button = buttonClass({ variant: 'secondary' })
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span>{editLabel(row)}</span>
       {row.conflict && (
         <span>No servidor · {row.current}. Substituir pela sua alteração?</span>
       )}
-      <button
-        className={button}
+      <Button
+        variant="secondary"
         disabled={busy}
         onClick={() => void resolve(true, row)}
       >
         {row.conflict ? 'Usar minha alteração' : 'Enviar alteração'}
-      </button>
-      <button
-        className={button}
+      </Button>
+      <Button
+        variant="secondary"
         disabled={busy}
         onClick={() => void resolve(false, row)}
       >
         {row.conflict ? 'Manter a do servidor' : 'Descartar'}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -194,7 +193,6 @@ function EditChoices({
   resolve: (send: boolean, one?: Edit) => Promise<void>
   cancel: () => void
 }) {
-  const button = buttonClass({ variant: 'secondary' })
   return (
     <aside
       className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-surface p-4"
@@ -218,15 +216,15 @@ function EditChoices({
             Para enviar e sair, conecte-se à internet. Trocar de perfil mantém
             suas alterações.
           </p>
-          <button
-            className={button}
+          <Button
+            variant="secondary"
             disabled={!rows || busy || rows.some((row) => row.conflict)}
             onClick={() => void resolve(true)}
           >
             Enviar e sair
-          </button>
-          <button
-            className={button}
+          </Button>
+          <Button
+            variant="secondary"
             disabled={rows === null || busy}
             onClick={() => {
               if (
@@ -238,10 +236,10 @@ function EditChoices({
             }}
           >
             Descartar e sair
-          </button>
-          <button className={button} disabled={busy} onClick={cancel}>
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={cancel}>
             Cancelar
-          </button>
+          </Button>
         </div>
       )}
     </aside>

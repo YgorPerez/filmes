@@ -1,3 +1,4 @@
+import { Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { Avatar } from './ds/avatar'
@@ -13,7 +14,6 @@ import {
 } from '#/content/paths'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { TAB_LANDINGS } from './dates'
-import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { LinkList, LinkRow } from './ds/fold-row'
 import { Landing } from './landing'
@@ -247,12 +247,9 @@ const settingsLinks = (admin: boolean, pushFailing: boolean) => [
 function Logout() {
   return (
     <form method="post" action="/auth/logout">
-      <button
-        type="submit"
-        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
-      >
+      <Button type="submit" variant="secondary" className="w-full">
         {you.logout}
-      </button>
+      </Button>
     </form>
   )
 }

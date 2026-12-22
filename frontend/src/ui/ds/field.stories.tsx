@@ -13,6 +13,7 @@ import { FIELD } from './button-class'
 import { FieldLabel } from './chip'
 import { FilePicker } from './file-picker'
 import { Hint } from './page-head'
+import { Checkbox } from '../shadcn/checkbox'
 import { useState } from 'react'
 import { Segmented } from './segmented'
 import { SegmentedGroup } from './segmented-group'
@@ -621,5 +622,35 @@ export const SegmentedLinksScrollingFits: SegmentedLinksStory = {
     const nav = within(canvasElement).getByRole('navigation', { name: 'Ordem' })
     await expect(nav).not.toHaveAttribute('data-more')
     await expect(nav.style.maskImage).toBe('')
+  },
+}
+
+/** The box to tick (#2870): it posts its value, the label ticks it, and the
+ * form's reset puts it back. */
+export const CheckboxInAForm: StoryObj = {
+  parameters: fieldMeta.parameters,
+  decorators: fieldMeta.decorators,
+  render: () => (
+    <form aria-label="Aceite">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <Checkbox name="adulto" value="sim" required />
+        <span>Tenho 18 anos ou mais.</span>
+      </label>
+      <button type="reset" className="min-h-11 px-3">
+        Limpar
+      </button>
+    </form>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const box = canvas.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' })
+    const form = canvas.getByRole<HTMLFormElement>('form', { name: 'Aceite' })
+    await expect(form.checkValidity()).toBe(false)
+    await userEvent.click(canvas.getByText('Tenho 18 anos ou mais.'))
+    await expect(box).toBeChecked()
+    await expect(new FormData(form).get('adulto')).toBe('sim')
+    await userEvent.click(canvas.getByRole('button', { name: 'Limpar' }))
+    await waitFor(() => expect(box).not.toBeChecked())
+    await expect(new FormData(form).get('adulto')).toBeNull()
   },
 }

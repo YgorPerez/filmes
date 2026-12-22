@@ -255,6 +255,51 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   )
 })
 
+test('the draft keeps the list filters, the film and the running time she tapped (#2870)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one draft per project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova?limpar=sim')
+  await newSessionReady(page)
+  // Only a tap, then away in the app: no field heard an `input`.
+  const drama = (await toStep(page, 'genero')).getByRole('button', {
+    name: /^Drama/,
+  })
+  await drama.click()
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  await page.getByRole('link', { name: 'Explorar' }).first().click()
+  await expect(page).toHaveURL(/\/explorar/)
+
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  await maxDuration(page, '95')
+  await page.reload()
+  await newSessionReady(page)
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '1h35',
+  )
+
+  // A film a link brought stays once the link is gone.
+  await page.goto('/sessoes/nova?parecido=tt0000001')
+  await newSessionReady(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await toStep(page, 'parecido')
+  await expect(
+    page.getByRole('button', { name: 'Desmarcar tt0000001' }),
+  ).toBeVisible()
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  // The next test starts clean.
+  await page.goto('/sessoes/nova?limpar=sim')
+  await newSessionReady(page)
+})
+
 test('the Gênero e época step counts the films that pass, fewer with a genre (#1634)', async ({
   page,
 }, info) => {

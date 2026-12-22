@@ -2,6 +2,8 @@ import {
   createElement,
   lazy,
   Suspense,
+  useEffect,
+  useState,
   type ComponentType,
   type ReactNode,
 } from 'react'
@@ -30,4 +32,39 @@ export function onDemand<P extends object>(
       createElement(now && loaded ? loaded : Waiting, props),
     )
   return { preload, draw, isLoaded: () => loaded !== null }
+}
+
+type Loader = { preload: () => Promise<void>; isLoaded: () => boolean }
+
+const drawing = (piece: Loader, open: boolean) =>
+  open ? (piece.isLoaded() ? 'now' : 'loading') : null
+
+/** How a piece that opens (a sheet, a modal) is drawn: null until it first
+ * opens, then fixed, at once (`now`) or after its module arrives. */
+export function useOnceOpen(piece: Loader, open: boolean) {
+  const [drawn, setDrawn] = useState(() => drawing(piece, open))
+  if (drawn === null && open) setDrawn(drawing(piece, true))
+  usePreloadOnPress(piece, drawn === null)
+  return drawn
+}
+
+/** Starts loading the piece at the first press of a button, the intent
+ * that comes before it opens. */
+function usePreloadOnPress(piece: Loader, waiting: boolean) {
+  useEffect(() => {
+    if (!waiting) return
+    const press = (event: Event) => {
+      if (!(event.target instanceof Element)) return
+      if (event.target.closest('button, [role="button"]') === null) return
+      void piece.preload()
+      stop()
+    }
+    const stop = () => {
+      document.removeEventListener('pointerdown', press, true)
+      document.removeEventListener('keydown', press, true)
+    }
+    document.addEventListener('pointerdown', press, true)
+    document.addEventListener('keydown', press, true)
+    return stop
+  }, [piece, waiting])
 }

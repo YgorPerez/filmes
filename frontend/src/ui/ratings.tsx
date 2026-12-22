@@ -991,19 +991,17 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
         }}
       >
         <Progress draft={draft} count={count} goal={goal} />
-        <button
+        <Button
           type="submit"
           aria-label={
             busy === null ? RATINGS.doneLabel(rated.length) : undefined
           }
-          className={buttonClass({
-            variant: rated.length > 0 ? 'primary' : 'secondary',
-            className: 'shrink-0',
-          })}
+          variant={rated.length > 0 ? 'primary' : 'secondary'}
+          className="shrink-0"
           disabled={busy !== null}
         >
           {busy === null ? RATINGS.done(rated.length) : RATINGS.writing}
-        </button>
+        </Button>
       </MutationForm>
       {empty && rated.length === 0 && (
         <p className="text-meta text-ink">{RATINGS.nothing}</p>

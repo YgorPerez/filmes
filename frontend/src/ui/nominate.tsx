@@ -1,3 +1,6 @@
+import { Input } from './shadcn/input'
+import { Checkbox } from './shadcn/checkbox'
+import { SessionButton } from './session-button'
 import { AppLink, BusyLabel } from './ds/button'
 import {
   nominateSubmit,
@@ -50,12 +53,7 @@ import {
   postNominate,
   type SendNominate,
 } from './gallery-query'
-import {
-  FIELD,
-  FIELD_LENS_ROOM,
-  SEARCH_LENS,
-  CHOSEN_CHECKED,
-} from './ds/button-class'
+import { SEARCH_LENS, CHOSEN_CHECKED } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
 import { SearchResultRow } from './catalog-combobox'
 import { SessionCover } from './session-frame'
@@ -89,11 +87,11 @@ function NominateField({
       <span className="text-control-s">{NOMINATE.label}</span>
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />
-        <input
+        <Input
           type="search"
+          lens
           autoComplete="off"
           placeholder={CATALOG_SEARCH.placeholder}
-          className={`${FIELD} ${FIELD_LENS_ROOM} w-full`}
           {...input}
         />
       </span>
@@ -157,12 +155,12 @@ function NominateButton({
   onNominate: (film: FilmMatch) => void
 }) {
   return (
-    <button
+    <SessionButton
       type="button"
       aria-label={NOMINATE.buttonName(foundTitle(film).title, wontEnter)}
       disabled={busy !== null || wontEnter}
       onClick={() => onNominate(film)}
-      className={buttonVariants({ variant: 'commit' })}
+      variant="commit"
     >
       <BusyLabel
         busy={busy === film.id}
@@ -171,7 +169,7 @@ function NominateButton({
         }
         pending={NOMINATE.sending}
       />
-    </button>
+    </SessionButton>
   )
 }
 
@@ -179,13 +177,9 @@ function NominateButton({
  * #1357), where the others' Indicar stands. */
 function YoursButton() {
   return (
-    <button
-      type="button"
-      disabled
-      className={buttonVariants({ variant: 'commit' })}
-    >
+    <SessionButton type="button" disabled variant="commit">
       {NOMINATE.yours}
-    </button>
+    </SessionButton>
   )
 }
 
@@ -574,11 +568,11 @@ function SagaTile({
             }
             className="w-full [&_.cover-title]:pt-7"
           />
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={name}
-            onChange={(e) => marks.toggle(saga.id, e.target.checked)}
-            className="absolute top-xs right-xs size-5 accent-brand"
+            checked={marks.marked.has(saga.id)}
+            onCheckedChange={(on) => marks.toggle(saga.id, on)}
+            className="absolute top-xs right-xs"
           />
         </span>
         <span
@@ -621,14 +615,12 @@ function SagaList({
         {saga.films.map((film) => (
           <li key={film.id}>
             <label className="flex min-h-touch cursor-pointer items-center gap-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 name={film.seen ? undefined : SAGA_FILM_FIELD}
                 value={film.id}
                 checked={film.seen || !marks.off.has(film.id)}
                 disabled={film.seen}
-                onChange={(e) => marks.toggleFilm(film.id, e.target.checked)}
-                className="size-5 shrink-0 accent-brand"
+                onCheckedChange={(on) => marks.toggleFilm(film.id, on)}
               />
               <span className="min-w-0 text-pretty">
                 {SEEN_CHECK.film(film.title, film.year)}
@@ -706,12 +698,12 @@ function FilmToggle({
             }
             className="w-full [&_.cover-title]:pt-7"
           />
-          <input
-            type="checkbox"
+          <Checkbox
             name="filme"
             value={film.id}
-            onChange={(e) => onToggle(film.id, e.target.checked)}
-            className="absolute top-xs right-xs size-5 accent-brand"
+            checked={marked}
+            onCheckedChange={(on) => onToggle(film.id, on)}
+            className="absolute top-xs right-xs"
           />
         </span>
         {/* Two lines at most (#934), broken between syllables, never
@@ -944,13 +936,9 @@ function SendBar({
       </span>
       {/* Off until a film is marked (#1425): at "Nenhum marcado" there is
           nothing to send, and the velvet fill is for the one action. */}
-      <button
-        type="submit"
-        disabled={busy || marked === 0}
-        className={buttonVariants()}
-      >
+      <SessionButton type="submit" disabled={busy || marked === 0}>
         {SEEN_CHECK.send}
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -1382,18 +1370,16 @@ function PairFields({
           />
         ))}
       </div>
-      <button
+      <SessionButton
         type="submit"
         name="escolha"
         value=""
         disabled={busy}
-        className={buttonVariants({
-          variant: 'option',
-          className: 'self-start',
-        })}
+        variant="option"
+        className="self-start"
       >
         {PAIRWISE.skip}
-      </button>
+      </SessionButton>
     </>
   )
 }

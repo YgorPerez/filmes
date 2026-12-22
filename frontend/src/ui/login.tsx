@@ -1,3 +1,4 @@
+import { Checkbox } from './shadcn/checkbox'
 import {
   EXAMPLE_PATH,
   MY_TASTE,
@@ -27,9 +28,8 @@ import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
 import { TextColumn } from './legal-page'
-import { FormButton as Button } from './shadcn/button'
 import { HouseholdSignIn } from '@filmes/finder/screens'
-import { FIELD, buttonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import type {
   ClaimLinkClosed,
   ClaimLinkRead,
@@ -38,7 +38,7 @@ import type {
   Credit,
 } from '@filmes/engine'
 import { shortDate } from './dates'
-import { AppLink } from './ds/button'
+import { AppLink, Button, FormButton } from './ds/button'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
@@ -59,10 +59,9 @@ export function HouseholdLoginForm({ household }: { household?: string }) {
         field={(name, label) => (
           <label className="mb-4 flex flex-col gap-2 text-body-m">
             {label}
-            <input
+            <Input
               required
               name={name}
-              className={FIELD}
               type={name === 'senha' ? 'password' : 'text'}
               autoComplete={
                 name === 'identificador'
@@ -80,14 +79,9 @@ export function HouseholdLoginForm({ household }: { household?: string }) {
           </label>
         )}
         submit={(label) => (
-          <button
-            type="submit"
-            className={buttonClass({
-              variant: household ? 'secondary' : 'primary',
-            })}
-          >
+          <Button type="submit" variant={household ? 'secondary' : 'primary'}>
             {label}
-          </button>
+          </Button>
         )}
       />
     </form>
@@ -335,9 +329,9 @@ function TraktBody({ page }: { page: TraktPage }) {
         <>
           <p>{TRAKT.connected}</p>
           <form action={TRAKT_DISCONNECT} method="post">
-            <Button type="submit" variant="option">
+            <FormButton type="submit" variant="option">
               {TRAKT.disconnect}
-            </Button>
+            </FormButton>
           </form>
         </>
       ) : (
@@ -348,16 +342,10 @@ function TraktBody({ page }: { page: TraktPage }) {
         >
           <TraktConsent />
           <label className="flex min-h-touch w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
-            <input
-              type="checkbox"
-              name="consentir"
-              value="sim"
-              required
-              className="size-5 shrink-0 accent-brand"
-            />
+            <Checkbox name="consentir" value="sim" required />
             <span>{TRAKT.consent}</span>
           </label>
-          <Button type="submit">{TRAKT.connect}</Button>
+          <FormButton type="submit">{TRAKT.connect}</FormButton>
           <p className="text-caption text-fg-2">{TRAKT.after}</p>
         </form>
       )}
@@ -512,9 +500,9 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
           values={{ acao: 'criar' }}
           action={action}
         >
-          <Button type="submit">
+          <FormButton type="submit">
             {live ? CLAIM_KEEPER.createAgain : CLAIM_KEEPER.create}
-          </Button>
+          </FormButton>
         </MutationForm>
         {live && (
           <MutationForm
@@ -522,9 +510,9 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
             values={{ acao: 'revogar' }}
             action={action}
           >
-            <Button type="submit" variant="option">
+            <FormButton type="submit" variant="option">
               {CLAIM_KEEPER.revoke}
-            </Button>
+            </FormButton>
           </MutationForm>
         )}
       </div>

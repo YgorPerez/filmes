@@ -31,7 +31,7 @@ import {
   type Member,
 } from './household-settings'
 import { ShareButton } from './film-view'
-import { AppLink } from './ds/button'
+import { Button, AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import {
   titlePath,
@@ -2182,15 +2182,15 @@ function YearInReviewShare({
     <div className="flex flex-col gap-xs">
       <div className="flex flex-wrap gap-sm">
         {hydrated && (
-          <button
+          <Button
             type="button"
-            className={buttonClass()}
+
             onClick={async () =>
               setFailed(!(await shareImage(href, fileName, title)))
             }
           >
             {copy.share}
-          </button>
+          </Button>
         )}
         <AppLink
           href={href}
@@ -3522,7 +3522,6 @@ function HouseholdShare({ slug, year }: { slug: string; year: number }) {
         url={window.location.origin + householdYearInReviewPath(slug, year)}
         title={'Retrospectiva de ' + year}
         text={'Retrospectiva de ' + year}
-        className={buttonClass()}
       />
       <p className="text-meta text-ink-2">
         Só quem tem acesso à Casa pode abrir o link.

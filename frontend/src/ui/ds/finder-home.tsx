@@ -8,11 +8,11 @@ import {
   type TrailerDevice,
 } from '@filmes/finder/home'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { FinderHero, HeroActions, HERO_FOCUS } from './finder-hero'
+import { FinderHero, HeroActions } from './finder-hero'
 import { FinderCard } from './finder-card'
 import { CardMenu } from './card-menu'
 import { Avatar } from './avatar'
-import { buttonClass } from './button-class'
+import { buttonClass, HERO_FOCUS } from './button-class'
 import { cx } from './cx'
 import { Popover } from './popover'
 import { Icon } from './icons'
@@ -274,7 +274,7 @@ export function FinderHome({
           data-home-row={-1}
           className={buttonClass({
             variant: 'secondary',
-            className: HERO_FOCUS,
+            size: 'hero',
           })}
         >
           Pedir filme

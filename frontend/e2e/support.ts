@@ -215,8 +215,11 @@ export async function pastSignUpStep(page: Page) {
     (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
   )
   if (new URL(page.url()).pathname !== '/aceite') return
-  await page.getByLabel('Tenho 18 anos ou mais.').check()
-  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await reactHydrated(page.getByRole('button', { name: 'Continuar' }))
+  await page.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' }).check()
+  await page
+    .getByRole('checkbox', { name: /Li e aceito os Termos de Uso/u })
+    .check()
   await page.getByRole('radio', { name: /^Perfil público/u }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.waitForURL((url) => url.pathname !== '/aceite')

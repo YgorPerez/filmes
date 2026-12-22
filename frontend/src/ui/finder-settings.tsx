@@ -13,6 +13,7 @@ import {
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
+import { Button } from '#/ui/ds/button'
 import { buttonClass } from '#/ui/ds/button-class'
 import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
 import { useHydrated } from '#/ui/post-form'
@@ -21,7 +22,6 @@ import { Avatar } from '#/ui/ds/avatar'
 export type SettingsArea = 'perfil' | 'aparelho' | 'casa'
 
 const panel = 'flex flex-col gap-4 rounded-lg border border-line bg-raised p-6'
-const quiet = buttonClass({ variant: 'quiet' })
 const secondary = buttonClass({ variant: 'secondary', className: 'self-start' })
 
 /** The avatar menu's three areas (#2369), the same as the app's, each a
@@ -177,9 +177,9 @@ export function DeviceSettings({
       </div>
       {signOut && (
         <form method="post" action="/api/casa/sair" onSubmit={signOut}>
-          <button type="submit" className={quiet}>
+          <Button type="submit" variant="quiet">
             Sair da Casa neste navegador
-          </button>
+          </Button>
         </form>
       )}
     </section>
@@ -274,18 +274,18 @@ function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
       </p>
       <div className="flex flex-wrap gap-2">
         {[0, 256, 1024, 4096].map((limit) => (
-          <button
+          <Button
             key={limit}
-            className={quiet}
+            variant="quiet"
             type="button"
             onClick={() => void update(limit)}
           >
             {limit ? limit + ' MB' : 'Desativar'}
-          </button>
+          </Button>
         ))}
-        <button type="button" className={quiet} onClick={() => void update()}>
+        <Button type="button" variant="quiet" onClick={() => void update()}>
           {video ? 'Limpar vídeos' : 'Limpar capas'}
-        </button>
+        </Button>
       </div>
       <p role="status">{notice}</p>
     </section>

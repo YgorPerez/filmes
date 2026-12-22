@@ -1,3 +1,4 @@
+import { Button } from './ds/button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   seasonFor,
@@ -5,7 +6,6 @@ import {
   synopsisLabel,
 } from '@filmes/finder/title-page'
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
-import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
 import { Icon, PlayIcon } from './ds/icons'
 
 export type Preview = {
@@ -104,19 +104,17 @@ function SeasonOptions({ seasons, current, select }: SelectorProps) {
   return (
     <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
       {seasons.map(({ number }) => (
-        <button
+        <Button
           key={number}
           type="button"
           ref={number === current ? selected : undefined}
           aria-pressed={number === current}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'min-h-12 ' + CHOSEN_PRESSED,
-          })}
+          variant="choice"
+          className="min-h-12"
           onClick={() => select(number)}
         >
           Temporada {number}
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -139,10 +137,11 @@ function Selector({ seasons, current, select }: SelectorProps) {
         }
       }}
     >
-      <button
+      <Button
         type="button"
         ref={opener}
-        className={buttonClass({ variant: 'secondary', className: 'min-h-12' })}
+        variant="secondary"
+        className="min-h-12"
         aria-expanded={open}
         aria-label={seasonLabel(current)}
         onClick={() => setOpen(!open)}
@@ -153,7 +152,7 @@ function Selector({ seasons, current, select }: SelectorProps) {
           size={20}
           className={open ? 'rotate-180' : undefined}
         />
-      </button>
+      </Button>
       {open && (
         <div className="mt-2 flex flex-col gap-2">
           <SeasonOptions
@@ -164,13 +163,14 @@ function Selector({ seasons, current, select }: SelectorProps) {
               close()
             }}
           />
-          <button
+          <Button
             type="button"
-            className={buttonClass({ variant: 'quiet', className: 'min-h-12' })}
+            variant="quiet"
+            className="min-h-12"
             onClick={close}
           >
             Fechar temporadas
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -276,12 +276,10 @@ function EpisodeSynopsis({ item }: { item: Preview }) {
           {item.synopsis}
         </p>
         {overflow && (
-          <button
+          <Button
             type="button"
-            className={buttonClass({
-              variant: 'quiet',
-              className: 'min-h-12',
-            })}
+            variant="quiet"
+            className="min-h-12"
             aria-expanded={expanded}
             aria-label={
               (expanded ? 'Recolher' : 'Ler') +
@@ -291,7 +289,7 @@ function EpisodeSynopsis({ item }: { item: Preview }) {
             onClick={() => expand(!expanded)}
           >
             {synopsisLabel(expanded)}
-          </button>
+          </Button>
         )}
       </>
     )

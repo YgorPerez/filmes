@@ -1,6 +1,6 @@
+import { Button } from './ds/button'
 import type { LinkWeightPreview } from '@filmes/engine'
 import { createContext, useContext, useRef, useState } from 'react'
-import { buttonClass } from './ds/button-class'
 import { SkeletonText } from './ds/skeleton'
 
 /** Asks the engine for the preview of one elo at one weight; null when it
@@ -144,21 +144,13 @@ function LinkWeightPreviewPanel({
         </div>
       )}
       <div className="flex flex-wrap gap-sm">
-        <button
-          type="button"
-          onClick={onSave}
-          className={buttonClass({ variant: 'secondary' })}
-        >
+        <Button type="button" onClick={onSave} variant="secondary">
           {LINK_WEIGHT_PREVIEW.save}
-        </button>
+        </Button>
         {/* Salvar outweighs Cancelar (#1239). */}
-        <button
-          type="button"
-          onClick={onCancel}
-          className={buttonClass({ variant: 'quiet' })}
-        >
+        <Button type="button" onClick={onCancel} variant="quiet">
           {LINK_WEIGHT_PREVIEW.cancel}
-        </button>
+        </Button>
       </div>
     </section>
   )

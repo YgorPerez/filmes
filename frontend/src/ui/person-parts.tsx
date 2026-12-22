@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import {
   personActionInput,
   personActionSubmit,
@@ -20,8 +21,7 @@ import {
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
-import { ROW_ACTION, PERSON } from './account-labels'
-import { FIELD } from './ds/button-class'
+import { PERSON } from './account-labels'
 import {
   useMutationSubmit,
   refusalOn,
@@ -30,7 +30,7 @@ import {
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
-import { FormButton as Button } from './shadcn/button'
+import { FormButton as Button, ShadcnButton } from './shadcn/button'
 import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
@@ -425,15 +425,15 @@ function AskButton({
 }) {
   if (quiet)
     return (
-      <button
+      <ShadcnButton
         ref={ref}
         type="button"
-        className={ROW_ACTION}
+        variant="quiet"
         aria-label={label}
         onClick={onClick}
       >
         {PERSON.remove}
-      </button>
+      </ShadcnButton>
     )
   return (
     <Button
@@ -527,8 +527,6 @@ export function Disclosure({
   )
 }
 
-const control = `${FIELD} w-full`
-
 type ActionTextFieldProps = {
   name: string
   label: string
@@ -578,7 +576,7 @@ export function ActionTextField({
         }
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <input
+      <Input
         {...aria}
         ref={inputRef}
         onInput={onInput}
@@ -591,7 +589,6 @@ export function ActionTextField({
         pattern={pattern}
         defaultValue={defaultValue}
         autoComplete="off"
-        className={control}
       />
     </FieldLabel>
   )
