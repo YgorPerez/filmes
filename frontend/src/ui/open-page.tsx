@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLocation, useRouteContext } from '@tanstack/react-router'
+import { useLocation, useRouteContext, useRouter } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
 import { loginBack, signInPath, tabPath } from '#/content/paths'
 import type { PushStatus } from '@filmes/engine'
@@ -7,6 +7,7 @@ import { SearchCoversProvider } from './film-search'
 import { OpenShell } from './shell'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
+import { LoadFailed } from './outside-shell'
 import { useVisitorSignIn, VisitorSignIn } from './visitor-sign-in'
 import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
@@ -68,31 +69,26 @@ const OPEN_PAGE_SHAPES: Readonly<Record<string, PageShape>> = {
   '/': 'home',
 }
 
-/** On the way to an open page (`pathname`), its skeleton; anywhere else,
- * `children`. A Dono's layout (`_owner`) stays on the screen until an open
- * page she taps arrives: it shows the page's skeleton in its own shell
- * meanwhile, so the shell is never on the screen twice. */
-export function OpenPageOnItsWay({
-  pathname,
-  children,
-}: {
-  pathname: string
-  children: ReactNode
-}) {
-  const shape = OPEN_PAGE_SHAPES[pathname]
-  return shape ? <PageSkeleton shape={shape} /> : children
-}
-
-/** An open page's `pendingComponent`: for a visitor, its skeleton in the
- * outside shell; for a Dono, nothing, since the page she came from stays
- * until it arrives (`OpenPageOnItsWay`). */
+/** An open page's `pendingComponent` (#2710): its skeleton in its frame,
+ * for a visitor and a Dono alike. The router shows it only when the page
+ * takes longer than a blink and has nothing to show yet; a page seen
+ * before opens at once with what it showed. */
 export function OpenPagePending() {
   const { pathname } = useLocation()
-  const { owner } = useRouteContext({ from: '__root__' })
-  if (owner) return null
   return (
     <OpenPage>
-      <OpenPageOnItsWay pathname={pathname}>{null}</OpenPageOnItsWay>
+      <PageSkeleton shape={OPEN_PAGE_SHAPES[pathname] ?? 'text'} />
+    </OpenPage>
+  )
+}
+
+/** An open page's `errorComponent` (#2710): the error and Tentar de novo,
+ * which loads it again, in its frame, so the tab bar stays. */
+export function OpenPageFailed() {
+  const router = useRouter()
+  return (
+    <OpenPage>
+      <LoadFailed onRetry={() => void router.invalidate()} />
     </OpenPage>
   )
 }

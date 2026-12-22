@@ -12,7 +12,7 @@ import { arrivalsTab } from '#/ui/social-queries'
 import { FilmSheetHost } from '#/ui/gallery'
 import { postSeen, postWatchlist } from '#/ui/gallery-query'
 import { Releases } from '#/ui/shelf-page'
-import { OpenPage, OpenPagePending } from '#/ui/open-page'
+import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { previewHead } from '#/ui/route-head'
 
 // The Lançamentos (#641): Nos cinemas and Chegando by popularity, by date or, with
@@ -56,6 +56,7 @@ export const Route = createFileRoute('/lancamentos')({
   headers: ({ match }) => openPageHeaders(match.context.owner),
   component: ReleasesRoute,
   pendingComponent: OpenPagePending,
+  errorComponent: OpenPageFailed,
 })
 
 function ReleasesRoute() {
