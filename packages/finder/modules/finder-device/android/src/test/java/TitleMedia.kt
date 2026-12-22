@@ -38,6 +38,21 @@ class SilentTitle {
     }
 }
 
+/**
+ * Opens a title paused the first time, and with its own play intent after that.
+ * The simulated audio track counts written silence as played, so in a playing title
+ * the first frame the main looper draws can move the position to the end.
+ */
+@Implements(TitlePlayback::class)
+class InitiallyPausedTitle {
+    @RealObject lateinit var real: TitlePlayback
+    @Implementation fun open(media: Player, url: String, subtitles: List<ExternalSubtitle>) {
+        val first = openedPlayback !== real
+        open(real, media, url, subtitles)
+        media.playWhenReady = real.playWhenReady && !first
+    }
+}
+
 /** Drive the activity's Media3 listener without waiting for a decoder or a wall clock. */
 @Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
 class PlayerEvents {
