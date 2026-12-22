@@ -41,14 +41,17 @@ internal interface EngineServer {
 internal class EngineUnavailable(cause: Throwable? = null) : IOException("Torrent engine unavailable", cause)
 
 /** This torrent gave no metadata or no file: another one may play. */
-internal class TorrentUnavailable(message: String) : IOException(message)
+internal open class TorrentUnavailable(message: String) : IOException(message)
+
+/** Somebody shares the torrent and sent nothing yet: a later try may play it (#2794). */
+internal class TorrentQuiet : TorrentUnavailable("no bytes")
 
 /**
  * The torrents this device plays without debrid (#1937). Media3 reads
  * `http://127.0.0.1:<port>/<infoHash>/<fileIdx>` from the engine, which downloads the pieces
  * the player asks for and uploads to the swarm while the torrent is open, as Stremio's server
- * does. Closing the last open torrent stops the engine: nothing seeds after playback, and its
- * piece cache, in memory, goes with it.
+ * does. Closing the last open torrent stops the engine, unless a player on screen keeps it up
+ * ([stay]): nothing seeds after playback, and its piece cache, in memory, goes with it.
  */
 internal class TorrentEngine(
     private val server: EngineServer, client: OkHttpClient, private val silentMs: Long = SILENT_MS,
@@ -68,6 +71,12 @@ internal class TorrentEngine(
         opened += key
         running
     }
+
+    /**
+     * Starts the engine and keeps it up with nothing open, until [close] of the key given: it finds the
+     * peers of a torrent sooner when it already knows the DHT, which a restart forgets (#2794). Blocks.
+     */
+    fun stay(viewing: Int): String = (STAY + viewing).also(::hold)
 
     /**
      * Opens an HTTPS file (a Real-Debrid link) through the engine's `/proxy/stream`, so the app
@@ -141,7 +150,9 @@ internal class TorrentEngine(
                 if (size > END_BYTES) read("${size - END_BYTES}-${size - 1}")
                 return
             } catch (error: java.io.InterruptedIOException) {
-                if (wait == WAITS || (observe(hash)?.throughput ?: 0) == 0L) throw TorrentUnavailable("no bytes")
+                val seen = observe(hash)
+                if (wait < WAITS && seen != null && seen.throughput > 0) continue
+                throw if (seen != null && seen.peers > 0) TorrentQuiet() else TorrentUnavailable("no bytes")
             } catch (error: IOException) {
                 throw if (error is TorrentUnavailable) error else TorrentUnavailable(error.message ?: "bytes")
             }
@@ -160,14 +171,14 @@ internal class TorrentEngine(
         }.getOrNull()
     }
 
-    /** Removes the torrent, or forgets the relay; with none left open, stops the engine. */
+    /** Removes the torrent, or forgets the relay or the viewing; with none left, stops the engine. */
     fun close(infoHash: String) {
         val hash = infoHash.lowercase()
         val root = synchronized(this) {
             if (!opened.remove(hash)) return
             base
         } ?: return
-        if (!hash.startsWith(RELAY)) runCatching {
+        if (!hash.startsWith(RELAY) && !hash.startsWith(STAY)) runCatching {
             val url = root.newBuilder().addPathSegment(hash).addPathSegment("remove").build()
             http.newCall(Request.Builder().url(url).build()).execute().close()
         }
@@ -181,6 +192,7 @@ internal class TorrentEngine(
 
     companion object {
         private const val RELAY = "relay-"
+        private const val STAY = "stay-"
         private const val END_BYTES = 65_536
         /** A peer lets a new one in within some 10 seconds. */
         private const val SILENT_MS = 12_000L

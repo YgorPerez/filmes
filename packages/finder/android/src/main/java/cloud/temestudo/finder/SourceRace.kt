@@ -7,8 +7,8 @@ import org.json.JSONObject
  * A play gets its files ready side by side (#2588, #2699), best first, in two stages. A torrent
  * is first checked ([Check]): whether anyone shares it, up to [CHECKED_AT_ONCE] at once, each for at
  * most [CHECK_MS]. The best [PREPARED_AT_ONCE] that answered are prepared; what needs no check (a
- * Real-Debrid file) has a queue of its own, as long. One nobody answered for gets a second check once
- * every other failed.
+ * Real-Debrid file) has a queue of its own, as long. One nobody answered for, or that may open [later],
+ * gets a second check once every other failed.
  *
  * The best ready source starts; a worse one ready in the same language waits at most [GRACE_MS] for a
  * better one still on its way, and starts sooner if that one fails. What lost is cancelled, and a late
@@ -40,6 +40,8 @@ internal class SourceRace<C, T>(
     private val checkedAtOnce: Int = CHECKED_AT_ONCE,
     private val preparedAtOnce: Int = PREPARED_AT_ONCE,
     private val keepsOthers: Boolean = false,
+    /** A failure to prepare that a second try may mend. */
+    private val later: (Throwable) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -50,7 +52,7 @@ internal class SourceRace<C, T>(
     private sealed interface State<out T> {
         data object Idle : State<Nothing>
         data object Failed : State<Nothing>
-        /** Nobody answered in time: checked again once every other failed. */
+        /** Nobody answered, or sent anything, in time: checked again once every other failed. */
         data object Silent : State<Nothing>
         data class Checking(val stop: RaceCancel) : State<Nothing>
         data class Checked(val stop: RaceCancel) : State<Nothing>
@@ -169,7 +171,7 @@ internal class SourceRace<C, T>(
             }, { error ->
                 // What its check left open closes.
                 if (checked(i)) stop.cancel()
-                lose(i, error, silent = false)
+                lose(i, error, silent = checked(i) && !secondRound && later(error))
             })
             if (!paused) launch()
         }

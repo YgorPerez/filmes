@@ -268,7 +268,7 @@ class SourceRaceTest {
                 checked += c.name
                 cancel.onCancel { closed += c.name }
                 answers[c.name] = done
-            }).also { it.start() }
+            }, later = { it is TorrentQuiet }).also { it.start() }
         fun shared(name: String) = answers.getValue(name)(Result.success(Unit))
         val checkedNames get() = checked.joinToString("")
         val preparedNames get() = prepared.started.joinToString("")
@@ -305,6 +305,22 @@ class SourceRaceTest {
         race.prepared.ready("d")
         race.clock.advance(SourceRace.GRACE_MS)
         assertEquals("url:d", race.play.winner)
+    }
+
+    /** #2794: somebody shares it, and what it sends may only take longer. */
+    @Test fun aSharedTorrentThatSentNothingIsTriedOnceMoreAfterTheOthers() {
+        val race = Checked("ab")
+        race.shared("a")
+        race.shared("b")
+        race.prepared.fail("a", TorrentQuiet())
+        assertEquals("ab", race.checkedNames)
+        race.prepared.fail("b")
+        assertEquals("aba", race.checkedNames)
+        assertEquals(listOf("b"), race.failures)
+        race.shared("a")
+        race.prepared.fail("a", TorrentQuiet())
+        assertEquals("aba", race.checkedNames)
+        assertTrue(race.play.error is RaceExhausted)
     }
 
     @Test fun aFileCountsOnceAsTriedHoweverManyChecksItTakes() {
