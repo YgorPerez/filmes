@@ -2109,6 +2109,7 @@ function KindSwitch({
   )
   return (
     <SegmentedLinks
+      scroll
       label={GALLERY.kinds}
       options={kinds.map(([label, tipo]) => ({
         href: hrefOf({ ...search, tipo }),
@@ -2268,9 +2269,9 @@ export function CatalogFilters(props: CatalogFiltersProps) {
   return (
     <>
       {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
-      {/* The search and Filmes · Séries on one row, also on the phone
-          (#1599), so the first posters come into the first half of the
-          screen. */}
+      {/* The search and the kinds on one row, also on the phone (#1599),
+          so the first posters come into the first half of the screen; there
+          the four kinds (#2713) scroll sideways in their half. */}
       {!rating?.lead.current && (
         <div className="flex items-end gap-2 min-[900px]:gap-4">
           <GalleryTitleSearch
@@ -2279,7 +2280,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
             go={go}
             field={field}
           />
-          <div className="w-40 shrink-0 min-[900px]:w-64">
+          <div className="w-1/2 min-w-0 shrink-0 min-[900px]:w-96">
             <KindSwitch hrefOf={rating?.hrefOf} search={search} go={onSearch} />
           </div>
         </div>
