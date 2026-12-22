@@ -1290,15 +1290,13 @@ function failureOf(
       : 'Este título não abre direto neste navegador agora'
     return {
       mediaFailed,
-      message: installers.length
-        ? why +
-          '. Instale o programa do filmes neste computador e toque em Assistir de novo, ou abra no app.'
-        : // The app reaches the peers; whether it hears the language, it
-          // checks there.
-          why +
-          (error.language
-            ? '. O app alcança essas fontes.'
-            : '. No app ele toca.'),
+      // The app reaches the peers; whether it hears the language, it checks
+      // there. The Motor is folded below, with what it does (#2880).
+      message:
+        why +
+        (error.language
+          ? '. O app alcança essas fontes.'
+          : '. No app ele toca.'),
       links: [appLink(playbackTarget(props))],
       torrents: error.torrents,
       installers,

@@ -1991,6 +1991,13 @@ async function expireContinuation(page: Page, film: string) {
   }, film)
 }
 
+/** The Motor's installers wait folded, after what needs no install (#2880). */
+async function openMotorOffer(page: Page) {
+  const download = page.getByRole('link', { name: 'Baixar para Windows' })
+  await expect(download).toBeHidden()
+  await page.getByText('Tocar com um programa neste computador').click()
+}
+
 /** VLC, folded under the way out that works on this device (#2762). */
 async function vlcLink(page: Page) {
   const link = page.getByRole('link', { name: 'Abrir no VLC' })
@@ -3191,8 +3198,9 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await reactHydrated(start)
   await start.click()
   await expect(
-    page.getByText(/Instale o programa do filmes neste computador/),
+    page.getByText(/Este título não abre direto neste navegador/),
   ).toBeVisible()
+  await openMotorOffer(page)
   // Playwright's desktop Chrome says Windows: its installer alone.
   await expect(
     page.getByRole('link', { name: 'Baixar para Windows' }),
@@ -3687,6 +3695,7 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   await expect.poll(() => asked.map((a) => a.from)).toEqual([0, 1])
   await expect(await vlcLink(page)).toHaveAttribute('href', 'vlc://' + files[1])
   expect(asked.map((a) => a.from)).toEqual([0, 1])
+  await openMotorOffer(page)
   await expect(
     page.getByText(/Com o Motor do filmes instalado neste computador/),
   ).toBeVisible()
