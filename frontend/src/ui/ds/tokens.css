@@ -216,36 +216,6 @@
   --color-on-swipe-dislike: #ffffff;
 }
 
-/* shadcn's names for the room's tokens (#2747, #2748), mapped once here:
- * the web's primitives (`ui/shadcn/`) and the app's React Native Reusables
- * read the same ones. Each line is `--<shadcn name>: var(--<room token>)`,
- * nothing else, so a generator can read the pairs. They are set on every
- * element that picks a theme, since a variable that reads another takes the
- * value where it is declared. A piece of the room still names the room's
- * own tokens (`bg-raised`, `text-fg`), never these. */
-:root,
-[data-theme] {
-  --background: var(--color-canvas);
-  --foreground: var(--color-fg);
-  --card: var(--color-raised);
-  --card-foreground: var(--color-fg);
-  --popover: var(--color-raised);
-  --popover-foreground: var(--color-fg);
-  --primary: var(--color-brand);
-  --primary-foreground: var(--color-on-brand);
-  --secondary: var(--color-raised);
-  --secondary-foreground: var(--color-fg);
-  --muted: var(--color-sunken);
-  --muted-foreground: var(--color-fg-2);
-  --accent: var(--color-brand-tint);
-  --accent-foreground: var(--color-fg);
-  --destructive: var(--color-error);
-  --border: var(--color-line);
-  --input: var(--color-line-strong);
-  --ring: var(--color-brand-ink);
-  --radius: var(--radius-md);
-}
-
 /* The durations, named once and read by the pieces: `state` for a chip or
  * a button that changes, `sheet` for a sheet or a dialog that opens or
  * closes, the dimmed room behind it included (#1178: 260ms, and 360ms for

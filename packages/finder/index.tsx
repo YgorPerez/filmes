@@ -42,7 +42,7 @@ import {
 import { phoneDestination } from './send-to-phone'
 import { useEditSync } from './use-edit-sync'
 import { Casting } from './casting'
-import { catalogPage, switchCatalog } from './catalog-memory'
+import { catalogPage, type CatalogMemory } from './catalog-memory'
 import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
@@ -130,7 +130,7 @@ import {
   searchEntry,
   preferredHighlight,
   galleryText,
-  switchGallery,
+  switchKind,
   galleryVisit,
   keyboardGallery,
   galleryLimit,
@@ -2005,17 +2005,11 @@ function Finder() {
         save,
       )
       const visit = galleryVisit(current.search, page.filters, text)
+      // A switch of kind restores the device's slot of that kind (#2714).
       const otherFilters =
-        (visit.otherFilters?.grupo === page.filters.grupo
+        visit.otherFilters?.grupo === page.filters.grupo
           ? visit.otherFilters
-          : undefined) ??
-        (page.filters.grupo
-          ? undefined
-          : switchCatalog(
-              page.memory,
-              page.filters,
-              switchGallery(page.filters),
-            ))
+          : undefined
       const loaded = {
         ...visit,
         memory: page.memory,
@@ -2712,6 +2706,7 @@ function Finder() {
               person={primary.person}
               page={search.results}
               otherFilters={search.otherFilters}
+              memory={search.memory}
               applied={titleFilters(search.filters, search.query)}
               apply={(filters) => discoverFilms(screen, filters, false, true)}
               cancel={back}
@@ -3264,8 +3259,7 @@ function Finder() {
           })
         }
         const suggestions = search.results?.suggestions
-        const shortcut =
-          suggestions && otherKind(suggestions, filters?.tipo === 'serie')
+        const shortcut = suggestions && otherKind(suggestions, filters?.tipo)
         const type = (query: string) => {
           discoverFilms(screen, galleryText(applied, query), false, false, {
             text: query,
@@ -3471,18 +3465,19 @@ function Finder() {
                   ))}
                 </ScrollView>
                 {shortcut &&
-                  button(shortcut, () =>
-                    explore(switchGallery(filters, search.otherFilters)),
+                  button(shortcut.label, () =>
+                    explore(
+                      switchKind(filters, shortcut.tipo, {
+                        memory: search.memory,
+                        left: search.otherFilters,
+                      }),
+                    ),
                   )}
                 <Text className={heading}>{galleryHeading(filters.tipo)}</Text>
                 {filtersOn(gallerySearch(filters)) > 0 && (
                   <>
                     <Text className={body}>
-                      {galleryLimit(
-                        suggestions[0],
-                        films,
-                        filters.tipo === 'serie',
-                      )}
+                      {galleryLimit(suggestions[0], films, filters.tipo)}
                     </Text>
                     {button('Limpar filtros', () =>
                       explore(clearGallery(filters)),
@@ -3560,7 +3555,10 @@ function Finder() {
                           titleFilters(
                             applied.tipo === next.tipo
                               ? next
-                              : switchGallery(applied, search.otherFilters),
+                              : switchKind(applied, next.tipo, {
+                                  memory: search.memory,
+                                  left: search.otherFilters,
+                                }),
                             search.query,
                           ),
                           false,
@@ -3992,6 +3990,7 @@ function Finder() {
                   person={screen.viewers[0].person}
                   page={screen.search.results}
                   otherFilters={screen.search.otherFilters}
+                  memory={screen.search.memory}
                   applied={titleFilters(
                     screen.search.filters,
                     screen.search.query,
@@ -4217,6 +4216,7 @@ function FiltersPanel({
   page,
   applied,
   otherFilters,
+  memory,
   apply,
   cancel,
 }: {
@@ -4225,6 +4225,7 @@ function FiltersPanel({
   page: Discovery
   applied: Filters
   otherFilters?: Filters
+  memory?: CatalogMemory
   apply: (next: Filters) => void
   cancel: () => void
 }) {
@@ -4287,6 +4288,7 @@ function FiltersPanel({
       <DiscoveryFilters
         groups={page.groups}
         otherFilters={filters.tipo === applied.tipo ? otherFilters : applied}
+        memory={memory}
         excluding={excluding}
         setExcluding={setExcluding}
         active={active}

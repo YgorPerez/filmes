@@ -135,6 +135,37 @@ test('Finder: a group under Todos or Anime gets the film Recomendação and says
   expect(films.warnings).not.toContain(note)
 })
 
+test('Finder: Explorar passes the kind through, and each card says its own (#2714)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const page = async (filters: Record<string, string>) =>
+    (await (await explore({ ...filters, ordem: 'titulo' })).json()) as {
+      films: TitleCard[]
+      chrome: ExploreChrome
+    }
+  const all = await page({ q: 'Pequenos' })
+  expect(all.chrome.kinds?.find((kind) => kind.on)?.label).toBe('Todos')
+  expect(
+    all.films
+      .map((film) => [film.title, film.kind ?? 'film'])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  ).toEqual([
+    ['Pequenos Espíritos', 'show'],
+    ['Pequenos Milagres', 'film'],
+  ])
+  const anime = await page({ tipo: 'anime' })
+  expect(anime.chrome.kinds?.find((kind) => kind.on)?.label).toBe('Anime')
+  expect(
+    anime.films
+      .map((film) => [film.id, film.kind ?? 'film'])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  ).toEqual([
+    ['tt9271301', 'film'],
+    ['tt9271302', 'show'],
+  ])
+  const films = await page({ tipo: 'filme' })
+  expect(films.films.every((film) => film.kind === undefined)).toBe(true)
+})
+
 test('Finder: search and shelves send the title card the web draws (#2151)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const search = async (query: string) =>
