@@ -1259,6 +1259,9 @@ type Failure = {
    * server holds it, else [plain], the title's own link. */
   continueInApp?: (plain: string) => Promise<string>
   torrents?: Torrent[]
+  /** How many of the title's files Real-Debrid blocked (#2762): none of them
+   * is offered again. */
+  blocked?: number
   /** No engine here: the Motor's installers for this computer. */
   installers?: ReturnType<typeof motorInstallers>
   /** The Termos de reprodução wait for her (#2611): no message, the page
@@ -1328,14 +1331,30 @@ function failureOf(
   return { mediaFailed, message, actions, details, ...offer }
 }
 
+/** Every file of the title is one Real-Debrid blocked (#2762): no other
+ * player opens them either. */
+const allBlocked = (blocked: number): Partial<Failure> => ({
+  message:
+    'O Real-Debrid bloqueou todas as fontes deste título. Você pode buscar outras ou consultar “Onde assistir”.',
+  blocked: undefined,
+  links: undefined,
+  continueInApp: undefined,
+  installers: undefined,
+  discoverAgain: blocked > 0,
+})
+
 /** The browser cannot play the title: an external player (or the app) gets
- * the file itself, and a file it could not open as it is offers the Motor,
- * which remuxes it (#1940). */
+ * the file itself, and a computer without the Motor is offered it, which
+ * plays what the browser cannot (#1940, #2762). */
 function handoff(
   props: FilmPlayerProps,
   source: Source,
   place: PlaybackResume,
-  audio?: string,
+  {
+    audio,
+    blocked = 0,
+    motor,
+  }: { audio?: string; blocked?: number; motor?: boolean },
 ): Failure {
   if (source.supplied)
     return {
@@ -1351,20 +1370,20 @@ function handoff(
   const links = file
     ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
     : undefined
-  const installers = source.container === 'direct' ? motorInstallers() : []
+  // A Motor without ffmpeg does not remux: its newest one does.
+  const installers =
+    motor && source.container !== 'direct' ? [] : motorInstallers()
   const message = source.sources.length
     ? 'As tentativas automáticas terminaram. Escolha uma fonte para continuar.'
     : 'As tentativas automáticas terminaram. Tente novamente.'
   return {
     mediaFailed: true,
+    blocked: blocked || undefined,
     links: links?.length ? links : undefined,
     continueInApp: (plain) => continueInApp(props, resume, plain),
     resume,
     installers,
-    message: installers.length
-      ? message +
-        ' Este navegador não toca o formato ou o áudio deste arquivo. Você pode instalar o Motor do filmes e tentar novamente.'
-      : message,
+    message,
   }
 }
 
@@ -1583,6 +1602,25 @@ function useSource(
           ...now,
           sources: now.sources.filter((n) => !refused[n]),
         },
+    )
+  }
+  /** The automatic attempts ended on `shown`: what else plays it, and the
+   * files Real-Debrid did not block (#2762). */
+  function ranOut(shown: Source, chosen?: number, error?: string) {
+    const refused = restrictions(shown)
+    const left = {
+      ...shown,
+      sources: shown.sources.filter((n) => !refused[n]),
+    }
+    setSource(left)
+    fail(
+      handoff(props, left, playbackResume(shown), {
+        audio: selectedLanguage,
+        blocked: Object.keys(refused).length,
+        motor: engine.hasMotor(),
+      }),
+      chosen,
+      error,
     )
   }
   const preparing = useRef(new Set<string>())
@@ -1995,11 +2033,7 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      fail(
-        handoff(props, source, playbackResume(source), selectedLanguage),
-        torrents?.chosen,
-        NOT_PLAYED,
-      )
+      ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
     setPending(true)
@@ -2515,13 +2549,10 @@ function useSource(
       if (
         (mediaFailed || failure?.mediaFailed) &&
         source &&
-        error instanceof NoSource
+        (error instanceof NoSource ||
+          (!manual && fileFailure(error) === 'restricted'))
       ) {
-        setSource(source)
-        fail(
-          handoff(props, source, playbackResume(source), selectedLanguage),
-          manual ? from + 1 : undefined,
-        )
+        ranOut(source, manual ? from + 1 : undefined)
       } else {
         const failed =
           error instanceof PreviewFailure
@@ -2532,11 +2563,17 @@ function useSource(
           blocked.current.size &&
           (fileFailure(error) === 'restricted' || error instanceof NoSource)
         ) {
+          const files = listed.current.sourceDetails ?? []
+          const every =
+            files.length > 0 &&
+            files.every((d) => d.fileId && blocked.current.has(d.fileId))
           failed.discoverAgain = true
+          failed.blocked = blocked.current.size
           failed.message =
             error instanceof NoSource
               ? 'Nenhuma fonte nova disponível. Consulte “Onde assistir” na ficha do título.'
-              : 'O Real-Debrid bloqueou ao menos um arquivo. Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
+              : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
+          if (every) Object.assign(failed, allBlocked(files.length))
         }
         if (
           requestedAudio &&
@@ -2602,11 +2639,7 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return fail(
-        handoff(props, source, playbackResume(source), selectedLanguage),
-        torrents?.chosen,
-        NOT_PLAYED,
-      )
+      return ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
     if (attempt === 0) {
@@ -3299,7 +3332,15 @@ function useLocalEngine(props: FilmPlayerProps) {
   }
   /** Whether nobody shared the file when this page tried it. */
   const peerless = (id: string) => observations.current.get(id)?.().peers === 0
-  return { resolve, refresh, external, peerless, activate: engine.activate }
+  return {
+    /** This play asked beside the Motor (#2762). */
+    hasMotor: () => motor.current !== undefined,
+    resolve,
+    refresh,
+    external,
+    peerless,
+    activate: engine.activate,
+  }
 }
 
 /** How long the player waits before asking the Motor again for the frames
