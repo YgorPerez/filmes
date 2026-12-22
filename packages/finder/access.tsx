@@ -71,10 +71,11 @@ export function ProfileAvatar({
 }
 
 /** "Infantil" under a child's name on the picker (#1957): React Native
- * Reusables' Badge (#2748) in the amber. */
+ * Reusables' Badge (#2748), neutral: the amber is the app's opinion of a
+ * film (#2811). */
 function ChildBadge() {
   return (
-    <Badge accessible={false} variant="mark">
+    <Badge accessible={false} variant="secondary">
       <Words>{CHILD_BADGE}</Words>
     </Badge>
   )
@@ -413,12 +414,26 @@ export function Viewers({
           onPress={select}
           compact
         >
-          <ProfileAvatar profile={profile} size={32} origin={origin} />
-          <Text className={label}>
-            {active ? '✓ ' : ''}
-            {profile.name}
-          </Text>
+          <View className="flex-row items-center gap-2">
+            <ProfileAvatar profile={profile} size={32} origin={origin} />
+            <Text className={label}>
+              {active ? '✓ ' : ''}
+              {profile.name}
+            </Text>
+          </View>
         </Choice>
+      )}
+      row={(choices, title) => (
+        // Who chooses goes on its title's line, so the TV's first screen
+        // holds Continuar.
+        <View
+          className={
+            'flex-row flex-wrap gap-3' + (title ? ' items-center' : '')
+          }
+        >
+          {title && <SectionTitle>{title}</SectionTitle>}
+          {choices}
+        </View>
       )}
       choice={(profile, { selected, chooser, preferred, toggle }) => (
         <Choice
@@ -518,9 +533,7 @@ export function Ratings({
     return (
       <Choice onPress={() => setStatus('editing')}>
         <Text className={label}>
-          {viewers.length === 1
-            ? 'Registrar que assisti'
-            : 'Registrar que assistimos'}
+          {viewers.length === 1 ? 'Registrar que vi' : 'Registrar que vimos'}
         </Text>
       </Choice>
     )
