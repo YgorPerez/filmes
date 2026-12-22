@@ -69,6 +69,7 @@ const appPlugins = (): PluginOption[] => [
   },
   nitro({
     features: { websocket: true },
+    plugins: ['./server/process-exit.ts'],
     handlers: [
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
       // The WebTorrent tracker of the pages that play one torrent (#2574).
