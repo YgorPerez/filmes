@@ -1,0 +1,131 @@
+// The Finder's own native code (#2754): the Media3 player, the torrent engine,
+// the device store and the bridge to the screens, as a local Expo module that
+// `expo prebuild` links into the generated app. The app's manifest and Gradle
+// settings come from ../../../plugins/with-finder-android.cjs.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+def finder = file('../../..')
+def version = new groovy.json.JsonSlurper().parse(new File(finder, 'app-version.json'))
+def fixture = project.hasProperty('finderFixture')
+
+android {
+    namespace 'cloud.temestudo.finder.device'
+    compileSdk rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig true }
+    testOptions.unitTests.includeAndroidResources = true
+    // Robolectric's native graphics parses vector path data with the C
+    // library's strtod, which reads the process locale: under pt_BR it stops
+    // at the decimal point, and inflating a ProgressBar fails. CI runs in C.
+    // Robolectric fetches android-all itself; send it to Google's mirror of Maven Central.
+    testOptions.unitTests.all {
+        environment 'LC_ALL', 'C.UTF-8'
+        systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+        systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
+        // A failure on CI shows its cause, not only the test's line.
+        testLogging { exceptionFormat 'full'; events 'failed' }
+    }
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // The app's version, which a library's BuildConfig does not carry.
+        buildConfigField 'int', 'VERSION_CODE', "${version.code}"
+        buildConfigField 'String', 'VERSION_NAME', groovy.json.JsonOutput.toJson(version.name)
+        buildConfigField 'String', 'APPLICATION_ID', groovy.json.JsonOutput.toJson(
+            fixture ? 'cloud.temestudo.finder.fixture' : 'cloud.temestudo.finder')
+        def downloads = new groovy.json.JsonSlurper().parse(new File(finder, 'download-options.json'))
+        buildConfigField 'int[]', 'DOWNLOAD_QUALITIES', "new int[]{${downloads.qualities.join(',')}}"
+        downloads.waiting.each { status, label ->
+            buildConfigField 'String', "DOWNLOAD_${status.toUpperCase(Locale.ROOT)}", groovy.json.JsonOutput.toJson(label)
+        }
+        def timing = new groovy.json.JsonSlurper().parse(new File(finder, 'player-timing.json'))
+        buildConfigField 'long', 'CONTROLS_IDLE_MS', "${timing.controlsIdleMs}L"
+        buildConfigField 'String', 'ORIGIN', fixture ? '"http://localhost:5182"' : '"https://finder.temestudo.cloud"'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+dependencies {
+    implementation project(':expo-modules-core')
+    implementation 'com.facebook.react:react-android'
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    // FFmpeg audio decoders (AC3, E-AC3, DTS, TrueHD) for Media3, built by Jellyfin (GPLv3).
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1'
+    implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.2'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
+
+// Windows cannot start `pnpm` directly: it goes through cmd.
+def windows = System.getProperty('os.name').toLowerCase().contains('windows')
+def shell = { List args -> windows ? ['cmd', '/c'] + args : args }
+def assets = file('build/generated/finder')
+// What the APK carries besides the JavaScript, which Expo's `export:embed`
+// bundles: the fonts, the icons drawn from the site's, the licences, the OTA
+// key and the runtime the JavaScript updates must match.
+def finderAssets = tasks.register('finderAssets') {
+    outputs.dir(assets)
+    outputs.upToDateWhen { false }
+    doLast {
+        delete assets
+        assets.mkdirs()
+        copy {
+            from new File(finder, '../../frontend/src/fonts')
+            include 'archivo-*.ttf', 'archivo-OFL.txt'
+            into new File(assets, 'fonts')
+            // By role, as theme.ts names them (#2150): uniwind reads a
+            // family like `archivo-latin-500` as arithmetic.
+            rename 'archivo-latin-500.ttf', 'archivo-regular.ttf'
+            rename 'archivo-latin-650.ttf', 'archivo-strong.ttf'
+            rename 'archivo-condensed-latin-800.ttf', 'archivo-title.ttf'
+        }
+        providers.exec {
+            workingDir new File(finder, '../../frontend')
+            commandLine shell(['pnpm', 'run', 'finder:assets', assets.absolutePath])
+        }.result.get()
+        copy { from new File(finder, 'LICENSE'), new File(finder, 'NOTICE'); into assets }
+        def key = System.getenv('FINDER_OTA_PUBLIC') ?: ''
+        if (!(key ==~ /[A-Za-z0-9+\/=]*/)) throw new GradleException('Expected base64 DER public key')
+        new File(assets, 'ota.pub').text = key
+        // Version bumps and JS alone can share a runtime. Native code, the app's
+        // native configuration, packaged assets, the signing pin and dependency
+        // changes require a new APK.
+        def hash = java.security.MessageDigest.getInstance('SHA-256')
+        def inputs = fileTree(projectDir) {
+            include 'src/main/**', 'engine/**', 'build.gradle'
+        }.files + fileTree(new File(finder, 'plugins')).files + fileTree(assets) {
+            exclude 'runtime.txt'
+        }.files + [new File(finder, 'app.config.ts'), new File(finder, '../../pnpm-lock.yaml'), new File(finder, 'player-timing.json')]
+        inputs.sort { it.path }.each { input ->
+            hash.update(relativePath(input).replace('\\', '/').getBytes('UTF-8'))
+            hash.update(java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes))
+        }
+        hash.update(project.hasProperty('finderNoEngine') ? (byte) 0 : (byte) 1)
+        new File(assets, 'runtime.txt').text = hash.digest().encodeHex().toString()
+    }
+}
+android.sourceSets.main.assets.srcDir(assets)
+tasks.named('preBuild').configure { dependsOn finderAssets }
+
+// The torrent engine (#1937), built from its pinned source for the ABIs the
+// APK carries. `-PfinderNoEngine` builds without it: that app does not play
+// torrents (no Go or NDK needed).
+if (!project.hasProperty('finderNoEngine')) {
+    def engineAbis = project.hasProperty('finderEmulator') ? ['x86_64'] : ['armeabi-v7a', 'arm64-v8a']
+    def engineOut = file('build/generated/engine')
+    def engine = tasks.register('torrentEngine', Exec) {
+        inputs.files('engine/build.sh', 'engine/engine_jni.c', 'engine/pin.env')
+        inputs.property('abis', engineAbis)
+        outputs.dir(engineOut)
+        commandLine(['engine/build.sh', engineOut.absolutePath] + engineAbis)
+    }
+    android.sourceSets.main.jniLibs.srcDir(new File(engineOut, 'jniLibs'))
+    tasks.named('preBuild').configure { dependsOn engine }
+}

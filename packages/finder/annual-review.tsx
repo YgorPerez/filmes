@@ -1,13 +1,6 @@
 import { useState } from 'react'
-import {
-  Alert,
-  Image,
-  NativeModules,
-  Platform,
-  Share,
-  Text,
-  View,
-} from 'react-native'
+import { Alert, Image, Platform, Share, Text, View } from 'react-native'
+import { FinderDevice } from './device'
 import { Choice, label } from './access'
 import { body, heading } from './cinema'
 import {
@@ -26,7 +19,7 @@ function ShareReview({
 }) {
   const [qr, setQr] = useState<string>()
   async function share() {
-    const device = NativeModules.FinderDevice
+    const device = FinderDevice
     try {
       if (Platform.isTV) {
         const result = JSON.parse(

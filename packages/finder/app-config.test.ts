@@ -1,0 +1,61 @@
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import config from './app.config.ts'
+import { readHandoff } from './handoff.ts'
+
+// What expo prebuild writes into MainActivity (#2754): the links the app
+// opened before Expo generated it.
+const opened = (link: string) => {
+  const { protocol, host, pathname } = new URL(link)
+  return (config.android?.intentFilters ?? []).some(
+    (filter) =>
+      filter.action === 'VIEW' &&
+      ['DEFAULT', 'BROWSABLE'].every((c) => filter.category?.includes(c)) &&
+      [filter.data ?? []]
+        .flat()
+        .some(
+          (data) =>
+            'finder:' === protocol &&
+            data.scheme === 'finder' &&
+            data.host === host &&
+            pathname.startsWith(data.pathPrefix ?? ''),
+        ),
+  )
+}
+
+await test('the generated app opens the finder:// links it opened before', () => {
+  assert.ok(opened('finder://play/tt9000102/2/7'))
+  assert.ok(opened('finder://participar/abc'))
+  assert.ok(opened('finder://como-foi/abc'))
+  assert.ok(opened('finder://conectado'))
+  assert.ok(!opened('finder://outro/abc'))
+  assert.equal(readHandoff('finder://outro/abc'), null)
+})
+
+await test('the APK takes its version from app-version.json, which the module reads too', () => {
+  const version = JSON.parse(readFileSync('app-version.json', 'utf8')) as {
+    code: number
+    name: string
+  }
+  assert.equal(config.android?.versionCode, version.code)
+  assert.equal(config.version, version.name)
+  assert.match(
+    readFileSync('modules/finder-device/android/build.gradle', 'utf8'),
+    /app-version\.json/,
+  )
+})
+
+await test('one APK for phone and TV, with the native code in the local module', () => {
+  assert.deepEqual(config.plugins?.[0], [
+    '@react-native-tvos/config-tv',
+    { isTV: true },
+  ])
+  assert.equal(config.android?.package, 'cloud.temestudo.finder')
+  const module = JSON.parse(
+    readFileSync('modules/finder-device/expo-module.config.json', 'utf8'),
+  ) as { android: { modules: string[] } }
+  assert.deepEqual(module.android.modules, [
+    'cloud.temestudo.finder.FinderDeviceModule',
+  ])
+})

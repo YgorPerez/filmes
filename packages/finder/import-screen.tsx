@@ -1,6 +1,7 @@
 import { button as action } from './file-button'
 import { useEffect, useState } from 'react'
-import { NativeModules, Text, TextInput, View } from 'react-native'
+import { Text, TextInput, View } from 'react-native'
+import { FinderDevice } from './device'
 import { Choice, label } from './access'
 import { body, heading } from './cinema'
 
@@ -167,7 +168,7 @@ export function ImportScreen({
 }) {
   useEffect(
     () => () => {
-      NativeModules.FinderDevice.clearImport?.()
+      FinderDevice.clearImport?.()
     },
     [],
   )
@@ -213,8 +214,7 @@ export function ImportScreen({
   }
   function pick() {
     void run('Escolhendo arquivo…', async () => {
-      const selected: string | null =
-        await NativeModules.FinderDevice.pickImport()
+      const selected: string | null = await FinderDevice.pickImport()
       if (selected) await preview(JSON.parse(selected) as FileInput)
     })
   }
@@ -242,7 +242,7 @@ export function ImportScreen({
     )
   }
   function reset() {
-    NativeModules.FinderDevice.clearImport?.()
+    FinderDevice.clearImport?.()
     warn('')
     set({ kind: 'start' })
   }

@@ -26,7 +26,10 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), seções em sections/<domínio>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
   src/<área>/              o resto: people, episodes (o histórico de Episódios vistos e o Progresso), households, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, social (o Perfil e a regra de Visibilidade)
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
-packages/finder/           cliente compartilhado do Finder, adaptadores Web e React Native TV e o aplicativo Android em android/ (#1873)
+packages/finder/           cliente compartilhado do Finder, adaptadores Web e React Native TV e o aplicativo Android em Expo (ADR 0019)
+  app.config.ts            o app Expo: o `expo prebuild` gera android/, fora do git e nunca editado à mão
+  modules/finder-device/   o código nativo como módulo local do Expo: Kotlin, recursos, testes do Robolectric e o motor de torrent (engine/)
+  plugins/                 os config plugins do que um módulo não diz (manifesto do app, Gradle, assinatura em finder-app.gradle)
 packages/pc-service/       o Motor do filmes (#1938): o motor de torrent do app no PC, em Go, atrás de um portão que só aceita a origem do site no loopback; instala no login no Windows (MSI) e no Linux, e .github/workflows/pc-service.yml publica os instaladores na tag motor-v*
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<domínio>.ts, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz

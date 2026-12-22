@@ -1,14 +1,15 @@
 import { fileResult } from './transfer'
 import { button } from './file-button'
 import { useEffect, useState } from 'react'
-import { Linking, NativeModules, Text, View } from 'react-native'
+import { Linking, Text, View } from 'react-native'
+import { FinderDevice } from './device'
 import { label } from './access'
 import { body } from './cinema'
 
 const device: {
   accountZip(json: string, paired: boolean): Promise<string>
   pickImport(): Promise<string | null>
-} = NativeModules.FinderDevice
+} = FinderDevice
 
 const labels = {
   vetoes: 'Vetos',

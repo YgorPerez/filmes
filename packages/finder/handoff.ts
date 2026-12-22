@@ -353,7 +353,7 @@ export function pendingLinks(
 
 export function listenHandoff(
   links: {
-    getInitialURL(): Promise<string | null>
+    getInitialURL(): Promise<string | null | undefined>
     addEventListener(
       event: 'url',
       handler: (event: { url: string }) => void,
@@ -370,7 +370,7 @@ export function listenHandoff(
     void pending?.keep(target)
     receive(target)
   })
-  function ready(url: string | null) {
+  function ready(url: string | null | undefined) {
     if (!initial) return
     const target = url ? readHandoff(url) : null
     if (target) void pending?.keep(target)

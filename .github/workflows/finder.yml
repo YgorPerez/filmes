@@ -42,8 +42,8 @@ jobs:
       # keeps it until its build script or bridge changes.
       - uses: actions/cache@v4
         with:
-          path: packages/finder/android/build/generated/engine
-          key: torrent-engine-${{ hashFiles('packages/finder/android/engine/**') }}
+          path: packages/finder/modules/finder-device/android/build/generated/engine
+          key: torrent-engine-${{ hashFiles('packages/finder/modules/finder-device/android/engine/**') }}
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
@@ -52,6 +52,8 @@ jobs:
         run: ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
       - run: pnpm --filter @filmes/finder test
       - run: pnpm --filter @filmes/finder typecheck
+      # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
+      # the debug APK and runs the module's Kotlin tests.
       - run: pnpm --filter @filmes/finder apk
   screens:
     if: github.event_name == 'pull_request'

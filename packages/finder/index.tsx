@@ -71,7 +71,6 @@ import {
 } from 'react'
 import {
   Alert,
-  AppRegistry,
   useColorScheme,
   AppState,
   Linking,
@@ -79,7 +78,6 @@ import {
   DeviceEventEmitter,
   Image,
   Modal,
-  NativeModules,
   Platform,
   ScrollView,
   TextInput,
@@ -87,7 +85,10 @@ import {
   ToastAndroid,
   View,
 } from 'react-native'
+import type { ViewNode, ScrollNode } from './native-refs'
+import { FinderDevice } from './device'
 import { EXIT_HINT, exitGuard } from './last-viewers'
+import { registerRootComponent } from 'expo'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
@@ -216,7 +217,7 @@ const device: {
   view(body: string): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
-} = NativeModules.FinderDevice
+} = FinderDevice
 let practiced = device.practiced
 function finishPractice() {
   practiced = true
@@ -809,7 +810,7 @@ function ShowEpisodes({
   actions,
 }: {
   lookupCode?: string
-  reveal: (target: View) => void
+  reveal: (target: ViewNode) => void
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
   actions: ReactNode
@@ -852,7 +853,7 @@ function ShowEpisodes({
   const [locked, setLocked] = useState<Profile>()
   const [choosing, setChoosing] = useState(false)
   // Android scrolls to a new focus target only after the rows have a layout.
-  const targetRef = useRef<View>(null)
+  const targetRef = useRef<ViewNode>(null)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
@@ -1350,7 +1351,7 @@ function Finder() {
     )
     return () => listener.remove()
   }, [setScreen, homeResume])
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ScrollNode>(null)
   const filmOffset = useRef(0)
   const offset = useRef(0)
   const [shelfOffset, saveOffset] = useState({ x: 0, y: 0, index: 0 })
@@ -3967,7 +3968,13 @@ function Finder() {
         screen.search?.editing &&
         screen.search.filters &&
         screen.search.results && (
-          <Modal transparent animationType="slide" onRequestClose={back}>
+          <Modal
+            transparent
+            animationType="slide"
+            onRequestClose={() => {
+              back()
+            }}
+          >
             <View
               style={{
                 flex: 1,
@@ -4164,7 +4171,7 @@ function playbackDetails({
   }
 }
 
-AppRegistry.registerComponent('Finder', () => () => (
+registerRootComponent(() => (
   <ViewportRoot>
     <Finder />
   </ViewportRoot>

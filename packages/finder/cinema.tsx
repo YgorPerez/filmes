@@ -12,6 +12,7 @@ import {
   DeviceEventEmitter,
   findNodeHandle,
 } from 'react-native'
+import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
 import { Overlay } from './overlay'
 
@@ -114,7 +115,7 @@ export function Navigation({
   // The TV's rail is a column Up and Down walk through: expanded over the
   // first cards, it would otherwise lose Down to a card (#2103).
   const [handles, setHandles] = useState<number[]>([])
-  const chain = (index: number) => (node: View | null) => {
+  const chain = (index: number) => (node: ViewNode | null) => {
     const handle = node && findNodeHandle(node)
     if (handle)
       setHandles((list) =>
@@ -569,7 +570,7 @@ export function CardMenu({
   resume: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const trigger = useRef<View>(null)
+  const trigger = useRef<ViewNode>(null)
   const actions = cardActions(film, row)
   function close() {
     setOpen(false)
@@ -731,7 +732,7 @@ export function Catalog({
   )
   const [preview, show] = useState<Film>()
   const [expanded, expand] = useState(false)
-  const last = useRef<Pick<View, 'requestTVFocus'> | null>(null)
+  const last = useRef<Pick<ViewNode, 'requestTVFocus'> | null>(null)
   function restore() {
     last.current?.requestTVFocus()
   }
@@ -941,7 +942,7 @@ export function Catalog({
                           )
                             node.focus()
                           if (node && item === (preview ?? start))
-                            last.current = node
+                            last.current = node as ViewNode
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={cardLabel(item)}
@@ -954,7 +955,7 @@ export function Catalog({
                           !preview
                         }
                         onFocus={(event) => {
-                          last.current = event.currentTarget
+                          last.current = event.currentTarget as ViewNode
                           show(item)
                           expand(false)
                         }}

@@ -1,6 +1,7 @@
 import { seasonLabel, synopsisLabel } from './title-page'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Image, BackHandler, ScrollView, Text, View } from 'react-native'
+import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
@@ -20,7 +21,7 @@ export function SeasonSelector({
 }) {
   const { fontScale } = useViewport()
   const [choosing, open] = useState<boolean>()
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ScrollNode>(null)
   useEffect(() => {
     if (!choosing) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -111,7 +112,7 @@ export function PhoneEpisode({
   resumed,
   position,
 }: {
-  targetRef?: React.RefObject<View | null>
+  targetRef?: React.RefObject<ViewNode | null>
   preferred: boolean
   item: Episode
   seriesImage?: string | null

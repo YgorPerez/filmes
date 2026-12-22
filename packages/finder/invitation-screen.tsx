@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import type { ScrollNode } from './native-refs'
 import { theme } from './theme'
 import { PageSkeleton } from './page-skeleton'
 import { Choice, label } from './access'
@@ -107,7 +108,7 @@ const button = (name: string, press: () => void, key = name) => (
 
 export function InvitationScreen(props: Props) {
   const { view, post, busy, expired, error, close } = useGuest(props)
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ScrollNode>(null)
   const go = (step: InvitationStep) => {
     if (view) post({ path: invitationStep(view.path, step) })
   }

@@ -105,7 +105,9 @@ await test('the Finder type scale and radii are the DS ones', () => {
 })
 
 await test('the Android resources are the theme, regenerated', () => {
-  const xml = read('android/src/main/res/values/finder_theme.xml')
+  const xml = read(
+    'modules/finder-device/android/src/main/res/values/finder_theme.xml',
+  )
   assert.equal(
     xml,
     themeResources(),
@@ -164,7 +166,8 @@ const MORE_SCREENS = [
   'overlay.tsx',
   'title-sections.tsx',
 ]
-const KOTLIN = 'android/src/main/java/cloud/temestudo/finder/'
+const KOTLIN =
+  'modules/finder-device/android/src/main/java/cloud/temestudo/finder/'
 const CHROME = readdirSync(new URL(KOTLIN, here)).filter((f) =>
   f.endsWith('.kt'),
 )
@@ -211,7 +214,7 @@ await test('a fixed layout of the personal screens is a class, not a style', () 
 })
 
 await test('the playback chrome names only the fonts the APK carries', () => {
-  // android/build.gradle copies the Archivo files under theme.ts's names.
+  // modules/finder-device/android/build.gradle copies the Archivo files under theme.ts's names.
   const carried = new Set(Object.values(theme.font))
   const named = CHROME.flatMap((file) =>
     [...read(KOTLIN + file).matchAll(/"(archivo-[\w-]+)"/g)].map(

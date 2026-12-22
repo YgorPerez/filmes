@@ -1,6 +1,7 @@
 import { fileResult } from './transfer'
 import { useState } from 'react'
-import { NativeModules, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { FinderDevice } from './device'
 import { Choice, label } from './access'
 import { body } from './cinema'
 
@@ -12,7 +13,7 @@ const formats = [
 
 const device: {
   exportCsv(person: string, format: string, paired: boolean): Promise<string>
-} = NativeModules.FinderDevice
+} = FinderDevice
 
 function outcome(value: string) {
   const { status: result, path } = fileResult(value)

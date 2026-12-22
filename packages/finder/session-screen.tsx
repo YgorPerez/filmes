@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import type { ViewNode } from './native-refs'
 import { TellSession } from './tell-session'
 import { BillboardEditor } from './billboard-editor'
 import { Choice, label, link, primaryLabel } from './access'
@@ -592,11 +593,11 @@ function CartazTitle({
   open: SessionScreenProps['open']
   group: boolean
 }) {
-  const poster = useRef<View>(null)
-  const why = useRef<View>(null)
+  const poster = useRef<ViewNode>(null)
+  const why = useRef<ViewNode>(null)
   const [from, inspect] = useState<'poster' | 'why' | null>(null)
   const title = card.groupTitle
-  const restore = useRef<View | null>(null)
+  const restore = useRef<ViewNode | null>(null)
   const close = () => {
     restore.current = from === 'poster' ? poster.current : why.current
     inspect(null)
@@ -1168,7 +1169,9 @@ function PracticeCard({
       Animated.timing(offset, {
         toValue,
         duration: toValue ? 220 : 340,
-        easing: toValue ? Easing.out(Easing.cubic) : Easing.inOut(Easing.cubic),
+        easing: toValue
+          ? Easing.out((t) => Easing.cubic(t))
+          : Easing.inOut((t) => Easing.cubic(t)),
         useNativeDriver: true,
       })
     const motion = Animated.sequence([
