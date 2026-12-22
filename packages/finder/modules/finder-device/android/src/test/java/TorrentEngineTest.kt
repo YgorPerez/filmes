@@ -78,8 +78,11 @@ class FakeEngine : EngineServer {
     override fun start(): HttpUrl {
         if (failStart) throw java.io.IOException("no engine")
         starts++
-        return http.url("/")
+        return url("/")
     }
+
+    /** As the engine names itself: by number, which is how the app knows its files. */
+    fun url(path: String) = http.url(path).newBuilder().host("127.0.0.1").build()
 
     override fun stop() {
         stops++
@@ -103,7 +106,7 @@ class TorrentEngineTest {
 
     @Test fun openingPassesTheAddonTrackersAndPlaysTheChosenFileFromTheLoopback() {
         val url = engine.open(torrent())
-        assertEquals(fake.http.url("/$hash/2").toString(), url)
+        assertEquals(fake.url("/$hash/2").toString(), url)
         val create = fake.requests.single()
         assertEquals("POST /$hash/create", create.method + " " + create.path)
         val body = JSONObject(create.body.readUtf8())
@@ -187,7 +190,7 @@ class TorrentEngineTest {
     }
 
     @Test fun aTorrentOpenedAheadIsThePlayersOnceItOpensIt() {
-        assertEquals(fake.http.url("/$hash/2").toString(), waiting.warm(torrent()))
+        assertEquals(fake.url("/$hash/2").toString(), waiting.warm(torrent()))
         assertNotNull(waiting.warm(other('b')))
         waiting.open(torrent())
         waiting.dropWaiting(keepPlayed = true)

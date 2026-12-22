@@ -98,6 +98,87 @@ class ReplayTest {
         }
     }
 
+    @Test fun whatTheDeviceKeptPlaysBeforeTheEngineIsUpAndTheRestWaitsForIt() {
+        assertEquals("abcd", read(torrent = file))
+        val key = VideoCache.phone(app, "http://127.0.0.1:${server.port}/$file", "viewer/film", 1024, torrent = true).key
+        VideoCache.release()
+        EngineAddress("a".repeat(40), 2).use { address ->
+            fun part(start: Long, size: Long): String {
+                val source = VideoCache.phone(app, address.url, "", 1024, torrent = true, keptUnder = key).createDataSource()
+                source.open(DataSpec(Uri.parse(address.url), start, size))
+                return try { String(DataSourceUtil.readToEnd(source)) } finally { source.close() }
+            }
+            assertEquals("abcd", part(0, 4))
+            assertEquals(1, reads.size)
+            val rest = java.util.concurrent.CompletableFuture.supplyAsync { part(0, 8) }
+            address.give("http://127.0.0.1:${server.port}/$file")
+            assertEquals("abcdefgh", rest.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(listOf("bytes=0-3", "bytes=4-7"), reads)
+        }
+        // The real address reads the same bytes.
+        assertEquals("abcdefgh", read(8, torrent = file))
+        assertEquals(2, reads.size)
+    }
+
+    @Test fun aLongPlayPushesOutItsOwnMiddleBeforeTheStart() {
+        val url = "http://127.0.0.1:${server.port}/$file"
+        val tail = 5 * 1024 * 1024
+        sample = "abcd" + "m".repeat(tail)
+        fun part(start: Long, size: Long) {
+            val source = VideoCache.phone(app, url, "viewer/film", 8, torrent = true).createDataSource()
+            source.open(DataSpec(Uri.parse(url), start, size))
+            DataSourceUtil.readToEnd(source)
+            source.close()
+        }
+        part(0, 4)
+        for (start in listOf(100L, 200L, 300L)) part(start, 4)
+        reads.clear()
+        part(300, 4)
+        part(0, 4)
+        assertEquals(emptyList<String>(), reads)
+        part(100, 4)
+        assertEquals(listOf("bytes=100-103"), reads)
+    }
+
+    @Test fun smallReadsComeFromMemoryAndNothingIsLostBetweenThemAndLargeOnes() {
+        sample = (0 until 20_000).joinToString("") { ('a' + it % 23).toString() }
+        var disk = 0
+        val under = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        val source = BufferedReads {
+            val http = under.createDataSource()
+            object : androidx.media3.datasource.DataSource by http {
+                override fun read(buffer: ByteArray, offset: Int, length: Int) = http.read(buffer, offset, length).also { disk++ }
+            }
+        }.createDataSource()
+        source.open(DataSpec(Uri.parse(server.url("/film.mp4").toString()), 0, 20_000))
+        val got = StringBuilder()
+        val part = ByteArray(5_000)
+        while (true) {
+            val n = source.read(part, 0, if (got.length < 6_000) 2 else part.size)
+            if (n < 0) break
+            got.append(String(part, 0, n))
+        }
+        source.close()
+        assertEquals(sample, got.toString())
+        assertTrue("$disk reads", disk < 100)
+    }
+
+    @Test fun aFinishedTitleIsForgottenAndAWeekOldOneToo() {
+        var now = System.currentTimeMillis()
+        val plays = LastPlays(LastPlays.folder(app.cacheDir)) { now }
+        plays.save("one", org.json.JSONObject().put("fileId", "f"))
+        assertNull(plays.of("one"))
+        plays.moved("one", 5000, 4000, 250)
+        val kept = plays.of("one")!!
+        assertEquals("5000 4000 250", "${kept.position} ${kept.synced} ${kept.delay}")
+        now += 8 * 24 * 3_600_000L
+        assertNull(plays.of("one"))
+        plays.save("one", org.json.JSONObject())
+        plays.forget("one")
+        plays.moved("one", 9000, 9000, null)
+        assertNull(plays.of("one"))
+    }
+
     @Test fun torrentFilesAndViewersDoNotShareBytes() {
         read(torrent = file)
         version++
