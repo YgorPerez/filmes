@@ -21,6 +21,7 @@ import { CardMenu } from './card-menu'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
+import { closeOnOutside } from './dismiss'
 import { Icon, PlayIcon } from './icons'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
@@ -308,36 +309,6 @@ type BarViewer = {
   avatar?: { initial: string; color?: number; id?: string }
 }
 
-/** Whether a click leaves the menu: outside it, or on a choice in it. */
-function leaves(menu: HTMLElement, target: EventTarget | null) {
-  if (!(target instanceof Element) || !menu.contains(target)) return true
-  return target.closest('a') !== null
-}
-
-/** Closes the menu on Escape, a tap outside it or a choice inside it. */
-function useMenuClose() {
-  const menu = useRef<HTMLDetailsElement>(null)
-  useEffect(() => {
-    const click = (event: MouseEvent) => {
-      const node = menu.current
-      if (node?.open && leaves(node, event.target)) node.open = false
-    }
-    const key = (event: KeyboardEvent) => {
-      const node = menu.current
-      if (event.key !== 'Escape' || !node?.open) return
-      node.open = false
-      node.querySelector('summary')?.focus()
-    }
-    document.addEventListener('click', click)
-    document.addEventListener('keydown', key)
-    return () => {
-      document.removeEventListener('click', click)
-      document.removeEventListener('keydown', key)
-    }
-  }, [])
-  return menu
-}
-
 /** The avatars that open the menu; a person on the picker, before anyone
  * is chosen. */
 function MenuFace({ viewers }: { viewers: readonly BarViewer[] }) {
@@ -372,9 +343,8 @@ export function FinderBarActions({
   viewers: readonly BarViewer[]
   children: ReactNode
 }) {
-  const menu = useMenuClose()
   return (
-    <details ref={menu} className="relative">
+    <details ref={closeOnOutside} className="relative">
       <summary
         aria-label="Menu do perfil"
         className={cx(
