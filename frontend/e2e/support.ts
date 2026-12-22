@@ -433,12 +433,16 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
+  // An earlier refusal stays on the page until the form is sent: it answers
+  // nothing here, and must not hide the question that comes beside it.
+  const alerts = page.getByRole('alert')
+  const old = (await alerts.count()) ? await alerts.first().textContent() : null
   const posted = Promise.race([
     page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
-    page
-      .getByRole('alert')
+    alerts
       // The choice is an alert too. It still needs a click before the form posts.
       .filter({ hasNotText: 'Continuar nela ou abrir outra?' })
+      .filter(old ? { hasNotText: old } : {})
       .first()
       .waitFor()
       .then(() => false),
