@@ -1,9 +1,10 @@
 import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
+import { KIND_CHOICES } from '@filmes/finder/explore-words'
+import { titlePath } from '#/content/paths'
 import {
   TitleSearch,
   suggestionHeading,
-  galleryHeading,
   suggestionDetail,
   otherKind,
   galleryLimit,
@@ -558,9 +559,6 @@ type Marks = {
   /** Explorar's quick chips hold the order, the Nota mínima and Já vi
    * (#1478): the sheet leaves them out. */
   readonly quick?: boolean
-  /** The shelves are on the page, "Os 250 de maior nota" with them: on,
-   * the form carries it along. */
-  readonly shelves: boolean
   readonly topRated: number
 }
 
@@ -694,8 +692,7 @@ function Extras({
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {(!marks.shelves || set) &&
-          toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {set && toggle('maior_nota', GALLERY.topRated(marks.topRated))}
       </div>
     </>
   )
@@ -774,7 +771,7 @@ function FilterForm({
       ref={controlValues({
         ...keep,
         lista_id: search.lista_id,
-        maior_nota: marks.shelves ? search.maior_nota : undefined,
+        maior_nota: search.maior_nota,
       })}
       method="get"
       action={path}
@@ -941,11 +938,7 @@ function GalleryFilterBar({
             count={count}
             onApply={onSearch}
             onFound={learn}
-            noun={
-              search.tipo === 'serie'
-                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-                : undefined
-            }
+            noun={nounOf(search)}
             on={filtersOn}
             others={(applied) =>
               otherChips(applied, options.topRated.size, !rating)
@@ -1024,7 +1017,6 @@ function useGalleryFilters(
   const flags = {
     marks,
     quick: true,
-    shelves: search.tipo !== 'serie',
     topRated: options.topRated.size,
   }
   const count = useCallback(
@@ -1112,8 +1104,9 @@ function NominateRows({
 export const GALLERY_SIZES =
   '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 46vw'
 
-/** The address of a film's page. */
-const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
+/** The address of a title's page (#2713): a mixed grid holds both kinds. */
+const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
+  titlePath(film.id, film.kind ?? 'film')
 
 type Mark = number | 'seen' | null
 
@@ -1241,7 +1234,7 @@ function Actions({ film, n, list, nominate }: ActionsProps) {
               }
             />
           )}
-          <AppLink href={filmPath(film.id)} className={MENU_ROW}>
+          <AppLink href={pathOf(film)} className={MENU_ROW}>
             {GALLERY.openFilm}
           </AppLink>
         </div>
@@ -1347,7 +1340,7 @@ function GalleryPosterLink({
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
-      href={filmPath(film.id)}
+      href={pathOf(film)}
       onClick={onOpen}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date]
@@ -1595,7 +1588,8 @@ function useTitleSearch(
 // stays. The bar that sticks takes the whole width, on the canvas, so the
 // posters pass under it.
 
-/** The words of the page's kind: films or Séries de TV (#531). */
+/** The words of the page's kind: films, Séries de TV (#531), or titles
+ * under Todos and Anime, which mix both (#2713). */
 const wordsOf = (search: GallerySearch) =>
   search.tipo === 'serie'
     ? {
@@ -1604,15 +1598,30 @@ const wordsOf = (search: GallerySearch) =>
         empty: GALLERY.showsEmpty,
         emptyHint: GALLERY.showsEmptyHint,
       }
-    : {
-        list: GALLERY.films,
-        more: GALLERY.more,
-        empty: GALLERY.empty,
-        emptyHint: GALLERY.emptyHint,
-      }
+    : search.tipo === 'filme'
+      ? {
+          list: GALLERY.films,
+          more: GALLERY.more,
+          empty: GALLERY.empty,
+          emptyHint: GALLERY.emptyHint,
+        }
+      : {
+          list: search.tipo === 'anime' ? GALLERY.anime : GALLERY.titles,
+          more: GALLERY.moreTitles,
+          empty: GALLERY.titlesEmpty,
+          emptyHint: GALLERY.emptyHint,
+        }
+
+/** The filter sheet's count of the page's kind: none for films. */
+const nounOf = (search: GallerySearch) =>
+  search.tipo === 'serie'
+    ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+    : search.tipo === 'filme'
+      ? undefined
+      : { one: 'título', many: 'títulos', none: 'Nenhum título' }
 
 /** The query with only its kind: the plain Galeria of that kind. */
-const kindOnly = (search: GallerySearch): { tipo?: 'serie' } =>
+const kindOnly = (search: GallerySearch): Pick<GallerySearch, 'tipo'> =>
   search.tipo === undefined ? {} : { tipo: search.tipo }
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
@@ -2017,7 +2026,7 @@ type ResultsProps = {
 
 function seriesOnly(gallery: GalleryView, search: GallerySearch) {
   return (
-    search.tipo !== 'serie' &&
+    search.tipo === 'filme' &&
     !!search.q &&
     gallery.suggestions?.[0]?.kind === 'show' &&
     gallery.total === 0 &&
@@ -2096,8 +2105,9 @@ export function ResultsHeader({
   )
 }
 
-/** "Filmes" and "Séries" (#531): links to the same filters of the other
- * kind, from the first page; the page's own is the current one. */
+/** Todos, Filmes, Séries and Anime (#531, #2713): links to the same
+ * filters of each kind, from the first page; the page's own is the current
+ * one. */
 function KindSwitch({
   hrefOf = galleryHref,
   search,
@@ -2107,10 +2117,7 @@ function KindSwitch({
   search: GallerySearch
   go?: (next: GallerySearch) => void
 }) {
-  const kinds = [
-    [GALLERY.films, undefined],
-    [GALLERY.shows, 'serie'],
-  ] as const
+  const kinds = KIND_CHOICES
   const targets = new Map(
     kinds.map(([, tipo]) => {
       const next = { ...search, tipo }
@@ -2119,6 +2126,7 @@ function KindSwitch({
   )
   return (
     <SegmentedLinks
+      scroll
       label={GALLERY.kinds}
       options={kinds.map(([label, tipo]) => ({
         href: hrefOf({ ...search, tipo }),
@@ -2182,7 +2190,7 @@ function Suggestion({ item }: { item: GalleryFilm }) {
   const open = useFilmLinkClick(item.id)
   return (
     <AppLink
-      href={item.kind === 'show' ? `/serie/${item.id}` : filmPath(item.id)}
+      href={pathOf(item)}
       onClick={open}
       className="flex w-64 shrink-0 items-center gap-3 rounded-md bg-raised p-2 text-fg only:w-full only:max-w-[32rem]"
     >
@@ -2206,7 +2214,11 @@ function CatalogSuggestions({
   gallery: GalleryView
   items: NonNullable<GalleryView['suggestions']>
 }) {
-  const shortcut = otherKind(items, search.tipo === 'serie')
+  // Under Todos and Anime the page has both kinds: no other kind to see.
+  const shortcut =
+    search.tipo === 'filme' || search.tipo === 'serie'
+      ? otherKind(items, search.tipo === 'serie')
+      : undefined
   return (
     <section aria-label={suggestionHeading} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -2217,7 +2229,7 @@ function CatalogSuggestions({
             onClick={() =>
               onSearch?.({
                 q: search.q,
-                tipo: search.tipo === 'serie' ? undefined : 'serie',
+                tipo: search.tipo === 'serie' ? 'filme' : 'serie',
               })
             }
           >
@@ -2231,7 +2243,7 @@ function CatalogSuggestions({
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-title-s">{galleryHeading(search.tipo)}</h2>
+        <h2 className="text-title-s">{`${wordsOf(search).list} na galeria`}</h2>
         {seriesOnly(gallery, search) && (
           <p role="status" className="basis-full text-body-m text-fg-2">
             Nenhum filme encontrado
@@ -2240,7 +2252,12 @@ function CatalogSuggestions({
         {filtersOn(search) > 0 && (
           <>
             <span className="text-body-m text-fg-2">
-              {galleryLimit(items[0], gallery.films, search.tipo === 'serie')}
+              {galleryLimit(
+                items[0],
+                gallery.films,
+                search.tipo === 'serie' ||
+                  (search.tipo !== 'filme' && items[0].kind === 'show'),
+              )}
             </span>
             <Button
               variant="quiet"
@@ -2269,9 +2286,9 @@ export function CatalogFilters(props: CatalogFiltersProps) {
   return (
     <>
       {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
-      {/* The search and Filmes · Séries on one row, also on the phone
-          (#1599), so the first posters come into the first half of the
-          screen. */}
+      {/* The search and the kinds on one row, also on the phone (#1599),
+          so the first posters come into the first half of the screen; there
+          the four kinds (#2713) scroll sideways in their half. */}
       {!rating?.lead.current && (
         <div className="flex items-end gap-2 min-[900px]:gap-4">
           <GalleryTitleSearch
@@ -2280,7 +2297,7 @@ export function CatalogFilters(props: CatalogFiltersProps) {
             go={go}
             field={field}
           />
-          <div className="w-40 shrink-0 min-[900px]:w-64">
+          <div className="w-1/2 min-w-0 shrink-0 min-[900px]:w-96">
             <KindSwitch hrefOf={rating?.hrefOf} search={search} go={onSearch} />
           </div>
         </div>
@@ -2293,8 +2310,8 @@ export function CatalogFilters(props: CatalogFiltersProps) {
           onSearch={onSearch}
         />
       )}
-      {/* The prizes and lists are of films: none under Séries (#1043). */}
-      {!search.q && search.tipo !== 'serie' && (
+      {/* The Destaques under every kind (#2713). */}
+      {!search.q && (
         <GalleryShelves
           hrefOf={rating?.hrefOf}
           lead={rating?.lead}
@@ -2355,14 +2372,12 @@ export function GalleryScreen({
 }: GalleryScreenProps) {
   if (gallery === null)
     return <Unavailable arrivals={arrivals} onRetry={onRetry} />
-  const suggestion = gallery.suggestions?.find(
-    (item) => item.id === sheet?.film,
-  )
-  const kind = suggestion
-    ? (suggestion.kind ?? 'film')
-    : search.tipo === 'serie'
-      ? 'show'
-      : 'film'
+  // The sheet's kind is the title's own: a page under Todos or Anime
+  // holds both (#2713).
+  const kindOf = (id: string) =>
+    [...(gallery.suggestions ?? []), ...gallery.films].find(
+      (item) => item.id === id,
+    )?.kind ?? (search.tipo === 'serie' ? 'show' : 'film')
   return (
     <FilmSheetHost
       sheet={sheet}
@@ -2370,7 +2385,7 @@ export function GalleryScreen({
       sendWatchlist={sendWatchlist}
       sendNominate={sendNominate}
       sessions={sessions}
-      kind={kind}
+      kind={kindOf}
     >
       <CatalogFilters
         pending={pending}
@@ -2423,7 +2438,8 @@ function useFilmLinkClick(id: string) {
 }
 
 /** The film sheet for the links under it (`useFilmLinkClick`), of the
- * `kind` the screen lists. */
+ * `kind` the screen lists, or of each title's own when the screen mixes
+ * them (#2713). */
 export function FilmSheetHost({
   sendSeen,
   sendWatchlist,
@@ -2436,7 +2452,7 @@ export function FilmSheetHost({
   GalleryScreenProps,
   'sendSeen' | 'sendWatchlist' | 'sendNominate' | 'sessions' | 'sheet'
 > & {
-  kind?: 'film' | 'show'
+  kind?: 'film' | 'show' | ((id: string) => 'film' | 'show')
   children: ReactNode
 }) {
   const actions = usePosterActions(sendSeen, sendWatchlist, sendNominate)
@@ -2468,7 +2484,7 @@ export function FilmSheetHost({
           <GalleryFilmSheet
             key={film}
             id={film}
-            kind={kind}
+            kind={typeof kind === 'function' ? kind(film) : kind}
             onClose={sheet?.onClose ?? (() => setFilm(null))}
           />
         </Suspense>

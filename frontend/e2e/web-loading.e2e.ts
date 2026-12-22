@@ -214,7 +214,7 @@ test(
   async ({ page }, info) => {
     await loginAsBruno(page)
     await tab(page, 'Explorar').click()
-    const grid = page.getByRole('list', { name: 'Filmes' }).getByRole('link')
+    const grid = page.getByRole('list', { name: 'Títulos' }).getByRole('link')
     await expect(grid.first()).toBeVisible()
     const retry = page.getByRole('button', { name: 'Tentar de novo' })
 

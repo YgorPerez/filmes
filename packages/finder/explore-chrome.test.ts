@@ -139,22 +139,31 @@ void test('Destaques toggle independently and preserve search, order and ordinar
   assert.deepEqual(shelves(shelves(all)[1]!.next)[3]!.next, both)
 })
 
-void test('Filmes and Séries switch the kind and keep the filters', () => {
+void test('Todos, Filmes, Séries and Anime switch the kind and keep the filters, Todos by default', () => {
   const chrome = exploreChrome({ genero: 'Drama' }, options)
   assert.deepEqual(
     chrome.kinds.map((c) => [c.label, c.on, c.next]),
     [
-      ['Filmes', true, { genero: 'Drama' }],
+      ['Todos', true, { genero: 'Drama' }],
+      ['Filmes', false, { tipo: 'filme', genero: 'Drama' }],
       ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
+      ['Anime', false, { tipo: 'anime', genero: 'Drama' }],
     ],
   )
   const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
   assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
-  assert.equal(shows.kinds[1]?.on, true)
+  assert.equal(shows.kinds[2]?.on, true)
 })
 
-void test('the prizes and lists are of films: no Destaques under Séries nor in a group', () => {
-  assert.deepEqual(exploreChrome({ tipo: 'serie' }, options).shelves, [])
+void test('the Destaques show under every kind, none in a group', () => {
+  assert.equal(
+    exploreChrome({ tipo: 'serie' }, options).shelves.length > 0,
+    true,
+  )
+  assert.equal(
+    exploreChrome({ tipo: 'anime' }, options).shelves.length > 0,
+    true,
+  )
   assert.deepEqual(exploreChrome({}, options, { group: true }).shelves, [])
 })
 

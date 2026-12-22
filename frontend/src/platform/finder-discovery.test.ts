@@ -118,6 +118,23 @@ test('Finder: in a group, Explorar sends no order and no Já vi chip (#2154)', a
   expect(chrome.quick.map((chip) => chip.id)).not.toContain('seen')
 })
 
+test('Finder: a group under Todos or Anime gets the film Recomendação and says so (#2713)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const note = 'Em grupo, Todos e Anime mostram a Recomendação de filmes.'
+  for (const tipo of [undefined, 'anime']) {
+    const page = (await (await explore({ grupo: 'iara', tipo })).json()) as {
+      films: TitleCard[]
+      warnings: string[]
+    }
+    expect(page.warnings).toContain(note)
+    expect(page.films.every((film) => film.kind !== 'show')).toBe(true)
+  }
+  const films = (await (
+    await explore({ grupo: 'iara', tipo: 'filme' })
+  ).json()) as { warnings: string[] }
+  expect(films.warnings).not.toContain(note)
+})
+
 test('Finder: search and shelves send the title card the web draws (#2151)', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const search = async (query: string) =>
