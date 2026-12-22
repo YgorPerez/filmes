@@ -95,8 +95,8 @@ void test('a link to a site page, from the site or as finder://, opens that page
     show: true,
   })
   assert.deepEqual(linkPlace('https://finder.temestudo.cloud/nome/Q42'), {
-    page: 'name',
-    id: 'Q42',
+    page: 'site',
+    path: '/nome/Q42',
   })
   assert.deepEqual(linkPlace('finder://sessoes/abc-1'), {
     page: 'session',
@@ -115,11 +115,40 @@ void test('a link to a site page, from the site or as finder://, opens that page
     assert.deepEqual(linkPlace(path), { page }, path)
 })
 
+void test('a site sub-page App Links send to the app opens its app page, or the site', () => {
+  const site = 'https://finder.temestudo.cloud'
+  // Pedir filme and Contar como foi are on the app's Sessões and Sessão.
+  assert.deepEqual(linkPlace(site + '/sessoes/nova'), { page: 'sessions' })
+  assert.deepEqual(linkPlace(site + '/sessoes/abc-1/contar'), {
+    page: 'session',
+    id: 'abc-1',
+  })
+  // The lists a title is in and Editar o pedido open in the browser.
+  for (const path of [
+    '/filme/tt9000102/listas',
+    '/serie/tt9000301/listas',
+    '/sessoes/abc-1/pedido',
+  ])
+    assert.deepEqual(linkPlace(site + path), { page: 'site', path }, path)
+  assert.equal(linkRoute(site + '/sessoes/nova'), '/sessoes')
+  assert.equal(linkRoute(site + '/sessoes/abc-1/contar'), '/sessoes/abc-1')
+  assert.equal(
+    linkRoute(site + '/filme/tt9000102/listas?pagina=2'),
+    '/filme/tt9000102/listas',
+  )
+})
+
 void test('a link the app does not know, or another site, opens nothing', () => {
   for (const link of [
     'https://example.org/filme/tt9000102',
     '/filme/abc',
     '/termos',
+    '/filme/tt9000102/outra',
+    '/filme/abc/listas',
+    '/nome/Q42/listas',
+    '/sessoes/nova/contar',
+    '/sessoes/abc/outra',
+    '/sessoes/abc/contar/mais',
     'finder://outro/abc',
     // These keep their own handlers: the player, the guest and the pairing.
     'finder://play/tt9000102',

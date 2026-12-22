@@ -3617,10 +3617,12 @@ function Finder({ children }: { children: ReactNode }) {
   /** A page a path asks for (#2755): a tab, a link from the site or a
    * `finder://` one. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
-    if (place.page === 'name') {
-      void Linking.openURL(device.origin + placePath(place)).catch(() =>
-        Alert.alert('Não foi possível abrir o navegador.'),
-      )
+    if (place.page === 'site') {
+      // In a browser, never in the app: the site's verified link would come
+      // straight back here (#2788).
+      void device
+        .call('navegador', JSON.stringify({ path: placePath(place) }))
+        .catch(() => Alert.alert('Não foi possível abrir o navegador.'))
       if (shownPath) follow(shownPath)
       return
     }

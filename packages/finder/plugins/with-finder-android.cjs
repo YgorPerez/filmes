@@ -18,7 +18,7 @@ const MIRROR =
 
 const GRADLE_PROPERTIES = {
   'org.gradle.jvmargs': '-Xmx3g -XX:MaxMetaspaceSize=1g',
-  // The APK carries ARM; an emulator build adds -PreactNativeArchitectures=x86_64.
+  // The APK carries ARM; -PfinderEmulator builds for x86_64 (EMULATOR below).
   reactNativeArchitectures: 'armeabi-v7a,arm64-v8a',
   // As before Expo: no R8 over Media3's and the FFmpeg decoder's reflection.
   'android.enableMinifyInReleaseBuilds': 'false',
@@ -26,6 +26,14 @@ const GRADLE_PROPERTIES = {
   'expo.gif.enabled': 'false',
   'expo.webp.enabled': 'false',
 }
+
+// An emulator build (-PfinderEmulator) builds every native library for
+// x86_64, the ABI its APK lists: with ARM ones only, libworklets.so was
+// missing and the app crashed at launch (#2788). Libraries read the
+// architectures through project.property, which the extra property wins.
+const EMULATOR = `if (hasProperty('finderEmulator')) {
+    allprojects { ext.reactNativeArchitectures = 'x86_64' }
+}`
 
 function withManifest(config) {
   return withAndroidManifest(config, (config) => {
@@ -80,6 +88,16 @@ function withGradle(config) {
         /mavenCentral\(\)/g,
         `${MIRROR}\n    mavenCentral()`,
       )
+    // Before the root plugins, which have the app evaluated.
+    const root = 'apply plugin: "expo-root-project"'
+    if (!config.modResults.contents.includes(EMULATOR)) {
+      if (!config.modResults.contents.includes(root))
+        throw new Error(`android/build.gradle lacks ${root}`)
+      config.modResults.contents = config.modResults.contents.replace(
+        root,
+        `${EMULATOR}\n\n${root}`,
+      )
+    }
     return config
   })
   return withAppBuildGradle(config, (config) => {
