@@ -971,7 +971,9 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   const other = await context.newPage()
   for (const tab of [page, other]) {
     await tab.goto('/explorar?visto=nao')
-    await (await cardMenu(tab, posters(tab).first()))
+    await (
+      await cardMenu(tab, posters(tab).first())
+    )
       .getByRole('button', { name: /^Já vi/ })
       .click()
     await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
