@@ -140,6 +140,9 @@ export type Ranking = {
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
    * remuxes any file to HLS for it (#1940): every container plays. */
   remux?: boolean
+  /** The browser asks beside the Motor on its computer (#2763), which plays
+   * any torrent for it as the file is, and any link through the remux. */
+  motor?: boolean
   /** The Casa resolves through Real-Debrid. */
   debrid: boolean
   /** The device plays a bare torrent itself (the Android app's engine). */
@@ -294,8 +297,16 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
 
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
-function delivery(stream: Stream, ranking: Ranking): Delivery {
-  const { debrid, browser, torrents, remux, capabilities } = ranking
+function delivery(
+  stream: Stream,
+  ranking: Ranking,
+  route: PlaybackRoute,
+): Delivery {
+  const { debrid, browser, torrents, remux, motor, capabilities } = ranking
+  if (motor) {
+    if (remux && route === 'debrid') return 'direct'
+    return probedDelivery(stream, capabilities ?? {})
+  }
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid && (torrents !== true || browser)) return undefined
   if (!browser) return nativeDelivery(stream, capabilities)
@@ -386,7 +397,7 @@ export function rank(
   const { avoidAudio } = ranking
   const standing = standingOf(ranking)
   const key = (s: Stream, route: PlaybackRoute, compared = true) => {
-    const way = delivery(s, ranking)
+    const way = delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),

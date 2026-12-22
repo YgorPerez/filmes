@@ -3308,14 +3308,26 @@ test('scrubbing shows the Motor’s frames for a torrent and then a Real-Debrid 
 const hlsFixture = (file: string) =>
   readFileSync(new URL('fixture-hls/' + file, import.meta.url))
 
+/** What the page asks the resolver. */
+type Asked = {
+  from: number
+  browser?: boolean
+  torrents?: boolean
+  motor?: boolean
+  remux?: boolean
+}
+
 /** A Casa with Real-Debrid whose only files are MKVs with DTS: a browser is
  * told each needs the remux (#1940). `files` are the links Real-Debrid
  * gives, in the server's order. */
 async function mkvOnlyCasa(page: Page, files: string[]) {
-  const asked: { from: number; browser?: boolean; remux?: boolean }[] = []
+  const asked: Pick<Asked, 'from' | 'browser' | 'motor' | 'remux'>[] = []
   await page.route('**/api/tv/resolver', async (route) => {
-    const body = route.request().postDataJSON() as (typeof asked)[number]
-    asked.push({ from: body.from, browser: body.browser, remux: body.remux })
+    const { from, browser, motor, remux } = route
+      .request()
+      .postDataJSON() as Asked
+    asked.push({ from, browser, motor, remux })
+    const body = { from }
     const url = files[body.from]
     if (!url)
       return route.fulfill({ status: 404, json: { error: 'no_source' } })
@@ -3399,7 +3411,7 @@ test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS rem
   expect(relayed).toEqual([file])
   expect(asked).toEqual([{ from: 0, browser: true }])
   expect(toSite).toEqual([])
-  // The next play ranks every container as playable from the start.
+  // The next play asks beside the Motor from the start (#2763).
   await page.goto('/filme/tt9000302')
   const again = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
@@ -3410,9 +3422,55 @@ test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS rem
     .poll(() => asked.at(-1))
     .toEqual({
       from: 0,
-      browser: true,
+      motor: true,
       remux: true,
     })
+})
+
+test('a browser that found the Motor before asks for torrents too from the start, and plays without them while it is off (#2763)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const { hash } = await torrentOnlyCasa(page)
+  await motorWithFrames(page, hash)
+  const { video } = await playAndPoint(page, 'tt9000104')
+  const source = () => video.evaluate((v: HTMLVideoElement) => v.currentSrc)
+  expect(await source()).toBe(`http://127.0.0.1:11471/${hash}/0`)
+
+  // A Casa with a debrid: the torrent ranks ahead beside the Motor.
+  const asked: Asked[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as Asked
+    asked.push(body)
+    if (!body.torrents) return route.fallback()
+    return route.fulfill({
+      json: {
+        torrent: { infoHash: hash, fileIdx: 0, trackers: [] },
+        next: 1,
+        sources: [1, 2],
+      },
+    })
+  })
+  await playAndPoint(page, 'tt9000104')
+  expect(asked[0]).toMatchObject({ from: 0, torrents: true, motor: true })
+  expect(asked[0]).not.toHaveProperty('browser')
+  expect(await source()).toBe(`http://127.0.0.1:11471/${hash}/0`)
+
+  // The Motor off: the page asks as one without it.
+  await page.unroute(/^http:\/\/127\.0\.0\.1:1147[01]\//)
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  asked.length = 0
+  await page.goto('/filme/tt9000104')
+  const again = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(again)
+  await again.click()
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(asked[0]).toMatchObject({ from: 0, browser: true })
+  expect(asked[0]).not.toHaveProperty('motor')
 })
 
 test('a provider outage pauses replacement of a silent file until the viewer retries', async ({

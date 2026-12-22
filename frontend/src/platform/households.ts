@@ -2420,7 +2420,10 @@ function addonSource(
     skipped: resolved.skipped || undefined,
     // A browser plays it through the remux on its computer, or tries it as
     // it is and falls back (#1940).
-    remux: body.browser === true && !resolved.native ? true : undefined,
+    remux:
+      (body.browser === true || body.motor === true) && !resolved.native
+        ? true
+        : undefined,
     next: resolved.next,
     ...playbackOptions(resolved.choices, body, resolved.resolution),
   }
@@ -2467,6 +2470,7 @@ function sourceOptions(body: Record<string, unknown>) {
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
     remux: body.remux === true,
+    motor: body.motor === true,
     ...torrentReach(devicePlays(body)),
     capabilities: capabilitiesOf(body.capabilities),
     observed: observedOf(body.observed),

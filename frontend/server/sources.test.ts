@@ -1101,6 +1101,28 @@ test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby 
   expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
 })
 
+test('Beside the Motor, a link plays whatever its container, and a torrent only as the page opens it (#2763)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc.mp4' },
+  ]
+  const motor = {
+    ...pt,
+    requestedAudio: 'de',
+    motor: true,
+    torrents: true,
+    independent: () => true,
+    capabilities: { video: ['H.264'] },
+  }
+  const remuxing = { ...motor, remux: true }
+  expect(await ranking(streams, remuxing)).toEqual(['dts.mkv', 'avc.mp4'])
+  const { choices } = await refreshAddon(film, 'quality-key', remuxing)
+  // The link goes through the remux; the MP4 plays from its peers.
+  expect(choices?.map((c) => c.route)).toEqual([undefined, 'torrent'])
+  // Without ffmpeg beside it, the file the page opens leads.
+  expect(await ranking(streams, motor)).toEqual(['avc.mp4', 'dts.mkv'])
+})
+
 test('The Android player ranks by the codecs it decodes, never by the container (#2664)', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mkv' },
