@@ -1,0 +1,20 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { CreditsShell } from '../credits-shell'
+import { ThirdPartyNotices } from '../third-party-notices'
+import { onScreen, STORY_OWNER } from './screen'
+
+// `/creditos/bibliotecas`, the optional media libraries' notices (#2591), in
+// the credits' shell.
+
+export default {
+  title: 'Screens/CreditosBibliotecas',
+  component: ThirdPartyNotices,
+  ...onScreen('/creditos/bibliotecas', 'none'),
+  render: () => (
+    <CreditsShell owner={STORY_OWNER}>
+      <ThirdPartyNotices />
+    </CreditsShell>
+  ),
+} satisfies Meta<typeof ThirdPartyNotices>
+
+export const Web: StoryObj<typeof ThirdPartyNotices> = {}

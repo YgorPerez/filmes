@@ -1,0 +1,19 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { ClaimLanding } from '../login'
+import { onScreen } from './screen'
+
+// `/reivindicar`, the page a Link de reivindicação opens (#521): Iara's name
+// and the Google sign-in that makes her account hers.
+
+export default {
+  title: 'Screens/Reivindicar',
+  component: ClaimLanding,
+  ...onScreen('/reivindicar?chave=abc123', 'none'),
+  args: {
+    chave: 'abc123',
+    link: { status: 'valid', person: 'iara', name: 'Iara' },
+    refusal: undefined,
+  },
+} satisfies Meta<typeof ClaimLanding>
+
+export const Web: StoryObj<typeof ClaimLanding> = {}

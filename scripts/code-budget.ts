@@ -47,6 +47,8 @@ const EXCLUDED = [
   /\.(?:test|stories|fixture)\.[^/]+$/,
   /(?:^|\/)test\//,
   /^frontend\/src\/platform\/storybook\//,
+  // The screens' Web stories and their sample data (#2723).
+  /^frontend\/src\/ui\/screens\//,
 ]
 
 export function areaOf(file: string): Area | null {

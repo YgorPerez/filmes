@@ -4,6 +4,7 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { defineConfig, transformWithOxc, type Plugin } from 'vite-plus'
+import { thirdPartyNotices } from '../scripts/third-party-notices'
 
 const FINDER = resolve(import.meta.dirname, '../../packages/finder')
 
@@ -121,6 +122,13 @@ function finderTheme(): Plugin {
   }
 }
 
+/** The notices' data for the Créditos' libraries screen (#2723), without
+ * the app's audit of its client chunks, which a story's bundle is not. */
+function noticesData(): Plugin {
+  const { generateBundle: _audit, ...data } = thirdPartyNotices()
+  return data
+}
+
 // The stories' Vite: the app's Tailwind and React, without TanStack Start and
 // nitro, which build the server no story has.
 export default defineConfig({
@@ -169,6 +177,7 @@ export default defineConfig({
     finderDevice,
     rnPrimitives,
     finderTheme(),
+    noticesData(),
     tailwindcss(),
     viteReact(),
     // The React Compiler too, so the story renders as the app's browser

@@ -1,0 +1,19 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { TraktScreen } from '../login'
+import { onScreen } from './screen'
+
+// `/trakt` (#295), as a Dono sees it in the app shell: her Trakt connected,
+// with the way back to Importar.
+
+export default {
+  title: 'Screens/Trakt',
+  component: TraktScreen,
+  ...onScreen('/trakt'),
+  args: {
+    page: { status: 'connected', name: 'bruno-trakt' },
+    error: undefined,
+    inApp: true,
+  },
+} satisfies Meta<typeof TraktScreen>
+
+export const Web: StoryObj<typeof TraktScreen> = {}
