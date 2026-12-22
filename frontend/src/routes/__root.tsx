@@ -12,8 +12,6 @@ import { lazy, Suspense, useEffect } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
-import { receiveFailures } from '@filmes/finder/failure-report'
-import { siteFailures } from '@filmes/finder/web-failure-report'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
@@ -31,6 +29,14 @@ import { siteOrigin } from '#/content/site-origin'
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
+
+/** Starts the Relatórios de falha (#2924). Off this chunk; a page that cannot
+ * load it sends none. */
+const sendFailures = () =>
+  import('@filmes/finder/web-failure-report').then(
+    (reports) => reports.sendSiteFailures(import.meta.env.FINDER_VERSION),
+    () => undefined,
+  )
 
 /** What every route reads from the router's context. */
 interface RouterContext {
@@ -122,10 +128,7 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
-  useEffect(
-    () => receiveFailures(siteFailures(import.meta.env.FINDER_VERSION)),
-    [],
-  )
+  useEffect(() => void sendFailures(), [])
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html

@@ -11,8 +11,7 @@ import {
 } from '#/content/operations'
 import { readFlagsQueue } from '#/content/owner'
 import { moderationSearch } from '#/content/person-action'
-import { FlagsQueue, Operations } from '#/ui/operations'
-import { FailureReportsSection } from '#/ui/failure-reports'
+import { FailureReportsSection, FlagsQueue, Operations } from '#/ui/operations'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { ModerationStatus } from '#/ui/profile'
 

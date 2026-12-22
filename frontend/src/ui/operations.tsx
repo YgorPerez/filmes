@@ -2,7 +2,12 @@ import { Checkbox } from './shadcn/checkbox'
 import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
-import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
+import {
+  failureTitle,
+  NO_ACCOUNT,
+  type OperationsRefusal,
+  type OperationsNotice,
+} from '#/content/operations'
 import { dateTime, shortDate, YOU_BACK } from './dates'
 import { QUICK_REACTION } from './social-labels'
 import type {
@@ -26,6 +31,7 @@ import type {
   NotificationRun,
   PushStatus,
   SessionsReplay,
+  KeptReport,
 } from '@filmes/engine'
 import { MODERATION_ACTION, profilePath } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -40,6 +46,7 @@ import {
   Items,
   SelectField,
   ActionTextField,
+  Meta,
 } from './person-parts'
 import { MODERATION, targetLabel } from './account-labels'
 import {
@@ -741,6 +748,54 @@ function FlagItem({ flag }: { flag: FlagView }) {
         ))}
       </div>
     </li>
+  )
+}
+
+const FAILURES = {
+  title: 'Relatórios de falha',
+  lead: 'O que falhou no site, com o que é preciso para repetir. Cada um é apagado depois de 30 dias.',
+  empty: 'Nenhuma falha nos últimos 30 dias.',
+  unavailable: 'Não deu para carregar os relatórios. Recarregue a página.',
+}
+
+/** The newest reports; `reports` is null when they did not load. */
+export function FailureReportsSection({
+  reports,
+}: {
+  reports: readonly KeptReport[] | null
+}) {
+  return (
+    <Section id="falhas" title={FAILURES.title} lead={FAILURES.lead}>
+      {reports === null ? (
+        <p className="text-ink-2">{FAILURES.unavailable}</p>
+      ) : (
+        <Items empty={FAILURES.empty}>
+          {reports.map((kept) => (
+            <Item key={kept.id}>
+              <AppLink
+                href={`/operacoes/falhas/${kept.id}`}
+                className="flex min-h-touch items-center font-semibold underline"
+              >
+                Falha {kept.id}: {failureTitle(kept)}
+              </AppLink>
+              <Meta
+                parts={[
+                  dateTime(kept.at),
+                  kept.account ?? NO_ACCOUNT,
+                  kept.report.code,
+                  [
+                    kept.report.device?.browser,
+                    kept.report.device?.browserVersion,
+                  ]
+                    .filter(Boolean)
+                    .join(' '),
+                ]}
+              />
+            </Item>
+          ))}
+        </Items>
+      )}
+    </Section>
   )
 }
 

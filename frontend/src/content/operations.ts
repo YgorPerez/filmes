@@ -1,3 +1,4 @@
+import type { KeptReport } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
 import {
   within,
@@ -118,6 +119,18 @@ export const readFailureReport = createServerFn({ method: 'GET' })
     const { appFailureReport } = await import('#/platform/operations')
     return appFailureReport(data)
   })
+
+/** Whose report it is when it is nobody's. */
+export const NO_ACCOUNT = 'Sem Conta'
+
+/** The title a report is about, with its episode: "Cidade de Vidro T1E2". */
+export function failureTitle({ title, report }: KeptReport) {
+  const { film, season, episode } = report
+  const name = title?.title ?? film ?? 'Título desconhecido'
+  return season === undefined || episode === undefined
+    ? name
+    : `${name} T${season}E${episode}`
+}
 
 type PlaybackToggle = { household: string; enabled: boolean } | null
 

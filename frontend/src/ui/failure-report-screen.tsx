@@ -1,21 +1,16 @@
 import type { FailureReport, KeptReport } from '@filmes/engine'
 import type { ReactNode } from 'react'
+import { failureTitle, NO_ACCOUNT } from '#/content/operations'
 import { filmPath } from '#/content/paths'
 import { dateTime } from './dates'
 import { AppLink } from './ds/button'
 import { Screen } from './ds/page-head'
-import { Item, Items, Meta, Section } from './person-parts'
+import { Section } from './person-parts'
 
-// The Relatórios de falha in Operações (#2924): the newest ones, and each on a page of its own by its number.
+// One Relatório de falha (#2924), at `/operacoes/falhas/<n>`.
 
 const COPY = {
-  title: 'Relatórios de falha',
-  lead: 'O que falhou no site, com o que é preciso para repetir. Cada um é apagado depois de 30 dias.',
-  empty: 'Nenhuma falha nos últimos 30 dias.',
-  unavailable: 'Não deu para carregar os relatórios. Recarregue a página.',
   number: (id: number) => `Falha ${id}`,
-  noTitle: 'Título desconhecido',
-  noAccount: 'Sem Conta',
   what: 'O que falhou',
   where: 'Onde',
   file: 'Arquivo',
@@ -29,15 +24,6 @@ const OPERATIONS = { playback: 'Reprodução' }
 const joined = (parts: readonly (string | number | null | undefined)[]) =>
   parts.filter((p) => p !== undefined && p !== null && p !== '').join(' ')
 
-function titleOf({ title, report }: KeptReport) {
-  const { season, episode } = report
-  const code =
-    season !== undefined && episode !== undefined && `T${season}E${episode}`
-  return [title?.title ?? report.film ?? COPY.noTitle, code]
-    .filter(Boolean)
-    .join(' ')
-}
-
 const browserOf = ({ device = {} }: FailureReport) =>
   joined([device.browser, device.browserVersion])
 
@@ -46,42 +32,6 @@ const clock = (seconds: number) =>
   [seconds / 3600, (seconds / 60) % 60, seconds % 60]
     .map((part) => String(Math.floor(part)).padStart(2, '0'))
     .join(':')
-
-/** The newest reports; `reports` is null when they did not load. */
-export function FailureReportsSection({
-  reports,
-}: {
-  reports: readonly KeptReport[] | null
-}) {
-  return (
-    <Section id="falhas" title={COPY.title} lead={COPY.lead}>
-      {reports === null ? (
-        <p className="text-ink-2">{COPY.unavailable}</p>
-      ) : (
-        <Items empty={COPY.empty}>
-          {reports.map((kept) => (
-            <Item key={kept.id}>
-              <AppLink
-                href={`/operacoes/falhas/${kept.id}`}
-                className="flex min-h-touch items-center font-semibold underline"
-              >
-                {COPY.number(kept.id)}: {titleOf(kept)}
-              </AppLink>
-              <Meta
-                parts={[
-                  dateTime(kept.at),
-                  kept.account ?? COPY.noAccount,
-                  kept.report.code,
-                  browserOf(kept.report),
-                ]}
-              />
-            </Item>
-          ))}
-        </Items>
-      )}
-    </Section>
-  )
-}
 
 /** Names and values, the ones the report does not say left out. */
 function Facts({ facts }: { facts: readonly [string, ReactNode][] }) {
@@ -165,10 +115,10 @@ export function FailureReportScreen({ kept }: { kept: KeptReport }) {
   const { device = {}, film } = report
   const title = film ? (
     <AppLink href={filmPath(film)} className="underline">
-      {titleOf(kept)}
+      {failureTitle(kept)}
     </AppLink>
   ) : (
-    COPY.noTitle
+    failureTitle(kept)
   )
   return (
     <Screen
@@ -179,7 +129,7 @@ export function FailureReportScreen({ kept }: { kept: KeptReport }) {
         <Facts
           facts={[
             ['Título', title],
-            ['Conta', kept.account ?? COPY.noAccount],
+            ['Conta', kept.account ?? NO_ACCOUNT],
             ['Quando', dateTime(kept.at)],
             ['O quê', OPERATIONS[report.operation]],
             ['Código', report.code],

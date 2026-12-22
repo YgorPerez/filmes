@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readFailureReport } from '#/content/operations'
-import { FailureReportScreen } from '#/ui/failure-reports'
+import { FailureReportScreen } from '#/ui/failure-report-screen'
 
 // One Relatório de falha (#2924). Only an admin: for anyone else, and for a
 // number with no report, the page does not exist.
