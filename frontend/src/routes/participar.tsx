@@ -123,6 +123,8 @@ function linkMeta({ participation, typing, card, origin }: LinkContext) {
     : []
 }
 
+/** Only the browser knows it is an Android, so the link comes after the page:
+ * in the bar it moves nothing under a finger already on its way (#2741). */
 function AppLink() {
   const { participation, origin } = Route.useRouteContext()
   const here = useLocation({ select: (l) => l.href })
@@ -133,7 +135,7 @@ function AppLink() {
   if (!android || !participation || participation.selected?.owner) return null
   return (
     <a
-      className="min-h-touch self-end inline-flex items-center text-link underline"
+      className="min-h-touch inline-flex items-center text-link underline"
       href={guestIntent(new URL(here, origin).href)}
     >
       Abrir no app
@@ -147,9 +149,8 @@ function SessionLinkRoute() {
     // `overflow-x-clip`: the card dragged at 390px turns past the edge,
     // and the page must not grow sideways mid-swipe (pass 4 F6).
     <div className="flex min-h-dvh flex-col overflow-x-clip bg-canvas font-ui text-fg">
-      <BrandBar column="max-w-page" />
+      <BrandBar column="max-w-page" aside={<AppLink />} />
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-6 pb-10">
-        <AppLink />
         {typing ? (
           <JoinCodeForm refusal={codigo} wait={segundos} page />
         ) : !participation || !chave ? (
