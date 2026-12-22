@@ -1321,11 +1321,12 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser)
         val done = completed || reachedCredits()
         val place = place()
+        val key = replayKey
         worker.execute {
             if (revoked) return@execute
             val saved = saving.save(body, done) { requests.position(requireNotNull(token), it) }
             // A finished title starts over: it plays as a new one.
-            if (done) replayKey?.let(lastPlays::forget) else place?.invoke()
+            if (done) key?.let(lastPlays::forget) else place?.invoke()
             if (!saved || after != null) main.post {
                 if (!ended) after?.invoke(saved)
                 if (!saved && !ended) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
@@ -1465,9 +1466,10 @@ open class ViewingActivity : Activity() {
         endReplay()
         replayKey = keyOfPlay(id)
         val wanted = session.optInt("resolution")
-        if (startReplay(id, wanted)) return
-        keepEngine()
-        resolve(id, 0, wanted.takeIf { it > 0 })
+        if (!startReplay(id, wanted)) {
+            keepEngine()
+            resolve(id, 0, wanted.takeIf { it > 0 })
+        }
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
         }
@@ -1661,6 +1663,8 @@ open class ViewingActivity : Activity() {
             if (same) {
                 val fresh = JSONObject(response.toString())
                 for (name in OF_THE_FILE) fresh.put(name, playing.data.opt(name))
+                // Not asked again once the player knows them; the next play starts without them.
+                for (name in OF_THE_TITLE) if (!fresh.has(name)) fresh.put(name, playing.data.opt(name))
                 val source = runCatching { parseSource(fresh) }.getOrNull()?.copy(video = playing.video)
                 if (source != null) {
                     choices = source.choices
@@ -2553,6 +2557,7 @@ open class ViewingActivity : Activity() {
                 ?.let {
                     store.saveLastFile(chooser, playedTitle(id), it, shown.manual || language.picked != null || hers)
                 }
+            if (episode == null && phone == null) announceFilm(id, shown)
             show(id, shown)
             keepReplay(shown)
             listen(shown)
@@ -2564,7 +2569,6 @@ open class ViewingActivity : Activity() {
             controls.prepared = current
             loading.done()
             if (!shown.manual && !hers) language.preferred?.let { seekLanguage(shown, it) }
-            if (episode == null && phone == null) announceFilm(id, shown)
             showTransport()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
             val identity = shown.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(shown.torrent, shown.url)
@@ -2988,6 +2992,7 @@ private const val CONFIRM_AGAIN_MS = 5_000L
 private val REFUSED = setOf(401, 403, 410)
 /** What a kept source keeps of itself when the server answers again: what was read of its file. */
 private val OF_THE_FILE = listOf("url", "torrent", "subtitles", "subtitleFile", "subtitleNeeds", "speechQuery")
+private val OF_THE_TITLE = listOf("title", "details")
 /** Bytes a second that count as a torrent still on its way. */
 private const val ARRIVING = 64_000L
 private const val ARRIVAL_EVERY_MS = 2_000L

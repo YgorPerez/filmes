@@ -32,6 +32,7 @@ class TorrentPlaybackTest {
         override val store by lazy {
             FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") }
         }
+        override val downloads by lazy { PhoneDownloads(this, store, { true }, {}, { null }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         override val torrentEngine by lazy { TorrentEngine(fake, OkHttpClient()) }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
@@ -268,6 +269,9 @@ class TorrentPlaybackTest {
             idle()
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
+            val baixar = (phone.findViewById<ViewGroup>(android.R.id.content)).allViews
+                .filterIsInstance<Button>().count { it.contentDescription == "Baixar" }
+            assertEquals(1, baixar)
         }
     }
 
