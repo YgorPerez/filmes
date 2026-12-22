@@ -1,10 +1,12 @@
 import {
   type ReactNode,
   useId,
+  useRef,
   useState,
   type KeyboardEvent,
   type Ref,
 } from 'react'
+import { useDismiss, useToggleField } from './ds/dismiss'
 import { FilmCover } from './ds/film-cover'
 import { FilmTitle } from './ds/film-cover'
 import {
@@ -280,6 +282,8 @@ function useCombo<T>({
   const expanded = options.length > 0
   const current = !searching && answered === query.trim()
   const take = (option: ComboOption<T>) => choose(option, fill)
+  // The line under the field that says what came, or that nothing did.
+  const told = open && !searching && query.trim().length >= 2
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const { key } = event
@@ -319,6 +323,7 @@ function useCombo<T>({
     active,
     options,
     expanded,
+    told,
     take,
     onKeyDown,
     type,
@@ -349,6 +354,16 @@ function ClearButton({
   )
 }
 
+/** What shows under the field (`shown`: the list, or the line that says
+ * none) closes like any popover, and a second tap on the field closes it. */
+function useShownList(shown: boolean, setOpen: (open: boolean) => void) {
+  const root = useRef<HTMLDivElement>(null)
+  const hide = () => setOpen(false)
+  useDismiss(root, shown, hide)
+  const toggle = useToggleField(shown, () => setOpen(true), hide)
+  return { root, hide, toggle }
+}
+
 export function CatalogCombobox<T>({
   label,
   hint,
@@ -371,11 +386,11 @@ export function CatalogCombobox<T>({
     answer,
     searching,
     found,
-    open,
     setOpen,
     active,
     options,
     expanded,
+    told,
     take,
     onKeyDown,
     type,
@@ -394,9 +409,10 @@ export function CatalogCombobox<T>({
   const covers = useSearchCovers(
     options.filter((o) => o.item.film).map((o) => o.item.key),
   )
+  const { root, hide, toggle } = useShownList(expanded || told, setOpen)
 
   return (
-    <div className="flex flex-col gap-xs">
+    <div ref={root} className="flex flex-col gap-xs">
       {/* The label names the field alone: the list sits beside it, out of
           the label, so an option's text is not the field's name. */}
       <label htmlFor={field} className="font-display text-field-label">
@@ -433,7 +449,8 @@ export function CatalogCombobox<T>({
             onType?.(event.target.value)
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
+          {...toggle}
+          onBlur={hide}
           onKeyDown={onKeyDown}
           className={`${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`}
         />
@@ -464,9 +481,7 @@ export function CatalogCombobox<T>({
         />
       </span>
       {error && <FieldError {...error} />}
-      {open && !searching && query.trim().length >= 2 && (
-        <Status answer={answer} count={found.length} />
-      )}
+      {told && <Status answer={answer} count={found.length} />}
     </div>
   )
 }
