@@ -27,7 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, SimulatedTracks::class])
+@Config(sdk = [35], application = Application::class, shadows = [InitiallyPausedTitle::class, SimulatedTracks::class])
 class SpeechTransitionsTest {
     class Screen : ViewingActivity() {
         override val store by lazy {
@@ -82,7 +82,7 @@ class SpeechTransitionsTest {
             screen.worker.runAll()
             main.idle()
             val media = views.allViews.filterIsInstance<PlayerView>().single().player!!
-            if (screen.cut == 1) media.pause() else assertFalse(media.playWhenReady)
+            assertFalse(media.playWhenReady)
             media.trackSelectionParameters = media.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
             media.settle()
