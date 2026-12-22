@@ -1870,12 +1870,15 @@ await test('returning to a group updates the chooser’s episode without replaci
 })
 
 await test('a phone search keeps each gallery and its order when moving between kinds', async () => {
-  const { galleryText, switchGallery } = await import('./title-search.ts')
+  const { galleryText, switchKind } = await import('./title-search.ts')
   const films = { decada: '1990', ordem: 'nota', cursor: 'next' }
   const shows = { tipo: 'serie', decada: '2010' }
   const next = galleryText(films, 'the body')
   assert.deepEqual(next, { decada: '1990', ordem: 'nota', q: 'the body' })
-  assert.deepEqual(switchGallery(next, shows), { ...shows, q: 'the body' })
+  assert.deepEqual(switchKind(next, 'serie', { left: shows }), {
+    ...shows,
+    q: 'the body',
+  })
   assert.deepEqual(galleryText(next, ''), { decada: '1990', ordem: 'nota' })
 })
 
@@ -1883,15 +1886,24 @@ await test('Explore offers only the kind leading the authorized catalog, indepen
   const { otherKind } = await import('./title-search.ts')
   const film = { id: 'film', title: 'Vento Norte' }
   const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
-  assert.equal(otherKind([film, show], false), undefined)
-  assert.equal(otherKind([show, film], true), undefined)
-  assert.equal(otherKind([show, film], false), 'Ver em Séries')
-  assert.equal(otherKind([film, show], true), 'Ver em Filmes')
-  assert.equal(otherKind([], true), undefined)
+  assert.equal(otherKind([film, show], 'filme'), undefined)
+  assert.equal(otherKind([show, film], 'serie'), undefined)
+  assert.deepEqual(otherKind([show, film], 'filme'), {
+    label: 'Ver em Séries',
+    tipo: 'serie',
+  })
+  assert.deepEqual(otherKind([film, show], 'serie'), {
+    label: 'Ver em Filmes',
+    tipo: 'filme',
+  })
+  assert.equal(otherKind([], 'serie'), undefined)
+  // Todos and Anime already hold both kinds (#2714).
+  assert.equal(otherKind([show, film], undefined), undefined)
+  assert.equal(otherKind([show, film], 'anime'), undefined)
 })
 
 await test('phone and TV keep the group, order and search across a switch, clear and Back', async () => {
-  const { galleryVisit, switchGallery, clearGallery } =
+  const { galleryVisit, switchKind, clearGallery } =
     await import('./title-search.ts')
   for (const [source, destination] of [
     [{ tipo: 'serie', ordem: 'ano' }, { ordem: 'titulo' }],
@@ -1912,7 +1924,10 @@ await test('phone and TV keep the group, order and search across a switch, clear
       otherFilters: saved,
       films: [{ id: 'x', title: 'Norte' }],
     }
-    const visit = galleryVisit(origin, switchGallery(filters, saved))
+    const visit = galleryVisit(
+      origin,
+      switchKind(filters, destination.tipo, { left: saved }),
+    )
     assert.deepEqual(visit.filters, {
       ...destination,
       q: 'norte',
@@ -1929,7 +1944,10 @@ await test('phone and TV keep the group, order and search across a switch, clear
     assert.equal(cleared.back?.rating?.person, 'iara')
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
-    assert.deepEqual(switchGallery({ q: 'norte' }, saved).grupo, undefined)
+    assert.deepEqual(
+      switchKind({ q: 'norte' }, destination.tipo, { left: saved }).grupo,
+      undefined,
+    )
   }
 })
 
@@ -2092,4 +2110,20 @@ await test('external playback refuses embedded credentials and intent fragments'
       )
     }
   }
+})
+
+await test('the suggestions name the gallery of each kind and miss a title only of its kind (#2714)', async () => {
+  const { galleryHeading, galleryLimit } = await import('./title-search.ts')
+  assert.equal(galleryHeading(), 'Títulos na galeria')
+  assert.equal(galleryHeading('filme'), 'Filmes na galeria')
+  assert.equal(galleryHeading('serie'), 'Séries na galeria')
+  assert.equal(galleryHeading('anime'), 'Anime na galeria')
+  const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
+  const missing =
+    'Com os filtros atuais, “Estação Norte” não aparece nesta página.'
+  assert.equal(galleryLimit(show, [], undefined), missing)
+  assert.equal(galleryLimit(show, [], 'anime'), missing)
+  assert.equal(galleryLimit(show, [], 'serie'), missing)
+  assert.equal(galleryLimit(show, [], 'filme'), undefined)
+  assert.equal(galleryLimit(show, [show], undefined), undefined)
 })
