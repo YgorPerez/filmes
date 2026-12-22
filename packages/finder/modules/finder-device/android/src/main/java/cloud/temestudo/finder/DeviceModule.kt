@@ -177,7 +177,6 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         safeScreen = safe
         if (mounted && !ready) {
             ready = true
-            FinderHost.updates?.ready()
             reactApplicationContext.currentActivity?.let { activity ->
                 activity.runOnUiThread { showNews(activity) }
             }

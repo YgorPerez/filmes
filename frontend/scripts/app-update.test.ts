@@ -1,0 +1,174 @@
+// The app's updates from CI to the site (#2757): `prepare` turns `expo
+// export`'s folder into an update, `publish` sends it to the fake VPS
+// (`fake-vps.ts`), and the site serves it from there.
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vite-plus/test'
+import { serveAppUpdate } from '../src/platform/app-updates.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
+import { prepareUpdate, publishUpdate } from './app-update.ts'
+import { aVps, NO_BASH, SHA_1 } from './vps-test-kit.ts'
+
+const RUNTIME = 'f1e2d3c4b5a6'
+const NOW = new Date('2026-12-22T10:00:00.000Z')
+
+/** What `expo export --platform android` leaves: the bundle, one asset and
+ * `metadata.json`. */
+function anExport(bundle = 'bundle()') {
+  const dir = tempFolder('app-export')
+  const js = '_expo/static/js/android/index-0123.hbc'
+  mkdirSync(join(dir, '_expo/static/js/android'), { recursive: true })
+  mkdirSync(join(dir, 'assets'))
+  writeFileSync(join(dir, js), bundle)
+  writeFileSync(join(dir, 'assets/9f8e'), 'png')
+  writeFileSync(
+    join(dir, 'metadata.json'),
+    JSON.stringify({
+      version: 0,
+      bundler: 'metro',
+      fileMetadata: {
+        android: { bundle: js, assets: [{ path: 'assets/9f8e', ext: 'png' }] },
+      },
+    }),
+  )
+  return dir
+}
+
+// A key made for this test only.
+const { privateKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+})
+
+describe('an update prepared from the export', () => {
+  it('lists the bundle and each asset by their hashes', () => {
+    const dir = anExport()
+
+    const update = prepareUpdate(dir, RUNTIME, NOW)
+
+    expect(JSON.parse(readFileSync(join(dir, 'update.json'), 'utf8'))).toEqual(
+      update,
+    )
+    expect(update).toMatchObject({
+      createdAt: '2026-12-22T10:00:00.000Z',
+      runtimeVersion: RUNTIME,
+      launchAsset: {
+        path: '_expo/static/js/android/index-0123.hbc',
+        // sha256("bundle()") in base64url, md5("bundle()") in hex.
+        hash: 'V4xSH8Jc7BJkZ1GQNspE8goyGyZ7nDxSdPqEJ5qcq4U',
+        key: '289bff695fdfb5d477bec5f7f4ceb88c',
+        contentType: 'application/javascript',
+        fileExtension: '.bundle',
+      },
+      assets: [
+        {
+          path: 'assets/9f8e',
+          contentType: 'image/png',
+          fileExtension: '.png',
+        },
+      ],
+    })
+    expect(update.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    )
+  })
+
+  it('keeps its id while the JS is the same, and changes it when it changes', () => {
+    const first = prepareUpdate(anExport(), RUNTIME, NOW)
+    const again = prepareUpdate(anExport(), RUNTIME, new Date())
+    const changed = prepareUpdate(anExport('bundle(2)'), RUNTIME, NOW)
+
+    expect(again.id).toBe(first.id)
+    expect(changed.id).not.toBe(first.id)
+  })
+})
+
+const ask = (current = 'embedded') =>
+  new Request('https://finder.example/app/atualizacao', {
+    headers: {
+      'expo-protocol-version': '1',
+      'expo-platform': 'android',
+      'expo-runtime-version': RUNTIME,
+      'expo-current-update-id': current,
+      'expo-embedded-update-id': 'embedded',
+    },
+  })
+
+/** A VPS whose deploy installed the key from the secret. */
+function aVpsWithKey() {
+  const vps = aVps()
+  vps.publish(SHA_1, undefined, { updates: privateKey })
+  return vps
+}
+
+describe.skipIf(NO_BASH)('the update key on the VPS', () => {
+  it('the deploy installs the key for the container only and names it in app.env', () => {
+    const vps = aVpsWithKey()
+    const { data, folder } = vps.paths
+
+    expect(vps.read(join(data, 'updates.key'))).toBe(privateKey)
+    expect(statSync(join(data, 'updates.key')).mode & 0o777).toBe(0o600)
+    expect(vps.read(join(folder, 'app.env'))).toContain(
+      'FILMES_UPDATES=/data/updates\nFILMES_UPDATES_KEY=/data/updates.key\n',
+    )
+  })
+})
+
+describe.skipIf(NO_BASH)('an update sent to the VPS', () => {
+  it('is what the site offers the app at once', async () => {
+    const vps = aVpsWithKey()
+    const dir = anExport()
+    const { id } = prepareUpdate(dir, RUNTIME, NOW)
+
+    publishUpdate({ dir, vps: vps.vps, paths: vps.paths, say: () => {} })
+
+    const response = await serveAppUpdate(ask(), {
+      folder: join(vps.paths.data, 'updates'),
+      key: privateKey,
+      origin: 'https://finder.example',
+    })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain(`"id":"${id}"`)
+  })
+
+  it('is sent only when the JS changed, and keeps the one before for a rollback', () => {
+    const vps = aVpsWithKey()
+    const updates = join(vps.paths.data, 'updates', RUNTIME)
+    const publish = (bundle: string) => {
+      const dir = anExport(bundle)
+      const { id } = prepareUpdate(dir, RUNTIME, NOW)
+      const log: string[] = []
+      publishUpdate({
+        dir,
+        vps: vps.vps,
+        paths: vps.paths,
+        say: (l) => log.push(l),
+      })
+      return { id, log }
+    }
+
+    const first = publish('bundle(1)')
+    vps.calls()
+    const same = publish('bundle(1)')
+    expect(vps.calls().filter((c) => c.startsWith('send'))).toEqual([])
+    expect(same.log.join('\n')).toContain('already live')
+    publish('bundle(2)')
+    const third = publish('bundle(3)')
+
+    expect(vps.read(join(updates, 'current'))).toBe(`${third.id}\n`)
+    expect(vps.read(join(updates, first.id, 'update.json'))).toBeNull()
+  })
+
+  it('needs the folder the key brought', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    const dir = anExport()
+    prepareUpdate(dir, RUNTIME, NOW)
+
+    expect(() =>
+      publishUpdate({ dir, vps: vps.vps, paths: vps.paths, say: () => {} }),
+    ).toThrow(/FILMES_UPDATES_KEY/)
+  })
+})

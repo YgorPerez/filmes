@@ -193,6 +193,10 @@ jobs:
           FILMES_PROWLARR_INDEXERS: ${{ secrets.FILMES_PROWLARR_INDEXERS }}
           FILMES_COMET_SETTINGS: ${{ secrets.FILMES_COMET_SETTINGS }}
           FILMES_MEDIAFUSION_SETTINGS: ${{ secrets.FILMES_MEDIAFUSION_SETTINGS }}
+          # The key the site signs the app's updates with (#2757,
+          # frontend/scripts/updates-wizard.sh). Without it the VPS keeps the
+          # one it has.
+          FILMES_UPDATES_KEY: ${{ secrets.FILMES_UPDATES_KEY }}
         run: |
           node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log || {
             status=("${PIPESTATUS[@]}")

@@ -1,0 +1,98 @@
+# Each push to master that touches the Finder app publishes its JS as an
+# update over the air (#2757, map #2752): `expo export`, keyed by the
+# fingerprint runtime version, goes to the VPS (`frontend/scripts/app-update.ts`)
+# and the site serves it to the APKs built from the same native code
+# (`frontend/src/platform/app-updates.ts`). The site signs it with the key the
+# deploy installs from the FILMES_UPDATES_KEY secret; a native change needs a
+# new APK. The update's id comes from its files, so a push that leaves the JS
+# as it was sends nothing.
+#
+# Without FILMES_UPDATES_KEY or the VPS_* secrets the publish is skipped with
+# a notice, and the workflow ends green. The key comes in through
+# `frontend/scripts/updates-wizard.sh`.
+name: App update
+
+'on':
+  push:
+    branches: [master]
+    paths:
+      - 'packages/finder/**'
+      - 'pnpm-lock.yaml'
+      - 'frontend/scripts/app-update.ts'
+      - '.github/workflows/app-update.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time; the newest waits instead of cutting one off.
+concurrency:
+  group: app-update
+  cancel-in-progress: false
+
+jobs:
+  # Secrets cannot go in an `if:`. This job says whether they exist.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          FILMES_UPDATES_KEY: ${{ secrets.FILMES_UPDATES_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -n "$FILMES_UPDATES_KEY" ] && [ -n "$VPS_HOST" ] && [ -n "$VPS_SSH_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=App update skipped::Missing the FILMES_UPDATES_KEY secret (or VPS_HOST and VPS_SSH_KEY). Run frontend/scripts/updates-wizard.sh. Nothing was published."
+          fi
+
+  publish:
+    needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://finder.temestudo.cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+
+      # The runtime version the APK computed at its build, from the same
+      # sources (`runtimeVersion: fingerprint` in app.config.ts).
+      - name: Export the app's JS
+        working-directory: packages/finder
+        run: |
+          RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
+          [ -n "$RUNTIME" ] || { echo "::error::No runtime version."; exit 1; }
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/update"
+          node ../../frontend/scripts/app-update.ts prepare "$RUNNER_TEMP/update" "$RUNTIME"
+
+      - name: Select SSH transport
+        id: tunnel
+        working-directory: frontend
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_WIREGUARD: ${{ secrets.VPS_WIREGUARD }}
+        run: bash scripts/deploy-tunnel.sh
+
+      - name: Publish to the VPS
+        working-directory: frontend
+        env:
+          VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: node scripts/app-update.ts publish "$RUNNER_TEMP/update"

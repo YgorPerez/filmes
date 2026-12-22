@@ -31,35 +31,11 @@ import expo.modules.core.interfaces.ReactNativeHostHandler
 import java.lang.ref.WeakReference
 
 /**
- * What the app's own MainActivity and Application did before Expo generated them (#2754): the JavaScript a
- * verified update brings, the artwork cache, the safe area, the TV's focus outline and the rails' D-pad.
+ * What the app's own MainActivity and Application did before Expo generated them (#2754): the artwork cache, the
+ * safe area, the TV's focus outline and the rails' D-pad. The JavaScript of an update comes from expo-updates (#2757).
  */
 object FinderHost {
-    @Volatile internal var updates: BundleUpdates? = null
-        private set
-    private var bundle: String? = null
-    private var launched = false
-    private var updating = false
     @Volatile internal var device: WeakReference<DeviceModule>? = null
-
-    @Synchronized internal fun bundleFile(app: Context): String? {
-        if (launched) return bundle
-        launched = true
-        updates = app.bundleUpdates()
-        bundle = runCatching { updates?.launch(!FinderStore(app).pendingSync())?.path }.getOrNull()
-        return bundle
-    }
-
-    /** Restarts the JavaScript on the update [bundleFile] reads again. */
-    fun applyUpdate(activity: Activity) {
-        synchronized(this) {
-            if (updating) return
-            updating = true
-            launched = false
-        }
-        (activity.application as ReactApplication).reactHost?.reload("Finder update")
-        synchronized(this) { updating = false }
-    }
 
     internal fun reactContext(context: Context): ReactContext? =
         (context.applicationContext as? ReactApplication)?.reactHost?.currentReactContext
@@ -75,7 +51,6 @@ class FinderPackage : Package {
     })
 
     override fun createReactNativeHostHandlers(context: Context) = listOf(object : ReactNativeHostHandler {
-        override fun getJSBundleFile(useDeveloperSupport: Boolean) = FinderHost.bundleFile(context.applicationContext)
         // The APK, debug included, carries its JavaScript and never asks a Metro server for it, nor shows a red box.
         override fun getUseDeveloperSupport() = false
         override fun getDevSupportManagerFactory(): Any = object : DevSupportManagerFactory {
