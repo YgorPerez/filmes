@@ -170,7 +170,8 @@ function showing(tracks: TextTrack[]) {
 }
 
 // The last play's file and tracks; its link is in kept-links.ts, and no
-// credential survives a play. Preferences invalidate the hint when the profile or the device quality changes.
+// credential survives a play. Preferences invalidate the hint when the
+// profile or the device quality changes.
 function titleScope({
   household,
   person,
@@ -2029,8 +2030,8 @@ function useSource(
       relist(shown, shown.sourceDetails ?? [], answer, fileId)
       setSource((now) => now && { ...now, ...around(answer, fileId) })
     }
-    void untilOnline(readPosition, current).catch(() => undefined)
-    void untilOnline(confirm, current).catch((error: unknown) => {
+    void untilAnswered(readPosition, current)
+    void untilAnswered(confirm, current, serverAway).catch((error: unknown) => {
       if (current()) stop(error)
     })
   }
@@ -2914,25 +2915,25 @@ function refuses(error: unknown) {
   )
 }
 
-/** `ask`, again every 5 s while the server cannot be reached: the film plays
- * from its link meanwhile. */
-async function untilOnline(ask: () => Promise<void>, current: () => boolean) {
+/** `ask`, again every 5 s while it fails for a reason that passes: the film
+ * plays from its link meanwhile. */
+async function untilAnswered(
+  ask: () => Promise<void>,
+  current: () => boolean,
+  passes: (error: unknown) => boolean = () => true,
+) {
   while (current()) {
     try {
       return await ask()
     } catch (error) {
-      if (
-        error instanceof PlaybackProblem
-          ? !['network_error', 'network_timeout', 'network_offline'].includes(
-              error.code,
-            )
-          : !(error instanceof TypeError)
-      )
-        throw error
+      if (!passes(error)) throw error
     }
     await new Promise((resolve) => setTimeout(resolve, 5_000))
   }
 }
+const serverAway = (error: unknown) =>
+  error instanceof PlaybackProblem &&
+  ['network', 'server'].includes(recoveryKind(error.code))
 
 /** What the server says around the file that already plays; an answer for
  * another file leaves out what is that file's. */
