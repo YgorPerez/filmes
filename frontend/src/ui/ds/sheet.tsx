@@ -1,7 +1,12 @@
-import { useId, useRef, type ReactNode, type RefObject } from 'react'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './button'
 import { cx } from './cx'
-import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
+import {
+  Sheet as ShadcnSheet,
+  SheetContent,
+  SheetFooter,
+} from '../shadcn/sheet'
+import { useDragClose, useModal } from './sheet-behaviour'
 
 // The sheet (#986, #1342): the one layer the design system has, the one every screen's sheet is. On the phone it
 // rises from the bottom, never taller than 85% of the screen, with a handle on top: `auto` as tall as its content (a
@@ -9,7 +14,7 @@ import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 // 900px, `auto` sits in the middle and `tall` and `full` are a panel on the right, so the results stay in view.
 // Only `page` fills every viewport: a playing title sheet expands at its canonical URL so the video stays mounted.
 // `center` (Explorar's Mais filtros, #1478) is `tall` on the phone and a wide box in the middle from 900px, with no
-// panel's scrollbar beside the page's. It is a native modal `<dialog>`: the focus stays in it and goes back to what
+// panel's scrollbar beside the page's. It is shadcn's Sheet (`shadcn/sheet.tsx`) on the native modal `<dialog>`: the focus stays in it and goes back to what
 // opened it, Esc closes it, and the page behind does not scroll (`ds/tokens.css`). It closes by its X, by a tap in
 // the dimmed room and by dragging its top down. The house lights go down behind it (the scrim fades in); with reduced
 // motion it just shows.
@@ -81,61 +86,59 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const describing = useId()
-  useModal(ref, open, initialFocus)
-  useBackdropClose(ref, onClose)
+  // The dialog comes a render after the sheet (`shadcn/sheet.tsx`).
+  const [placed, setPlaced] = useState(false)
+  useModal(ref, open && placed, initialFocus)
   const drag = useDragClose(ref, onClose)
   return (
-    <dialog
-      ref={ref}
-      // Focusable from the script, never by Tab.
-      tabIndex={-1}
-      aria-labelledby={title === undefined ? labelledBy : heading}
-      aria-describedby={description === undefined ? undefined : describing}
-      data-size={size}
-      data-theme={dark ? 'dark' : undefined}
-      // Esc: the parent decides, so the sheet stays controlled.
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-      className={cx(
-        'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
-        bridge && 'ds-bridge',
-        PLACE[size],
-      )}
-    >
-      <div className={cx('flex flex-col', HEIGHT[size])}>
-        <SheetTop
-          onClose={onClose}
-          title={title}
-          heading={heading}
-          action={panel.action}
-          drag={drag}
-        />
-        {/* Focusable, so a keyboard scrolls it even when nothing in it
-            takes the focus. */}
-        <div
-          tabIndex={0}
-          data-sheet-body=""
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-        >
-          {description !== undefined && (
-            <p
-              id={describing}
-              className="mb-5 text-body-m text-pretty text-fg-2"
-            >
-              {description}
-            </p>
-          )}
-          {panel.children}
-        </div>
-        {panel.footer && (
-          <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
-            {panel.footer}
-          </footer>
+    <ShadcnSheet open={open} onClose={onClose}>
+      <SheetContent
+        ref={(dialog) => {
+          ref.current = dialog
+          setPlaced(dialog !== null)
+        }}
+        onCancel={onClose}
+        // Focusable from the script, never by Tab.
+        tabIndex={-1}
+        aria-labelledby={title === undefined ? labelledBy : heading}
+        aria-describedby={description === undefined ? undefined : describing}
+        data-size={size}
+        data-theme={dark ? 'dark' : undefined}
+        className={cx(
+          'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
+          bridge && 'ds-bridge',
+          PLACE[size],
         )}
-      </div>
-    </dialog>
+      >
+        <div className={cx('flex flex-col', HEIGHT[size])}>
+          <SheetTop
+            onClose={onClose}
+            title={title}
+            heading={heading}
+            action={panel.action}
+            drag={drag}
+          />
+          {/* Focusable, so a keyboard scrolls it even when nothing in it
+              takes the focus. */}
+          <div
+            tabIndex={0}
+            data-sheet-body=""
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+          >
+            {description !== undefined && (
+              <p
+                id={describing}
+                className="mb-5 text-body-m text-pretty text-fg-2"
+              >
+                {description}
+              </p>
+            )}
+            {panel.children}
+          </div>
+          {panel.footer && <SheetFooter>{panel.footer}</SheetFooter>}
+        </div>
+      </SheetContent>
+    </ShadcnSheet>
   )
 }
 

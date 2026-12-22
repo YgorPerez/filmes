@@ -7,7 +7,7 @@ import {
 } from 'react'
 
 // What the sheet (`sheet.tsx`) does besides drawing itself: open as a modal and give the focus back to what opened
-// it, close on a tap in the dimmed room, and follow a finger down its handle to close (#1342).
+// it, and follow a finger down its handle to close (#1342).
 
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
@@ -45,23 +45,6 @@ export function useModal(
       if (lost && opener?.isConnected) opener.focus({ preventScroll: true })
     }
   }, [ref, open, first])
-}
-
-/** A tap on the dimmed room behind the sheet (the dialog itself, outside
- * its panel) closes it. */
-export function useBackdropClose(
-  ref: RefObject<HTMLDialogElement | null>,
-  onClose: () => void,
-) {
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog === null) return
-    const onClick = (event: MouseEvent) => {
-      if (event.target === dialog) onClose()
-    }
-    dialog.addEventListener('click', onClick)
-    return () => dialog.removeEventListener('click', onClick)
-  }, [ref, onClose])
 }
 
 /** How far down, as a share of the sheet's height, a drag closes it; a

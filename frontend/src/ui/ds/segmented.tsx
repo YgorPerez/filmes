@@ -11,10 +11,12 @@ import { Icon, InlineIcon } from './icons'
 import { formButtonClass, PRESSED_PILL } from './button-class'
 import { MarkText } from './option'
 import { Logo } from './logo'
+import { RadioGroup, RadioGroupItem } from '../shadcn/radio-group'
 
 // The segmented control (#986): two to four choices of one kind, side by side, one always on (Filmes · Séries, Lista
 // · Grade). It is a group of radios, so the arrows move between them and the screen reader says "1 de 2". The chosen
-// one is lifted onto the raised surface with its name in the heavier weight, the rest sit in the sunken track.
+// one is lifted onto the raised surface with its name in the heavier weight, the rest sit in the sunken track. It is
+// shadcn's RadioGroup (`shadcn/radio-group.tsx`); with a `name`, it goes in the form as a radio of that name would.
 
 export function Segmented<V extends string>({
   label,
@@ -36,39 +38,33 @@ export function Segmented<V extends string>({
   /** The form field, when the choice goes in a form. */
   name?: string
 }) {
-  const fallback = useId()
   const labelId = useId()
   const group = (
-    <div
-      role="radiogroup"
+    <RadioGroup
       aria-label={showLabel ? undefined : label}
       aria-labelledby={showLabel ? labelId : undefined}
+      name={name}
+      value={value}
+      onValueChange={(next) => onChange(next as V)}
       className="inline-flex w-full rounded-md bg-sunken p-1 font-ui"
     >
       {options.map((o) => {
         const on = o.value === value
         return (
-          <label
+          <RadioGroupItem
             key={o.value}
+            value={o.value}
+            onClick={on ? onReselect : undefined}
             className={cx(
-              'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) has-focus-visible:outline-2 has-focus-visible:outline-brand-ink',
+              'flex min-h-10 flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
               on ? 'bg-lifted font-bold text-fg' : 'text-fg-2 hover:text-fg',
             )}
           >
-            <input
-              type="radio"
-              className="sr-only"
-              name={name ?? fallback}
-              value={o.value}
-              checked={on}
-              onClick={on ? onReselect : undefined}
-              onChange={() => onChange(o.value)}
-            />
             {o.label}
-          </label>
+          </RadioGroupItem>
         )
       })}
-    </div>
+    </RadioGroup>
   )
   if (!showLabel) return group
   return (

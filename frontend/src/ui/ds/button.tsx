@@ -4,19 +4,16 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react'
-import { cx } from './cx'
-import {
-  buttonClass,
-  type ButtonSize,
-  type ButtonVariant,
-} from './button-class'
+import { type ButtonSize, type ButtonVariant } from './button-class'
 import { Icon, type IconName } from './icons'
+import { Button as ShadcnButton } from '../shadcn/button'
 
 // The design system's buttons (#986). `primary` is the screen's one main action, the velvet seat's red (one per
 // screen). `secondary` is every other action that matters: an outline on the raised surface. `quiet` is the small,
 // frequent action (Limpar tudo, Pular): no box, the brand's ink; on its own row it takes `px-0`, so its words line up
 // with the column (#1462). `danger` asks for care (Excluir): an outline in the error colour, never a red fill, so it
 // never reads as the primary. Every size keeps the 44px tap target; `lg` is the full-width action at a sheet's foot.
+// Both are shadcn's Button (`shadcn/button.tsx`), with the room's variants.
 
 export function Button({
   variant,
@@ -34,14 +31,16 @@ export function Button({
   children: ReactNode
 }) {
   return (
-    <button
+    <ShadcnButton
       type={type}
-      className={buttonClass({ variant, size, className })}
+      variant={variant}
+      size={size}
+      className={className}
       {...rest}
     >
       {icon && <Icon name={icon} size={20} />}
       {children}
-    </button>
+    </ShadcnButton>
   )
 }
 
@@ -56,17 +55,14 @@ export function IconButton({
   label: string
 }) {
   return (
-    <button
-      type="button"
+    <ShadcnButton
+      size="icon"
       aria-label={label}
-      className={cx(
-        'inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-fg transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-ink',
-        className,
-      )}
+      className={className}
       {...rest}
     >
       <Icon name={icon} size={22} />
-    </button>
+    </ShadcnButton>
   )
 }
 

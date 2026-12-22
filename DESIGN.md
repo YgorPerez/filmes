@@ -291,6 +291,8 @@ Com `prefers-reduced-motion`, nada se move: a folha e o passo aparecem, o esquel
 
 Cada peça mora em `frontend/src/ui/ds/`, com a história na seção "Design system" do Storybook, que roda o axe e o teste de alvo de 44px no claro e no escuro.
 
+As primitivas da web vêm do shadcn (#2747): a CLI (`pnpm --filter frontend shadcn add <componente>`) as gera em `frontend/src/ui/shadcn/`, sobre o Base UI, e lá elas são redesenhadas com os tokens da sala (`ds/tokens.css`), nunca com os do shadcn (`primary`, `ring`, `muted`). As peças de `ds/` são o produto montado sobre elas e guardam as props de sempre, então uma tela não muda quando a peça de baixo muda. O app em React Native não usa o shadcn: tem as peças dele, que leem os mesmos tokens.
+
 ### Marca do Finder (`logo.tsx`)
 
 O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. Em `Logo`, a variante padrão (`wordmark`) usa o F dobrado como primeira letra de Finder, seguido de “inder” em Archivo estreita 800 na cor de texto do tema. Use `mark` para o F sozinho nos ícones e `bar` nas barras. A barra mostra só o F em telas com menos de 400 px CSS e o nome completo a partir de 400 px CSS.
@@ -315,7 +317,7 @@ Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro 
 
 ### Folha: `sheet.tsx`
 
-Sobre o `<dialog>` nativo: o foco fica dentro, Esc fecha, um toque na sala escurecida fecha. Dois tamanhos: `auto` (sobe até a altura do conteúdo) e `full`. Cabeçalho com Fechar (44px), título e uma ação; corpo que rola; pé fixo com a ação principal, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
+O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI) com o `<dialog>` nativo como janela, no lugar da página: o foco fica dentro, Esc e o Voltar do celular fecham, um toque na sala escurecida fecha. Dois tamanhos: `auto` (sobe até a altura do conteúdo) e `full`. Cabeçalho com Fechar (44px), título e uma ação; corpo que rola; pé fixo com a ação principal, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
 
 ### Barra de abas: `tab-bar.tsx`
 
@@ -335,15 +337,15 @@ Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos 
 
 ### Botões: `button.tsx`
 
-primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
+O Button do shadcn (`shadcn/button.tsx`, sobre o do Base UI), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
 
 ### Campos e seleção: `field.tsx`
 
-Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção. O foco do campo é um anel só, de 2px em fg, rente à caixa: o contorno de veludo com o anel afastado era um anel duplo que parecia a ação da tela. A busca de filme (`catalog-combobox.tsx`, a da Indicação) leva a lupa no começo e um exemplo como placeholder ("Ex.: Central do Brasil (1998)"), com o rótulo em cima do mesmo jeito (#1458).
+Campo de texto (o Input do shadcn), área de texto (o Textarea) e seleção com rótulo em cima (o Label) (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção. O foco do campo é um anel só, de 2px em fg, rente à caixa: o contorno de veludo com o anel afastado era um anel duplo que parecia a ação da tela. A busca de filme (`catalog-combobox.tsx`, a da Indicação) leva a lupa no começo e um exemplo como placeholder ("Ex.: Central do Brasil (1998)"), com o rótulo em cima do mesmo jeito (#1458).
 
 ### Segmentado: `segmented.tsx`
 
-Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a quatro opções do mesmo eixo (Filmes ou Séries).
+Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a quatro opções do mesmo eixo (Filmes ou Séries).
 
 ### Card do Finder e menu de opções
 
