@@ -2714,6 +2714,14 @@ function useSource(
   }
 }
 
+/** What a page beside the Motor asks for (#2763): torrents, ranked by what
+ * the page opens, and the links the Motor remuxes for it. */
+const besideMotor = ({ remux }: LocalService) => ({
+  torrents: true,
+  motor: true,
+  remux: remux || undefined,
+})
+
 /** The engine on this computer (#1938), asked only once a play needs it: a
  * torrent for a Casa without Real-Debrid, or a remux for a file the browser
  * cannot open (#1940). Nothing listening is asked again on the next play, so
@@ -2739,6 +2747,12 @@ function useEngineService() {
     if (!found) service.current = null
     // Found once, it may make seek-bar thumbnails later (#1948).
     else rememberLocalService(browserStorage(), found)
+    return found
+  }
+  /** The Motor, when this browser found it before and it runs now. */
+  async function known() {
+    const found = await (service.current ?? knownLocalService(browserStorage()))
+    if (found) service.current = Promise.resolve(found)
     return found
   }
   async function open(
@@ -2781,7 +2795,7 @@ function useEngineService() {
     opened.current.get(url)?.()
     opened.current.delete(url)
   }
-  return { find, open, openBrowser, close, activate }
+  return { find, known, open, openBrowser, close, activate }
 }
 
 type Advance = {
@@ -2850,6 +2864,7 @@ function browserCapabilities() {
 function useLocalEngine(props: FilmPlayerProps) {
   const engine = useEngineService()
   const torrentOnly = useRef(false)
+  const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
   const [capabilities] = useState(browserCapabilities)
@@ -3009,8 +3024,13 @@ function useLocalEngine(props: FilmPlayerProps) {
   ): Promise<Source> {
     const device = readMaxQuality(browserStorage())
     const cap = Math.min(device, quality || device)
-    const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from, cap, recovery)
+    // A Motor this browser found before plays torrents from the start, as
+    // the app does (#2763); any other is asked for once a play needs it.
+    const local = await (torrentOnly.current ? engine.find() : engine.known())
+    if (local) {
+      torrentOnly.current = true
+      return playTorrent(local, from, cap, recovery)
+    }
     try {
       const chosen = await request<
         Source & {
@@ -3072,14 +3092,21 @@ function useLocalEngine(props: FilmPlayerProps) {
     cap: number,
     recovery: RecoveryOptions,
   ): Promise<Source> {
-    const chosen = await request<Source & { torrent?: LocalTorrent }>(
-      { ...options(cap), from, torrents: true, check: true },
+    motor.current = besideMotor(local)
+    const chosen = await request<
+      Source & { remux?: boolean; torrent?: LocalTorrent }
+    >(
+      {
+        ...options(cap),
+        from,
+        ...motor.current,
+        check: true,
+      },
       recovery,
     )
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
-    // remuxes it.
-    if (!chosen.torrent)
-      return remuxed({ ...chosen, remux: true }, recovery.signal)
+    // remuxes one the browser does not open.
+    if (!chosen.torrent) return remuxed(chosen, recovery.signal)
     try {
       const url = await engine.open(
         local,
@@ -3236,7 +3263,12 @@ function useLocalEngine(props: FilmPlayerProps) {
   }
   function refresh(cap: number, recovery: RecoveryOptions) {
     return request<Pick<Source, 'sources' | 'sourceDetails'>>(
-      { ...options(cap), refresh: true, browser: true, independent: true },
+      {
+        ...options(cap),
+        refresh: true,
+        // Numbered as the play is.
+        ...(motor.current ?? { browser: true, independent: true }),
+      },
       recovery,
     )
   }
