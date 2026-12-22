@@ -1,54 +1,64 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { WebProfilePicker } from '@filmes/finder/web-discovery'
-import { Avatar } from '../ds/avatar'
-import { buttonClass, CHOSEN_PRESSED } from '../ds/button-class'
+import { forgetLastViewers } from '@filmes/finder/web-discovery'
+import { SharedHouseholdPage } from '../shared-household'
 import { onScreen } from './screen.fixture'
+import {
+  EXPLORE,
+  FILM,
+  HOME,
+  LOCKED,
+  PICKER,
+  SHOW_OPEN,
+} from './shared-household.fixture'
 
-// `/perfis`, "Quem está assistindo?" of a Casa logged in on a shared
-// screen (#1950): each profile's face, Iara's under a PIN, and who picks
-// the film. The page's own frame and its picker live in the route file,
-// which reads its Casa there; the story puts the same picker in the
-// visitor's bar with the route's classes.
+// `/perfis`, a Casa open on a shared screen (#1950). `Web` is "Quem está
+// assistindo?", each profile's face, Iara's under a PIN; the others are the
+// rest of the page: the Casa's login, the PIN, and Bruno's home, Explorar,
+// a film and a Série de TV. The page brings its own bar.
 
-const PROFILES = [
-  { person: 'bruno', name: 'Bruno', color: 1 },
-  { person: 'iara', name: 'Iara', color: 2, locked: true },
-  { person: 'caio', name: 'Caio', color: 3 },
-]
-
-function Picker() {
-  return (
-    <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
-      <h1 className="text-display font-stretch-condensed">
-        Quem está assistindo?
-      </h1>
-      <WebProfilePicker
-        household="casa-do-bruno"
-        profiles={PROFILES}
-        choiceClass={buttonClass({
-          variant: 'secondary',
-          className: `mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top ${CHOSEN_PRESSED}`,
-        })}
-        avatar={({ name, color }) => (
-          <Avatar large person={{ name, color, initial: name[0]! }} />
-        )}
-        actorClass={buttonClass({
-          variant: 'secondary',
-          className: `self-start ${CHOSEN_PRESSED}`,
-        })}
-        secondary={buttonClass({ variant: 'quiet', className: 'self-start' })}
-        primary={buttonClass({ className: 'self-start' })}
-      >
-        {null}
-      </WebProfilePicker>
-    </div>
-  )
+/** The page as its address reads it, with the ask its loader makes of it. */
+function at(address: { pessoa?: string; explorar?: string; filme?: string }) {
+  const { pessoa = '', explorar, filme } = address
+  return {
+    search: { sessao: '', ...address, pessoa },
+    ask: { person: pessoa, session: '', explore: explorar, film: filme },
+  }
 }
 
 export default {
   title: 'Screens/Perfis',
-  component: Picker,
-  ...onScreen('/perfis', 'visitor'),
-} satisfies Meta<typeof Picker>
+  component: SharedHouseholdPage,
+  ...onScreen('/perfis', 'none'),
+  // Each story opens in a browser that has picked nobody.
+  beforeEach: forgetLastViewers,
+  args: { data: PICKER, ...at({}) },
+} satisfies Meta<typeof SharedHouseholdPage>
 
-export const Web: StoryObj<typeof Picker> = {}
+type Story = StoryObj<typeof SharedHouseholdPage>
+
+export const Web: Story = {}
+
+export const WebLogin: Story = { args: { data: null } }
+
+export const WebUnlock: Story = {
+  args: { data: LOCKED, ...at({ pessoa: 'iara' }) },
+}
+
+export const WebHome: Story = {
+  args: { data: HOME, ...at({ pessoa: 'bruno' }) },
+}
+
+export const WebExplore: Story = {
+  args: {
+    data: EXPLORE,
+    ...at({ pessoa: 'bruno', explorar: 'ordem=prevista' }),
+  },
+}
+
+export const WebFilm: Story = {
+  args: { data: FILM, ...at({ pessoa: 'bruno', filme: 'tt9000101' }) },
+}
+
+export const WebShow: Story = {
+  args: { data: SHOW_OPEN, ...at({ pessoa: 'bruno', filme: 'tt9000701' }) },
+}
