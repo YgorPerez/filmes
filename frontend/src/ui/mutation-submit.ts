@@ -153,25 +153,6 @@ export function useMutationSubmit(
   return { onSubmit, send, busy, failed }
 }
 
-/** `onSubmit` for a `<form method="get">` to a page of the app (the
- * Catálogo search): with the router, the page goes to the form's URL
- * without reloading, keeping the scroll; before it, the browser does. */
-export function useGetForm() {
-  const router = useRouter({ warn: false })
-  return (event: FormEvent<HTMLFormElement>) => {
-    if (!router) return
-    event.preventDefault()
-    const form = event.currentTarget
-    const query = new URLSearchParams()
-    for (const [name, value] of new FormData(form))
-      if (typeof value === 'string') query.append(name, value)
-    void router.navigate({
-      href: `${new URL(form.action).pathname}?${query}`,
-      resetScroll: false,
-    })
-  }
-}
-
 // What a screen says about a form it posted by `fetch` (#240): the page stays where the Dono was, so the notice or
 // the alert the answer brought scrolls into view once the page has it, even when it says what it said before, and a
 // form that went through is emptied, as the reload emptied it (a file picked, a name typed). A refusal keeps the form
@@ -240,9 +221,9 @@ export function useRefusalInPlace<R extends string>(
 export const focusInToast = () =>
   document.activeElement?.closest('.ds-toast-region') != null
 
-// Checkboxes kept in React state, on a form that also posts before the JavaScript: one marked before the page
-// hydrates stays marked (React keeps what the box shows), but no `onChange` tells the state. Once the page hydrates,
-// the state starts from the boxes as the screen shows them (#984).
+// Checkboxes kept in React state: the browser may restore the marks of a page it reloads before the page hydrates, and
+// no `onChange` tells the state. Once the page hydrates, the state starts from the boxes as the screen shows them
+// (#984).
 
 /** The values of the checkboxes marked under `ref`, from `initial` and
  * then from the boxes as the page hydrates; `mark` follows each change. */
@@ -310,9 +291,3 @@ export function useLeaveQuestion(
     unsaved.current = value
   }
 }
-
-// Leaving the page for another address, the whole page loading, as a link does: a film picker whose pick is an
-// address (#924). Apart, so a test hears where the page would go.
-
-/** Loads `href`. */
-export const leave = (href: string) => window.location.assign(href)

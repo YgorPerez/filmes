@@ -1,6 +1,6 @@
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { SearchField } from './search-field'
-import { RatingScale } from './title-sections'
+import { RatingScale } from './rating-scale'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Text as Words } from './ui/text'
 import { useEffect, useState } from 'react'

@@ -12,7 +12,7 @@ import {
 } from '@rn-primitives/alert-dialog'
 import * as React from 'react'
 import { cn } from '@/cn'
-import { PANEL, ROOM, SheetFrame, type Side } from './sheet-frame'
+import { PANEL, PanelRoom, ROOM, SheetFrame, type Side } from './sheet-frame'
 
 /** The question's state. It takes no room in the screen's layout. */
 function AlertDialog({
@@ -38,6 +38,7 @@ function AlertDialogContent({
       <Overlay className={cn(ROOM, overlayClassName)} />
       <Content className={cn(PANEL[side], className)} {...props}>
         {children}
+        <PanelRoom side={side} />
       </Content>
     </SheetFrame>
   )

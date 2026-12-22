@@ -11,6 +11,36 @@ export function viewportSize<T extends Size>(
   return { ...window, width: measured.width, height: measured.height }
 }
 
+/** What the system bars and the cutout cover on each edge; nothing on TV. */
+export type Insets = {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/** The size left between the system bars, which pages lay out against. */
+export function insideBars<T extends Size>(size: T, insets: Insets): T {
+  return {
+    ...size,
+    width: size.width - insets.left - insets.right,
+    height: size.height - insets.top - insets.bottom,
+  }
+}
+
+/** The room the app's root keeps around its pages. The phone's tab bar
+ * paints under the gesture bar, so it keeps the bottom room itself. */
+export function pagePadding(insets: Insets, tabBar: boolean) {
+  return {
+    paddingTop: insets.top,
+    paddingRight: insets.right,
+    paddingBottom: tabBar ? 0 : insets.bottom,
+    paddingLeft: insets.left,
+  }
+}
+
 export function sameSize(a: Size | null, b: Size) {
   return !!a && a.width === b.width && a.height === b.height
 }

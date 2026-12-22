@@ -19,7 +19,7 @@ const RATING_SCALE = {
 // uses this one, the Cartaz's Já vi and Como foi too (#1215). The group is named "Nota de 1 a 10" (or the screen's
 // own words) and each cell "Nota N", so a screen reader hears what the digits are.
 //
-// Two ways in. With `name`, the cells are radios of a form that posts before the JavaScript (`formValue` gives each
+// Two ways in. With `name`, the cells are radios of a form (`formValue` gives each
 // one's value, `none` adds the "sem Nota" option). With `onRate`, they are buttons that rate on a tap, `value`
 // pressed. With `submit` (#970), they are the form's submit buttons, each posting its Nota as that field: one tap
 // rates. A checked "sem Nota" takes the one chosen look, the velvet outline on the

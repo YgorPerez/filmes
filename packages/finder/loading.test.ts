@@ -79,7 +79,8 @@ void test('each page lights its own tab', () => {
     assert.equal(screenTab(opening({ kind }, {})), kind)
   }
   assert.equal(screenTab({ kind: 'you' }), 'you')
-  assert.equal(screenTab({ kind: 'social' }), 'you')
+  for (const kind of ['social', 'import', 'site'])
+    assert.equal(screenTab({ kind }), 'you')
 })
 
 void test('the picker, the login and an error with no page behind have no tabs', () => {

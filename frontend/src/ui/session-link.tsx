@@ -20,7 +20,7 @@ import { SESSIONS, TONIGHT } from './billboard-lines'
 import type { SessionLinkView, LinkPerson } from '#/platform/session-link'
 import { AppLink } from './ds/button'
 import { tonightSubmit } from '#/content/session-mutations'
-import { MutationForm, ValidatedForm, useHydrated } from './post-form'
+import { MutationForm, ValidatedForm } from './post-form'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import { AgeRating, FilmDetails, ChipAgeRating } from './film-details'
 import { WatchProvidersBlock } from './explore-tabs'
@@ -508,7 +508,7 @@ export function SessionAllYes({
 }
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the Session's six characters from under the Cartaz's
-// QR instead of the long link. A plain form: it works before the JavaScript. The field keeps one width, empty or with
+// QR instead of the long link. The field keeps one width, empty or with
 // its error under it (#1357).
 
 type JoinCodeFormProps = {
@@ -522,11 +522,8 @@ type JoinCodeFormProps = {
 const MINUTE_S = 60
 
 /** Whether the wait of `espera` still runs: on from the page's first
- * paint after the JavaScript, off when its seconds are up. Before the
- * JavaScript, never: a field left off would stay off, and the server
- * says the wait again anyway. */
+ * paint, off when its seconds are up. */
 function useWaiting(refusal: JoinCodeRefusal | undefined, wait?: number) {
-  const hydrated = useHydrated()
   const [over, setOver] = useState(false)
   const seconds = refusal === 'espera' ? (wait ?? MINUTE_S) : 0
   useEffect(() => {
@@ -534,7 +531,7 @@ function useWaiting(refusal: JoinCodeRefusal | undefined, wait?: number) {
     const timer = window.setTimeout(() => setOver(true), seconds * 1000)
     return () => window.clearTimeout(timer)
   }, [seconds])
-  return { waiting: hydrated && seconds > 0 && !over, over }
+  return { waiting: seconds > 0 && !over, over }
 }
 
 /** The field, with why the server sent the last code back. `page`: it is
@@ -753,7 +750,6 @@ export function AttendeeOptions({
   busy = false,
   bare = false,
 }: AttendeeOptionsProps) {
-  const live = useHydrated()
   const { starts, checked, onChange } = useChecked(people, selected)
   const { picked, chips, pick } = usePicked()
   const [creating, setCreating] = useState<string | null>(null)
@@ -763,7 +759,7 @@ export function AttendeeOptions({
   // With nobody left to call, the name field is there at once: a new
   // account has only herself (#971).
   const asksName =
-    add && (!live || creating !== null || add.refusal || rest.length === 0)
+    add && (creating !== null || add.refusal || rest.length === 0)
   const body = (
     <>
       {household}

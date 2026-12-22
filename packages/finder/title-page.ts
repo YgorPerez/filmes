@@ -376,6 +376,19 @@ export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto'
     ? TITLE_PAGE.actions.unveto(action.text)
     : TITLE_PAGE.actions[action.kind]
+
+/** One key for an action and its undo: pressed, it changes its words and
+ * keeps its place and the TV's focus (#2884). */
+export function actionKeys(actions: readonly TitleAction[]) {
+  let vetoed = false
+  return actions.map((action) => {
+    if (action.kind === 'want' || action.kind === 'unwant') return 'want'
+    const first = !vetoed
+    vetoed = true
+    return !first && action.kind === 'unveto' ? 'veto ' + action.id : 'veto'
+  })
+}
+
 export type ShowProgressView = Pick<
   import('./personal').ShowProgress,
   'watched' | 'next'

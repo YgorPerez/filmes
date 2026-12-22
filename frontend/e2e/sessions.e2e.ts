@@ -94,16 +94,16 @@ async function checkMood(page: Page, name: string) {
   await expect(mood(page, name)).toBeChecked()
 }
 
-/** Nova Sessão once it has hydrated: on a step, Continuar moves the steps
- * only then (#1480); on the summary, the bar by Recomendar says the night
- * only then. A click before it posts the form plainly. */
-const newSessionReady = (page: Page) =>
-  expect(
-    page
-      .locator('[data-action-bar] button:enabled')
-      .filter({ hasText: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
-      .or(page.getByText(/^Só você(?: · |$)/u)),
-  ).toBeVisible()
+/** Nova Sessão once it has hydrated: until then its form is inert, and
+ * takes neither a tap nor what is typed. */
+const newSessionReady = async (page: Page) => {
+  const ready = page
+    .locator('[data-action-bar] button:enabled')
+    .filter({ hasText: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
+    .or(page.getByText(/^Só você(?: · |$)/u))
+  await expect(ready).toBeVisible()
+  await reactHydrated(ready)
+}
 
 const openedId = (page: Page) =>
   decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
@@ -2449,7 +2449,7 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   // Teo is in no Casa of hers: he comes through the combobox, by name.
   await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
   const field = who.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.fill('te')
   await snap(page, info, 'sessoes-nova-quem-combobox')
   await who.getByRole('option', { name: 'Teo', exact: true }).click()

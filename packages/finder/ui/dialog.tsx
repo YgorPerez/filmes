@@ -1,12 +1,12 @@
 // React Native Reusables' Dialog (#2748), added by `pnpm --filter
 // @filmes/finder ui:add dialog`, without the animation and icon packages the
-// registry brings (reanimated, react-native-screens, lucide): the app is bare
-// react-native-tvos. It opens in `SheetFrame`'s Modal. A press on the room
-// behind closes it, and so does Back.
+// registry brings (reanimated, react-native-screens, lucide). It opens in
+// `SheetFrame`'s Modal. A press on the room behind closes it, and so does
+// Back.
 import { Content, Overlay, Root, useRootContext } from '@rn-primitives/dialog'
 import * as React from 'react'
 import { cn } from '@/cn'
-import { PANEL, ROOM, SheetFrame, type Side } from './sheet-frame'
+import { PANEL, PanelRoom, ROOM, SheetFrame, type Side } from './sheet-frame'
 
 /** The dialog's state. It takes no room in the screen's layout. */
 function Dialog({ className, ...props }: React.ComponentProps<typeof Root>) {
@@ -35,6 +35,7 @@ function DialogContent({
       />
       <Content className={cn(PANEL[side], className)} {...props}>
         {children}
+        <PanelRoom side={side} />
       </Content>
     </SheetFrame>
   )

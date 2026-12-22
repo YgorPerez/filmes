@@ -6,21 +6,15 @@ import { Disconnect } from './disconnect'
 import { Palette, useColors } from './palette'
 import { deviceDestinations } from './navigation'
 import { backStep } from './back'
-import {
-  linkPlace,
-  placePath,
-  routeMove,
-  routeSeen,
-  screenPath,
-  type Place,
-} from './routes'
+import { placePath, routeMove, screenPath, type Place } from './routes'
 import {
   useFocusEffect,
   usePathname,
   useRouter,
   useSegments,
 } from 'expo-router'
-import { pageFrame, type PageFrame } from './page-frame'
+import { pageFrame, toTop, type PageFrame } from './page-frame'
+import { PageFrameContext } from './use-landing'
 import { Routes, Transient, type FinderRoutes } from './route-page'
 import {
   type ThemePreference,
@@ -56,7 +50,8 @@ import {
 import { phoneDestination } from './send-to-phone'
 import { useEditSync } from './use-edit-sync'
 import { Casting } from './casting'
-import { catalogPage } from './catalog-memory'
+import { catalogPage, highlightVisit } from './catalog-memory'
+import { listenLinks } from './incoming-link'
 import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
@@ -95,10 +90,12 @@ import {
   ToastAndroid,
   View,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ViewNode } from './native-refs'
 import { FinderDevice } from './device'
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout, pageWidth } from './viewport'
+import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Input } from './ui/input'
 import { SearchField } from './search-field'
@@ -130,6 +127,7 @@ import {
   type Download,
   type Home,
   pairingWatch,
+  halfWatched,
   phoneAction,
   type PhonePlayback,
   type Profile,
@@ -142,7 +140,7 @@ import {
   searchEntry,
   preferredHighlight,
   galleryText,
-  switchKind,
+  chipVisit,
   galleryVisit,
   keyboardGallery,
   titleDetail,
@@ -209,8 +207,10 @@ import { ActionCell, TitleHeader, TitleSections } from './title-sections'
 import {
   devicePageStore,
   offlineNote,
+  savedOn,
   authorizedPages,
   pageKey,
+  deadline,
   phoneRead,
 } from './page-cache'
 
@@ -496,6 +496,8 @@ function DeviceQuality() {
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
 /** What a Casa an admin has not let play shows in place of the play action (#2610). */
 const PLAYBACK_OFF = 'A reprodução não está liberada nesta Casa.'
+/** A launch that says nothing for a minute offers Tentar novamente (#2885). */
+const START_TIMEOUT = 60000
 type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
 type SessionsScreen = {
   kind: 'sessions'
@@ -559,6 +561,8 @@ type Screen =
       code: string
       personal?: string
       path?: string
+      /** Her Você, when she came from it: leaving goes back to it. */
+      menu?: Menu
     }
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
@@ -575,6 +579,8 @@ type Screen =
       failedShelves?: boolean
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
+      /** The Histórico whose row opened this title (#2885). */
+      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' }>
       target: boolean
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
@@ -678,17 +684,25 @@ function PhoneRemote({
           />
         </Choice>
         {inactive && (
-          <View style={{ flexShrink: 1 }}>
-            {frame && <Text className={label}>Controle desconectado.</Text>}
-            {action('Controlar uma TV', () =>
+          <Choice
+            compact
+            accessibilityLabel="Controlar uma TV"
+            onPress={() =>
               device.control(
                 'open',
                 JSON.stringify({ type: 'list', household, person }),
-              ),
-            )}
-          </View>
+              )
+            }
+          >
+            <Text className={label} numberOfLines={1}>
+              Controlar TV
+            </Text>
+          </Choice>
         )}
       </View>
+      {frame?.type === 'closed' && (
+        <Text className={label}>Controle desconectado.</Text>
+      )}
       {!inactive && (
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -841,7 +855,7 @@ function ShowEpisodes({
   const [tvAttendees, setAttendees] = useState(initialAttendees)
   const attendees = device.television ? tvAttendees : initialAttendees
   const [locked, setLocked] = useState<Profile>()
-  const [choosing, setChoosing] = useState(false)
+  const [step, setStep] = useState<EpisodesStep>('opened')
   // Android scrolls to a new focus target only after the rows have a layout.
   const targetRef = useRef<ViewNode>(null)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
@@ -952,6 +966,7 @@ function ShowEpisodes({
     chosen.episodes.find((e) => e.episode === interrupted) ??
     chosen.episodes.find((e) => e.code === viewer?.next) ??
     chosen.episodes[0]
+  const focus = episodesFocus(step, !!primary)
   return (
     <>
       {primary && getReady(primary.item, attendees)}
@@ -960,7 +975,7 @@ function ShowEpisodes({
           {primary && (
             <Choice
               primary
-              preferred={!choosing}
+              preferred={focus.play}
               onPress={() => play(primary.item, attendees)}
             >
               <PlayLabel>{primary.label}</PlayLabel>
@@ -969,10 +984,10 @@ function ShowEpisodes({
           {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}
           <Choice
             primary={!primary}
-            preferred={!primary && !choosing}
+            preferred={focus.choose}
             onPress={() => {
               if (targetRef.current) reveal(targetRef.current)
-              setChoosing(true)
+              setStep('episode')
             }}
           >
             <Text className={primary ? label : primaryLabel}>
@@ -985,7 +1000,7 @@ function ShowEpisodes({
         <>
           {savedAt && (
             <Text className={label}>
-              Episódios salvos em {new Date(savedAt).toLocaleString('pt-BR')}
+              Episódios salvos em {savedOn(savedAt)}
             </Text>
           )}
           <Text className={label}>Quem está assistindo?</Text>
@@ -1059,7 +1074,7 @@ function ShowEpisodes({
               seasons={seasons}
               chosen={chosen}
               select={(number) => {
-                setChoosing(false)
+                setStep('season')
                 setCurrent(number)
               }}
               download={
@@ -1128,7 +1143,7 @@ function ShowEpisodes({
             <PhoneEpisode
               key={item.episode}
               targetRef={item === target ? targetRef : undefined}
-              preferred={choosing && item === target}
+              preferred={focus.episode && item === target}
               item={details?.get(item.episode) ?? item}
               seriesImage={seriesImage}
               watched={watched}
@@ -1564,7 +1579,7 @@ function Finder({ children }: { children: ReactNode }) {
   useEffect(() => {
     device.updates(false)
     if (device.television) {
-      void open(() => client.startPhone())
+      void open(() => deadline(client.startPhone(), START_TIMEOUT))
       return
     }
     return listenHandoff(
@@ -1576,7 +1591,10 @@ function Finder({ children }: { children: ReactNode }) {
           (current) => {
             const link = pending
             pending = null
-            return launchPhone(current, undefined, link)
+            return deadline(
+              launchPhone(current, undefined, link),
+              START_TIMEOUT,
+            )
           },
           { shelves: true },
         )
@@ -1593,7 +1611,13 @@ function Finder({ children }: { children: ReactNode }) {
         !screen.pending &&
         (!device.television || screen.viewers.length === 1)
       ) {
-        void (device.television ? client : liveClient)
+        // The player has just changed what she saw of a title: on the TV the
+        // kept answers would bring the finished episode back (#2884).
+        if (device.television && screen.film)
+          void pages
+            .forgetTitle(screen.chooser.person, screen.film.id)
+            .then(() => setViewingRevision((revision) => revision + 1))
+        void liveClient
           .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
           .then((shelf) => {
             if (!device.television)
@@ -1706,7 +1730,7 @@ function Finder({ children }: { children: ReactNode }) {
     )
     return () => listener.remove()
   }, [open, askTerms])
-  function administer(id: string, personal?: string) {
+  function administer(id: string, personal?: string, menu?: Menu) {
     void open(async () => {
       const { code, path } = await network('administrar', {
         action: 'start',
@@ -1718,6 +1742,7 @@ function Finder({ children }: { children: ReactNode }) {
         personal,
         code,
         path,
+        menu,
       }
     })
   }
@@ -1744,13 +1769,13 @@ function Finder({ children }: { children: ReactNode }) {
     if (!id) return
     const own = menu.back?.chooser.person
     if (own && profiles.some((p) => p.person === own))
-      return administer(id, own)
+      return administer(id, own, menu)
     setScreen({ kind: 'accounts', id, profiles, menu })
   }
   // Leaving the site's settings returns to Você, not the picker (#2170).
-  function leaveAdministration(row: MenuRow) {
+  function leaveAdministration(row: MenuRow, menu?: Menu) {
     void network('administrar', { action: 'exit' }).catch(() => {})
-    settings(undefined, row)
+    settings(menu?.back, row)
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
@@ -1814,7 +1839,7 @@ function Finder({ children }: { children: ReactNode }) {
     })
   }
   // The router holds the path of the page she sees (#2755): her pages here
-  // write it, and a path the router opens (a tab, a link) opens its page.
+  // write it, a link's too (incoming-link.ts).
   const router = useRouter()
   const pathname = usePathname()
   const segments = useSegments()
@@ -1966,6 +1991,7 @@ function Finder({ children }: { children: ReactNode }) {
     const updated = {
       ...screen,
       fromSession: undefined,
+      from: undefined,
       ...groupShelf(viewers, (group, chooser) =>
         openViewers(home, group, chooser),
       ),
@@ -1991,7 +2017,6 @@ function Finder({ children }: { children: ReactNode }) {
     const finish = beginSearch(current, {
       ...input,
       memory: current.search?.memory,
-      fromHome: !current.search,
       focusSearch,
     })
     async function loadCatalog() {
@@ -2052,6 +2077,7 @@ function Finder({ children }: { children: ReactNode }) {
         listen={device.television ? undefined : pages.listen}
         back={back}
         accountChanged={accountChanged}
+        openTitle={titleFrom(screen)}
         openUrl={(url) =>
           void Linking.openURL(url).catch(() =>
             Alert.alert('Não foi possível abrir o navegador.'),
@@ -2082,6 +2108,7 @@ function Finder({ children }: { children: ReactNode }) {
             }
             refused={screen.refused}
             pair={() => void open(client.challenge)}
+            returned={screen.from === 'pair'}
           />
           <Choice onPress={invitation.enter}>
             <Text className={label}>Tenho um código de Sessão</Text>
@@ -2144,21 +2171,24 @@ function Finder({ children }: { children: ReactNode }) {
     downloads: (screen) => {
       return (
         <>
+          {shelfShell && !device.television && <BackLink onPress={back} />}
           <PageTitle>Downloads</PageTitle>
           <DownloadDestination client={client} />
           <DownloadAction
             client={client}
             mode="edit"
             title="Preferências de download"
+            preferred={!screen.profiles.length}
           />
           {!!screen.profiles.length && (
             <Text className={body}>
               Escolha um perfil para assistir sem internet.
             </Text>
           )}
-          {screen.profiles.map(({ person, name, locked }) => (
+          {screen.profiles.map(({ person, name, locked }, index) => (
             <Choice
               key={person}
+              preferred={index === 0}
               onPress={() =>
                 locked
                   ? setScreen({ kind: 'unlock', name, person })
@@ -2211,6 +2241,10 @@ function Finder({ children }: { children: ReactNode }) {
           <Library
             name={screen.name}
             films={screen.films}
+            continuing={(id) =>
+              shelfShell?.chooser.person === screen.person &&
+              halfWatched(shelfShell.shelf.unfinished, id)
+            }
             discard={(id, saved) =>
               client.discardDownload(screen.person, id, saved)
             }
@@ -2256,7 +2290,11 @@ function Finder({ children }: { children: ReactNode }) {
     accounts: (screen) => {
       return (
         <>
-          <BackLink label={screen.menu ? 'Você' : undefined} onPress={back} />
+          <BackLink
+            label={screen.menu ? 'Você' : undefined}
+            preferred={!screen.profiles.length}
+            onPress={back}
+          />
           <PageTitle>Perfil</PageTitle>
           <Text className={body}>
             Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
@@ -2269,7 +2307,7 @@ function Finder({ children }: { children: ReactNode }) {
                 title={name}
                 detail={'@' + person}
                 preferred={index === 0}
-                onPress={() => administer(screen.id, person)}
+                onPress={() => administer(screen.id, person, screen.menu)}
               />
             ))}
           </View>
@@ -2292,7 +2330,10 @@ function Finder({ children }: { children: ReactNode }) {
           }
           serviceStatus={client.serviceStatus}
           exit={() =>
-            leaveAdministration(screen.personal ? 'profile' : 'household')
+            leaveAdministration(
+              screen.personal ? 'profile' : 'household',
+              screen.menu,
+            )
           }
           signedOut={(login) => {
             setPlayback(undefined)
@@ -2452,6 +2493,7 @@ function Finder({ children }: { children: ReactNode }) {
             person={screen.person}
             client={client}
             back={() => setScreen(screen.menu)}
+            openTitle={titleFrom(screen)}
           />
         )
       if (screen.section === 'stats' || screen.section === 'review')
@@ -2476,6 +2518,7 @@ function Finder({ children }: { children: ReactNode }) {
           client={client}
           person={screen.person}
           back={() => setScreen(screen.menu)}
+          openTitle={titleFrom(screen)}
         />
       )
     },
@@ -2523,7 +2566,10 @@ function Finder({ children }: { children: ReactNode }) {
             profile: () => profileSettings(from('profile')),
             device: () =>
               setScreen({ kind: 'device', home, menu: from('device') }),
-            ...(home.id && { household: () => administer(home.id!) }),
+            ...(home.id && {
+              household: () =>
+                administer(home.id!, undefined, from('household')),
+            }),
             ...(ownAccount && {
               account: () => setScreen({ kind: 'you', back: from('account') }),
             }),
@@ -2763,9 +2809,11 @@ function Finder({ children }: { children: ReactNode }) {
                 label={
                   screen.fromSession
                     ? 'Sessão'
-                    : search
-                      ? 'Resultados'
-                      : 'Catálogo'
+                    : screen.from
+                      ? 'Voltar'
+                      : search
+                        ? 'Resultados'
+                        : 'Catálogo'
                 }
                 onPress={back}
               />
@@ -3084,28 +3132,6 @@ function Finder({ children }: { children: ReactNode }) {
         )
         return (
           <>
-            {kept.length > 0 && (
-              <Text className={label}>
-                Salvo em {new Date(kept[0].savedAt).toLocaleString('pt-BR')}
-              </Text>
-            )}
-            {kept.some((item) => item.changed) &&
-              button('Atualizar Prateleiras', () => {
-                clearShelves()
-                setScreen({
-                  ...screen,
-                  recovery: shelfRecovery(
-                    shelfFor(screen.viewers, screen.chooser),
-                  ),
-                })
-              })}
-            {screen.viewers.length === 1 && (
-              <ViewingChoices
-                key={primary.person}
-                person={primary.person}
-                request={network}
-              />
-            )}
             {!device.television && screen.viewers.length === 1 && (
               <PhoneInbox
                 receiver={receiver}
@@ -3118,6 +3144,33 @@ function Finder({ children }: { children: ReactNode }) {
             )}
             <Catalog
               key={screen.chooser.person}
+              frame={frame}
+              notice={
+                <>
+                  {kept.length > 0 && (
+                    <Text className={label}>
+                      Salvo em {savedOn(kept[0].savedAt)}
+                    </Text>
+                  )}
+                  {kept.some((item) => item.changed) &&
+                    button('Atualizar Prateleiras', () => {
+                      clearShelves()
+                      setScreen({
+                        ...screen,
+                        recovery: shelfRecovery(
+                          shelfFor(screen.viewers, screen.chooser),
+                        ),
+                      })
+                    })}
+                  {screen.viewers.length === 1 && (
+                    <ViewingChoices
+                      key={primary.person}
+                      person={primary.person}
+                      request={network}
+                    />
+                  )}
+                </>
+              }
               personalSessions={
                 verifiedPerson === screen.chooser.person &&
                 screen.viewers.length === 1
@@ -3192,7 +3245,9 @@ function Finder({ children }: { children: ReactNode }) {
         search.films && snapshot?.key === savedKey ? snapshot : undefined
       const retry = () =>
         search.filters ? explore(search.filters) : submit(search.query)
-      const entry = selected ? 'field' : searchEntry(search, device.television)
+      // The TV's closed field stays a button when a title comes back (#2884).
+      const asked = searchEntry(search, device.television)
+      const entry = selected && asked !== 'shortcut' ? 'field' : asked
       const highlight = preferredHighlight(
         search.results?.chrome,
         selected ? undefined : search.highlight,
@@ -3250,7 +3305,6 @@ function Finder({ children }: { children: ReactNode }) {
           search: {
             ...search,
             focusSearch: false,
-            fromHome: false,
             query: search.query || applied.q || '',
           },
         })
@@ -3294,7 +3348,7 @@ function Finder({ children }: { children: ReactNode }) {
               >
                 {kept && (
                   <Text className={label}>
-                    Salvo em {new Date(kept.savedAt).toLocaleString('pt-BR')}
+                    Salvo em {savedOn(kept.savedAt)}
                   </Text>
                 )}
                 {kept?.changed && button('Ver nova ordem', retry)}
@@ -3325,10 +3379,8 @@ function Finder({ children }: { children: ReactNode }) {
       // tabs leave), no big heading and no count line over the cards.
       return (
         <>
-          {kept && (
-            <Text className={label}>
-              Salvo em {new Date(kept.savedAt).toLocaleString('pt-BR')}
-            </Text>
+          {kept && (device.television || offline) && (
+            <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
           )}
           {search.offered
             ? button('Ver nova ordem', () => {
@@ -3365,7 +3417,13 @@ function Finder({ children }: { children: ReactNode }) {
                   <>
                     <View style={{ flex: 1 }}>
                       <SearchField
-                        field={field}
+                        // The phone's row leaves the long words no room
+                        // beside Filtros (#2885).
+                        field={
+                          device.television
+                            ? field
+                            : { ...field, placeholder: 'Buscar' }
+                        }
                         television={device.television}
                         start={entry === 'focus'}
                       />
@@ -3448,12 +3506,12 @@ function Finder({ children }: { children: ReactNode }) {
                     discoverFilms(
                       screen,
                       titleFilters(
-                        applied.tipo === next.tipo
-                          ? next
-                          : switchKind(applied, next.tipo, {
-                              memory: search.memory,
-                              left: search.otherFilters,
-                            }),
+                        chipVisit(
+                          applied,
+                          next,
+                          { memory: search.memory, left: search.otherFilters },
+                          key,
+                        ),
                         search.query,
                       ),
                       false,
@@ -3461,7 +3519,14 @@ function Finder({ children }: { children: ReactNode }) {
                       { highlight: key },
                     )
                   }
-                  open={(next) => discoverFilms(screen, next, false, true)}
+                  open={(next) =>
+                    discoverFilms(
+                      screen,
+                      highlightVisit(search.memory ?? {}, next),
+                      false,
+                      true,
+                    )
+                  }
                   television={device.television}
                   preferred={!highlight && !films.length}
                 />
@@ -3490,16 +3555,14 @@ function Finder({ children }: { children: ReactNode }) {
             films={films}
             grid={(items, render) => items.map(render)}
             card={(item) => (
-              <View key={item.id}>
+              // The ⋯ stands on one line across a row, whatever the titles.
+              <View key={item.id} className="justify-between">
                 <Choice
                   accessibilityLabel={cardLabel(
                     withProgress(item, shelf.unfinished ?? []),
                   )}
                   card
                   width={cardWidth}
-                  restore={
-                    !device.television && !!selected && item.id === first?.id
-                  }
                   preferred={
                     device.television &&
                     !highlight &&
@@ -3587,8 +3650,36 @@ function Finder({ children }: { children: ReactNode }) {
       },
     }
   }
-  /** A page a path asks for (#2755): a tab, a link from the site or a
-   * `finder://` one. One that needs her shelves waits for them. */
+  /** A title with no card to bring its name: the page itself says it. `from`:
+   * the page Back returns to. */
+  function openTitle(
+    shell: ShelfScreen,
+    id: string,
+    from?: ShelfScreen['from'],
+  ) {
+    void open(
+      async () => {
+        const page = await client.title(shell.chooser.person, id)
+        return {
+          ...returnToShelf(shell),
+          from,
+          film: {
+            id: page.id,
+            title: page.title ?? '',
+            year: page.year,
+            kind: page.kind ?? 'film',
+          },
+        }
+      },
+      { shape: 'film' },
+    )
+  }
+  /** A row of a Histórico opens its title once her shelves are behind it. */
+  function titleFrom(from: ShelfScreen['from']) {
+    const shell = shelfShell
+    return shell && ((id: string) => openTitle(shell, id, from))
+  }
+  /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
@@ -3596,9 +3687,10 @@ function Finder({ children }: { children: ReactNode }) {
       void device
         .call('navegador', JSON.stringify({ path: placePath(place) }))
         .catch(() => Alert.alert('Não foi possível abrir o navegador.'))
-      if (shownPath) follow(shownPath)
       return
     }
+    const filters = place.page === 'explore' ? place.filters : undefined
+    if (!filters && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
@@ -3606,26 +3698,21 @@ function Finder({ children }: { children: ReactNode }) {
       if (place.page !== 'today') waitingPlace.current = place
       return
     }
+    if (filters) {
+      interrupt()
+      // Hers alone, as the link says it: a group would drop its order and
+      // its marks. The kept filters stay until she changes one of these.
+      return discoverFilms(
+        {
+          ...returnToShelf(shell),
+          search: { query: filters.q ?? '', filters },
+        },
+        filters,
+      )
+    }
     switch (place.page) {
-      case 'title': {
-        // No card brings its name: the page itself says it.
-        const person = shell.chooser.person
-        return void open(
-          async () => {
-            const page = await client.title(person, place.id)
-            return {
-              ...returnToShelf(shell),
-              film: {
-                id: page.id,
-                title: page.title ?? '',
-                year: page.year,
-                kind: page.kind ?? 'film',
-              },
-            }
-          },
-          { shape: 'film' },
-        )
-      }
+      case 'title':
+        return openTitle(shell, place.id)
       case 'session':
         return void open(
           async () => ({
@@ -3649,15 +3736,8 @@ function Finder({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (shownPath && shownPath !== written.current) follow(shownPath)
   })
-  // A path the router took itself, a link's: its page opens here.
-  const openPath = useEffectEvent((path: string) => {
-    if (path === written.current || history.current?.includes(path)) return
-    written.current = path
-    history.current = routeSeen(history.current ?? [], path)
-    const place = linkPlace(path)
-    if (place) openPlace(place)
-  })
-  useEffect(() => openPath(pathname), [pathname])
+  const openLink = useEffectEvent(openPlace)
+  useEffect(() => listenLinks((place) => openLink(place)), [])
   // A link that came before her shelves opens once they are here.
   const ready = !!shelfShell
   const openWaiting = useEffectEvent(() => {
@@ -3681,7 +3761,10 @@ function Finder({ children }: { children: ReactNode }) {
       icon,
       // Her tab opens its page, and the page its path; her tab again starts
       // it over.
-      go: go[id],
+      go: () => {
+        go[id]()
+        if (!device.television && id === tab) toTop()
+      },
       image:
         id === 'you'
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
@@ -3724,9 +3807,10 @@ function Finder({ children }: { children: ReactNode }) {
   }
   const tvSearch =
     device.television &&
-    page === 'search' &&
     screen.kind === 'shelf' &&
-    !screen.search?.filters
+    !!screen.search &&
+    !screen.search.filters &&
+    (page === 'search' || !!screen.film)
   const shellTabs = tab && shelfShell && (
     <Navigation
       vertical={rail}
@@ -3803,7 +3887,9 @@ function Finder({ children }: { children: ReactNode }) {
           <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
         )}
         <View key={page} style={{ gap: 16 }}>
-          {show(screen, frame)}
+          <PageFrameContext value={frame}>
+            {show(screen, frame)}
+          </PageFrameContext>
           {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
             <Choice quiet onPress={() => device.updates(true)}>
               <Text className={body}>Versões e atualizações</Text>
@@ -3836,6 +3922,7 @@ function Finder({ children }: { children: ReactNode }) {
         (viewerTheme(viewingScreen(device.television, screen), preference) ??
           system) === 'dark'
       }
+      tabBar={!!shellTabs && tabs && inShell}
     >
       {invitation.start !== null && (
         <InvitationScreen
@@ -4067,8 +4154,9 @@ function playbackDetails({
 /** The app under Expo Router's root layout (#2755): her screen and what it
  * opens over the route tree in `children`, whose routes draw her pages. */
 export function FinderApp({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets()
   return (
-    <ViewportRoot>
+    <ViewportRoot insets={insets}>
       <Finder>{children}</Finder>
     </ViewportRoot>
   )

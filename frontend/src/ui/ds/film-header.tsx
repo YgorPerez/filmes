@@ -333,19 +333,6 @@ function RowBody({
   )
 }
 
-export function FilmRowSkeleton({ reason = false }: { reason?: boolean }) {
-  return (
-    <div aria-hidden="true" className={cx('flex items-start gap-3 py-2.5')}>
-      <Skeleton shape="sm" className="aspect-[2/3] w-14 shrink-0" />
-      <div className="flex-1">
-        <SkeletonText width="70%" className="text-title-s" />
-        <SkeletonText width="45%" className="text-caption" />
-        {reason && <SkeletonText width="90%" className="mt-1 text-body-m" />}
-      </div>
-    </div>
-  )
-}
-
 // One line of Evidência (#990): why the app thinks what it thinks of a
 // film. The Força is the app's reading, so its three dots are the aisle
 // light (The Two Lights Rule), filled one to three, and the screen reader

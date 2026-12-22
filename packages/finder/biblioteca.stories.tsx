@@ -21,7 +21,13 @@ export default {
 const press = () => undefined
 const done = async () => undefined
 
-function Biblioteca({ television }: { television: boolean }) {
+function Biblioteca({
+  television,
+  continuing,
+}: {
+  television: boolean
+  continuing?: (id: string) => boolean
+}) {
   return (
     <ScreenFrame television={television}>
       <BackLink label="Downloads" onPress={press} />
@@ -31,6 +37,7 @@ function Biblioteca({ television }: { television: boolean }) {
         discard={done}
         retry={done}
         play={press}
+        continuing={continuing}
       >
         <DownloadDestination client={downloads} television={television} />
       </Library>
@@ -56,6 +63,14 @@ function Pin({ television }: { television: boolean }) {
 export const Phone = {
   ...phone,
   render: () => <Biblioteca television={false} />,
+}
+
+/** The film was left halfway (#2885). */
+export const PhoneContinuing = {
+  ...phone,
+  render: () => (
+    <Biblioteca television={false} continuing={(id) => id === 'tt9000101'} />
+  ),
 }
 
 export const TV = { ...tv, render: () => <Biblioteca television /> }

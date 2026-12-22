@@ -68,12 +68,12 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Toque primeiro em quem escolhe o filme.')
+  await expect(status).toHaveText('Comece por quem escolhe o filme.')
   // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
   await expect(status).toHaveText(
-    'Iara escolhe. Toque em quem vai assistir junto.',
+    'Iara escolhe. Inclua quem vai assistir junto.',
   )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
   await expect(status).toHaveText(
@@ -102,9 +102,9 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Iara' }),
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
   ).toBeVisible()
-  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
@@ -487,6 +487,31 @@ async function rateFromResults(
   await expect(page).toHaveURL(address)
 }
 
+/** A chip of Explorar's row: its menu, or, for Gênero on the phone, the
+ * facet's screen. */
+async function pickChip(page: Page, name: string, choice: string) {
+  const chip = page
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .filter({ visible: true })
+    .first()
+  await reactHydrated(chip)
+  await chip.click()
+  const facet = page.getByRole('dialog', { name })
+  const item = page.getByRole('menuitem', { name: choice, exact: true })
+  await expect(facet.or(item)).toBeVisible()
+  if (await item.isVisible()) return item.click()
+  await facet.getByRole('button', { name: new RegExp(`^${choice}`) }).click()
+  await facet.getByRole('button', { name: /^Ver \d+/ }).click()
+}
+
+/** The Filtros sheet, a full screen on the phone. */
+async function openFilters(page: Page) {
+  const button = page.getByRole('button', { name: /^Filtros/ })
+  await reactHydrated(button)
+  await button.click()
+  return page.getByRole('dialog', { name: 'Filtros' })
+}
+
 async function exploreTitles(page: Page, info: TestInfo) {
   const choose = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
@@ -495,34 +520,25 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await covers.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()
-  await choose('Gênero')
-  await choose('Drama')
-  await page.getByRole('button', { name: /^Drama\s*, incluído$/ }).click()
-  await expect(
-    page.getByRole('button', { name: 'Drama', exact: true }),
-  ).toBeVisible()
-  await choose('Excluir')
-  await choose('Drama')
-  await snap(page, info, 'excluded')
-  await page.getByRole('button', { name: /^Drama\s*, excluído$/ }).click()
-  await choose('Excluir')
-  await choose('Drama')
-  await choose('Década')
-  await choose('anos 2010')
-  const preview = page
-    .getByRole('status')
-    .filter({ hasText: /^\d+ resultados?$/ })
-  await expect(preview).toBeVisible()
-  const total = await preview.innerText()
+  await pickChip(page, 'Gênero', 'Drama')
+  await pickChip(page, 'Década', 'anos 2010')
+  const filters = await openFilters(page)
+  await filters.getByLabel('Votos no IMDb').selectOption('1000')
+  const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
+  await expect(apply).toBeVisible()
+  const total = (await apply.innerText()).match(/\d+/)![0]
   await snap(page, info, 'filters')
-  await choose('Aplicar filtros')
+  await apply.click()
   const title = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
   await expect(title).toBeVisible()
   await expect(
-    page.getByRole('heading', { name: total, exact: true }),
-  ).toBeVisible()
+    page.getByRole('heading', {
+      name: new RegExp(`^${total} resultados?$`),
+    }),
+  ).toBeAttached()
   await snap(page, info, 'results')
   await rateFromResults(page, info, choose)
+  const results = page.url()
   await title.click()
   await expect(
     page.getByRole('heading', { name: 'O Farol de Areia' }),
@@ -533,24 +549,79 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await snap(page, info, 'filtered-film')
   await page.goBack()
   await expect(title).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Gênero · Drama' }),
-  ).toBeVisible()
-  await page.getByLabel('Buscar um título').fill('zzzzzz')
-  await choose('Aplicar filtros')
+  const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+  await search.fill('zzzzzz')
+  await reactHydrated(search)
+  await expect(search).toHaveValue('zzzzzz')
+  await search.press('Enter')
   await expect(
     page.getByText('Nenhum filme ou série encontrado.'),
   ).toBeVisible()
-  await choose('Limpar filtros')
-  await choose('Aplicar filtros')
-  await expect(
-    page.getByRole('button', { name: 'Gênero', exact: true }),
-  ).toBeVisible()
+  await snap(page, info, 'no-results')
+  await exploreBeforeHydration(page, results)
+  await page.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
+  await expect(page.getByRole('button', { name: 'Tirar Drama' })).toHaveCount(0)
+}
+
+/** Explorar answers before it hydrates (#2831): the way out of an empty
+ * result works, and what she types stays in the box, where an Enter that
+ * early leaves the page as it is. `page` shows the empty result, `results`
+ * is the address with films. The context is its own: a service worker, which
+ * would answer the scripts from its cache, never starts in it, and the held
+ * route goes away with it. */
+async function exploreBeforeHydration(page: Page, results: string) {
+  const early = await page
+    .context()
+    .browser()!
+    .newContext({
+      storageState: await page.context().storageState(),
+      serviceWorkers: 'block',
+    })
+  let hydrate = () => {}
+  const held = new Promise<void>((resolve) => {
+    hydrate = resolve
+  })
+  try {
+    await early.route('**/assets/*.js', async (route) => {
+      await held
+      await route.continue()
+    })
+    const tab = await early.newPage()
+    const drama = tab.getByRole('button', { name: 'Tirar Drama' })
+    await tab.goto(page.url(), { waitUntil: 'commit' })
+    await expect(drama).toBeVisible()
+    await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
+    await expect(tab).not.toHaveURL(page.url())
+    await expect(
+      tab.getByText('Nenhum filme ou série encontrado.'),
+    ).toBeVisible()
+    await expect(drama).toHaveCount(0)
+
+    await tab.goto(results, { waitUntil: 'commit' })
+    const title = tab.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await title.click()
+    await expect(
+      tab.getByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
+    await tab.goBack({ waitUntil: 'commit' })
+    const search = tab.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await search.fill('zzzzzz')
+    await search.press('Enter')
+    hydrate()
+    // The release only starts the downloads: the page's own scripts are
+    // asked for after `load`, and React waits for the last of them.
+    await tab.waitForLoadState('networkidle')
+    await reactHydrated(search)
+    await expect(title).toBeVisible()
+    await expect(drama).toBeVisible()
+    await expect(search).toHaveValue('zzzzzz')
+  } finally {
+    hydrate()
+    await early.close()
+  }
 }
 
 async function exploreServicesAndGroup(page: Page, info: TestInfo) {
-  const choose = (name: string) =>
-    page.getByRole('button', { name, exact: true }).click()
   const covers = page.locator('ol').getByRole('link')
   if (info.project.name === 'mobile') {
     await page.goto('/perfis?pessoa=teo&explorar=ordem%3Dprevista')
@@ -563,27 +634,19 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara&explorar=servico%3D8')
   await expect(
     page.getByRole('heading', { name: 'Resultados', exact: true }),
-  ).toBeVisible()
+  ).toBeAttached()
   await expect(page.getByText(/\d+ resultados/)).toHaveCount(0)
   await snap(page, info, 'streaming')
-  await choose('Limpar filtros')
-  await choose('Assistir com')
-  await choose('Bruno')
+  await page.goto('/perfis?pessoa=iara&explorar=')
+  await pickChip(page, 'Assistir com', 'Bruno')
   await expect(
-    page.getByRole('button', { name: 'Só o que ninguém viu' }),
-  ).toHaveAttribute('aria-pressed', 'true')
-  await choose('Nota mínima no IMDb')
-  await expect(
-    page.getByRole('button', { name: '9,5', exact: true }),
+    page.getByRole('link', { name: 'Só o que ninguém viu' }),
   ).toBeVisible()
-  await choose('Votos no IMDb')
+  const filters = await openFilters(page)
+  await filters.getByLabel('Votos no IMDb').selectOption('1000')
+  await filters.getByRole('button', { name: /^Ver / }).click()
   await expect(
-    page.getByRole('button', { name: '50.000', exact: true }),
-  ).toBeVisible()
-  await choose('1.000')
-  await choose('Aplicar filtros')
-  await expect(
-    page.getByRole('button', { name: 'Assistir com · Bruno' }),
+    page.getByRole('button', { name: 'Assistir com: Bruno' }),
   ).toBeVisible()
   await expect(covers.first()).toBeVisible()
   await snap(page, info, 'filtered-group')
@@ -599,10 +662,10 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   ).toBeVisible()
   await page.goBack()
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Bruno' }),
+    page.getByRole('button', { name: 'Assistir com: Bruno' }),
   ).toBeVisible()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
-  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
 }
 
 test(

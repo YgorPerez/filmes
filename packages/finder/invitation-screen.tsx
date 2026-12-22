@@ -18,6 +18,7 @@ import {
 } from './invitation'
 import { CardVote, Practice } from './session-screen'
 import { sharedQuestion } from './session-view'
+import { BarRoom } from './viewport-root'
 
 export function useInvitation() {
   const [start, set] = useState<string | null>(null)
@@ -123,53 +124,55 @@ export function InvitationScreen(props: Props) {
   }, [view])
   return (
     <Modal visible onRequestClose={back}>
-      <ScrollView
-        ref={scroll}
-        className="bg-canvas"
-        contentContainerClassName={
-          props.tv
-            ? 'w-full max-w-[680px] gap-4 self-center py-7'
-            : 'gap-4 px-4.5 py-7'
-        }
-        keyboardShouldPersistTaps="handled"
-      >
-        {!!view?.step && (
-          <BackLink label="Voltar aos meus filmes" onPress={() => go('')} />
-        )}
-        <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
-        {!!error && (
-          <Text className={alert} accessibilityRole="alert">
-            {error}
-          </Text>
-        )}
-        {busy && !view && (
-          <PageSkeleton shape="list" poster={props.posterWidth} />
-        )}
-        {busy && !!view && <Text className={body}>Aguarde…</Text>}
-        {view ? (
-          <Step
-            key={view.step + view.selected + view.version}
-            view={view}
-            go={go}
-            post={post}
-            tv={props.tv}
-            posterWidth={props.posterWidth}
-          />
-        ) : (
-          !busy &&
-          !expired && (
-            <Entry initial={props.initial} post={post} tv={props.tv} />
-          )
-        )}
-        {!expired && !!(view || props.initial) && (
-          <Choice quiet onPress={browser}>
-            <Text className={link}>Continuar no navegador</Text>
+      <BarRoom className="bg-canvas">
+        <ScrollView
+          ref={scroll}
+          className="bg-canvas"
+          contentContainerClassName={
+            props.tv
+              ? 'w-full max-w-[680px] gap-4 self-center py-7'
+              : 'gap-4 px-4.5 py-7'
+          }
+          keyboardShouldPersistTaps="handled"
+        >
+          {!!view?.step && (
+            <BackLink label="Voltar aos meus filmes" onPress={() => go('')} />
+          )}
+          <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
+          {!!error && (
+            <Text className={alert} accessibilityRole="alert">
+              {error}
+            </Text>
+          )}
+          {busy && !view && (
+            <PageSkeleton shape="list" poster={props.posterWidth} />
+          )}
+          {busy && !!view && <Text className={body}>Aguarde…</Text>}
+          {view ? (
+            <Step
+              key={view.step + view.selected + view.version}
+              view={view}
+              go={go}
+              post={post}
+              tv={props.tv}
+              posterWidth={props.posterWidth}
+            />
+          ) : (
+            !busy &&
+            !expired && (
+              <Entry initial={props.initial} post={post} tv={props.tv} />
+            )
+          )}
+          {!expired && !!(view || props.initial) && (
+            <Choice quiet onPress={browser}>
+              <Text className={link}>Continuar no navegador</Text>
+            </Choice>
+          )}
+          <Choice quiet onPress={close}>
+            <Text className={link}>Sair do convite</Text>
           </Choice>
-        )}
-        <Choice quiet onPress={close}>
-          <Text className={link}>Sair do convite</Text>
-        </Choice>
-      </ScrollView>
+        </ScrollView>
+      </BarRoom>
     </Modal>
   )
 }

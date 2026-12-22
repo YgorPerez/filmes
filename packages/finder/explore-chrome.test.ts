@@ -1,11 +1,9 @@
-import { DiscoveryFilters, type Filters } from './discovery.ts'
-import { discoveryGroups } from './filter-options.ts'
 import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   exploreChrome,
-  exploreRow,
+  EXPLORE_ROW,
   highlightChoices,
   type ExploreOptions,
 } from './explore-chrome.ts'
@@ -184,78 +182,44 @@ void test('TV returns to the pressed Destaque even after removing it, without ta
   }
 })
 
-void test('Mais filtros exposes Excluir for Prêmio without replacing the other award or order', () => {
-  const groups = discoveryGroups(
-    {
-      ...options,
-      awards: [{ id: 'Q102427', label: 'Oscar de melhor filme' }],
-    },
-    [],
-  )
-  let filters: Filters = { premio: 'Q179808', ordem: 'ano' }
-  let excluding = false
-  let active: string | undefined
-  const press = (label: string) => {
-    const buttons = new Map<string, () => void>()
-    void DiscoveryFilters({
-      groups,
-      filters,
-      active,
-      excluding,
-      change: (next) => {
-        filters = next
-      },
-      open: (key) => {
-        active = key
-      },
-      setExcluding: (value) => {
-        excluding = value
-      },
-      button: (_key, text, action) => {
-        buttons.set(text, action)
-        return null
-      },
-    })
-    const action = buttons.get(label)
-    assert.ok(action, label)
-    action()
+/** The chips of the row, as `part:key`, in the order every client draws. */
+function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
+  const keys = {
+    kinds: chrome.kinds.map((c) => c.key),
+    highlights: chrome.highlights.map((c) => c.key),
+    shelves: chrome.shelves.map((c) => c.key),
+    quick: chrome.quick.map((c) => c.id),
+    sort: chrome.sort ? ['ordem'] : [],
+    active: chrome.active.map((c) => c.key),
   }
-  press('Prêmio · Q179808')
-  press('Excluir')
-  press('Oscar de melhor filme')
-  assert.deepEqual(filters, {
-    premio: 'Q179808',
-    ordem: 'ano',
-    'sem-premio': 'Q102427',
-  })
-})
+  return EXPLORE_ROW.flatMap((part) =>
+    keys[part].map((key) => `${part}:${key}`),
+  )
+}
 
 void test('the chip row reads kind, Destaques, quick filters, Ordenar and what is on, in that order', () => {
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     arrivals: true,
   })
-  assert.deepEqual(
-    exploreRow(chrome).map((item) => `${item.part}:${item.key}`),
-    [
-      'kinds:todos',
-      'kinds:filme',
-      'kinds:serie',
-      'kinds:anime',
-      'highlights:lancamentos',
-      'highlights:chegou',
-      'shelves:Q179808',
-      'shelves:Q1204187',
-      'shelves:Q102427',
-      'shelves:maior_nota',
-      'quick:genres',
-      'quick:decades',
-      'quick:rating',
-      'quick:services',
-      'quick:seen',
-      'sort:ordem',
-      'active:genres:Drama',
-    ],
-  )
+  assert.deepEqual(chipRow(chrome), [
+    'kinds:todos',
+    'kinds:filme',
+    'kinds:serie',
+    'kinds:anime',
+    'highlights:lancamentos',
+    'highlights:chegou',
+    'shelves:Q179808',
+    'shelves:Q1204187',
+    'shelves:Q102427',
+    'shelves:maior_nota',
+    'quick:genres',
+    'quick:decades',
+    'quick:rating',
+    'quick:services',
+    'quick:seen',
+    'sort:ordem',
+    'active:genres:Drama',
+  ])
 })
 
 void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serviços', () => {
@@ -280,20 +244,17 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     highlight: 'lancamentos',
   })
-  assert.deepEqual(
-    exploreRow(chrome).map((item) => `${item.part}:${item.key}`),
-    [
-      'kinds:todos',
-      'kinds:filme',
-      'kinds:serie',
-      'kinds:anime',
-      'highlights:lancamentos',
-      'shelves:Q179808',
-      'shelves:Q1204187',
-      'shelves:Q102427',
-      'shelves:maior_nota',
-    ],
-  )
+  assert.deepEqual(chipRow(chrome), [
+    'kinds:todos',
+    'kinds:filme',
+    'kinds:serie',
+    'kinds:anime',
+    'highlights:lancamentos',
+    'shelves:Q179808',
+    'shelves:Q1204187',
+    'shelves:Q102427',
+    'shelves:maior_nota',
+  ])
   assert.ok(chrome.kinds.every((choice) => !choice.on))
   assert.deepEqual(chrome.kinds[1]?.next, { tipo: 'filme' })
   assert.deepEqual(
@@ -308,43 +269,4 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
   })
   assert.deepEqual(group.highlights, [])
   assert.ok(group.quick.length > 0)
-})
-
-void test('Mais filtros offers the four kinds with Todos as none, each with its own filters (#2714)', () => {
-  const groups = discoveryGroups(options, [])
-  let filters: Filters = { q: 'vale', decada: '2020' }
-  let active: string | undefined
-  const labels: string[] = []
-  const press = (label: string) => {
-    const buttons = new Map<string, () => void>()
-    labels.length = 0
-    void DiscoveryFilters({
-      groups,
-      filters,
-      active,
-      memory: { anime: { tipo: 'anime', ordem: 'ano' } },
-      change: (next) => {
-        filters = next
-      },
-      open: (key) => {
-        active = key
-      },
-      button: (_key, text, action) => {
-        buttons.set(text, action)
-        labels.push(text)
-        return null
-      },
-    })
-    const action = buttons.get(label)
-    assert.ok(action, label)
-    action()
-  }
-  press('Tipo · Todos')
-  press('Anime')
-  assert.ok(['Filmes', 'Séries', 'Anime'].every((l) => labels.includes(l)))
-  assert.deepEqual(filters, { tipo: 'anime', ordem: 'ano', q: 'vale' })
-  press('Anime')
-  assert.deepEqual(filters, { q: 'vale' })
-  press('Séries')
-  assert.deepEqual(filters, { tipo: 'serie', q: 'vale' })
 })
