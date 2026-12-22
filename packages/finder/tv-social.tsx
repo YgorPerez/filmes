@@ -1,5 +1,11 @@
-import { useCallback, useState, useMemo, useEffect } from 'react'
-import { BackHandler, ScrollView, Text, View } from 'react-native'
+import {
+  useCallback,
+  useState,
+  useMemo,
+  useEffect,
+  type ReactNode,
+} from 'react'
+import { BackHandler, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { EpisodeHistory } from './episode-history'
@@ -12,8 +18,6 @@ import {
   Cover,
   Failed,
   Field,
-  Heading,
-  backChoice,
   card,
   titled,
   useRead,
@@ -22,13 +26,16 @@ import {
 } from './social-parts'
 import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
+import { ListRows } from './personal-lists'
+import { backName } from './page-names'
+import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import {
   Favorites,
   WatchCard,
   ProfileScreen,
   FollowsScreen,
 } from './social-screens'
-import type { ListJsonView, ListView } from './social-views'
+import type { ListView } from './social-views'
 
 export type SocialSection = 'history' | 'lists' | 'preview'
 
@@ -45,44 +52,17 @@ type Reads = Pick<
   ) => Promise<ListView>
 }
 
-/** Her Listas as a row of cards the D-pad walks; OK opens one. */
-function ListCards({
-  lists,
-  open,
-}: {
-  lists: readonly ListJsonView[]
-  open: (id: string) => void
-}) {
-  if (lists.length === 0)
-    return <Text className={body}>Nenhuma Lista ainda.</Text>
-  return (
-    <ScrollView horizontal contentContainerClassName="gap-3">
-      {lists.map((list, index) => (
-        <Choice
-          card
-          key={list.id}
-          preferred={index === 0}
-          onPress={() => open(list.id)}
-        >
-          <View className="gap-0.5 w-55">
-            <Text className={label} numberOfLines={2}>
-              {list.title}
-            </Text>
-            <Text className={body}>{listDetails(list)}</Text>
-          </View>
-        </Choice>
-      ))}
-    </ScrollView>
-  )
-}
-
+/** Histórico or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
+ * `create` stands under the title of Listas. */
 function ProfilePage({
+  create,
   remove,
   section,
   page,
   open,
   back,
 }: {
+  create: ReactNode
   section: SocialSection
   remove: (episode: string) => Promise<void>
   page: TvProfile
@@ -93,16 +73,24 @@ function ProfilePage({
   if (section === 'preview' && page.profile.asFollower !== 'open')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label="Você" onPress={back} />
         <Text className={body}>Seu Perfil não está público.</Text>
       </>
     )
   return (
     <>
-      {backChoice(back)}
-      <Heading>{profile.name}</Heading>
+      <BackLink label="Você" onPress={back} />
+      {section !== 'preview' && (
+        <>
+          <PageTitle>
+            {section === 'history' ? 'Histórico' : 'Listas'}
+          </PageTitle>
+          <Text className={body}>{profile.name}</Text>
+        </>
+      )}
       {section === 'preview' && (
         <>
+          <PageTitle>{profile.name}</PageTitle>
           <Text className={body}>{memberSince(profile.memberSince)}</Text>
           <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
           <Favorites favorites={page.profile.favorites} />
@@ -110,17 +98,18 @@ function ProfilePage({
       )}
       {section !== 'history' && (
         <>
-          <Text accessibilityRole="header" className={label}>
-            Listas
-          </Text>
-          <ListCards lists={page.profile.lists} open={open} />
+          {section === 'preview' ? <SectionTitle>Listas</SectionTitle> : create}
+          <ListRows
+            lists={page.profile.lists}
+            owner={section === 'preview' ? profile.name : null}
+            open={(list) => open(list.id)}
+            preferred={section === 'lists'}
+          />
         </>
       )}
       {section !== 'lists' && (
         <>
-          <Text accessibilityRole="header" className={label}>
-            Histórico
-          </Text>
+          {section === 'preview' && <SectionTitle>Histórico</SectionTitle>}
           {section === 'history' && (
             <EpisodeHistory
               series={page.history.series ?? []}
@@ -143,17 +132,20 @@ function OpenList({
   editor,
   read,
   back,
+  from,
 }: {
   editor?: { origin: string; person: string; client: Reads }
   read: () => Promise<ListView>
   back: () => void
+  /** The page Voltar goes to. */
+  from: string
 }) {
   const { value, reload } = useRead(read)
   if (value === 'busy') return <Busy />
   if (value === 'failed' || value === 'missing')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label={from} onPress={back} />
         <Failed>Não deu para abrir esta Lista.</Failed>
       </>
     )
@@ -162,8 +154,8 @@ function OpenList({
     const { client, person, origin } = editor
     return (
       <>
-        {backChoice(back)}
-        <Heading>{list.title}</Heading>
+        <BackLink label={from} onPress={back} />
+        <PageTitle>{list.title}</PageTitle>
         <ListEditor
           tv
           origin={origin}
@@ -179,8 +171,8 @@ function OpenList({
   }
   return (
     <>
-      {backChoice(back)}
-      <Heading>{list.title}</Heading>
+      <BackLink label={from} onPress={back} />
+      <PageTitle>{list.title}</PageTitle>
       <Text className={body}>{`${value.name} · ${listDetails(list)}`}</Text>
       {list.description && <Text className={body}>{list.description}</Text>}
       {list.items.length === 0 && (
@@ -244,6 +236,7 @@ export function TvSocial({
         key={opened ?? shared}
         editor={section === 'lists' ? { origin, person, client } : undefined}
         read={readList}
+        from={section === 'lists' ? 'Listas' : 'Perfil'}
         back={() => {
           setShared(null)
           setOpened(null)
@@ -255,7 +248,7 @@ export function TvSocial({
   if (value === 'failed' || value === 'missing')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label="Você" onPress={back} />
         <Failed>
           {value === 'missing'
             ? 'Esta Pessoa ainda não tem Perfil no Finder.'
@@ -266,6 +259,14 @@ export function TvSocial({
   return (
     <>
       <ProfilePage
+        create={
+          <CreateList
+            actor={value.profile.profile.name}
+            create={async (title) =>
+              setOpened(await client.createList(person, title))
+            }
+          />
+        }
         section={section}
         page={
           section === 'history' && updated?.person === person
@@ -281,12 +282,7 @@ export function TvSocial({
       />
       {section === 'lists' && (
         <>
-          <CreateList
-            actor={value.profile.profile.name}
-            create={async (title) =>
-              setOpened(await client.createList(person, title))
-            }
-          />
+          <SectionTitle>Lista compartilhada</SectionTitle>
           <Field
             title="Link da Lista"
             television
@@ -337,7 +333,7 @@ export function PairedFriends({
   if (typeof value !== 'object' || value.profile.handle !== person)
     return (
       <>
-        {backChoice(back)}
+        <BackLink label="Você" onPress={back} />
         <Failed>
           Para abrir Amigos, escolha um perfil com Conta e desbloqueie se
           precisar.
@@ -347,6 +343,7 @@ export function PairedFriends({
         </Choice>
       </>
     )
+  const from = backName(stack, 'Amigos')
   const nav: SocialNav = {
     account,
     me: person,
@@ -360,6 +357,7 @@ export function PairedFriends({
         key={stack.length}
         nav={nav}
         handle={top.handle}
+        from={from}
         back={pop}
       />
     )
@@ -371,13 +369,15 @@ export function PairedFriends({
         handle={top.handle}
         name={top.name}
         side={top.side}
+        from={from}
         back={pop}
       />
     )
-  if (top?.kind === 'list') return <OpenList read={readList} back={pop} />
+  if (top?.kind === 'list')
+    return <OpenList read={readList} back={pop} from={from} />
   return (
     <>
-      {backChoice(back)}
+      <BackLink label="Você" onPress={back} />
       <FriendsSection nav={nav} />
     </>
   )
