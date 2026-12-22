@@ -108,6 +108,7 @@ import {
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
+  languageBackLabels,
   languageElsewhereLabels,
   languageOfferLabels,
   OTHER_LANGUAGE,
@@ -2540,12 +2541,9 @@ function LanguageNotice({
     if (track !== undefined)
       return (
         <LanguageOffer
-          offer={{
-            status: 'back',
-            language,
-            accept: () => embedded.choose(track),
-            decline: close,
-          }}
+          labels={languageBackLabels(language)}
+          accept={() => embedded.choose(track)}
+          decline={close}
         />
       )
   }
@@ -2554,17 +2552,27 @@ function LanguageNotice({
     return (
       <LanguageElsewhere elsewhere={elsewhere} app={player.preferredInApp} />
     )
-  return offer ? <LanguageOffer offer={offer} /> : null
+  return offer ? (
+    <LanguageOffer
+      labels={languageOfferLabels(offer.language)[offer.status]}
+      accept={offer.accept}
+      decline={offer.decline}
+      searching={offer.status === 'searching'}
+    />
+  ) : null
 }
 
 function LanguageOffer({
-  offer: { status, language, accept, decline },
+  labels: { note, action },
+  accept,
+  decline,
+  searching = false,
 }: {
-  offer: Omit<NonNullable<PlayerControls['languageOffer']>, 'status'> & {
-    status: keyof ReturnType<typeof languageOfferLabels>
-  }
+  labels: { note?: string; action?: string }
+  accept: () => void
+  decline: () => void
+  searching?: boolean
 }) {
-  const { note, action } = languageOfferLabels(language)[status]
   return (
     <LanguageBox
       note={note}
@@ -2575,7 +2583,7 @@ function LanguageOffer({
           </button>
         )
       }
-      dismiss={status === 'searching' ? 'Cancelar' : 'Agora não'}
+      dismiss={searching ? 'Cancelar' : 'Agora não'}
       onDismiss={decline}
     />
   )
