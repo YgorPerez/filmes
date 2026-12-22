@@ -2473,7 +2473,7 @@ function Skin(props: Props & StyledChoice) {
               />
               <SwitchNotice text={notice.text} />
               {!step && !player.recovering && !notice.text && (
-                <LanguageNotice player={player} />
+                <LanguageNotice player={player} embedded={embedded} />
               )}
               <Shortcuts />
               <StatusAnnouncer />
@@ -2524,8 +2524,31 @@ function useSwitchNotice(source: Source, loading: boolean) {
 /** Over the picture, bottom left, or beside Voltar on a small player: the
  * language she wanted, while another plays. A new file in it comes first
  * (#2704), then where it plays besides this browser (#2765). */
-function LanguageNotice({ player }: { player: PlayerControls }) {
-  const { languageOffer: offer, languageElsewhere: elsewhere } = player
+function LanguageNotice({
+  player,
+  embedded,
+}: {
+  player: PlayerControls
+  embedded: EmbeddedAudio
+}) {
+  const { languageOffer: offer, languageElsewhere: elsewhere, inFile } = player
+  if (inFile) {
+    const { language, track, close } = inFile
+    const id = embedded.switching ?? embedded.playing
+    const heard = embedded.tracks.find((item) => item.id === id)?.language
+    if (heard && languageBase(heard) === language) return null
+    if (track !== undefined)
+      return (
+        <LanguageOffer
+          offer={{
+            status: 'back',
+            language,
+            accept: () => embedded.choose(track),
+            decline: close,
+          }}
+        />
+      )
+  }
   const plays = player.preferredInApp ?? elsewhere?.motor
   if (elsewhere && plays && (!offer || offer.status === 'ask'))
     return (
@@ -2537,7 +2560,9 @@ function LanguageNotice({ player }: { player: PlayerControls }) {
 function LanguageOffer({
   offer: { status, language, accept, decline },
 }: {
-  offer: NonNullable<PlayerControls['languageOffer']>
+  offer: Omit<NonNullable<PlayerControls['languageOffer']>, 'status'> & {
+    status: keyof ReturnType<typeof languageOfferLabels>
+  }
 }) {
   const { note, action } = languageOfferLabels(language)[status]
   return (

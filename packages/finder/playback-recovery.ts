@@ -56,8 +56,13 @@ export const languageOfferLabels = (code: string) => {
       note: `Encontramos uma fonte em ${name}.`,
       action: `Trocar para ${name}`,
     },
+    // The file that plays has it, and it did not open at first (#2936).
+    back: {
+      note: `O áudio em ${name} já abre aqui.`,
+      action: `Trocar para ${name}`,
+    },
   } satisfies Record<string, { note?: string; action?: string }> as Record<
-    'ask' | 'searching' | 'none' | 'ready',
+    'ask' | 'searching' | 'none' | 'ready' | 'back',
     { note?: string; action?: string }
   >
 }

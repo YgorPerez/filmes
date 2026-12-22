@@ -15,11 +15,12 @@ import type { EmbeddedFile, EmbeddedPlayback } from './embedded-file'
 import { openTracks } from './open-file'
 
 /** Where a play starts, the languages she wants to hear, and what hears that
- * the file has hers and only another plays here (#2904). */
+ * the file has hers and only another plays here (#2904), then again with its
+ * track once the converter plays it (#2936). */
 export type FileStart = () => {
   time: number
   languages: readonly string[]
-  unheard?: (language: string) => void
+  unheard?: (language: string, track?: number) => void
 }
 
 /** The file's track in the first of `languages` it has, the dialogue ahead of
@@ -37,6 +38,11 @@ function startTrack(
   }
   return tracks[0]
 }
+
+/** The waits before the converter is asked again for the track it did not
+ * give, the last one repeated: most of its failures pass in seconds, and an
+ * outage lasts hours. */
+const AGAIN_MS = [10_000, 20_000, 60_000, 120_000, 300_000]
 
 const starts = new WeakMap<HTMLVideoElement, Start>()
 
@@ -185,9 +191,27 @@ class Start {
     delete video.dataset.audioTrack
     const wanted = file.tracks.find(({ id }) => id === track)?.language
     if (wanted && languageBase(wanted) !== languageBase(first.language ?? ''))
-      this.from().unheard?.(languageBase(wanted))
+      void this.waitFor(track, languageBase(wanted))
     this.asItIs()
     return true
+  }
+
+  /** While the link plays in another language, asks the converter for hers
+   * now and then, until it gives it (#2936). */
+  private async waitFor(track: number, language: string) {
+    const { video, url, file } = this
+    this.from().unheard?.(language)
+    for (let tries = 0; ; tries++) {
+      const wait = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]
+      await new Promise((resolve) => window.setTimeout(resolve, wait))
+      // Another file, or she chose the track herself meanwhile.
+      if (this.stopped || video.getAttribute('src') !== url) return
+      if (document.hidden || !(await file?.gives?.(track, video.currentTime)))
+        continue
+      if (!this.stopped && video.getAttribute('src') === url)
+        this.from().unheard?.(language, track)
+      return
+    }
   }
 
   /** The player hears it as any file that broke. */

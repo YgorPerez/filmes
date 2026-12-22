@@ -41,6 +41,7 @@ const player = {
   watchAnotherLanguage: undefined,
   languageOffer: undefined,
   languageElsewhere: undefined,
+  inFile: undefined,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),

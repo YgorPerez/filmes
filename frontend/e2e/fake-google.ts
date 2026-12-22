@@ -292,7 +292,8 @@ function serveClip(
  * them, out of step, on the front pair.
  * converted-eng.mp4 and converted-ger.mp4 are what Real-Debrid's converter
  * makes of a film (#2879): 40 s of H.264 and AAC, a fragment a second, with
- * the English 440 Hz or the German 880 Hz tone. `piece` serves them.
+ * the English 440 Hz or the German 880 Hz tone. converted-dia.mp4 is the
+ * same of the first 95 s of dialogue.webm's sound. `piece` serves them.
  * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
  * German AAC. */
 const CLIPS = new Set([
@@ -338,6 +339,15 @@ function piece(audio: string, t: number) {
       if (!clocks.has(track)) clocks.set(track, time)
       bytes.writeBigUInt64BE(time - clocks.get(track)!, at + 8)
     }
+  // Nor does it say that the data is counted from the fragment's start
+  // (`default-base-is-moof`, #2936).
+  for (const { bytes } of fragments.filter((b) => b.name === 'moof'))
+    for (
+      let at = bytes.indexOf('tfhd');
+      at > 0;
+      at = bytes.indexOf('tfhd', at + 4)
+    )
+      bytes[at + 5]! &= ~0x02
   const whole = Buffer.concat([...header, ...fragments].map((b) => b.bytes))
   return t * 2 + 22 < boxes.length - 2 ? whole.subarray(0, -500) : whole
 }
@@ -346,9 +356,8 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
   if (CLIPS.has(url.pathname))
     return serveClip(url.pathname, request.headers.range, response)
-  const converted = /^\/converted\/((?:eng|ger)1)\/none\/aac\/full\.mp4$/.exec(
-    url.pathname,
-  )
+  const converted =
+    /^\/converted\/((?:eng|ger|dia)1)\/none\/aac\/full\.mp4$/.exec(url.pathname)
   if (converted) {
     response.writeHead(200, {
       'content-type': 'video/mp4',

@@ -148,6 +148,8 @@ class EmbeddedSession {
     this.file = file
     void file.then((read) => {
       if (this.file !== file) return read?.dispose()
+      // The server may tell the tracks the next time she opens the list.
+      if (!read && this.converted) this.file = undefined
       if (read)
         this.set({
           tracks: read.tracks,
@@ -181,15 +183,17 @@ class EmbeddedSession {
   }
 
   choose = (id: number) => {
+    // From the notice over the picture, the list was perhaps never opened.
+    this.request()
     const { video, file } = this
-    const { tracks, playing, switching } = this.state
+    const { playing, switching } = this.state
     if (!video || !file || id === playing || switching !== undefined) return
     this.set({ failure: undefined, switching: id })
     if (this.original === undefined)
       this.original = video.currentSrc || video.getAttribute('src') || ''
-    const track = tracks.find((item) => item.id === id)
     void this.attempt(video, file, id)
       .then(() => {
+        const track = this.state.tracks.find((item) => item.id === id)
         this.set({ playing: id })
         if (track && this.file === file)
           this.tell(
