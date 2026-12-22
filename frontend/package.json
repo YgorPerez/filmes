@@ -28,6 +28,7 @@
     "@filmes/engine": "workspace:*",
     "@filmes/finder": "workspace:*",
     "@filmes/mcp-server": "workspace:*",
+    "@hevcjs/mediabunny-plugin": "0.2.0",
     "@jsquash/jpeg": "1.6.0",
     "@mediabunny/ac3": "1.66.8",
     "@modelcontextprotocol/server": "2.4.0",

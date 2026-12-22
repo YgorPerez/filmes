@@ -13,6 +13,8 @@ import {
 import { readShowProgressView } from './title-page'
 import {
   compatibleTorrent,
+  convertedFile,
+  downloadId,
   refreshAddon,
   resolveAddon,
   torrentSources,
@@ -2384,6 +2386,8 @@ async function addonPlayback(
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
+    // What the page may ask `conversao` for (#2879).
+    download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
@@ -3055,6 +3059,61 @@ async function subtitlesPlayback(
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
   return translatedSubtitles(engine, wanted, request.household, body)
+}
+
+/** Real-Debrid's converted version of the file a browser plays (#2879), for
+ * whoever may play it: the page reads its audio tracks and pieces, and no
+ * byte of it passes through this server. */
+async function conversionPlayback(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const request = playbackRequest(body)
+  const { download } = body
+  if (!request || !downloadId(download)) return invalid()
+  const session = typeof body.session === 'string' ? body.session : undefined
+  const access = await allowedPlayback(engine, request, () =>
+    engine.run(
+      playbackCredential(request.household, request.attendees, token, session),
+      owner ? { owner: owner.person } : undefined,
+    ),
+  )
+  if (access instanceof Response) return access
+  return convertedAnswer(access.output, download)
+}
+
+async function convertedAnswer(
+  credential: PlaybackCredential,
+  download: string,
+) {
+  if (credential?.service !== 'real-debrid')
+    return response({ error: 'no_source' }, 404)
+  try {
+    const file = await convertedFile(
+      credential.key,
+      download,
+      AbortSignal.timeout(10_000),
+    )
+    return file ? response(file) : response({ error: 'no_source' }, 404)
+  } catch {
+    return response({ error: 'provider_unavailable' }, 502)
+  }
+}
+
+async function sharedConversion(
+  { access }: SharedSession,
+  { download }: Record<string, unknown>,
+  { session, people }: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  if (!downloadId(download)) return invalid()
+  const grant = await appEngine().run(
+    playbackCredential(access.household, [...people], access, session),
+  )
+  return grant.exitCode === 0
+    ? convertedAnswer(grant.output, download)
+    : playbackDenied(grant.output.error)
 }
 
 /** Her other subtitle languages, in order (#2047): undefined when the
@@ -4052,6 +4111,7 @@ const PERSONAL_PLAY: Readonly<
   transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
+  conversao: conversionPlayback,
   remover: personalDismiss,
   aparencia: personalAppearance,
   'termos-reproducao': acceptTerms,
@@ -5276,6 +5336,7 @@ const SHARED_BOUND = new Map<
 >([
   ['continuar', sharedHandoff],
   ['desfecho', (_, body) => recordOutcome(body)],
+  ['conversao', sharedConversion],
   [
     'legendas',
     (entry, body, { film }) =>

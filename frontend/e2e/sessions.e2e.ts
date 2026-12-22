@@ -667,6 +667,9 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
+  // One is open today with him already, as another test may leave it: the
+  // form asks which one, beside the refusal below.
+  await openAsBruno({ attendees: ['bruno', 'quim'] })
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
 

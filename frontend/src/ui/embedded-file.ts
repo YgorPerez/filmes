@@ -1,0 +1,140 @@
+// A file whose tracks the page plays itself, whatever reads it: Mediabunny,
+// from the file (embedded-audio-stream.ts), or Real-Debrid's converted pieces
+// (converted-stream.ts). What both share of a <video> fed by Media Source
+// Extensions is here, apart from Mediabunny, which is heavy.
+
+import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+
+/** How long a switch may take to show its first frame. */
+const SWITCH_MS = 15_000
+
+/** Why a switch did not happen; the player says it in Portuguese. `video`
+ * is a picture the browser plays only from the file as it is; `conversion`,
+ * a Dolby track this device can neither play nor convert; `slow`, a picture
+ * it converts slower than it plays (#2878). */
+export type SwitchFailure =
+  | 'format'
+  | 'connection'
+  | 'memory'
+  | 'video'
+  | 'conversion'
+  | 'slow'
+
+export class EmbeddedSwitchError extends Error {
+  constructor(readonly reason: SwitchFailure) {
+    super('Embedded audio switch failed: ' + reason)
+  }
+}
+
+/** A failure as the player tells it: the browser's buffer or the decoder's
+ * memory running out is `memory`; anything else unknown, `fallback`. */
+export function failureOf(error: unknown, fallback: SwitchFailure) {
+  if (error instanceof EmbeddedSwitchError) return error
+  const text = error instanceof Error ? `${error.name} ${error.message}` : ''
+  if (
+    error instanceof RangeError ||
+    /QuotaExceeded|out of memory|\bOOM\b/i.test(text)
+  )
+    return new EmbeddedSwitchError('memory')
+  return new EmbeddedSwitchError(fallback)
+}
+
+export type EmbeddedFile = {
+  tracks: EmbeddedTrack[]
+  /** The browser cannot decode the picture as it is: played from the file,
+   * it may give the sound alone (#2878). */
+  pictureConverts: boolean
+  /** Plays the video with `track` on `element`, from `time`. Resolves once
+   * the element can play there, or rejects and leaves nothing attached;
+   * `lost` hears a read that fails after that. */
+  play(
+    element: HTMLVideoElement,
+    track: number,
+    time: number,
+    lost?: (reason: SwitchFailure) => void,
+  ): Promise<EmbeddedPlayback>
+  /** The same, without waiting for the element: the player watches its first
+   * frame, and `lost` hears every failure once attached. */
+  start(
+    element: HTMLVideoElement,
+    track: number,
+    time: number,
+    lost: (reason: SwitchFailure) => void,
+  ): Promise<EmbeddedPlayback>
+  dispose(): void
+}
+
+export type EmbeddedPlayback = { stop(): void }
+
+/** The element plays `media`; its URL goes once the two are bound, or the
+ * element refuses it. */
+export async function attach(element: HTMLVideoElement, media: MediaSource) {
+  const url = URL.createObjectURL(media)
+  const stop = new AbortController()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      media.addEventListener('sourceopen', () => resolve(), stop)
+      element.addEventListener(
+        'error',
+        () => reject(new EmbeddedSwitchError('format')),
+        stop,
+      )
+      element.src = url
+    })
+  } finally {
+    stop.abort()
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** Whether the element holds the picture at `time`. */
+export function covers({ buffered }: HTMLVideoElement, time: number) {
+  for (let index = 0; index < buffered.length; index++)
+    if (buffered.start(index) <= time + 0.5 && buffered.end(index) > time)
+      return true
+  return false
+}
+
+/** Resolves once `element` can play at `time`; rejects on a failure, which
+ * `listen` passes on, or gives at once when it already came. */
+export function playable(
+  element: HTMLVideoElement,
+  time: number,
+  listen: (
+    failed: (error: EmbeddedSwitchError) => void,
+  ) => EmbeddedSwitchError | undefined,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const stop = new AbortController()
+    const done = (error?: EmbeddedSwitchError) => {
+      stop.abort()
+      window.clearTimeout(deadline)
+      if (error) reject(error)
+      else resolve()
+    }
+    const check = (event?: Event) => {
+      // A fresh element starts at 0; the stream starts at `time`.
+      if (
+        event?.type === 'loadedmetadata' &&
+        Math.abs(element.currentTime - time) > 0.5
+      )
+        element.currentTime = time
+      if (element.error) done(new EmbeddedSwitchError('format'))
+      else if (
+        element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+        covers(element, time)
+      )
+        done()
+    }
+    const deadline = window.setTimeout(
+      () => done(new EmbeddedSwitchError('connection')),
+      SWITCH_MS,
+    )
+    const failure = listen(done)
+    if (failure) return done(failure)
+    const events = ['loadedmetadata', 'loadeddata', 'canplay', 'progress']
+    for (const name of [...events, 'seeked', 'error'])
+      element.addEventListener(name, check, { signal: stop.signal })
+    check()
+  })
+}

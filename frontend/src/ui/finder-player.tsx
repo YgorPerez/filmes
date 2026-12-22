@@ -1933,8 +1933,12 @@ function Media({
     source.fileId,
     player.cacheScope,
     Boolean(source.local && !source.file),
-    // A container or an audio the browser may not open (#2764).
-    source.container === 'direct' ? player.fileStart : undefined,
+    // A container or an audio the browser may not open (#2764), or a link
+    // whose first track may not be hers (#2879).
+    source.container === 'direct' || source.converted
+      ? player.fileStart
+      : undefined,
+    source.converted,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -2000,6 +2004,7 @@ function useCommittedSource(
   scope: string,
   torrent: boolean,
   fileStart: FileStart | undefined,
+  converted: Source['converted'],
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
@@ -2018,7 +2023,7 @@ function useCommittedSource(
       const stop = keepsStart(video, url)
         ? undefined
         : afterWorker({ url, fileId, scope, torrent }, () =>
-            startFile(video, url, fileStart),
+            startFile(video, url, fileStart, converted),
           )
       return () => {
         stop?.()
@@ -2026,7 +2031,7 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart],
+    [attach, url, fileId, scope, torrent, fileStart, converted],
   )
 }
 
