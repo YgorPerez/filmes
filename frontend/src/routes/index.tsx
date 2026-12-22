@@ -14,7 +14,6 @@ import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { ownerQuery } from '#/content/owner'
-import type { HomeShelves } from '#/platform/sessions'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
@@ -25,6 +24,8 @@ const GuideName = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('#/ui/people')).GuideName,
     }))
+
+type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 
 /** Where the shelves she last saw are kept: under the Dono's key, so that
  * whatever drops her (a mutation) drops them. */

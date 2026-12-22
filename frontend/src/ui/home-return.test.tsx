@@ -11,11 +11,13 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { Route as Inicio } from '#/routes/index'
-import type { HomeShelves } from '#/platform/sessions'
+import type { readHomeShelves } from '#/content/gallery'
 import { ValidatedForm } from './post-form'
+
+type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 
 const reads = vi.hoisted(() => ({
   shelves: vi.fn<() => Promise<HomeShelves>>(),
@@ -115,7 +117,7 @@ async function open() {
   await act(async () => {
     render(<RouterProvider router={router as never} />)
   })
-  await vi.waitFor(() => expect(asked).toHaveLength(1))
+  await waitFor(() => expect(asked).toHaveLength(1))
   const go = (to: string) =>
     act(async () => {
       await router.navigate({ to } as never)
@@ -146,23 +148,21 @@ const answer = (n: number, shelves: HomeShelves) =>
 
 it('keeps the shelves when she left before the reread settled', async () => {
   const page = await open()
-  await vi.waitFor(() =>
-    expect(document.querySelector(SKELETON)).not.toBeNull(),
-  )
+  await waitFor(() => expect(document.querySelector(SKELETON)).not.toBeNull())
   await answer(0, shelf('Antes'))
   expect(row('Antes')).not.toBeNull()
 
   await page.leave()
   expect(await page.back()).toBe(0)
-  await vi.waitFor(() => expect(asked).toHaveLength(2))
+  await waitFor(() => expect(asked).toHaveLength(2))
   // The reread is still held as she leaves and returns.
   await page.leave()
   expect(await page.back()).toBe(0)
   expect(row('Antes')).not.toBeNull()
 
-  await vi.waitFor(() => expect(asked).toHaveLength(3))
+  await waitFor(() => expect(asked).toHaveLength(3))
   await answer(2, shelf('Depois'))
-  await vi.waitFor(() => expect(row('Depois')).not.toBeNull())
+  await waitFor(() => expect(row('Depois')).not.toBeNull())
   expect(row('Antes')).toBeNull()
 })
 
@@ -179,12 +179,12 @@ it('keeps the shelves when the reread fails', async () => {
   await answer(0, shelf('Antes'))
   await page.leave()
   await page.back()
-  await vi.waitFor(() => expect(asked).toHaveLength(2))
+  await waitFor(() => expect(asked).toHaveLength(2))
   await answer(1, { failed: true, shelves: [] })
   expect(row('Antes')).not.toBeNull()
   await page.leave()
   await page.back()
-  await vi.waitFor(() => expect(asked).toHaveLength(3))
+  await waitFor(() => expect(asked).toHaveLength(3))
   await act(async () => asked[2]!.reject(new Error('down')))
   expect(row('Antes')).not.toBeNull()
 })
@@ -201,7 +201,7 @@ it('shows the skeletons after a mutation or for another person', async () => {
   expect(await page.back()).toBeGreaterThan(0)
   expect(row('Antes')).toBeNull()
   await answer(2, shelf('Depois'))
-  await vi.waitFor(() => expect(row('Depois')).not.toBeNull())
+  await waitFor(() => expect(row('Depois')).not.toBeNull())
 
   await page.leave()
   await page.back()
