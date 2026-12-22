@@ -15,7 +15,6 @@ export {
   type GallerySearch,
   type ListState,
   type GalleryOffer,
-  type GalleryKind,
   GALLERY_KINDS,
   GALLERY_PATH,
   GALLERY_SORTS,

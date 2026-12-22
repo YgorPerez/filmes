@@ -5437,12 +5437,16 @@ async function discoveryResults(
       : undefined,
   ])
   const films = groupTitles(rows, search.q)
-  // Todos and Anime have no Recomendação of their own: the films' (#2713).
-  const warnings =
-    kind === 'film' && search.tipo !== 'filme'
-      ? [...results.warnings, EXPLORE_WORDS.groupFilms]
-      : results.warnings
+  const warnings = groupWarnings(results.warnings, search)
   return { ...results, films, warnings, suggestions, total: films.length }
+}
+
+/** Todos and Anime have no Recomendação of their own: a group gets the
+ * films', and is told so (#2713). */
+function groupWarnings(warnings: readonly string[], search: GallerySearch) {
+  return search.tipo === undefined || search.tipo === 'anime'
+    ? [...warnings, EXPLORE_WORDS.groupFilms]
+    : warnings
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(

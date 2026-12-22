@@ -583,6 +583,10 @@ type Params = ReadonlyArray<string | number>
 const sortKeyed = (sort: BrowseSort): Exclude<BrowseSort, 'predicted'> =>
   sort === 'predicted' ? 'votes' : sort
 
+/** A row's kind: a Série de TV, else a film (#2713). */
+const titleKind = (row: SqlRow): TitleKind =>
+  text(row, 'kind') === 'show' ? 'show' : 'film'
+
 /** The page's films, with their IMDb genres. */
 const filmsOf = (rows: ReadonlyArray<Row>) =>
   Effect.gen(function* () {
@@ -599,7 +603,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       rating: numOrNull(row, 'nota_imdb'),
       votes: num(row, 'votos'),
       genres: genres.get(id) ?? [],
-      kind: text(row, 'kind') === 'show' ? 'show' : 'film',
+      kind: titleKind(row),
       ...(predicted !== undefined && {
         predicted: predicted?.value ?? null,
         confidence: predicted?.confidence ?? null,
