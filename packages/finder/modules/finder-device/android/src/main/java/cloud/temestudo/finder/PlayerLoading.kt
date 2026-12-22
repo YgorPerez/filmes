@@ -51,27 +51,24 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         indeterminateTintList = progressTintList
         progressBackgroundTintList = ColorStateList.valueOf(token(R.color.finder_lifted))
     }
-    private val remaining = TextView(context).apply {
+    private val remaining = SteadyText(context).apply {
         typeface = cinemaFont("archivo-regular")
         textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_l)
         setTextColor(token(R.color.finder_fg))
-        gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
     }
     /** The step, or the failure. */
-    private val step = TextView(context).apply {
+    private val step = SteadyText(context).apply {
         typeface = cinemaFont("archivo-strong")
         textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_l)
         setTextColor(token(R.color.finder_fg))
-        gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
     }
     /** Source switch notice, or the failure code and HTTP status (#2147). */
-    private val details = TextView(context).apply {
+    private val details = SteadyText(context).apply {
         typeface = cinemaFont("archivo-regular")
         textToken(if (tv) R.dimen.finder_text_body_l else R.dimen.finder_text_body_m)
         setTextColor(token(R.color.finder_fg))
-        gravity = Gravity.CENTER
         visibility = GONE
     }
     /** "Trocar fonte" or "Tentar novamente" after a failure. */
@@ -124,7 +121,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         if (game.visibility != VISIBLE || controlsActive) return false
         when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> game.visibility = GONE
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> game.visibility = INVISIBLE
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 heldKey = code
                 game.attempt()
@@ -208,11 +205,16 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     fun connect(note: String? = null) = progress(1, "Conectando", note)
     fun buffer(percent: Int, note: String? = null) = progress(2, "Preparando vídeo", note, percent)
 
+    private fun settle() = listOf(step, remaining, details, game).forEach(SteadyText::settle)
+
     private fun progress(index: Int, text: String, note: String? = null, percent: Int? = null) {
         visibility = VISIBLE
         bar.visibility = VISIBLE
         remaining.visibility = VISIBLE
-        if (phase < 0) game.begin()
+        if (phase < 0) {
+            settle()
+            game.begin()
+        }
         buffered = percent
         bar.isIndeterminate = percent == null
         if (percent != null) bar.progress = percent
@@ -222,7 +224,8 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         if (step.text.toString() != next) step.text = next
         estimate()
         if (details.text.toString() != note.orEmpty()) details.text = note.orEmpty()
-        details.visibility = if (note == null) GONE else VISIBLE
+        // Its row stays reserved, so a note coming or going does not push the game.
+        details.visibility = if (note == null) INVISIBLE else VISIBLE
         action.visibility = GONE
         alternative.visibility = GONE
     }
@@ -248,6 +251,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         visibility = VISIBLE
         game.visibility = GONE
         phase = -1
+        settle()
         remaining.visibility = GONE
         bar.visibility = GONE
         step.text = text
@@ -262,10 +266,15 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         cancel()
     }
 
+    /** Runs once the screen goes, when Android has already moved the focus of its buttons. */
+    var onHidden: () -> Unit = {}
+
     fun cancel() {
+        val was = visibility == VISIBLE
         game.visibility = GONE
         phase = -1
         visibility = GONE
+        if (was) onHidden()
     }
 
     private companion object {

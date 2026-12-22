@@ -153,16 +153,20 @@ open class ViewingActivity : Activity() {
     /** In picture-in-picture: no button over the small window. */
     private var floating = false
 
+    /** Whether the title on screen plays; at its end Media3 still wants to, and it does not. */
+    private val playingNow get() = if (controls.prepared != null) controls.player?.isPlaying == true
+        else titleView?.player?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true
+
     private fun refreshControls() {
         if (!::overlay.isInitialized) return
         val online = controls.prepared
         val local = titleView?.player?.takeIf { download != null }
         when {
-            online != null -> overlay.update(online.currentPosition, online.duration, online.isPlaying,
-                controls.player != null && !replacing, online.media3?.bufferedPosition?.toInt() ?: 0)
+            // The end keeps the controls: play watches it again.
+            online != null -> overlay.update(online.currentPosition, online.duration, playingNow, !replacing, online.media3?.bufferedPosition?.toInt() ?: 0)
             local != null -> overlay.update(local.currentPosition.toInt(),
                 local.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.toInt() ?: 0,
-                local.playWhenReady, localReady, local.bufferedPosition.toInt())
+                playingNow, localReady, local.bufferedPosition.toInt())
             else -> overlay.update(0, 0, false, false)
         }
         nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
@@ -548,6 +552,7 @@ open class ViewingActivity : Activity() {
             titleView?.let(::placeCues)
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        loading.onHidden = { if (overlay.shown) overlay.restFocus() }
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
         skip.attach(layout)
         languageOffer = LanguageOffer(this, television, ::acceptLanguage, ::declineLanguage)
@@ -555,12 +560,18 @@ open class ViewingActivity : Activity() {
         val toggle = if (offline) Button(this).apply {
             setOnClickListener {
                 val local = titleView?.player ?: return@setOnClickListener
-                if (local.playbackState == Player.STATE_ENDED) local.seekTo(0)
-                local.playWhenReady = !local.playWhenReady
+                if (local.playbackState == Player.STATE_ENDED) {
+                    nextEpisode.clear()
+                    local.seekTo(0)
+                    local.playWhenReady = true
+                } else local.playWhenReady = !local.playWhenReady
                 if (!local.playWhenReady) saveDownload(false)
                 refreshControls()
             }
-        } else controls.playPauseButton(this, nextEpisode::clear) { !replacing }
+        } else controls.playPauseButton(this, {
+            completedFilm = false
+            nextEpisode.clear()
+        }) { !replacing }
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
@@ -699,7 +710,7 @@ open class ViewingActivity : Activity() {
     }
 
     /** What plays now: the online title's Media3, or the download's. */
-    private val shownMedia get() = controls.player?.media3 ?: titleView?.player?.takeIf { download != null }
+    private val shownMedia get() = controls.prepared?.media3 ?: titleView?.player?.takeIf { download != null }
 
     private fun panelSections(): List<PanelSection> {
         val sections = mutableListOf<PanelSection>()
@@ -741,7 +752,7 @@ open class ViewingActivity : Activity() {
         language = playLanguage()
         val playback = media
         playback?.speak(code)
-        val shown = controls.player?.media3
+        val shown = controls.prepared?.media3
         val track = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO)?.firstOrNull { language(it.language) == language(code) }
         if (shown != null && playback != null && track != null) {
             playback.selectTracks(shown, shown.currentTracks, prepared?.audioHint)
@@ -849,9 +860,12 @@ open class ViewingActivity : Activity() {
         val original = titleId == session.optString("film") && local == null
         val card = (if (original) session.optJSONObject("details") else null)
             ?: (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
-        val title = local?.title ?: filmTitle ?: card?.optString("title")?.takeIf { it.isNotBlank() }
+        // A downloaded episode is saved as "série · código · nome": the bar names each once.
+        val code = local?.takeIf { it.show != null }?.let { "T${it.season}E${it.number}" }
+        val at = code?.let { local.title.indexOf(" · $it") } ?: -1
+        val title = local?.title?.let { if (at > 0) it.substring(0, at) else it } ?: filmTitle ?: card?.optString("title")?.takeIf { it.isNotBlank() }
             ?: (if (original) session.optString("title") else "").ifBlank { episode?.title ?: "" }
-        val subtitle = if (local?.show != null) "T${local.season}E${local.number}" else episode?.title?.takeUnless { it == title }
+        val subtitle = if (code != null) { if (at > 0) local.title.substring(at + 3) else code } else episode?.title?.takeUnless { it == title }
         val details = filmDetails?.takeIf { titleId == session.optString("film") && episode == null }
         return FilmFacts.of(title, details, card) to subtitle
     }
@@ -863,7 +877,7 @@ open class ViewingActivity : Activity() {
         val card = session.optJSONObject("details")?.takeIf { titleId == session.optString("film") && download == null }
         val title = episode?.let {
             if (film.title == it.title) it.title else "${film.title} · ${it.code}"
-        } ?: film.title
+        } ?: listOfNotNull(film.title, subtitle).joinToString(" · ")
         loading.describe(title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
     }
 
@@ -888,14 +902,18 @@ open class ViewingActivity : Activity() {
 
     private fun seekTo(value: Int) {
         if (replacing) return
-        val online = controls.player
+        // From the end too: Media3 goes on from there, and the title counts as playing again.
+        val online = controls.prepared
         if (online != null) return online.seekTo(value)
         titleView?.player?.takeIf { download != null }?.seekTo(value.toLong())
     }
 
     private fun seek(delta: Int) {
         if (replacing) return
-        controls.player?.let { it.seekTo(it.currentPosition + delta) }
+        val online = controls.prepared ?: return
+        // Past the end there is nothing to skip to, and ending twice would count twice.
+        if (controls.player == null && delta > 0) return
+        online.seekTo(online.currentPosition + delta)
     }
 
     private fun connect() {
@@ -907,10 +925,12 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
+        // The game asks for OK while it shows, before the choice that holds the focus; an arrow
+        // ends the game and hands OK back, and Back leaves.
+        if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
         if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
             return super.dispatchKeyEvent(event)
-        if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
             if (skip.shown && !overlay.shown &&
@@ -935,8 +955,7 @@ open class ViewingActivity : Activity() {
             }
             if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
                 event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-                val playing = controls.player?.isPlaying ?: titleView?.player?.playWhenReady ?: false
-                if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || playing == (event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE))
+                if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || playingNow == (event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE))
                     overlay.toggle.performClick()
                 showTransport()
                 return true
@@ -2921,6 +2940,7 @@ open class ViewingActivity : Activity() {
                         sourceAction(false)
                         loading.done()
                     }
+                    completedFilm = false
                     nextEpisode.clear()
                     val current = controls.titleReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)

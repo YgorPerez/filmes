@@ -3,7 +3,7 @@
 // `support.ts`.
 
 import { test as base, expect } from '@playwright/test'
-import { serverOf } from './servers'
+import { serverFor } from './run'
 
 /** Playwright's `test`, with `baseURL` on the app server of the test's file,
  * unless the config sets one. A test that fails says what the browser saw
@@ -11,9 +11,13 @@ import { serverOf } from './servers'
  * answered 5xx): a page on "Esta página não abriu" names no cause by itself, and
  * the CI keeps no trace. */
 export const test = base.extend<{ browserTroubles: void }>({
-  baseURL: async ({ baseURL }, provide, info) => {
-    await provide(baseURL ?? serverOf(info.file).origin)
-  },
+  // On a clock of its own: a file's first test waits for its server to start.
+  baseURL: [
+    async ({ baseURL }, provide, info) => {
+      await provide(baseURL ?? (await serverFor(info.file, info.parallelIndex)))
+    },
+    { scope: 'test', timeout: 120_000 },
+  ],
   browserTroubles: [
     async ({ page }, provide, info) => {
       const troubles: string[] = []
