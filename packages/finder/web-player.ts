@@ -780,6 +780,9 @@ export type Source = {
   /** The profile's language, whose files did not play in this browser: this
    * source plays another one, and the app is offered for it (#2578). */
   preferredAudio?: string
+  /** With `preferredAudio`: no Motor played beside the page, so installing it
+   * may play that language (#2765). */
+  motorless?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -2216,6 +2219,17 @@ function useSource(
         return found
       }
     }
+    /** A file in `wanted` this browser did not open or reach, and another
+     * way may (#2765). One Real-Debrid blocked does not count. */
+    const playsElsewhere = (wanted: string, cap: number) =>
+      preferredUnplayable.current > 0 ||
+      (listed.current.sourceDetails ?? []).some(
+        (d) =>
+          d.fileId &&
+          !blocked.current.has(d.fileId) &&
+          (d.resolution ?? 0) <= cap &&
+          speaks(d.audio, wanted),
+      )
     async function search() {
       let details = [...(source?.sourceDetails ?? [])].sort(
         (a, b) => a.next - b.next,
@@ -2522,11 +2536,14 @@ function useSource(
         : searched
       chosen = {
         ...found,
-        // Another language plays for the profile's, which did not play in
-        // this browser: the app is offered for it (#2578).
+        // Another language plays for the profile's, which this browser did
+        // not play or reach: the app or the Motor is offered (#2578, #2765).
         ...(preference &&
-          preferredUnplayable.current > 0 &&
-          !speaks(found.audio, preference) && { preferredAudio: preference }),
+          !speaks(found.audio, preference) &&
+          playsElsewhere(preference, Math.min(device, quality || device)) && {
+            preferredAudio: preference,
+            motorless: !engine.hasMotor(),
+          }),
         // The player says which language did not open, and which plays; the
         // file that played last comes back without a word (#2703).
         ...(preference &&
@@ -3487,6 +3504,7 @@ export function usePlayer(
     },
   )
   const { found, stalledVideo, languageInApp, ...shared } = controls
+  const [elsewhereClosed, setElsewhereClosed] = useState(false)
   const shown = controls.source
   const fileId = shown?.fileId
   // Once the source plays (its metadata in), the server's subtitles for it;
@@ -3645,6 +3663,7 @@ export function usePlayer(
         ),
     }
   }
+  const wantedElsewhere = languageInApp ?? shown?.preferredAudio
   return {
     ...shared,
     recovered: () => {
@@ -3657,6 +3676,16 @@ export function usePlayer(
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */
     preferredInApp: preferredInApp(shown),
+    /** The notice over the picture for that language (#2765): the app on a
+     * phone, the Motor on a computer without it, until she closes it. */
+    languageElsewhere:
+      wantedElsewhere && !elsewhereClosed
+        ? {
+            language: wantedElsewhere,
+            motor: shown?.motorless ? motorInstallers()[0]?.href : undefined,
+            close: () => setElsewhereClosed(true),
+          }
+        : undefined,
     /** Continuar no app once more (#2577): the server holds the place the
      * browser kept again, after the last hold expired. */
     continueAgain: (place: PlaybackResume) => {

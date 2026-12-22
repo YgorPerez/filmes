@@ -5842,6 +5842,23 @@ async function preferredThenFallback(page: Page) {
   return { asked, continued }
 }
 
+/** The notice holding `link` touches none of the player's buttons. */
+async function clearOfControls(page: Page, link: Locator) {
+  const box = (await link.locator('..').boundingBox())!
+  const player = page.getByLabel('Reprodução do filme').locator('..')
+  for (const button of await player.getByRole('button').all()) {
+    const other = await button.boundingBox()
+    const name = (await button.getAttribute('aria-label')) ?? ''
+    if (!other || name === 'Agora não') continue
+    const apart =
+      other.x >= box.x + box.width ||
+      box.x >= other.x + other.width ||
+      other.y >= box.y + box.height ||
+      box.y >= other.y + other.height
+    expect(apart, name).toBe(true)
+  }
+}
+
 /** Bruno's Reprodução with `language` as the preferred audio: `restore`
  * puts his own back. Only the page load reads it. */
 async function preferAudio(language: string) {
@@ -5887,11 +5904,43 @@ test.describe('automatic language', () => {
     const offer = page.getByRole('region', { name: 'Áudio no app' })
     await expect(offer).toContainText(/áudio em português/i)
     await snap(page, info, 'preferred-in-app', offer)
+    const notice = page.getByRole('link', { name: 'Português no app' })
+    await expect(notice).toBeVisible()
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await clearOfControls(page, notice)
+    }
+    await snap(page, info, 'language-in-app', video.locator('..'))
     await offer.getByRole('link', { name: 'Abrir no Finder' }).click()
     // The app is asked for pt-BR, never the English playing here.
     await expect.poll(() => continued).toHaveLength(1)
     expect(continued[0]).toMatchObject({ audio: 'pt-BR' })
   })
+})
+
+test('on a computer without the Motor, the notice offers it for her language, and stays closed (#2765)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes the profile')
+  await loginAsBruno(page)
+  await preferredThenFallback(page)
+  const restore = await preferAudio('pt-BR')
+  let start
+  try {
+    start = await filmPage(page)
+  } finally {
+    await restore()
+  }
+  const video = await startFilm(page, start)
+  const motor = page.getByRole('link', { name: 'Instalar o Motor' })
+  await expect(motor).toHaveAttribute('href', /filmes-motor-/)
+  await expect(
+    page.getByText(/O áudio em português .*não abre neste navegador/),
+  ).toBeVisible()
+  await clearOfControls(page, motor)
+  await snap(page, info, 'language-motor', video.locator('..'))
+  await page.getByRole('button', { name: 'Agora não' }).click()
+  await expect(motor).toHaveCount(0)
 })
 
 test.describe('chosen language', () => {
