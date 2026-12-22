@@ -171,7 +171,7 @@ describe('the preview’s words', () => {
       description:
         'Todo o Catálogo do Finder, dos mais votados. Filtre por gênero, década e Clima, ou busque pelo título.',
       cardTitle: 'Explorar o Catálogo',
-      subtitle: '1.234 filmes, dos mais votados',
+      subtitle: '1.234 títulos, dos mais votados',
     })
     // A Dono's filter is not a visitor's: the same card.
     expect(words({ visto: 'nao', ordem: 'prevista' }).title).toBe(
@@ -182,14 +182,23 @@ describe('the preview’s words', () => {
   it('follows the genre, the decades and the Clima', () => {
     expect(words({ genero: 'Horror' }, { total: 48 })).toEqual({
       title: 'Terror no Finder',
-      description: '48 filmes no Catálogo do Finder, dos mais votados.',
+      description: '48 títulos no Catálogo do Finder, dos mais votados.',
       cardTitle: 'Terror',
-      subtitle: '48 filmes, dos mais votados',
+      subtitle: '48 títulos, dos mais votados',
     })
     expect(words({ genero: 'Horror,Sci-Fi', decada: '1980,1990' }).title).toBe(
       'Terror e Ficção científica dos anos 80 e 90 no Finder',
     )
-    expect(words({ decada: 2000 }).title).toBe('Filmes dos anos 2000 no Finder')
+    expect(words({ decada: 2000 }).title).toBe(
+      'Títulos dos anos 2000 no Finder',
+    )
+    expect(words({ tipo: 'filme', decada: 2000 }).title).toBe(
+      'Filmes dos anos 2000 no Finder',
+    )
+    expect(words({ tipo: 'anime' }, { total: 2 })).toMatchObject({
+      title: 'Anime no Finder',
+      subtitle: '2 títulos, dos mais votados',
+    })
     expect(words({ clima: 'leve' }).title).toBe('Leve no Finder')
     expect(
       words({ tipo: 'serie', genero: 'Comedy' }, { total: 1 }),
@@ -204,9 +213,9 @@ describe('the preview’s description', () => {
   it('says the search, the other filters, what is out and the order', () => {
     expect(words({ q: 'farol' }, { total: 1 })).toEqual({
       title: 'Busca por “farol” no Finder',
-      description: '1 filme no Catálogo do Finder, dos mais votados.',
+      description: '1 título no Catálogo do Finder, dos mais votados.',
       cardTitle: 'Busca por “farol”',
-      subtitle: '1 filme, dos mais votados',
+      subtitle: '1 título, dos mais votados',
     })
     expect(
       words({
@@ -222,13 +231,13 @@ describe('the preview’s description', () => {
         ordem: 'curtos',
       }).description,
     ).toBe(
-      '1.234 filmes no Catálogo do Finder, com “casa” no título, país: Brasil, sem Comédia, nota 7,5 ou mais no IMDb, 10.000 votos ou mais, classificação até 12 anos, deste ano, entre os 250 de maior nota, dos mais curtos.',
+      '1.234 títulos no Catálogo do Finder, com “casa” no título, país: Brasil, sem Comédia, nota 7,5 ou mais no IMDb, 10.000 votos ou mais, classificação até 12 anos, deste ano, entre os 250 de maior nota, dos mais curtos.',
     )
     expect(
       words({ classificacao: 'L', ano: 'passado', ordem: 'titulo' })
         .description,
     ).toBe(
-      '1.234 filmes no Catálogo do Finder, classificação livre, do ano passado, em ordem alfabética.',
+      '1.234 títulos no Catálogo do Finder, classificação livre, do ano passado, em ordem alfabética.',
     )
     // A filter the title does not name keeps the page's title.
     expect(words({ com: 'Q42' }).title).toBe('Explorar o Catálogo')
@@ -262,7 +271,7 @@ describe('the preview’s card', () => {
     })
     expect(tag('og:image:alt')).toMatchObject({
       content:
-        'Terror no Finder: 1.234 filmes no Catálogo do Finder, dos mais votados.',
+        'Terror no Finder: 1.234 títulos no Catálogo do Finder, dos mais votados.',
     })
   })
 })

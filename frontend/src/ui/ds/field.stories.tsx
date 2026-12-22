@@ -542,6 +542,41 @@ export const SegmentedLinksScrollingToCurrent: SegmentedLinksStory = {
   },
 }
 
+/** Beside the search, away from the page's edge (#2713): the first view,
+ * current, stays in sight and the track does not open scrolled. */
+export const SegmentedLinksScrollingBesideSearch: SegmentedLinksStory = {
+  render: (args) => <segmentedLinksMeta.component {...args} />,
+  parameters: segmentedLinksMeta.parameters,
+  args: {
+    ...segmentedLinksMeta.args,
+    label: 'Tipo de título',
+    scroll: true,
+    options: [
+      { href: '#todos', label: 'Todos', current: true },
+      { href: '#filmes', label: 'Filmes', current: false },
+      { href: '#series', label: 'Séries', current: false },
+      { href: '#anime', label: 'Anime', current: false },
+    ],
+  },
+  decorators: [
+    (SegmentedLinksStory) => (
+      <div style={{ display: 'flex', width: 360, gap: 8 }}>
+        <div style={{ width: 180, flexShrink: 0 }} />
+        <div style={{ width: 172, minWidth: 0 }}>
+          <SegmentedLinksStory />
+        </div>
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', {
+      name: 'Tipo de título',
+    })
+    await waitFor(() => expect(nav).toHaveAttribute('data-more', 'end'))
+    await expect(nav.scrollLeft).toBe(0)
+  },
+}
+
 /** Every view fits: no fade. */
 export const SegmentedLinksScrollingFits: SegmentedLinksStory = {
   render: (args) => <segmentedLinksMeta.component {...args} />,

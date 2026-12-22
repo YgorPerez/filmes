@@ -66,7 +66,7 @@ async function journey(page: Page, origin: string) {
   })
   page.setDefaultTimeout(10000)
   const poster = page
-    .locator('[aria-label="Filmes"] a[href^="/filme/"]')
+    .locator('[aria-label="Títulos"] a[href^="/filme/"]')
     .first()
   // Sample on animation frames. Playwright locator retries can add hundreds
   // of milliseconds to these short intervals, especially as the intro ends.
@@ -78,7 +78,7 @@ async function journey(page: Page, origin: string) {
           .querySelector('details[name="explorar-filtros"] > summary')
           ?.checkVisibility() &&
         document
-          .querySelector('[aria-label="Filmes"] a[href^="/filme/"]')
+          .querySelector('[aria-label="Títulos"] a[href^="/filme/"]')
           ?.checkVisibility(),
     )
   }

@@ -139,17 +139,34 @@ export type BrowseSort = (typeof BROWSE_SORTS)[number]
 export const BROWSE_LIMIT = 24
 export const BROWSE_LIMIT_MAX = 60
 
-/** The Galeria's two kinds of title (#531): never mixed on a page. */
-const BROWSE_KINDS = [
-  'film',
-  'show',
-] as const satisfies ReadonlyArray<TitleKind>
+/** The Galeria's kinds (#531, #2713): films, Séries de TV, every Título
+ * on one page, or the Anime, films and Séries de TV together. */
+export const BROWSE_KINDS = ['film', 'show', 'all', 'anime'] as const
+export type BrowseKind = (typeof BROWSE_KINDS)[number]
+
+/** Anime (#2713): an IMDb Animation in Japanese or whose País do filme is
+ * Japan, by their Wikidata items. */
+const JAPANESE = 'Q5287'
+const JAPAN = 'Q17'
+const ANIME_SQL = `f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'Animation')
+  AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
+    OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}'))`
+
+/** The kind's test: films when the request names none, as the MCP has
+ * always had it; every kind passes `all`'s, which keeps the WHERE of a
+ * request with no other filter from being empty. */
+const kindClauses = (kind: BrowseKind = 'film'): Clause[] =>
+  kind === 'all'
+    ? [{ sql: 'TRUE', params: [] }]
+    : kind === 'anime'
+      ? [{ sql: ANIME_SQL, params: [] }]
+      : [{ sql: 'f.kind = ?', params: [kind] }]
 
 export interface BrowseRequest extends ShelfRequest {
   readonly requiredCuratedList?: string
-  /** Films (the default) or Séries de TV (#531), as a Recomendação: one
-   * kind a page. */
-  readonly kind?: TitleKind
+  /** Films (the default), Séries de TV (#531), every Título (`all`) or
+   * the Anime (#2713); each title on the page says its kind. */
+  readonly kind?: BrowseKind
   /** A title, as the Dono types it (#1477): only the titles one of whose
    * titles (Brazilian, original, akas) has it, folded as `searchCatalog`
    * folds it; under 2 letters, ignored. */
@@ -236,6 +253,8 @@ export interface BrowseFilm {
   readonly votes: number
   /** Its IMDb genres, in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
+  /** A film or a Série de TV (#2713): which page the title opens. */
+  readonly kind: TitleKind
   /** Under the `predicted` order: her Nota prevista, null with none. */
   readonly predicted?: number | null
   /** Under the `predicted` order, with a Nota prevista: how sure it is,
@@ -378,11 +397,9 @@ function filtersOf(
   person: string | null,
   clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  const where = ['f.kind = ?', ...clauses.map((clause) => clause.sql)]
-  const params: Array<string | number> = [
-    request.kind ?? 'film',
-    ...clauses.flatMap((clause) => clause.params),
-  ]
+  const all = [...kindClauses(request.kind), ...clauses]
+  const where = all.map((clause) => clause.sql)
+  const params: Array<string | number> = all.flatMap((clause) => clause.params)
   if (request.since !== undefined) {
     where.push('f.ano >= ?')
     params.push(request.since)
@@ -537,7 +554,7 @@ const rowsAfter =
     return Effect.gen(function* () {
       const rows = yield* (yield* Sqlite).read((db) =>
         db.all(
-          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
+          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind,
                     ${key} AS chave
              FROM filmes f
              ${release ? 'LEFT JOIN estreias rel ON rel.filme_id = f.id' : ''}
@@ -566,6 +583,10 @@ type Params = ReadonlyArray<string | number>
 const sortKeyed = (sort: BrowseSort): Exclude<BrowseSort, 'predicted'> =>
   sort === 'predicted' ? 'votes' : sort
 
+/** A row's kind: a Série de TV, else a film (#2713). */
+const titleKind = (row: SqlRow): TitleKind =>
+  text(row, 'kind') === 'show' ? 'show' : 'film'
+
 /** The page's films, with their IMDb genres. */
 const filmsOf = (rows: ReadonlyArray<Row>) =>
   Effect.gen(function* () {
@@ -582,6 +603,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       rating: numOrNull(row, 'nota_imdb'),
       votes: num(row, 'votos'),
       genres: genres.get(id) ?? [],
+      kind: titleKind(row),
       ...(predicted !== undefined && {
         predicted: predicted?.value ?? null,
         confidence: predicted?.confidence ?? null,
@@ -617,7 +639,7 @@ const NOT_RATED =
   'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)'
 
 /** The columns of a page's films. */
-const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos`
+const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind`
 
 /** The films of her set that pass the filters and she has not rated, by
  * the safe score of her Nota prevista (#1702), the highest first; a tie
@@ -932,7 +954,8 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
         db,
         listFiltersOf(request),
         request.awardStatus,
-        request.kind,
+        // A page that may hold Séries de TV counts their creators as people.
+        (request.kind ?? 'film') === 'film' ? 'film' : 'show',
       ),
     )
     const { where, params } = filtersOf(request, person, [
