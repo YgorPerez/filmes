@@ -70,7 +70,7 @@ Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licen
 
 O [APK estável](https://finder.temestudo.cloud/android/estavel/Finder.apk) e o [APK de teste](https://finder.temestudo.cloud/android/teste/Finder.apk) têm páginas permanentes com o histórico [estável](https://finder.temestudo.cloud/android/estavel/) e [de teste](https://finder.temestudo.cloud/android/teste/). Cada canal começa vazio (404). As páginas incluem versões anteriores de teste e ligam cada APK ao código correspondente. Os canais compartilham pacote, certificado e sequência crescente de códigos de versão. Para voltar ao estável, espere uma versão mais nova.
 
-Rode os comandos na pasta deste pacote com as ferramentas de compilação 36.0.0 do SDK. Aumente os dois campos de versão em `app-version.json`. Compile em ambiente privado com as quatro variáveis de assinatura originais. Mantenha as chaves fora do repositório. Remova as variáveis de assinatura antes de preparar a distribuição. Forneça o APK completo anterior de origem confiável e o arquivo completo de fontes revisado à parte, conforme a seção sobre origem. Nunca empacote um diretório de trabalho. As verificações automáticas não comprovam que o arquivo está completo nem detectam todos os segredos.
+Rode os comandos na pasta deste pacote com as ferramentas de compilação 36.0.0 do SDK. Aumente os dois campos de versão em `app-version.json`. Compile em ambiente privado com as quatro variáveis de assinatura originais. Mantenha as chaves fora do repositório. Remova as variáveis de assinatura antes de preparar a distribuição. Forneça o APK completo anterior de origem confiável e o arquivo completo de fontes revisado à parte, conforme a seção sobre origem. Nunca empacote um diretório de trabalho. O único `*.pem` aceito no arquivo de fontes é o certificado público `packages/finder/certs/updates.pem`, igual ao deste checkout. As verificações automáticas não comprovam que o arquivo está completo nem detectam todos os segredos.
 
 ```sh
 pnpm run prebuild && (cd android && ./gradlew assembleRelease)
@@ -83,7 +83,7 @@ ROOT é uma árvore local de distribuição fora do repositório. Para publicar,
 
 Os canais distribuem só APKs. Informe as novidades em português em `FINDER_RELEASE_NOTES` no passo `test`.
 
-As atualizações de JavaScript vêm do site, pelo `expo-updates` (#2757): cada push no `master` que muda o app publica o JavaScript para os APKs da mesma versão de runtime (a impressão digital do código nativo), assinado com a chave cujo certificado o app carrega em `certs/updates.pem`. Sem o certificado, o app não aceita atualização nenhuma. Uma mudança nativa pede um APK novo. A chave e o certificado vêm do `frontend/scripts/updates-wizard.sh`; a operação está em `docs/agents/operations.md`.
+As atualizações de JavaScript vêm do site, pelo `expo-updates` (#2757): cada push no `master` que muda o JavaScript do app o publica, depois do deploy, para os APKs da mesma versão de runtime (a impressão digital do código nativo), assinado com a chave cujo certificado o app carrega em `certs/updates.pem`. Sem o certificado, o app não aceita atualização nenhuma. Uma mudança nativa pede um APK novo. A chave e o certificado vêm do `frontend/scripts/updates-wizard.sh`; a operação está em `docs/agents/operations.md`.
 
 Em **Este aparelho › Versões e atualizações**, escolha o canal para consultar o histórico e verificar o APK disponível.
 

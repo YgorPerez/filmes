@@ -253,22 +253,31 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   // The sheet's searches read the Catálogo alone, so they answer her too.
   await openSheet(page, 'Filtros')
   const more = sheet(page, 'Filtros')
-  for (const [field, text, found] of [
-    ['Buscar diretor ou ator', 'Helena', 'Helena Prado'],
-    ['Buscar tag', 'omanc', 'Romance'],
+  for (const [group, field, text, found] of [
+    ['Diretor ou ator', 'Buscar diretor ou ator', 'Helena', 'Helena Prado'],
+    ['Tag', 'Buscar tag', 'omanc', 'Romance'],
   ] as const) {
+    // On the phone each search is on its facet's own screen (#2717).
+    const facet = onPhone(page) ? sheet(page, group) : more
+    if (onPhone(page))
+      await more.getByRole('button', { name: new RegExp(`^${group}`) }).click()
     // The server function answers her (a tag the group already lists
     // shows no new chip, so the answer itself is what is checked).
     const answer = page.waitForResponse(
       (response) =>
         response.url().includes('/_serverFn/') && response.url().includes(text),
     )
-    await more.getByRole('searchbox', { name: field }).fill(text)
+    await facet.getByRole('searchbox', { name: field }).fill(text)
     const response = await answer
     expect(response.ok()).toBe(true)
     expect(await response.text()).toContain(found)
+    if (found === 'Helena Prado')
+      await expect(
+        facet.getByRole('button', { name: /Helena Prado/ }),
+      ).toBeVisible()
+    if (onPhone(page))
+      await facet.getByRole('button', { name: 'Voltar' }).click()
   }
-  await expect(more.getByRole('button', { name: /Helena Prado/ })).toBeVisible()
 
   // What reads a Pessoa leaves her address, and Dar notas goes to Entrar.
   await page.goto('/explorar?visto=sim&ordem=prevista')

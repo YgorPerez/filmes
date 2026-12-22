@@ -16,6 +16,8 @@ type RouteKey = 'cold:/entrar' | 'cold:/' | 'nav:/amigos' | 'nav:/explorar'
 type NetworkBudget = {
   readme: string
   ceiling: Record<RouteKey, RouteMetrics>
+  /** The phone's Início also loads the offer of the Android app (#2864). */
+  phoneCeiling: Record<RouteKey, RouteMetrics>
 }
 
 const BUDGET_PATH = resolve(
@@ -149,6 +151,7 @@ function judgeNetworkBudget(
 test('network request, transfer-byte, and server-fn budgets hold on cold load and tab navigation', async ({
   browser,
   baseURL,
+  isMobile,
 }) => {
   if (!baseURL) throw new Error('baseURL is required')
   const origin = new URL(baseURL).origin
@@ -226,7 +229,10 @@ test('network request, transfer-byte, and server-fn budgets hold on cold load an
   }
 
   const budget = JSON.parse(readFileSync(BUDGET_PATH, 'utf8')) as NetworkBudget
-  const failures = judgeNetworkBudget(measured, budget.ceiling)
+  const failures = judgeNetworkBudget(
+    measured,
+    isMobile ? budget.phoneCeiling : budget.ceiling,
+  )
   expect(
     failures,
     `Network budget ratchet failed:\n${failures.join('\n')}\nMeasured:\n${JSON.stringify(measured, null, 2)}`,
