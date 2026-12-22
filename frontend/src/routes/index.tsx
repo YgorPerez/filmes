@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import type { QueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense } from 'react'
 import { readHomeLanding } from '#/content/sessions'
 import {
   readShowDone,
@@ -13,9 +12,9 @@ import { nameSearch, readProblemParam } from '#/content/person-action'
 import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
-import { ownerQuery } from '#/content/owner'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
+import { keptShelves, useLastShelves } from '#/ui/last-shelves'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
@@ -24,38 +23,6 @@ const GuideName = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('#/ui/people')).GuideName,
     }))
-
-type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
-
-/** Where the shelves she last saw are kept: under the Dono's key, so that
- * whatever drops her (a mutation) drops them. */
-const shelvesKey = (person: string) => [
-  ...ownerQuery.queryKey,
-  person,
-  'shelves',
-]
-
-/** Keeps `shelves` once they arrive, also after she left the page, and
- * gives the ones kept before. Only an effect writes: the server keeps none. */
-function useLastShelves(
-  client: QueryClient,
-  person: string,
-  shelves: Promise<HomeShelves> | HomeShelves | undefined,
-) {
-  useEffect(() => {
-    if (!shelves) return
-    // An entry a mutation dropped meanwhile stays dropped: late shelves only
-    // reach this one.
-    const kept = client.getQueryCache().build<HomeShelves>(client, {
-      queryKey: shelvesKey(person),
-      gcTime: Infinity,
-    })
-    void Promise.resolve(shelves).then((came) => {
-      if (!came.failed) kept.setData(came)
-    })
-  }, [client, person, shelves])
-  return client.getQueryData<HomeShelves>(shelvesKey(person))
-}
 
 // A visitor's Hoje is its own chunk: a Dono's never loads it (#2063).
 const VisitorHome = import.meta.env.SSR
@@ -87,12 +54,9 @@ export const Route = createFileRoute('/')({
     if (!owner) return visitorLanding()
     // A reread that fails keeps the ones she had (#2877).
     const shelves = readHomeShelves()
-      .catch((): HomeShelves => ({ failed: true, shelves: [] }))
+      .catch(() => ({ failed: true, shelves: [] }))
       .then((came) =>
-        came.failed
-          ? (queryClient.getQueryData<HomeShelves>(shelvesKey(owner.person)) ??
-            came)
-          : came,
+        came.failed ? (keptShelves(queryClient, owner.person) ?? came) : came,
       )
     const [landing, alert] = await Promise.all([
       readHomeLanding(),
