@@ -191,6 +191,54 @@ export const SHOW_PAGE: FilmPage = {
   },
 }
 
+const PROFILE = {
+  preferredAudioLanguage: 'pt-BR',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
+  autoplay: true,
+  autoSkip: false,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleSize: 'medium',
+  subtitleStyle: 'white',
+  subtitleAutosync: true,
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
+} as const
+
+/** `page` where Bruno's Casa plays it: the film, or every episode. */
+export const playable = (page: FilmPage): FilmPage => ({
+  ...page,
+  viewer: {
+    ...page.viewer!,
+    watchlist: { date: '2026-11-02', source: 'filmes' },
+    ...(page.kind === 'film'
+      ? {
+          playbackPosition: {
+            household: 'casa-do-bruno',
+            position: 0,
+            profile: PROFILE,
+          },
+        }
+      : {
+          episodePlayback: {
+            households: Object.fromEntries(
+              page.seasons.flatMap((s) =>
+                s.episodes.map((e) => [
+                  `${e.season}:${e.number}`,
+                  'casa-do-bruno',
+                ]),
+              ),
+            ),
+            profile: PROFILE,
+          },
+        }),
+  },
+})
+
 /** The public Listas with the title, the followed owners' first. */
 export const listsWith = (
   film: string,

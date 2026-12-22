@@ -6,6 +6,7 @@ import {
 } from '@filmes/finder/title-page'
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
 import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
+import { Icon, PlayIcon } from './ds/icons'
 
 export type Preview = {
   episode: string
@@ -146,7 +147,12 @@ function Selector({ seasons, current, select }: SelectorProps) {
         aria-label={seasonLabel(current)}
         onClick={() => setOpen(!open)}
       >
-        Temporada {current} ▾
+        Temporada {current}
+        <Icon
+          name="chevronDown"
+          size={20}
+          className={open ? 'rotate-180' : undefined}
+        />
       </button>
       {open && (
         <div className="mt-2 flex flex-col gap-2">
@@ -171,41 +177,26 @@ function Selector({ seasons, current, select }: SelectorProps) {
   )
 }
 
+/** An episode's still beside its title; without one, the tone alone. The
+ * title says the code, once. */
 export function EpisodePreview({
   item,
   image,
   status,
+  playable = true,
   children,
 }: {
   item: Preview
   image?: string | null
   status?: string | null
+  /** It plays here, so the still says so. */
+  playable?: boolean
   children?: ReactNode
 }) {
-  const [failed, fail] = useState<string[]>([])
-  const [loaded, setLoaded] = useState<string>()
-  const src = [item.still, image].find((url) => url && !failed.includes(url))
   return (
     <div className="@container w-full min-w-0">
-      <div className="flex flex-col gap-3 @[360px]:flex-row">
-        <div
-          aria-hidden="true"
-          className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden self-start rounded-sm bg-sunken text-title-s text-fg-2 @[360px]:w-[108px]"
-        >
-          {item.code ?? '▶'}
-          {src && (
-            <img
-              key={src}
-              alt=""
-              loading="lazy"
-              className="absolute inset-0 size-full object-cover"
-              style={{ opacity: loaded === src ? 1 : 0 }}
-              src={src}
-              onLoad={() => setLoaded(src)}
-              onError={() => fail((urls) => [...urls, src])}
-            />
-          )}
-        </div>
+      <div className="flex flex-col gap-3 @min-[320px]:flex-row">
+        <Still urls={[item.still, image]} playable={playable} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-anywhere">
           <h3 className="text-title-s">
             {item.code && item.code + ' · '}
@@ -218,6 +209,44 @@ export function EpisodePreview({
           <EpisodeSynopsis item={item} />
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The first of `urls` that loads. */
+function Still({
+  urls,
+  playable,
+}: {
+  urls: readonly (string | null | undefined)[]
+  playable: boolean
+}) {
+  const [failed, fail] = useState<ReadonlySet<string>>(new Set())
+  const [loaded, setLoaded] = useState<string>()
+  const src = urls.find((url) => url && !failed.has(url))
+  return (
+    <div
+      aria-hidden="true"
+      className="relative flex aspect-video w-full shrink-0 items-center justify-center self-start overflow-hidden rounded-sm bg-sunken text-fg-2 @min-[320px]:w-[108px]"
+    >
+      {!playable && <Icon name="film" size={24} />}
+      {src && (
+        <img
+          key={src}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 size-full object-cover"
+          style={{ opacity: loaded === src ? 1 : 0 }}
+          src={src}
+          onLoad={() => setLoaded(src)}
+          onError={() => fail(new Set([...failed, src]))}
+        />
+      )}
+      {playable && (
+        <span className="relative flex size-8 items-center justify-center rounded-full bg-canvas text-fg">
+          <PlayIcon />
+        </span>
+      )}
     </div>
   )
 }
