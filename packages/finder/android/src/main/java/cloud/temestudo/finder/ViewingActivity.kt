@@ -594,13 +594,10 @@ open class ViewingActivity : Activity() {
         episodesButton = overlay.action(episodes, R.drawable.player_list) {
             openEpisodes(episodes)
         }.apply { visibility = View.GONE }
-        if (phone == null) {
-            overlay.action(tracks, R.drawable.player_tracks) {
-                if (!ended && !replacing) overlay.openPanel(tracks, ::panelSections, "audio")
-            }
-        } else {
-            trackAction("Áudio", R.drawable.player_audio, "audio")
-            trackAction("Legendas", R.drawable.player_tracks, "subtitles")
+        overlay.action(tracks, R.drawable.player_speech) {
+            if (ended || replacing) return@action
+            if (phone == null) overlay.openPanel(tracks, ::panelSections, "audio")
+            else overlay.openMenu(tracks, rows = ::trackMenu)
         }
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
@@ -657,24 +654,24 @@ open class ViewingActivity : Activity() {
             }
     }
 
-    private fun trackAction(title: String, icon: Int, key: String) = overlay.action(title, icon) {
-        if (ended || replacing) return@action
-        overlay.openMenu(title) {
-            val sections = panelSections()
-            val tracks = sections.firstOrNull { it.key == key }
-                ?: PanelSection(key, title, note = "O vídeo ainda está abrindo.")
-            val audio = key == "audio"
-            buildList {
-                add(MenuRow(if (audio) "Faixa" else "Idioma e faixa", icon,
-                    tracks.chosen() ?: tracks.note, list = tracks))
-                if (audio) sections.firstOrNull { it.key == "language" }?.let { add(MenuRow("Idioma", icon, it.chosen(), list = it)) }
-                if (!audio) {
-                    appearanceMenu()?.let { add(it) }
-                    for (section in sections) when (section.key) {
-                        "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
-                        "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
-                    }
-                }
+    /**
+     * Áudio e legendas on the phone (#2253, #2720): one button, as on the web and the TV, that opens
+     * a menu with what plays now in each row, the audio first and then every subtitle control.
+     */
+    private fun trackMenu(): List<MenuRow> {
+        val sections = panelSections()
+        fun tracks(key: String, title: String) = sections.firstOrNull { it.key == key }
+            ?: PanelSection(key, title, note = "O vídeo ainda está abrindo.")
+        val audio = tracks("audio", "Áudio")
+        val subtitles = tracks("subtitles", "Legendas")
+        return buildList {
+            add(MenuRow("Áudio", R.drawable.player_audio, audio.chosen() ?: audio.note, list = audio))
+            sections.firstOrNull { it.key == "language" }?.let { add(MenuRow("Idioma do áudio", R.drawable.player_audio, it.chosen(), list = it)) }
+            add(MenuRow("Legenda", R.drawable.player_tracks, subtitles.chosen() ?: subtitles.note, list = subtitles))
+            appearanceMenu()?.let { add(it) }
+            for (section in sections) when (section.key) {
+                "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
+                "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
             }
         }
     }
@@ -892,7 +889,7 @@ open class ViewingActivity : Activity() {
         if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
             return super.dispatchKeyEvent(event)
-        if (loading.startupKey(event, overlay.locked || overlay.panel.isOpen || nextEpisode.offered)) return true
+        if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
             if (skip.shown && !overlay.shown &&
