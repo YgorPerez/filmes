@@ -4682,6 +4682,81 @@ test('portrait browser bar resize preserves explicit fullscreen @layout', async 
   await expect.poll(() => inFullscreen(page)).toBe(true)
 })
 
+/** One file per language, best first, as the resolver lists them. */
+function filesIn(...tags: string[]) {
+  return tags.map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1).repeat(64),
+    audio: [tag],
+  }))
+}
+
+/** The film's page, and its button once a press works. */
+async function filmPage(page: Page) {
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  return start
+}
+
+test('a play counts the files in her language and offers another one while it looks @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const sourceDetails = filesIn('de', 'de', 'de', 'en')
+  const sources = sourceDetails.map((d) => d.next)
+  const advance = {
+    next: 1,
+    fileId: sourceDetails[0].fileId,
+    reason: 'no_source',
+    remaining: 3,
+  }
+  const held = Promise.withResolvers<void>()
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as {
+      from: number
+      avoidAudio?: string
+    }
+    if (body.avoidAudio) {
+      const response = await route.fetch()
+      const json = (await response.json()) as object
+      return route.fulfill({
+        response,
+        json: { ...json, ...sourceDetails[3], sources, sourceDetails },
+      })
+    }
+    if (body.from === 0)
+      return route.fulfill({
+        json: { advance, sources, sourceDetails, originalAudio: ['de'] },
+      })
+    await held.promise
+    await route.abort()
+  })
+  const start = await filmPage(page)
+  await start.click()
+  const step = page
+    .getByRole('status')
+    .filter({ hasText: 'Procurando em alemão, 2 de 3' })
+  await expect(step).toBeVisible()
+  await snap(page, info, 'language', step.locator('../..'))
+  const other = page.getByRole('button', { name: 'Assistir em outro idioma' })
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/resolver') &&
+      Boolean(request.postDataJSON().avoidAudio),
+  )
+  await other.press('Enter')
+  expect((await asked).postDataJSON()).toMatchObject({ avoidAudio: 'de' })
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await expect(other).toHaveCount(0)
+  held.resolve()
+})
+
 test('German selection remains identified while its resolver is pending @layout', async ({
   page,
 }) => {
@@ -4906,7 +4981,7 @@ for (const outcome of [
       // The search prepares two files at once: while Fonte 6 is held, the
       // other may be ready before this looks, and the status says that instead.
       await expect(
-        panel.getByText(/Procurando áudio em Alemão|Uma fonte já está pronta/i),
+        panel.getByText(/Procurando em alemão|Uma fonte já está pronta/i),
       ).toBeVisible()
       await expect(
         panel.getByRole('button', { name: 'Cancelar' }),

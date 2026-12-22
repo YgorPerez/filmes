@@ -130,6 +130,9 @@ export type Ranking = {
   /** The audio she picked for this play: it ranks in place of the profile's
    * language (#2575). */
   requestedAudio?: string
+  /** The language she stopped waiting for ("Assistir em outro idioma", #2703):
+   * its files rank behind the others, which no language orders. */
+  avoidAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
@@ -380,13 +383,14 @@ export function rank(
   ranking: Ranking,
 ): (Stream & { route?: 'torrent' })[] {
   const language = ranking.requestedAudio ?? ranking.language
+  const { avoidAudio } = ranking
   const standing = standingOf(ranking)
   const key = (s: Stream, route: PlaybackRoute, compared = true) => {
     const way = delivery(s, ranking)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),
-      last(!speaks(s, language)),
+      last(avoidAudio ? speaks(s, avoidAudio) : !speaks(s, language)),
       last(!sustainable(s, seen)),
       last(!readyInBrowser(s, route, language, ranking, seen)),
       -(s.resolution ?? 0),

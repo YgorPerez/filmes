@@ -6,6 +6,8 @@
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
+import { languageName } from './subtitles.ts'
+
 const origin =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
 
@@ -15,6 +17,24 @@ export function resolverOrigin(value?: string | null) {
 
 export const attemptNote = (n: number) =>
   `Tentando fonte compatível · tentativa ${n}`
+
+/** A language in the middle of a sentence: "alemão". */
+const inSentence = (code: string) => {
+  const name = languageName(code)
+  return name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1)
+}
+
+/** The files in the wanted language, while the play tries them (#2703):
+ * "Procurando em alemão, 4 de 15". */
+export const languageNote = (code: string, tried: number, total: number) =>
+  `Procurando em ${inSentence(code)}, ${Math.min(tried + 1, total)} de ${total}`
+
+/** None of them opened: which language plays instead, when the file says it. */
+export const missedNote = (code: string, playing?: string) =>
+  `Nenhuma fonte abriu em ${inSentence(code)}. ` +
+  (playing ? `Tocando em ${inSentence(playing)}.` : 'Tocando em outro idioma.')
+
+export const OTHER_LANGUAGE = 'Assistir em outro idioma'
 
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */

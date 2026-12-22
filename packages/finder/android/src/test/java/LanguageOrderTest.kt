@@ -157,6 +157,59 @@ class LanguageOrderTest {
         assertFalse(viewing.asked.last().has("requestedAudio"))
     }
 
+    private fun listed(vararg files: Pair<String, String>) = JSONArray(files.mapIndexed { i, (file, audio) ->
+        JSONObject().put("next", i + 1).put("fileId", file).put("audio", JSONArray().put(audio))
+    })
+
+    private fun Viewing.notice() = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+
+    @Test fun theOriginalIsLookedForInTheTitlesOwnLanguageOnceTheResolverSaysIt() {
+        val viewing = open("original")
+        val files = listed(german to "de", english to "en")
+        viewing.reply(source(1, german, "de").put("originalAudio", JSONArray("[\"de\"]")).put("sourceDetails", files))
+        ready()
+        error()
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        viewing.reply(JSONObject().put("error", "no_source"))
+        assertTrue(viewing.asked.last().getBoolean("refresh"))
+        viewing.reply(JSONObject().put("sourceDetails", files))
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        viewing.reply(source(2, english, "en"))
+        ready()
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.notice())
+    }
+
+    @Test fun withNoFileInTheOriginalLanguageThePlaySaysSoAndGoesOn() {
+        val viewing = open("original")
+        viewing.reply(source(2, english, "en").put("originalAudio", JSONArray("[\"de\"]")).put("sourceDetails", listed(english to "en")))
+        ready()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.notice())
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun phoneOffersAnotherLanguageWhileItLooksForHers() = anotherLanguage(false)
+
+    @Test fun tvOffersAnotherLanguageWhileItLooksForHers() = anotherLanguage(true)
+
+    private fun anotherLanguage(tv: Boolean) {
+        val viewing = open(tv = tv)
+        val button = viewing.screen().allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Assistir em outro idioma" }
+        assertTrue(viewing.screen().allViews.filterIsInstance<Button>().any { it.isShown && it.text == "Cancelar" })
+        if (tv) assertTrue(button.hasFocus())
+        val late = viewing.answer
+        button.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(viewing.asked.last().has("requestedAudio"))
+        assertEquals("de", viewing.asked.last().getString("avoidAudio"))
+        // What was on its way in her language changes nothing.
+        late(source(1, german, "de"))
+        viewing.reply(source(2, english, "en"))
+        ready()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+        assertFalse(viewing.shown("Assistir em outro idioma"))
+    }
+
     @Test fun phoneSourceSheChoosesAsksForNoLanguage() = chosenSource(false)
 
     @Test fun tvSourceSheChoosesAsksForNoLanguage() = chosenSource(true)

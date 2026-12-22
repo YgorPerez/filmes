@@ -65,12 +65,14 @@ open class ViewingActivity : Activity() {
             ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
         /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
         val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
-        val audioHint: String? by lazy {
+        /** The one language the file says it has, as it names it. */
+        val audioTag: String? by lazy {
             val detail = SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }
             val tags = data.optJSONArray("audio")
             val audio = List(tags?.length() ?: 0) { tags!!.optString(it) } + detail?.audio.orEmpty()
-            if (detail?.ambiguousAudio == true) null else audio.map(::language).distinct().singleOrNull()
+            if (detail?.ambiguousAudio == true) null else audio.distinctBy(::language).singleOrNull()
         }
+        val audioHint: String? get() = audioTag?.let(::language)
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
         /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
         val subtitleFile get() = SubtitleFile.of(data.optJSONObject("subtitleFile"))
@@ -1110,6 +1112,8 @@ open class ViewingActivity : Activity() {
     private fun resetAttempts() {
         deviceTried = 0
         remaining = Int.MAX_VALUE
+        languageTried = 0
+        missedLanguage = null
         preparingFiles.clear()
         terminalReason = "no_source"
     }
@@ -1120,14 +1124,34 @@ open class ViewingActivity : Activity() {
     }
 
     private fun cancelAction() {
-        loadingChoice = Pair({
+        val cancel = {
             ++resolution
             finish()
-        }, null)
-        loading.action.text = "Cancelar"
+        }
+        // While it looks for her language, she can take any other (#2703).
+        val another = language.requested != null && controls.prepared == null
+        loadingChoice = if (another) Pair(::watchInAnotherLanguage, cancel) else Pair(cancel, null)
+        loading.action.text = if (another) PlaybackRecovery.OTHER_LANGUAGE else "Cancelar"
         loading.action.visibility = View.VISIBLE
-        if (isTelevision()) loading.action.requestFocus()
+        loading.alternative.text = "Cancelar"
+        loading.alternative.visibility = if (another) View.VISIBLE else View.GONE
+        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.action.requestFocus()
     }
+
+    /** "Assistir em outro idioma": the files in her language stop, and any other plays. */
+    private fun watchInAnotherLanguage() {
+        race?.cancel()
+        cancelOpening()
+        language.avoid()
+        missedLanguage = null
+        remaining = Int.MAX_VALUE
+        resolve(titleId, 0)
+    }
+
+    /** The language no file opened in, until the play says which one took its place (#2703). */
+    private var missedLanguage: String? = null
+    /** Files in the wanted language that did not open, for the count the loading screen shows. */
+    private var languageTried = 0
     private var stalls = 0
     private var stallWatch = StallWatch()
     private var playingSource: Source? = null
@@ -1488,6 +1512,7 @@ open class ViewingActivity : Activity() {
                 }
                 return@requestSource
             }
+            response?.let(::learnLanguage)
             if (response != null && (response.has("advance") || response.has("url") || response.has("torrent")))
                 language.offered(body.has("requestedAudio"), response.optJSONArray("audio"))
             response?.optJSONObject("failures")?.let { failures ->
@@ -1559,6 +1584,16 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    /** A play in the original learns which language that is, and whether any file speaks it (#2703). */
+    private fun learnLanguage(response: JSONObject) {
+        val details = response.optJSONArray("sourceDetails")
+        if (!language.learn(response.optJSONArray("originalAudio"), details)) return
+        val wanted = language.preferred ?: return
+        if (details == null || language.spokenBy(details, wanted) || language.speaks(response.optJSONArray("audio"))) return
+        missedLanguage = wanted
+        language.giveUp()
+    }
+
     /** What every resolver request of this play says: the title, who watches, what failed and the languages. */
     private fun resolverBody(id: String, from: Int, choice: Int?, manual: Boolean, excluded: Set<String>): JSONObject {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
@@ -1572,7 +1607,7 @@ open class ViewingActivity : Activity() {
         body.put("blocked", JSONArray(blockedFiles))
         if (!manual) body.put("links", attemptedLinks)
         // A reopened play goes straight to the file that played last, whatever its language (#2607).
-        if (!manual && language.picked == null && failedFiles.isEmpty() && blockedFiles.isEmpty())
+        if (!manual && language.picked == null && language.avoided == null && failedFiles.isEmpty() && blockedFiles.isEmpty())
             store.lastFile(chooser, playedTitle(id))?.let { body.put("preferredFile", it) }
         language.write(body, asking = !manual && !body.has("preferredFile"))
         body.put("chooser", chooser).put("sources", true)
@@ -1626,7 +1661,7 @@ open class ViewingActivity : Activity() {
             sourceAction(failed = false)
             return
         }
-        if (picked != null) tell("Nenhuma fonte com áudio em $picked. Tocando outro idioma.")
+        missedLanguage = language.preferred
         resolve(id, from, choice)
     }
 
@@ -1775,7 +1810,12 @@ open class ViewingActivity : Activity() {
         nextEpisode.clear()
         showTransport()
         stopSource()
-        loading.search(PlaybackRecovery.attemptNote(deviceTried + 1))
+        val wanted = language.requested
+        val before = languageTried
+        fun note(tried: Int) =
+            if (wanted == null) PlaybackRecovery.attemptNote(deviceTried + 1)
+            else PlaybackRecovery.languageNote(wanted, before + tried, before + candidates.size)
+        loading.search(note(0))
         if (recovering) recoveryActions() else cancelAction()
         val ranked = language.requested ?: language.preferred
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
@@ -1798,11 +1838,13 @@ open class ViewingActivity : Activity() {
                 if (error is NobodyAnswered) observations.record(file, TorrentObservation.NO_PEERS)
                 failures++
             },
-            waiting = { if (current() && controls.prepared == null) loading.search(READY_WAIT) },
+            waiting = { if (current() && controls.prepared == null) loading.note(READY_WAIT) },
+            tried = { if (wanted != null && current()) loading.note(note(it)) },
             finished = { result ->
                 if (race === self) race = null
                 if (current()) {
                     deviceTried += failures
+                    if (wanted != null) languageTried += failures
                     result.fold({ (_, ready) -> startAlternative(id, ready.first, ready.second, step) }, { step() })
                 }
             },
@@ -2052,6 +2094,15 @@ open class ViewingActivity : Activity() {
      */
     private fun tellSource(source: Source) {
         val switched = active != 0 && active != source.next
+        missedLanguage?.let { missed ->
+            missedLanguage = null
+            val playing = source.audioTag
+            if (playing == null || !speaksLanguage(JSONArray().put(playing), missed)) {
+                chosenSource = false
+                fellBack = false
+                return tell(PlaybackRecovery.missedNote(missed, playing))
+            }
+        }
         if (chosenSource || fellBack || switched) {
             val label = sourceLabel(source.data.optJSONArray("sourceDetails"), source.next) ?: sourceNumber(source.next)
             tell(switchNotice(Switch.Source(label, automatic = !chosenSource && (fellBack || switched))))

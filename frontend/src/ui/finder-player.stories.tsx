@@ -35,6 +35,7 @@ const player = {
   recovering: '',
   recovered: idle,
   stopRecovery: idle,
+  watchAnotherLanguage: undefined,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
