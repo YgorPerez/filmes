@@ -2002,9 +2002,12 @@ function useSource(
     const shown = engine.reopen(kept)
     const readPosition = startHere(live)
     show(shown, quality)
-    window.setTimeout(() => {
-      if (current() && replaying.current && !live()) leaveReplay()
-    }, LINK_WAIT_MS)
+    window.setTimeout(
+      () => {
+        if (current() && replaying.current && !live()) leaveReplay()
+      },
+      kept.download ? CONVERTED_WAIT_MS : LINK_WAIT_MS,
+    )
     function stop(error: unknown) {
       const reason =
         error instanceof AdvanceSource
@@ -2902,6 +2905,9 @@ function useSource(
 /** How long the kept link has to show the film; then the title is searched
  * for (#2889). */
 const LINK_WAIT_MS = 10_000
+/** The same through Real-Debrid's converter: past what the page waits for a
+ * converter that is down, before it plays the file as it is. */
+const CONVERTED_WAIT_MS = 20_000
 
 /** The server refuses the play itself, not a source of it. */
 function refuses(error: unknown) {
