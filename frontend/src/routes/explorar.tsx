@@ -21,8 +21,6 @@ import {
   type ReleasesHighlight,
 } from '#/content/explore-search'
 import { releasesAskForAPessoa, visitorReleasesSearch } from '#/content/paths'
-import { Releases } from '#/ui/shelf-page'
-import { ArrivalsScreen } from '#/ui/arrivals'
 import { useListPages } from '#/ui/social-queries'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
@@ -59,6 +57,19 @@ const RatingMode = import.meta.env.SSR
   ? (await import('#/ui/ratings')).RatingMode
   : lazy(async () => ({
       default: (await import('#/ui/ratings')).RatingMode,
+    }))
+
+// The Lançamentos and Chegou load only when their Destaque is on (#2715):
+// the plain Explorar keeps within its network budget.
+const Releases = import.meta.env.SSR
+  ? (await import('#/ui/shelf-page')).Releases
+  : lazy(async () => ({
+      default: (await import('#/ui/shelf-page')).Releases,
+    }))
+const ArrivalsScreen = import.meta.env.SSR
+  ? (await import('#/ui/arrivals')).ArrivalsScreen
+  : lazy(async () => ({
+      default: (await import('#/ui/arrivals')).ArrivalsScreen,
     }))
 
 // Explorar is the Galeria (#556, #1478): the grid of the whole Catálogo,
@@ -232,11 +243,13 @@ function ExploreRoute() {
   return (
     <OpenPage alert={alert}>
       {'destaque' in search ? (
-        search.destaque === 'lancamentos' ? (
-          <ReleasesRoute search={search} />
-        ) : (
-          <ArrivalsRoute />
-        )
+        <Suspense fallback={<PageSkeleton shape="grid" />}>
+          {search.destaque === 'lancamentos' ? (
+            <ReleasesRoute search={search} />
+          ) : (
+            <ArrivalsRoute />
+          )}
+        </Suspense>
       ) : search.avaliar ? (
         <Suspense fallback={<PageSkeleton shape="grid" />}>
           <RatingModeRoute key={search.pessoa} search={search} />
