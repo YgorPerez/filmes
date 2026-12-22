@@ -1,18 +1,19 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label, link } from './access'
-import { TitleCard } from './cinema'
+import { Choice, label } from './access'
 import type { Episode, Season } from './client'
-import { DownloadAction, DownloadDestination } from './downloads'
+import { DownloadAction } from './downloads'
+import { BackLink } from './page-parts'
 import { PhoneEpisode, SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
-import { EpisodePicker, FilmIdentity } from './screens'
+import { EpisodePicker } from './screens'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import {
   account,
   ANA,
   downloads,
+  FILM,
   listen,
   noChoices,
   SEASONS,
@@ -23,21 +24,20 @@ import {
   titleClient,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
-import { titleFacts } from './title-facts'
 import {
   chooseEpisode,
   seasonFor,
   showAction,
   type ShowProgressView,
 } from './title-page'
-import { TitleSections } from './title-sections'
+import { TitleHeader, TitleSections } from './title-sections'
 import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
 // The page of a series on the phone and the TV (#2723, path `/serie/$id`),
-// in the order of the `shelf` view's `if (film)` in `index.tsx`: the poster
-// beside the title and its facts, then the page's sections with the
+// in the order of the `shelf` view's `if (film)` in `index.tsx`: the header
+// with her next episode to play, then the page's sections with the
 // episodes among them, and the synopsis last. The episodes are
 // `ShowEpisodes`, which `index.tsx` keeps to itself and which reads her
 // history from the server: `Episodes` below draws the same pieces from the
@@ -73,7 +73,8 @@ function download(target: Season | Episode) {
       title={
         season ? 'Baixar temporada ' + target.number : 'Baixar ' + target.code
       }
-      short={season ? 'Baixar temporada inteira' : 'Baixar episódio'}
+      short={season ? 'Baixar temporada inteira' : undefined}
+      icon={!season}
       save={done}
     />
   )
@@ -83,9 +84,11 @@ function download(target: Season | Episode) {
 function Episodes({
   television,
   viewer,
+  header,
   actions,
 }: {
   television: boolean
+  header: (play: ReactNode) => ReactNode
   viewer?: ShowProgressView
   actions: ReactNode
 }) {
@@ -103,16 +106,18 @@ function Episodes({
   const total = SEASONS.reduce((sum, row) => sum + row.episodes.length, 0)
   return (
     <>
-      <View className="flex-row flex-wrap items-center gap-2">
-        {primary && (
-          <Choice primary preferred onPress={press}>
-            <PlayLabel>{primary.label}</PlayLabel>
+      {header(
+        <View className="flex-row flex-wrap items-center gap-2">
+          {primary && (
+            <Choice primary preferred onPress={press}>
+              <PlayLabel>{primary.label}</PlayLabel>
+            </Choice>
+          )}
+          <Choice onPress={press}>
+            <Text className={label}>{chooseEpisode}</Text>
           </Choice>
-        )}
-        <Choice onPress={press}>
-          <Text className={label}>{chooseEpisode}</Text>
-        </Choice>
-      </View>
+        </View>,
+      )}
       {television && (
         <>
           <Text className={label}>Quem está assistindo?</Text>
@@ -170,7 +175,7 @@ function Episodes({
             <PhoneEpisode
               key={item.episode}
               preferred={false}
-              item={item}
+              item={item.number % 2 ? item : { ...item, still: FILM.backdrop! }}
               watched={watched}
               resumed={resumed}
               next={next}
@@ -194,33 +199,7 @@ function Serie({ television }: { television: boolean }) {
   )
   return (
     <ScreenFrame television={television} tab="today" layout="film">
-      {!television && (
-        <Choice quiet onPress={press}>
-          <Text className={link}>Voltar ao catálogo</Text>
-        </Choice>
-      )}
-      <View style={{ flexDirection: 'row', gap: 16 }}>
-        <View style={{ width: posterWidth }}>
-          <TitleCard film={SHOW} caption={false} />
-        </View>
-        <FilmIdentity
-          heading="h1"
-          film={{
-            ...SHOW,
-            facts: [titleFacts(SHOW), SHOW.genres?.join(', ')]
-              .filter(Boolean)
-              .join(' · '),
-          }}
-        />
-      </View>
-      <DownloadDestination
-        client={downloads}
-        viewer={ANA.name}
-        television={television}
-      />
-      {/* A series offers it once, over its episodes. */}
-      {!television && <SuppliedChoice />}
-      <ViewingChoices person={ANA.person} request={noChoices} />
+      {!television && <BackLink label="Catálogo" onPress={press} />}
       <TitleSections
         title={SHOW.title}
         group={false}
@@ -234,12 +213,31 @@ function Serie({ television }: { television: boolean }) {
         television={television}
         open={press}
       >
-        {(viewer, actions) => (
+        {(page, actions, tabs) => (
           <>
             <Episodes
               television={television}
-              viewer={viewer}
-              actions={actions}
+              viewer={page?.viewerProgress}
+              header={(play) => (
+                <>
+                  <TitleHeader
+                    film={SHOW}
+                    page={page}
+                    posterWidth={posterWidth}
+                    television={television}
+                    play={play}
+                  />
+                  {/* A series offers it once, over its episodes. */}
+                  {!television && <SuppliedChoice />}
+                  <ViewingChoices person={ANA.person} request={noChoices} />
+                </>
+              )}
+              actions={
+                <>
+                  {actions}
+                  {tabs}
+                </>
+              }
             />
             <Text
               numberOfLines={television ? 4 : 6}

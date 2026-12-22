@@ -27,6 +27,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
@@ -346,7 +347,16 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
 })
 
 test('the phone opens the selected year and shares only the Perfil address (#2368)', async () => {
-  const { ask, bearer, engine } = await signedIn(useFixture())
+  const fixture = useFixture()
+  const { ask, bearer, engine } = await signedIn({
+    ...fixture,
+    // TMDB's recorded answers give the covers.
+    vars: {
+      ...fixture.vars,
+      FILMES_TMDB_CHAVE: 'x',
+      FILMES_GRAVACOES: RECORDINGS,
+    },
+  })
   const read = (year: number, p = 'bruno') =>
     ask(
       'estatisticas?ano=' + year + '&p=' + p + '&retrospectiva=1',
@@ -355,9 +365,10 @@ test('the phone opens the selected year and shares only the Perfil address (#236
   const watch = await engine.run(
     personSeen({
       person: 'bruno',
-      film: 'tt9000101',
+      film: 'tt9000104',
       watched: '2025-01-01',
       source: 'página do filme',
+      rating: '4.5',
       private: true,
     }),
     { owner: 'bruno' },
@@ -379,6 +390,10 @@ test('the phone opens the selected year and shares only the Perfil address (#236
       sessions: expect.any(Number),
     })
   }
+  // The year's highest Notas come with their covers.
+  expect(await (await read(2025)).json()).toMatchObject({
+    top: [{ filmId: 'tt9000104', poster: expect.stringContaining('/') }],
+  })
   expect(await (await read(2026)).json()).toMatchObject({
     year: 2026,
     soon: true,
