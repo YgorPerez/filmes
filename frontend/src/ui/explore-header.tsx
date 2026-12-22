@@ -28,13 +28,6 @@ import { Icon } from './ds/icons'
 // header. The page's name is for a screen reader: no big heading takes a
 // row.
 
-export const EXPLORE_HEADER = {
-  title: 'Explorar',
-  filters: 'Filtros',
-  rate: 'Dar notas',
-  explore: 'Voltar ao Explorar',
-} as const
-
 /** The two rows: `search` the first, `row` the chips of each part. */
 export function ExploreHeader({
   search,
@@ -45,7 +38,7 @@ export function ExploreHeader({
 }) {
   return (
     <>
-      <h1 className="sr-only">{EXPLORE_HEADER.title}</h1>
+      <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
       <div className="flex min-h-11 items-center gap-2">{search}</div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them. */}
@@ -249,7 +242,7 @@ export function FiltersButton({
       )}
     >
       <Icon name="filter" size={18} />
-      {EXPLORE_HEADER.filters}
+      {EXPLORE_WORDS.filters}
       {on > 0 && <span className="tabular-nums">· {on}</span>}
     </button>
   )
@@ -266,7 +259,7 @@ export function ModeLink({
   to: 'explore' | 'rate'
   href: string
 }) {
-  const words = to === 'rate' ? EXPLORE_HEADER.rate : EXPLORE_HEADER.explore
+  const words = to === 'rate' ? EXPLORE_WORDS.rate : EXPLORE_WORDS.backToExplore
   return (
     <AppLink
       href={href}

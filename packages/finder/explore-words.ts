@@ -76,6 +76,12 @@ export const EXPLORE_WORDS = {
    * and, with a Casa that has Serviços, Chegou. */
   releases: 'Lançamentos',
   arrivals: 'Chegou',
+  /** The header's first row (#2715): the page's name for a screen reader,
+   * the sheet's button and the mode's link each way. */
+  title: 'Explorar',
+  filters: 'Filtros',
+  rate: 'Dar notas',
+  backToExplore: 'Voltar ao Explorar',
 } as const
 
 /** Explorar's kind choice (#2713), the same on the web, the phone and the

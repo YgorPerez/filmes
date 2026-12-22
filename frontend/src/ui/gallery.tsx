@@ -83,8 +83,8 @@ import {
   ModeLink,
   ShelfChips,
   ChipLink,
-  EXPLORE_HEADER,
 } from './explore-header'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
 import {
   buttonClass,
@@ -591,7 +591,7 @@ const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
 /** Explorar's sheet: what the quick chips do not hold, centered. */
 const QUICK_SHEET = {
   toggle: true,
-  title: EXPLORE_HEADER.filters,
+  title: EXPLORE_WORDS.filters,
   size: 'center',
   upTo: (draft: GallerySearch) =>
     Object.keys(galleryListState(draft).services ?? {}).length > 0,
@@ -1585,15 +1585,7 @@ export function CatalogFilters({
     search,
     rating?.person,
   )
-  const visitor = useVisitorSignIn() !== null
   const sagas = rating?.lead.current === true
-  const hrefOf = rating?.hrefOf ?? galleryHref
-  const lead = rating?.lead
-  const mode = rating
-    ? rating.explore !== undefined && (
-        <ModeLink to="explore" href={rating.explore} />
-      )
-    : !visitor && <ModeLink to="rate" href={rateModeHref(search)} />
   return (
     <>
       <ListFilterControls
@@ -1609,48 +1601,18 @@ export function CatalogFilters({
                 {!sagas && (
                   <FiltersButton on={filtersOn(search)} onOpen={open} />
                 )}
-                {mode && <div className="ml-auto flex">{mode}</div>}
+                <ModeOf search={search} rating={rating} />
               </>
             }
-            row={{
-              kinds: !sagas && (
-                <KindChips search={search} hrefOf={hrefOf} go={onSearch} />
-              ),
-              // A title search has no Destaques on the web, as before.
-              highlights: !search.q && (
-                <HighlightChips lists={!rating} arrivals={arrivals}>
-                  {lead && (
-                    <ChipLink href={lead.href} on={lead.current} go={lead.go}>
-                      {lead.label}
-                    </ChipLink>
-                  )}
-                  <ShelfChips
-                    choices={shelfChoices(search, options.topRated.size).map(
-                      (choice) => ({ ...choice, on: !sagas && choice.on }),
-                    )}
-                    hrefOf={hrefOf}
-                    go={onSearch}
-                  />
-                </HighlightChips>
-              ),
-              quick: !sagas && (
-                <GalleryQuickFilters
-                  options={options}
-                  search={search}
-                  go={onSearch}
-                  hrefOf={rating?.hrefOf}
-                  marks={flags.marks}
-                />
-              ),
-              sort: !sagas && (
-                <GallerySortMenu
-                  search={search}
-                  go={onSearch}
-                  hrefOf={rating?.hrefOf}
-                />
-              ),
-              active: !sagas && band,
-            }}
+            row={catalogRow({
+              search,
+              onSearch,
+              rating,
+              arrivals,
+              options,
+              marks: flags.marks,
+              band,
+            })}
           />
         )}
         sheet={QUICK_SHEET}
@@ -1678,6 +1640,76 @@ export function CatalogFilters({
       {children}
     </>
   )
+}
+
+/** The mode's link in the search row: Dar notas from Explorar, and back
+ * when she rates for herself; a visitor has none (#2061). */
+function ModeOf({
+  search,
+  rating,
+}: Pick<CatalogFiltersProps, 'search' | 'rating'>) {
+  const visitor = useVisitorSignIn() !== null
+  const mode = rating
+    ? rating.explore !== undefined && (
+        <ModeLink to="explore" href={rating.explore} />
+      )
+    : !visitor && <ModeLink to="rate" href={rateModeHref(search)} />
+  return mode && <div className="ml-auto flex">{mode}</div>
+}
+
+/** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, the
+ * Destaques alone. */
+function catalogRow({
+  search,
+  onSearch,
+  rating,
+  arrivals,
+  options,
+  marks,
+  band,
+}: Pick<CatalogFiltersProps, 'search' | 'onSearch' | 'rating' | 'arrivals'> & {
+  options: GalleryView['options']
+  marks: boolean
+  band: ReactNode
+}) {
+  const sagas = rating?.lead.current === true
+  const hrefOf = rating?.hrefOf ?? galleryHref
+  const lead = rating?.lead
+  return {
+    kinds: !sagas && (
+      <KindChips search={search} hrefOf={hrefOf} go={onSearch} />
+    ),
+    // A title search has no Destaques on the web, as before.
+    highlights: !search.q && (
+      <HighlightChips lists={!rating} arrivals={arrivals}>
+        {lead && (
+          <ChipLink href={lead.href} on={lead.current} go={lead.go}>
+            {lead.label}
+          </ChipLink>
+        )}
+        <ShelfChips
+          choices={shelfChoices(search, options.topRated.size).map(
+            (choice) => ({ ...choice, on: !sagas && choice.on }),
+          )}
+          hrefOf={hrefOf}
+          go={onSearch}
+        />
+      </HighlightChips>
+    ),
+    quick: !sagas && (
+      <GalleryQuickFilters
+        options={options}
+        search={search}
+        go={onSearch}
+        hrefOf={rating?.hrefOf}
+        marks={marks}
+      />
+    ),
+    sort: !sagas && (
+      <GallerySortMenu search={search} go={onSearch} hrefOf={rating?.hrefOf} />
+    ),
+    active: !sagas && band,
+  }
 }
 
 type GalleryScreenProps = {

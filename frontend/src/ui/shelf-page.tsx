@@ -643,7 +643,7 @@ export function Releases({
     <>
       <ExploreHeader
         search={
-          <div role="search" className="min-w-0 flex-1">
+          <search className="min-w-0 flex-1">
             <TextField
               type="search"
               label={RELEASES.search}
@@ -654,7 +654,7 @@ export function Releases({
               value={query}
               onChange={(event) => setQuery(event.currentTarget.value)}
             />
-          </div>
+          </search>
         }
         row={{
           kinds: <KindChips none />,
