@@ -193,7 +193,8 @@ import {
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { GridRating } from './grid-rating'
-import { ExploreChips } from './explore-chips'
+import { ExploreChips, FiltersChip } from './explore-chips'
+import { EXPLORE_WORDS } from './explore-words'
 import { ViewingChoices } from './viewing-choices'
 import { SuppliedChoice } from './supplied-choice'
 import { TellSession } from './tell-session'
@@ -3322,13 +3323,13 @@ function Finder({ children }: { children: ReactNode }) {
           </TitleSearch>
         )
       }
+      const editFilters = () =>
+        setScreen({ ...screen, search: { ...search, editing: true } })
+      // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
+      // and the quiet Dar notas, then the chip row. No Voltar (Back and the
+      // tabs leave), no big heading and no count line over the cards.
       return (
         <>
-          <Choice quiet onPress={back}>
-            <Text className={link}>
-              {search.back ? 'Voltar à busca' : 'Voltar às Prateleiras'}
-            </Text>
-          </Choice>
           {kept && (
             <Text className={label}>
               Salvo em {new Date(kept.savedAt).toLocaleString('pt-BR')}
@@ -3350,54 +3351,69 @@ function Finder({ children }: { children: ReactNode }) {
               })
             : kept?.changed && button('Ver nova ordem', retry)}
           {search.status === 'slow' && button('Tentar novamente', retry)}
-          {entry === 'shortcut' ? (
-            <Choice onPress={find}>
-              <Text className={label}>Buscar filmes e séries</Text>
-            </Choice>
-          ) : (
-            <TitleSearch value={search.query} change={type} submit={type}>
-              {(field) => (
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    gap: 10,
-                    alignItems: 'center',
-                    maxWidth: 760,
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <SearchField field={field} start={entry === 'focus'} />
-                  </View>
-                  <Choice
-                    preferred={!highlight && !films.length && !!field.value}
-                    primary
-                    onPress={() => field.search()}
-                  >
-                    <Text className={primaryLabel}>
-                      {!search.filters && search.status === 'failed'
-                        ? 'Tentar novamente'
-                        : 'Buscar'}
-                    </Text>
-                  </Choice>
-                </View>
-              )}
-            </TitleSearch>
-          )}
+          <View
+            accessibilityLabel={filters ? EXPLORE_WORDS.title : undefined}
+            style={{
+              flexDirection: 'row',
+              gap: 8,
+              alignItems: 'center',
+              maxWidth: device.television ? 960 : undefined,
+            }}
+          >
+            {entry === 'shortcut' ? (
+              <Choice onPress={find}>
+                <Text className={label}>Buscar filmes e séries</Text>
+              </Choice>
+            ) : (
+              <TitleSearch value={search.query} change={type} submit={type}>
+                {(field) => (
+                  <>
+                    <View style={{ flex: 1 }}>
+                      <SearchField field={field} start={entry === 'focus'} />
+                    </View>
+                    {device.television && (
+                      <Choice
+                        preferred={!highlight && !films.length && !!field.value}
+                        primary
+                        onPress={() => field.search()}
+                      >
+                        <Text className={primaryLabel}>
+                          {!search.filters && search.status === 'failed'
+                            ? 'Tentar novamente'
+                            : 'Buscar'}
+                        </Text>
+                      </Choice>
+                    )}
+                  </>
+                )}
+              </TitleSearch>
+            )}
+            {filters && status && (
+              <FiltersChip
+                filters={filters}
+                television={device.television}
+                preferred={!search.results?.chrome && !films.length}
+                onPress={editFilters}
+              />
+            )}
+            {filters && rater && !search.status && !filters.destaque && (
+              <Choice
+                quiet
+                compact={!device.television}
+                selected={!!rating}
+                accessibilityLabel={
+                  (rating ? 'Concluir' : EXPLORE_WORDS.rate) + ', ' + rater.name
+                }
+                onPress={() => (rating ? back() : rate())}
+              >
+                <Text className={link}>
+                  {rating ? 'Concluir' : EXPLORE_WORDS.rate}
+                </Text>
+              </Choice>
+            )}
+          </View>
           {search.filters && (
             <>
-              <Text accessibilityRole="header" className={heading}>
-                Explorar
-              </Text>
-              {rater && !search.status && (
-                <Choice
-                  selected={!!rating}
-                  onPress={() => (rating ? back() : rate())}
-                >
-                  <Text className={label}>
-                    {rating ? 'Concluir' : 'Dar notas'} · {rater.name}
-                  </Text>
-                </Choice>
-              )}
               {rater && rating?.film && (
                 <GridRating
                   key={JSON.stringify([rater.person, rating.film.id])}
@@ -3429,61 +3445,36 @@ function Finder({ children }: { children: ReactNode }) {
                   }}
                 />
               )}
+              {status && search.results?.chrome && (
+                <ExploreChips
+                  chrome={search.results.chrome}
+                  filters={search.filters}
+                  highlight={highlight}
+                  apply={(next, key) =>
+                    discoverFilms(
+                      screen,
+                      titleFilters(
+                        applied.tipo === next.tipo
+                          ? next
+                          : switchKind(applied, next.tipo, {
+                              memory: search.memory,
+                              left: search.otherFilters,
+                            }),
+                        search.query,
+                      ),
+                      false,
+                      true,
+                      { highlight: key },
+                    )
+                  }
+                  open={(next) => discoverFilms(screen, next, false, true)}
+                  television={device.television}
+                  preferred={!highlight && !films.length}
+                />
+              )}
               {status?.notice && <Text className={label}>{status.notice}</Text>}
-              {status && search.results?.chrome ? (
-                <>
-                  <Text className={label}>{status.title}</Text>
-                  <ExploreChips
-                    chrome={search.results.chrome}
-                    filters={search.filters}
-                    highlight={highlight}
-                    apply={(next, key) =>
-                      discoverFilms(
-                        screen,
-                        titleFilters(
-                          applied.tipo === next.tipo
-                            ? next
-                            : switchKind(applied, next.tipo, {
-                                memory: search.memory,
-                                left: search.otherFilters,
-                              }),
-                          search.query,
-                        ),
-                        false,
-                        true,
-                        { highlight: key },
-                      )
-                    }
-                    more={() =>
-                      setScreen({
-                        ...screen,
-                        search: {
-                          ...search,
-                          editing: true,
-                        },
-                      })
-                    }
-                    television={device.television}
-                    preferred={!highlight && !films.length}
-                  />
-                </>
-              ) : (
-                status && (
-                  <Choice
-                    preferred={!films.length}
-                    onPress={() =>
-                      setScreen({
-                        ...screen,
-                        search: {
-                          ...search,
-                          editing: true,
-                        },
-                      })
-                    }
-                  >
-                    <Text className={label}>Filtros · {status.title}</Text>
-                  </Choice>
-                )
+              {status && !films.length && (
+                <Text className={label}>{status.title}</Text>
               )}
               {search.status === 'failed' && (
                 <Choice preferred onPress={() => explore(search.filters ?? {})}>

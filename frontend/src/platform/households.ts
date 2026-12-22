@@ -200,6 +200,7 @@ import {
   childBirthYears,
   childMayPlay,
   groupLimit,
+  releases,
   stricterRating,
   sessionRequestEditDraft,
   type AttendeeOptions,
@@ -5382,6 +5383,8 @@ async function discovery(
     [person, ...group],
     discoverySearch(filters),
   )
+  if (filters.destaque === 'lancamentos' && group.length === 0)
+    return releaseDiscovery(engine, person, search, others)
   const results = await discoveryResults(engine, person, filters, search, {
     group,
     household: casa.household,
@@ -5401,6 +5404,44 @@ async function discovery(
     // The chips the web's Explorar draws (#2154): sort, quick, logos and
     // what is on, from the same builder.
     chrome: exploreChrome(search, options, { group: group.length > 0 }),
+  }
+}
+
+/** Lançamentos as Explorar's Destaque on the phone and the TV (#2716):
+ * the web's release list, its Catálogo films as her cards, only what her
+ * age allows (#1957), under the Destaque's chip row. */
+async function releaseDiscovery(
+  engine: Engine,
+  person: string,
+  search: GallerySearch,
+  others: readonly { person: string; name: string }[],
+) {
+  const rating = search.classificacao
+  const [listed, options] = await Promise.all([
+    engine.run(
+      releases({
+        viewer: person,
+        ...(rating !== undefined && { maxAgeRating: badge(rating) }),
+      }),
+      { owner: person },
+    ),
+    discoveryMenu(engine, person),
+  ])
+  if (listed.exitCode !== 0 || !options) return null
+  const ids = listed.output.items.flatMap((item) => item.filmId ?? [])
+  const cards = await withTitleCards(
+    engine,
+    person,
+    ids.map((id) => ({ id })),
+  )
+  const films = groupTitles(cards, undefined)
+  return {
+    films,
+    total: films.length,
+    warnings: listed.output.warnings,
+    next: null,
+    groups: discoveryGroups(options, others),
+    chrome: exploreChrome(search, options, { highlight: 'lancamentos' }),
   }
 }
 
