@@ -1,8 +1,7 @@
 import { Effect } from 'effect'
-import { brTitlesOf, displayTitlesOf } from '../catalog/title.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { listSessions, type SessionSummary } from './directory.ts'
+import { listedTitles, listSessions, type SessionSummary } from './directory.ts'
 import { presenteName } from './history.ts'
 
 /** What tells one open Session from another in a list (#2822), on a
@@ -10,7 +9,7 @@ import { presenteName } from './history.ts'
 interface OpenWords {
   /** Every Presente's name, in the Session's order, as its Cartaz says it. */
   readonly people?: ReadonlyArray<string>
-  /** The confirmed film's title, by the rule of `chosenTitle` (#1365);
+  /** The confirmed film's title, by the rule of `listedTitles`;
    * absent before Hoje é este is confirmed. */
   readonly filmTitle?: string
 }
@@ -38,12 +37,11 @@ export const withOpenWords = Effect.fnUntraced(function* (
           'SELECT slug, nome FROM pessoas WHERE slug IN (SELECT value FROM json_each(?))',
           JSON.stringify([...new Set(open.flatMap(attendeesOf))]),
         ),
-        brTitlesOf(db, films),
-        displayTitlesOf(db, films),
+        listedTitles(db, films),
       ]),
     )
     .pipe(
-      Effect.map(([rows, br, catalog]) => {
+      Effect.map(([rows, titleOf]) => {
         const names = new Map(
           rows.map((r) => [text(r, 'slug'), text(r, 'nome')]),
         )
@@ -54,8 +52,7 @@ export const withOpenWords = Effect.fnUntraced(function* (
             ...s,
             people: attendeesOf(s).map((slug) => presenteName(slug, names)),
             ...(film !== null && {
-              filmTitle:
-                br.get(film) ?? s.tonightTitle ?? catalog.get(film) ?? film,
+              filmTitle: titleOf(film, s.tonightTitle) ?? film,
             }),
           }
         })
