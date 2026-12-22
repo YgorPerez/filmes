@@ -4019,7 +4019,7 @@ function lastShelfMemory() {
  * limit (#1957). */
 async function groupHome(attendees: string[], chooser: string) {
   const [group, own] = await Promise.all([
-    client.group(attendees),
+    client.group(attendees, { chooser }),
     client.shelf(chooser, attendees).catch(() => null),
   ])
   if (!own) return { ...group, home: { shelves: [], group: group.films } }

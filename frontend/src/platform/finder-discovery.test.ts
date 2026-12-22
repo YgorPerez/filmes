@@ -1,8 +1,9 @@
 import { awardCatalog } from '../../../packages/engine/test/titled-catalog.ts'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import {
   computePredictions,
   recommendSession,
+  watchlistAdd,
   childBirthYearSet,
   releases,
 } from '@filmes/engine'
@@ -502,4 +503,52 @@ test('TV search starts afresh with the paired child’s permitted catalog', asyn
   expect(await child('f')).not.toContainEqual(restricted)
   expect(await child('fr')).not.toContainEqual(restricted)
   expect(await child('')).toEqual(initial)
+})
+
+test('Finder: every card says the list of hers it is on, in one read a page (#2841)', async () => {
+  const { engine, api, deviceToken, explore } = await pairedDevice(useFixture())
+  const shelves = async () =>
+    (await (
+      await api('prateleiras', deviceToken, { person: 'bruno' })
+    ).json()) as { shelves: { slug: string; films: TitleCard[] }[] }
+  const before = await shelves()
+  const film = before.shelves.find((row) => row.slug === 'para-voce')!.films[0]!
+  expect(film).not.toHaveProperty('watchlist')
+  const added = watchlistAdd({ person: 'bruno', film: film.id })
+  expect((await engine.run(added, { owner: 'bruno' })).exitCode).toBe(0)
+
+  const run = vi.spyOn(engine, 'run')
+  const mine = (films: TitleCard[]) =>
+    films.filter((card) => card.id === film.id).map((card) => card.watchlist)
+  const reads = async (page: () => Promise<TitleCard[]>) => {
+    run.mockClear()
+    const films = await page()
+    const marks = mine(films)
+    expect(marks.length).toBeGreaterThan(0)
+    expect(new Set(marks)).toEqual(new Set(['filmes']))
+    expect(films.some((card) => !('watchlist' in card))).toBe(true)
+    return { calls: run.mock.calls.length, titles: films.length }
+  }
+  await reads(async () => (await shelves()).shelves.flatMap((r) => r.films))
+  const search = async (query: string) =>
+    (
+      (await (
+        await api('buscar', deviceToken, { person: 'bruno', query })
+      ).json()) as { films: TitleCard[] }
+    ).films
+  expect(mine(await search(film.title))).toEqual(['filmes'])
+  const all = await reads(
+    async () =>
+      ((await (await explore({})).json()) as { films: TitleCard[] }).films,
+  )
+  // A page of one title asks the engine as often as a page of many.
+  run.mockClear()
+  await explore({ q: film.title })
+  expect(all.titles).toBeGreaterThan(1)
+  expect(run.mock.calls.length).toBeGreaterThanOrEqual(all.calls)
+  // Another profile's list is hers alone.
+  const iara = (await (await explore({}, 'iara')).json()) as {
+    films: TitleCard[]
+  }
+  expect(mine(iara.films)).toEqual([undefined])
 })

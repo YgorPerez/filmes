@@ -1,10 +1,16 @@
 import { Skeleton } from './ui/skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, link } from './access'
 import type { finderClient, Profile } from './client'
 import type { Film } from './screens'
+import type { SeenMark } from './title-card'
 import { RatingScale } from './title-sections'
+
+/** Seen, with no Nota and no date (#2841), as the site's Dar notas. */
+const NO_RATING = 'Vi sem nota'
+
+const wordsOf = (mark: SeenMark) => (mark === 'seen' ? NO_RATING : mark + '/10')
 
 /** Keep the shelf mounted under the dialog, including the remote's focus. */
 export function GridRating({
@@ -15,20 +21,25 @@ export function GridRating({
 }: {
   profile: Profile
   film: Film
-  client: Pick<ReturnType<typeof finderClient>, 'title' | 'rateTitle'>
-  close: (rating?: number) => void
+  client: Pick<
+    ReturnType<typeof finderClient>,
+    'title' | 'rateTitle' | 'seenTitle'
+  >
+  close: (mark?: SeenMark) => void
 }) {
   const [status, change] = useState<'loading' | 'failed' | 'ready' | 'saving'>(
     'loading',
   )
   const [rating, setRating] = useState<number>()
-  const [failed, setFailed] = useState<number>()
+  const [seen, setSeen] = useState(false)
+  const [failed, setFailed] = useState<SeenMark>()
   const saving = useRef(false)
   const read = useCallback(() => {
     void client.title(profile.person, film.id).then(
       (page) => {
         if (!page.you) return change('failed')
         setRating(page.you.rating)
+        setSeen(!!page.you.watched)
         change('ready')
       },
       () => change('failed'),
@@ -36,15 +47,21 @@ export function GridRating({
   }, [client, profile.person, film.id])
   useEffect(read, [read])
 
-  async function save(value: number) {
+  async function save(value: SeenMark) {
     if (saving.current) return
     saving.current = true
     change('saving')
     try {
-      const { page } = await client.rateTitle(profile.person, film.id, value)
-      if (page.you?.rating === value) return close(value)
+      const { person } = profile
+      const { page } =
+        value === 'seen'
+          ? await client.seenTitle(person, film.id)
+          : await client.rateTitle(person, film.id, value)
+      const { you } = page
+      if (value === 'seen' ? you?.watched : you?.rating === value)
+        return close(value)
     } catch {
-      // A lost reply leaves the write unconfirmed. Retry the same Nota.
+      // A lost reply leaves the write unconfirmed. Retry the same one.
     }
     saving.current = false
     setFailed(value)
@@ -81,9 +98,7 @@ export function GridRating({
                   <Skeleton className="h-5 w-full bg-raised" />
                 </View>
               )}
-              {status === 'saving' && (
-                <Text className={label}>Salvando nota…</Text>
-              )}
+              {status === 'saving' && <Text className={label}>Salvando…</Text>}
               {status === 'failed' && (
                 <>
                   <Text className={label}>
@@ -104,12 +119,10 @@ export function GridRating({
                 <>
                   {failed !== undefined && (
                     <>
-                      <Text className={label}>
-                        Não foi possível confirmar a nota.
-                      </Text>
+                      <Text className={label}>Não foi possível confirmar.</Text>
                       <Choice preferred onPress={() => void save(failed)}>
                         <Text className={label}>
-                          Tentar salvar {failed}/10 novamente
+                          Tentar salvar {wordsOf(failed)} novamente
                         </Text>
                       </Choice>
                     </>
@@ -119,6 +132,14 @@ export function GridRating({
                     focus={failed === undefined}
                     choose={(value) => void save(value)}
                   />
+                  {rating == null && (
+                    <Choice
+                      selected={seen}
+                      onPress={() => (seen ? close('seen') : void save('seen'))}
+                    >
+                      <Text className={seen ? link : label}>{NO_RATING}</Text>
+                    </Choice>
+                  )}
                 </>
               )}
               {status !== 'saving' && (
