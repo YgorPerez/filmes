@@ -136,11 +136,7 @@ export const Active: Story = {
         .getAllByRole('heading', { level: 2 })
         .map((h) => h.textContent)
         .slice(0, 3),
-    ).toEqual([
-      'Sessão de hoje',
-      'Continuar assistindo · Iara',
-      'Para vocês',
-    ])
+    ).toEqual(['Sessão de hoje', 'Continuar assistindo · Iara', 'Para vocês'])
   },
 }
 
