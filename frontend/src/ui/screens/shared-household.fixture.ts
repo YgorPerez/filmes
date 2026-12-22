@@ -1,4 +1,7 @@
 import type { PlaybackProfile } from '@filmes/engine'
+import { exploreChrome } from '@filmes/finder/explore-chrome'
+import { discoveryGroups } from '@filmes/finder/filter-options'
+import { gallerySearch } from '@filmes/finder/filter-query'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { SharedHouseholdView } from '#/content/shared-household'
 import { SAMPLE_CARDS, SHOW_PAGE } from './title-samples.fixture'
@@ -40,7 +43,14 @@ const IARA = profile('iara', 'Iara', 2)
 const CASA = {
   household: 'casa-do-bruno',
   name: 'Casa do Bruno',
-  profiles: [BRUNO, IARA, profile('caio', 'Caio', 3)],
+  profiles: [
+    BRUNO,
+    IARA,
+    {
+      ...profile('caio', 'Caio', 3),
+      child: { age: 9, maxRating: '10' as const },
+    },
+  ],
   locked: null,
   title: null,
 }
@@ -99,53 +109,70 @@ const SELECTED = {
 /** Bruno's home. */
 export const HOME: SharedHouseholdView = { ...CASA, selected: SELECTED }
 
-/** Explorar with Bruno, sorted by his Nota prevista. */
-export const EXPLORE: SharedHouseholdView = {
-  ...CASA,
-  selected: {
-    ...SELECTED,
-    shelves: [],
-    groupShelf: false,
-    home: { unfinished: [] },
-    page: {
-      films: FILMS,
-      groups: [
-        {
-          key: 'ordem',
-          title: 'Ordem',
-          options: [
-            { value: 'votos', label: 'Mais votados' },
-            { value: 'prevista', label: 'Nota prevista' },
-          ],
-        },
-        {
-          key: 'genero',
-          title: 'Gênero',
-          options: [
-            { value: 'Drama', label: 'Drama' },
-            { value: 'Comedy', label: 'Comédia' },
-          ],
-        },
-      ],
-      total: 1284,
-      warnings: [],
-      next: null,
-      // The phone's and the TV's chips, which this page does not draw.
-      chrome: {
-        kinds: [],
-        highlights: [],
-        shelves: [],
-        quick: [],
-        active: [],
-        more: 0,
+const browse = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([id, label]) => ({ id, label }))
+
+/** What the Catálogo offers Explorar's filters. */
+const OPTIONS = {
+  genres: browse({
+    Drama: 'Drama',
+    Comedy: 'Comédia',
+    Crime: 'Crime',
+    Horror: 'Terror',
+  }),
+  countries: browse({ Q155: 'Brasil', Q142: 'França' }),
+  languages: browse({ Q5146: 'língua portuguesa', Q150: 'língua francesa' }),
+  moods: ['leve', 'pra rir', 'tenso'],
+  services: [
+    { id: 8, name: 'Netflix' },
+    { id: 119, name: 'Prime Video' },
+  ],
+  serviceRow: [
+    { id: 8, name: 'Netflix', logo: null },
+    { id: 119, name: 'Prime Video', logo: null },
+  ],
+  awards: browse({ Q102427: 'Oscar de melhor filme' }),
+  curatedLists: browse({ Q1204187: 'Criterion' }),
+  tags: [{ name: 'vingança', label: null }],
+  topRated: { size: 250 },
+}
+
+/** Explorar as the server answers the address's filters, with who else is
+ * in the Casa to watch with. */
+export function explored(
+  filters: Record<string, string>,
+  answer: { films?: typeof FILMS; total?: number } = {},
+): SharedHouseholdView {
+  const { grupo, ...own } = filters
+  const search = gallerySearch(own)
+  const together = grupo ? [BRUNO, IARA] : [BRUNO]
+  return {
+    ...CASA,
+    selected: {
+      ...SELECTED,
+      viewers: together,
+      shelves: [],
+      groupShelf: false,
+      home: { unfinished: [] },
+      page: {
+        films: FILMS,
+        total: 1284,
+        warnings: [],
+        next: null,
+        groups: discoveryGroups(OPTIONS, [IARA, CASA.profiles[2]!]),
+        chrome: exploreChrome(search, OPTIONS, { group: grupo !== undefined }),
+        ...answer,
       },
     },
-  },
+  }
 }
 
 const you = {
   whyTitle: 'Por que pode ser para você',
-  why: [{ text: 'Dirigido por Helena Prado', strength: 'forte' }],
+  why: [
+    { text: 'Dirigido por Helena Prado', strength: 'forte' },
+    { text: 'Você costuma gostar de dramas no litoral', strength: 'moderada' },
+  ],
   actions: [{ kind: 'want' }, { kind: 'veto' }],
 } as const
 
@@ -153,8 +180,23 @@ const FILM_TITLE: TitlePage = {
   id: SAMPLE_CARDS[0]!.id,
   about: {
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
-    ficha: [{ label: 'Direção', value: 'Helena Prado' }],
-    cast: [{ name: 'Rui Tavares' }],
+    ficha: [
+      { label: 'Direção', value: 'Helena Prado' },
+      { label: 'Roteiro', value: 'Helena Prado, Ana Ruiz' },
+    ],
+    cast: [
+      { name: 'Rui Tavares', character: 'O faroleiro' },
+      { name: 'Ana Ruiz', character: 'Lídia' },
+    ],
+  },
+  watch: {
+    link: null,
+    checkedOn: '2026-11-18',
+    flatrate: [{ id: 8, name: 'Netflix', logo: null }],
+    free: [],
+    ads: [],
+    rent: [{ id: 2, name: 'Apple TV', logo: null }],
+    buy: [],
   },
   you: {
     ...you,
@@ -166,8 +208,13 @@ const FILM_TITLE: TitlePage = {
   },
 }
 
-/** O Farol de Areia open, with the player and what the Casa knows of it. */
-export const FILM: SharedHouseholdView = { ...HOME, title: FILM_TITLE }
+/** O Farol de Areia open with Iara beside Bruno, with the player and what
+ * the Casa knows of it. */
+export const FILM: SharedHouseholdView = {
+  ...CASA,
+  selected: { ...SELECTED, viewers: [BRUNO, IARA] },
+  title: FILM_TITLE,
+}
 
 /** Vila Serena open at its seasons, Bruno past the first episode. */
 export const SHOW_OPEN: SharedHouseholdView = {

@@ -213,8 +213,10 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await submit('0482')
   await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
   await page.getByRole('link', { name: 'Explorar' }).click()
-  await expect(page.getByLabel('Buscar um título')).toBeVisible()
-  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(
+    page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
   await page.getByLabel('Menu do perfil').click()
   await page.getByRole('link', { name: 'Trocar perfil' }).click()
   await checkCancelledSwitch(page)
@@ -283,17 +285,19 @@ async function checkGroupUnlock(
   await page.goto(page.url() + '&explorar=grupo%3Diara')
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Aplicar filtros' }),
+    page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
   ).toHaveCount(0)
   await page.goBack()
   await submit('0482')
   await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Iara' }),
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
   ).toBeVisible()
-  await expect(page.locator('input[name=escolha]')).toHaveValue('bruno')
-  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Bruno' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
   await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
   // In another tab, the same two with Iara choosing:
   // the PINs ask again, and the shelves lead with her.
@@ -304,7 +308,9 @@ async function checkGroupUnlock(
   await other.getByRole('button', { name: 'Desbloquear' }).click()
   await expect(other.getByText('Sugestões para Iara e Bruno')).toBeVisible()
   await other.getByRole('link', { name: 'Explorar' }).click()
-  await expect(other.locator('input[name=escolha]')).toHaveValue('iara')
+  await expect(
+    other.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toBeVisible()
   await other.close()
   // The Casa keeps one group per browser: Bruno's group asks again.
   await page.goto('/perfis')

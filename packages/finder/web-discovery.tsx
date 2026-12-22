@@ -1,7 +1,8 @@
-import { canExpand, catalogSearch } from './title-search'
+import { canExpand, catalogSearch, clearGallery } from './title-search'
 import { viewerFilters } from './filter-fields'
 import {
   type ComponentType,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -14,15 +15,10 @@ import { START_TASTE, withProgress, homeRows, type HomeRow } from './home'
 import { readLastViewers, rememberedViewers } from './last-viewers'
 import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
-  DiscoveryFilters,
   discoveryStatus,
-  resultCount,
-  useDiscovery,
   usePredictionRetry,
   type Discovery,
-  type DiscoveryState,
   type Filters,
-  type Option,
 } from './discovery'
 
 function address(
@@ -37,6 +33,44 @@ function address(
   if (session) params.set('sessao', session)
   if (film) params.set('filme', film)
   return '/perfis?' + params.toString()
+}
+
+/** Who watches with `person` under `filters`, and who chose. A group's
+ * Recomendação is a Session of its own, which the Casa opens on a POST; the
+ * rest, null here, is an address. */
+function groupChoice(person: string, filters: Filters, chooser: string) {
+  if (!filters.grupo || filters.tipo === 'serie') return null
+  const attendees = [person, ...filters.grupo.split(',')]
+  return {
+    attendees,
+    chooser: attendees.includes(chooser) ? chooser : person,
+  }
+}
+
+/** Opens Explorar with `filters`. */
+function openExplore(person: string, filters: Filters, chooser: string) {
+  const group = groupChoice(person, filters, chooser)
+  if (!group) {
+    window.location.assign(address(person, filters))
+    return
+  }
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = '/api/casa/escolher'
+  const fields = [
+    ['escolha', group.chooser],
+    ...group.attendees.map((id) => ['pessoa', id]),
+    ['explorar', new URLSearchParams(filters).toString()],
+  ]
+  for (const [name, value] of fields) {
+    const input = document.createElement('input')
+    input.type = 'hidden'
+    input.name = name!
+    input.value = value!
+    form.append(input)
+  }
+  document.body.append(form)
+  form.submit()
 }
 
 function GroupFields({
@@ -129,14 +163,14 @@ export function WebProfilePicker<
 }: {
   household: string
   profiles: readonly T[]
-  avatar: (profile: T) => React.ReactNode
+  avatar: (profile: T) => ReactNode
   choiceClass: string
   /** Quem escolhe: an outline that takes the chosen look when pressed,
    * so the group's submit stays the one velvet (#2731). */
   actorClass: string
   primary: string
   secondary: string
-  children: React.ReactNode
+  children: ReactNode
 }) {
   const last = useLastViewers(household)
   const form = useRef<HTMLFormElement>(null)
@@ -251,11 +285,12 @@ export function WebProfilePicker<
 
 type HomeFilm = Film & { position?: number; trailer?: string | null }
 
-/** "Infantil" by a child's name (#1957); on the picker the reader also
- * hears her limit. */
+/** "Infantil" by a child's name (#1957), neutral as in the app: amber is
+ * what the app thinks of a film. On the picker the reader also hears her
+ * limit. */
 function ChildBadge({ rating }: { rating?: string }) {
   return (
-    <span className="rounded-sm bg-mark px-2 text-overline text-on-mark">
+    <span className="rounded-sm bg-sunken px-2 text-overline text-fg">
       {CHILD_BADGE}
       {rating && (
         <span className="sr-only">, classificação {ratingWords(rating)}</span>
@@ -264,10 +299,15 @@ function ChildBadge({ rating }: { rating?: string }) {
   )
 }
 
+/** Who watches, with the face the page shows her by. */
+export type Viewer = Pick<Profile, 'person' | 'name' | 'child'> & {
+  avatar?: { initial: string; color?: number; id?: string }
+}
+
 type Selection = {
   chooser: string
   session: string
-  viewers: readonly Pick<Profile, 'person' | 'name' | 'child'>[]
+  viewers: readonly Viewer[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
   /** The home's progress and, in a group, its recommendation (#1953). */
   home?: {
@@ -275,18 +315,26 @@ type Selection = {
     unfinished?: readonly HomeFilm[]
     group?: readonly HomeFilm[]
   }
+  /** On Explorar, whether the group came from the home; one that Explorar
+   * itself opened has only its own page. */
   groupShelf?: boolean
   page?: Discovery | null
 }
 
 /** Where the home's bar leads: Explorar, with the viewers already in its
- * filters, and back to "Quem vai assistir?". */
-export function homeLinks(selected: Selection) {
-  const { viewers, session } = selected
+ * filters, and back to the home. The Session of a group that Explorar
+ * opened answers only its own filters (`query`): Explorar stays there, and
+ * the home is the first viewer's. */
+export function homeLinks(selected: Selection, query?: string) {
+  const { viewers, session, groupShelf } = selected
   const first = viewers[0]!.person
+  const own = !!session && groupShelf === false
+  const filters = own
+    ? Object.fromEntries(new URLSearchParams(query))
+    : viewerFilters(viewers)
   return {
-    today: address(first, undefined, undefined, session),
-    explore: address(first, viewerFilters(viewers), undefined, session),
+    today: address(first, undefined, undefined, own ? '' : session),
+    explore: address(first, filters, undefined, session),
   }
 }
 
@@ -295,7 +343,7 @@ export type HomeProps = {
   rows: readonly HomeRow<HomeFilm>[]
   href: (id: string) => string
   heading: string
-  empty: React.ReactNode
+  empty: ReactNode
 }
 
 /** The line that says what a child among who watches keeps the Finder to
@@ -317,8 +365,18 @@ type BrowserProps = {
   person: string
   query?: string
   film?: string
-  play: (film: Film) => React.ReactNode
+  play: (film: Film) => ReactNode
   refresh: () => Promise<void>
+}
+
+/** What Explorar's header reads and where its chips lead. */
+export type ExploreHeadProps = {
+  person: string
+  /** The address's filters, with the group and without the page. */
+  filters: Filters
+  page: Discovery
+  hrefOf: (next: Filters) => string
+  open: (next: Filters) => void
 }
 
 // Bind the host's design system once, keeping navigation and the POST protocol
@@ -327,36 +385,23 @@ export function createWebDiscovery({
   Home,
   Shelf,
   Detail,
+  Viewers,
+  Back,
+  ExploreHead,
+  Empty,
   Alert,
-  primary,
-  TriChip,
-  useTotal,
-  chip,
-  backClass,
-  lookup,
+  secondary,
 }: {
   Home: ComponentType<HomeProps>
   Shelf: ComponentType<{ films: readonly Film[]; href: (id: string) => string }>
   Detail: ComponentType<{ item: Film }>
+  Viewers: ComponentType<{ viewers: readonly Viewer[] }>
+  Back: ComponentType<{ back: { href: string; label: string } }>
+  ExploreHead: ComponentType<ExploreHeadProps>
+  Empty: ComponentType<{ title: string; action: ReactNode }>
   Alert: ComponentType<{ children: string }>
-  primary: string
-  TriChip: ComponentType<{
-    label: string
-    state: 'none' | 'include' | 'exclude'
-    onCycle: () => void
-  }>
-  useTotal: (person: string, filters: Filters) => number | null
-  chip: string
-  backClass: string
-  lookup: (person: string, field: string, query: string) => Promise<Option[]>
+  secondary: string
 }) {
-  function back(href: string, label: string) {
-    return (
-      <a className={backClass} data-reload href={href}>
-        {label}
-      </a>
-    )
-  }
   const viewerNames = new Intl.ListFormat('pt-BR')
   function Browser({
     selected,
@@ -392,40 +437,29 @@ export function createWebDiscovery({
     if (item)
       return (
         <>
-          {back(path, page ? 'Voltar a Explorar' : 'Voltar às sugestões')}
+          <Back back={{ href: path, label: page ? 'Explorar' : 'Início' }} />
           <Detail item={item} />
-          <p>Quem está assistindo? {names}</p>
+          <Viewers viewers={viewers} />
           <ChildLimit viewers={viewers} />
           {play(item)}
         </>
       )
     if (query !== undefined)
-      return (
-        <>
-          {back(
-            selected.groupShelf
-              ? '/perfis?sessao=' + encodeURIComponent(session)
-              : address(person),
-            'Voltar às Prateleiras',
-          )}
-          <h1 className="text-display font-stretch-condensed">Explorar</h1>
-          {page ? (
-            <Explore
-              key={query}
-              chooser={selected.chooser}
-              page={{
-                ...page,
-                films: page.films.map((f) => withProgress(f, unfinished)),
-              }}
-              person={person}
-              applied={applied}
-              session={session}
-              refresh={refresh}
-            />
-          ) : (
-            <Alert>Não foi possível buscar agora.</Alert>
-          )}
-        </>
+      return page ? (
+        <Explore
+          key={query}
+          chooser={selected.chooser}
+          page={{
+            ...page,
+            films: page.films.map((f) => withProgress(f, unfinished)),
+          }}
+          person={person}
+          applied={applied}
+          session={session}
+          refresh={refresh}
+        />
+      ) : (
+        <Alert>Não foi possível buscar agora.</Alert>
       )
     return (
       <>
@@ -440,7 +474,7 @@ export function createWebDiscovery({
             <p className="text-body-m text-fg-2">{START_TASTE.text}</p>
             <button
               type="button"
-              className={backClass}
+              className={secondary}
               onClick={() => skip(selected.chooser)}
             >
               {START_TASTE.dismiss}
@@ -464,7 +498,7 @@ export function createWebDiscovery({
               {session
                 ? 'Não encontramos filmes para este grupo.'
                 : 'Ainda não há Prateleiras para este perfil.'}
-              <a data-reload href={path} className={backClass}>
+              <a data-reload href={path} className={secondary}>
                 Tentar novamente
               </a>
             </p>
@@ -489,9 +523,6 @@ export function createWebDiscovery({
     session: string
     refresh: () => Promise<void>
   }) {
-    const state = useDiscovery(applied, page, (field, query) =>
-      lookup(person, field, query),
-    )
     const retry = useCallback(async () => {
       if (!applied.cursor) return refresh()
       const { cursor: _, ...first } = applied
@@ -499,177 +530,91 @@ export function createWebDiscovery({
     }, [refresh, applied, person])
     usePredictionRetry(!!page.computing, retry)
     const { title, notice } = discoveryStatus(page)
+    const { cursor: _cursor, ...filters } = applied
+    const open = (next: Filters) => openExplore(person, next, chooser)
     return (
       <>
-        <ExploreForm
-          chooser={chooser}
+        <ExploreHead
           person={person}
-          groups={page.groups}
-          state={state}
+          filters={filters}
+          page={page}
+          hrefOf={(next) => address(person, next)}
+          open={open}
         />
         {notice && <Alert>{notice}</Alert>}
-        <h2 className="text-title-m">{title}</h2>
-        {canExpand(applied, page) && (
-          <CatalogSearch person={person} chooser={chooser} applied={applied} />
+        {page.films.length ? (
+          <>
+            {/* The one count, read out on the phone, as on Explorar. */}
+            <h2 className="text-control-m tabular-nums max-[559px]:sr-only">
+              {title}
+            </h2>
+            <Shelf
+              films={page.films}
+              href={(id) => address(person, applied, id, session)}
+            />
+          </>
+        ) : (
+          <Empty
+            title={title}
+            action={
+              <Widen
+                person={person}
+                chooser={chooser}
+                filters={filters}
+                all={canExpand(applied, page)}
+              />
+            }
+          />
         )}
-        <Shelf
-          films={page.films}
-          href={(id) => address(person, applied, id, session)}
-        />
-        {page.next &&
-          back(
-            address(person, { ...applied, cursor: page.next }),
-            'Mais resultados',
-          )}
+        {page.next && (
+          <a
+            className={secondary}
+            data-reload
+            href={address(person, { ...applied, cursor: page.next })}
+          >
+            Mais resultados
+          </a>
+        )}
       </>
     )
   }
-  function CatalogSearch({
+
+  /** The way out of an empty Explorar: the same words over the whole
+   * Catálogo (`all`), or no filter. None with no filter to drop. A link, or
+   * a form for a group, so a click before the page hydrates also counts. */
+  function Widen({
     person,
     chooser,
-    applied,
+    filters,
+    all,
   }: {
     person: string
     chooser: string
-    applied: Filters
+    filters: Filters
+    all: boolean
   }) {
-    const filters = catalogSearch(applied)
-    const label = 'Buscar em todo o catálogo'
-    if (!filters.grupo || filters.tipo === 'serie')
-      return back(address(person, filters), label)
-    const attendees = [person, ...filters.grupo.split(',')]
+    const next = all ? catalogSearch(filters) : clearGallery(filters)
+    if (Object.keys(next).length === Object.keys(filters).length) return null
+    const label = all ? 'Buscar em todo o catálogo' : 'Limpar filtros'
+    const group = groupChoice(person, next, chooser)
+    if (!group)
+      return (
+        <a data-reload href={address(person, next)} className={secondary}>
+          {label}
+        </a>
+      )
     return (
       <form method="post" action="/api/casa/escolher">
-        <GroupFields
-          attendees={attendees}
-          chooser={attendees.includes(chooser) ? chooser : person}
-        />
+        <GroupFields {...group} />
         <input
           type="hidden"
           name="explorar"
-          value={new URLSearchParams(filters).toString()}
+          value={new URLSearchParams(next).toString()}
         />
-        {/* An outline, as the same search without a group: Aplicar filtros
-            above is the screen's one velvet (#2731). */}
-        <button type="submit" className={backClass}>
+        <button type="submit" className={secondary}>
           {label}
         </button>
       </form>
-    )
-  }
-  function ExploreForm({
-    chooser,
-    person,
-    groups,
-    state,
-  }: {
-    person: string
-    chooser: string
-    groups: Discovery['groups']
-    state: DiscoveryState
-  }) {
-    const { filters, change } = state
-    const total = useTotal(person, filters)
-    const group =
-      filters.grupo && filters.tipo !== 'serie'
-        ? [person, ...filters.grupo.split(',')]
-        : null
-    return (
-      <form
-        className="flex flex-col gap-4"
-        method="post"
-        action="/api/casa/escolher"
-        onSubmit={(event) => {
-          if (group) return
-          event.preventDefault()
-          window.location.assign(address(person, filters))
-        }}
-      >
-        {group && (
-          <>
-            <GroupFields
-              attendees={group}
-              chooser={group.includes(chooser) ? chooser : person}
-            />
-            <input
-              type="hidden"
-              name="explorar"
-              value={new URLSearchParams(filters).toString()}
-            />
-          </>
-        )}
-        <input
-          className="rounded-md border border-line bg-raised p-3"
-          aria-label="Buscar um título"
-          placeholder="Buscar um título"
-          maxLength={100}
-          value={filters.q ?? ''}
-          onChange={(event) =>
-            change({ ...filters, q: event.target.value, cursor: '' })
-          }
-        />
-        <div className="flex flex-wrap gap-2">
-          <DiscoveryFilters
-            groups={groups}
-            {...state}
-            button={(key, text, action, on, state) =>
-              state ? (
-                <TriChip
-                  key={key}
-                  label={text}
-                  onCycle={action}
-                  state={state}
-                />
-              ) : (
-                <button
-                  type="button"
-                  key={key}
-                  aria-pressed={on}
-                  onClick={action}
-                  className={chip}
-                >
-                  {text}
-                </button>
-              )
-            }
-          />
-        </div>
-
-        {optionSearch(state)}
-        <p>
-          Toque de novo para desmarcar. Ative Excluir para deixar opções de
-          fora.
-        </p>
-        {total !== null && <p role="status">{resultCount(total)}</p>}
-        <button type="submit" className={primary}>
-          Aplicar filtros
-        </button>
-      </form>
-    )
-  }
-
-  function optionSearch(state: DiscoveryState) {
-    const { lookup: searching, term, setTerm, submit, notice } = state
-    if (!searching) return null
-    return (
-      <div className="flex flex-wrap gap-2">
-        <input
-          className="rounded-md border border-line bg-raised p-3"
-          aria-label={searching.title}
-          value={term}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              submit()
-            }
-          }}
-          onChange={(e) => setTerm(e.target.value)}
-        />
-        <button type="button" className={backClass} onClick={() => submit()}>
-          Buscar opções
-        </button>
-        {notice && <p role="status">{notice}</p>}
-      </div>
     )
   }
 
