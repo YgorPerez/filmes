@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
 import { HistoryScreen } from '../history'
 import { onScreen } from './screen.fixture'
 import { HISTORY } from './social-samples.fixture'
@@ -20,3 +21,17 @@ export default {
 } satisfies Meta<typeof HistoryScreen>
 
 export const Web: StoryObj<typeof HistoryScreen> = {}
+
+/** Apagar opened: the question takes the width under the two, which keep
+ * their one row. */
+export const Removing: StoryObj<typeof HistoryScreen> = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = async (name: string) =>
+      (await canvas.findAllByRole('button', { name }))[0]!
+    const top = (node: Element) => node.getBoundingClientRect().top
+    await userEvent.click(await button('Apagar'))
+    await canvas.findByRole('button', { name: 'Sim, apagar' })
+    await expect(top(await button('Apagar'))).toBe(top(await button('Editar')))
+  },
+}

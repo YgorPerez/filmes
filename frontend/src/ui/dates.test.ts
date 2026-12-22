@@ -199,7 +199,6 @@ describe('the tab of an address', () => {
     ['/serie/tt9000301', 'explore'],
     ['/nome/Q9000001', 'explore'],
     ['/amigos', 'friends'],
-    ['/feed', 'friends'],
     ['/pessoas', 'friends'],
     ['/pessoas/iara', 'friends'],
     ['/u/iara/lista/abc', 'friends'],

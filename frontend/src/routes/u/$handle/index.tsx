@@ -16,6 +16,7 @@ import {
   ProfileSkeleton,
   ProfileModeration,
   ProfileFavorites,
+  useProfileBack,
 } from '#/ui/profile'
 import { useListPages } from '#/ui/social-queries'
 import { PostAnswers } from '#/ui/post-form'
@@ -94,12 +95,11 @@ function ProfileNotFound() {
 
 /** The Perfil's skeleton, in the frame of whoever looks. */
 function ProfilePending() {
+  const { owner } = Route.useRouteContext()
+  const { handle } = Route.useParams()
   return (
-    <PublicShell
-      owner={Route.useRouteContext().owner}
-      handle={Route.useParams().handle}
-    >
-      <ProfileSkeleton />
+    <PublicShell owner={owner} handle={handle}>
+      <ProfileSkeleton back={useProfileBack(handle, owner?.person)} />
     </PublicShell>
   )
 }
@@ -114,6 +114,7 @@ function ProfileRoute() {
   const query = profileQuery(handle, asFollower)
   const list = useListPages(query)
   const page = profileView(list.pages)
+  const back = useProfileBack(handle, owner?.person)
   if (page === null) return null
   if (page.asFollower !== undefined)
     return (
@@ -133,6 +134,7 @@ function ProfileRoute() {
         <ProfileScreen
           profile={profile}
           own={viewer === profile.handle}
+          back={back}
           history={
             <History
               handle={profile.handle}

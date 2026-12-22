@@ -752,7 +752,7 @@ export const appBlocked = () => blockedPage(appModeration())
 export const appProfile = (handle: string, viewer: string | null) =>
   moderatedProfilePage(appModeration(), handle, viewer)
 
-// The people search of `/feed` (#929, map #919): the public Perfis whose name or handle has the text
+// The people search of Amigos (#929, map #919): the public Perfis whose name or handle has the text
 // (`searchProfiles`) and the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`). The engine
 // already passed both through the Visibilidade. Server only.
 

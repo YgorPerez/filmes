@@ -144,14 +144,14 @@ export function requireAdmin<O extends { admin: boolean }>(
   if (!owner.admin) throw new Error('admin required')
 }
 
-// Finding Perfis to follow (#929, map #919): the people search of `/feed` (`?pessoa=`, a GET form that works without
+// Finding Perfis to follow (#929, map #919): the people search of Amigos (`?pessoa=`, a GET form that works without
 // the JavaScript) and the Perfis of the Pessoas she shared a Sessão or a Casa with. Shared by the page and the
 // server, so nothing here imports the engine outside a handler.
 
 /** The longest search kept. */
 const MAX_QUERY = 60
 
-/** `?pessoa=` of `/feed`: the text, trimmed; '' for none. */
+/** `?pessoa=` of `/amigos`: the text, trimmed; '' for none. */
 export const profileQueryText = (value: unknown): string =>
   typeof value === 'string' ? value.trim().slice(0, MAX_QUERY) : ''
 

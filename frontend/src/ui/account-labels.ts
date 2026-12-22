@@ -1131,7 +1131,6 @@ export const MODERATION = {
     lead: 'Quem você bloqueou não vê nada seu, e você não vê nada dessa pessoa.',
     none: 'Você não bloqueou ninguém.',
     noneHint: 'Para bloquear alguém, abra o Perfil da pessoa.',
-    back: 'Amigos',
     unavailable: 'Não deu para ler quem você bloqueou agora.',
     since: (date: string) => `desde ${date}`,
     unblock: 'Desbloquear',

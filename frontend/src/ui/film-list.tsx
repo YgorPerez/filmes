@@ -715,7 +715,7 @@ function Row({
           onClick={() => onMove(-1)}
           className={ARROW}
         >
-          <span aria-hidden="true">↑</span>
+          <Icon name="chevronDown" className="rotate-180" />
         </button>
         <button
           type="button"
@@ -725,7 +725,7 @@ function Row({
           onClick={() => onMove(1)}
           className={ARROW}
         >
-          <span aria-hidden="true">↓</span>
+          <Icon name="chevronDown" />
         </button>
         <button
           type="button"
@@ -802,6 +802,7 @@ export function FilmListScreen({
                   src={covers[item.film]}
                   fraction={fractions[item.film]}
                   priority={index === 0}
+                  badge={list.ranked}
                 />
                 {list.ranked && (
                   <span
@@ -849,12 +850,16 @@ function ListPoster({
   src,
   fraction,
   priority,
+  badge,
 }: {
   item: FilmListJson['items'][number]
   visitor: boolean
   src: string | null
   fraction?: number
   priority: boolean
+  /** The place sits over the corner: without a cover, the title starts
+   * under it. */
+  badge: boolean
 }) {
   const poster = (
     <Poster
@@ -863,6 +868,7 @@ function ListPoster({
       title={item.title}
       sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
       priority={priority}
+      className={badge ? 'has-[.cover-title]:pt-6' : undefined}
     />
   )
   if (visitor) return poster
@@ -966,7 +972,7 @@ export function MyListsScreen({
   const text = MY_LISTS_COPY
   return (
     <Screen title={text.title} lead={text.lead} back={YOU_BACK}>
-      <p>Criando como {actor}</p>
+      <p className="text-body-m text-fg-2">Criando como {actor}</p>
       {refusal ? (
         <Notice tone="alert">{text.refusals[refusal]}</Notice>
       ) : (
