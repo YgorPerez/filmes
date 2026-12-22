@@ -578,6 +578,8 @@ open class ViewingActivity : Activity() {
                 followMarkers()
                 loadingStep()
                 loading.estimate()
+                if (replay?.address?.waited != true || controls.prepared != null) replayWaited = 0
+                else if (++replayWaited > 2) leaveReplay(titleId, dead = false)
                 main.postDelayed(this, 500)
                 checkStall()
             }
@@ -1204,6 +1206,9 @@ open class ViewingActivity : Activity() {
         if (isTelevision() && !loading.alternative.hasFocus()) loading.action.requestFocus()
     }
 
+    /** Half seconds a play from the device has waited, before its first frame, for a byte it lacks. */
+    private var replayWaited = 0
+
     private fun checkStall() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
@@ -1223,6 +1228,7 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         trace.media(stalled = true)
+        if (replay != null) return leaveReplay(titleId, dead = true)
         if (goOnWithOthers(source)) return
         if (source.manual || (remaining <= 0 && deviceTried > 0 && language.requested == null)) {
             savePosition()
@@ -1310,9 +1316,12 @@ open class ViewingActivity : Activity() {
         val saving = checkpoint ?: return
         body.put("chooser", chooser)
         val done = completed || reachedCredits()
+        val place = place()
         worker.execute {
             if (revoked) return@execute
             val saved = saving.save(body, done) { requests.position(requireNotNull(token), it) }
+            // A finished title starts over: it plays as a new one.
+            if (done) replayKey?.let(lastPlays::forget) else place?.invoke()
             if (!saved || after != null) main.post {
                 if (!ended) after?.invoke(saved)
                 if (!saved && !ended) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
@@ -1449,7 +1458,10 @@ open class ViewingActivity : Activity() {
         }
         describeTitle()
         outcomes.search()
-        resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
+        endReplay()
+        replayKey = keyOfPlay(id)
+        val wanted = session.optInt("resolution")
+        if (!startReplay(id, wanted)) resolve(id, 0, wanted.takeIf { it > 0 })
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
         }
@@ -1514,6 +1526,198 @@ open class ViewingActivity : Activity() {
         resolve(titleId, from, choice)
     }
 
+    private val lastPlays by lazy { LastPlays(LastPlays.folder(cacheDir)) }
+    /** What the title in play is kept under in [lastPlays]; none in a play for another household. */
+    private var replayKey: String? = null
+
+    private fun keyOfPlay(id: String): String? = if (handoff != null) null else LastPlays.key(
+        token, chooser, session.getString("household"), session.getJSONArray("attendees"), id, episode?.id,
+        session.optJSONObject("playbackProfile"), store.quality().limit(qualityLimit))
+
+    /**
+     * A play that started from what the device kept (#2846), until both the server and the engine
+     * answered: from then on it is a play like any other.
+     */
+    private inner class Replay(val key: String, val last: LastPlays.Play, val address: EngineAddress) {
+        /** The engine's own address of the file, once it opened it, and what waits for it. */
+        var url: String? = null
+        val waiting = mutableListOf<(String) -> Unit>()
+        var confirmed = false
+
+        fun settle() {
+            if (confirmed && url != null && replay === this) replay = null
+        }
+    }
+    @Volatile private var replay: Replay? = null
+
+    /** What the player on screen reads through, for as long as it lives. */
+    private var replayAddress: EngineAddress? = null
+
+    private fun endReplay() {
+        replay = null
+    }
+
+    /**
+     * Starts the title [id] from the bytes its last play left on the device, at the place it stopped,
+     * with the server and the engine asked meanwhile, as Stremio opens the stream it stored. False when
+     * nothing kept serves this play: another quality or file was chosen, or the bytes are gone.
+     */
+    private fun startReplay(id: String, wanted: Int): Boolean {
+        val engine = torrentEngine ?: return false
+        val key = replayKey ?: return false
+        if (pickedAudio != null || session.has("resume")) return false
+        val last = lastPlays.of(key) ?: return false
+        val data = last.source
+        val torrent = data.optJSONObject("torrent") ?: return false
+        val hash = torrent.getString("infoHash").lowercase()
+        val file = data.getString("fileId")
+        if (store.lastFile(chooser, playedTitle(id))?.file != file) return false
+        if (wanted > 0 && playingResolution(data, data.getInt("next")) != wanted) return false
+        if (availableCopy(resolverBody(id, 0, null, false, emptySet())) != null) return false
+        val index = data.getInt("engineFile")
+        val kept = data.optString("keptUnder").takeIf { it.isNotBlank() }
+        if (kept == null && phone != null) return false
+        if (!VideoCache.keeps(this, kept ?: "$hash/$index")) return false
+        last.delay?.let { data.optJSONObject("subtitleFile")?.put("delay", it) }
+        race?.cancel()
+        stopLanguageSearch()
+        val address = EngineAddress(hash, index)
+        val self = Replay(key, last, address)
+        ++resolution
+        showTransport()
+        stopSource()
+        media?.restore(last.position)
+        val video = if (phone == null) null else
+            VideoCache.phone(this, address.url, "", torrent = true, keptUnder = kept)
+        val source = parseSource(data.put("url", address.url)).copy(video = video)
+        replay = self
+        replayAddress = address
+        load(id, source, null)
+        fun gone() = ended || replayAddress !== address
+        openInEngine(engine, data, torrent, ::gone, { opening = it }) { opened ->
+            if (gone()) return@openInEngine false
+            opened.onSuccess {
+                val url = it.getString("url")
+                address.give(url)
+                self.url = url
+                self.waiting.forEach { run -> run(url) }
+                self.settle()
+            }.onFailure {
+                address.fail(it)
+                if (replay === self) leaveReplay(id, dead = true)
+            }
+            opened.isSuccess
+        }
+        confirmReplay(id, self)
+        return true
+    }
+
+    /** The server says whether this play may go on, and what the player shows around it. */
+    private fun confirmReplay(id: String, self: Replay) {
+        val body = describing(resolverBody(id, 0, null, false, emptySet()))
+        requestSource(body) { response ->
+            if (replay !== self) return@requestSource
+            if ((response?.optInt("status") ?: 0) in REFUSED) {
+                lastPlays.forget(self.key)
+                endReplay()
+                stopSource()
+                releaseTorrents(keep = null)
+                exhausted = true
+                report()
+                return@requestSource sourceFailure(response, 0, null)
+            }
+            val playing = playingSource ?: return@requestSource
+            val same = response?.has("torrent") == true && response.optString("fileId") == playing.data.optString("fileId")
+            if (response == null || checkpoint == null || response.optString("error").startsWith("network_")) {
+                // Without the server the film goes on; its position waits on the device.
+                main.postDelayed({ if (!ended && replay === self) confirmReplay(id, self) }, CONFIRM_AGAIN_MS)
+                return@requestSource
+            }
+            self.confirmed = true
+            if (same) {
+                val fresh = JSONObject(response.toString())
+                for (name in OF_THE_FILE) fresh.put(name, playing.data.opt(name))
+                val source = runCatching { parseSource(fresh) }.getOrNull()?.copy(video = playing.video)
+                if (source != null) {
+                    choices = source.choices
+                    playingSource = source
+                    if (controls.prepared != null) show(id, source)
+                    keepReplay(source)
+                    refreshSubtitles(self.key, source, body)
+                }
+            // The server would play another file now: the next play asks it first.
+            } else lastPlays.forget(self.key)
+            self.settle()
+        }
+    }
+
+    /** What the device kept did not play, or its torrent is gone: the title plays as on a first time. */
+    private fun leaveReplay(id: String, dead: Boolean) {
+        val self = replay ?: return
+        lastPlays.forget(self.key)
+        if (dead) playingSource?.let { rememberFailure(it.data) }
+        remember()
+        endReplay()
+        stopSource()
+        outcomes.search()
+        resolve(id, 0)
+    }
+
+    /** The place the server has is followed when another device left it there. */
+    private fun followPosition(self: Replay, server: Int) {
+        val player = titleView?.player ?: return
+        if (kotlin.math.abs(server - self.last.synced) <= 1000 || kotlin.math.abs(server - player.currentPosition) <= 15_000) return
+        media?.restore(server)
+        player.seekTo(server.toLong())
+    }
+
+    /** Keeps [source] for the title's next play, when it is a torrent the server chose for this one. */
+    private fun keepReplay(source: Source) {
+        val key = replayKey ?: return
+        if (source.local || source.data.optJSONObject("torrent") == null || source.data.optString("fileId").isBlank()) return
+        val index = source.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.toIntOrNull() ?: return
+        val data = JSONObject(source.data.toString()).put("engineFile", index).put("keptUnder", source.video?.key)
+        torrentWorker.execute { lastPlays.save(key, data) }
+    }
+
+    /** Writes where the title is, for its next play; read now, written when called. */
+    private fun place(): (() -> Unit)? {
+        val key = replayKey ?: return null
+        val at = controls.player?.currentPosition ?: return null
+        val saving = checkpoint
+        val delay = media?.subtitleDelayMs
+        val before = replay?.last?.synced
+        return { lastPlays.moved(key, at, saving?.position ?: before ?: -1, delay) }
+    }
+
+    /** The subtitles may be newer than the ones kept: they are looked up again for the next play. */
+    private fun refreshSubtitles(key: String, source: Source, body: JSONObject) {
+        val profile = session.optJSONObject("playbackProfile")
+        val wanted = profile?.optString("subtitleLanguage").orEmpty()
+        val device = token ?: return
+        if (wanted.isBlank()) return
+        val asking = subtitleRequest(body, profile, source.data).put("liveSpeech", true)
+        whenOpen { url ->
+            torrentWorker.execute {
+                val found = lookUpSubtitles(device, asking, url, wanted, source.video)
+                if (found.subtitles.isEmpty()) return@execute
+                main.post {
+                    if (ended || replayKey != key) return@post
+                    val data = JSONObject(source.data.toString()).put("subtitles", JSONArray(found.subtitles.map { it.json() }))
+                    found.file?.let { data.put("subtitleFile", it.json()) }
+                    keepReplay(source.copy(data = data))
+                }
+            }
+        }
+    }
+
+    /** Runs [run] with the address the engine serves the file in play at: now, or once it opened it. */
+    private fun whenOpen(run: (String) -> Unit) {
+        val self = replay
+        val url = if (self == null) playingSource?.url else self.url
+        if (url != null) run(url) else self?.waiting?.add(run)
+    }
+
     private fun rememberFailure(data: JSONObject) {
         val fileId = data.optString("fileId")
         if (fileId.isNotBlank()) failedFiles.add(fileId)
@@ -1527,6 +1731,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun resolve(id: String, from: Int, choice: Int? = null, manual: Boolean = false) {
+        endReplay()
         race?.cancel()
         stopLanguageSearch()
         if (ended) return
@@ -1543,10 +1748,7 @@ open class ViewingActivity : Activity() {
             cancelAction()
         }
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles
-        val body = resolverBody(id, from, choice, manual, excluded)
-        if (episode != null) body.put("successor", true)
-        else if (phone == null && filmTitle == null) body.put("title", true)
-        if (episode == null && filmDetails == null) body.put("details", true)
+        val body = describing(resolverBody(id, from, choice, manual, excluded))
         /** Her language ran out: the list is refreshed once for it, or any language plays (#2607). */
         fun ranOut(): Boolean {
             if (manual || !body.has("requestedAudio")) return false
@@ -1671,6 +1873,14 @@ open class ViewingActivity : Activity() {
             else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open,
                 first = body.optString("preferredFile").ifEmpty { fileOfShow(response) })
         }
+    }
+
+    /** [body], asking also what the player shows of the title and does not know yet. */
+    private fun describing(body: JSONObject): JSONObject {
+        if (episode != null) body.put("successor", true)
+        else if (phone == null && filmTitle == null) body.put("title", true)
+        if (episode == null && filmDetails == null) body.put("details", true)
+        return body
     }
 
     /** A play in the original learns which language that is, and whether any file speaks it (#2703). */
@@ -2231,7 +2441,8 @@ open class ViewingActivity : Activity() {
 
     private fun load(id: String, source: Source, previous: Source?) {
         if (controls.prepared != null) stopSource()
-        outcomes.begin(source.data)
+        // A first frame from the device says nothing of the source.
+        if (replay == null) outcomes.begin(source.data)
         source.data.optJSONArray("originalAudio")?.let { codes ->
             media?.originalAudio = List(codes.length()) { codes.optString(it) }
         }
@@ -2264,6 +2475,7 @@ open class ViewingActivity : Activity() {
             if (source.direct == null) outcomes.failed()
             main.post {
                 if (version != generation || ended) return@post
+                if (replay != null) return@post leaveReplay(id, dead = false)
                 if (source.local) {
                     localFailed = true
                     stopSource()
@@ -2305,30 +2517,31 @@ open class ViewingActivity : Activity() {
             }
         }
         fun ready(current: LivePlayer) {
-            tellSource(source)
-            val hers = store.lastFile(chooser, playedTitle(id))?.let { it.picked && it.file == source.data.optString("fileId") } == true
-            prepared = source
-            source.data.optString("fileId").takeIf { it.isNotBlank() && !source.local }
+            // The server may have answered since a play from the device began.
+            val shown = playingSource ?: source
+            tellSource(shown)
+            val hers = store.lastFile(chooser, playedTitle(id))?.let { it.picked && it.file == shown.data.optString("fileId") } == true
+            prepared = shown
+            shown.data.optString("fileId").takeIf { it.isNotBlank() && !shown.local }
                 ?.let {
-                    store.saveLastFile(chooser, playedTitle(id), it, source.manual || language.picked != null || hers)
+                    store.saveLastFile(chooser, playedTitle(id), it, shown.manual || language.picked != null || hers)
                 }
-            playerDownload?.successor(source.data.optJSONObject("nextEpisode"))
-            listen(source)
-            readFile(source)
-            played = playingResolution(source.data, source.next) ?: 0
-            if (race?.playing != true) releaseTorrents(keep = source.torrent)
-            active = source.next
+            show(id, shown)
+            keepReplay(shown)
+            listen(shown)
+            whenOpen { url -> if (controls.prepared === current) readFile(shown.copy(url = url)) }
+            played = playingResolution(shown.data, shown.next) ?: 0
+            if (race?.playing != true) releaseTorrents(keep = shown.torrent)
+            active = shown.next
             sourceAction(failed = false)
             controls.prepared = current
             loading.done()
-            if (!source.manual && !hers) language.preferred?.let { seekLanguage(source, it) }
-            if (episode == null && phone == null) announceFilm(id, source)
-            if (episode == null && id == titleId) source.data.optJSONObject("details")?.let { filmDetails = it }
-            describeTitle()
+            if (!shown.manual && !hers) language.preferred?.let { seekLanguage(shown, it) }
+            if (episode == null && phone == null) announceFilm(id, shown)
             showTransport()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
-            val identity = source.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(source.torrent, source.url)
-            readThumbnails(identity, source.url, current.duration.toLong()) { controls.prepared === current }
+            val identity = shown.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(shown.torrent, shown.url)
+            whenOpen { url -> readThumbnails(identity, url, current.duration.toLong()) { controls.prepared === current } }
             var credits = false
             var ticks = 0
             var kept = false
@@ -2336,11 +2549,14 @@ open class ViewingActivity : Activity() {
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
-                    if (++ticks % OBSERVE_EVERY == 0) observePlaying(source)
+                    if (++ticks % OBSERVE_EVERY == 0) {
+                        observePlaying(shown)
+                        place()?.let { torrentWorker.execute(it) }
+                    }
                     if (current.currentPosition - started >= SETTLED_MS) {
-                        settledFile = source.data.optString("fileId").takeIf { it.isNotBlank() }
+                        settledFile = shown.data.optString("fileId").takeIf { it.isNotBlank() }
                         if (titleView?.player?.playbackState != Player.STATE_BUFFERING) race?.settle()
-                        if (!kept) keepPlayed(source)
+                        if (!kept) keepPlayed(shown)
                         kept = true
                     }
                     if (current.duration > 0) playedShare = current.currentPosition.toDouble() / current.duration
@@ -2356,6 +2572,16 @@ open class ViewingActivity : Activity() {
             }, 1000)
         }
         playTitle(requireNotNull(media), id, version, source, ::ready, ::failed) { rollback = null }
+    }
+
+    /** What the player shows of the title around [source]: the next episode, the synopsis, the name. */
+    private fun show(id: String, source: Source) {
+        prepared = source
+        active = source.next
+        playerDownload?.successor(source.data.optJSONObject("nextEpisode"))
+        if (episode == null && id == titleId) source.data.optJSONObject("details")?.let { filmDetails = it }
+        describeTitle()
+        refreshControls()
     }
 
     /**
@@ -2443,7 +2669,8 @@ open class ViewingActivity : Activity() {
             if (ended || request != resolution) return@execute
             val found = local || source.has("url") || source.has("torrent")
             // Where she stopped is read apart from the source (#2092): a failed read is not a failed source.
-            val saved = if (!found || !restore) null else runCatching {
+            val replaying = replay
+            val saved = if ((!found && replaying == null) || !restore) null else runCatching {
                 retryPositions()
                 check(!revoked)
                 requests.position(requireNotNull(token), progress)
@@ -2451,9 +2678,9 @@ open class ViewingActivity : Activity() {
             main.post {
                 if (ended || request != resolution) return@post
                 val position = saved?.getOrNull()
-                if (saved != null && position == null) return@post askPosition(body, source, done)
+                if (saved != null && position == null && replaying == null) return@post askPosition(body, source, done)
                 position?.let {
-                    media?.restore(it.getInt("position"))
+                    if (replaying == null) media?.restore(it.getInt("position")) else followPosition(replaying, it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
                 }
                 if (found) handOver()
@@ -2570,6 +2797,8 @@ open class ViewingActivity : Activity() {
 
     private fun releaseTitle() {
         thumbnails.stop()
+        replayAddress?.close()
+        replayAddress = null
         val view = titleView ?: return
         media?.speechSync = null
         titleView = null
@@ -2715,6 +2944,12 @@ open class ViewingActivity : Activity() {
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
 /** How much of a source plays before most of the others the race got ready close. */
 private const val SETTLED_MS = 20_000L
+/** How long a play from the device waits to ask the server again, when it could not. */
+private const val CONFIRM_AGAIN_MS = 5_000L
+/** The server refuses the play itself: no account, no permission, a login that ended. */
+private val REFUSED = setOf(401, 403, 410)
+/** What a kept source keeps of itself when the server answers again: what was read of its file. */
+private val OF_THE_FILE = listOf("url", "torrent", "subtitles", "subtitleFile", "subtitleNeeds", "speechQuery")
 /** Bytes a second that count as a torrent still on its way. */
 private const val ARRIVING = 64_000L
 private const val ARRIVAL_EVERY_MS = 2_000L
