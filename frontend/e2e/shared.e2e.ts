@@ -758,6 +758,11 @@ async function checkPersonalApproval(
     showHistory: boolean
   }
   expect(visibility.person).toBe('bruno')
+  // The two projects share Bruno's Conta: only one changes it.
+  if (info.project.name !== 'desktop') {
+    expect((await post('exit', visibility.proof)).status()).toBe(200)
+    return
+  }
   const saved = (await (
     await post('history', visibility.proof, {
       person: 'bruno',
@@ -773,7 +778,12 @@ async function checkPersonalApproval(
     'aria-checked',
     String(saved.showHistory),
   )
+  // It flips as she taps, before the answer.
+  const answered = page.waitForResponse(
+    (response) => response.request().method() === 'POST',
+  )
   await toggle.click()
+  await answered
   await expect(toggle).toHaveAttribute(
     'aria-checked',
     String(visibility.showHistory),
