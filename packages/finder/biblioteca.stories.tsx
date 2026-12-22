@@ -1,6 +1,6 @@
-import { Text } from 'react-native'
-import { Choice, label, PinPrompt } from './access'
+import { PinPrompt } from './access'
 import { DownloadDestination, Library } from './downloads'
+import { BackLink } from './page-parts'
 import { HOUSEHOLD, SAVED } from './story-household'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -24,17 +24,16 @@ const done = async () => undefined
 function Biblioteca({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television}>
-      <Choice onPress={press}>
-        <Text className={label}>Voltar aos downloads</Text>
-      </Choice>
-      <DownloadDestination client={downloads} television={television} />
+      <BackLink label="Downloads" onPress={press} />
       <Library
         name="Ana"
         films={SAVED}
         discard={done}
         retry={done}
         play={press}
-      />
+      >
+        <DownloadDestination client={downloads} television={television} />
+      </Library>
     </ScreenFrame>
   )
 }

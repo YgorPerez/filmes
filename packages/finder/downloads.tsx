@@ -1,7 +1,6 @@
 import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
-import { useEffect, useState } from 'react'
-import { useColors } from './palette'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
 import {
   AlertDialog,
@@ -11,7 +10,7 @@ import {
 } from './ui/alert-dialog'
 import { Switch } from './ui/switch'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
-import { libraryGroups } from './client'
+import { freeSpaceText, libraryGroups } from './client'
 import type {
   Download,
   DownloadMode,
@@ -19,8 +18,11 @@ import type {
   finderClient,
 } from './client'
 
-import { Choice, label } from './access'
-import { heading, body, alert } from './cinema'
+import { Choice, dangerLabel, label } from './access'
+import { body, alert } from './cinema'
+import { PageTitle, SectionTitle } from './page-parts'
+import { useColors } from './palette'
+import { PlayLabel } from './play-action'
 
 function qualityLabel(quality: number) {
   return quality ? quality + 'p' : 'Padrão'
@@ -28,26 +30,51 @@ function qualityLabel(quality: number) {
 function Action({
   title,
   run,
-  selected,
   short,
+  look,
 }: {
   title: string
   run: () => void
-  selected?: boolean
   /** The word on the button when `title` stays only for the screen reader. */
   short?: string
+  /** `play`, outlined after the play icon; `quiet` and `remove`, text only;
+   * `icon`, the download icon with no word. */
+  look?: 'play' | 'quiet' | 'remove' | 'icon'
 }) {
+  const words = short ?? title
   return (
     <Choice
-      selected={selected}
+      quiet={!!look && look !== 'play'}
       onPress={run}
-      accessibilityLabel={short && title}
+      accessibilityLabel={short || look === 'icon' ? title : undefined}
     >
-      <Text className={label}>
-        {selected && '✓ '}
-        {short ?? title}
-      </Text>
+      {look === 'icon' ? (
+        <DownloadGlyph />
+      ) : look === 'play' ? (
+        <PlayLabel outlined>{words}</PlayLabel>
+      ) : (
+        <Text className={look === 'remove' ? dangerLabel : label}>{words}</Text>
+      )}
     </Choice>
+  )
+}
+
+/** The download icon (an arrow into a tray), drawn with borders as the play
+ * triangle is: the app has no SVG. */
+function DownloadGlyph() {
+  const { fg } = useColors()
+  return (
+    <View accessible={false} className="size-5 items-center self-center">
+      <View className="h-3 w-0.5" style={{ backgroundColor: fg }} />
+      <View
+        className="absolute top-1 size-2 rotate-45 border-r-2 border-b-2"
+        style={{ borderColor: fg }}
+      />
+      <View
+        className="absolute bottom-0 h-1.5 w-full border-x-2 border-b-2"
+        style={{ borderColor: fg }}
+      />
+    </View>
   )
 }
 
@@ -55,11 +82,9 @@ const waiting = new Map(Object.entries(optionsContract.waiting))
 
 export function DownloadDestination({
   client,
-  viewer,
   television = Platform.isTV,
 }: {
   client: OptionsClient
-  viewer?: string
   /** The device it names; a story says which. */
   television?: boolean
 }) {
@@ -83,7 +108,6 @@ export function DownloadDestination({
     <View className="gap-1">
       <Text className={label}>
         {television ? 'Nesta TV' : 'Neste celular'} · Armazenamento interno
-        {viewer && ' · ' + viewer}
       </Text>
       <Text className={body}>
         {space === undefined
@@ -91,8 +115,7 @@ export function DownloadDestination({
           : space === 'unsupported'
             ? 'Download local indisponível. Abra o Finder em um celular Android compatível.'
             : typeof space === 'number'
-              ? Math.floor(space / 1000000).toLocaleString('pt-BR') +
-                ' MB livres'
+              ? freeSpaceText(space)
               : 'Até 1 MB livre. Remova downloads ou use outro celular.'}
       </Text>
       <Text className={body}>
@@ -109,18 +132,26 @@ export function Library({
   retry,
   discard,
   play,
+  children,
 }: {
   name: string
   films: Download[]
+  /** The room on the device, under the title. */
+  children?: ReactNode
   discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
   play: (id: string) => void
 }) {
-  const color = useColors()
   const [error, fail] = useState('')
-  function action(film: Download, text: string, run: () => Promise<unknown>) {
+  function action(
+    film: Download,
+    text: string,
+    run: () => Promise<unknown>,
+    look?: 'quiet' | 'remove',
+  ) {
     return (
       <Action
+        look={look}
         title={text + ' · ' + film.title}
         short={text}
         run={() => {
@@ -134,21 +165,23 @@ export function Library({
   }
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        Downloads de {name}
-      </Text>
+      <PageTitle>Downloads de {name}</PageTitle>
       <Text className={body}>
         {films.length
           ? 'Assista sem internet aos títulos já baixados.'
           : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
       </Text>
+      {children}
       {Array.from(libraryGroups(films), ([key, group]) => (
         <View key={key} className="gap-3">
           {group.heading && (
-            <Text accessibilityRole="header" className={heading}>
-              {group.heading} · Baixados neste aparelho ·{' '}
-              {group.items.filter((item) => !item.progress).length}
-            </Text>
+            <View className="gap-0.5">
+              <SectionTitle>{group.heading}</SectionTitle>
+              <Text className="text-caption text-fg-2">
+                Baixados neste aparelho ·{' '}
+                {group.items.filter((item) => !item.progress).length}
+              </Text>
+            </View>
           )}
           {group.items.map((film) => {
             const { progress } = film
@@ -163,8 +196,10 @@ export function Library({
                 </Text>
                 <Text
                   accessibilityLiveRegion="polite"
-                  className={body}
-                  style={{ color: failed ? color.error : color.markInk }}
+                  className={
+                    'text-body-m ' +
+                    (failed ? 'text-error' : progress ? 'text-fg-2' : 'text-ok')
+                  }
                 >
                   {!progress
                     ? 'Baixado · Disponível sem internet'
@@ -181,6 +216,7 @@ export function Library({
                     <Action
                       title={'Assistir · ' + film.title}
                       short="Assistir"
+                      look="play"
                       run={() => play(film.id)}
                     />
                   )}
@@ -190,6 +226,7 @@ export function Library({
                     film,
                     progress ? 'Cancelar download' : 'Remover download',
                     () => discard(film.id, !progress),
+                    progress ? 'quiet' : 'remove',
                   )}
                 </View>
               </View>
@@ -218,7 +255,10 @@ export function DownloadAction({
   description,
   mode,
   save,
+  icon = false,
 }: {
+  /** The download icon alone, on a row of many (an episode's). */
+  icon?: boolean
   description?: string
   client: OptionsClient
   title: string
@@ -286,7 +326,12 @@ export function DownloadAction({
   )
   return (
     <>
-      <Action title={title} short={short} run={() => void run()} />
+      <Action
+        title={title}
+        short={short}
+        look={icon ? 'icon' : undefined}
+        run={() => void run()}
+      />
       {saved && (
         <Text accessibilityLiveRegion="polite" className={body}>
           Preferências salvas.
