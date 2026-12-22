@@ -1,8 +1,8 @@
 // `react-native` in the Storybook (#2722, ADR 0008): `frontend/.storybook/vite.config.ts`
 // sends every finder import of it here, and this file's own import of it to
 // uniwind's web components over react-native-web. What follows is what the
-// web lacks: the TV's focus guide, Android's Back, the native node handle and
-// the APK's `asset:/` images, which
+// web lacks: the TV's focus guide, Android's Back, the native node handle,
+// its toast and the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
 import type { ComponentProps } from 'react'
 import { Image as WebImage, StyleSheet, View } from 'react-native'
@@ -27,6 +27,9 @@ export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
   exitApp: () => undefined,
 }
+
+/** Android's toast, which a browser does not have. */
+export const ToastAndroid = { show: () => undefined, SHORT: 0, LONG: 1 }
 
 /** A transparent pixel in place of an `asset:/` image. */
 const NOTHING =

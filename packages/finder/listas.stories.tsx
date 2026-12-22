@@ -1,3 +1,5 @@
+import type { PersonalClient } from './personal'
+import { ListPage, ListScreen } from './personal-lists'
 import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -47,3 +49,48 @@ export const TV = {
     </ScreenFrame>
   ),
 }
+
+function PhoneList({ account }: { account: PersonalClient }) {
+  return (
+    <ScreenFrame television={false} tab="you">
+      <ListScreen
+        nav={{ account, me: 'ana', actor: 'ana', go: press }}
+        id="a1b2c3d4e5"
+        owner="ana"
+        from="Listas"
+        back={press}
+      />
+    </ScreenFrame>
+  )
+}
+
+/** The same Lista, as someone else finds it. */
+const VISITED: PersonalClient = {
+  ...ACCOUNT,
+  list: async (id, owner) => ({
+    ...(await ACCOUNT.list(id, owner)),
+    viewer: 'other',
+  }),
+}
+
+const readVisited = () => VISITED.list('a1b2c3d4e5', 'ana')
+
+function TvList() {
+  return (
+    <ScreenFrame television tab="you">
+      <ListPage read={readVisited} from="Amigos" back={press} />
+    </ScreenFrame>
+  )
+}
+
+/** One Lista opened (#2871): the same page on both, with her editor on hers
+ * and the films on another's. */
+export const PhoneOwn = {
+  ...phone,
+  render: () => <PhoneList account={ACCOUNT} />,
+}
+export const PhoneVisited = {
+  ...phone,
+  render: () => <PhoneList account={VISITED} />,
+}
+export const TVVisited = { ...tv, render: () => <TvList /> }

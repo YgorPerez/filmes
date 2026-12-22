@@ -5,21 +5,18 @@ import {
   useEffect,
   type ReactNode,
 } from 'react'
-import { BackHandler, Text, View } from 'react-native'
+import { BackHandler, Text } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { EpisodeHistory } from './episode-history'
 import type { TvProfile } from './client'
 import { CreateList, ListEditor } from './list-editor'
 import type { finderClient } from './client'
-import { listDetails, memberSince, profileCounts } from './personal'
+import { memberSince, profileCounts } from './personal'
 import {
   Busy,
-  Cover,
   Failed,
   Field,
-  card,
-  titled,
   useRead,
   type SocialNav,
   type SocialRoute,
@@ -27,10 +24,9 @@ import {
 } from './social-parts'
 import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
-import { ListRows } from './personal-lists'
+import { ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
-import { cn } from './cn'
-import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import {
   Favorites,
   WatchCard,
@@ -132,76 +128,6 @@ function ProfilePage({
   )
 }
 
-function OpenList({
-  editor,
-  read,
-  back,
-  from,
-}: {
-  editor?: { origin: string; person: string; client: Reads }
-  read: () => Promise<ListView>
-  back: () => void
-  /** The page Voltar goes to. */
-  from: string
-}) {
-  const { value, reload } = useRead(read)
-  if (value === 'busy') return <Busy />
-  if (value === 'failed' || value === 'missing')
-    return (
-      <>
-        <BackLink label={from} onPress={back} />
-        <Failed>Não deu para abrir esta Lista.</Failed>
-      </>
-    )
-  const { list } = value
-  if (editor && value.viewer === 'owner' && list.owner === editor.person) {
-    const { client, person, origin } = editor
-    return (
-      <>
-        <BackLink label={from} onPress={back} />
-        <PageTitle>{list.title}</PageTitle>
-        <ListEditor
-          tv
-          origin={origin}
-          view={value}
-          search={(query) => client.search(person, query)}
-          save={async (body) => {
-            await client.saveList(person, body)
-            reload()
-          }}
-        />
-      </>
-    )
-  }
-  return (
-    <>
-      <BackLink label={from} onPress={back} />
-      <PageTitle>{list.title}</PageTitle>
-      <Text className={body}>{`${value.name} · ${listDetails(list)}`}</Text>
-      {list.description && <Text className={body}>{list.description}</Text>}
-      {list.items.length === 0 && (
-        <Text className={body}>Esta Lista ainda não tem filmes.</Text>
-      )}
-      {list.items.map((item, index) => (
-        <ReadingRow key={item.film} className={cn(card, 'p-[9px]')}>
-          <Cover
-            film={item.film}
-            title={item.title}
-            poster={value.covers[item.film]}
-          />
-          <View className="flex-1 gap-1">
-            <Text className={label}>
-              {list.ranked ? `${index + 1}. ` : ''}
-              {titled(item)}
-            </Text>
-            {item.note && <Text className={body}>{item.note}</Text>}
-          </View>
-        </ReadingRow>
-      ))}
-    </>
-  )
-}
-
 /** One shortcut for the active Casa profile. The preview always reads as a follower. */
 export function TvSocial({
   origin,
@@ -238,10 +164,24 @@ export function TvSocial({
   )
   if (opened || shared)
     return (
-      <OpenList
+      <ListPage
         key={opened ?? shared}
-        editor={section === 'lists' ? { origin, person, client } : undefined}
+        me={section === 'lists' ? person : undefined}
         read={readList}
+        actions={(view, owner, reloadList) =>
+          owner && (
+            <ListEditor
+              tv
+              origin={origin}
+              view={view}
+              search={(query) => client.search(person, query)}
+              save={async (body) => {
+                await client.saveList(person, body)
+                reloadList()
+              }}
+            />
+          )
+        }
         from={section === 'lists' ? 'Listas' : 'Perfil'}
         back={() => {
           setShared(null)
@@ -384,7 +324,7 @@ export function PairedFriends({
       />
     )
   if (top?.kind === 'list')
-    return <OpenList read={readList} back={pop} from={from} />
+    return <ListPage read={readList} back={pop} from={from} />
   return (
     <>
       <BackLink label="Você" onPress={back} />

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Alert, Linking, Modal, ScrollView, Text, View } from 'react-native'
+import { Linking, Modal, ScrollView, Text, View } from 'react-native'
 import type { ScrollNode } from './native-refs'
 import { PageSkeleton } from './page-skeleton'
 import { Choice, label, link, primaryLabel } from './access'
@@ -19,6 +19,7 @@ import {
 import { CardVote, Practice } from './session-screen'
 import { sharedQuestion } from './session-view'
 import { BarRoom } from './viewport-root'
+import { toast } from './toast'
 
 export function useInvitation() {
   const [start, set] = useState<string | null>(null)
@@ -117,7 +118,7 @@ export function InvitationScreen(props: Props) {
   const browser = () =>
     void Linking.openURL(props.origin + (view?.path || props.initial)).then(
       close,
-      () => Alert.alert('Não foi possível abrir o navegador.'),
+      () => toast('Não foi possível abrir o navegador.'),
     )
   useEffect(() => {
     if (view) scroll.current?.scrollTo({ y: 0, animated: false })

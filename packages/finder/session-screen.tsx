@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert,
   BackHandler,
   AccessibilityInfo,
   Animated,
@@ -59,6 +58,7 @@ import {
 } from './session-view'
 import { BarRoom } from './viewport-root'
 import { landFocus } from './tv-focus'
+import { ask } from './question'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
 // model the web's Cartaz reads, drawn here. The TV is the room's shared
@@ -397,18 +397,17 @@ function SessionBody({
                 compact
                 accessibilityLabel="Mais ações do filme"
                 onPress={() =>
-                  Alert.alert(
-                    film.title,
-                    'Quer vetar este filme nas próximas sessões?',
-                    [
-                      { text: 'Cancelar', style: 'cancel' },
+                  ask({
+                    title: film.title,
+                    text: 'Quer vetar este filme nas próximas sessões?',
+                    answers: [
                       {
                         text: 'Nunca mais',
                         onPress: () =>
                           void act(voter.person, 'answer', film.id, 'never'),
                       },
                     ],
-                  )
+                  })
                 }
               >
                 <More />
@@ -447,15 +446,13 @@ function SessionBody({
                     const pass = () => void act(voter.person, 'pass', film.id)
                     const question = sharedVoting.passQuestion(turn)
                     if (!question) return pass()
-                    Alert.alert(
-                      question,
-                      undefined,
-                      [
-                        { text: sharedVoting.continueVoting, style: 'cancel' },
+                    ask({
+                      title: question,
+                      cancel: sharedVoting.continueVoting,
+                      answers: [
                         { text: sharedVoting.passAnyway, onPress: pass },
                       ],
-                      { cancelable: true },
-                    )
+                    })
                   }}
                 >
                   <Text className={link}>{sharedVoting.pass}</Text>

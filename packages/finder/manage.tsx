@@ -2,7 +2,7 @@ import { FileTransfer } from './file-transfer'
 import { AccountZip } from './account-zip'
 import type { ThemePreference } from './viewer-theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
+import { AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
   DeviceList,
@@ -40,6 +40,8 @@ import {
 } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
+import { ask } from './question'
+import { toast } from './toast'
 
 type Command = Record<string, unknown>
 type Props = {
@@ -145,10 +147,7 @@ export function Manage({
       if (!hooks.active()) return
       if ('kind' in next) return signedOut(next)
       if (!next.saved && command.action !== 'open')
-        Alert.alert(
-          'Não foi possível salvar',
-          'Confira os dados e tente novamente.',
-        )
+        toast('Não foi possível salvar. Confira os dados e tente novamente.')
       setMessage(
         personal && command.action !== 'open'
           ? ''
@@ -167,11 +166,10 @@ export function Manage({
     } catch {
       if (!hooks.active()) return
       if (data) {
-        Alert.alert(
-          'Alteração não confirmada',
+        toast(
           personal
-            ? 'Abra o perfil novamente para conferir se a alteração foi salva.'
-            : 'Confira a conexão e autorize a Casa novamente para verificar se a alteração foi salva.',
+            ? 'Alteração não confirmada. Abra o perfil de novo para conferir.'
+            : 'Alteração não confirmada. Autorize a Casa de novo para conferir.',
         )
         hooks.exit()
       } else
@@ -557,20 +555,20 @@ function Settings({
     return button(
       title,
       () =>
-        Alert.alert(
-          title + '?',
-          'A mudança vale para toda a Casa · ' + data.name,
-          [
-            { text: 'Cancelar', style: 'cancel' },
+        ask({
+          title: title + '?',
+          text: 'A mudança vale para toda a Casa · ' + data.name,
+          answers: [
             {
               text: 'Confirmar',
+              danger,
               onPress: () => {
                 clear?.()
                 save(command)
               },
             },
           ],
-        ),
+        }),
       false,
       danger,
     )

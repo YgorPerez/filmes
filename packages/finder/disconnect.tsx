@@ -1,6 +1,8 @@
-import { Alert, Text } from 'react-native'
+import { Text } from 'react-native'
 import { Choice, dangerLabel } from './access'
 import { leaveAccount, storageFailed } from './edit-feedback'
+import { ask } from './question'
+
 export function Disconnect({
   person,
   television,
@@ -32,19 +34,13 @@ export function Disconnect({
     <Choice
       danger
       onPress={() =>
-        Alert.alert(
-          'Sair deste aparelho?',
-          television
+        ask({
+          title: 'Sair deste aparelho?',
+          text: television
             ? 'Os downloads de todos os perfis serão apagados desta TV.'
             : 'Os downloads de todos os perfis serão apagados deste celular.',
-          [
-            { text: 'Cancelar', style: 'cancel' },
-            {
-              text: 'Sair',
-              onPress: confirmExit,
-            },
-          ],
-        )
+          answers: [{ text: 'Sair', danger: true, onPress: confirmExit }],
+        })
       }
     >
       <Text className={dangerLabel}>Sair deste aparelho</Text>
