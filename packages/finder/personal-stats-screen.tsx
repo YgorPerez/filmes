@@ -104,7 +104,11 @@ function YearTabs({
   pick: (year: number | null) => void
 }) {
   return (
-    <ScrollView horizontal contentContainerClassName="gap-1.5 p-[3px]">
+    <ScrollView
+      horizontal
+      className="m-[-3px]"
+      contentContainerClassName="gap-1.5 p-[3px]"
+    >
       {[
         null,
         ...new Set(
@@ -316,7 +320,11 @@ function Results({
       {stats.people && stats.people.length > 1 && (
         <>
           <Text className={body}>Selecione as Pessoas para comparar</Text>
-          <ScrollView horizontal contentContainerClassName="gap-1.5 p-[3px]">
+          <ScrollView
+            horizontal
+            className="m-[-3px]"
+            contentContainerClassName="gap-1.5 p-[3px]"
+          >
             {stats.people.map(({ slug, name }) => {
               const active = selected.includes(slug)
               return (
