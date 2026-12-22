@@ -1079,19 +1079,15 @@ function LeadAction({
   kind,
   lead,
   action,
-  plays = false,
+  viewer,
 }: {
   film: string
   kind: Kind
   lead: NonNullable<Lead>
   action: string
-  /** The player is on the same screen: its play is the velvet (#2719). */
-  plays?: boolean
+  viewer: FilmPageViewer
 }) {
-  const primary = buttonClass({
-    variant: plays ? 'secondary' : 'primary',
-    className: 'w-full',
-  })
+  const primary = leadLook(viewer)
   if (lead === 'want')
     return (
       <ValidatedForm
@@ -1626,6 +1622,15 @@ type FilmActionsProps = {
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
  * Nota, and the Veto comes with a low one; but the sheet of a cover marks an unseen film Já vi in one tap, as its seal
  * does (#2458). */
+/** The first action's look: the player beside it has the screen's one velvet
+ * (#2719), so then it is the outline. */
+function leadLook(viewer: FilmPageViewer) {
+  return buttonClass({
+    variant: viewer.playbackPosition ? 'secondary' : 'primary',
+    className: 'w-full',
+  })
+}
+
 function FilmActions({
   title,
   film,
@@ -1639,8 +1644,6 @@ function FilmActions({
   const action = filmActionPath(film)
   const lead = vote === null ? leadOf(viewer) : null
   const taps = tapsOf(film, kind, viewer, lead, coverSheet)
-  // The player beside these actions has the screen's one velvet (#2719).
-  const plays = !!viewer.playbackPosition
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
@@ -1650,25 +1653,11 @@ function FilmActions({
       className="flex flex-col gap-3"
     >
       {vote !== null && (
-        <AppLink
-          href={vote}
-          className={buttonClass({
-            variant: plays ? 'secondary' : 'primary',
-            className: 'w-full',
-          })}
-        >
+        <AppLink href={vote} className={leadLook(viewer)}>
           {FILM_PAGE.backToVote}
         </AppLink>
       )}
-      {lead && (
-        <LeadAction
-          film={film}
-          kind={kind}
-          lead={lead}
-          action={action}
-          plays={plays}
-        />
-      )}
+      {lead && <LeadAction {...{ film, kind, lead, action, viewer }} />}
       {taps.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {taps.map((tap) => (
