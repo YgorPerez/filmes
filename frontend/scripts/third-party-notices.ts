@@ -112,17 +112,13 @@ function ac3Embedded(dir: string, version: string): Notice[] {
  * (Emscripten 6.0.8): the package names no toolchain of its own. */
 const HEVC_REVIEWED = '0.2.0'
 
-/** The hevc.js decoder and the Emscripten glue inlined in
- * `@hevcjs/mediabunny-plugin`. */
-function hevcEmbedded(dir: string, version: string): Notice[] {
+/** The Emscripten glue inlined in `@hevcjs/mediabunny-plugin`. */
+function hevcEmbedded(_dir: string, version: string): Notice[] {
   if (version !== HEVC_REVIEWED)
     throw new Error(
       `@hevcjs/mediabunny-plugin ${version}: read the Emscripten version in the release workflow of its tag, update the license files in frontend/scripts/notices/ and HEVC_REVIEWED.`,
     )
-  const core = findPackage('@hevcjs/core', dir)
-  if (!core) throw new Error('@hevcjs/core is not installed.')
   return [
-    packageNotice(core),
     {
       name: 'Emscripten 6.0.8 (código de ligação e libc musl)',
       license: 'MIT OR NCSA',
@@ -209,6 +205,9 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
   '@hevcjs/mediabunny-plugin': {
     use: 'Converte no aparelho a imagem HEVC (H.265) que o navegador não toca.',
     embedded: hevcEmbedded,
+  },
+  '@hevcjs/core': {
+    use: 'O decodificador HEVC, em WebAssembly, que a conversão da imagem usa.',
   },
   '@echogarden/fvad-wasm': {
     use: 'Acha no aparelho os trechos de fala do áudio, para sincronizar a legenda pelo áudio.',
