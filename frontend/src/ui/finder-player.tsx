@@ -112,6 +112,7 @@ import {
 } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
+import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ratingText } from './ds/nota'
@@ -1930,6 +1931,8 @@ function Media({
     source.fileId,
     player.cacheScope,
     Boolean(source.local && !source.file),
+    // A container or an audio the browser may not open (#2764).
+    source.container === 'direct' ? player.fileStart : undefined,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -1994,52 +1997,82 @@ function useCommittedSource(
   fileId: string | undefined,
   scope: string,
   torrent: boolean,
+  fileStart: FileStart | undefined,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
-      const detach = attach(video)
-      if (!video || video.getAttribute('src') === url) return detach
-      const start = () => video.setAttribute('src', url)
-      const worker = navigator.serviceWorker?.controller
-      const resolved = new URL(url, location.href)
-      if (
-        !worker ||
-        !fileId ||
-        (!torrent &&
-          resolved.protocol !== 'https:' &&
-          resolved.origin !== location.origin)
-      ) {
-        start()
-        return detach
-      }
-      // Do not let the first range outrun registration. An older worker
-      // may not understand the message, so never block playback on it.
-      const channel = new MessageChannel()
-      const stop = () => {
-        channel.port1.close()
-        window.clearTimeout(deadline)
-      }
-      const ready = () => {
-        stop()
-        start()
-      }
-      const deadline = window.setTimeout(ready, 250)
-      channel.port1.onmessage = ready
-      try {
-        worker.postMessage(
-          { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
-          [channel.port2],
+      const attached = attach(video)
+      if (!video) return attached
+      if (!fileStart) {
+        if (video.getAttribute('src') === url) return attached
+        const stop = afterWorker({ url, fileId, scope, torrent }, () =>
+          video.setAttribute('src', url),
         )
-      } catch {
-        ready()
+        return () => {
+          stop()
+          attached?.()
+        }
       }
+      const stop = keepsStart(video, url)
+        ? undefined
+        : afterWorker({ url, fileId, scope, torrent }, () =>
+            startFile(video, url, fileStart),
+          )
       return () => {
-        stop()
-        detach?.()
+        stop?.()
+        attached?.()
+        leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent],
+    [attach, url, fileId, scope, torrent, fileStart],
   )
+}
+
+/** Starts once the service worker knows the file, or at once when it has
+ * nothing to do with it; gives what cancels a start still waiting. */
+function afterWorker(
+  {
+    url,
+    fileId,
+    scope,
+    torrent,
+  }: { url: string; fileId?: string; scope: string; torrent: boolean },
+  start: () => void,
+) {
+  const worker = navigator.serviceWorker?.controller
+  const resolved = new URL(url, location.href)
+  if (
+    !worker ||
+    !fileId ||
+    (!torrent &&
+      resolved.protocol !== 'https:' &&
+      resolved.origin !== location.origin)
+  ) {
+    start()
+    return () => undefined
+  }
+  // Do not let the first range outrun registration. An older worker
+  // may not understand the message, so never block playback on it.
+  const channel = new MessageChannel()
+  const stop = () => {
+    channel.port1.close()
+    window.clearTimeout(deadline)
+  }
+  const ready = () => {
+    stop()
+    start()
+  }
+  const deadline = window.setTimeout(ready, 250)
+  channel.port1.onmessage = ready
+  try {
+    worker.postMessage(
+      { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
+      [channel.port2],
+    )
+  } catch {
+    ready()
+  }
+  return stop
 }
 
 /** The media events of an element built before React put it in the page. */

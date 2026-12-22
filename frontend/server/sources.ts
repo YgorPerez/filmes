@@ -246,7 +246,7 @@ const PLAIN_AUDIO = new Set(['AAC', 'Opus'])
 
 /** Whether a browser opens the file as it is: MP4 and WebM, not MKV or AVI
  * (a release without a file name is given the benefit of the doubt). */
-export function browserPlays(stream: Pick<Stream, 'filename'>) {
+function browserPlays(stream: Pick<Stream, 'filename'>) {
   return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
 }
 
@@ -277,6 +277,12 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   if (converted === undefined) return undefined
   return repackaged || converted ? 'converted' : 'direct'
 }
+
+/** Whether a browser plays the stream with nothing converted for it: its
+ * container, and its audio when it said what it decodes (#2764). */
+export const playsAsItIs = (stream: Stream, capabilities?: Capabilities) =>
+  browserPlays(stream) &&
+  (!capabilities || audioConversion(stream, capabilities) === false)
 
 /** Whether a browser opens the stream, by what it said it does, else by
  * its container alone (#2639). */

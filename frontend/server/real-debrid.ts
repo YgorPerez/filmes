@@ -14,7 +14,7 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
-import { browserPlays, discover, rank, type Ranking } from './sources'
+import { playsAsItIs, discover, rank, type Ranking } from './sources'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -777,7 +777,7 @@ export async function resolveAddon(
       resolution: selected.resolution,
       audio: selected.audio,
       /** A browser opens it as it is; otherwise it goes through the remux. */
-      native: browserPlays(selected),
+      native: playsAsItIs(selected, options.capabilities),
       remaining,
       choices,
       rejectedFiles,
