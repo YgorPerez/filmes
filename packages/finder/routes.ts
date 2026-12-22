@@ -1,6 +1,8 @@
 // The app's pages on the site's paths (#2755, map #2752): Expo Router
 // holds the path of the page she sees, and a link to a path opens it.
 
+import { linkFilters } from './explore-link.ts'
+
 type Shown = {
   kind: string
   id?: string
@@ -83,15 +85,10 @@ export function screenPath(
 /** A page a link asks for. */
 export type Place =
   | {
-      page:
-        | 'today'
-        | 'explore'
-        | 'search'
-        | 'sessions'
-        | 'you'
-        | 'friends'
-        | 'downloads'
+      page: 'today' | 'search' | 'sessions' | 'you' | 'friends' | 'downloads'
     }
+  /** Explorar, with the filters of the link (#2868). */
+  | { page: 'explore'; filters?: Record<string, string> }
   | { page: 'title'; id: string; show: boolean }
   | { page: 'session'; id: string }
   /** A site page the app has none for: the browser opens it (#2788). */
@@ -109,31 +106,55 @@ const PAGES: Readonly<Record<string, Place>> = {
   downloads: { page: 'downloads' },
 }
 
-/** The path of a link to the site, a `finder://` link or a bare path,
- * without the query. Parsed by hand: React Native's URL lacks most of the
- * standard one. */
-function linkPathname(link: string) {
-  const match = /^(?:(https):\/\/([^/?#]+)|(finder):\/)?(\/[^?#]*)?/.exec(link)
+/** The path and the query of a link to the site, a `finder://` link or a
+ * bare path. Parsed by hand: React Native's URL lacks most of the standard
+ * one. */
+function linkParts(link: string) {
+  const match =
+    /^(?:(https):\/\/([^/?#]+)|(finder):\/)?(\/[^?#]*)?(?:\?([^#]*))?/.exec(
+      link,
+    )
   if (!match?.[0]) return null
-  const [, https, host, finder, pathname = '/'] = match
-  if (https) return SITES.has(host.toLowerCase()) ? pathname : null
+  const [, https, host, finder, pathname = '/', query = ''] = match
+  if (https) return SITES.has(host.toLowerCase()) ? { pathname, query } : null
   // finder://filme/tt… : the host is the first part of the path.
-  return finder || pathname.startsWith('/') ? pathname : null
+  return finder || link.startsWith('/') ? { pathname, query } : null
+}
+
+/** The parts of a path; null when one has a malformed escape (#2868). */
+function pathParts(pathname: string) {
+  try {
+    return pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return null
+  }
+}
+
+/** Explorar or Buscar with what the link asks for, or the browser when the
+ * app cannot show all of it (#2868). `/buscar?q=` is Explorar's search, as
+ * on the site. */
+function catalogPlace(page: 'explore' | 'search', query: string): Place {
+  const filters = linkFilters(query, page === 'search' ? 'q' : undefined)
+  if (!filters) return { page: 'site', path: PAGE_PATHS[page] + '?' + query }
+  return Object.keys(filters).length ? { page: 'explore', filters } : { page }
 }
 
 /** The page a link opens (#2755): the site's paths, from the site, from a
  * `finder://` link or from the router. The player's, the guest's and the
  * pairing's `finder://` links keep their own handlers. */
 export function linkPlace(link: string): Place | null {
-  const pathname = linkPathname(link)
-  if (pathname === null) return null
-  const [first = '', second, ...rest] = pathname
-    .split('/')
-    .filter(Boolean)
-    .map(decodeURIComponent)
+  const parts = linkParts(link)
+  const path = parts && pathParts(parts.pathname)
+  if (!path) return null
+  const [first = '', second, ...rest] = path
   if (rest.length > 1) return null
   const [sub] = rest
-  if (second === undefined) return PAGES[first] ?? null
+  if (second === undefined) {
+    const place = PAGES[first] ?? null
+    return place?.page === 'explore' || place?.page === 'search'
+      ? catalogPlace(place.page, parts.query)
+      : place
+  }
   // The filters have no link of their own: Explorar, where they open.
   if (first === 'explorar' && second === 'filtros') return { page: 'explore' }
   if (first === 'filme' || first === 'serie') {
@@ -163,7 +184,7 @@ const PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(PAGES).map(([path, { page }]) => [page, '/' + path]),
 )
 
-/** The site path of a page. */
+/** The site path of a page, without Explorar's filters. */
 export function placePath(place: Place) {
   switch (place.page) {
     case 'title':
@@ -175,13 +196,6 @@ export function placePath(place: Place) {
     default:
       return PAGE_PATHS[place.page]
   }
-}
-
-/** The path the router opens for a link; none for a link it leaves to
- * another handler. */
-export function linkRoute(link: string) {
-  const place = linkPlace(link)
-  return place && placePath(place)
 }
 
 /** The pages outside her shell: each one starts her history over. */
@@ -201,10 +215,4 @@ export function routeMove(
   const at = stack.indexOf(path)
   if (at >= 0) return { move: 'pop', stack: stack.slice(0, at + 1) }
   return { move: 'push', stack: [...stack, path] }
-}
-
-/** Her history after a path the router took itself: a link, or the
- * system's Back. */
-export function routeSeen(stack: readonly string[], path: string) {
-  return routeMove(stack, path).stack
 }

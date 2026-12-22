@@ -184,6 +184,22 @@ export function switchKind(
   return switchGallery(current, saved)
 }
 
+/** The query of a chip of Explorar's row. A kind comes with its own
+ * filters, Todos too when she leaves a Destaque of its own (#2868), whose
+ * query names no kind; a shelf (`highlight`) and a filter apply as they
+ * are. */
+export function chipVisit(
+  current: Filters,
+  next: Filters,
+  kept: { memory?: CatalogMemory; left?: Filters },
+  highlight?: string,
+): Filters {
+  const kind = current.destaque
+    ? highlight === undefined
+    : current.tipo !== next.tipo
+  return kind ? switchKind(current, next.tipo, kept) : next
+}
+
 export function clearGallery({ grupo, tipo, ordem, q }: Filters): Filters {
   return {
     ...(grupo && { grupo }),
@@ -219,7 +235,9 @@ export function galleryVisit(
     ...(origin?.rating && { rating: { person: origin.rating.person } }),
     query: text ?? filters.q ?? '',
     filters,
-    otherFilters: switched ? previous : origin?.otherFilters,
+    // A Destaque of its own is no kind to come back to (#2868).
+    otherFilters:
+      switched && !previous.destaque ? previous : origin?.otherFilters,
     back: sameGroup ? back : undefined,
   }
 }

@@ -651,6 +651,7 @@ export * from './households/opensubtitles-login.ts'
 export { originalLanguages } from './catalog/original-languages.ts'
 export {
   childMayPlay,
+  forChildren,
   groupLimit,
   stricterRating,
   type ChildLimit,
