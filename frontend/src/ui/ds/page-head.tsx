@@ -1,6 +1,5 @@
-import { AppLink } from './button'
 import { type ReactNode, type PointerEvent, useId, useRef } from 'react'
-import { Icon } from './icons'
+import { type ScreenBack, ScreenBackLink } from './screen-back-link'
 import { cx } from './cx'
 import { PAGE_TITLE } from './page-title'
 
@@ -57,12 +56,6 @@ export function PageHeader({
 // chart). `ds-bridge` (`bridge.css`) points the old colour and font names at the room's inside the screen, so those
 // pieces read as the room until they move too.
 
-export interface ScreenBack {
-  href: string
-  /** The place it goes back to ("Você"). */
-  label: string
-}
-
 export function Screen({
   title,
   lead,
@@ -106,80 +99,6 @@ export function Screen({
         {children}
       </div>
     </main>
-  )
-}
-
-/** The way back that is a step, not a page (Pedir filme): a button. */
-interface StepBack {
-  onClick: () => void
-  label: string
-}
-
-const BACK =
-  '-ml-1.5 inline-flex min-h-11 cursor-pointer items-center gap-1 self-start rounded-sm pr-3 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink'
-
-/** The one way back of the site (#2828): 44px tall, the arrow's ink on the
- * text's column (`-ml-1.5` is the empty edge of its box). `PageHeader`,
- * `Screen`, `SessionFrame` and `ImportsFrame` draw it 4px over the title; a
- * screen that draws its own head does the same (`gap-1`). */
-export function ScreenBackLink({ back }: { back: ScreenBack | StepBack }) {
-  const inside = (
-    <>
-      <Icon name="back" size={20} />
-      {back.label}
-    </>
-  )
-  return 'href' in back ? (
-    <AppLink href={back.href} data-back="" className={BACK}>
-      {inside}
-    </AppLink>
-  ) : (
-    <button type="button" onClick={back.onClick} className={BACK}>
-      {inside}
-    </button>
-  )
-}
-
-// A panel (#994): one part of a screen on the raised tone, split from the canvas by a 1px line, with its title in
-// title-m and, at the right, a short aside (a count, a date). A lead under the title says what the panel holds. A
-// panel that stands for one thing of a list (a Sessão) is an `article` and brings its own `head`.
-
-type Head =
-  | { id: string; title: string; aside?: ReactNode; head?: never }
-  | { head: ReactNode; id?: never; title?: never; aside?: never }
-
-export function Panel({
-  lead,
-  as: Tag = 'section',
-  children,
-  ...head
-}: Head & {
-  lead?: ReactNode
-  as?: 'section' | 'article'
-  children: ReactNode
-}) {
-  return (
-    <Tag
-      aria-labelledby={head.id}
-      className="flex min-w-0 scroll-mt-4 flex-col gap-4 rounded-md border border-line bg-raised p-4 font-ui text-fg"
-    >
-      {head.head === undefined ? (
-        <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-          <h2 id={head.id} className="text-title-m text-balance">
-            {head.title}
-          </h2>
-          {head.aside !== undefined && (
-            <span className="text-caption text-fg-2 tabular-nums">
-              {head.aside}
-            </span>
-          )}
-        </header>
-      ) : (
-        head.head
-      )}
-      {lead && <p className="-mt-2 text-body-m text-fg-2">{lead}</p>}
-      {children}
-    </Tag>
   )
 }
 

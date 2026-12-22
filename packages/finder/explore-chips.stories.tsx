@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native'
-import { Choice, link } from './access'
+import { Choice, label, link } from './access'
 import { TitleCard } from './cinema'
 import { ExploreChips, FiltersChip } from './explore-chips'
 import { exploreChrome, type ExploreOptions } from './explore-chrome'
@@ -9,7 +9,8 @@ import { gallerySearch } from './filter-query'
 import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
-import { Input } from './ui/input'
+import { SearchField } from './search-field'
+import { TitleSearch } from './title-search'
 import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -18,7 +19,8 @@ import { useViewport } from './viewport-root'
 // quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
 // the Destaques, the quick filters, Ordenar and what is on. Lançamentos
 // shows the Destaque on, with no filter of the Galeria. In her shell, on
-// the Explorar tab (#2723).
+// the Explorar tab (#2723). On the TV, the search is a button until she
+// searches; then it is the field with Buscar beside it.
 
 export default {
   title: 'Screens/Explorar',
@@ -62,22 +64,33 @@ function Explore({
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
     ...(highlight && { highlight }),
   })
+  const query = filters.q ?? ''
   const { width } = useViewport()
   const { cardWidth } = catalogLayout(pageWidth(width, television), television)
   return (
     <ScreenFrame television={television} tab="explore" layout="wide">
       <View className="flex-row items-center gap-2">
-        <View className="flex-1">
-          <Input
-            accessibilityLabel="Buscar no Catálogo"
-            placeholder="Buscar um título"
-          />
-        </View>
-        <FiltersChip
-          filters={filters}
-          television={television}
-          onPress={press}
-        />
+        {television && !query ? (
+          <Choice onPress={press}>
+            <Text className={label}>Buscar filmes e séries</Text>
+          </Choice>
+        ) : (
+          <TitleSearch value={query} change={press} submit={press}>
+            {(field) => (
+              <>
+                <View className="flex-1">
+                  <SearchField field={field} television={television} />
+                </View>
+                {television && (
+                  <Choice onPress={press}>
+                    <Text className={label}>Buscar</Text>
+                  </Choice>
+                )}
+              </>
+            )}
+          </TitleSearch>
+        )}
+        <FiltersChip filters={filters} onPress={press} />
         {!highlight && (
           <Choice quiet compact={!television} onPress={press}>
             <Text className={link}>{EXPLORE_WORDS.rate}</Text>
@@ -114,6 +127,11 @@ export const Phone = {
 export const TV = {
   ...tv,
   render: () => <Explore filters={FILTERED} television />,
+}
+
+export const TVSearching = {
+  ...tv,
+  render: () => <Explore filters={{ ...FILTERED, q: 'farol' }} television />,
 }
 
 export const PhoneReleases = {

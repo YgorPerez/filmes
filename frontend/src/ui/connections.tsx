@@ -2,7 +2,7 @@ import { disconnectSubmit } from '#/content/connections'
 import type { ConnectionView } from '#/platform/connections'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { Panel } from './ds/page-head'
+import { Panel } from './ds/panel'
 import { MutationForm } from './post-form'
 import { shortDate } from './dates'
 

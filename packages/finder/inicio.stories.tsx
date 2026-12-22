@@ -1,4 +1,6 @@
+import type { ComponentProps } from 'react'
 import { Catalog } from './cinema'
+import type { ShelfData } from './client'
 import { deviceDestinations } from './navigation'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -22,7 +24,20 @@ const press = () => undefined
 
 const OFFSET = { x: 0, y: 0, index: 0 }
 
-function Inicio({ television }: { television: boolean }) {
+/** Nothing to show: her shelves did not come. */
+const NO_SHELF: ShelfData = { title: '', films: [] }
+
+function Inicio({
+  television,
+  shelf = SHELF,
+  ...rest
+}: {
+  television: boolean
+  shelf?: ShelfData
+} & Pick<
+  ComponentProps<typeof Catalog>,
+  'dismissInvitation' | 'recovery' | 'retry'
+>) {
   const menu = deviceDestinations({
     television,
     person: ANA.person,
@@ -44,7 +59,8 @@ function Inicio({ television }: { television: boolean }) {
         saveOffset={press}
         resume={press}
         select={press}
-        shelf={SHELF}
+        {...rest}
+        shelf={shelf}
         tv={television}
         menu={menu}
       />
@@ -55,3 +71,46 @@ function Inicio({ television }: { television: boolean }) {
 export const Phone = { ...phone, render: () => <Inicio television={false} /> }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+// Her Sessão in progress takes the hero's place.
+const SESSION: ShelfData = { ...SHELF, session: 'sessao' }
+
+export const PhoneSession = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={SESSION} />,
+}
+
+export const TVSession = {
+  ...tv,
+  render: () => <Inicio television shelf={SESSION} />,
+}
+
+/** Her taste is new: the invitation over the rows. */
+export const PhoneInvitation = {
+  ...phone,
+  render: () => <Inicio television={false} dismissInvitation={press} />,
+}
+
+export const TVInvitation = {
+  ...tv,
+  render: () => <Inicio television dismissInvitation={press} />,
+}
+
+export const PhoneFailed = {
+  ...phone,
+  render: () => (
+    <Inicio
+      television={false}
+      shelf={NO_SHELF}
+      recovery="failed"
+      retry={press}
+    />
+  ),
+}
+
+export const TVFailed = {
+  ...tv,
+  render: () => (
+    <Inicio television shelf={NO_SHELF} recovery="failed" retry={press} />
+  ),
+}

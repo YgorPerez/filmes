@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, useEffect, type ReactNode } from 'react'
+import {
+  Fragment,
+  useMemo,
+  useRef,
+  useState,
+  useEffect,
+  type ReactNode,
+} from 'react'
 import { useColors } from './palette'
 import { theme } from './theme'
 import {
@@ -39,9 +46,14 @@ import {
   focusRow,
   START_TASTE,
 } from './home'
-import { seenRating } from './title-card'
+import type { CardMarks } from './card-marks'
+import { EXPLORE_WORDS } from './explore-words'
+import { TITLE_PAGE } from './title-page'
+import { seenRating, seenStamp } from './title-card'
 import { Badge } from './ui/badge'
-import { Text as BadgeText } from './ui/text'
+import { Button } from './ui/button'
+import { Text as Words } from './ui/text'
+import { SectionTitle } from './page-parts'
 import { heroAction, titleFacts } from './title-facts'
 import { PlayLabel } from './play-action'
 
@@ -285,7 +297,8 @@ export function Artwork({
         aspectRatio: wide ? 16 / 9 : 2 / 3,
         width: '100%',
         backgroundColor: color.sunken,
-        borderRadius: theme.radius.sm,
+        // A wide one runs from edge to edge of the phone.
+        borderRadius: wide ? 0 : theme.radius.sm,
         overflow: 'hidden',
         justifyContent: 'flex-start',
       }}
@@ -420,11 +433,14 @@ const facts = 'text-caption leading-[17px] text-fg-2 tabular-nums'
 export function TitleCard({
   film,
   caption = true,
+  titleLines,
   release,
   seal,
 }: {
   film: Film
   caption?: boolean
+  /** Cuts a long title, where a row of cards must not grow with it. */
+  titleLines?: number
   release?: ReleaseCaption
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
@@ -442,7 +458,7 @@ export function TitleCard({
             accessibilityElementsHidden
             className="absolute top-1.5 left-1.5 rounded-xs px-1.5"
           >
-            <BadgeText maxFontSizeMultiplier={1.2}>{seal}</BadgeText>
+            <Words maxFontSizeMultiplier={1.2}>{seal}</Words>
           </Badge>
         )}
         <View
@@ -460,16 +476,18 @@ export function TitleCard({
           )}
           {film.seen != null && (
             <Badge variant="seen" className="rounded-xs px-1.5">
-              <BadgeText maxFontSizeMultiplier={1.2}>
+              <Words maxFontSizeMultiplier={1.2}>
                 {film.seen === 'seen' ? '✓' : '✓ ' + seenRating(film.seen)}
-              </BadgeText>
+              </Words>
             </Badge>
           )}
         </View>
       </Artwork>
       {caption && (
         <>
-          <Text className="text-title-s text-fg">{film.title}</Text>
+          <Text numberOfLines={titleLines} className="text-title-s text-fg">
+            {film.title}
+          </Text>
           {!!release?.originalTitle && (
             <Text numberOfLines={2} className="text-caption text-fg-2">
               {release.originalTitle}
@@ -482,7 +500,21 @@ export function TitleCard({
   )
 }
 
-function Preview({ film }: { film: Film }) {
+/** Where a poster starts on the TV, inside its card's ring: the preview, the
+ * titles and the buttons line up with it. */
+const TV_EDGE = 6
+
+/** The TV's hero. `cue` says that OK plays the focused card, and from where;
+ * it is not a control, and it hides while the focus is off the cards. */
+function Preview({
+  film,
+  cue,
+  cueHidden,
+}: {
+  film: Film
+  cue?: string | null
+  cueHidden: boolean
+}) {
   const { height } = useViewport()
   const [failed, fail] = useState(false)
   const uri = failed ? null : film.backdrop || film.poster
@@ -493,6 +525,7 @@ function Preview({ film }: { film: Film }) {
         height: Math.max(160, height * 0.3),
         overflow: 'hidden',
         paddingVertical: 10,
+        paddingLeft: TV_EDGE,
         justifyContent: 'flex-start',
       }}
     >
@@ -537,8 +570,13 @@ function Preview({ film }: { film: Film }) {
             facts: titleFacts(film),
           }}
         />
+        {cue && (
+          <View className={cueHidden ? 'opacity-0' : undefined}>
+            <PlayLabel outlined>{cue}</PlayLabel>
+          </View>
+        )}
         {film.synopsis && (
-          <Text numberOfLines={3} className={body}>
+          <Text numberOfLines={cue ? 2 : 3} className={body}>
             {film.synopsis}
           </Text>
         )}
@@ -567,36 +605,91 @@ function Hero({
   return (
     <View style={{ gap: 10 }}>
       <Artwork film={film} wide />
-      <View style={{ paddingHorizontal: 18, gap: 6 }}>
+      <View className="gap-1.5 px-4">
         <Text className="text-caption text-brand-ink">{title}</Text>
         <Text accessibilityRole="header" className="text-display text-fg">
           {film.title}
         </Text>
-        {!!facts && <Text className={muted}>{facts}</Text>}
+        {!!facts && <Text className="text-body-m text-fg-2">{facts}</Text>}
         {film.synopsis && (
           <Text numberOfLines={3} className={body}>
             {film.synopsis}
           </Text>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={action.label + ': ' + film.title}
-          onPress={action.playsAtOnce ? resume : open}
-          style={({ pressed }) => ({
-            alignSelf: 'flex-start',
-            minHeight: 48,
-            paddingHorizontal: 22,
-            justifyContent: 'center',
-            borderRadius: theme.radius.md,
-            backgroundColor: actionColor,
-            opacity: pressed ? 0.8 : 1,
-            marginTop: 6,
-          })}
-        >
-          <PlayLabel>{action.label}</PlayLabel>
-        </Pressable>
+        <View className="mt-1.5 self-start">
+          <Button
+            variant="primary"
+            accessibilityLabel={action.label + ': ' + film.title}
+            onPress={action.playsAtOnce ? resume : open}
+          >
+            <PlayLabel>{action.label}</PlayLabel>
+          </Button>
+        </View>
       </View>
     </View>
+  )
+}
+
+/** Já vi and Quero ver in a card's menu, as the site's has them (#2806).
+ * Quero ver answers in the open menu; Já vi closes it for the scale. */
+function CardMarkItems({
+  film,
+  row,
+  marks,
+  rate,
+}: {
+  film: Film
+  row: string
+  marks: CardMarks
+  rate: () => void
+}) {
+  const [status, tell] = useState<{ busy?: boolean; notice?: string }>({})
+  const listed = marks.listed(film, row)
+  async function toggle() {
+    if (status.busy) return
+    tell({ busy: true })
+    const notice = await marks
+      .list(film, !listed)
+      .catch(() => TITLE_PAGE.failed)
+    tell({ notice })
+  }
+  return (
+    <>
+      <DropdownMenuItem asChild onPress={rate}>
+        <Button
+          focusable
+          selected={film.seen != null}
+          accessibilityState={{ selected: film.seen != null }}
+        >
+          <Words>
+            {film.seen == null
+              ? EXPLORE_WORDS.seenYes
+              : '✓ ' + seenStamp(film.seen)}
+          </Words>
+        </Button>
+      </DropdownMenuItem>
+      {/* A title with her Nota is not one to put on the list (#1558). */}
+      {(listed || typeof film.seen !== 'number') && (
+        <DropdownMenuItem
+          asChild
+          closeOnPress={false}
+          onPress={() => void toggle()}
+        >
+          <Button
+            focusable
+            selected={listed}
+            accessibilityState={{ selected: listed, busy: status.busy }}
+          >
+            <Words>{(listed ? '✓ ' : '') + TITLE_PAGE.actions.want}</Words>
+          </Button>
+        </DropdownMenuItem>
+      )}
+      {status.notice && (
+        <Words role="alert" className="text-center text-fg-2">
+          {status.notice}
+        </Words>
+      )}
+    </>
   )
 }
 
@@ -606,12 +699,15 @@ export function CardMenu({
   tv,
   select,
   resume,
+  marks,
 }: {
   film: Film
   row: string
   tv: boolean
   select: () => void
   resume: () => void
+  /** Já vi and Quero ver; none for a profile that cannot mark. */
+  marks?: CardMarks
 }) {
   const trigger = useRef<ViewNode>(null)
   const actions = cardActions(film, row)
@@ -619,20 +715,6 @@ export function CardMenu({
   function restore() {
     if (tv) trigger.current?.requestTVFocus()
     else trigger.current?.focus()
-  }
-  function option(label: string, choose?: () => void, first = false) {
-    return (
-      <DropdownMenuItem asChild onPress={choose}>
-        <Pressable
-          accessibilityRole="button"
-          focusable
-          hasTVPreferredFocus={tv && first}
-          className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-sunken px-4 focus:border-fg active:bg-brand"
-        >
-          <Text className="text-title-s text-fg">{label}</Text>
-        </Pressable>
-      </DropdownMenuItem>
-    )
   }
   // The menu is React Native Reusables' DropdownMenu (#2748): the ⋯ opens
   // and closes it, and an option, a press outside or Back closes it.
@@ -658,9 +740,31 @@ export function CardMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent side={tv ? 'center' : 'bottom'}>
         <DropdownMenuLabel>{film.title}</DropdownMenuLabel>
-        {option(actions.details, select, true)}
-        {actions.play && option(actions.play, resume)}
-        {option('Fechar')}
+        {actions.play && (
+          <DropdownMenuItem asChild onPress={resume}>
+            <Button variant="primary" focusable hasTVPreferredFocus={tv}>
+              <PlayLabel>{actions.play}</PlayLabel>
+            </Button>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild onPress={select}>
+          <Button focusable hasTVPreferredFocus={tv && !actions.play}>
+            <Words>{actions.details}</Words>
+          </Button>
+        </DropdownMenuItem>
+        {marks && (
+          <CardMarkItems
+            film={film}
+            row={row}
+            marks={marks}
+            rate={() => marks.rate(film)}
+          />
+        )}
+        <DropdownMenuItem asChild>
+          <Button variant="quiet" focusable className="items-center">
+            <Words>Fechar</Words>
+          </Button>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -682,6 +786,7 @@ export function Catalog({
   selectedRow,
   select,
   resume,
+  marks,
   menu,
 }: {
   offset: { x: number; y: number; index: number }
@@ -703,6 +808,7 @@ export function Catalog({
   selectedRow?: string
   resume: (item: Film, row?: string) => void
   select: (item: Film, row?: string) => void
+  marks?: CardMarks
   menu: Destination[]
 }) {
   const { width } = useViewport()
@@ -771,7 +877,9 @@ export function Catalog({
     selected,
     selectedRow ? offset.index : 0,
   )
-  const [preview, show] = useState<Film>()
+  const [preview, show] = useState<{ film: Film; row: string }>()
+  // OK plays or opens a card only while the focus is on one.
+  const [offCards, leaveCards] = useState(false)
   const [expanded, expand] = useState(false)
   const last = useRef<Pick<ViewNode, 'requestTVFocus'> | null>(null)
   function restore() {
@@ -782,12 +890,26 @@ export function Catalog({
     const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
       expand(key.startsWith('menu/'))
       const [, index, id] = key.split('/')
-      const item = rows[Number(index)]?.films.find((f) => f.id === id)
-      if (item) show(item)
+      const row = rows[Number(index)]
+      const item = row?.films.find((f) => f.id === id)
+      if (!row || !item) return
+      show({ film: item, row: row.key })
+      leaveCards(false)
     })
     return () => sub.remove()
   }, [tv, rows])
-  const current = preview ?? hero ?? start
+  // Until the first focus, the card it lands on.
+  const current =
+    preview ?? (initial && start && { film: start, row: initial.key })
+  const cue = current && cardActions(current.film, current.row)
+  const edge = tv ? 'px-1.5' : 'px-4'
+  const ask = request && (
+    <View className={tv ? edge + ' items-start' : edge}>
+      <Button focusable onPress={request.go}>
+        <Words>Pedir filme</Words>
+      </Button>
+    </View>
+  )
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: canvas }}>
       {tv && (
@@ -824,10 +946,15 @@ export function Catalog({
         }}
       >
         {tv && (!active || preview) && current && (
-          <Preview key={current.id} film={current} />
+          <Preview
+            key={current.film.id}
+            film={current.film}
+            cue={cue?.primary === 'play' ? cue.play : null}
+            cueHidden={offCards || expanded}
+          />
         )}
         {!current && !active && (
-          <View style={{ padding: 20, gap: 10 }}>
+          <View className={edge + ' gap-2.5 py-4'}>
             <Text accessibilityRole="header" className={heading}>
               {recovery === 'pending'
                 ? 'Tentando abrir as prateleiras de novo…'
@@ -839,13 +966,11 @@ export function Catalog({
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
             {retry && recovery !== 'pending' && (
-              <Pressable
-                accessibilityRole="button"
-                className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-brand px-4 focus:border-fg"
-                onPress={retry}
-              >
-                <Text className="text-title-s text-fg">Tentar novamente</Text>
-              </Pressable>
+              <View className={tv ? 'items-start' : undefined}>
+                <Button variant="primary" focusable onPress={retry}>
+                  <Words>Tentar novamente</Words>
+                </Button>
+              </View>
             )}
           </View>
         )}
@@ -859,38 +984,51 @@ export function Catalog({
                 }
           }
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
+          contentContainerStyle={{
+            paddingBottom: 28,
+            gap: 20,
+            // The phone's hero starts at the top edge, as at the sides.
+            paddingTop: !tv && hero && !dismissInvitation ? 0 : 12,
+          }}
         >
           {active && session && (
-            <View className="mx-4 gap-2 rounded-md bg-raised p-4">
+            <View
+              className={
+                (tv ? 'mx-1.5' : 'mx-4') + ' gap-2 rounded-md bg-raised p-4'
+              }
+            >
               <Text accessibilityRole="header" className={heading}>
                 {active.title}
               </Text>
               <Text className={body}>{active.attendees}</Text>
-              <Pressable
-                accessibilityRole="button"
-                hasTVPreferredFocus={tv && !selected}
-                onFocus={() => show(undefined)}
-                onPress={() => openSession(session)}
-                className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-brand px-4 focus:border-fg"
-              >
-                <Text className={ink}>{active.action}</Text>
-              </Pressable>
+              <View className={tv ? 'items-start' : undefined}>
+                <Button
+                  variant="primary"
+                  focusable
+                  hasTVPreferredFocus={tv && !selected}
+                  onFocus={() => show(undefined)}
+                  onPress={() => openSession(session)}
+                >
+                  <Words>{active.action}</Words>
+                </Button>
+              </View>
             </View>
           )}
           {dismissInvitation && (
-            <View className="gap-2 rounded-md bg-raised p-4">
+            <View
+              className={
+                (tv ? 'mx-1.5' : 'mx-4') + ' gap-2 rounded-md bg-raised p-4'
+              }
+            >
               <Text accessibilityRole="header" className={heading}>
                 {START_TASTE.title}
               </Text>
               <Text className={body}>{START_TASTE.text}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={dismissInvitation}
-                className="min-h-12 justify-center rounded-md border-[3px] border-transparent px-4 focus:border-fg"
-              >
-                <Text className={ink}>{START_TASTE.dismiss}</Text>
-              </Pressable>
+              <View className="items-start">
+                <Button variant="quiet" focusable onPress={dismissInvitation}>
+                  <Words>{START_TASTE.dismiss}</Words>
+                </Button>
+              </View>
             </View>
           )}
           {!tv && feature && hero && (
@@ -901,150 +1039,151 @@ export function Catalog({
               resume={() => resume(hero)}
             />
           )}
-          {request && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={request.go}
-              className="mx-4 min-h-12 justify-center rounded-md border-[3px] border-transparent bg-raised px-4 focus:border-fg"
-            >
-              <Text className={ink}>Pedir filme</Text>
-            </Pressable>
-          )}
+          {(!tv || !rows.length) && ask}
           {rows.map((row, index) => {
             return (
-              <CinemaRow
-                key={row.key}
-                title={row.title}
-                frame={(content) => <View style={{ gap: 6 }}>{content}</View>}
-                heading={(heading, actions) => (
-                  <>
-                    <Text
-                      accessibilityRole="header"
-                      className={ink}
-                      style={{
-                        fontSize: tv ? 21 : theme.text.titleM.fontSize,
-                        paddingLeft: tv ? 4 : 18,
+              <Fragment key={row.key}>
+                <CinemaRow
+                  title={row.title}
+                  frame={(content) => <View style={{ gap: 6 }}>{content}</View>}
+                  heading={(heading, actions) => (
+                    <>
+                      <View className={edge}>
+                        <SectionTitle>{heading}</SectionTitle>
+                      </View>
+                      {actions}
+                    </>
+                  )}
+                  track={(cards) => (
+                    <ScrollView
+                      horizontal
+                      contentOffset={{
+                        x: !tv && row === initial && selectedRow ? offset.x : 0,
+                        y: 0,
+                      }}
+                      onScroll={
+                        tv
+                          ? undefined
+                          : (event) => {
+                              positions.current.set(
+                                row.key,
+                                event.nativeEvent.contentOffset.x,
+                              )
+                            }
+                      }
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{
+                        // A card's ring and room take 6 of the phone's 16.
+                        paddingHorizontal: tv ? 0 : 10,
+                        gap: 6,
                       }}
                     >
-                      {heading}
-                    </Text>
-                    {actions}
-                  </>
-                )}
-                track={(cards) => (
-                  <ScrollView
-                    horizontal
-                    contentOffset={{
-                      x: !tv && row === initial && selectedRow ? offset.x : 0,
-                      y: 0,
-                    }}
-                    onScroll={
-                      tv
-                        ? undefined
-                        : (event) => {
-                            positions.current.set(
-                              row.key,
-                              event.nativeEvent.contentOffset.x,
-                            )
-                          }
-                    }
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{
-                      paddingHorizontal: tv ? 0 : 14,
-                      gap: 6,
-                    }}
-                  >
-                    {cards}
-                  </ScrollView>
-                )}
-              >
-                {row.films.map((item, column) => {
-                  const actions = cardActions(item, row.key)
-                  const remember = () =>
-                    saveOffset({
-                      index: column,
-                      x:
-                        positions.current.get(row.key) ??
-                        (row === initial ? offset.x : 0),
-                      y: vertical.current,
-                    })
+                      {cards}
+                    </ScrollView>
+                  )}
+                >
+                  {row.films.map((item, column) => {
+                    const actions = cardActions(item, row.key)
+                    const card = marks?.film(item) ?? item
+                    // The card the TV's focus lands on, before it says so.
+                    const landing =
+                      tv &&
+                      (!active || !!selected) &&
+                      !preview &&
+                      row === initial &&
+                      item === start
+                    const remember = () =>
+                      saveOffset({
+                        index: column,
+                        x:
+                          positions.current.get(row.key) ??
+                          (row === initial ? offset.x : 0),
+                        y: vertical.current,
+                      })
 
-                  return (
-                    <View key={item.id}>
-                      <Pressable
-                        testID={'poster/' + index + '/' + item.id}
-                        ref={(node) => {
-                          if (
-                            !tv &&
-                            selectedRow &&
-                            node &&
-                            row === initial &&
-                            item === start
-                          )
-                            node.focus()
-                          if (node && item === (preview ?? start))
-                            last.current = node as ViewNode
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={cardLabel(item)}
-                        focusable
-                        hasTVPreferredFocus={
-                          tv &&
-                          (!active || !!selected) &&
-                          row === initial &&
-                          item === start &&
-                          !preview
-                        }
-                        onFocus={(event) => {
-                          last.current = event.currentTarget as ViewNode
-                          show(item)
-                          expand(false)
-                        }}
-                        onPress={() => {
-                          remember()
-                          if (actions.primary === 'play') resume(item, row.key)
-                          else select(item, row.key)
-                        }}
-                        style={({ focused, pressed }) => ({
-                          width: shelfCardWidth(width, tv) + 12,
-                          padding: 3,
-                          borderRadius: 11,
-                          borderWidth: 3,
-                          borderColor:
-                            focused ||
-                            (tv &&
-                              !expanded &&
-                              !preview &&
+                    return (
+                      <View key={item.id}>
+                        <Pressable
+                          testID={'poster/' + index + '/' + item.id}
+                          ref={(node) => {
+                            if (
+                              !tv &&
+                              selectedRow &&
+                              node &&
                               row === initial &&
-                              item === start)
-                              ? color.fg
+                              item === start
+                            )
+                              node.focus()
+                            if (node && item === (preview?.film ?? start))
+                              last.current = node as ViewNode
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={cardLabel(card)}
+                          accessibilityHint={
+                            actions.primary === 'play' && actions.play
+                              ? actions.play
+                              : undefined
+                          }
+                          focusable
+                          hasTVPreferredFocus={landing}
+                          onFocus={(event) => {
+                            last.current = event.currentTarget as ViewNode
+                            show({ film: item, row: row.key })
+                            leaveCards(false)
+                            expand(false)
+                          }}
+                          onBlur={() => leaveCards(true)}
+                          onPress={() => {
+                            remember()
+                            if (actions.primary === 'play')
+                              resume(item, row.key)
+                            else select(item, row.key)
+                          }}
+                          style={({ focused, pressed }) => ({
+                            width: shelfCardWidth(width, tv) + 12,
+                            // Every card of the TV's row is as tall as the
+                            // tallest, so each ⋯ under it is at one height.
+                            flexGrow: tv ? 1 : 0,
+                            padding: 3,
+                            borderRadius: 11,
+                            borderWidth: 3,
+                            borderColor:
+                              focused || (landing && !expanded)
+                                ? color.fg
+                                : 'transparent',
+                            backgroundColor: focused
+                              ? color.brandTint
                               : 'transparent',
-                          backgroundColor: focused
-                            ? color.brandTint
-                            : 'transparent',
-                          opacity: pressed ? 0.74 : 1,
-                          gap: 5,
-                        })}
-                      >
-                        <TitleCard film={item} />
-                      </Pressable>
-                      <CardMenu
-                        film={item}
-                        row={row.key}
-                        tv={tv}
-                        select={() => {
-                          remember()
-                          select(item, row.key)
-                        }}
-                        resume={() => {
-                          remember()
-                          resume(item, row.key)
-                        }}
-                      />
-                    </View>
-                  )
-                })}
-              </CinemaRow>
+                            opacity: pressed ? 0.74 : 1,
+                            gap: 5,
+                          })}
+                        >
+                          <TitleCard
+                            film={card}
+                            titleLines={tv ? 2 : undefined}
+                          />
+                        </Pressable>
+                        <CardMenu
+                          film={card}
+                          marks={marks}
+                          row={row.key}
+                          tv={tv}
+                          select={() => {
+                            remember()
+                            select(item, row.key)
+                          }}
+                          resume={() => {
+                            remember()
+                            resume(item, row.key)
+                          }}
+                        />
+                      </View>
+                    )
+                  })}
+                </CinemaRow>
+                {/* Under the first row, so the TV opens on a whole one. */}
+                {tv && index === 0 && ask}
+              </Fragment>
             )
           })}
         </ScrollView>

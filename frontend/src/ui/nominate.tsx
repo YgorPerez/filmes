@@ -39,7 +39,7 @@ import {
   type SearchAnswer as SessionNominateSearchAnswer,
 } from './film-search'
 import { Alert, Notice } from './ds/notice'
-import { ScreenBackLink } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { PAGE_TITLE } from './ds/page-title'
 import {
   NOMINATE,
