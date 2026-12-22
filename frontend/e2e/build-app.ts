@@ -9,13 +9,19 @@ const build = spawn('pnpm', ['build'], {
   shell: windows,
   // A process group of its own, which is ended as one.
   detached: !windows,
+  // On Windows this process has no console, so its children would each open
+  // a window.
+  windowsHide: true,
 })
 build.on('error', () => process.exit(1))
 build.on('exit', (code) => process.exit(code ?? 1))
 
 function end() {
   if (build.pid !== undefined)
-    if (windows) spawnSync('taskkill', ['/pid', String(build.pid), '/t', '/f'])
+    if (windows)
+      spawnSync('taskkill', ['/pid', String(build.pid), '/t', '/f'], {
+        windowsHide: true,
+      })
     else process.kill(-build.pid, 'SIGKILL')
   process.exit(1)
 }
