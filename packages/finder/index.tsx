@@ -14,7 +14,12 @@ import {
   screenPath,
   type Place,
 } from './routes'
-import { usePathname, useRouter, useSegments } from 'expo-router'
+import {
+  useFocusEffect,
+  usePathname,
+  useRouter,
+  useSegments,
+} from 'expo-router'
 import { pageFrame, type PageFrame } from './page-frame'
 import { Routes, Transient, type FinderRoutes } from './route-page'
 import {
@@ -235,27 +240,29 @@ async function network(action: string, body?: Record<string, unknown>) {
 }
 /** The native player, with the play's JSON. */
 const openPlayer = (body: string) => device.view(body)
-/** A title page she stays on gets the play of its main button ready (#2803). */
+const leaveReady = () => () => {
+  device.prepare(null)
+}
+/** A title page she stays on gets the play of its main button ready (#2803).
+ * On the phone a page she opens over it leaves it mounted (#2755), so it is
+ * the focus, not the mount, that says whether she is on it. */
 function GetReady({ body }: { body: string }) {
-  useEffect(() => {
-    let timer = setTimeout(() => device.prepare(body), 1000)
-    // What waited closed when the app left the screen.
-    const back = AppState.addEventListener('change', (state) => {
-      clearTimeout(timer)
-      if (state === 'active')
-        timer = setTimeout(() => device.prepare(body), 1000)
-    })
-    return () => {
-      clearTimeout(timer)
-      back.remove()
-    }
-  }, [body])
-  useEffect(
-    () => () => {
-      device.prepare(null)
-    },
-    [],
+  useFocusEffect(
+    useCallback(() => {
+      let timer = setTimeout(() => device.prepare(body), 1000)
+      // What waited closed when the app left the screen.
+      const back = AppState.addEventListener('change', (state) => {
+        clearTimeout(timer)
+        if (state === 'active')
+          timer = setTimeout(() => device.prepare(body), 1000)
+      })
+      return () => {
+        clearTimeout(timer)
+        back.remove()
+      }
+    }, [body]),
   )
+  useFocusEffect(leaveReady)
   return null
 }
 /** The step of a failed play that asks the Termos de reprodução (#2611), with

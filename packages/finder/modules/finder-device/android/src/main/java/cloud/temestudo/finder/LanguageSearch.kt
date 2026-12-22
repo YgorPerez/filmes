@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import cloud.temestudo.finder.device.R
 import android.app.Activity
 import android.view.Gravity
 import android.view.View
