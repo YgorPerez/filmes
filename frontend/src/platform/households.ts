@@ -2292,7 +2292,7 @@ async function addonPlayback(
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const check = addonAuthorization(authorize, key)
-  if (body.refresh === true) {
+  if (listing(body)) {
     const found = await refreshAddon(request, key, {
       ...sourceOptions(body),
       ...recovery,
@@ -2439,6 +2439,11 @@ function addonSource(
 const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
   strings(known) && known.length ? known : 'original'
 
+/** The ranked files, none opened: `refresh` asks the addons again, and `list`
+ * takes what the last minutes kept (#2803: a device getting ready). */
+const listing = (body: Record<string, unknown>) =>
+  body.refresh === true || body.list === true
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
@@ -2574,8 +2579,7 @@ async function torrentPlayback(
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
     .map((c) => ({ ...c, route: 'torrent' as const }))
-  if (options.refresh)
-    return response(playbackOptions(choices, body, undefined))
+  if (listing(body)) return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
   if (!options.torrents && !options.webTorrents)
     return torrentList(choices, options, debrid)
@@ -3171,8 +3175,7 @@ async function curatedPlayback(
       resolution === undefined ||
       (validResolution(resolution) && resolution <= cap),
   )
-  if (body.refresh === true)
-    return response(playbackOptions(choices, body, undefined))
+  if (listing(body)) return response(playbackOptions(choices, body, undefined))
   const ranked = [...choices]
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([

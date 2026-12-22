@@ -106,13 +106,15 @@ internal class TorrentEngine(
         require(hash.matches(HASH))
         val root = hold(hash)
         try {
-            val file = fileOf(root, torrent, onCall)
-            return root.newBuilder().addPathSegment(hash).addPathSegment(file.toString()).build().toString()
+            return fileUrl(root, hash, fileOf(root, torrent, onCall))
         } catch (error: Exception) {
             close(hash)
             throw if (error is EngineUnavailable) error else TorrentUnavailable(error.message ?: "create")
         }
     }
+
+    private fun fileUrl(root: HttpUrl, hash: String, file: Int) =
+        root.newBuilder().addPathSegment(hash).addPathSegment(file.toString()).build().toString()
 
     /** The file of [torrent] to play, once somebody shares it. */
     private fun fileOf(root: HttpUrl, torrent: JSONObject, onCall: (okhttp3.Call) -> Unit): Int {
@@ -242,30 +244,30 @@ internal class TorrentEngine(
     }
 
     /**
-     * Opens [torrent] for a play that may come: true once somebody shares it. One already open or
-     * waiting stays as it is. Blocks.
+     * Opens [torrent] for a play that may come: its file's URL once somebody shares it, null when nobody
+     * does. One already open or waiting stays as it is. Blocks.
      */
-    fun warm(torrent: JSONObject, onCall: (okhttp3.Call) -> Unit = {}): Boolean {
+    fun warm(torrent: JSONObject, onCall: (okhttp3.Call) -> Unit = {}): String? {
         val hash = torrent.getString("infoHash").lowercase()
         val entry = Waiting(played = false)
         val root = synchronized(this) {
-            if (hash in opened || hash in waiting) return true
-            await(hash, entry, WARM_MS)
-            runCatching { running() }.getOrElse { waiting.remove(hash); return false }
+            val held = hash in opened || hash in waiting
+            if (!held) await(hash, entry, WARM_MS)
+            runCatching { running() }.getOrElse { waiting.remove(hash); return null }
         }
-        return try {
-            fileOf(root, torrent, onCall)
-            true
-        } catch (_: Exception) {
-            // A player that took it meanwhile finds out by itself.
-            synchronized(this) { if (waiting[hash] === entry) { remove(hash); stopIdle() } }
-            false
+        val url = runCatching { fileUrl(root, hash, fileOf(root, torrent, onCall)) }.getOrNull()
+        synchronized(this) {
+            // A player that took it meanwhile finds out by itself; one nobody waits for any more closes.
+            val dropped = waiting[hash] !== entry && hash !in opened && hash !in waiting
+            if (dropped || (url == null && waiting[hash] === entry)) { remove(hash); stopIdle() }
         }
+        return url
     }
 
-    /** What was opened for a play that did not come closes; [keepPlayed] spares the one that played. Blocks. */
-    fun dropWaiting(keepPlayed: Boolean) = synchronized(this) {
-        waiting.filterValues { !(keepPlayed && it.played) }.keys.toList().forEach(::remove)
+    /** What was opened for a play that did not come closes; [keepPlayed] spares the one that played, and
+     * the hashes in [keep] stay. Blocks. */
+    fun dropWaiting(keepPlayed: Boolean, keep: Set<String> = emptySet()) = synchronized(this) {
+        waiting.filter { (hash, entry) -> hash !in keep && !(keepPlayed && entry.played) }.keys.toList().forEach(::remove)
         stopIdle()
     }
 

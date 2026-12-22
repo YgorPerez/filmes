@@ -2758,10 +2758,21 @@ test('refreshing a cached browser listing asks the addons again without opening 
   const listing = await (
     await post('resolver', { ...request, refresh: true })
   ).json()
+  const asked = calls.filter((path) => path.includes('/stream/')).length
   expect(calls).toContain('/stream/movie/tt9000102.json')
   expect(listing).toEqual({
     sources: [1],
     sourceDetails: initial.sourceDetails,
   })
+  expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+
+  // A device getting ready takes the list the addons gave minutes ago, and
+  // asks only the ones that failed (#2803).
+  calls.length = 0
+  const ready = await post('resolver', { ...request, list: true })
+  expect(await ready.json()).toEqual(listing)
+  expect(calls.filter((path) => path.includes('/stream/'))).toHaveLength(
+    asked - 1,
+  )
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
 })
