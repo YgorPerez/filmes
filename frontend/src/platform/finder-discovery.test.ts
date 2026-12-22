@@ -23,7 +23,7 @@ import type { TitleCard } from '@filmes/finder/title-card'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { galleryPage } from './people'
 
-test('the exact show leads phone, TV and web suggestions over a nonempty 1990s film gallery', async () => {
+test('Explorar lists only the gallery, with no Sugestões, while the TV search ranks the exact show first', async () => {
   const f = useFixture()
   const films = readFileSync(
     join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
@@ -33,29 +33,22 @@ test('the exact show leads phone, TV and web suggestions over a nonempty 1990s f
     files: {
       'filmes.csv':
         films +
-        '\ntt9243601,The Body Guard,1995,113,910000,8.1,film,\ntt9243602,The Body,2026,45,500,7.4,show,\n',
+        '\ntt9243601,The Body Guard,1995,113,910000,8.1,film,\n' +
+        'tt9243602,The Body,2026,45,500,7.4,show,\n',
     },
   })
   const { engine, explore, api, deviceToken } = await pairedDevice(f)
   const filters = { q: 'the body', decada: '1990' }
   const page = await galleryPage(engine, 'bruno', filters)
   expect(page?.films.map((film) => film.id)).toEqual(['tt9243601'])
-  expect(page?.suggestions?.map((film) => film.id)).toEqual([
-    'tt9243602',
-    'tt9243601',
-  ])
-  expect(await (await explore(filters)).json()).toMatchObject({
-    films: page!.films,
-    suggestions: page!.suggestions,
-  })
-  expect(
-    await (
-      await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
-    ).json(),
-  ).toMatchObject({ films: page!.suggestions })
-  expect(
-    await (await explore({ tipo: 'serie', q: 'The Body Guard' })).json(),
-  ).toMatchObject({ films: [], suggestions: [{ id: 'tt9243601' }] })
+  expect(page).not.toHaveProperty('suggestions')
+  const phone = await (await explore(filters)).json()
+  expect(phone).toMatchObject({ films: page!.films })
+  expect(phone).not.toHaveProperty('suggestions')
+  const tv = (await (
+    await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
+  ).json()) as { films: { id: string }[] }
+  expect(tv.films.map((film) => film.id)).toEqual(['tt9243602', 'tt9243601'])
 })
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {

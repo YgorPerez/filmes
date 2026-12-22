@@ -942,7 +942,6 @@ export function galleryViewOf(
     ...(last?.streaming !== undefined && { streaming: last.streaming }),
     ...(warnings.length > 0 && { warnings }),
     options: first.options,
-    ...(first.suggestions && { suggestions: first.suggestions }),
     ...(first.people !== undefined && { people: first.people }),
     ...(first.computing === true && { computing: true }),
   }

@@ -209,10 +209,8 @@ export const readWatchedPage = createServerFn({ method: 'GET' })
     return appWatchedPage(data.handle, data.film, context.owner?.person ?? null)
   })
 
-// The Chegou page (#1176): `/chegou`, and the next page as it scrolls. Shared by the page and the server, so nothing
-// here imports the engine outside a handler.
-
-export const ARRIVALS_PATH = '/chegou'
+// Chegou (#1176), a Destaque of Explorar (#2715): the next page as it scrolls. Shared by the page and the server, so
+// nothing here imports the engine outside a handler.
 
 /** The `next` of the page before, as the engine gave it; anything else is
  * the first page. */

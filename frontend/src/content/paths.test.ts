@@ -1285,11 +1285,13 @@ describe('paths', () => {
     it('write the address in a fixed order, and the engine’s request', () => {
       const search = releasesSearch({ visto: 'sim', onde: 'cinema,8' })
 
-      expect(releasesHref({})).toBe('/lancamentos')
+      expect(releasesHref({})).toBe('/explorar?destaque=lancamentos')
       expect(releasesHref(search)).toBe(
-        '/lancamentos?onde=cinema%2C8&visto=sim',
+        '/explorar?destaque=lancamentos&onde=cinema%2C8&visto=sim',
       )
-      expect(releasesHref({ ordem: 'data' })).toBe('/lancamentos?ordem=data')
+      expect(releasesHref({ ordem: 'data' })).toBe(
+        '/explorar?destaque=lancamentos&ordem=data',
+      )
       expect(releasesRequestOf({ ordem: 'data' })).toEqual({ sort: 'date' })
       expect(releasesRequestOf(search)).toEqual({
         sort: 'popularity',

@@ -265,7 +265,6 @@ import {
 import {
   firstPageOptions,
   galleryPage,
-  suggestionCards,
   appGalleryCount,
   serviceChoices,
   type OnlyOursChoice,
@@ -5393,7 +5392,6 @@ async function discovery(
   if (!options) return null
   return {
     films: results.films,
-    ...(results.suggestions && { suggestions: results.suggestions }),
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,
@@ -5430,15 +5428,10 @@ async function discoveryResults(
     ? groupResults(stored)
     : await groupFilms(engine, person, group, household, search, kind, unseen)
   if (!results) return null
-  const [rows, suggestions] = await Promise.all([
-    groupCards(engine, person, results.films),
-    group.length && validLookupQuery(filters.q)
-      ? suggestionCards(engine, person, filters.q, group)
-      : undefined,
-  ])
+  const rows = await groupCards(engine, person, results.films)
   const films = groupTitles(rows, search.q)
   const warnings = groupWarnings(results.warnings, search)
-  return { ...results, films, warnings, suggestions, total: films.length }
+  return { ...results, films, warnings, total: films.length }
 }
 
 /** Todos and Anime have no Recomendação of their own: a group gets the

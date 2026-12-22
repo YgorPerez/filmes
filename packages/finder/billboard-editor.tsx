@@ -1,3 +1,5 @@
+import { Checkbox } from './ui/checkbox'
+import { Toggle } from './ui/toggle'
 import { useRef, useState, type ReactNode } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Field } from './social-parts'
@@ -33,12 +35,12 @@ function FilmMarks({
   const [selected, select] = useState<string>()
   return (
     <>
-      <Choice
-        checked={mark.swap}
-        onPress={() => change({ ...mark, swap: !mark.swap })}
+      <Toggle
+        pressed={mark.swap}
+        onPressedChange={(swap) => change({ ...mark, swap })}
       >
         <Text className={label}>{mark.swap ? '✓ Trocar' : 'Trocar'}</Text>
-      </Choice>
+      </Toggle>
       <Text className={body}>Já vi · Escolha quem assistiu e dê uma nota.</Text>
       {view.members.map(({ person, name }) => {
         const value = mark.ratings[person]
@@ -56,12 +58,12 @@ function FilmMarks({
             {person === selected && (
               <View className="flex-row flex-wrap gap-2">
                 {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                  <Choice
+                  <Toggle
                     key={n}
-                    compact
+                    size="chip"
                     accessibilityLabel={'Nota ' + n + ' para ' + name}
-                    checked={value === n}
-                    onPress={() => {
+                    pressed={value === n}
+                    onPressedChange={() => {
                       const ratings = { ...mark.ratings }
                       if (value === n) delete ratings[person]
                       else ratings[person] = n
@@ -69,7 +71,7 @@ function FilmMarks({
                     }}
                   >
                     <Text className={label}>{n}</Text>
-                  </Choice>
+                  </Toggle>
                 ))}
               </View>
             )}
@@ -97,11 +99,11 @@ function MoodChoices({
         {editor.choices.map((mood) => {
           const on = chosen.includes(mood)
           return (
-            <Choice
-              compact
+            <Toggle
+              size="chip"
               key={mood}
-              checked={on}
-              onPress={() =>
+              pressed={on}
+              onPressedChange={() =>
                 choose(
                   on ? chosen.filter((m) => m !== mood) : [...chosen, mood],
                 )
@@ -111,7 +113,7 @@ function MoodChoices({
                 {on ? '✓ ' : ''}
                 {mood}
               </Text>
-            </Choice>
+            </Toggle>
           )
         })}
       </View>
@@ -152,10 +154,10 @@ function Draft({
         const back = draft.bringBack ?? []
         const selected = back.includes(id)
         return (
-          <Choice
+          <Checkbox
             key={id}
             checked={selected}
-            onPress={() =>
+            onCheckedChange={() =>
               change({
                 ...draft,
                 bringBack: selected
@@ -164,10 +166,8 @@ function Draft({
               })
             }
           >
-            <Text className={label}>
-              {selected ? '✓ ' : ''}Trazer de volta {title}
-            </Text>
-          </Choice>
+            <Text className={label + ' shrink'}>Trazer de volta {title}</Text>
+          </Checkbox>
         )
       })}
       <MoodChoices
@@ -298,13 +298,15 @@ function RequestForm({
         limit={400}
       />
       {editor.presets?.map((p) => (
-        <Choice
+        <Toggle
           key={p}
-          checked={p === request.preset}
-          onPress={() => request.choose(p === request.preset ? undefined : p)}
+          pressed={p === request.preset}
+          onPressedChange={() =>
+            request.choose(p === request.preset ? undefined : p)
+          }
         >
           <Text className={label}>{p}</Text>
-        </Choice>
+        </Toggle>
       ))}
       {Object.entries(request.picks).map(
         ([key, items]) =>

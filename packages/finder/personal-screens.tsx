@@ -1,3 +1,4 @@
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountZip } from './account-zip'
 import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
@@ -567,17 +568,21 @@ function SignedIn({
     <>
       {backButton}
       <PhoneEdits key={nav.me} account={account} person={nav.me} />
-      <View
-        accessibilityRole="tablist"
-        style={{ flexDirection: 'row', gap: 8 }}
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          setTab(value === 'friends' ? 'friends' : 'you')
+        }
       >
-        <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
-          <Text className={label}>Você</Text>
-        </Choice>
-        <Choice selected={tab === 'friends'} onPress={() => setTab('friends')}>
-          <Text className={label}>Amigos</Text>
-        </Choice>
-      </View>
+        <TabsList className="flex-nowrap">
+          <TabsTrigger value="you">
+            <Text className={label}>Você</Text>
+          </TabsTrigger>
+          <TabsTrigger value="friends">
+            <Text className={label}>Amigos</Text>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (

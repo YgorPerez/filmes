@@ -1,7 +1,7 @@
 import {
-  RELEASES_PATH,
   listOf,
   releasesHref,
+  releasesQuery,
   visitorReleasesSearch,
   type ReleasesSearch,
 } from '#/content/paths'
@@ -16,6 +16,10 @@ import type { ReleasesPage } from './open-releases'
 
 /** The card route's path. */
 const CARD_PATH = '/cartao/lancamentos.jpg'
+
+/** The card's address for the query's words. */
+const cardPath = (words: string) =>
+  words === '' ? CARD_PATH : `${CARD_PATH}?${words}`
 
 const IN_CINEMAS = 'Nos cinemas agora'
 
@@ -39,7 +43,7 @@ export function releasesPreview(
   const order =
     asked.ordem === 'data' ? 'por data de estreia' : 'dos mais populares'
   return mosaicPreview({
-    path: `${CARD_PATH}${releasesHref(asked).slice(RELEASES_PATH.length)}`,
+    path: cardPath(releasesQuery(asked)),
     title,
     description:
       genres.length === 0

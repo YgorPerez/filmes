@@ -282,7 +282,13 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
       .getByRole('navigation', { name: 'Principal' })
       .getByRole('img', { name: 'Finder' })
       .boundingBox()
-    const title = await page.getByRole('heading', { level: 1 }).boundingBox()
+    // Explorar's heading is the screen reader's (#2715): its search row
+    // starts the page.
+    const title = await (
+      /^\/(explorar|lancamentos)/.test(path)
+        ? page.getByRole('search')
+        : page.getByRole('heading', { level: 1 })
+    ).boundingBox()
     expect(title?.x, path).toBe(brand?.x)
   }
   // A film Bruno hasn't rated: a rated one has no primary (#1592).
