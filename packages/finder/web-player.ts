@@ -3912,6 +3912,11 @@ export function usePlayer(
     [profile, save, key, fileId, initialTracks],
   )
   const original = shown?.originalAudio?.join()
+  /** The file has her language and only another of its tracks plays here:
+   * Real-Debrid's converter is down (#2904). */
+  const [unheard, setUnheard] = useState<{ file?: string; language: string }>()
+  const inFile =
+    shown && unheard?.file === fileId ? unheard?.language : undefined
   /** Where a file the page reads itself starts, and in which languages
    * (#2764). */
   const fileStart = useCallback(() => {
@@ -3919,13 +3924,14 @@ export function usePlayer(
     return {
       time: position.current,
       languages: audio === 'original' ? (original?.split(',') ?? []) : [audio],
+      unheard: (language: string) => setUnheard({ file: fileId, language }),
     }
-  }, [position, profile, original])
+  }, [position, profile, original, fileId])
   /** Abrir no Finder for the profile's language while another stands in for
    * it in this browser (#2578), on an Android phone: the app gets her place
    * with that language, never the one playing here. */
   function preferredInApp(playing?: Source) {
-    const wanted = languageInApp ?? playing?.preferredAudio
+    const wanted = languageInApp ?? playing?.preferredAudio ?? inFile
     const app = wanted && finderLinks(playbackTarget(props))[0]
     if (!playing || !wanted || !app) return undefined
     return {
@@ -3940,7 +3946,7 @@ export function usePlayer(
         ),
     }
   }
-  const wantedElsewhere = languageInApp ?? shown?.preferredAudio
+  const wantedElsewhere = languageInApp ?? shown?.preferredAudio ?? inFile
   return {
     ...shared,
     recovered: () => {
@@ -3960,7 +3966,10 @@ export function usePlayer(
       wantedElsewhere && !elsewhereClosed
         ? {
             language: wantedElsewhere,
-            motor: shown?.motorless ? motorInstallers()[0]?.href : undefined,
+            motor:
+              shown?.motorless || (inFile && !shown?.local)
+                ? motorInstallers()[0]?.href
+                : undefined,
             close: () => setElsewhereClosed(true),
           }
         : undefined,
