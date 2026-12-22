@@ -122,6 +122,7 @@ export function WebProfilePicker<
   profiles,
   avatar,
   choiceClass,
+  actorClass,
   primary,
   secondary,
   children,
@@ -130,6 +131,9 @@ export function WebProfilePicker<
   profiles: readonly T[]
   avatar: (profile: T) => React.ReactNode
   choiceClass: string
+  /** Quem escolhe: an outline that takes the chosen look when pressed,
+   * so the group's submit stays the one velvet (#2731). */
+  actorClass: string
   primary: string
   secondary: string
   children: React.ReactNode
@@ -161,7 +165,7 @@ export function WebProfilePicker<
             aria-label={title}
             aria-pressed={active}
             onClick={select}
-            className={active ? primary : secondary}
+            className={actorClass}
           >
             {active ? '✓ ' : ''}
             {profile.name}
@@ -545,7 +549,9 @@ export function createWebDiscovery({
           name="explorar"
           value={new URLSearchParams(filters).toString()}
         />
-        <button type="submit" className={primary}>
+        {/* An outline, as the same search without a group: Aplicar filtros
+            above is the screen's one velvet (#2731). */}
+        <button type="submit" className={backClass}>
           {label}
         </button>
       </form>

@@ -1,6 +1,13 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, reactHydrated, snap, youTab, pastSignUpStep } from './support'
+import {
+  openVia,
+  reactHydrated,
+  snap,
+  youTab,
+  pastSignUpStep,
+  velvets,
+} from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
@@ -136,6 +143,9 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(
     guide.getByRole('link', { name: 'Avaliar o que já vi' }),
   ).toBeVisible()
+  await snap(page, info, 'primeira-visita')
+  // The guide's call is the one velvet: Pedir filme is an outline (#2731).
+  await expect(velvets(page)).toHaveText(['Avaliar o que já vi'])
   // After the name, "Traga o seu gosto": a card per source, each opening
   // its row of the import page (#1512).
   await expect(

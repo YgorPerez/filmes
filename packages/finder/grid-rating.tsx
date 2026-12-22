@@ -1,3 +1,4 @@
+import { Skeleton } from './ui/skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -71,16 +72,13 @@ export function GridRating({
                   accessibilityState={{ busy: true }}
                   className="gap-3"
                 >
-                  <View className="h-5 w-32 rounded-md bg-raised" />
+                  <Skeleton className="h-5 w-32 bg-raised" />
                   <View className="flex-row flex-wrap gap-2">
                     {Array.from({ length: 10 }, (_, i) => (
-                      <View
-                        key={i}
-                        className="h-12 w-12 rounded-md bg-raised"
-                      />
+                      <Skeleton key={i} className="h-12 w-12 bg-raised" />
                     ))}
                   </View>
-                  <View className="h-5 w-full rounded-md bg-raised" />
+                  <Skeleton className="h-5 w-full bg-raised" />
                 </View>
               )}
               {status === 'saving' && (

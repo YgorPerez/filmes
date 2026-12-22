@@ -1,3 +1,4 @@
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -286,20 +287,21 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
         <Text className={label}>Quem eu sigo</Text>
       </Choice>
       <FindPeople nav={nav} />
-      <View
-        accessibilityRole="tablist"
-        style={{ flexDirection: 'row', gap: 8 }}
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          setTab(value === 'writeups' ? 'writeups' : 'feed')
+        }
       >
-        <Choice selected={tab === 'feed'} onPress={() => setTab('feed')}>
-          <Text className={label}>Seguindo</Text>
-        </Choice>
-        <Choice
-          selected={tab === 'writeups'}
-          onPress={() => setTab('writeups')}
-        >
-          <Text className={label}>Resenhas</Text>
-        </Choice>
-      </View>
+        <TabsList className="flex-nowrap">
+          <TabsTrigger value="feed">
+            <Text className={label}>Seguindo</Text>
+          </TabsTrigger>
+          <TabsTrigger value="writeups">
+            <Text className={label}>Resenhas</Text>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
       {tab === 'feed' ? (
         <TabList
           key="feed"

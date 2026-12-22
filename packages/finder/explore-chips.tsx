@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Image, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { heading, muted } from './cinema'
+import { muted } from './cinema'
 import {
   EXPLORE_WORDS,
   type ExploreChoice,
@@ -9,13 +9,21 @@ import {
 } from './explore-chrome'
 import type { GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
-import { Overlay } from './overlay'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 // Explorar's chips on the phone and the TV (#2154, map #2146): the same
 // sort, quick chips, service logos and removable chips the web draws, from
 // the chrome the server sends with the cards. A chip opens its menu over
-// the screen (`Overlay`: a press outside it or Back closes it, #2712); a
-// choice or a removable chip applies its query at once. The
+// the screen (a `DropdownMenu`, #2748: its chip again, a press outside it
+// or Back closes it, #2712); a choice or a removable chip applies its
+// query at once. The
 // phone scrolls the row sideways; the TV wraps it, so the D-pad reaches
 // every chip.
 
@@ -55,39 +63,63 @@ export function ExploreChips({
     setOpen(undefined)
     apply(filtersOf(next, filters), key)
   }
-  const toggle = (menu: Menu) => setOpen(open === menu ? undefined : menu)
-  const menu =
-    open === 'sort'
-      ? { choices: chrome.sort?.choices ?? [], foot: undefined }
-      : chrome.quick.find((chip) => chip.id === open)
   const chips = [
     ...(chrome.sort
-      ? [{ id: 'sort' as const, text: chrome.sort.text, on: false }]
+      ? [
+          {
+            id: 'sort' as const,
+            text: chrome.sort.text,
+            on: false,
+            choices: chrome.sort.choices,
+            foot: undefined,
+          },
+        ]
       : []),
     ...chrome.quick,
   ].map((chip, i) => (
-    <Choice
-      compact={!television}
+    <DropdownMenu
       key={chip.id}
-      preferred={preferred && i === 0}
-      selected={chip.on || open === chip.id}
-      onPress={() => toggle(chip.id)}
-      accessibilityLabel={chip.text + (open === chip.id ? ', aberto' : '')}
+      onOpenChange={(opened) =>
+        setOpen((now) => (opened ? chip.id : now === chip.id ? undefined : now))
+      }
     >
-      <Text
-        className={
-          television
-            ? chip.on
-              ? link
-              : label
-            : chip.on
-              ? 'text-body-m text-brand-ink'
-              : 'text-body-m text-fg'
-        }
-      >
-        {chip.text} {open === chip.id ? '▴' : '▾'}
-      </Text>
-    </Choice>
+      <DropdownMenuTrigger asChild>
+        <Choice
+          compact={!television}
+          preferred={preferred && i === 0}
+          selected={chip.on || open === chip.id}
+          accessibilityLabel={chip.text + (open === chip.id ? ', aberto' : '')}
+        >
+          <Text
+            className={
+              television
+                ? chip.on
+                  ? link
+                  : label
+                : chip.on
+                  ? 'text-body-m text-brand-ink'
+                  : 'text-body-m text-fg'
+            }
+          >
+            {chip.text} {open === chip.id ? '▴' : '▾'}
+          </Text>
+        </Choice>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={television ? 'center' : 'bottom'}>
+        <DropdownMenuLabel>{chip.text}</DropdownMenuLabel>
+        <View className="flex-row flex-wrap gap-2">
+          {chip.choices.map((choice, i) => (
+            <MenuChoice
+              key={choice.key}
+              choice={choice}
+              go={go}
+              preferred={i === 0}
+            />
+          ))}
+        </View>
+        {chip.foot && <Text className={muted}>{chip.foot}</Text>}
+      </DropdownMenuContent>
+    </DropdownMenu>
   ))
   const moreChip = (
     <Choice compact={!television} key="more" onPress={more}>
@@ -119,24 +151,6 @@ export function ExploreChips({
           </View>
         </ScrollView>
       )}
-      {menu && open && (
-        <Overlay tv={television} close={() => setOpen(undefined)}>
-          <Text accessibilityRole="header" className={heading}>
-            {'text' in menu ? menu.text : chrome.sort?.text}
-          </Text>
-          <View className="flex-row flex-wrap gap-2">
-            {menu.choices.map((choice, i) => (
-              <MenuChoice
-                key={choice.key}
-                choice={choice}
-                go={go}
-                preferred={i === 0}
-              />
-            ))}
-          </View>
-          {menu.foot && <Text className={muted}>{menu.foot}</Text>}
-        </Overlay>
-      )}
       <ActiveChips
         chrome={chrome}
         take={(chip) => {
@@ -166,26 +180,27 @@ function MenuChoice({
 }) {
   const logo = choice.logo?.logo
   return (
-    <Choice
-      preferred={preferred}
-      selected={choice.on}
-      onPress={() => go(choice.next)}
-      accessibilityLabel={choice.label + (choice.on ? ', ligado' : '')}
-    >
-      <View className="flex-row items-center gap-2">
-        {logo && (
-          <Image
-            accessible={false}
-            source={{ uri: logo }}
-            style={{ width: 28, height: 28, borderRadius: 6 }}
-          />
-        )}
-        <Text className={choice.on ? link : label}>
-          {choice.on ? '✓ ' : ''}
-          {choice.label}
-        </Text>
-      </View>
-    </Choice>
+    <DropdownMenuItem asChild onPress={() => go(choice.next)}>
+      <Choice
+        preferred={preferred}
+        selected={choice.on}
+        accessibilityLabel={choice.label + (choice.on ? ', ligado' : '')}
+      >
+        <View className="flex-row items-center gap-2">
+          {logo && (
+            <Image
+              accessible={false}
+              source={{ uri: logo }}
+              style={{ width: 28, height: 28, borderRadius: 6 }}
+            />
+          )}
+          <Text className={choice.on ? link : label}>
+            {choice.on ? '✓ ' : ''}
+            {choice.label}
+          </Text>
+        </View>
+      </Choice>
+    </DropdownMenuItem>
   )
 }
 
@@ -269,11 +284,57 @@ function ExploreTop({
   return (
     <View className="gap-2">
       <View accessibilityLabel={EXPLORE_WORDS.kinds}>
-        {row(chrome.kinds.map((item) => choice(item)))}
+        <Kinds kinds={chrome.kinds} go={go} television={television} />
       </View>
       {shelves.length > 0 && (
         <View accessibilityLabel={EXPLORE_WORDS.shelves}>{row(shelves)}</View>
       )}
     </View>
+  )
+}
+
+/** Todos, Filmes, Séries and Anime (#2714): one of them, a ToggleGroup
+ * (#2748). The phone scrolls them sideways, the TV wraps them for the
+ * D-pad. Pressing the one that is on opens it again, as before. */
+function Kinds({
+  kinds,
+  go,
+  television,
+}: {
+  kinds: readonly ExploreChoice[]
+  go: (next: GallerySearch) => void
+  television: boolean
+}) {
+  const on = kinds.find((item) => item.on)
+  const group = (
+    <ToggleGroup
+      type="single"
+      value={on?.key}
+      onValueChange={(key) => {
+        const item = kinds.find((kind) => kind.key === key) ?? on
+        if (item) go(item.next)
+      }}
+      className={television ? undefined : 'flex-nowrap'}
+    >
+      {kinds.map((item) => (
+        <ToggleGroupItem
+          key={item.key}
+          value={item.key}
+          accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
+        >
+          <Text className={item.on ? link : label}>
+            {item.on ? '✓ ' : ''}
+            {item.label}
+          </Text>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+  return television ? (
+    group
+  ) : (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      {group}
+    </ScrollView>
   )
 }
