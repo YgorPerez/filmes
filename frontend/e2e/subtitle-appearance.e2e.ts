@@ -225,3 +225,32 @@ test(
     await expect.poll(() => heightPercent(cue)).toBeCloseTo(6, 1)
   },
 )
+
+test('a line leaves on time even when the browser still lists it as active (#2695)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the player is the same there')
+  // Chrome under load keeps a line that ended until the next one ends.
+  await page.addInitScript(() => {
+    Object.defineProperty(TextTrack.prototype, 'activeCues', {
+      get(this: TextTrack) {
+        return this.cues
+      },
+    })
+  })
+  await loginAsBruno(page)
+  const { video, cue } = await playWithCue(page, 'tt9000601')
+  await video.evaluate((v: HTMLVideoElement) => {
+    const track = Array.from(v.textTracks).find((t) => t.mode === 'showing')!
+    for (const old of Array.from(track.cues ?? [])) track.removeCue(old)
+    const half = v.duration / 2
+    track.addCue(new VTTCue(0, half, 'A primeira fala'))
+    track.addCue(new VTTCue(half, 3600, 'A segunda fala'))
+    v.currentTime = half - 1
+    return v.play()
+  })
+  await expect(cue).toHaveCount(0)
+  const lines = page.locator('[data-cue]')
+  await expect(lines).toHaveText(['A primeira fala'])
+  await expect(lines).toHaveText(['A segunda fala'])
+})

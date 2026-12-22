@@ -39,6 +39,7 @@ class ResolverDeviceTest {
 
     @Test fun theEngineStatsGiveThePeersAndTheBytesASecond() {
         assertEquals(TorrentObservation(4, 1200), TorrentObservation.of(JSONObject("""{"peers":4,"downloadSpeed":1200.9}""")))
+        assertEquals(TorrentObservation(4, 0, bad = 2), TorrentObservation.of(JSONObject("""{"peers":4,"badPieces":2}""")))
         assertNull(TorrentObservation.of(JSONObject("{}")))
     }
 }

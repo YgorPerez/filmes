@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { stremioAddon } from './addons/stremio'
+import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
 import { forgetAddonAnswers } from './sources'
@@ -291,7 +292,8 @@ test('A browser with the remux on its computer ranks an MKV like an MP4, and the
     direct instanceof Response ||
     relayed instanceof Response ||
     !direct.choices ||
-    !relayed.choices
+    !relayed.choices ||
+    direct.next === undefined
   )
     throw new Error('no source')
   const named = new Map(direct.choices.map((c) => [c.next, c.filename]))
@@ -380,6 +382,7 @@ test('Two addons listing one torrent make one source, with the higher seed count
         audio: ['pt-BR'],
         addons: ['torrentio', 'brazuca'],
         release: 'X',
+        trackers: PUBLIC_TRACKERS,
         filename: undefined,
         index: undefined,
       },
@@ -444,7 +447,11 @@ test('Each torrent keeps the public trackers its addons listed, merged across ad
   expect(found.choices?.[0]).toMatchObject({
     hash,
     index: 2,
-    trackers: [opentrackr, 'udp://93.158.213.92:1337/announce'],
+    trackers: [
+      opentrackr,
+      'udp://93.158.213.92:1337/announce',
+      ...PUBLIC_TRACKERS.slice(1),
+    ],
   })
 })
 
@@ -493,7 +500,7 @@ test("A browser's secure WebSocket trackers and HTTPS web seeds stay apart from 
   ])
   expect(found.choices?.[0]).toMatchObject({
     hash,
-    trackers: [opentrackr],
+    trackers: PUBLIC_TRACKERS,
     webTrackers: [webtorrent, 'wss://tracker.openwebtorrent.com/'],
     webSeeds: [seed],
   })
@@ -986,6 +993,25 @@ test('At equal quality, the file that plays as it is beats one the browser must 
   expect(order).toEqual(['de-aac.mp4', 'de-ac3.mkv'])
 })
 
+test('The language she stopped waiting for ranks behind every other (#2703)', async () => {
+  const files = [
+    { name: '2160p', title: 'Film 🇩🇪 👤 90', file: 'de-2160.mp4' },
+    { name: '720p', title: 'Film 🇪🇸 👤 3', file: 'es-720.mp4' },
+    { name: '1080p', title: 'Film 🇬🇧 👤 3', file: 'en-1080.mp4' },
+  ]
+  const wanted = { ...pt, language: ['de'], browser: true }
+  expect(await ranking(files, wanted)).toEqual([
+    'de-2160.mp4',
+    'en-1080.mp4',
+    'es-720.mp4',
+  ])
+  expect(await ranking(files, { ...wanted, avoidAudio: 'de' })).toEqual([
+    'en-1080.mp4',
+    'es-720.mp4',
+    'de-2160.mp4',
+  ])
+})
+
 /** What the device observed of the i-th stream of `ranking`. */
 const observedAt = (
   seen: Record<number, { throughput?: number; peers?: number }>,
@@ -1079,6 +1105,53 @@ test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby 
     capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3'] },
   })
   expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
+})
+
+test('A page that converts takes German Dolby in an MKV ahead of English, behind a German file it plays as it is, and never a video it cannot decode (#2764)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 80', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD+5.1 👤 70', file: 'dolby.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: {
+      video: ['H.264'],
+      repackage: ['mkv'],
+      convertAudio: ['AC-3', 'E-AC-3'],
+    },
+  }
+  expect(await ranking(streams, page)).toEqual([
+    'plain.mp4',
+    'dolby.mkv',
+    'english.mp4',
+    'hevc.mkv',
+  ])
+})
+
+test('Beside the Motor, a link plays whatever its container, and a torrent only as the page opens it (#2763)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc.mp4' },
+  ]
+  const motor = {
+    ...pt,
+    requestedAudio: 'de',
+    motor: true,
+    torrents: true,
+    independent: () => true,
+    capabilities: { video: ['H.264'] },
+  }
+  const remuxing = { ...motor, remux: true }
+  expect(await ranking(streams, remuxing)).toEqual(['dts.mkv', 'avc.mp4'])
+  const { choices } = await refreshAddon(film, 'quality-key', remuxing)
+  // The link goes through the remux; the MP4 plays from its peers.
+  expect(choices?.map((c) => c.route)).toEqual([undefined, 'torrent'])
+  // Without ffmpeg beside it, the file the page opens leads.
+  expect(await ranking(streams, motor)).toEqual(['avc.mp4', 'dts.mkv'])
 })
 
 test('The Android player ranks by the codecs it decodes, never by the container (#2664)', async () => {

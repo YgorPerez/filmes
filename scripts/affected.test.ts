@@ -130,7 +130,7 @@ describe('planForDiff', () => {
       'frontend/e2e/home.e2e.ts',
       'scripts/affected.ts',
       'packages/finder/home.test.ts',
-      'packages/finder/android/app/build.gradle',
+      'packages/finder/modules/finder-device/android/build.gradle',
     ])
       expect({ file, stories: planForDiff([file]).stories }).toEqual({
         file,

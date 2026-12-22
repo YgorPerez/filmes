@@ -45,7 +45,17 @@ export async function holdResolver(page: Page) {
 
 /** Two audio tracks, English on, as a remuxed source has: the browser's own
  * list is empty for the fixture. */
-export function stubAudioTracks(page: Page, episode = false) {
+export async function stubAudioTracks(page: Page, episode = false) {
+  // The first track is the title's original, whatever the fixture says of it
+  // (#2702).
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const text = await response.text()
+    if (!text.includes('"originalAudio"')) return route.fulfill({ response })
+    const found = JSON.parse(text) as object
+    const json = { ...found, originalAudio: ['en'] }
+    return route.fulfill({ response, json })
+  })
   return page.addInitScript((episode) => {
     const lists = new WeakMap<HTMLVideoElement, EventTarget>()
     Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {

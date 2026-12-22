@@ -4,7 +4,9 @@ import { downloadReceiver, type Download } from '@filmes/finder/client'
 import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
+import { PUBLIC_TRACKERS } from '../../server/live-seeds'
 import { forgetAddonAnswers } from '../../server/sources'
+import { playbackFile, preferLastFile } from '../../server/playback-file'
 import {
   aggregates,
   forgetPlaybackAggregates,
@@ -910,7 +912,7 @@ test.each([
       torrent: {
         infoHash: 'a'.repeat(40),
         fileIdx: 1,
-        trackers: [addonTracker],
+        trackers: PUBLIC_TRACKERS,
       },
       next: 1,
       audio: ['en'],
@@ -1426,7 +1428,7 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
   const played = await native.text()
   expect(played).not.toContain(key)
   expect(JSON.parse(played)).toMatchObject({
-    torrent: { infoHash: 'a'.repeat(40), trackers: [addonTracker] },
+    torrent: { infoHash: 'a'.repeat(40), trackers: PUBLIC_TRACKERS },
     next: 1,
     remaining: 0,
   })
@@ -1465,6 +1467,61 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
   })
   expect(child.status).toBe(403)
   expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
+test('a browser that checks files gets the next torrents to try beside the chosen one, seven at most (#2738)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'beside-torrents'
+  await saveDebrid(engine, 'real-debrid', key)
+  const tracker = 'tracker:wss://tracker.webtorrent.dev/'
+  const torrent = (digit: string, sources = [tracker]) => ({
+    name: 'Torrentio 720p',
+    infoHash: digit.repeat(40),
+    fileIdx: 0,
+    sources,
+  })
+  stubRealDebrid(key, undefined, [
+    ...'0123456789'.split('').map((digit) => torrent(digit)),
+    // Its peers do not reach a browser.
+    torrent('d', []),
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    sources: true,
+    webTorrents: true,
+    failedFiles: [] as string[],
+    step: true,
+    check: true,
+  }
+  type Found = {
+    next: number
+    fileId: string
+    torrent: { infoHash: string; signal: string }
+    beside?: Omit<Found, 'beside'>[]
+  }
+  const resolve = async (body: object) =>
+    (await (await post('resolver', { ...request, ...body })).json()) as Found
+  const found = await resolve({})
+  const beside = found.beside ?? []
+  expect(beside).toHaveLength(7)
+  const hashes = [found, ...beside].map((f) => f.torrent.infoHash)
+  expect(new Set(hashes).size).toBe(8)
+  expect(hashes).not.toContain('d'.repeat(40))
+  const ranks = [found, ...beside].map((f) => f.next)
+  expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+  expect(beside.every((f) => f.torrent.signal)).toBe(true)
+  // One that failed is not tried again, and the next batch goes on.
+  const failed = [found, ...beside].map((f) => f.fileId)
+  const last = await resolve({ failedFiles: failed })
+  expect(last.beside).toHaveLength(1)
+  expect(failed).not.toContain(last.beside?.[0].fileId)
+  // A file she chose comes alone, and so it does to an older page.
+  expect(await resolve({ manual: true })).not.toHaveProperty('beside')
+  expect(await resolve({ check: undefined })).not.toHaveProperty('beside')
 })
 
 test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
@@ -1517,7 +1574,7 @@ test('a browser that plays torrents gets only one its WebRTC peers can reach, an
     from: 1,
   })
   expect(await native.json()).toMatchObject({
-    torrent: { infoHash: 'b'.repeat(40), trackers: [] },
+    torrent: { infoHash: 'b'.repeat(40), trackers: PUBLIC_TRACKERS },
   })
   // Once its peers did not answer, the browser hands the title off.
   for (const refused of [
@@ -1657,6 +1714,89 @@ test('without Real-Debrid, the torrents handed off to a browser name the languag
   ).toBeUndefined()
 })
 
+test('a device that checks torrents side by side learns each one it plays by its own peers, and an older one does not (#2699)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const hash = 'b'.repeat(40)
+  stubRealDebrid('check-torrents', undefined, [
+    {
+      name: 'Torrentio 720p',
+      title: 'Film.2021.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+      infoHash: hash,
+      fileIdx: 4,
+      sources: ['tracker:udp://tracker.test:1337/announce'],
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const listed = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { torrent?: object }[]
+    }
+    return sourceDetails[1]?.torrent
+  }
+  expect(await listed({ check: true })).toEqual({
+    infoHash: hash,
+    fileIdx: 4,
+    trackers: ['udp://tracker.test:1337/announce', ...PUBLIC_TRACKERS],
+  })
+  expect(await listed({})).toBeUndefined()
+  // A browser reaches few peers: it is told nothing to check here.
+  expect(
+    await listed({
+      check: true,
+      torrents: undefined,
+      webTorrents: true,
+      browser: true,
+      refresh: true,
+    }),
+  ).toBeUndefined()
+})
+
+test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
+  const { post } = personalPlayback(useFixture())
+  const original = {
+    name: 'Torrentio 720p',
+    title: 'Film.2021.Portuguese.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  const dub = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.English.1080p.WEB.H264.mkv\n👤 90 ⚙️ IndiceDois',
+    infoHash: 'c'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('original-audio', undefined, [dub, original])
+  const request = {
+    household: playback.household,
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+    audio: 'original',
+  }
+  const known = await post('resolver', { ...request, film: 'tt9000102' })
+  expect(await known.json()).toMatchObject({
+    torrent: { infoHash: original.infoHash },
+    originalAudio: ['pt'],
+  })
+  // What the client claims never replaces what the Catálogo knows, and a
+  // title without an original language keeps the order it had.
+  const unknown = await post('resolver', {
+    ...request,
+    film: 'tt9000106',
+    originalAudio: ['pt'],
+  })
+  const answer = await unknown.json()
+  expect(answer).toMatchObject({ torrent: { infoHash: dub.infoHash } })
+  expect(answer).not.toHaveProperty('originalAudio')
+})
+
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'finder-tracker'
@@ -1768,8 +1908,7 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
         magnet:
           'magnet:?xt=urn:btih:' +
           'a'.repeat(40) +
-          '&tr=' +
-          encodeURIComponent(addonTracker),
+          PUBLIC_TRACKERS.map((t) => '&tr=' + encodeURIComponent(t)).join(''),
         resolution: 1080,
         audio: ['en'],
       },
@@ -1779,7 +1918,11 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   const engineReply = await post('resolver', { ...request, torrents: true })
   expect(engineReply.status).toBe(200)
   expect(await engineReply.json()).toEqual({
-    torrent: { infoHash: 'a'.repeat(40), fileIdx: 1, trackers: [addonTracker] },
+    torrent: {
+      infoHash: 'a'.repeat(40),
+      fileIdx: 1,
+      trackers: PUBLIC_TRACKERS,
+    },
     next: 1,
     audio: ['en'],
   })
@@ -2141,6 +2284,34 @@ test('Finder rejects unauthorized or malformed live speech and leaves inconclusi
       })
     ).status,
   ).toBe(401)
+})
+
+test('Finder playback: a last file without her language waits behind the ones with it, unless she picked it (#2705)', () => {
+  const file = (n: number, ...audio: string[]) => ({
+    hash: String(n).repeat(40),
+    index: 0,
+    audio,
+  })
+  const files = [file(1, 'de'), file(2, 'deu', 'en'), file(3, 'es'), file(4)]
+  const order = (last: number, asked: object = {}) => {
+    const list = [...files, file(5, 'en')]
+    preferLastFile(list, {
+      language: ['de'],
+      preferredFile: playbackFile(list[last - 1]),
+      ...asked,
+    })
+    return list.map((f) => Number(f.hash[0]))
+  }
+  expect(order(5)).toEqual([1, 2, 5, 3, 4])
+  expect(order(5, { pickedFile: true })).toEqual([5, 1, 2, 3, 4])
+  expect(order(2)).toEqual([2, 1, 3, 4, 5])
+  // A file that says nothing of its audio may have it.
+  expect(order(4)).toEqual([4, 1, 2, 3, 5])
+  // Nobody knows the original language: straight back, as before.
+  expect(order(5, { language: 'original' })).toEqual([5, 1, 2, 3, 4])
+  // "Assistir em outro idioma": back to it only when it is another language.
+  expect(order(5, { avoidAudio: 'de' })).toEqual([5, 1, 2, 3, 4])
+  expect(order(1, { avoidAudio: 'de' })).toEqual([1, 2, 3, 4, 5])
 })
 
 test('Finder playback: recovery skips refreshed duplicates even when the remaining file moves before the cursor', async () => {
@@ -2587,10 +2758,21 @@ test('refreshing a cached browser listing asks the addons again without opening 
   const listing = await (
     await post('resolver', { ...request, refresh: true })
   ).json()
+  const asked = calls.filter((path) => path.includes('/stream/')).length
   expect(calls).toContain('/stream/movie/tt9000102.json')
   expect(listing).toEqual({
     sources: [1],
     sourceDetails: initial.sourceDetails,
   })
+  expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+
+  // A device getting ready takes the list the addons gave minutes ago, and
+  // asks only the ones that failed (#2803).
+  calls.length = 0
+  const ready = await post('resolver', { ...request, list: true })
+  expect(await ready.json()).toEqual(listing)
+  expect(calls.filter((path) => path.includes('/stream/'))).toHaveLength(
+    asked - 1,
+  )
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
 })

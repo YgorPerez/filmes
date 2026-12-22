@@ -37,19 +37,33 @@ export function playbackContext(
   return { device, network }
 }
 
+type Connection = EventTarget & { type?: string }
+const connected = () =>
+  (navigator as { connection?: Partial<Connection> }).connection
+
+/** Whether this browser says it is on Wi-Fi or a cable: most desktop ones
+ * say nothing. */
+export const onWifi = () =>
+  ['wifi', 'wired'].includes(NETWORKS[connected()?.type ?? ''] ?? '')
+
+/** Runs `change` as the connection changes; returns how to stop. */
+export function watchConnection(change: () => void) {
+  const connection = connected()
+  connection?.addEventListener?.('change', change)
+  return () => connection?.removeEventListener?.('change', change)
+}
+
 /** This browser's context, or none outside one. */
 export function browserContext(): PlaybackContext | undefined {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
     return undefined
-  const connection = (navigator as { connection?: { type?: string } })
-    .connection
   return playbackContext(
     {
       coarse: window.matchMedia('(pointer: coarse)').matches,
       width: window.screen.width,
       height: window.screen.height,
     },
-    connection,
+    connected(),
   )
 }
 

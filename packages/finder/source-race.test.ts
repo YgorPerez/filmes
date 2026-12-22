@@ -91,19 +91,19 @@ function race(
   }
 }
 
-void test('two alternatives prepare at once, and a failed one is replaced by the next', async () => {
+void test('three alternatives prepare at once, and a failed one is replaced by the next', async () => {
   const clock = fakeClock()
-  const sources = preparing([de('A'), de('B'), de('C'), de('D')])
+  const sources = preparing(['A', 'B', 'C', 'D', 'E'].map(de))
   const play = race(sources, clock)
   await settle()
-  assert.deepEqual(sources.started, ['A', 'B'])
-  await sources.fail('A')
   assert.deepEqual(sources.started, ['A', 'B', 'C'])
+  await sources.fail('A')
+  assert.deepEqual(sources.started, ['A', 'B', 'C', 'D'])
   await sources.ready('B')
   await play.done
   assert.deepEqual(play.result(), { winner: 'url:B', at: 0, error: undefined })
-  // The one still preparing is cancelled.
-  assert.deepEqual(sources.aborted, ['C'])
+  // The ones still preparing are cancelled.
+  assert.deepEqual(sources.aborted, ['C', 'D'])
 })
 
 void test('the better source ready first starts at once', async () => {
@@ -160,7 +160,7 @@ void test('the better source answering within the five seconds wins', async () =
 
 void test('the better source failing starts the ready one sooner', async () => {
   const clock = fakeClock()
-  const sources = preparing([de('A'), de('B'), de('C')])
+  const sources = preparing([de('A'), de('B'), de('C'), de('D')])
   const play = race(sources, clock)
   await settle()
   await sources.ready('B')
@@ -173,7 +173,7 @@ void test('the better source failing starts the ready one sooner', async () => {
     error: undefined,
   })
   // B was ready: nothing else had to start.
-  assert.deepEqual(sources.started, ['A', 'B'])
+  assert.deepEqual(sources.started, ['A', 'B', 'C'])
 })
 
 void test('a better source in another language is never cut short by the five seconds', async () => {
@@ -195,7 +195,7 @@ void test('a better source in another language is never cut short by the five se
 
 void test('a provider-wide failure stops every attempt', async () => {
   const clock = fakeClock()
-  const sources = preparing([de('A'), de('B'), de('C')])
+  const sources = preparing([de('A'), de('B'), de('C'), de('D')])
   const account = new Error('invalid_key')
   const failures: string[] = []
   const play = race(sources, clock, {
@@ -206,8 +206,8 @@ void test('a provider-wide failure stops every attempt', async () => {
   await sources.fail('A', account)
   await play.done
   assert.equal(play.result().error, account)
-  assert.deepEqual(sources.started, ['A', 'B'])
-  assert.deepEqual(sources.aborted, ['B'])
+  assert.deepEqual(sources.started, ['A', 'B', 'C'])
+  assert.deepEqual(sources.aborted, ['B', 'C'])
   assert.deepEqual(failures, [])
 })
 

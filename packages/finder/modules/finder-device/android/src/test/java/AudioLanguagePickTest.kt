@@ -153,15 +153,31 @@ class AudioLanguagePickTest {
         assertEquals("pt-BR", viewing.asked.last().getString("requestedAudio"))
     }
 
+    @Test fun aFileInALanguageShePickedReopensAsHers() {
+        val first = open(false)
+        first.pick("Inglês", false)
+        first.reply(source(2, english, "en"))
+        ready()
+        first.finish()
+        repeat(2) {
+            val again = open(false)
+            assertEquals(english, again.asked.last().getString("preferredFile"))
+            assertTrue(again.asked.last().getBoolean("pickedFile"))
+            again.reply(source(2, english, "en"))
+            ready()
+            again.finish()
+        }
+    }
+
     @Test fun aPickBeforeTheFirstFrameWithNoFileInItPlaysAnotherLanguage() {
         val viewing = open(false)
         viewing.pick("Japonês", false)
         viewing.reply(JSONObject().put("error", "no_source"))
         val other = viewing.asked.last()
         assertFalse(other.has("requestedAudio"))
-        assertEquals("Nenhuma fonte com áudio em Japonês. Tocando outro idioma.", ShadowToast.getTextOfLatestToast())
         viewing.reply(source(1, english, "en"))
         ready()
+        assertEquals("Nenhuma fonte abriu em japonês. Tocando em inglês.", ShadowToast.getTextOfLatestToast())
         assertEquals("https://fixture.test/1", viewing.player().url)
     }
 
@@ -198,9 +214,9 @@ class AudioLanguagePickTest {
         assertTrue(viewing.asked.last().getBoolean("refresh"))
         viewing.reply(nothingNew())
         assertFalse(viewing.asked.last().has("requestedAudio"))
-        assertEquals("Nenhuma fonte com áudio em Alemão. Tocando outro idioma.", ShadowToast.getTextOfLatestToast())
         viewing.reply(source(1, english, "en"))
         ready()
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", ShadowToast.getTextOfLatestToast())
         assertEquals("https://fixture.test/1", viewing.player().url)
     }
 }

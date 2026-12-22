@@ -1591,7 +1591,7 @@ class SourceTest {
     @org.robolectric.annotation.Implements(StallWatch::class)
     class Stalled {
         @org.robolectric.annotation.Implementation
-        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean) = true
+        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean, arrived: Long) = true
     }
 
     @org.robolectric.annotation.Implements(FinderRequests::class)
@@ -1633,10 +1633,10 @@ class SourceTest {
 
     // Paused: a playing fixture moves the position these compare.
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
-    @Test fun aBrokenFileOnThePhonePreparesTwoAlternativesAtOnce() = alternativesSideBySide(false)
+    @Test fun aBrokenFileOnThePhonePreparesThreeAlternativesAtOnce() = alternativesSideBySide(false)
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
-    @Test fun aBrokenFileOnTheTvPreparesTwoAlternativesAtOnce() = alternativesSideBySide(true)
+    @Test fun aBrokenFileOnTheTvPreparesThreeAlternativesAtOnce() = alternativesSideBySide(true)
 
     /** Runs the main looper until its clock reads [at]: other tasks on it may move the clock as well. */
     private fun idleUntil(at: Long) {
@@ -1649,19 +1649,19 @@ class SourceTest {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
             .setSystemFeature("amazon.hardware.fire_tv", tv)
         fun file(n: Int) = n.toString().repeat(64)
-        val details = org.json.JSONArray((1..4).map {
+        val details = org.json.JSONArray((1..5).map {
             JSONObject().put("next", it).put("fileId", file(it)).put("audio", org.json.JSONArray("[\"pt-BR\"]"))
         })
         fun answer(n: Int) = JSONObject().put("url", "https://fixture.test/$n").put("next", n).put("fileId", file(n))
-            .put("sources", org.json.JSONArray("[1,2,3,4]")).put("sourceDetails", details)
+            .put("sources", org.json.JSONArray("[1,2,3,4,5]")).put("sourceDetails", details)
         phone.answer(answer(1))
         assertTrue(phone.request.has("capabilities"))
         assertTrue(phone.request.getJSONObject("capabilities").has("audio"))
         ready()
         player.seekTo(13000)
         error()
-        // The next two files prepare at once, each asked for by its file; the resolver's step waits.
-        assertEquals(listOf(file(2), file(3)), phone.alternatives.map { it.first.getString("expectedFile") })
+        // The next three files prepare at once, each asked for by its file; the resolver's step waits.
+        assertEquals(listOf(file(2), file(3), file(4)), phone.alternatives.map { it.first.getString("expectedFile") })
         assertTrue(phone.alternatives.all { it.first.getBoolean("manual") })
         assertEquals(1, phone.resolutions)
         assertEquals(listOf("Cancelar"), shownButtons().filter { it.isNotBlank() })
@@ -1669,22 +1669,28 @@ class SourceTest {
         // A file that will not open is replaced by the next.
         phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(file(4), phone.alternatives[2].first.getString("expectedFile"))
-        assertTrue(phone.alternatives[2].first.getJSONArray("failedFiles").toString().contains(file(2)))
+        assertEquals(file(5), phone.alternatives[3].first.getString("expectedFile"))
+        assertTrue(phone.alternatives[3].first.getJSONArray("failedFiles").toString().contains(file(2)))
         // A worse file ready in the same language waits five seconds for the better one.
         val answered = android.os.SystemClock.uptimeMillis()
-        phone.alternatives[2].second(answer(4))
+        phone.alternatives[3].second(answer(5))
         idleUntil(answered + SourceRace.GRACE_MS - 1)
         assertTrue(views.isEmpty())
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == READY_WAIT })
         idleUntil(answered + SourceRace.GRACE_MS)
         ready()
-        assertEquals("https://fixture.test/4", player.url)
+        assertEquals("https://fixture.test/5", player.url)
         assertEquals(13000L, player.currentPosition)
-        // The better file's late answer changes nothing.
+        // The better file's late answer changes nothing while this one plays.
         phone.alternatives[1].second(answer(3))
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("https://fixture.test/4", player.url)
+        assertEquals("https://fixture.test/5", player.url)
+        assertEquals(1, phone.resolutions)
+        // This one stops: the other, ready beside it, takes over at the same point (#2780).
+        error()
+        ready()
+        assertEquals("https://fixture.test/3", player.url)
+        assertEquals(13000L, player.currentPosition)
         assertEquals(1, phone.resolutions)
     }
 

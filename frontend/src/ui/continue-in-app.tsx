@@ -4,7 +4,7 @@
 // the same place in the app while the server holds it, and a fresh hold
 // once it expired. Nothing here opens the app by itself.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   finderLinks,
   forgetContinuation,
@@ -48,26 +48,48 @@ export function OpenInFinder({
 }) {
   return (
     <>
-      <AppLink
+      <FinderLink
         href={href}
-        rel="noreferrer"
+        label={label}
+        continueInApp={continueInApp}
         className={buttonClass({ variant: primary ? 'primary' : 'secondary' })}
-        onClick={
-          continueInApp
-            ? (event) => {
-                event.preventDefault()
-                void continueInApp(href).then((next) => {
-                  continuationHeld()
-                  location.assign(next)
-                })
-              }
-            : undefined
-        }
-      >
-        {label}
-      </AppLink>
+      />
       <InstallFinder />
     </>
+  )
+}
+
+/** The link alone. */
+export function FinderLink({
+  href,
+  label,
+  continueInApp,
+  className,
+}: {
+  href: string
+  label: ReactNode
+  continueInApp?: (plain: string) => Promise<string>
+  className: string
+}) {
+  return (
+    <AppLink
+      href={href}
+      rel="noreferrer"
+      className={className}
+      onClick={
+        continueInApp
+          ? (event) => {
+              event.preventDefault()
+              void continueInApp(href).then((next) => {
+                continuationHeld()
+                location.assign(next)
+              })
+            }
+          : undefined
+      }
+    >
+      {label}
+    </AppLink>
   )
 }
 

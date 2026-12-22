@@ -303,12 +303,12 @@ export interface NightlyBackup {
   readonly push: PushStatus
 }
 
-/** Milliseconds from `now` to the next 04:00 in São Paulo (at 04:00 sharp,
- * the next day's). */
-export const nightlyDelay = (now: number): number => {
+/** Milliseconds from `now` to the next `hour` o'clock in São Paulo (at the
+ * hour sharp, the next day's). */
+export const delayToHour = (now: number, hour: number): number => {
   const here = DateTime.makeZonedUnsafe(now, { timeZone: TIME_ZONE })
   let next = DateTime.setParts(here, {
-    hour: NIGHTLY_HOUR,
+    hour,
     minute: 0,
     second: 0,
     millisecond: 0,
@@ -317,6 +317,9 @@ export const nightlyDelay = (now: number): number => {
     next = DateTime.add(next, { days: 1 })
   return DateTime.toEpochMillis(next) - now
 }
+
+/** The wait until the next 04:00 in São Paulo. */
+export const nightlyDelay = (now: number) => delayToHour(now, NIGHTLY_HOUR)
 
 /** The Monday of a `YYYY-MM-DD` date's week. */
 const weekOf = (date: string): string => {
@@ -550,7 +553,7 @@ export const nightlyBackup = Effect.gen(function* () {
 /** Sleeps on a timer that does not hold the process: the app's server
  * closes on SIGTERM (a swap's `docker stop`) and the process then ends,
  * where a plain sleep until 04:00 kept it up until the SIGKILL (#483). */
-const sleepWithoutHolding = (ms: number) =>
+export const sleepWithoutHolding = (ms: number) =>
   Effect.callback<void>((resume) => {
     const timer = setTimeout(() => resume(Effect.void), ms)
     timer.unref()

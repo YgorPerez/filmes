@@ -8,13 +8,20 @@ declare module 'react-native-web' {
 // it; the package ships no types for it.
 declare module 'webtorrent/dist/webtorrent.min.js' {
   type Listener = (...args: unknown[]) => void
-  export type TorrentFile = { streamURL: string; deselect(): void }
+  export type TorrentFile = {
+    streamURL: string
+    done: boolean
+    deselect(): void
+  }
   export type Torrent = {
     files: TorrentFile[]
     /** Peers connected now, and bytes a second from them. */
     numPeers: number
     downloadSpeed: number
-    once(event: 'ready' | 'error', listener: Listener): void
+    /** Bytes verified so far. */
+    downloaded: number
+    once(event: 'ready' | 'download' | 'error', listener: Listener): void
+    off(event: 'ready' | 'download' | 'error', listener: Listener): void
     destroy(
       options?: { destroyStore?: boolean },
       done?: (value?: unknown) => void,

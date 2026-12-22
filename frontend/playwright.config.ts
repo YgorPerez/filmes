@@ -84,6 +84,8 @@ export const appEnv = (
   'FILMES_DEBRID_CHAVE=e2e-debrid-encryption-key',
   `FILMES_VAPID_CHAVE=${process.env.E2E_VAPID_KEY}`,
   `PORT=${port}`,
+  // Nor does the resolver ask the public trackers (#2814).
+  'FILMES_SEED_SCRAPE=off',
   // The Casa's torrent addons answer from `torrent-addons.ts` at a host that
   // never resolves; the other files' servers run with the addons off.
   ...(file === 'webrtc-signaling.e2e.ts'
