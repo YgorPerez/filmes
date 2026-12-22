@@ -15,7 +15,7 @@ export function GridRating({
 }: {
   profile: Profile
   film: Film
-  client: ReturnType<typeof finderClient>
+  client: Pick<ReturnType<typeof finderClient>, 'title' | 'rateTitle'>
   close: (rating?: number) => void
 }) {
   const [status, change] = useState<'loading' | 'failed' | 'ready' | 'saving'>(
