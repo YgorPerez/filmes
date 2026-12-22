@@ -20,6 +20,7 @@ const logo = readFileSync(
   'utf8',
 )
 raster('finder', logo.replace('#1a1216', '#f6eff2'), 384)
+raster('finder-light', logo, 384)
 for (const name of [
   'today',
   'explore',

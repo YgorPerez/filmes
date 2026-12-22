@@ -10,8 +10,8 @@
 #
 # `plan` decides that; then the jobs in parallel, each on its own runner
 # (#1192): `check-app` and `check-engine` (the two halves of `pnpm check`),
-# `stories` (each Storybook story in Chrome) and `e2e 1/2` and `e2e 2/2`
-# (the app builds, serves `/` and passes its half of the e2e).
+# `stories` (each Storybook story in Chrome) and `e2e 1/3` to `e2e 3/3`
+# (the app builds, serves `/` and passes its third of the e2e).
 #
 # Every job has `timeout-minutes`: without it, a stuck job holds the PR for
 # GitHub's default six hours.
@@ -87,11 +87,11 @@ jobs:
           else
             echo mode=full >> "$GITHUB_OUTPUT"
           fi
-          # Every e2e spec runs in two jobs; a few specs, in one.
+          # Every e2e spec runs in three jobs; a few specs, in one.
           if [ "$AFFECTED" = true ] && ! grep -qx 'e2e=all' "$RUNNER_TEMP/plan"; then
             echo 'shards=[1]' >> "$GITHUB_OUTPUT"
           else
-            echo 'shards=[1,2]' >> "$GITHUB_OUTPUT"
+            echo 'shards=[1,2,3]' >> "$GITHUB_OUTPUT"
           fi
 
   # The app's half of `pnpm check` (`check:app`): format, lint and types
@@ -301,7 +301,7 @@ jobs:
           retention-days: 14
 
   # The app build, as the deploy will do it, its `/` answering, and the e2e,
-  # in two jobs when every spec runs (Playwright's `--shard`), each with a
+  # in three jobs when every spec runs (Playwright's `--shard`), each with a
   # build of its own. Skipped on docs-only `spec/*` PRs.
   e2e:
     needs: plan

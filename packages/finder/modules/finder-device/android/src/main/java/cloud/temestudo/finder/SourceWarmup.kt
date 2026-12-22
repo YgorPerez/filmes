@@ -1,0 +1,97 @@
+package cloud.temestudo.finder
+
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The search for sources before the tap on Assistir (#2803): the resolver's list for the title on screen,
+ * then the torrents the play would try first, connected and waiting in the engine. The play starts from
+ * them. It asks Real-Debrid for no file, and a refusal of the resolver ends it in silence: the play says why.
+ */
+internal class SourceWarmup(
+    private val engine: TorrentEngine, private val store: FinderStore, private val worker: Executor,
+    private val context: () -> JSONObject, private val ask: (JSONObject) -> JSONObject?,
+) {
+    private var current: RaceCancel? = null
+
+    /** Gets ready for the play [viewing] would start, in the shape the app opens the player with. */
+    fun prepare(viewing: JSONObject) {
+        val previous = current
+        val cancel = next()
+        worker.execute {
+            previous?.cancel()
+            if (!cancel.cancelled) runCatching { connect(viewing, cancel) }
+        }
+    }
+
+    /** The play started: what is on its way goes on, and nothing else begins. */
+    fun handOver() {
+        next()
+    }
+
+    /** Nobody is about to play it any more. */
+    fun leave() {
+        val left = synchronized(this) { current.also { current = null } } ?: return
+        left.cancel()
+        worker.execute { engine.dropWaiting(keepPlayed = true) }
+    }
+
+    private fun next() = synchronized(this) { RaceCancel().also { current = it } }
+
+    private fun connect(viewing: JSONObject, cancel: RaceCancel) {
+        fun wanted() = !cancel.cancelled && synchronized(this) { current === cancel }
+        val chooser = viewing.optString("chooser", viewing.getJSONArray("attendees").getString(0))
+        val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"))
+        val list = ask(body(viewing, chooser, language)) ?: return
+        language.learn(list.optJSONArray("originalAudio"), list.optJSONArray("sourceDetails"))
+        val torrents = torrents(viewing, chooser, language, list)
+        if (!wanted()) return
+        engine.dropWaiting(keepPlayed = true, keep = torrents.map { it.getString("infoHash").lowercase() }.toSet())
+        // The best that somebody shares have both ends read, where a player starts.
+        val ready = AtomicInteger()
+        for (torrent in torrents) worker.execute {
+            if (!wanted()) return@execute
+            val url = engine.warm(torrent) { cancel.onCancel(it::cancel) } ?: return@execute
+            if (wanted() && ready.incrementAndGet() <= READ)
+                runCatching { engine.bothEnds(url) { cancel.onCancel(it::cancel) } }
+        }
+    }
+
+    private fun body(viewing: JSONObject, chooser: String, language: PlaybackLanguage): JSONObject {
+        val body = if (viewing.has("episode")) EpisodePlayback(viewing).resolve(0)
+            else JSONObject().put("film", viewing.getString("film")).put("household", viewing.getString("household"))
+                .put("attendees", viewing.getJSONArray("attendees")).put("from", 0)
+        return language.write(body, asking = true).put("chooser", chooser).put("list", true)
+            .put("sources", true).put("torrents", true).put("check", true).put("failedFiles", JSONArray())
+            .put("maxResolution", store.quality().maxResolution).put("capabilities", mediaCapabilities())
+            .put("context", context())
+    }
+
+    /** The torrents the play would try first; none when a file of Real-Debrid leads, which opens at once. */
+    private fun torrents(viewing: JSONObject, chooser: String, language: PlaybackLanguage, list: JSONObject): List<JSONObject> {
+        val title = viewing.getString("film")
+        val episode = viewing.optJSONObject("episode")?.getString("episode")
+        val first = store.lastFile(chooser, episode ?: title)?.file
+            ?: episode?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
+        fun candidates(wanted: String?) = raceCandidates(list, null, emptySet(), store.quality().maxResolution, wanted, first)
+        val ranked = candidates(language.requested).ifEmpty { candidates(null) }
+        return ranked.takeWhile { it.has("torrent") }.map { it.getJSONObject("torrent") }
+            .distinctBy { it.getString("infoHash").lowercase() }.take(CONNECTED)
+    }
+
+    private companion object {
+        const val CONNECTED = 6
+        const val READ = 2
+    }
+}
+
+/** The file among the resolver's in the torrent [hash], which her last Episode of the show played from. */
+internal fun fileOfShow(response: JSONObject, hash: String?): String? {
+    val details = response.optJSONArray("sourceDetails") ?: return null
+    return (0 until details.length()).firstNotNullOfOrNull { i ->
+        details.optJSONObject(i)?.takeIf { hash != null && it.optJSONObject("torrent")?.optString("infoHash").equals(hash, ignoreCase = true) }
+            ?.optString("fileId")?.takeIf { it.isNotBlank() }
+    }
+}

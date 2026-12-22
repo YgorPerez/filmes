@@ -1,6 +1,25 @@
 {
   "about": "What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).",
   "attempt": "Tentando fonte compatível · tentativa 3",
+  "language": {
+    "looking": "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas",
+    "last": "Procurando em 15 fontes em alemão ao mesmo tempo · 15 descartadas",
+    "untouched": "Procurando em 6 fontes em alemão ao mesmo tempo",
+    "oneDiscarded": "Procurando em 6 fontes em alemão ao mesmo tempo · 1 descartada",
+    "single": "Procurando em 1 fonte em alemão",
+    "missed": "Nenhuma fonte abriu em alemão. Tocando em inglês.",
+    "missedUnnamed": "Nenhuma fonte abriu em alemão. Tocando em outro idioma.",
+    "other": "Assistir em outro idioma",
+    "offer": {
+      "ask": { "action": "Tentar em alemão" },
+      "searching": { "note": "Procurando em alemão" },
+      "none": { "note": "Nenhuma fonte nova em alemão." },
+      "ready": {
+        "note": "Encontramos uma fonte em alemão.",
+        "action": "Trocar para alemão"
+      }
+    }
+  },
   "resolverTimeoutMs": 60000,
   "labels": {
     "sources": "Escolher outra fonte",

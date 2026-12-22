@@ -112,10 +112,13 @@ class PlaybackRetries {
 }
 
 /** A replay can replace a pause, but must follow the group's unacknowledged completion. */
-class PlaybackCheckpoint(private var saved: JSONObject, private val retries: PlaybackRetries = PlaybackRetries()) {
+class PlaybackCheckpoint(@Volatile private var saved: JSONObject, private val retries: PlaybackRetries = PlaybackRetries()) {
     private var finished = false
     private var completion: JSONObject? = null
     private var pause: JSONObject? = null
+
+    /** The position the server has. */
+    val position: Int get() = saved.getInt("position")
 
     // Another episode owns progress after replacement. Only history can still be sent.
     fun pendingHistory(): JSONObject? = completion?.takeIf { it.has("episodeId") }?.let {

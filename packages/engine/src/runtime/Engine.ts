@@ -13,7 +13,12 @@ import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
 import { restoreAddedFilms } from '../catalog/additions.ts'
-import { ShelfCache } from '../recommendation/shelves.ts'
+import {
+  HomeJobs,
+  type HomeJobRequest,
+  type HomeJobResult,
+  ShelfCache,
+} from '../recommendation/shelves.ts'
 import {
   DoesTheDogDie,
   Omdb,
@@ -208,6 +213,9 @@ export const makeEngine = (
     /** Who computes a Pessoa's stored Notas previstas (#1703): the app's
      * admin worker. Without it, the call that needs them computes them. */
     readonly predictions?: (person: string) => void
+    /** Who computes the home's Prateleiras (#2795): the app's worker
+     * thread. Without it, the call that needs them computes them. */
+    readonly home?: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
   } = {},
 ): Engine => {
   const runtime = ManagedRuntime.make(
@@ -224,6 +232,7 @@ export const makeEngine = (
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
             Effect.provideService(PredictionJobs, options.predictions ?? null),
+            Effect.provideService(HomeJobs, options.home ?? null),
           ),
         ),
       )

@@ -13,7 +13,7 @@ describe('readNight', () => {
       jobs: [
         job('branches', 'success'),
         job('suite (master) / check-engine', 'failure'),
-        job('suite (master) / e2e 2/2', 'timed_out'),
+        job('suite (master) / e2e 3/3', 'timed_out'),
         job('suite (master) / stories', 'success'),
         job('suite (spec/12-a (b)) / check-app', 'failure'),
         job('issue', null),
@@ -26,7 +26,7 @@ describe('readNight', () => {
       body: [
         `The nightly run failed: ${runUrl}`,
         '',
-        '- `master`: `check-engine`, `e2e 2/2`',
+        '- `master`: `check-engine`, `e2e 3/3`',
         '- `spec/12-a (b)`: `check-app`',
       ].join('\n'),
     })

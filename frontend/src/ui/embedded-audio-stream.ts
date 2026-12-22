@@ -8,7 +8,8 @@
 // starts another at the keyframe before it. A seek while reads fail opens
 // the file again, so the copy starts there once the connection is back
 // (#2609). The page loads this module only when the viewer opens the audio
-// list of a file the browser cannot list.
+// list of a file the browser cannot list, or to start a file the browser may
+// not open (file-start.ts, #2764).
 // A Dolby track the browser cannot play is decoded and encoded again on the
 // device (embedded-audio-convert.ts, #2572); the video is still copied.
 
@@ -107,6 +108,14 @@ export type EmbeddedFile = {
     time: number,
     lost?: (reason: SwitchFailure) => void,
   ): Promise<EmbeddedPlayback>
+  /** The same, without waiting for the element: the player watches its first
+   * frame, and `lost` hears every failure once attached. */
+  start(
+    element: HTMLVideoElement,
+    track: number,
+    time: number,
+    lost: (reason: SwitchFailure) => void,
+  ): Promise<EmbeddedPlayback>
   dispose(): void
 }
 
@@ -177,22 +186,41 @@ class Reader {
   }
 }
 
-/** Reads the file's tracks; undefined when it has no video, one audio track
- * the browser plays as it is, or cannot be read from this page (CORS, no
- * ranges, another format). */
+/** The file's tracks for the audio list; undefined when one audio track plays
+ * as it is, or `openFile` gives none. */
 export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
+  const file = await openFile(url)
+  if (!file || file.tracks.length > 1 || file.tracks[0]?.converts) return file
+  file.dispose()
+  return undefined
+}
+
+/** Reads the file's tracks; undefined when it has no video or no audio, or
+ * cannot be read from this page (CORS, no ranges, another format). */
+export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
   const reader = new Reader(url)
   try {
     const { video, audio } = await reader.tracks()
     reader.read = true
-    const converts = await Promise.all(
-      audio.map(async (track) => !(await playsNatively(track))),
-    )
-    if (!video || !(audio.length > 1 || converts[0])) {
+    if (!video || !audio.length) {
       reader.dispose()
       return undefined
     }
+    const converts = await Promise.all(
+      audio.map(async (track) => !(await playsNatively(track))),
+    )
     const duration = await reader.input.computeDuration()
+    const chosen = async (id: number) => {
+      // The reader may have opened the file again since.
+      const current = await reader.tracks()
+      const index = current.audio.findIndex((track) => track.id === id)
+      if (index < 0 || !current.video) throw new EmbeddedSwitchError('format')
+      return {
+        video: current.video,
+        audio: current.audio[index]!,
+        convert: converts[index]!,
+      }
+    }
     return {
       tracks: audio.map((track, index) => ({
         id: track.id,
@@ -209,16 +237,22 @@ export async function inspect(url: string): Promise<EmbeddedFile | undefined> {
         ...(converts[index] ? { converts: true as const } : {}),
       })),
       play: async (element, id, time, lost) => {
-        // The reader may have opened the file again since.
-        const current = await reader.tracks()
-        const index = current.audio.findIndex((track) => track.id === id)
-        if (index < 0 || !current.video) throw new EmbeddedSwitchError('format')
-        const tracks = {
-          video: current.video,
-          audio: current.audio[index]!,
-          convert: converts[index]!,
+        const stream = await begin(element, reader, await chosen(id), duration)
+        try {
+          stream.seek(time)
+          await stream.ready(time)
+        } catch (error) {
+          stream.stop()
+          throw failureOf(error, 'format')
         }
-        return start(element, reader, tracks, duration, time, lost)
+        stream.lost = (error) => lost?.(error.reason)
+        return stream
+      },
+      start: async (element, id, time, lost) => {
+        const stream = await begin(element, reader, await chosen(id), duration)
+        stream.lost = (error) => lost(error.reason)
+        stream.seek(time)
+        return stream
       },
       dispose: () => reader.dispose(),
     }
@@ -292,14 +326,13 @@ async function attach(element: HTMLVideoElement, media: MediaSource) {
   }
 }
 
-async function start(
+/** A stream of `tracks` attached to `element`, before its first copy. */
+async function begin(
   element: HTMLVideoElement,
   reader: Reader,
   tracks: { video: InputVideoTrack; audio: InputAudioTrack; convert: boolean },
   duration: number,
-  time: number,
-  lost?: (reason: SwitchFailure) => void,
-): Promise<EmbeddedPlayback> {
+) {
   const { type, pair } = await prepare(
     tracks.video,
     tracks.audio,
@@ -311,18 +344,11 @@ async function start(
     await attach(element, media)
     media.duration = duration
     stream.open(media.addSourceBuffer(type))
-    stream.seek(time)
-    await stream.ready(time)
-    stream.lost = (error) => lost?.(error.reason)
   } catch (error) {
     stream.stop()
     throw failureOf(error, 'format')
   }
-  return {
-    stop() {
-      stream.stop()
-    },
-  }
+  return stream
 }
 
 /** What goes into the audio track: the file's packets, or the samples

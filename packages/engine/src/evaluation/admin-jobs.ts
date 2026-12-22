@@ -5,6 +5,10 @@ import type { Outcome } from '../runtime/Engine.ts'
 import type { Vars } from '../runtime/EngineError.ts'
 import type { ComputedPredictions } from '../catalog/predicted.ts'
 import type { Evaluation, EvaluationProgress } from './evaluate.ts'
+import type {
+  HomeJobRequest,
+  HomeJobResult,
+} from '../recommendation/shelves.ts'
 import type { SessionsReplay } from './replay-sessions.ts'
 
 // The heavy admin reads off the caller's event loop (#1032): `evaluate` (with its grid or not) and the replay of
@@ -13,9 +17,15 @@ import type { SessionsReplay } from './replay-sessions.ts'
 // is running (or waiting) joins it, and a different job waits for the running one to end. A Pessoa's stored Notas
 // previstas (#1703) are computed here too, so a Galeria sorted by them never holds a request for the whole
 // Catálogo.
+//
+// The home's Prateleiras (#2795) run here as well, one at a time but in a line of their own: a home never waits
+// for an `evaluate` of minutes. Two are never joined here, as a setting may change between them; the engine shares
+// the same home's (`sharedRead`). Every worker has less CPU priority than the app's thread, and a home's heap has
+// a bound of its own, for the container's memory.
 
-/** A heavy admin read. */
+/** A heavy read. */
 export type AdminJob =
+  | { readonly kind: 'home'; readonly request: HomeJobRequest }
   | { readonly kind: 'evaluate'; readonly grid: boolean }
   | { readonly kind: 'replay' }
   | { readonly kind: 'predictions'; readonly person: string }
@@ -44,7 +54,9 @@ export interface AdminJobs {
   readonly predictions: (
     person: string,
   ) => Promise<Outcome<ComputedPredictions>>
-  /** Stops the running worker, if any. */
+  /** The home's rows in the worker, for `makeEngine`'s `home`. */
+  readonly home: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+  /** Stops the running workers. */
   readonly dispose: () => Promise<void>
 }
 
@@ -65,7 +77,10 @@ type Entry = {
   readonly outcome: Promise<Outcome<unknown>>
 }
 
-const keyOf = (job: AdminJob) =>
+/** The old-space bound of a home's worker, in MB. */
+const HOME_HEAP_MB = 512
+
+const keyOf = (job: Exclude<AdminJob, { kind: 'home' }>) =>
   job.kind === 'replay'
     ? 'replay'
     : job.kind === 'predictions'
@@ -87,6 +102,9 @@ const spawnWorker = (
     const { worker, vars, running } = thread
     const spawned = new Worker(worker, {
       workerData: { vars, job } satisfies WorkerData,
+      ...(job.kind === 'home' && {
+        resourceLimits: { maxOldGenerationSizeMb: HOME_HEAP_MB },
+      }),
     })
     running.add(spawned)
     let outcome: Outcome<unknown> | undefined
@@ -114,12 +132,13 @@ export function makeAdminJobs(
   const running = new Set<Worker>()
   // The jobs run one after another: each waits for the one before.
   let queue: Promise<unknown> = Promise.resolve()
+  let homes: Promise<unknown> = Promise.resolve()
 
   const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) =>
     spawnWorker({ worker, vars, running }, job, entry.listeners)
 
   const run = (
-    job: AdminJob,
+    job: Parameters<typeof keyOf>[0],
     listen?: (event: EvaluationProgress) => void,
   ): Promise<Outcome<unknown>> => {
     const key = keyOf(job)
@@ -146,6 +165,13 @@ export function makeAdminJobs(
       run({ kind: 'predictions', person }) as Promise<
         Outcome<ComputedPredictions>
       >,
+    home: (request) => {
+      const outcome = homes.then(() =>
+        spawn({ kind: 'home', request }, { listeners: new Set() }),
+      )
+      homes = outcome
+      return outcome as Promise<Outcome<HomeJobResult>>
+    },
     dispose: async () => {
       await Promise.all([...running].map((thread) => thread.terminate()))
     },

@@ -197,7 +197,23 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    private val warmup by lazy {
+        TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
+            val asking = FinderRequests(LiveSocket.http, store)
+            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }) { body ->
+                store.deviceToken()?.let { asking.resolve(it, body) }
+            }
+        }
+    }
+
+    /** The title page shows what [body] would play, in the shape of [view], or was left (null) (#2803). */
+    fun prepare(body: String?) {
+        if (body == null) warmup?.leave()
+        else if (!playback.active() && reactApplicationContext.onWifi()) warmup?.prepare(JSONObject(body))
+    }
+
     fun view(body: String) {
+        warmup?.handOver()
         reactApplicationContext.currentActivity?.let { playback.open(it, body) }
     }
 

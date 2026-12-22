@@ -132,6 +132,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         applied = settings
     }
 
+    /** The title's original languages, as the server knows them (#2702): what the plan's `original` stands for. */
+    internal var originalAudio: List<String> = emptyList()
+
     /** The audio language she picked in the player (#2636): it comes before the plan's, until she picks a track. */
     private var wanted: String? = null
 
@@ -147,7 +150,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
         val preferred = audio.match(spoken)
             ?: wanted?.let { code -> audio.firstOrNull { language(it.language) == language(code) } }
-            ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
+            ?: plan?.audioIndex(audio.map { it.language }, originalAudio)?.let { audio[it] }
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
         val activeLanguage = language(actual?.language.orEmpty()).ifBlank {
             if (audio.size <= 1) audioHint.orEmpty() else ""
@@ -395,8 +398,9 @@ private fun List<Track>.match(choice: Format?): Track? {
     }
 }
 
-fun FinderPlaybackPlan.audioIndex(tracks: List<String>): Int? {
-    for (choice in listOfNotNull(audioLanguage, secondaryAudioLanguage)) {
+fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> = emptyList()): Int? {
+    val first = if (audioLanguage == "original") original else listOf(audioLanguage)
+    for (choice in first + listOfNotNull(secondaryAudioLanguage)) {
         val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
         if (exact >= 0) return exact
         tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }
