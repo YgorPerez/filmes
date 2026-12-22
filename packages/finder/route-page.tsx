@@ -3,12 +3,16 @@ import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { RAIL_WIDTH } from './viewport'
 import { pageFrame, showFrame, type PageFrame } from './page-frame'
+import { inShellPath } from './routes'
 
 /** What the app gives its routes (#2755): the page she sees and its path,
  * how a page is drawn, and the shell around her pages. */
 export type FinderRoutes = {
   path: string | undefined
   screen: object
+  /** What a page outside her shell shows while the stack takes it away: the
+   * last page on its way, or the skeleton of the one she sees. */
+  onItsWay?: object
   framed(screen: object, frame: PageFrame): ReactNode
   /** A page on its way or one that failed, over the page she is on. */
   transient: ReactNode
@@ -40,7 +44,9 @@ export function PageStack() {
 }
 
 /** A page's route: it draws the page she sees on its path and keeps it, its
- * scroll included, while she is on a page above. */
+ * scroll included, while she is on a page above. One outside her shell is not
+ * gone back to: while the stack takes it away it shows the page on its way,
+ * so Perfis never flashes between the skeleton and Início (#2709). */
 export function RoutePage({ path }: { path: string }) {
   const routes = use(Context)
   const [frame] = useState(pageFrame)
@@ -49,7 +55,8 @@ export function RoutePage({ path }: { path: string }) {
   if (current && current !== kept) keep(current)
   const here = !!current
   useEffect(() => (here ? showFrame(frame) : undefined), [here, frame])
-  const shown = current ?? kept
+  const left = inShellPath(path) ? undefined : routes?.onItsWay
+  const shown = current ?? left ?? kept
   return shown ? routes?.framed(shown, frame) : null
 }
 

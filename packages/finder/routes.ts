@@ -201,6 +201,11 @@ export function placePath(place: Place) {
 /** The pages outside her shell: each one starts her history over. */
 const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
 
+/** Whether a path's page stands in her shell: Explorar's filters cover it
+ * (#2770). */
+export const inShellPath = (path: string) =>
+  !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH)
+
 /** How the router reaches the path of the page she sees (#2755): a page she
  * came through is gone back to, kept as she left it (its scroll, Explorar's
  * results), and a new one goes on top. */

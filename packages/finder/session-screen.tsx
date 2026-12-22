@@ -502,6 +502,8 @@ function SessionBody({
       />
     )
   const missing = missingVotes(missingOf(view.members, null))
+  // While she has Votos to give, Votar is the velvet button (#2709).
+  const resume = billboard && view.shared && view.canVote
   const chosen =
     view.tonight?.confirmed && view.members.length > 1
       ? view.cards.find((card) => card.id === view.tonight?.film)
@@ -512,7 +514,7 @@ function SessionBody({
   // it went. The main one comes first.
   // "Hoje é este" goes away with the press that confirms it (#2884): the TV's
   // focus moves on to the night's next step.
-  const landing = !originCard && !(billboard && view.shared && view.canVote)
+  const landing = !originCard && !resume
   const tell = canTell && (
     <TellSession
       key="tell"
@@ -546,12 +548,17 @@ function SessionBody({
         </Text>
       )}
       {view.tonight && (
-        <Tonight view={view} confirm={confirm} tonight={view.tonight} />
+        <Tonight
+          view={view}
+          confirm={confirm}
+          tonight={view.tonight}
+          main={!choose && !resume}
+        />
       )}
       {telling ? [tell, film] : [film, tell]}
       <Members view={view} />
       {missing !== '' && <Text className={body}>{missing}</Text>}
-      {billboard && view.shared && view.canVote && (
+      {resume && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
           <Text className={primaryLabel}>{sharedVoting.resume}</Text>
         </Choice>
@@ -690,9 +697,12 @@ function CartazTitle({
         </Choice>
       </Poster>
       {group && title && (
-        <Choice ref={why} onPress={() => inspect('why')}>
-          <Text className={label}>{groupWhy}</Text>
-        </Choice>
+        // As wide as the poster over it, clear of the next card's.
+        <View className="px-1.5">
+          <Choice ref={why} onPress={() => inspect('why')}>
+            <Text className={label}>{groupWhy}</Text>
+          </Choice>
+        </View>
       )}
       {title && from && (
         <RoomTitle
@@ -913,9 +923,12 @@ function Tonight({
   view,
   tonight,
   confirm,
+  main,
 }: {
   view: SessionView
   tonight: NonNullable<SessionView['tonight']>
+  /** The page's main button; Votar is, while there are Votos to give. */
+  main: boolean
   confirm: (film: string) => Promise<void>
 }) {
   const [saving, save] = useState(false)
@@ -935,15 +948,15 @@ function Tonight({
       ))}
       {view.canConfirm && !tonight.confirmed && (
         <Choice
-          primary
-          preferred
+          primary={main}
+          preferred={main}
           onPress={() => {
             if (saving) return
             save(true)
             void confirm(tonight.film).finally(() => save(false))
           }}
         >
-          <Text className={primaryLabel}>
+          <Text className={main ? primaryLabel : label}>
             {saving ? 'Salvando…' : 'Confirmar: hoje é este'}
           </Text>
         </Choice>

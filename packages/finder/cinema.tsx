@@ -282,7 +282,9 @@ export function Artwork({
             <View className="flex-1 justify-center px-2.5">
               <Text
                 accessible={false}
-                className="text-poster-title text-fg"
+                className="text-poster-title"
+                // On the dark room's surface, in the light theme too (#2709).
+                style={{ color: color.fg }}
                 numberOfLines={3}
                 maxFontSizeMultiplier={1.2}
               >
