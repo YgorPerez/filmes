@@ -14,7 +14,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { FinderCard } from './finder-card'
@@ -310,14 +309,6 @@ type BarViewer = {
   avatar?: { initial: string; color?: number; id?: string }
 }
 
-/** A choice in the avatar menu closes it: a link that stays in the app
- * leaves the page open. */
-function closeOnChoice(event: MouseEvent<HTMLDetailsElement>) {
-  const target = event.target
-  if (target instanceof Element && target.closest('a'))
-    event.currentTarget.open = false
-}
-
 /** The avatars that open the menu; a person on the picker, before anyone
  * is chosen. */
 function MenuFace({ viewers }: { viewers: readonly BarViewer[] }) {
@@ -353,7 +344,7 @@ export function FinderBarActions({
   children: ReactNode
 }) {
   return (
-    <details ref={closeOnOutside} onClick={closeOnChoice} className="relative">
+    <details ref={closeOnOutside} className="relative">
       <summary
         aria-label="Menu do perfil"
         className={cx(

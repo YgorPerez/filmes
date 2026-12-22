@@ -282,6 +282,8 @@ function useCombo<T>({
   const expanded = options.length > 0
   const current = !searching && answered === query.trim()
   const take = (option: ComboOption<T>) => choose(option, fill)
+  // The line under the field that says what came, or that nothing did.
+  const told = open && !searching && query.trim().length >= 2
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const { key } = event
@@ -321,6 +323,7 @@ function useCombo<T>({
     active,
     options,
     expanded,
+    told,
     take,
     onKeyDown,
     type,
@@ -351,6 +354,16 @@ function ClearButton({
   )
 }
 
+/** What shows under the field (`shown`: the list, or the line that says
+ * none) closes like any popover, and a second tap on the field closes it. */
+function useShownList(shown: boolean, setOpen: (open: boolean) => void) {
+  const root = useRef<HTMLDivElement>(null)
+  const hide = () => setOpen(false)
+  useDismiss(root, shown, hide)
+  const toggle = useToggleField(shown, () => setOpen(true), hide)
+  return { root, hide, toggle }
+}
+
 export function CatalogCombobox<T>({
   label,
   hint,
@@ -373,11 +386,11 @@ export function CatalogCombobox<T>({
     answer,
     searching,
     found,
-    open,
     setOpen,
     active,
     options,
     expanded,
+    told,
     take,
     onKeyDown,
     type,
@@ -396,12 +409,7 @@ export function CatalogCombobox<T>({
   const covers = useSearchCovers(
     options.filter((o) => o.item.film).map((o) => o.item.key),
   )
-  // What shows under the field: the list, or the line that says none.
-  const told = open && !searching && query.trim().length >= 2
-  const root = useRef<HTMLDivElement>(null)
-  const hide = () => setOpen(false)
-  useDismiss(root, expanded || told, hide)
-  const toggle = useToggleField(expanded || told, () => setOpen(true), hide)
+  const { root, hide, toggle } = useShownList(expanded || told, setOpen)
 
   return (
     <div ref={root} className="flex flex-col gap-xs">

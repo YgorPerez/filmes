@@ -89,7 +89,7 @@ function settle() {
 /** While a popover is open, from now until the returned release: a press
  * outside `root`, Esc or Back calls `close`; `focus` says to give the focus
  * back to what opened it (Esc with the focus inside). */
-export function dismissWhileOpen(
+function dismissWhileOpen(
   root: HTMLElement,
   close: (focus: boolean) => void,
 ): () => void {
@@ -157,7 +157,7 @@ export function useToggleField(
 }
 
 // A `<details>` that opens over the page (a chip's menu, the ⋯ of a poster or a row, the Cartaz's "?") closes like
-// any popover. Opening one closes the others of its `name`, the HTML exclusive accordion. A ref callback: React calls
+// any popover, and on a choice that is a link. Opening one closes the others of its `name`, the HTML exclusive accordion. A ref callback: React calls
 // the cleanup it returns; give it a stable one (the function itself, or one from `useCallback`), or every render
 // takes its popover's history entry out and in again.
 
@@ -186,12 +186,20 @@ export const closeOnOutside = (details: HTMLDetailsElement | null) => {
     ))
       if (other !== details) other.open = false
   }
+  // A choice that is a link closes the menu too: one that stays in the app
+  // leaves the page open under it.
+  const chosen = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('a'))
+      details.open = false
+  }
+  details.addEventListener('click', chosen)
   sync()
   // Not the `toggle` event, which comes a task later: a Back pressed at
   // once would leave the page before the history entry is there.
   const watch = new MutationObserver(sync)
   watch.observe(details, { attributeFilter: ['open'] })
   return () => {
+    details.removeEventListener('click', chosen)
     watch.disconnect()
     release?.()
   }
