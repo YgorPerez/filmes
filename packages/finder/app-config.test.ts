@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
+import { LINK_HOST } from './app-links.ts'
 import { linkRoute } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
@@ -91,4 +92,62 @@ await test('the app takes signed updates from the site, and none without the cer
     codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
   })
   assert.equal(config.updates?.enabled, existsSync('certs/updates.pem'))
+})
+
+/** The verified https filters expo prebuild writes (#2756): a link to the
+ * site that Android hands the app without asking, once the site's
+ * assetlinks.json names the APK. */
+const verified = (link: string) => {
+  const { protocol, host, pathname } = new URL(link)
+  return (config.android?.intentFilters ?? []).some(
+    (filter) =>
+      filter.autoVerify === true &&
+      filter.action === 'VIEW' &&
+      ['DEFAULT', 'BROWSABLE'].every((c) => filter.category?.includes(c)) &&
+      [filter.data ?? []]
+        .flat()
+        .every((data) => data.scheme === 'https' && data.host === LINK_HOST) &&
+      [filter.data ?? []]
+        .flat()
+        .some(
+          (data) =>
+            protocol === 'https:' &&
+            host === data.host &&
+            (data.path === pathname ||
+              (data.pathPrefix !== undefined &&
+                pathname.startsWith(data.pathPrefix))),
+        ),
+  )
+}
+
+await test("a link to the site's film, série, name, Sessão and Explorar opens the app (#2756)", () => {
+  for (const path of [
+    '/filme/tt9000102',
+    '/serie/tt9000301',
+    '/nome/Q42',
+    '/explorar',
+    '/buscar',
+    '/sessoes',
+    '/sessoes/abc',
+    '/voce',
+    '/amigos',
+  ]) {
+    const link = `https://finder.temestudo.cloud${path}`
+    assert.ok(verified(link), link)
+    assert.ok(linkRoute(link), link)
+  }
+})
+
+await test("the site keeps the pages the app has no route for, and its old name's redirect", () => {
+  for (const link of [
+    'https://finder.temestudo.cloud/',
+    'https://finder.temestudo.cloud/entrar',
+    'https://finder.temestudo.cloud/downloads',
+    'https://finder.temestudo.cloud/voce/contas',
+    'https://finder.temestudo.cloud/explorar/x',
+    'https://finder.temestudo.cloud/.well-known/assetlinks.json',
+    'https://finder.temestudo.cloud/android/estavel/Finder.apk',
+    'https://cinema.temestudo.cloud/filme/tt9000102',
+  ])
+    assert.ok(!verified(link), link)
 })
