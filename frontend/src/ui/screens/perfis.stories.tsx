@@ -25,10 +25,14 @@ function at(address: { pessoa?: string; explorar?: string; filme?: string }) {
   }
 }
 
+const screen = onScreen('/perfis', 'none')
+
 export default {
   title: 'Screens/Perfis',
   component: SharedHouseholdPage,
-  ...onScreen('/perfis', 'none'),
+  ...screen,
+  // Elenco's row drags with Embla, which must not arrive in a later story.
+  loaders: [...screen.loaders, () => import('../shadcn/embla')],
   // Each story opens in a browser that has picked nobody.
   beforeEach: forgetLastViewers,
   args: { data: PICKER, ...at({}) },
