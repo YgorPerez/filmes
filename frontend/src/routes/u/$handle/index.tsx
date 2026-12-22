@@ -110,11 +110,12 @@ function ProfileRoute() {
   const { owner, queryClient } = Route.useRouteContext()
   const { handle } = Route.useParams()
   const search = Route.useSearch()
-  const asFollower = asFollowerOf(handle, owner?.person, search.como)
+  const viewer = owner?.person
+  const asFollower = asFollowerOf(handle, viewer, search.como)
   const query = profileQuery(handle, asFollower)
   const list = useListPages(query)
   const page = profileView(list.pages)
-  const back = useProfileBack(handle, owner?.person)
+  const back = useProfileBack(handle, viewer)
   if (page === null) return null
   if (page.asFollower !== undefined)
     return (
@@ -123,7 +124,6 @@ function ProfileRoute() {
       </PublicShell>
     )
   const { profile } = page
-  const viewer = owner?.person ?? null
   const posted = () => {
     void queryClient.invalidateQueries({ queryKey: query.queryKey })
     return false
@@ -156,7 +156,9 @@ function ProfileRoute() {
               forAdmin={viewer !== profile.handle}
             />
           }
-          moderation={<ProfileModeration profile={profile} viewer={viewer} />}
+          moderation={
+            <ProfileModeration profile={profile} viewer={viewer ?? null} />
+          }
         />
       </PostAnswers>
     </PublicShell>
@@ -188,7 +190,7 @@ function ProfileFollow({
 }
 
 /** The Perfil's Listas, with "Suas Listas" for their Dona; nothing when she shows none. */
-function ownedLists(page: ProfileView, viewer: string | null) {
+function ownedLists(page: ProfileView, viewer: string | undefined) {
   const { profile } = page
   if (page.lists.length === 0) return undefined
   return (
