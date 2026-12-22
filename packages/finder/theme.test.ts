@@ -3,7 +3,15 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { viewerTheme, viewingPath, viewingScreen } from './viewer-theme.ts'
 import { light, theme, themeResources } from './theme.ts'
-import { readTokens, tokensModule, uniwindTheme } from './theme-tokens.ts'
+import {
+  readTokens,
+  shadcnWebTheme,
+  tokensModule,
+  uniwindTheme,
+} from './theme-tokens.ts'
+import { SHADCN } from './shadcn-tokens.ts'
+import { lightVariables } from './theme.ts'
+import { cn } from './cn.ts'
 
 const here = new URL('.', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, here), 'utf8')
@@ -134,6 +142,37 @@ await test('the phone and the TV get the site class names, in the dark room', ()
   )
   assert.match(css, /@utility text-title-l \{[^}]*var\(--font-title\)/)
   assert.match(read('global.css'), /@import '.\/uniwind-theme.gen.css';/)
+})
+
+await test('web shadcn and the app read the same shadcn variables from tokens.css', () => {
+  const css = read('uniwind-theme.gen.css')
+  const web = shadcnWebTheme()
+  const value = (name: string) =>
+    new RegExp(`--${name}: ([^;]+);`).exec(css)?.[1]
+  for (const [name, token] of Object.entries(SHADCN)) {
+    // The app: the dark room's value; the light room's in the scoped variables.
+    assert.equal(value(`color-${name}`), value(`color-${token}`), name)
+    assert.equal(
+      lightVariables[`--color-${name}`],
+      lightVariables[`--color-${token}`],
+      name,
+    )
+    // The web: the token itself, so it follows the site's rooms.
+    assert.ok(web.includes(`--color-${name}: var(--color-${token});`), name)
+  }
+  assert.equal(value('color-primary'), '#d42855')
+  assert.equal(value('color-input'), value('color-line-strong'))
+  assert.equal(value('radius'), '12px')
+  assert.match(web, /--radius: var\(--radius-md\);/)
+})
+
+await test('cn keeps a size and a colour of the site scale together', () => {
+  assert.equal(
+    cn('text-title-s text-fg', 'text-on-brand'),
+    'text-title-s text-on-brand',
+  )
+  assert.equal(cn('rounded-full', 'rounded-md'), 'rounded-md')
+  assert.equal(cn('text-body-m', 'text-caption'), 'text-caption')
 })
 
 const SCREENS = [

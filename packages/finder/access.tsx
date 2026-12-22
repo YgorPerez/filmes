@@ -7,7 +7,8 @@ import {
   type Ref,
 } from 'react'
 import { useColors } from './palette'
-import { CHOICE_LABEL, choiceLook } from './choice-look'
+import { CHOICE_LABEL, choiceVariant } from './choice-look'
+import { Button } from './ui/button'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
 import {
@@ -15,7 +16,6 @@ import {
   DeviceEventEmitter,
   Image,
   Modal,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -140,17 +140,8 @@ export function Choice({
     },
     [ref],
   )
-  const look = choiceLook({
-    compact,
-    excluded,
-    selected,
-    quiet,
-    card,
-    primary,
-    danger,
-  })
   return (
-    <Pressable
+    <Button
       ref={restore ? focus : ref}
       focusable
       accessibilityLabel={accessibilityLabel}
@@ -161,12 +152,14 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
-      className={look.box}
+      variant={choiceVariant({ compact, quiet, card, primary, danger })}
+      size={compact ? 'chip' : card ? 'card' : 'default'}
+      selected={selected}
+      excluded={excluded}
       style={{ width }}
     >
-      {look.face && <View className={look.face} />}
       {children}
-    </Pressable>
+    </Button>
   )
 }
 export const label = CHOICE_LABEL.secondary

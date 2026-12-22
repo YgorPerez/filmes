@@ -3,7 +3,7 @@ import { dirname, relative, resolve } from 'node:path'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite-plus'
+import { defineConfig, transformWithOxc, type Plugin } from 'vite-plus'
 
 const FINDER = resolve(import.meta.dirname, '../../packages/finder')
 
@@ -41,6 +41,25 @@ const reactNative: Plugin = {
   },
 }
 
+/** The rn-primitives under React Native Reusables (#2748) ship their ESM
+ * with JSX in `.mjs` files, which Vite reads as plain JavaScript. They stay
+ * out of the dependency bundle and this compiles each one. */
+const RN_PRIMITIVES = ['dialog', 'hooks', 'portal', 'slot', 'types'].map(
+  (name) => `@rn-primitives/${name}`,
+)
+const rnPrimitives: Plugin = {
+  name: 'finder-rn-primitives',
+  async transform(code, id) {
+    const file = id.split('?')[0]!
+    if (!/[\\/]@rn-primitives[\\/].*\.mjs$/.test(file)) return
+    const { code: js, map } = await transformWithOxc(code, file, {
+      lang: 'jsx',
+      jsx: { runtime: 'automatic' },
+    })
+    return { code: js, map }
+  },
+}
+
 /** uniwind's plugin with its Vite 8 options. It reads Vite's major version
  * to pick them, and Vite+ reports its own (1.x): it would pick Vite 7's
  * esbuild options and an alias that sends `react-native` to its components
@@ -64,7 +83,7 @@ function finderTheme(): Plugin {
       optimizeDeps: {
         // The app reaches react-native-web through the finder.
         include: ['@filmes/finder > react-native-web'],
-        exclude: ['uniwind', 'react-native'],
+        exclude: ['uniwind', 'react-native', ...RN_PRIMITIVES],
         rolldownOptions: {
           plugins: [{ name: 'uniwind-rolldown-plugin', resolveId: styleSheet }],
         },
@@ -118,6 +137,7 @@ export default defineConfig({
   },
   plugins: [
     reactNative,
+    rnPrimitives,
     finderTheme(),
     tailwindcss(),
     viteReact(),

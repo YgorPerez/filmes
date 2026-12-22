@@ -6,6 +6,7 @@
 // `res/values/finder_theme.xml` for the Kotlin playback chrome. theme.test.ts
 // keeps the three equal to tokens.css.
 import { tokens } from './theme.gen.ts'
+import { SHADCN } from './shadcn-tokens.ts'
 
 const camel = (name: string) =>
   name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())
@@ -22,12 +23,18 @@ type ColorName = Camel<Extract<keyof Tokens['color'], string>>
 type TextName = Camel<Extract<keyof Tokens['text'], string>>
 
 export const light = byCamelName(tokens.light) as Record<ColorName, string>
-export const lightVariables = Object.fromEntries(
-  Object.entries(tokens.light).map(([name, value]) => [
+/** The light room for uniwind's scoped variables: the tokens and the shadcn
+ * names of the React Native Reusables (#2748). */
+export const lightVariables = Object.fromEntries([
+  ...Object.entries(tokens.light).map(([name, value]) => [
     '--color-' + name,
     value,
   ]),
-)
+  ...Object.entries(SHADCN).map(([name, token]) => [
+    '--color-' + name,
+    tokens.light[token],
+  ]),
+])
 const color = byCamelName(tokens.color) as Record<ColorName, string>
 
 /** The native files of the one family: the web's variable Archivo, cut at
