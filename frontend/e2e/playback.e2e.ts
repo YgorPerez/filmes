@@ -4813,6 +4813,8 @@ test('after another language plays, one tap looks for hers and a second one swit
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
     )
     .toBe(56)
+  // The player may still be asking for something when the page closes.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
 test('German selection remains identified while its resolver is pending @layout', async ({
