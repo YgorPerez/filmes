@@ -15,7 +15,7 @@ import { cn } from '@/cn'
 import { choiceLook } from '../choice-look'
 import { TextClassContext } from './text'
 
-const Size = React.createContext<'default' | 'chip'>('default')
+const Size = React.createContext<'default' | 'chip' | 'seat'>('default')
 
 function ToggleGroup({
   className,
@@ -23,7 +23,7 @@ function ToggleGroup({
   children,
   ...props
 }: React.ComponentProps<typeof ToggleGroupRoot> & {
-  size?: 'default' | 'chip'
+  size?: 'default' | 'chip' | 'seat'
 }) {
   return (
     <ToggleGroupRoot
@@ -50,6 +50,7 @@ function ToggleGroupItem({
     card: false,
     primary: false,
     disabled: !!props.disabled,
+    shape: size === 'seat' ? size : undefined,
     selected: toggleGroupUtils.getIsSelected(value, props.value),
   })
   return (

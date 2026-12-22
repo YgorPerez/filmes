@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode, useRef, useState } from 'react'
-import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
-import { Choice, label, link } from './access'
+import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { muted } from './cinema'
 import {
   EXPLORE_ROW,
@@ -14,6 +13,8 @@ import {
 import { GALLERY_PARAMS } from './filter-fields'
 import { filtersOn, gallerySearch, type GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 // Explorar's chip row on the phone and the TV (#2154, map #2146; #2716,
@@ -24,8 +25,9 @@ import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 // Onde assistir, Já vi, Ordenar) opens that facet's full screen, as
 // Filtros opens the facets (#2770, spec #2709 D7), and Back from it comes
 // back here; a kind, a Destaque or a removable chip applies its query at
-// once. The phone scrolls the row sideways; the TV wraps it, so the D-pad
-// reaches every chip. Filtros sits beside the search (`FiltersChip`).
+// once. Every chip is a seat (DESIGN.md), and the row scrolls sideways: under
+// the finger on the phone, with the focus on the TV, as Início's rows do
+// (#2807). Filtros sits beside the search (`FiltersChip`).
 
 /** The app's filters for a query the chrome gives: the same fields as the
  * web's address, and the group the screen keeps (Assistir com). */
@@ -45,6 +47,41 @@ const FACET_OF: Readonly<Record<QuickChipId | 'sort', string>> = {
   rating: 'nota',
   seen: 'visto',
   sort: 'ordem',
+}
+
+/** A chip of the row, in the seat shape. */
+function Seat({
+  children,
+  label,
+  selected,
+  excluded,
+  preferred = false,
+  onPress,
+}: {
+  children: ReactNode
+  /** What the chip says to a screen reader. */
+  label: string
+  selected: boolean
+  excluded?: boolean
+  preferred?: boolean
+  onPress: () => void
+}) {
+  return (
+    <Button
+      size="seat"
+      focusable
+      selected={selected}
+      excluded={excluded}
+      hasTVPreferredFocus={preferred}
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+    >
+      <Text className={excluded ? 'text-on-excluded line-through' : undefined}>
+        {children}
+      </Text>
+    </Button>
+  )
 }
 
 export function ExploreChips({
@@ -74,30 +111,29 @@ export function ExploreChips({
     apply(filtersOf(next, filters), key)
   }
   const scroller = useRef<ScrollViewInstance>(null)
-  // On the phone, the row starts at a Destaque that is on, so it shows.
+  // The row starts at a Destaque that is on, so it shows. Not where the TV's
+  // focus starts on another chip, which scrolls the row to itself.
+  const reveals = !television || !preferred
   const reveal = (x: number) =>
     scroller.current?.scrollTo({ x: Math.max(0, x - 16), animated: false })
   const choice = (item: ExploreChoice<unknown>, press: () => void) => (
     <View
       key={item.key}
       onLayout={
-        item.on && !television
+        item.on && reveals
           ? (event) => reveal(event.nativeEvent.layout.x)
           : undefined
       }
     >
-      <Choice
-        compact={!television}
+      <Seat
         selected={item.on}
         preferred={!!highlight && item.key === highlight}
         onPress={press}
-        accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
+        label={item.label + (item.on ? ', ligado' : '')}
       >
-        <Text className={item.on ? link : label}>
-          {item.on ? '✓ ' : ''}
-          {item.label}
-        </Text>
-      </Choice>
+        {item.on ? '✓ ' : ''}
+        {item.label}
+      </Seat>
     </View>
   )
   // A facet chip opens its facet's full screen (#2770), the values there.
@@ -107,22 +143,19 @@ export function ExploreChips({
       ? [{ id: 'sort' as const, text: chrome.sort.text, on: false }]
       : []),
   ].map((chip) => (
-    <Choice
+    <Seat
       key={chip.id}
-      compact={!television}
       preferred={preferred && chip.id === chrome.quick[0]?.id}
       selected={chip.on}
       onPress={() => facet(FACET_OF[chip.id])}
-      accessibilityLabel={chip.text}
+      label={chip.text}
     >
-      <Text className={chip.on ? link : label}>{chip.text} ›</Text>
-    </Choice>
+      {chip.text} ›
+    </Seat>
   ))
   const parts: Record<ExploreRowPart, ReactNode> = {
     // Cached responses from before the top row have no kinds.
-    kinds: chrome.kinds && (
-      <Kinds key="kinds" kinds={chrome.kinds} go={go} television={television} />
-    ),
+    kinds: chrome.kinds && <Kinds key="kinds" kinds={chrome.kinds} go={go} />,
     highlights: (chrome.highlights ?? []).map((item) =>
       choice(item, () => open(highlightFilters(item.next, filters))),
     ),
@@ -132,12 +165,11 @@ export function ExploreChips({
     quick: facets.filter((_, i) => i < chrome.quick.length),
     sort: facets.filter((_, i) => i >= chrome.quick.length),
     active: chrome.active.map((chip) => (
-      <Choice
+      <Seat
         key={chip.key}
-        compact={!television}
         selected={chip.state !== 'exclude'}
         excluded={chip.state === 'exclude'}
-        accessibilityLabel={
+        label={
           (chip.state === 'exclude' ? 'Tirar sem ' : 'Tirar ') + chip.label
         }
         onPress={() => {
@@ -145,40 +177,30 @@ export function ExploreChips({
           go(chip.without)
         }}
       >
-        <Text
-          className={
-            chip.state === 'exclude'
-              ? 'text-title-s text-on-excluded line-through'
-              : link
-          }
-        >
-          {chip.label} ✕
-        </Text>
-      </Choice>
+        {chip.label} ✕
+      </Seat>
     )),
   }
-  const row = EXPLORE_ROW.map((part) => (
-    <Fragment key={part}>{parts[part]}</Fragment>
-  ))
   return (
     <View className="gap-1">
-      {television ? (
+      {/* The room of the focus ring, which the row would cut. */}
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        className="m-[-3px]"
+        contentContainerClassName="p-[3px]"
+      >
         <View
-          accessibilityLabel={EXPLORE_WORDS.shelves}
-          className="flex-row flex-wrap items-center gap-2"
+          accessibilityLabel={television ? EXPLORE_WORDS.shelves : undefined}
+          className="flex-row items-center gap-2"
         >
-          {row}
+          {EXPLORE_ROW.map((part) => (
+            <Fragment key={part}>{parts[part]}</Fragment>
+          ))}
         </View>
-      ) : (
-        <ScrollView
-          ref={scroller}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View className="flex-row items-center gap-2">{row}</View>
-        </ScrollView>
-      )}
+      </ScrollView>
       {said !== '' && (
         <Text accessibilityLiveRegion="polite" className={muted}>
           {said}
@@ -203,12 +225,10 @@ const highlightFilters = (
  * on, whose list the Galeria's filters do not narrow. */
 export function FiltersChip({
   filters,
-  television,
   preferred = false,
   onPress,
 }: {
   filters: Filters
-  television: boolean
   preferred?: boolean
   onPress: () => void
 }) {
@@ -216,20 +236,15 @@ export function FiltersChip({
   const { grupo: _, ...own } = filters
   const on = filtersOn(gallerySearch(own))
   return (
-    <Choice
-      compact={!television}
+    <Seat
       selected={on > 0}
       preferred={preferred}
       onPress={onPress}
-      accessibilityLabel={
-        EXPLORE_WORDS.filters + (on > 0 ? `, ${on} ligados` : '')
-      }
+      label={EXPLORE_WORDS.filters + (on > 0 ? `, ${on} ligados` : '')}
     >
-      <Text className={on > 0 ? link : label}>
-        {EXPLORE_WORDS.filters}
-        {on > 0 ? ' · ' + on : ''}
-      </Text>
-    </Choice>
+      {EXPLORE_WORDS.filters}
+      {on > 0 ? ' · ' + on : ''}
+    </Seat>
   )
 }
 
@@ -239,23 +254,22 @@ export function FiltersChip({
 function Kinds({
   kinds,
   go,
-  television,
 }: {
   kinds: readonly ExploreChoice[]
   go: (next: GallerySearch) => void
-  television: boolean
 }) {
   const on = kinds.find((item) => item.on)
   return (
     <View accessibilityLabel={EXPLORE_WORDS.kinds}>
       <ToggleGroup
         type="single"
+        size="seat"
         value={on?.key}
         onValueChange={(key) => {
           const item = kinds.find((kind) => kind.key === key) ?? on
           if (item) go(item.next)
         }}
-        className={television ? undefined : 'flex-nowrap'}
+        className="flex-nowrap"
       >
         {kinds.map((item) => (
           <ToggleGroupItem
@@ -263,7 +277,7 @@ function Kinds({
             value={item.key}
             accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
           >
-            <Text className={item.on ? link : label}>
+            <Text>
               {item.on ? '✓ ' : ''}
               {item.label}
             </Text>
