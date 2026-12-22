@@ -295,6 +295,15 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
     ? 'direct'
     : undefined
 
+/** How a page beside the Motor plays the stream (#2763): the Motor remuxes a
+ * link, and never its own torrents. */
+const motorDelivery = (
+  stream: Stream,
+  { remux, capabilities = {} }: Ranking,
+  route: PlaybackRoute,
+): Delivery =>
+  remux && route === 'debrid' ? 'direct' : probedDelivery(stream, capabilities)
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(
@@ -302,11 +311,8 @@ function delivery(
   ranking: Ranking,
   route: PlaybackRoute,
 ): Delivery {
-  const { debrid, browser, torrents, remux, motor, capabilities } = ranking
-  if (motor) {
-    if (remux && route === 'debrid') return 'direct'
-    return probedDelivery(stream, capabilities ?? {})
-  }
+  if (ranking.motor) return motorDelivery(stream, ranking, route)
+  const { debrid, browser, torrents, remux, capabilities } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid && (torrents !== true || browser)) return undefined
   if (!browser) return nativeDelivery(stream, capabilities)
