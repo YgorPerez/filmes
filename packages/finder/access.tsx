@@ -200,6 +200,8 @@ export function Choice({
   )
 }
 export const label = 'text-title-s text-fg'
+/** The words on the brand red, which stays dark in the light palette. */
+export const onBrandLabel = 'text-title-s text-on-brand'
 /** A quiet choice's words that leave or go back (Sair, Voltar). */
 export const link = 'text-title-s text-brand-ink'
 export function Credential({
@@ -312,7 +314,7 @@ export function Login({
         )}
         submit={(title) => (
           <Choice primary onPress={() => signIn(identifier, password)}>
-            <Text className={label}>{title}</Text>
+            <Text className={onBrandLabel}>{title}</Text>
           </Choice>
         )}
       />
@@ -380,7 +382,7 @@ export function PinPrompt({
               void attempt.submit(unlock, pin, done, () => setStatus('failed'))
             }}
           >
-            <Text className={label}>Desbloquear</Text>
+            <Text className={onBrandLabel}>Desbloquear</Text>
           </Choice>
           <Choice onPress={cancel}>
             <Text className={label}>Cancelar</Text>
@@ -542,7 +544,7 @@ export function Viewers({
           testID={CONTINUE}
           onPress={() => start(group, chooser)}
         >
-          <Text className={label}>{title}</Text>
+          <Text className={onBrandLabel}>{title}</Text>
         </Choice>
       )}
     />
@@ -648,7 +650,7 @@ export function Ratings({
             )
           }}
         >
-          <Text className={label}>Salvar</Text>
+          <Text className={onBrandLabel}>Salvar</Text>
         </Choice>
       )}
     </>
@@ -776,7 +778,7 @@ export function WatchTogether({
                       close()
                     }}
                   >
-                    <Text className={label}>Confirmar</Text>
+                    <Text className={onBrandLabel}>Confirmar</Text>
                   </Choice>
                   <Choice quiet onPress={close}>
                     <Text className={link}>Cancelar</Text>

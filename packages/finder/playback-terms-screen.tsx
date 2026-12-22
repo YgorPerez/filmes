@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, onBrandLabel } from './access'
 import { alert, body, heading } from './cinema'
 import type { PlaybackTerms } from './client'
 import { PLAYBACK_TERMS_COPY as COPY } from './playback-terms-copy'
@@ -129,7 +129,9 @@ export function PlaybackTermsScreen({
         )}
         <View className="flex-row flex-wrap gap-3">
           <Choice primary preferred={tv} onPress={agree}>
-            <Text className={label}>{busy ? COPY.recording : COPY.accept}</Text>
+            <Text className={onBrandLabel}>
+              {busy ? COPY.recording : COPY.accept}
+            </Text>
           </Choice>
           <Choice onPress={decline}>
             <Text className={label}>{COPY.decline}</Text>

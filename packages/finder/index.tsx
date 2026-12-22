@@ -95,6 +95,7 @@ import {
   Choice,
   Credential,
   label,
+  onBrandLabel,
   Login,
   Viewers,
   WatchTogether,
@@ -958,7 +959,7 @@ function ShowEpisodes({
             preferred={!choosing}
             onPress={() => play(primary.item, attendees)}
           >
-            <Text className="text-title-s text-on-brand">{primary.label}</Text>
+            <Text className={onBrandLabel}>{primary.label}</Text>
           </Choice>
         )}
         {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}
@@ -970,7 +971,7 @@ function ShowEpisodes({
             setChoosing(true)
           }}
         >
-          <Text className={primary ? label : 'text-title-s text-on-brand'}>
+          <Text className={primary ? label : onBrandLabel}>
             {chooseEpisode}
           </Text>
         </Choice>
@@ -2095,7 +2096,7 @@ function Finder() {
                   : returnHome()
               }
             >
-              <Text className={label}>Tentar novamente</Text>
+              <Text className={onBrandLabel}>Tentar novamente</Text>
             </Choice>
             {lastShelf.last()
               ? button('Voltar ao Início', returnHome)
@@ -2826,7 +2827,7 @@ function Finder() {
                     )}
                   {device.television && film.kind !== 'show' && plays && (
                     <Choice primary preferred onPress={() => view(film.id)}>
-                      <Text className={label}>
+                      <Text className={onBrandLabel}>
                         {resume?.position
                           ? 'Continuar de ' + clockText(resume.position)
                           : 'Assistir nesta TV'}
@@ -2849,7 +2850,7 @@ function Finder() {
                   <View className="flex-row flex-wrap gap-2">
                     {!device.television && (
                       <Choice primary onPress={() => view(film.id)}>
-                        <Text className="text-title-s text-on-brand">
+                        <Text className={onBrandLabel}>
                           {phoneAction(
                             playback,
                             chooser.person,
@@ -3402,7 +3403,7 @@ function Finder() {
                       primary
                       onPress={() => field.search()}
                     >
-                      <Text className={label}>
+                      <Text className={onBrandLabel}>
                         {!search.filters && search.status === 'failed'
                           ? 'Tentar novamente'
                           : 'Buscar'}
@@ -4330,7 +4331,7 @@ function FiltersPanel({
       preferred={device.television}
       onPress={() => apply(filters)}
     >
-      <Text className={label}>{applyLabel}</Text>
+      <Text className={onBrandLabel}>{applyLabel}</Text>
     </Choice>
   )
   const title = (
@@ -4350,7 +4351,7 @@ function FiltersPanel({
         {confirm}
         {controls}
         <Choice primary onPress={() => apply(filters)}>
-          <Text className={label}>{applyLabel}</Text>
+          <Text className={onBrandLabel}>{applyLabel}</Text>
         </Choice>
       </>
     )
