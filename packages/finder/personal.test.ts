@@ -1,6 +1,7 @@
 import { newList, listVersion, type Edit } from './edits.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { backName } from './page-names.ts'
 import {
   appendPage,
   companyText,
@@ -424,4 +425,22 @@ await test('only the unlocked account chooser can read history after a cancelled
   assert.equal((await signedInState(account, 'teo')).kind, 'locked')
   assert.equal((await signedInState(account, 'ana')).kind, 'in')
   assert.equal(replies.length, 0)
+})
+
+await test('Voltar names the page under the open one, or the one it all opened over (#2809)', () => {
+  const profile = { kind: 'profile', handle: 'iara' } as const
+  const following = {
+    kind: 'follows',
+    handle: 'ana',
+    name: 'Ana',
+    side: 'following',
+  } as const
+  assert.equal(backName([], 'Amigos'), 'Amigos')
+  assert.equal(backName([following], 'Amigos'), 'Amigos')
+  assert.equal(backName([following, profile], 'Amigos'), 'Seguindo')
+  assert.equal(
+    backName([{ ...following, side: 'followers' }, profile], 'Amigos'),
+    'Seguidores',
+  )
+  assert.equal(backName([{ kind: 'lists' }, profile], 'Você'), 'Listas')
 })
