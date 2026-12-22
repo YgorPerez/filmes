@@ -243,14 +243,22 @@ function Brand() {
  * (`/entrar`, the Session link): there, the start page would only be
  * Entrar again. `column` is the page's width, so the mark sits over its
  * left edge (#921: the guest's page had no name of the site at all). */
-export function BrandBar({ column }: { column: string }) {
+export function BrandBar({
+  column,
+  aside,
+}: {
+  column: string
+  /** At the bar's right. */
+  aside?: ReactNode
+}) {
   return (
     <header className="border-b border-line bg-raised font-ui">
-      <p
-        className={`mx-auto flex min-h-14 items-center px-4 text-fg ${column}`}
+      <div
+        className={`mx-auto flex min-h-14 items-center justify-between gap-4 px-4 text-fg ${column}`}
       >
         <Logo variant="bar" height={24} />
-      </p>
+        {aside}
+      </div>
     </header>
   )
 }

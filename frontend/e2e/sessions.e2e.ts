@@ -2768,6 +2768,47 @@ test('two guests reopen Como foi across clients without borrowing a Link identit
   })
 })
 
+test('on an Android phone, "Abrir no app" comes without moving the names a guest taps (#2741)', async ({
+  page,
+  browser,
+}, info) => {
+  const { person, name } = await guestOf(info)
+  const { session } = await openAsBruno({
+    attendees: ['dono', person],
+    count: 3,
+  })
+  await loginAsBruno(page)
+  await page.goto('/sessoes/' + session.id)
+  const link = await sessionLinkOn(page)
+  const guest = await browser.newContext({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile',
+    viewport: { width: 390, height: 844 },
+  })
+  try {
+    const participant = await guest.newPage()
+    // The page as the server sent it, until its scripts are let through.
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await participant.route('**/assets/*.js', async (route) => {
+      await held
+      await route.continue()
+    })
+    await participant.goto(link, { waitUntil: 'commit' })
+    const own = participant.getByRole('link', { name, exact: true })
+    const app = participant.getByRole('link', { name: 'Abrir no app' })
+    await expect(own).toBeVisible()
+    await participant.evaluate(() => document.fonts.ready.then(() => null))
+    await expect(app).toHaveCount(0)
+    const before = await own.boundingBox()
+    release()
+    await expect(app).toBeVisible()
+    expect(await own.boundingBox()).toEqual(before)
+    await snap(participant, info, 'guest-picker-android')
+  } finally {
+    await guest.close()
+  }
+})
+
 test('a guest resumes a Link on another client and cannot cross sessions (#2360)', async ({
   page,
   browser,
