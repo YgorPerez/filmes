@@ -1734,10 +1734,10 @@ open class ViewingActivity : Activity() {
      */
     private fun openInEngine(
         engine: TorrentEngine, response: JSONObject, torrent: JSONObject, stale: () -> Boolean,
-        opening: (okhttp3.Call?) -> Unit, done: (Result<JSONObject>) -> Boolean,
+        opening: (okhttp3.Call?) -> Unit, withBytes: Boolean = false, done: (Result<JSONObject>) -> Boolean,
     ) = torrentWorker.execute {
         if (stale()) return@execute
-        val url = runCatching { engine.open(torrent, opening) }
+        val url = runCatching { engine.open(torrent, opening).also { if (withBytes && !stale()) engine.firstBytes(it, opening) } }
         opening(null)
         if (!stale()) observe(engine, torrent, response.optString("fileId"), url.exceptionOrNull())
         main.post {
@@ -2013,7 +2013,8 @@ open class ViewingActivity : Activity() {
             language.offered(false, response.optJSONArray("audio"))
             val torrent = response.optJSONObject("torrent") ?: return@requestAlternative prepare(response, body, wanted, ready)
             val engine = torrentEngine ?: return@requestAlternative done(Result.failure(EngineUnavailable()))
-            openInEngine(engine, response, torrent, cancel::cancelled, { call -> call?.let { cancel.onCancel(it::cancel) } }) { opened ->
+            val opening = { call: okhttp3.Call? -> call?.let { cancel.onCancel(it::cancel) }; Unit }
+            openInEngine(engine, response, torrent, cancel::cancelled, opening, withBytes = true) { opened ->
                 val going = wanted()
                 if (going) opened.fold({ prepare(it, body, wanted, ready) }, { done(Result.failure(it)) })
                 going

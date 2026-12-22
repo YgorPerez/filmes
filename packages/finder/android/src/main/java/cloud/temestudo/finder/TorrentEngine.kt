@@ -50,7 +50,9 @@ internal class TorrentUnavailable(message: String) : IOException(message)
  * does. Closing the last open torrent stops the engine: nothing seeds after playback, and its
  * piece cache, in memory, goes with it.
  */
-internal class TorrentEngine(private val server: EngineServer, client: OkHttpClient) {
+internal class TorrentEngine(
+    private val server: EngineServer, client: OkHttpClient, private val silentMs: Long = SILENT_MS,
+) {
     // Metadata from a slow swarm takes a while; the engine bounds the create itself.
     private val http = client.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
     private val opened = mutableSetOf<String>()
@@ -115,6 +117,30 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
         }
     }
 
+    /**
+     * Waits for the first bytes of [url], an open torrent's file: a peer that gave the metadata may
+     * send nothing more. One still sending nothing after [SILENT_MS] is given up; one on its way has
+     * [WAITS] times that. The bytes stay in the engine's cache, where the player reads them. Blocks.
+     */
+    fun firstBytes(url: String, onCall: (okhttp3.Call) -> Unit = {}) {
+        val hash = url.toHttpUrlOrNull()!!.pathSegments.first()
+        val request = Request.Builder().url(url).header("Range", "bytes=0-${FIRST_BYTES - 1}").build()
+        val waiting = http.newBuilder().callTimeout(silentMs, TimeUnit.MILLISECONDS).build()
+        for (wait in 1..WAITS) {
+            val call = waiting.newCall(request).also(onCall)
+            try {
+                call.execute().use { reply ->
+                    if (reply.isSuccessful && reply.body!!.source().request(1)) return
+                    throw TorrentUnavailable("bytes ${reply.code}")
+                }
+            } catch (error: java.io.InterruptedIOException) {
+                if (wait == WAITS || (observe(hash)?.throughput ?: 0) == 0L) throw TorrentUnavailable("no bytes")
+            } catch (error: IOException) {
+                throw if (error is TorrentUnavailable) error else TorrentUnavailable(error.message ?: "bytes")
+            }
+        }
+    }
+
     /** What the engine sees of an open torrent: its peers and the bytes a second they send. Blocks. */
     fun observe(infoHash: String): TorrentObservation? {
         val hash = infoHash.lowercase()
@@ -148,6 +174,11 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
 
     companion object {
         private const val RELAY = "relay-"
+        private const val FIRST_BYTES = 65_536
+        /** A peer lets a new one in within some 10 seconds. */
+        private const val SILENT_MS = 12_000L
+        /** Waits of [SILENT_MS] for a torrent on its way: a piece of 16 MB is read only once whole. */
+        private const val WAITS = 3
         @Volatile private var shared: TorrentEngine? = null
 
         /** The process's one engine (a c-shared Go library cannot be loaded twice); none without it. */

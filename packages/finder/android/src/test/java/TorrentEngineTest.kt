@@ -26,6 +26,10 @@ class FakeEngine : EngineServer {
     var create = 200
     /** Torrents nobody shares, by the letter their hash repeats. */
     var dead = ""
+    /** Torrents that open and send no byte of their video, by the same letter. */
+    var silent = ""
+    /** How many more reads of a video go unanswered. */
+    var late = 0
     var stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
 
     init {
@@ -41,6 +45,10 @@ class FakeEngine : EngineServer {
                     path.endsWith("/remove") -> MockResponse()
                     path.endsWith("/stats.json") -> MockResponse().setBody(stats)
                     path.startsWith("/proxy/stream") -> relay(request)
+                    path.matches(Regex("/[0-9a-f]{40}/\\d+")) ->
+                        if (late-- > 0) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+                        else if (path[1] in silent) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                        else MockResponse().setResponseCode(206).setBody("video")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -119,6 +127,26 @@ class TorrentEngineTest {
         // The next viewing starts the engine again.
         engine.open(torrent())
         assertEquals(2, fake.starts)
+    }
+
+    @Test fun aTorrentThatSendsNoVideoIsUnavailable() {
+        val url = engine.open(torrent())
+        engine.firstBytes(url)
+        assertEquals("bytes=0-65535", fake.requests.last().getHeader("Range"))
+        fake.silent = "a"
+        assertThrows(TorrentUnavailable::class.java) { engine.firstBytes(url) }
+    }
+
+    @Test fun aTorrentOnItsWayIsWaitedForLongerThanASilentOne() {
+        val impatient = TorrentEngine(fake, OkHttpClient(), silentMs = 200)
+        val url = impatient.open(torrent())
+        fake.late = 2
+        impatient.firstBytes(url)
+        assertEquals(3, fake.paths().count { it == "GET /$hash/2" })
+        fake.late = 2
+        fake.stats = """{"peers":1,"downloadSpeed":0}"""
+        assertThrows(TorrentUnavailable::class.java) { impatient.firstBytes(url) }
+        assertEquals(4, fake.paths().count { it == "GET /$hash/2" })
     }
 
     @Test fun aTorrentWithoutMetadataOrTheFileIsUnavailableAndNothingStaysOpen() {
