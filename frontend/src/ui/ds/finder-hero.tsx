@@ -184,8 +184,42 @@ export function HeroActions({
   )
 }
 
-/** The large recommendation. "Para você" is the app's opinion, so it takes
- * the aisle light, never the velvet (The Two Lights Rule). */
+/** What the hero says of its film. "Para você" is the app's opinion, so it
+ * takes the aisle light, never the velvet (The Two Lights Rule). */
+function HeroWords({
+  title,
+  film,
+  look,
+}: {
+  title: string
+  film: HomeFilm
+  /** The title's size on a wide screen. */
+  look: string
+}) {
+  const line = titleFacts(film)
+  return (
+    <>
+      <p className="text-overline text-mark-ink">{title}</p>
+      <h2
+        id="finder-hero-title"
+        className={cx(
+          'text-display text-balance text-fg font-stretch-condensed',
+          look,
+        )}
+      >
+        {film.title}
+      </h2>
+      {line && <p className="text-body-m text-fg-2">{line}</p>}
+      {film.synopsis && (
+        <p className="line-clamp-3 max-w-[60ch] text-body-l text-fg">
+          {film.synopsis}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** The large recommendation: the film's picture, its words and Assistir. */
 export function FinderHero({
   title,
   film,
@@ -210,7 +244,6 @@ export function FinderHero({
   const embed = trailerEmbed(film.trailer)
   const autoplay = device !== null && trailerAutoplay(film.trailer, device)
   const playing = embed && (asked || autoplay) ? embed : null
-  const line = titleFacts(film)
   const look = FRAMES[frame]
   // Início never opens on an empty box; the Casa's keeps its ground (#2101).
   const art = frame === 'page' || !!(film.backdrop ?? film.poster)
@@ -227,22 +260,7 @@ export function FinderHero({
           !art && 'min-[900px]:w-full',
         )}
       >
-        <p className="text-overline text-mark-ink">{title}</p>
-        <h2
-          id="finder-hero-title"
-          className={cx(
-            'text-display text-balance text-fg font-stretch-condensed',
-            look.title,
-          )}
-        >
-          {film.title}
-        </h2>
-        {line && <p className="text-body-m text-fg-2">{line}</p>}
-        {film.synopsis && (
-          <p className="line-clamp-3 max-w-[60ch] text-body-l text-fg">
-            {film.synopsis}
-          </p>
-        )}
+        <HeroWords title={title} film={film} look={look.title} />
         <HeroActions
           film={film}
           href={href}
