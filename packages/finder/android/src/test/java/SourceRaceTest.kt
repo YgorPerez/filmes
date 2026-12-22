@@ -330,8 +330,8 @@ class SourceRaceTest {
             check = SourceRace.Check({ true }) { _, _, _ -> }, tried = { counts += it }).start()
         clock.advance(2 * SourceRace.CHECK_MS)
         assertEquals(listOf(1, 2, 2, 2), counts)
-        assertEquals("Procurando em alemão, 1 de 15", PlaybackRecovery.languageNote("de", 0, 15))
-        assertEquals("Procurando em alemão, 15 de 15", PlaybackRecovery.languageNote("de", 15, 15))
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo", PlaybackRecovery.languageNote("de", 0, 15))
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo · 15 descartadas", PlaybackRecovery.languageNote("de", 15, 15))
     }
 
     @Test fun afterTheSecondCheckTheRaceIsOver() {

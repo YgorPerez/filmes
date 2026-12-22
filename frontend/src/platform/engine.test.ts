@@ -104,7 +104,7 @@ describe('engine', () => {
   })
 
   describe('warmOnStart', () => {
-    it('reads what the Galeria’s count reads and the seed grids, and logs how long each took', async () => {
+    it('reads what the Galeria’s count reads, the seed grids and the homes, and logs how long each took', async () => {
       const fixture = useFixture()
       const engine = makeEngine(fixture.vars)
       const lines: string[] = []
@@ -116,6 +116,7 @@ describe('engine', () => {
       expect(lines).toEqual([
         expect.stringMatching(/^engine: warmed the Galeria in \d+ms$/),
         expect.stringMatching(/^engine: warmed \d+ seed grids in \d+ms$/),
+        expect.stringMatching(/^engine: warmed [1-5] homes in \d+ms$/),
       ])
     })
 
@@ -130,6 +131,7 @@ describe('engine', () => {
         await engine.dispose()
       }
       expect(lines).toEqual([
+        expect.stringMatching(/^engine: warm: missing_database: /),
         expect.stringMatching(/^engine: warm: missing_database: /),
         expect.stringMatching(/^engine: warm: missing_database: /),
       ])

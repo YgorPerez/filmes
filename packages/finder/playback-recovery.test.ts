@@ -72,6 +72,9 @@ function current() {
     language: {
       looking: languageNote('de', 3, 15),
       last: languageNote('de', 15, 15),
+      untouched: languageNote('de', 0, 6),
+      oneDiscarded: languageNote('de', 1, 6),
+      single: languageNote('de', 0, 1),
       missed: missedNote('de', 'en'),
       missedUnnamed: missedNote('de'),
       other: OTHER_LANGUAGE,

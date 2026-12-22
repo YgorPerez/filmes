@@ -3,6 +3,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
+import { withPublicTrackers } from './live-seeds'
 import { playbackFile } from './playback-file'
 import type { PlaybackRoute, Standing } from './playback-aggregates'
 import {
@@ -97,7 +98,8 @@ function merged(known: Stream, stream: Stream): Stream {
 
 /** Every addon's streams, one per infoHash: the first addon to list a torrent
  * keeps it, and the others add their seeds, audio languages, names and what
- * it lacked to it. Only every addon failing fails the list. */
+ * it lacked to it. Each keeps its trackers beside the public ones, which find
+ * it peers sooner (#2814). Only every addon failing fails the list. */
 export async function discover(
   media: Media,
   signal: AbortSignal,
@@ -120,7 +122,7 @@ export async function discover(
   }
   if (!replies.some((r) => r.status === 'fulfilled'))
     throw new AddonFailure('addon_unavailable')
-  return [...found.values()]
+  return [...found.values()].map(withPublicTrackers)
 }
 
 export type Ranking = {
