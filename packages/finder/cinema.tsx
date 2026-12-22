@@ -585,6 +585,8 @@ function Preview({
   )
 }
 
+const pictured = (film: Film) => !!(film.backdrop || film.poster)
+
 /** The phone's hero (#1953): the first of Para você, its still, what it
  * is and Assistir, or Continuar de … where she stopped; both play at once
  * as the Continuar assistindo card does (#2101, #2103). The TV's is the
@@ -605,7 +607,7 @@ function Hero({
   return (
     <View className="gap-5">
       {/* Never an empty box over the words, as on the site (#2830). */}
-      {!!(film.backdrop || film.poster) && <Artwork film={film} wide />}
+      {pictured(film) && <Artwork film={film} wide />}
       <View className="gap-3 px-4">
         {/* The app's opinion: the aisle light (The Two Lights Rule). */}
         <Words variant="overline" className="text-mark-ink">
@@ -989,8 +991,10 @@ export function Catalog({
           contentContainerStyle={{
             paddingBottom: 28,
             gap: 20,
-            // The phone's hero starts at the top edge, as at the sides.
-            paddingTop: !tv && hero && !dismissInvitation ? 0 : 12,
+            // The phone's hero starts at the top edge, as at the sides;
+            // with no picture, its words keep the room above.
+            paddingTop:
+              !tv && hero && pictured(hero) && !dismissInvitation ? 0 : 12,
           }}
         >
           {active && session && (
