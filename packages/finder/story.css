@@ -1,0 +1,5 @@
+/* The finder stories' stylesheet (#2722): the phone's (global.css), with
+ * the classes of every screen here. In the Storybook, Tailwind scans from
+ * the site's root, which leaves this folder out. */
+@import './global.css';
+@source './';

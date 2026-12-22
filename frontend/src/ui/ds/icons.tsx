@@ -328,6 +328,24 @@ export function InlineIcon({
   )
 }
 
+/** The play action's icon (#2719, spec #2709 D10): the triangle filled,
+ * 22px, before the words of Assistir and Continuar on the title page, the
+ * home's hero and Continuar, as the phone and the TV draw it. */
+export function PlayIcon({
+  className = 'size-[22px]',
+}: {
+  className?: string
+}) {
+  return (
+    <Glyph
+      path={INLINE.play}
+      filled
+      strokeWidth={1.8}
+      className={`shrink-0 ${className}`}
+    />
+  )
+}
+
 export type IconName = keyof typeof PATHS
 
 /** One drawn icon, 24px by default, in the current text colour. */

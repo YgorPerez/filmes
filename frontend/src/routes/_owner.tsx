@@ -10,7 +10,6 @@ import { loginBack, tabPath } from '#/content/paths'
 import { NotFound } from '#/ui/outside-shell'
 import { SearchCoversProvider } from '#/ui/film-search'
 import { AppShell } from '#/ui/shell'
-import { OpenPageOnItsWay } from '#/ui/open-page'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono
 // logged in, and the others go to `/entrar`. Server functions check again on
@@ -69,9 +68,7 @@ function OwnerLayout() {
         path={tabPath(pathname, search, owner.person)}
         alert={Route.useLoaderData()}
       >
-        <OpenPageOnItsWay pathname={pathname}>
-          <Outlet />
-        </OpenPageOnItsWay>
+        <Outlet />
       </AppShell>
     </SearchCoversProvider>
   )

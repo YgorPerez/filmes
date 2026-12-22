@@ -21,7 +21,7 @@ import { CardMenu } from './card-menu'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
-import { Icon, InlineIcon } from './icons'
+import { Icon, PlayIcon } from './icons'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 // The Finder's home (#1953): a hero with the first of Para você (muted
@@ -183,7 +183,7 @@ function HeroActions({
         data-home-row={-1}
         className={buttonClass({ variant: 'primary', className: FOCUS })}
       >
-        <InlineIcon name="play" />
+        <PlayIcon />
         {action.label}
       </a>
       {trailer && ask && (

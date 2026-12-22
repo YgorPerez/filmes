@@ -77,8 +77,10 @@ const RUNS_SLOW_ENGINE_TESTS = [
 export const SMOKE_E2E = ['login.e2e.ts', 'perf-budget.e2e.ts'] as const
 
 /** What Storybook builds and tests: UI pieces, styles, fonts, Storybook config
- * and stand-ins, public assets, and the story linter. */
+ * and stand-ins, public assets, the story linter, and the finder's screens,
+ * styles and stories (#2722). */
 const RUNS_STORIES = [
+  /^packages\/finder\/(?![^/]*\.test\.ts$)[^/]+\.(tsx?|css)$/,
   /^frontend\/src\/ui\//,
   /^frontend\/src\/styles\.css$/,
   /^frontend\/src\/fonts\//,
@@ -109,6 +111,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/audio-profile|reproducao|meu-gosto\/audio/, ['audio-profile.e2e.ts']],
   [/theme|audio-profile|reproducao|finder-settings|__root/, ['theme.e2e.ts']],
   [/billboard|cartaz/, ['billboard.e2e.ts']],
+  [
+    /open-page|ui\/home|routes\/index|explorar|gallery|social-queries|_owner|router\.tsx|page-skeleton/,
+    ['web-loading.e2e.ts'],
+  ],
   [/catalog/, ['catalog-search.e2e.ts']],
   [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
   [/choice-settings|como-escolhe/, ['choice-settings.e2e.ts']],

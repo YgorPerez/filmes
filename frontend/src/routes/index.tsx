@@ -14,7 +14,7 @@ import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
-import { OpenPage, OpenPagePending } from '#/ui/open-page'
+import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
 const GuideName = import.meta.env.SSR
@@ -71,6 +71,7 @@ export const Route = createFileRoute('/')({
   headers: ({ match }) => openPageHeaders(match.context.owner),
   component: HomeRoute,
   pendingComponent: OpenPagePending,
+  errorComponent: OpenPageFailed,
 })
 
 /** A visitor's rows, read on her way in alone. */

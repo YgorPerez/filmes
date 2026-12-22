@@ -547,7 +547,8 @@ function EditComment({
         <>
           <TextField text={said.text} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={busy}>
+            {/* The new comment below keeps the page's velvet (#2719). */}
+            <Button type="submit" variant="secondary" disabled={busy}>
               <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
             <AppLink

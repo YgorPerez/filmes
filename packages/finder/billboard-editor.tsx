@@ -3,7 +3,7 @@ import { Modal, ScrollView, Text, View } from 'react-native'
 import { Field } from './social-parts'
 import { Guide } from './sessions-screen'
 import { guideFields, type Picks } from './request-guide'
-import { Choice, label } from './access'
+import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
 import type { SessionAccess } from './session-access'
 import type {
@@ -368,7 +368,7 @@ function EditForm({
       )}
       {dirty && (
         <Choice primary onPress={() => void send()}>
-          <Text className={label}>
+          <Text className={primaryLabel}>
             {status === 'failed' ? 'Tentar de novo' : 'Enviar alterações'}
           </Text>
         </Choice>
