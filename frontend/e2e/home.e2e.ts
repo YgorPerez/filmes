@@ -15,6 +15,7 @@ import {
   reactHydrated,
   snap,
   tab,
+  velvets,
   test,
   pastSignUpStep,
 } from './support'
@@ -66,9 +67,11 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
-  await expect(
-    page.getByRole('link', { name: 'Ver recomendação' }),
-  ).toHaveAttribute('href', href!)
+  // The page opens on the shelf's first film, whose Assistir is the screen's
+  // one velvet button (#2830).
+  const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
+  await expect(watch).toHaveAttribute('href', `${href}#continuar`)
+  await expect(velvets(page)).toHaveText(['Assistir'])
   await expect(
     page.getByRole('link', { name: 'Pedir filme', exact: true }),
   ).toBeVisible()
