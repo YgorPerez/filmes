@@ -133,8 +133,10 @@ export function otherKind(
     : { label: 'Ver em Séries', tipo: 'serie' }
 }
 
+/** The query a search leads to: the Galeria's, so a search from a
+ * Destaque of its own (Lançamentos, #2716) leaves it. */
 export function galleryText(current: Filters, text: string): Filters {
-  const { cursor: _, q: _q, ...filters } = current
+  const { cursor: _, q: _q, destaque: _d, ...filters } = current
   return searchesCatalog(searchable(text)) ? { ...filters, q: text } : filters
 }
 

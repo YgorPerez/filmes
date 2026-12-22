@@ -1880,6 +1880,10 @@ await test('a phone search keeps each gallery and its order when moving between 
     q: 'the body',
   })
   assert.deepEqual(galleryText(next, ''), { decada: '1990', ordem: 'nota' })
+  // A search from Lançamentos goes to the Galeria (#2716).
+  assert.deepEqual(galleryText({ destaque: 'lancamentos' }, 'the body'), {
+    q: 'the body',
+  })
 })
 
 await test('Explore offers only the kind leading the authorized catalog, independent of gallery size', async () => {

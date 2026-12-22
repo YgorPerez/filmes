@@ -276,6 +276,40 @@ void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serv
   )
 })
 
+void test('with Lançamentos on, the row has the kinds, the Destaques and nothing of the Galeria (#2716)', () => {
+  const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
+    highlight: 'lancamentos',
+  })
+  assert.deepEqual(
+    exploreRow(chrome).map((item) => `${item.part}:${item.key}`),
+    [
+      'kinds:todos',
+      'kinds:filme',
+      'kinds:serie',
+      'kinds:anime',
+      'highlights:lancamentos',
+      'shelves:Q179808',
+      'shelves:Q1204187',
+      'shelves:Q102427',
+      'shelves:maior_nota',
+    ],
+  )
+  assert.ok(chrome.kinds.every((choice) => !choice.on))
+  assert.deepEqual(chrome.kinds[1]?.next, { tipo: 'filme' })
+  assert.deepEqual(
+    chrome.highlights.map((c) => [c.on, c.next]),
+    [[true, {}]],
+  )
+  assert.equal(chrome.more, 0)
+  // A group has no Destaques: its Recomendação stays.
+  const group = exploreChrome({}, options, {
+    group: true,
+    highlight: 'lancamentos',
+  })
+  assert.deepEqual(group.highlights, [])
+  assert.ok(group.quick.length > 0)
+})
+
 void test('Mais filtros offers the four kinds with Todos as none, each with its own filters (#2714)', () => {
   const groups = discoveryGroups(options, [])
   let filters: Filters = { q: 'vale', decada: '2020' }

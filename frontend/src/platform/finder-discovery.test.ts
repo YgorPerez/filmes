@@ -4,7 +4,9 @@ import {
   computePredictions,
   recommendSession,
   childBirthYearSet,
+  releases,
 } from '@filmes/engine'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
@@ -274,6 +276,41 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   expect(await blocked.json()).toEqual({ error: 'age_rating' })
   expect((await play('tt9000104')).status).toBe(200)
   expect((await play('tt9000401', ['bruno'])).status).toBe(200)
+})
+
+test('Finder: Lançamentos as a Destaque lists the releases, a child only what her age allows (#2716)', async () => {
+  const f = useFixture()
+  const vars = {
+    ...f.vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+  const { engine, explore } = await pairedDevice({ ...f, vars })
+  const page = async (person: string) =>
+    (await (await explore({ destaque: 'lancamentos' }, person)).json()) as {
+      films: TitleCard[]
+      chrome: ExploreChrome
+    }
+  const listed = await engine.run(releases({ viewer: 'bruno' }), {
+    owner: 'bruno',
+  })
+  if (listed.exitCode !== 0) throw new Error('no releases')
+  const inCatalog = listed.output.items.flatMap((item) => item.filmId ?? [])
+  expect(inCatalog.length).toBeGreaterThan(1)
+  const bruno = await page('bruno')
+  expect(bruno.films.map((film) => film.id)).toEqual(inCatalog)
+  expect(bruno.films[0]?.title).toBeTruthy()
+  expect(bruno.chrome.highlights).toMatchObject([
+    { key: 'lancamentos', on: true, next: {} },
+  ])
+  expect(bruno.chrome.kinds.some((kind) => kind.on)).toBe(false)
+  expect([bruno.chrome.quick, bruno.chrome.active]).toEqual([[], []])
+  // Born in 2013: 12 on the fixture's day; Guardiões, ClassInd 12, alone.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const teo = await page('teo')
+  expect(teo.films.length).toBe(1)
+  expect(inCatalog).toContain(teo.films[0]?.id)
 })
 
 test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {

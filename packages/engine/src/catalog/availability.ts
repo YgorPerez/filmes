@@ -66,6 +66,8 @@ import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { timedPart, type EngineServices } from '../runtime/Engine.ts'
 import { passesServices, withAliases } from './list-filters.ts'
 import { searchKey } from './title.ts'
+import { allowedTitles } from '../households/child-limit.ts'
+import { CLASSIND_BADGES, type ClassIndRating } from './credits.ts'
 import { type FilmToAdd, joinCatalog } from './additions.ts'
 import {
   posterUrl,
@@ -1130,6 +1132,9 @@ export interface ReleasesRequest {
   readonly seen?: 'seen' | 'unseen'
   /** Only the films of a Nota prevista of at least this. */
   readonly minPredicted?: (typeof RELEASE_MIN_PREDICTED)[number]
+  /** A child profile's "Classificação até" (#1957): only the Catálogo's
+   * films it allows, as on the home's row (#2716). */
+  readonly maxAgeRating?: ClassIndRating
 }
 
 /** One Lançamento. `kind` is `cinema` for TMDB's lists; `digital` comes
@@ -1383,6 +1388,14 @@ const checkFilters = (request: ReleasesRequest) =>
       request.seen !== 'unseen'
     )
       return yield* engineError('invalid_usage', 'já vi é seen ou unseen')
+    if (
+      request.maxAgeRating !== undefined &&
+      !CLASSIND_BADGES.includes(request.maxAgeRating)
+    )
+      return yield* engineError(
+        'invalid_usage',
+        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
+      )
   })
 
 const SORTS: ReadonlyArray<ReleaseSort> = ['popularity', 'date', 'predicted']
@@ -1546,15 +1559,27 @@ export const releases = (
       request.viewer === undefined && !asksCatalog(request)
         ? undefined
         : (yield* resolvePerson(request.viewer ?? 'dono')).slug
-    return yield* cachedRead(
+    const { maxAgeRating, ...asked } = request
+    const listed = yield* cachedRead(
       'releases',
-      request,
+      asked,
       {
         perViewer: true,
         scope: { catalog: true, people: viewer === undefined ? [] : [viewer] },
       },
-      computeReleases(request, viewer),
+      computeReleases(asked, viewer),
     )
+    if (maxAgeRating === undefined) return listed
+    const kept = yield* allowedTitles(
+      listed.items.flatMap((item) => item.filmId ?? []),
+      maxAgeRating,
+    )
+    return {
+      ...listed,
+      items: listed.items.filter(
+        (item) => item.filmId !== null && kept.has(item.filmId),
+      ),
+    }
   })
 
 // Where to watch a film in Brazil (#478): TMDB's watch providers, JustWatch's data, for one film (the film's page)

@@ -427,13 +427,20 @@ export function exploreChrome(
     visitor = false,
     group = false,
     arrivals = false,
+    highlight,
   }: {
     visitor?: boolean
     group?: boolean
     /** One of her Casas has Serviços: Chegou is a Destaque (#1419). */
     arrivals?: boolean
+    /** The Destaque of its own on (#2716): its list under the row. */
+    highlight?: ExploreHighlight
   } = {},
 ): ExploreChrome {
+  if (highlight && !group)
+    return highlightChrome(highlight, options, {
+      arrivals: arrivals && !visitor,
+    })
   const now = SORT_LABELS[search.ordem ?? 'votos']
   const others = otherChips(search, options.topRated.size, !visitor)
   const quick = quickChips(options, search, !visitor)
@@ -458,6 +465,25 @@ export function exploreChrome(
     quick,
     active: activeChips(options, search, others),
     more: moreOn(search),
+  }
+}
+
+/** The row while a Destaque of its own is on (#2716): no kind on (each
+ * leads to the Galeria of its kind), the Destaque on (a second tap goes
+ * back), the Galeria's shelves, and no filter, order nor chip of what is
+ * on, which are the Galeria's. */
+function highlightChrome(
+  highlight: ExploreHighlight,
+  options: ExploreOptions,
+  { arrivals }: { arrivals: boolean },
+): ExploreChrome {
+  return {
+    kinds: kindChoices({}).map((choice) => ({ ...choice, on: false })),
+    highlights: highlightChoices(highlight, { arrivals }),
+    shelves: shelfChoices({}, options.topRated.size),
+    quick: [],
+    active: [],
+    more: 0,
   }
 }
 

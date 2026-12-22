@@ -1258,6 +1258,25 @@ describe('film page', () => {
       const high = await asked({ minPredicted: 8 })
       expect([ids(high), high.outside]).toEqual([[64001], 1])
     })
+
+    test('a child keeps to the Catálogo films her age allows, as on the home (#2716)', async () => {
+      const fixture = useFixture()
+      // Guardiões joins the Catálogo with its ClassInd 12 (#2459); the
+      // other films have no rating, which is out for a child (#1957), and
+      // Ventania is outside the Catálogo.
+      expect(ids(await fixture.ok(releases({}), RECORDED))).toEqual([
+        64006, 64004, 64001, 64002, 64005,
+      ])
+      const allowed = async (maxAgeRating: '12' | '10') =>
+        ids(await fixture.ok(releases({ maxAgeRating }), RECORDED))
+      expect(await allowed('12')).toEqual([64006])
+      expect(await allowed('10')).toEqual([])
+      const refused = await fixture.run(
+        releases({ maxAgeRating: '13' as '12' }),
+        RECORDED,
+      )
+      expect(refused.exitCode).toBe(2)
+    })
   })
 
   // Viewings
