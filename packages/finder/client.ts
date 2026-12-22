@@ -981,6 +981,15 @@ export function finderClient(request: Request) {
         acao: 'vi-sem-nota',
       })) as TitleActionDone
     },
+    /** Não vi (#2853), as the site's page: her Já visto comes out, and for
+     * `undoMs` its Desfazer (`undo`) brings it back as it was. */
+    async unseeTitle(person: string, film: string, undo = false) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: undo ? 'desfazer-nao-vi' : 'nao-vi',
+      })) as TitleActionDone
+    },
     async seasons(
       person: string,
       show: string,

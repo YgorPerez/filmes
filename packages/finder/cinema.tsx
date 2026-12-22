@@ -585,6 +585,8 @@ function Preview({
   )
 }
 
+const pictured = (film: Film) => !!(film.backdrop || film.poster)
+
 /** The phone's hero (#1953): the first of Para você, its still, what it
  * is and Assistir, or Continuar de … where she stopped; both play at once
  * as the Continuar assistindo card does (#2101, #2103). The TV's is the
@@ -603,20 +605,22 @@ function Hero({
   const facts = titleFacts(film)
   const action = heroAction(film)
   return (
-    <View style={{ gap: 10 }}>
-      <Artwork film={film} wide />
-      <View className="gap-1.5 px-4">
-        <Text className="text-caption text-brand-ink">{title}</Text>
-        <Text accessibilityRole="header" className="text-display text-fg">
-          {film.title}
-        </Text>
-        {!!facts && <Text className="text-body-m text-fg-2">{facts}</Text>}
+    <View className="gap-5">
+      {/* Never an empty box over the words, as on the site (#2830). */}
+      {pictured(film) && <Artwork film={film} wide />}
+      <View className="gap-3 px-4">
+        {/* The app's opinion: the aisle light (The Two Lights Rule). */}
+        <Words variant="overline" className="text-mark-ink">
+          {title}
+        </Words>
+        <Words variant="display">{film.title}</Words>
+        {!!facts && <Words className="text-fg-2">{facts}</Words>}
         {film.synopsis && (
-          <Text numberOfLines={3} className={body}>
+          <Words variant="lead" numberOfLines={3}>
             {film.synopsis}
-          </Text>
+          </Words>
         )}
-        <View className="mt-1.5 self-start">
+        <View className="mt-2 self-start">
           <Button
             variant="primary"
             accessibilityLabel={action.label + ': ' + film.title}
@@ -847,7 +851,7 @@ export function Catalog({
   }, [shelf, chooser])
   const positions = useRef(new Map<string, number>())
   const vertical = useRef(offset.y)
-  // Her Sessão em andamento comes from the last answer, so Início does not
+  // Her Sessão de hoje comes from the last answer, so Início does not
   // move when the new one comes (#2711).
   const [personal, setPersonal] = useState(() =>
     personalSessions?.last()?.find((s) => s.active),
@@ -987,8 +991,10 @@ export function Catalog({
           contentContainerStyle={{
             paddingBottom: 28,
             gap: 20,
-            // The phone's hero starts at the top edge, as at the sides.
-            paddingTop: !tv && hero && !dismissInvitation ? 0 : 12,
+            // The phone's hero starts at the top edge, as at the sides;
+            // with no picture, its words keep the room above.
+            paddingTop:
+              !tv && hero && pictured(hero) && !dismissInvitation ? 0 : 12,
           }}
         >
           {active && session && (
