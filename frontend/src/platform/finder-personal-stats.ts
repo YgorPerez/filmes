@@ -154,7 +154,10 @@ export async function readReview(
     },
     first,
     last,
-    top,
+    top: top.map((film) => ({
+      ...film,
+      poster: page.covers[film.filmId] ?? null,
+    })),
     sessions,
     favouriteChoice: favouriteChoice && choiceOf(favouriteChoice),
     ...(person === accountOwner && {

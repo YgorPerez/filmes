@@ -3357,14 +3357,9 @@ function Finder({ children }: { children: ReactNode }) {
                     {device.television && (
                       <Choice
                         preferred={!highlight && !films.length && !!field.value}
-                        primary
                         onPress={() => field.search()}
                       >
-                        <Text className={primaryLabel}>
-                          {!search.filters && search.status === 'failed'
-                            ? 'Tentar novamente'
-                            : 'Buscar'}
-                        </Text>
+                        <Text className={label}>Buscar</Text>
                       </Choice>
                     )}
                   </>
@@ -3374,7 +3369,6 @@ function Finder({ children }: { children: ReactNode }) {
             {filters && status && (
               <FiltersChip
                 filters={filters}
-                television={device.television}
                 preferred={!search.results?.chrome && !films.length}
                 onPress={() => editFilters()}
               />
@@ -3389,7 +3383,7 @@ function Finder({ children }: { children: ReactNode }) {
                 }
                 onPress={() => (rating ? back() : rate())}
               >
-                <Text className={link}>
+                <Text className={rating ? label : link}>
                   {rating ? 'Concluir' : EXPLORE_WORDS.rate}
                 </Text>
               </Choice>

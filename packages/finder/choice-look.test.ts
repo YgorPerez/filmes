@@ -111,6 +111,19 @@ await test('a choice in a row keeps its height whatever its state', () => {
       assert.equal(height({ compact, ...extra }), height({ compact }))
 })
 
+await test('a filter chip is a seat in every state', () => {
+  for (const state of [
+    {},
+    { selected: true },
+    { excluded: true },
+    { disabled: true },
+  ]) {
+    const look = choiceLook({ ...plain, shape: 'seat', ...state })
+    assert.match(look.face ?? '', /\brounded-t-md rounded-b-\[5px\]/)
+    assert.match(look.box, /\bmin-h-\[50px\]/)
+  }
+})
+
 await test('the Reusables Button keeps every class of a choice through cn', async () => {
   // ui/button.tsx joins the look with `cn` (#2748): tailwind-merge must not
   // drop a class of the site's scale it does not know.
@@ -128,6 +141,8 @@ await test('the Reusables Button keeps every class of a choice through cn', asyn
       { disabled: true, selected: true },
       { shape: 'row' as const },
       { shape: 'field' as const },
+      { shape: 'seat' as const },
+      { shape: 'seat' as const, selected: true },
     ]) {
       const look = choiceLook({ ...plain, compact, ...extra })
       for (const part of [look.box, look.face ?? '', look.label])

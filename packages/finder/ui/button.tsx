@@ -14,9 +14,9 @@ import { TextClassContext } from './text'
 type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'children'> & {
   children?: React.ReactNode
   variant?: ChoiceVariant
-  /** A round chip, a card that is a choice (a poster), a list's row, or a
-   * field the TV's remote opens. */
-  size?: 'default' | 'chip' | 'card' | 'row' | 'field'
+  /** A round chip, a filter's chip (`seat`), a card that is a choice (a
+   * poster), a list's row, or a field the TV's remote opens. */
+  size?: 'default' | 'chip' | 'seat' | 'card' | 'row' | 'field'
   selected?: boolean
   excluded?: boolean
   className?: string
@@ -43,7 +43,8 @@ function buttonVariants({
     selected,
     excluded,
     disabled: !!disabled,
-    shape: size === 'row' || size === 'field' ? size : undefined,
+    shape:
+      size === 'row' || size === 'field' || size === 'seat' ? size : undefined,
   })
 }
 

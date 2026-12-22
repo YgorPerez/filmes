@@ -5,14 +5,14 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { Choice, label } from './access'
-import { TitleCard, body } from './cinema'
+import { TitleCard } from './cinema'
 import { cardInfo, cardLabel } from './home'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
+import { Input } from './ui/input'
 
 const deviceKey = 'device'
 const labels: Record<string, string> = {
@@ -53,7 +53,7 @@ function FinderKeyboard({
         <Modal transparent onRequestClose={() => setEditing(false)}>
           <View className="flex-1 items-center bg-canvas/90 pt-10">
             <View className="w-[480px] gap-3">
-              <TextInput
+              <Input
                 autoFocus
                 accessibilityLabel={field.label}
                 value={field.value}
@@ -65,7 +65,6 @@ function FinderKeyboard({
                   setEditing(false)
                 }}
                 onBlur={() => setEditing(false)}
-                className="rounded-md border-2 border-fg p-3 text-title-s text-fg"
               />
               <Choice onPress={() => setEditing(false)}>
                 <Text className={label}>Teclado do Finder</Text>
@@ -75,13 +74,23 @@ function FinderKeyboard({
         </Modal>
       ) : (
         <>
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="head"
-            className="mb-2 text-title-s text-fg"
+          {/* The field's look (ui/input.tsx) and not the field: the keys
+              below type in it, and the remote does not stop here. */}
+          <View
+            accessible
+            accessibilityLabel={
+              field.value ? `${field.label}, ${field.value}` : field.label
+            }
+            className="mb-2 min-h-[52px] justify-center rounded-md border border-input bg-muted px-3"
           >
-            {field.value || field.placeholder}
-          </Text>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="head"
+              className={`text-title-s ${field.value ? 'text-fg' : 'text-fg-2'}`}
+            >
+              {field.value || field.placeholder}
+            </Text>
+          </View>
           {rows.map((row) => (
             <View key={row[0]} className="flex-row gap-1.5">
               {row.map((key, index) => (
@@ -111,6 +120,33 @@ function FinderKeyboard({
         </>
       )}
     </View>
+  )
+}
+
+/** A result's facts, one line under its title, in the card's words and
+ * colours (`CardFacts`): the kind and the year, then the previsto in amber.
+ * What the line may cut comes last. */
+function ResultFacts({ film }: { film: Film }) {
+  const { prediction, confidence, length, imdb } = cardInfo(film)
+  const kind = film.kind === 'show' ? 'Série' : 'Filme'
+  const rest = [
+    film.originalTitle !== film.title && film.originalTitle,
+    length,
+    imdb,
+  ].filter(Boolean)
+  return (
+    <Text numberOfLines={1} className="text-caption text-fg-2 tabular-nums">
+      {[kind, film.year].filter(Boolean).join(' · ')}
+      {!!prediction && (
+        <>
+          {' · '}
+          <Text className="font-strong text-mark-ink">
+            {prediction} · {confidence}
+          </Text>
+        </>
+      )}
+      {rest.map((fact) => ' · ' + fact).join('')}
+    </Text>
   )
 }
 
@@ -157,15 +193,7 @@ export function TvSearch({
                     <Text numberOfLines={2} className={label}>
                       {film.title}
                     </Text>
-                    <Text className={body}>
-                      {[
-                        film.originalTitle !== film.title && film.originalTitle,
-                        film.kind === 'show' ? 'Série' : 'Filme',
-                        cardInfo(film).detail,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </Text>
+                    <ResultFacts film={film} />
                   </View>
                 </View>
               </Choice>
