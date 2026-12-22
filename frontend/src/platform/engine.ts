@@ -3,6 +3,8 @@ import {
   makeAdminJobs,
   makeEngine,
   reloadIfBehind,
+  warmHomes,
+  warmHomesDaily,
   warmGallery,
   warmSeedGrids,
   type AdminJobs,
@@ -89,6 +91,9 @@ const processEngine = (): Engine =>
           if (outcome.exitCode !== 0) logEngineError(outcome)
         })
     },
+    // The home's Prateleiras too (#2795): seconds of CPU, which would hold
+    // every other request.
+    home: (request) => appAdminJobs().home(request),
   }))
 
 /** The admin worker's entry (#1032). The build bundles it beside the
@@ -104,8 +109,8 @@ const adminWorkerFile = (
 
 let adminJobs: AdminJobs | undefined
 
-/** The process's heavy admin reads (`evaluate`, the replay of the
- * Sessions, a Pessoa's stored Notas previstas) in a worker thread, one at a time (#1032): Operações and the
+/** The process's heavy reads (`evaluate`, the replay of the Sessions, a
+ * Pessoa's stored Notas previstas, the home's Prateleiras) in worker threads (#1032, #2795): Operações and the
  * MCP share it, so a run from one joins a run from the other. */
 export const appAdminJobs = (): AdminJobs => {
   if (adminJobs) return adminJobs
@@ -192,7 +197,8 @@ export const engineReady = (): Promise<void> =>
 /** Reads what the Galeria's live count reads first (#1085), then measures
  * each Pessoa's seeds of the Grade de sementes (#1557), once after the
  * start-up reload, so the first Dono to open the filters or Pedir filme
- * after a restart does not wait. Never rejects: a failure goes to the log,
+ * after a restart does not wait; then the homes of the Pessoas most active
+ * (#2795), in the worker thread. Never rejects: a failure goes to the log,
  * and the page computes as before. */
 export async function warmOnStart(
   engine: Engine,
@@ -219,6 +225,10 @@ export async function warmOnStart(
     () => engine.run(warmSeedGrids),
     (grids, ms) => `engine: warmed ${grids} seed grids in ${ms}ms`,
   )
+  await timed(
+    () => engine.run(warmHomes),
+    (homes, ms) => `engine: warmed ${homes} homes in ${ms}ms`,
+  )
 }
 
 let warm: Promise<void> | undefined
@@ -231,6 +241,12 @@ export const warmEngine = (): Promise<void> =>
     .then(() => warmOnStart(appEngine(), (line) => console.log(line)))
     .then(() => {
       warmed = true
+      // Each day's homes, before anyone is up. It never ends.
+      void appEngine().run(
+        warmHomesDaily((homes) =>
+          console.log(`engine: warmed ${homes} homes of the day`),
+        ),
+      )
     }))
 
 /** Whether the warm-up is over. Until then `/saude` says `aquecendo`, so
