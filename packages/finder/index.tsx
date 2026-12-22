@@ -47,7 +47,6 @@ import {
   TitleCard,
   heading,
   body,
-  codeStyle,
 } from './cinema'
 import { phoneDestination } from './send-to-phone'
 import { useEditSync } from './use-edit-sync'
@@ -161,6 +160,7 @@ import { theme } from './theme'
 import { SETTINGS } from './settings'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { PairScreen } from './pair-screen'
 import { confirmEpisodes, episodeCounts } from './episode-marks'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
@@ -2181,68 +2181,18 @@ function Finder({ children }: { children: ReactNode }) {
       )
     },
     pair: (screen) => {
-      return device.television ? (
-        // The TV fits on one screen: the QR, which takes the focus, beside
-        // the address and the code (#2099). No "Já confirmei": the TV
-        // moves on alone once the Dono approves.
-        <>
-          <Text accessibilityRole="header" className={heading}>
-            Conectar à Casa
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 32 }}>
-            {screen.qr && (
-              <Choice
-                card
-                preferred
-                accessibilityLabel={'QR para conectar: ' + screen.url}
-                onPress={() => void pairing.current?.check()}
-              >
-                <Image
-                  source={{ uri: screen.qr }}
-                  accessible={false}
-                  style={{ width: 200, height: 200 }}
-                />
-              </Choice>
-            )}
-            <View style={{ flex: 1, gap: 14 }}>
-              <Text className={body}>
-                {screen.qr ? 'Leia o QR com o celular ou abra ' : 'Abra '}
-                {screen.url}. Para controlar a TV pelo celular, deixe marcado
-                Android TV ou Fire TV Stick.
-              </Text>
-              <Text className={codeStyle} style={{ letterSpacing: 3 }}>
-                {screen.code}
-              </Text>
-              <Text className={body}>
-                A TV continua sozinha quando você confirmar.
-              </Text>
-              <Choice preferred={!screen.qr} onPress={back}>
-                <Text className={label}>Voltar à entrada</Text>
-              </Choice>
-            </View>
-          </View>
-        </>
-      ) : (
-        <>
-          <Text accessibilityRole="header" className={heading}>
-            Conectar à Casa
-          </Text>
-          <Text className={body}>
-            Entre no navegador, confira o código e escolha sua Casa. O Finder
-            continua sozinho quando você confirmar.
-          </Text>
-          {button('Entrar com Google', () => {
-            void Linking.openURL(screen.url).catch(() =>
+      return (
+        <PairScreen
+          pairing={screen}
+          television={device.television}
+          check={() => void pairing.current?.check()}
+          openUrl={(url) =>
+            void Linking.openURL(url).catch(() =>
               Alert.alert('Não foi possível abrir o navegador.'),
             )
-          })}
-          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
-            {screen.code}
-          </Text>
-          <Choice onPress={back}>
-            <Text className={label}>Voltar à entrada</Text>
-          </Choice>
-        </>
+          }
+          back={back}
+        />
       )
     },
     accounts: (screen) => {

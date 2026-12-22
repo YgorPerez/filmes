@@ -3,3 +3,10 @@
  * the site's root, which leaves this folder out. */
 @import './global.css';
 @source './';
+
+/* The title's header in a story is the site's (`platform.tsx`, which the
+ * Storybook resolves before `platform.native.tsx`): its heading takes the
+ * page's colour, as the site's body gives it, where the app's sets its own. */
+body {
+  color: var(--color-fg);
+}

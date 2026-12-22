@@ -56,9 +56,12 @@ const waiting = new Map(Object.entries(optionsContract.waiting))
 export function DownloadDestination({
   client,
   viewer,
+  television = Platform.isTV,
 }: {
   client: OptionsClient
   viewer?: string
+  /** The device it names; a story says which. */
+  television?: boolean
 }) {
   const [space, setSpace] =
     useState<Awaited<ReturnType<OptionsClient['downloadSpace']>>>()
@@ -79,7 +82,7 @@ export function DownloadDestination({
   return (
     <View className="gap-1">
       <Text className={label}>
-        {Platform.isTV ? 'Nesta TV' : 'Neste celular'} · Armazenamento interno
+        {television ? 'Nesta TV' : 'Neste celular'} · Armazenamento interno
         {viewer && ' · ' + viewer}
       </Text>
       <Text className={body}>

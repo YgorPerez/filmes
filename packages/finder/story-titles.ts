@@ -1,0 +1,312 @@
+// The title pages and Início the screen stories read (#2723): a film and a
+// series with their page as the server builds it (title-page.ts), the
+// seasons of the series, Início's shelves, and clients that answer from
+// memory, with no server.
+import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
+import type { Episode, Profile, Season, ShelfData } from './client'
+import { personalClient } from './personal'
+import type { Film } from './screens'
+import { FILMS } from './story-films'
+import type { TitlePage } from './title-page'
+
+const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
+
+export const ANA: Profile = {
+  person: 'ana',
+  name: 'Ana',
+  avatar: { initial: 'A', color: 3 },
+  playbackProfile: {
+    preferredAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
+    subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
+    autoplay: true,
+    autoSkip: false,
+    maxResolution: 0,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleSize: 'small',
+    subtitleStyle: 'yellow',
+    subtitleAutosync: true,
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  },
+}
+
+/** The film of the page: its card with what the page adds. */
+export const FILM: Film = {
+  ...farol,
+  originalTitle: 'The Sand Lighthouse',
+  backdrop,
+  genres: ['Drama', 'Mistério'],
+  synopsis:
+    'Numa ilha do litoral sul, a filha do faroleiro volta para fechar a casa do pai e encontra, no diário dele, as noites em que a luz ficou apagada de propósito.',
+}
+
+/** The series of the page, on its next episode. */
+export const SHOW: Film = {
+  ...vila,
+  title: 'Vila Serena',
+  seasons: 2,
+  genres: ['Comédia', 'Drama'],
+  synopsis:
+    'Uma pousada que ninguém visita, numa serra que todo mundo esqueceu, e a família que insiste em mantê-la aberta, uma temporada de chuva por vez.',
+}
+
+const related = [
+  {
+    id: 'tt9000601',
+    title: 'Milagres de Domingo',
+    year: 2019,
+    poster: milagres.poster ?? undefined,
+  },
+  { id: 'tt9000301', title: 'Cais', year: 2008, seen: 8 },
+  { id: 'tt9000901', title: 'Maré Baixa', year: 2015 },
+] as const
+
+export const FILM_PAGE: TitlePage = {
+  id: FILM.id,
+  about: {
+    ageRating: '14 anos',
+    votes: '81 mil votos',
+    imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    ficha: [
+      { label: 'Direção', value: 'Helena Prates' },
+      { label: 'Roteiro', value: 'Helena Prates, Caio Vilela' },
+      { label: 'País', value: 'Brasil' },
+    ],
+    cast: [
+      { id: 'nm9000001', name: 'Marina Duarte', character: 'Lia' },
+      { id: 'nm9000002', name: 'Otávio Reis', character: 'Seu Dito' },
+      { name: 'Joana Lessa', character: 'Cida' },
+    ],
+    related: [{ heading: 'Parecidos', films: [...related] }],
+    distinctions: ['venceu o Kikito de Melhor Filme em Gramado'],
+    critics: ['91% no Rotten Tomatoes'],
+  },
+  watch: {
+    link: null,
+    checkedOn: '2026-11-20',
+    flatrate: [{ id: 8, name: 'Netflix', logo: null }],
+    free: [],
+    ads: [],
+    rent: [{ id: 2, name: 'Apple TV', logo: null }],
+    buy: [],
+  },
+  friends: {
+    film: FILM.id,
+    friends: [
+      {
+        person: { handle: 'iara', name: 'Iara' },
+        entry: {
+          id: 'w1',
+          target: FILM.id,
+          watched: '2026-11-02',
+          rating: 9,
+          rewatched: false,
+          writeup: 'O silêncio da ilha diz mais que qualquer diálogo.',
+          spoiler: false,
+        },
+      },
+    ],
+    average: null,
+  },
+  you: {
+    predicted: {
+      value: 8.4,
+      confidence: 0.72,
+      caption: 'Nota prevista para você: 8,4, com 72% de confiança.',
+    },
+    whyTitle: 'Por que pode ser para você',
+    why: [
+      { text: 'Você deu 9 a Cais, do mesmo roteirista', strength: 'forte' },
+      {
+        text: 'Drama de ritmo lento, como os que você termina',
+        strength: 'moderada',
+      },
+      {
+        text: 'Longo para uma noite de semana',
+        strength: 'fraca',
+        against: true,
+      },
+    ],
+    actions: [{ kind: 'want' }, { kind: 'veto' }],
+  },
+}
+
+/** Her history on the series: the first season and the start of the
+ * second. */
+const WATCHED = [
+  'ep-1-1',
+  'ep-1-2',
+  'ep-1-3',
+  'ep-1-4',
+  'ep-1-5',
+  'ep-1-6',
+  'ep-2-1',
+  'ep-2-2',
+  'ep-2-3',
+]
+
+export const SHOW_PROGRESS = {
+  person: ANA.person,
+  name: ANA.name,
+  watched: WATCHED,
+  next: 'T2:E4',
+}
+
+export const SHOW_PAGE: TitlePage = {
+  id: SHOW.id,
+  kind: 'show',
+  viewerProgress: { watched: WATCHED, next: 'T2:E4' },
+  about: {
+    ageRating: '12 anos',
+    votes: '12 mil votos',
+    imdbUrl: 'https://www.imdb.com/title/tt9000701/',
+    cast: [
+      { name: 'Rosa Amaral', character: 'Dona Celeste' },
+      { name: 'Davi Montes', character: 'Juca' },
+    ],
+    critics: ['88% no Rotten Tomatoes'],
+  },
+  you: {
+    rating: 8,
+    whyTitle: 'Por que pode ser para você',
+    why: [
+      { text: 'Você viu nove episódios em duas semanas', strength: 'forte' },
+    ],
+    actions: [{ kind: 'unwant' }],
+  },
+}
+
+const TITLES = [
+  'A chegada',
+  'Hóspede da chuva',
+  'O forno a lenha',
+  'Cartas na portaria',
+  'Neblina',
+  'Fim de estação',
+]
+
+const SYNOPSES = [
+  'Juca chega à pousada com uma mala e nenhuma explicação.',
+  'Uma tempestade prende na serra um casal que só queria passar a noite.',
+  'Dona Celeste aposta o mês inteiro numa receita da avó.',
+]
+
+const episode = (season: number, number: number): Episode => ({
+  episode: `ep-${season}-${number}`,
+  season,
+  number,
+  code: `T${season}:E${number}`,
+  title: TITLES[(number - 1 + season) % TITLES.length]!,
+  synopsis: SYNOPSES[number % SYNOPSES.length],
+  playable: true,
+})
+
+export const SEASONS: Season[] = [1, 2].map((number) => ({
+  number,
+  episodes: [1, 2, 3, 4, 5, 6].map((n) => episode(number, n)),
+}))
+
+/** More titles for Início's rows, some without a poster. */
+const more: Film[] = [
+  {
+    id: 'tt9000901',
+    title: 'Maré Baixa',
+    year: 2015,
+    runtimeMinutes: 112,
+    imdbRating: 7.1,
+  },
+  {
+    id: 'tt9000902',
+    title: 'Os Inquilinos',
+    year: 2022,
+    runtimeMinutes: 94,
+    predicted: { value: 7.8, confidence: 0.6 },
+  },
+  {
+    id: 'tt9000903',
+    title: 'Bicicleta Azul',
+    year: 2017,
+    runtimeMinutes: 85,
+    imdbRating: 6.8,
+  },
+  {
+    id: 'tt9000904',
+    title: 'Sertão em Chamas',
+    year: 2010,
+    runtimeMinutes: 128,
+    imdbRating: 7.4,
+  },
+]
+
+/** Início as the server answers it: her Prateleiras, with what she
+ * started. */
+export const SHELF: ShelfData = {
+  title: 'Para você',
+  films: [FILM, cais, ...more],
+  home: {
+    shelves: [
+      {
+        slug: 'para-voce',
+        title: 'Para você',
+        films: [FILM, more[1]!, cais, more[0]!],
+      },
+      {
+        slug: 'leve',
+        title: 'Para uma noite leve',
+        films: [more[2]!, milagres, more[1]!],
+      },
+      {
+        slug: 'da-sua-lista',
+        title: 'Da sua lista',
+        films: [more[3]!, cais, FILM],
+      },
+      { slug: 'series', title: 'Séries para você', films: [SHOW] },
+    ],
+  },
+  unfinished: [
+    {
+      ...milagres,
+      episode: undefined,
+      position: 40 * 60000,
+      lengthMs: 96 * 60000,
+    },
+    {
+      ...SHOW,
+      position: 12 * 60000,
+      lengthMs: 31 * 60000,
+      episode: SEASONS[1]!.episodes[3],
+    },
+  ],
+}
+
+const space = async () => 48_000_000_000
+
+/** The downloads' client: room on this device, and a sheet nobody opens. */
+export const downloads = {
+  downloadSpace: space,
+  prepareDownload: async () => ({
+    options: { quality: 720, cellular: false },
+    editing: false,
+  }),
+  saveDownloadOptions: async () => undefined,
+}
+
+/** The title page's client: `page` for any title it reads. */
+export const titleClient = (page: TitlePage) => ({
+  title: async () => page,
+  rateTitle: async () => ({ notice: '', page }),
+  titleAction: async () => ({ notice: '', page }),
+})
+
+/** Her account, on a device no account signed in on. */
+export const account = personalClient(async () => ({}))
+
+/** The page cache's events: none come. */
+export const listen = () => () => undefined
+
+/** The Notas to settle (`notas-pendentes`): none. */
+export const noChoices = async () => ({ choices: [] })

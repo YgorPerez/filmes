@@ -85,12 +85,9 @@ it('finds the stories', () => {
   expect(Object.keys(MODULES).length).toBeGreaterThan(0)
 })
 
-const FILES = Object.entries(MODULES)
-  .sort(([a], [b]) => (a < b ? -1 : 1))
-  .map(([file, mod]) => [file.replace(/^(\.\.\/)+/, ''), mod] as const)
-
-describe.each(FILES)('%s', (_file, mod) => {
-  const stories = (
+/** A file's stories for this browser's room. */
+const roomStories = (mod: Module) =>
+  (
     Object.entries(composeStories(mod)) as Array<
       [
         string,
@@ -102,6 +99,15 @@ describe.each(FILES)('%s', (_file, mod) => {
       ]
     >
   ).filter(([, story]) => room === 'site' || story.tags.includes(room))
+
+// A page on one client only (#2723) has no story in the other room.
+const FILES = Object.entries(MODULES)
+  .sort(([a], [b]) => (a < b ? -1 : 1))
+  .map(([file, mod]) => [file.replace(/^(\.\.\/)+/, ''), mod] as const)
+  .filter(([, mod]) => roomStories(mod).length > 0)
+
+describe.each(FILES)('%s', (_file, mod) => {
+  const stories = roomStories(mod)
   it.each(stories)('%s', async (_name, story) => {
     await story.run()
     expect(story.parameters.tapTargets ? smallTapTargets() : []).toEqual([])

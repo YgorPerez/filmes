@@ -233,7 +233,8 @@ export function Navigation({
             ) : (
               <Image
                 source={asset(icon)}
-                style={{ height: 24, width: 24, tintColor: tint }}
+                tintColor={tint}
+                style={{ height: 24, width: 24 }}
               />
             )}
             {(!vertical || labels || !current || active !== '') && (

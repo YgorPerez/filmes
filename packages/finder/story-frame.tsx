@@ -1,6 +1,6 @@
 // The frame of a finder story (#2722, ADR 0008): the phone's dark room as
 // the app opens it (`index.tsx`), with uniwind's stylesheet and the APK's
-// faces. Both go in while the story is open and leave with it, so the web
+// faces. Both apply while the story is open and stop with it, so the web
 // stories that Storybook shows after it keep the site's own.
 import { useLayoutEffect, type ReactNode } from 'react'
 import { useWindowDimensions, View } from 'react-native'
@@ -25,15 +25,30 @@ const faces = Object.entries(FACES)
   )
   .join('\n')
 
+/** The sheet, in the page from the first story on and on only while one is
+ * open. uniwind indexes a sheet's rules a moment after it enters the page,
+ * and a field reads its colour (`accent-fg-2`) from that index as it first
+ * renders: a sheet that came and went with each story would be read before
+ * it was indexed. Its `media` turns it on and off instead. */
+const sheet = document.createElement('style')
+sheet.dataset.finder = 'story'
+sheet.media = 'not all'
+sheet.textContent = faces + '\n' + room
+document.head.append(sheet)
+
+let open = 0
+
+function show() {
+  open++
+  sheet.media = 'all'
+  return () => {
+    if (--open === 0) sheet.media = 'not all'
+  }
+}
+
 export function StoryFrame({ children }: { children: ReactNode }) {
   const { height } = useWindowDimensions()
-  useLayoutEffect(() => {
-    const style = document.createElement('style')
-    style.dataset.finder = 'story'
-    style.textContent = faces + '\n' + room
-    document.head.append(style)
-    return () => style.remove()
-  }, [])
+  useLayoutEffect(show, [])
   return (
     <View style={{ minHeight: height }}>
       <ViewportRoot>
