@@ -4,29 +4,16 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.Window
+import androidx.core.view.WindowCompat
 import cloud.temestudo.finder.device.R
-import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.ReactContext
-import com.facebook.react.common.SurfaceDelegateFactory
-import com.facebook.react.devsupport.DevSupportManagerFactory
-import com.facebook.react.devsupport.ReactInstanceDevHelper
-import com.facebook.react.devsupport.ReleaseDevSupportManager
-import com.facebook.react.devsupport.interfaces.DevBundleDownloadListener
-import com.facebook.react.devsupport.interfaces.DevLoadingViewManager
-import com.facebook.react.devsupport.interfaces.DevSupportManager
-import com.facebook.react.devsupport.interfaces.PausedInDebuggerOverlayManager
-import com.facebook.react.devsupport.interfaces.RedBoxHandler
-import com.facebook.react.packagerconnection.RequestHandler
-import expo.modules.core.interfaces.ApplicationLifecycleListener
-import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
-import expo.modules.core.interfaces.ReactNativeHostHandler
-import java.io.File
 import java.lang.ref.WeakReference
 
 /**
@@ -39,46 +26,6 @@ object FinderHost {
 
     internal fun reactContext(context: Context): ReactContext? =
         (context.applicationContext as? ReactApplication)?.reactHost?.currentReactContext
-}
-
-class FinderPackage : Package {
-    override fun createApplicationLifecycleListeners(context: Context) = listOf(object : ApplicationLifecycleListener {
-        override fun onCreate(application: Application) {
-            DownloadStore(application).discardInterrupted()
-            application.registerActivityLifecycleCallbacks(OnScreen { TorrentEngine.leave() })
-            // The artwork cache's size (VideoCache), before React Native starts Fresco with its default.
-            if (!Fresco.hasBeenInitialized()) Fresco.initialize(application, VideoCache.images(application).frescoConfig)
-            // The JavaScript the updater before expo-updates downloaded, 16 MB at most (#2867).
-            File(application.noBackupFilesDir, "bundles").deleteRecursively()
-        }
-    })
-
-    override fun createReactNativeHostHandlers(context: Context) = listOf(object : ReactNativeHostHandler {
-        // The APK, debug included, carries its JavaScript and never asks a Metro server for it, nor shows a red box.
-        override fun getUseDeveloperSupport() = false
-        override fun getDevSupportManagerFactory(): Any = object : DevSupportManagerFactory {
-            @Deprecated("Deprecated in React Native")
-            override fun create(
-                applicationContext: Context, reactInstanceManagerHelper: ReactInstanceDevHelper,
-                packagerPathForJSBundleName: String?, enableOnCreate: Boolean, redBoxHandler: RedBoxHandler?,
-                devBundleDownloadListener: DevBundleDownloadListener?, minNumShakes: Int,
-                customPackagerCommandHandlers: Map<String, RequestHandler>?, surfaceDelegateFactory: SurfaceDelegateFactory?,
-                devLoadingViewManager: DevLoadingViewManager?, pausedInDebuggerOverlayManager: PausedInDebuggerOverlayManager?,
-            ): DevSupportManager = ReleaseDevSupportManager()
-
-            override fun create(
-                applicationContext: Context, reactInstanceManagerHelper: ReactInstanceDevHelper,
-                packagerPathForJSBundleName: String?, enableOnCreate: Boolean, redBoxHandler: RedBoxHandler?,
-                devBundleDownloadListener: DevBundleDownloadListener?, minNumShakes: Int,
-                customPackagerCommandHandlers: Map<String, RequestHandler>?, surfaceDelegateFactory: SurfaceDelegateFactory?,
-                devLoadingViewManager: DevLoadingViewManager?, pausedInDebuggerOverlayManager: PausedInDebuggerOverlayManager?,
-                useDevSupport: Boolean,
-            ): DevSupportManager = ReleaseDevSupportManager()
-        }
-    })
-
-    override fun createReactActivityLifecycleListeners(activityContext: Context): List<ReactActivityLifecycleListener> =
-        listOf(FinderActivity())
 }
 
 /** Tells once no activity of the app is on screen any more. */
@@ -96,14 +43,32 @@ internal class OnScreen(private val left: () -> Unit) : Application.ActivityLife
     override fun onActivityDestroyed(activity: Activity) {}
 }
 
-private class FinderActivity : ReactActivityLifecycleListener {
+/**
+ * The three navigation buttons on the page's own colour, dark on a light page (#2709): React Native
+ * sets only the status bar's icons, and the system drew white buttons on a white strip.
+ */
+internal fun Activity.navigationBarFollowsPage(root: View) {
+    val bars = WindowCompat.getInsetsController(window, root)
+    root.viewTreeObserver.addOnPreDrawListener {
+        val light = bars.isAppearanceLightStatusBars
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && window.isNavigationBarContrastEnforced)
+            window.isNavigationBarContrastEnforced = false
+        if (bars.isAppearanceLightNavigationBars != light) bars.isAppearanceLightNavigationBars = light
+        true
+    }
+}
+
+internal class FinderActivity : ReactActivityLifecycleListener {
     override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
         val intent = activity.intent
         if ((savedInstanceState != null || intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) &&
             intent.data?.host in setOf("participar", "como-foi")) intent.data = null
         val root = activity.findViewById<View>(android.R.id.content)
         // The window's size after the landscape player (#2096): React Native 0.88 reads it from the activity itself.
-        if (!activity.isTelevision()) return
+        if (!activity.isTelevision()) {
+            activity.navigationBarFollowsPage(root)
+            return
+        }
         // Android TV may move focus before React subscribes to the first row.
         val density = activity.resources.displayMetrics.density
         val outline = GradientDrawable().apply {

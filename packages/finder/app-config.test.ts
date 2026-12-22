@@ -328,3 +328,15 @@ await test("the site keeps the pages the app has no route for, and its old name'
   ])
     assert.ok(!verified(link), link)
 })
+
+await test('Expo registers the package that runs with the app (#2709)', async () => {
+  const { stdout } = await run(
+    'node_modules/.bin/expo-modules-autolinking',
+    ['resolve', '-p', 'android', '--json'],
+    { cwd: process.cwd(), maxBuffer: 2 ** 24 },
+  )
+  assert.match(
+    stdout,
+    /"packages":\["cloud\.temestudo\.finder\.FinderPackage"\]/,
+  )
+})

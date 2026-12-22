@@ -6,7 +6,13 @@ import { Disconnect } from './disconnect'
 import { Palette, useColors } from './palette'
 import { deviceDestinations } from './navigation'
 import { backStep } from './back'
-import { placePath, routeMove, screenPath, type Place } from './routes'
+import {
+  inShellPath,
+  placePath,
+  routeMove,
+  screenPath,
+  type Place,
+} from './routes'
 import {
   useFocusEffect,
   usePathname,
@@ -566,7 +572,14 @@ type Screen =
       menu?: Menu
     }
   /** `tab`: the page that failed keeps her tabs (#2170). */
-  | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
+  | {
+      kind: 'error'
+      retry?: ScreenLoader
+      /** What she was opening (#2709): the same options try it again. */
+      options?: OpenOptions
+      timeout?: boolean
+      tab?: Tab
+    }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
   | { kind: 'library'; person: string; name: string; films: Download[] }
@@ -1227,7 +1240,8 @@ function useScreen() {
         }
         setScreen((current) => ({
           kind: 'error',
-          retry: shelves ? load : undefined,
+          retry: load,
+          options,
           timeout: code === 'timeout',
           tab: screenTab(current),
         }))
@@ -2132,15 +2146,18 @@ function Finder({ children }: { children: ReactNode }) {
     you: personalArea,
     friends: personalArea,
     error: (screen) => {
+      const shelves = screen.options?.shelves
       return (
         <>
           <PageTitle alert>
-            {screen.retry
+            {shelves
               ? 'Não foi possível abrir as prateleiras'
-              : 'Não foi possível abrir o Finder'}
+              : shelfShell
+                ? 'Não foi possível abrir esta página'
+                : 'Não foi possível abrir o Finder'}
           </PageTitle>
           <Text className={body}>
-            {screen.retry
+            {shelves
               ? screen.timeout
                 ? 'O servidor demorou para responder. Tente de novo com a mesma seleção.'
                 : 'Tente de novo ou volte para escolher outro perfil.'
@@ -2151,15 +2168,15 @@ function Finder({ children }: { children: ReactNode }) {
             preferred
             onPress={() =>
               screen.retry
-                ? void open(screen.retry, { shelves: true })
+                ? void open(screen.retry, screen.options)
                 : returnHome()
             }
           >
             <Text className={primaryLabel}>Tentar novamente</Text>
           </Choice>
           {lastShelf.last()
-            ? button('Voltar ao Início', returnHome)
-            : screen.retry &&
+            ? button('Voltar ao Início', shelfShell ? goHome : returnHome)
+            : shelves &&
               device.television &&
               button('Voltar aos perfis', () => void open(home))}
           {button('Downloads', downloads)}
@@ -3931,9 +3948,25 @@ function Finder({ children }: { children: ReactNode }) {
   const [transientFrame] = useState(pageFrame)
   const transient = shownPath === undefined && framed(screen, transientFrame)
   const inShell = !!shelfShell && segments[0] === '(abas)'
+  // The native stack takes a moment to draw her shell after Perfis: until
+  // then Perfis' route shows what came last, not its page again (#2709).
+  const [onItsWay, setOnItsWay] = useState<Screen>()
+  if (shownPath === undefined && screen !== onItsWay) setOnItsWay(screen)
+  else if (shownPath && !inShellPath(shownPath) && onItsWay)
+    setOnItsWay(undefined)
+  // A kept Início opens with no page on its way before it.
+  const taken: Screen | undefined =
+    shownPath && inShellPath(shownPath)
+      ? (onItsWay ?? {
+          kind: 'start',
+          shape: shownPath === '/' ? 'home' : 'list',
+          shelves: false,
+        })
+      : onItsWay
   const routes: FinderRoutes = {
     path: shownPath,
     screen,
+    onItsWay: taken,
     framed,
     transient: transient || undefined,
     inShell,

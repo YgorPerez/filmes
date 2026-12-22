@@ -2,7 +2,13 @@ import { strict as assert } from 'node:assert'
 import { readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { linkPlace, routeMove, placePath, screenPath } from './routes.ts'
+import {
+  inShellPath,
+  linkPlace,
+  routeMove,
+  placePath,
+  screenPath,
+} from './routes.ts'
 import { galleryHref, type GallerySearch } from './filter-query.ts'
 import { listenLinks, redirectSystemPath } from './incoming-link.ts'
 
@@ -462,4 +468,17 @@ void test('a link to a film she came through goes back to it, which the router a
     routeMove(['/', '/filme/tt0000001', '/filme/tt0000002'], heard[0]!),
     { move: 'pop', stack: ['/', '/filme/tt0000001'] },
   )
+})
+
+void test('Perfis, the login, Downloads and the filters stand outside her shell', () => {
+  for (const path of [
+    '/perfis',
+    '/entrar',
+    '/parear',
+    '/downloads/ana',
+    '/explorar/filtros/genero',
+  ])
+    assert.equal(inShellPath(path), false, path)
+  for (const path of ['/', '/explorar', '/filme/tt0133093', '/voce'])
+    assert.equal(inShellPath(path), true, path)
 })
