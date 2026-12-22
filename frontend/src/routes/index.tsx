@@ -14,6 +14,7 @@ import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
+import { keptShelves, useLastShelves } from '#/ui/last-shelves'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
@@ -51,10 +52,12 @@ export const Route = createFileRoute('/')({
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()
-    const shelves = readHomeShelves().catch(() => ({
-      failed: true,
-      shelves: [],
-    }))
+    // A reread that fails keeps the ones she had (#2877).
+    const shelves = readHomeShelves()
+      .catch(() => ({ failed: true, shelves: [] }))
+      .then((came) =>
+        came.failed ? (keptShelves(queryClient, owner.person) ?? came) : came,
+      )
     const [landing, alert] = await Promise.all([
       readHomeLanding(),
       adminPushAlert(owner, queryClient),
@@ -96,8 +99,13 @@ function HomeRoute() {
 
 function HomePage() {
   const data = Route.useLoaderData()
-  const { owner } = Route.useRouteContext()
+  const { owner, queryClient } = Route.useRouteContext()
   const search = Route.useSearch()
+  const lastShelves = useLastShelves(
+    queryClient,
+    owner?.person ?? '',
+    data.visitor === null ? data.shelves : undefined,
+  )
   if (data.visitor !== null || !owner) return null
   const { home, shows, shelves, unfinished, fractions } = data
   // Hoje's landing is the home, and its end lists what lives under the
@@ -117,6 +125,7 @@ function HomePage() {
       }
       home={home}
       shelves={shelves}
+      lastShelves={lastShelves}
       loadShelf={loadShelf}
       shows={shows}
       unfinished={unfinished}
