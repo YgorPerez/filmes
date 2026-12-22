@@ -544,11 +544,32 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('button', { name: 'Assistir filme' }),
   ).toBeVisible()
   await snap(page, info, 'filtered-film')
-  await page.goBack()
-  await expect(title).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Tirar Drama' })).toBeVisible()
+  // What she types before the page hydrates stays in the box (#2831), and
+  // an Enter that early leaves the page as it is.
+  // The service worker would answer the scripts from its cache, unheld.
+  await page.evaluate(async () => {
+    const workers = await navigator.serviceWorker.getRegistrations()
+    await Promise.all(workers.map((worker) => worker.unregister()))
+  })
+  const scripts = '**/assets/*.js'
+  let hydrate = () => {}
+  const held = new Promise<void>((resolve) => {
+    hydrate = resolve
+  })
+  await page.route(scripts, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goBack({ waitUntil: 'commit' })
   const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
   await search.fill('zzzzzz')
+  await search.press('Enter')
+  hydrate()
+  await reactHydrated(search)
+  await page.unroute(scripts)
+  await expect(title).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tirar Drama' })).toBeVisible()
+  await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
   await expect(
     page.getByText('Nenhum filme ou série encontrado.'),

@@ -19,13 +19,21 @@ import {
   type GallerySearch,
   type ListState,
 } from '@filmes/finder/filter-query'
-import { titleFilters } from '@filmes/finder/title-search'
+import { TitleSearch, titleFilters } from '@filmes/finder/title-search'
 import type { ExploreHeadProps } from '@filmes/finder/web-discovery'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { TriChip } from './ds/chip'
-import { Select } from './ds/field'
+import { IconButton } from './ds/button'
+import { Select, TextField } from './ds/field'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import { Segmented } from './ds/segmented'
 import {
@@ -36,7 +44,8 @@ import {
   KindChips,
   ShelfChips,
 } from './explore-header'
-import { GalleryTitleSearch, QuickMenu } from './gallery'
+import { QuickMenu } from './gallery'
+import { GALLERY } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 
 // Explorar's header in a Casa session (#2831): the site's own two rows and
@@ -345,9 +354,17 @@ function QuickChips({
   )
 }
 
-/** The search box: Enter searches, since each search opens a page. */
+/** The search box: Enter searches, since each search opens a page. Every
+ * way in, Back too, loads the document, so she may type before React is
+ * here: the box keeps that text, which React would put back to the
+ * address's, and an Enter that early does nothing (`method="dialog"`). */
 function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
   const [text, type] = useState(filters.q ?? '')
+  const box = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    const typed = box.current?.querySelector('input')?.value
+    if (typed !== undefined) type(typed)
+  }, [])
   // A search is the Catálogo's: it leaves a Destaque of its own.
   const { destaque: _, ...own } = filters
   const send = (value: string) => go(titleFilters(own, value))
@@ -355,7 +372,40 @@ function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
     type('')
     if (filters.q) send('')
   }
-  return <GalleryTitleSearch field={{ text, type, send, clear }} />
+  return (
+    <form
+      ref={box}
+      role="search"
+      method="dialog"
+      className="flex min-w-0 flex-1 items-end gap-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        send(text)
+      }}
+    >
+      <div className="min-w-0 flex-1">
+        <TitleSearch value={text} change={type} submit={send}>
+          {(field) => (
+            <TextField
+              type="search"
+              name="q"
+              icon="search"
+              label={field.label}
+              hideLabel
+              placeholder={field.placeholder}
+              autoComplete="off"
+              enterKeyHint="search"
+              value={field.value}
+              onChange={(event) => field.change(event.target.value)}
+            />
+          )}
+        </TitleSearch>
+      </div>
+      {text !== '' && (
+        <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
+      )}
+    </form>
+  )
 }
 
 /** How the galeria's query reads in this address, and back: the group and
