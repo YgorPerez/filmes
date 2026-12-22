@@ -1,14 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { QueueScreen } from '../film-list'
 import { onScreen } from './screen.fixture'
 
 // `/meu-gosto/fila`, the resolution queue: a film of Bruno's Letterboxd the
 // Catálogo did not find, with TMDB's two suggestions to tell apart, and the
-// Catálogo's search for its name already answered (a search the story
-// started itself would ask the server, which no story has).
-
-const QUERY = 'O Auto da Compadecida'
+// fold with the Catálogo's search.
 
 export default {
   title: 'Screens/Fila',
@@ -16,32 +13,6 @@ export default {
   ...onScreen('/meu-gosto/fila'),
   args: {
     viewer: 'bruno',
-    search: {
-      item: 'fila-1',
-      answer: {
-        query: QUERY,
-        found: {
-          query: QUERY,
-          films: [
-            {
-              id: 'tt0271383',
-              title: QUERY,
-              brTitle: QUERY,
-              originalTitle: null,
-              year: 2000,
-              votes: 61000,
-              rating: 8.6,
-              directors: ['Guel Arraes'],
-              exact: true,
-            },
-          ],
-          shows: [],
-          people: [],
-          genres: [],
-          series: [],
-        },
-      },
-    },
     queue: {
       names: { bruno: 'Bruno', lia: 'Lia' },
       attributions: [],
@@ -92,11 +63,13 @@ export default {
   },
 } satisfies Meta<typeof QueueScreen>
 
-/** The Catálogo's search is the combobox, drawn once its module comes. */
+/** The fold opens on the Catálogo's search, its field with the name. */
 export const Web: StoryObj<typeof QueueScreen> = {
   play: async ({ canvasElement }) => {
-    await expect(
-      await within(canvasElement).findByRole('combobox'),
-    ).toBeVisible()
+    const page = within(canvasElement)
+    await userEvent.click(page.getByText('Buscar outro título'))
+    await expect(await page.findByRole('combobox')).toHaveValue(
+      'O Auto da Compadecida',
+    )
   },
 }

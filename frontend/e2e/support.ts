@@ -414,11 +414,11 @@ export async function callPresente(page: Page, name: string) {
   await chip.check()
 }
 
-/** Opens the combobox of "Chamar mais alguém" (a select before the
- * JavaScript) and takes `option` of its list. */
+/** Opens the combobox of "Chamar mais alguém" and takes `option` of its
+ * list. */
 export async function pickOther(page: Page, option: Locator) {
   const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.click()
   await page
     .getByRole('listbox', { name: 'Pessoas para chamar' })
@@ -512,8 +512,7 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
-/** The head's ⋯ once the page has hydrated: a sheet's button (#1533),
- * not the `<details>` the server draws first. */
+/** The head's ⋯: a sheet's button (#1533). */
 export const sessionMenuButton = (page: Page) =>
   page.locator(
     'button[aria-haspopup="dialog"][aria-label="Mais ações da Sessão"]',
@@ -531,10 +530,8 @@ export async function openSessionMenu(page: Page) {
 
 /** The Link para os Presentes on a Session's Cartaz: in the dialog that
  * "Chamar", in the head's ⋯ (#1533), opens (#1037, #1509).
- * Gives its address and closes the dialog. Before the page hydrates the
- * ⋯ is a menu of links, Chamar one to the Link da Sessão itself (#1090),
- * so its button is waited for and the click tried again until the dialog
- * opens. */
+ * Gives its address and closes the dialog. Before the page hydrates a tap
+ * does nothing, so it is tried again until the dialog opens. */
 export async function sessionLinkOn(page: Page): Promise<string> {
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   await expect(async () => {

@@ -72,6 +72,9 @@ export const EXPLORE_WORDS = {
    * and, with a Casa that has Serviços, Chegou. */
   releases: 'Lançamentos',
   arrivals: 'Chegou',
+  /** Chegou with nothing in it, on the phone and the TV (#2868). */
+  noArrivals:
+    'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',
   /** The header's first row (#2715): the page's name for a screen reader,
    * the sheet's button and the mode's link each way. */
   title: 'Explorar',

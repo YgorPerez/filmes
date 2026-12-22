@@ -18,6 +18,7 @@ import {
   expect,
   loginAsBruno,
   openSessionMenu,
+  reactHydrated,
   toStep,
   notice,
   snap,
@@ -64,9 +65,7 @@ async function send(page: Page, id: string, done: string, says: string) {
 }
 
 const hydrated = (page: Page) =>
-  expect(
-    card(page, 1).getByRole('button', { name: /^Já vi( · \d+)?$/ }),
-  ).toBeVisible()
+  reactHydrated(card(page, 1).getByRole('button', { name: /^Já vi( · \d+)?$/ }))
 
 const cards = (page: Page) => page.getByRole('article')
 async function openSheet(page: Page, n: number) {

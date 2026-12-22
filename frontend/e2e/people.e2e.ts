@@ -52,7 +52,9 @@ async function target(
   query: string,
   pick: RegExp,
 ) {
-  await form.getByRole('combobox', { name: label }).fill(query)
+  const field = form.getByRole('combobox', { name: label })
+  await reactHydrated(field)
+  await field.fill(query)
   await form.getByRole('option', { name: pick }).first().click()
 }
 

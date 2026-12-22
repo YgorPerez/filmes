@@ -78,9 +78,9 @@ export const SMOKE_E2E = ['login.e2e.ts', 'perf-budget.e2e.ts'] as const
 
 /** What Storybook builds and tests: UI pieces, styles, fonts, Storybook config
  * and stand-ins, public assets, the story linter, and the finder's screens,
- * styles and stories (#2722). */
+ * pieces (`ui/`), routes (`app/`), styles and stories (#2722). */
 const RUNS_STORIES = [
-  /^packages\/finder\/(?![^/]*\.test\.ts$)[^/]+\.(tsx?|css)$/,
+  /^packages\/finder\/((ui|app)\/.+|(?![^/]*\.test\.ts$)[^/]+)\.(tsx?|css)$/,
   /^frontend\/src\/ui\//,
   /^frontend\/src\/styles\.css$/,
   /^frontend\/src\/fonts\//,

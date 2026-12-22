@@ -131,7 +131,7 @@ import { Label } from './shadcn/label'
 
 // A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation under it, whose button is the danger one.
 // A danger outline on every row of Quem está, the Coleção and Queremos ver read as alarm; the colour waits for the
-// step that removes. Before the JavaScript, the fold is a plain <details> and the form inside it a plain post.
+// step that removes.
 
 function RemoveFold({
   label,
@@ -240,7 +240,7 @@ const HOUSEHOLD_STATS = {
 // A Casa's Coleção (#656), on its page after the Serviços: the films it has on disc or as a file, which Só o que
 // temos lets through even with no streaming offer. Each film says how the Casa has it and has its "Tirar"; under them
 // the Catálogo search and disco or arquivo put one more in (a film it has already only changes the format). Each form
-// is a plain post to `/casas/<slug>/colecao`, so it works before the JavaScript. Folded by default (#938), with how
+// is a plain post to `/casas/<slug>/colecao`. Folded by default (#938), with how
 // many films it has; it opens when its form came back.
 
 /** One film: its title, how the Casa has it, and "Tirar". */
@@ -2110,7 +2110,7 @@ const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal =>
 /** "Salvar como Programa", the last chip of a session form's Programas
  * and Climas (#1157): it opens its small form in place, the name and its
  * button, which posts the form with `salvar-programa=sim`. A native
- * disclosure, so it opens before the JavaScript. Open, and the name
+ * disclosure. Open, and the name
  * marked, when the form came back refused for it (`refusal`); open with a
  * notice once `saved`. */
 export function SaveProgram({
@@ -2160,8 +2160,7 @@ export function SaveProgram({
   )
 }
 
-/** A form of Meu gosto's list: a plain POST, by `fetch` once the
- * JavaScript is in. */
+/** A form of Meu gosto's list: it posts by `fetch`. */
 function ProgramForm({
   values,
   label,

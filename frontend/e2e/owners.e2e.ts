@@ -96,7 +96,7 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await page.locator('input[name="filme"]').first().check()
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
-  // Before the form hydrates, the button posts with no confirmation.
+  // The form takes no tap before it hydrates.
   const send = page.getByRole('button', { name: 'Gravar e fechar a Sessão' })
   await reactHydrated(send)
   await send.click()

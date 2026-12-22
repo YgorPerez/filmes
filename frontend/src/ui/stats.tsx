@@ -2113,8 +2113,7 @@ function rankingsOf(stats: ShownStats): ShownRanking[] {
 }
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the system share sheet with the PNG itself where
-// the browser shares files (a phone), else saves it as "Baixar imagem" does. "Baixar imagem" is a plain link, so it
-// works before the script and without it. Dismissing the sheet says nothing. On her own Retrospectiva and on her
+// the browser shares files (a phone), else saves it as "Baixar imagem" does. "Baixar imagem" is a plain link. Dismissing the sheet says nothing. On her own Retrospectiva and on her
 // Perfil's (#1044).
 
 const noSubscription = () => () => {}

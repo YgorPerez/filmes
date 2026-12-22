@@ -1,12 +1,10 @@
-import { AppLink, Button as SagaPickerButton, BusyLabel } from './ds/button'
+import { Button as SagaPickerButton, BusyLabel } from './ds/button'
 import { controlValues, buttonVariants } from './session-actions'
-import type { EntityMatch, FilmMatch, FilmRef, ShowMatch } from '@filmes/engine'
-import { titlePath } from '#/content/paths'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { EntityMatch, FilmMatch, FilmRef } from '@filmes/engine'
+import { useEffect, useRef, useState } from 'react'
 import { searchFieldOf } from '#/content/person-action'
 import {
   CATALOG_SEARCH,
-  useSearchCovers,
   filmItem,
   filmOptions,
   foundTitle,
@@ -17,26 +15,13 @@ import {
   type SearchAnswer,
 } from './film-search'
 import { PERSON } from './account-labels'
-import { FIELD, formButtonClass, CHOSEN_PRESSED } from './ds/button-class'
-import { useGetForm, leave } from './mutation-submit'
-import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
+import { CHOSEN_PRESSED } from './ds/button-class'
+import { ValidatedForm, PostAnswers } from './post-form'
 import { FormButton as Button } from './shadcn/button'
-import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, Icon as SagaPickerIcon } from './ds/icons'
 import { Alert, Notice } from './ds/notice'
-import {
-  CatalogCombobox,
-  type ComboOption,
-  SearchResultRow,
-} from './catalog-combobox'
-import {
-  Item,
-  Meta,
-  Section,
-  Submit,
-  ActionTextField,
-  useFieldProblem,
-} from './person-parts'
+import { CatalogCombobox, type ComboOption } from './catalog-combobox'
+import { useFieldProblem } from './person-parts'
 import { linkSagaSubmit, ownerSagaSubmit } from '#/content/people-mutations'
 import type {
   SagaChoice,
@@ -53,36 +38,6 @@ import { TextField } from './ds/field'
 // The film lookups of the Dono screens (#128, #273, #274): the Catálogo search card, a form's target and "Parecido
 // com". Apart from `person-parts`, so a page with only a section and a field does not load the search (#898).
 
-/** A link that looks like a button: `primary` for the screen's main
- * action, `option` for the others. */
-function LinkButton({
-  href,
-  variant = 'option',
-  label,
-  children,
-}: {
-  href: string
-  variant?: 'primary' | 'option'
-  label?: string
-  children: ReactNode
-}) {
-  return (
-    <AppLink
-      href={href}
-      aria-label={label}
-      className={formButtonClass({ variant, className: 'self-start' })}
-    >
-      {children}
-    </AppLink>
-  )
-}
-
-// --- the Catálogo search ----------------------------------------------------
-//
-// The Catálogo search of the screens that take IDs (#128): a plain GET form to the page itself (`?buscar=`), so it
-// works before the JavaScript, and the results with their IDs. A film can carry a "Usar" link that puts its ID in the
-// page's form (`pick`).
-
 const filmText = (film: FilmRef) =>
   film.year === null ? film.title : `${film.title} (${film.year})`
 
@@ -90,122 +45,24 @@ const filmText = (film: FilmRef) =>
 const foundText = (film: FilmMatch) =>
   filmText({ ...film, title: foundTitle(film).title })
 
-/** How a film's "Usar" takes it: a link to the page with it (`pick`,
- * before the JavaScript), or in place (`onPick`). */
-export type Pick = {
-  pick?: (id: string) => string
-  onPick?: (film: { id: string; label: string }) => void
-  /** The button's words, when it is not "Usar" (the rating screen's "Dar
-   * nota"). */
-  pickAs?: PickWords
-}
-
-export type PickWords = {
-  text: string
-  label: (title: string) => string
-  /** The rating screen's results (#274): no ID, the directors as the card
-   * says them, and her Nota of a film she rated, whose pick then changes
-   * it (`change`). */
-  card?: {
-    directedBy: (names: readonly string[]) => string
-    rated: (id: string) => number | undefined
-    ratedText: (rating: number) => string
-    change: { text: string; label: (title: string) => string }
-  }
-}
-
-/** "Usar": the link, or the button that takes the film in place. */
+/** "Usar": the button that takes the film in place. */
 export function PickFilm({
-  id,
   label,
-  pick,
   onPick,
-  pickAs = { text: CATALOG_SEARCH.pick, label: CATALOG_SEARCH.pickLabel },
-}: Pick & { id: string; label: string }) {
-  if (onPick)
-    return (
-      <Button
-        type="button"
-        variant="option"
-        className="self-start"
-        aria-label={pickAs.label(label)}
-        onClick={() => onPick({ id, label })}
-      >
-        {pickAs.text}
-      </Button>
-    )
-  if (!pick) return null
+}: {
+  label: string
+  onPick: () => void
+}) {
   return (
-    <LinkButton href={pick(id)} label={pickAs.label(label)}>
-      {pickAs.text}
-    </LinkButton>
-  )
-}
-
-function FilmItem({
-  film,
-  pick,
-  onPick,
-  pickAs,
-  poster,
-}: Pick & { film: FilmMatch; poster: string | null }) {
-  const card = pickAs?.card
-  const rating = card?.rated(film.id)
-  const title = foundText(film)
-  return (
-    <Item
-      actions={
-        <PickFilm
-          id={film.id}
-          label={title}
-          pick={pick}
-          onPick={onPick}
-          pickAs={card && rating !== undefined ? card.change : pickAs}
-        />
-      }
+    <Button
+      type="button"
+      variant="option"
+      className="self-start"
+      aria-label={CATALOG_SEARCH.pickLabel(label)}
+      onClick={onPick}
     >
-      <SearchResultRow
-        item={filmItem(film)}
-        poster={poster}
-        aside={
-          card && rating !== undefined ? card.ratedText(rating) : undefined
-        }
-      />
-    </Item>
-  )
-}
-
-/** A Série de TV found: a link to its page (#529), no "Usar". */
-function ShowItem({ show }: { show: ShowMatch }) {
-  const { votes, seasons } = CATALOG_SEARCH
-  const years =
-    show.year === null ? '' : ` (${show.year}–${show.endYear ?? ''})`
-  return (
-    <Item>
-      <AppLink
-        href={titlePath(show.id, 'show')}
-        className="font-semibold underline"
-      >
-        {`${show.title}${years}`}
-      </AppLink>
-      <Meta parts={[seasons(show.seasons), votes(show.votes)]} />
-    </Item>
-  )
-}
-
-function EntityItem({ entity }: { entity: EntityMatch }) {
-  const { links, films } = CATALOG_SEARCH
-  return (
-    <Item>
-      <span className="font-semibold">{entity.label}</span>
-      <Meta
-        parts={[
-          entity.links.map((link) => links[link]).join(', '),
-          films(entity.filmCount),
-          entity.knownFor.map(filmText).join(', '),
-        ]}
-      />
-    </Item>
+      {CATALOG_SEARCH.pick}
+    </Button>
   )
 }
 
@@ -216,166 +73,55 @@ const entityText = (entity: EntityMatch) =>
     entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
   )
 
-function Group({ title, children }: { title: string; children: ReactNode[] }) {
-  if (children.length === 0) return null
-  return (
-    <div className="flex flex-col gap-xs">
-      <h3 className="font-display text-label text-ink-2 uppercase">{title}</h3>
-      <ul className="flex flex-col">{children}</ul>
-    </div>
-  )
-}
-
-function CatalogResults({
-  answer,
-  pick,
-  onPick,
-  pickAs,
-}: Pick & {
-  answer: SearchAnswer
-}) {
-  const { groups, results, none, refusals } = CATALOG_SEARCH
-  const covers = useSearchCovers(
-    'found' in answer ? answer.found.films.map((f) => f.id) : [],
-  )
-  if ('refused' in answer) return <Alert>{refusals[answer.refused]}</Alert>
-  const { films, people, genres, series, shows } = answer.found
-  const entities = (list: readonly EntityMatch[]) =>
-    list.map((e) => <EntityItem key={e.id} entity={e} />)
-  const empty =
-    films.length +
-      people.length +
-      genres.length +
-      series.length +
-      shows.length ===
-    0
-  return (
-    <div className="flex flex-col gap-xl" aria-label={results(answer.query)}>
-      <p className="text-meta text-ink-2" role="status">
-        {empty ? none : results(answer.query)}
-      </p>
-      <Group title={groups.films}>
-        {films.map((f) => (
-          <FilmItem
-            key={f.id}
-            film={f}
-            poster={covers[f.id] ?? null}
-            pick={pick}
-            onPick={onPick}
-            pickAs={pickAs}
-          />
-        ))}
-      </Group>
-      <Group title={groups.shows}>
-        {shows.map((show) => (
-          <ShowItem key={show.id} show={show} />
-        ))}
-      </Group>
-      <Group title={groups.people}>{entities(people)}</Group>
-      <Group title={groups.genres}>{entities(genres)}</Group>
-      <Group title={groups.series}>{entities(series)}</Group>
-    </div>
-  )
-}
-
 // --- the target of a Pessoa's form ------------------------------------------
 //
-// What a Veto, a Declarado, a Relato or a Já visto is about (#273): with the JavaScript, a search by name whose
-// result, picked, fills the hidden field the form posts and shows as a chip ("Terror · gênero"); a Veto also offers
-// the tag groups as pills. Before the JavaScript, the field takes the ID (tt… or Q…), as the server reads it.
+// What a Veto, a Declarado, a Relato or a Já visto is about (#273): a search by name whose result, picked, fills the
+// hidden field the form posts and shows as a chip ("Terror · gênero"); a Veto also offers the tag groups as pills.
 
 /** A tag group a Veto can name. */
 type TagGroup = { key: string; label: string }
 
-/** The tag groups as pills: radios, so the form posts the marked one
- * before the JavaScript. With it, a second tap on the marked one lets it
- * go; before it, "nenhum" does. */
+const PILL =
+  'flex min-h-touch cursor-pointer items-center rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink select-none peer-checked:border-2 peer-checked:border-ink peer-checked:bg-surface-2 peer-checked:font-bold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus'
+
+/** The tag groups as pills, radios: a second tap on the marked one lets
+ * it go. */
 function GroupPills({
   groups,
-  initial = '',
   marked,
   onMark,
 }: {
   groups: readonly TagGroup[]
-  /** The group marked from the start: an edited Veto's (#330). */
-  initial?: string
-  /** With the JavaScript, the marked group, '' for none, and what a tap
-   * on a pill marks: the target search lets its pick go then. */
+  /** The marked group, '' for none, and what a tap on a pill marks: the
+   * target search lets its pick go then. */
   marked: string
   onMark: (key: string) => void
 }) {
-  const live = useHydrated()
   return (
     <fieldset className="flex flex-col gap-xs">
       <legend className="mb-xs font-display text-field-label">
         {PERSON.groupsLabel}
       </legend>
       <div className="flex flex-wrap gap-xs">
-        {live ? (
-          <LivePills groups={groups} marked={marked} onMark={onMark} />
-        ) : (
-          <PlainPills groups={groups} initial={initial} />
-        )}
+        {groups.map(({ key, label }) => (
+          <label key={key} className="flex">
+            <input
+              type="radio"
+              name="grupo"
+              value={key}
+              checked={marked === key}
+              onChange={() => onMark(key)}
+              onClick={() => {
+                if (marked === key) onMark('')
+              }}
+              className="peer sr-only"
+            />
+            <span className={PILL}>{label}</span>
+          </label>
+        ))}
       </div>
     </fieldset>
   )
-}
-
-const PILL =
-  'flex min-h-touch cursor-pointer items-center rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink select-none peer-checked:border-2 peer-checked:border-ink peer-checked:bg-surface-2 peer-checked:font-bold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus'
-
-/** The pills before the JavaScript: "nenhum" first and marked, so the
- * form posts no group unless one is marked. */
-function PlainPills({
-  groups,
-  initial,
-}: {
-  groups: readonly TagGroup[]
-  initial: string
-}) {
-  return [{ key: '', label: PERSON.noGroup }, ...groups].map(
-    ({ key, label }) => (
-      <label key={key || 'nenhum'} className="flex">
-        <input
-          type="radio"
-          name="grupo"
-          value={key}
-          defaultChecked={key === initial}
-          className="peer sr-only"
-        />
-        <span className={PILL}>{label}</span>
-      </label>
-    ),
-  )
-}
-
-/** The pills with the JavaScript: a second tap on the marked one lets it
- * go. */
-function LivePills({
-  groups,
-  marked,
-  onMark: setMarked,
-}: {
-  groups: readonly TagGroup[]
-  marked: string
-  onMark: (key: string) => void
-}) {
-  return groups.map(({ key, label }) => (
-    <label key={key} className="flex">
-      <input
-        type="radio"
-        name="grupo"
-        value={key}
-        checked={marked === key}
-        onChange={() => setMarked(key)}
-        onClick={() => {
-          if (marked === key) setMarked('')
-        }}
-        className="peer sr-only"
-      />
-      <span className={PILL}>{label}</span>
-    </label>
-  ))
 }
 
 type TargetFieldProps = {
@@ -433,7 +179,6 @@ export function TargetField({
   describe,
   onPick,
 }: TargetFieldProps) {
-  const live = useHydrated()
   // One or the other (#330): picking a result lets the group go, and
   // marking a group lets the result go, so the form never shows both.
   const [picked, setPicked] = useState<Target | null>(initial)
@@ -443,30 +188,25 @@ export function TargetField({
   const before = useRef<Target | null>(null)
   return (
     <div
-      ref={live ? controlValues({ [name]: picked?.id ?? '' }) : undefined}
-      className={`flex flex-col ${live ? 'gap-lg' : 'gap-xl'}`}
+      ref={controlValues({ [name]: picked?.id ?? '' })}
+      className="flex flex-col gap-lg"
     >
-      {live ? (
-        <TargetSearch
-          name={name}
-          label={label}
-          hint={hint}
-          scope={scope}
-          picked={picked}
-          describe={describe}
-          onPick={(target) => {
-            setPicked(target)
-            onPick?.(target)
-            if (target !== null) setGroup('')
-          }}
-        />
-      ) : (
-        <PlainTargetField name={name} label={label} initial={initial} />
-      )}
+      <TargetSearch
+        name={name}
+        label={label}
+        hint={hint}
+        scope={scope}
+        picked={picked}
+        describe={describe}
+        onPick={(target) => {
+          setPicked(target)
+          onPick?.(target)
+          if (target !== null) setGroup('')
+        }}
+      />
       {groups.length > 0 && (
         <GroupPills
           groups={groups}
-          initial={initialGroup}
           marked={group}
           onMark={(key) => {
             setGroup(key)
@@ -486,31 +226,7 @@ export function TargetField({
 
 export type Target = { id: string; label: string }
 
-/** The target before the JavaScript: a plain field for the tt or Q id. */
-function PlainTargetField({
-  name,
-  label,
-  initial,
-}: {
-  name: TargetFieldProps['name']
-  label: TargetFieldProps['label']
-  initial: TargetFieldProps['initial']
-}) {
-  const film = name === 'filme'
-  return (
-    <ActionTextField
-      name={name}
-      label={label}
-      hint={film ? PERSON.filmHint : PERSON.idHint}
-      pattern={film ? 'tt[0-9]+' : '(tt|Q)[0-9]+'}
-      required={film}
-      defaultValue={initial?.id}
-    />
-  )
-}
-
-/** The target with the JavaScript: the Catálogo combobox (#924); the
- * picked result fills the hidden field and shows as a chip. */
+/** The target's Catálogo combobox (#924): the picked result fills the hidden field and shows as a chip. */
 function TargetSearch({
   name,
   label,
@@ -637,149 +353,19 @@ function TargetChip({
   )
 }
 
-type CatalogSearchProps = Pick & {
-  action: string
-  scope: CatalogScope
-  answer: SearchAnswer | null
-  keep?: Readonly<Record<string, string | undefined>>
-  /** What the search is for here, over the default. */
-  lead?: string
-}
-
-/** The search card: the form, then the answer of the page's `?buscar=`.
- * `keep` are the page's other query values the search must not lose (the
- * films Nova Sessão already took for "Parecido com"). */
-export function CatalogSearch({
-  action,
-  scope,
-  answer,
-  keep = {},
-  pick,
-  onPick,
-  pickAs,
-  lead,
-}: CatalogSearchProps) {
-  const { title, leadFilms, leadAll, label, hint, submit } = CATALOG_SEARCH
-  const onSubmit = useGetForm()
-  const live = useHydrated()
-  const take = (target: Target) => {
-    if (onPick) onPick(target)
-    else if (pick) leave(pick(target.id))
-  }
-  return (
-    <Section
-      id="buscar-catalogo"
-      title={title}
-      lead={lead ?? (scope === 'films' ? leadFilms : leadAll)}
-    >
-      {live ? (
-        <CatalogCombobox
-          label={label}
-          hint={hint}
-          name="buscar"
-          initial={answer}
-          search={searchIn(scope)}
-          optionsOf={(found) =>
-            scope === 'films'
-              ? filmOptions(found).map((option) => ({
-                  ...option,
-                  value: { id: option.key, label: foundText(option.value) },
-                }))
-              : targetOptions(found, scope)
-          }
-          onPick={take}
-        />
-      ) : (
-        <PlainCatalogSearch
-          action={action}
-          answer={answer}
-          keep={keep}
-          pick={pick}
-          pickAs={pickAs}
-          onSubmit={onSubmit}
-          words={{ title, label, hint, submit }}
-        />
-      )}
-    </Section>
-  )
-}
-
-/** The search card before the JavaScript: a GET form to the page, and
- * the results of its `?buscar=`. */
-function PlainCatalogSearch({
-  action,
-  answer,
-  keep,
-  pick,
-  pickAs,
-  onSubmit,
-  words: { title, label, hint, submit },
-}: Pick & {
-  action: string
-  answer: SearchAnswer | null
-  keep: Readonly<Record<string, string | undefined>>
-  onSubmit: ReturnType<typeof useGetForm>
-  words: { title: string; label: string; hint: string; submit: string }
-}) {
-  return (
-    <>
-      <form
-        method="get"
-        action={action}
-        role="search"
-        aria-label={title}
-        ref={controlValues(keep)}
-        onSubmit={onSubmit}
-        className="flex flex-wrap items-end gap-sm"
-      >
-        <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
-          <span className="font-display text-field-label">
-            {label}{' '}
-            <span className="font-body font-normal text-ink-2">{hint}</span>
-          </span>
-          <input
-            type="search"
-            name="buscar"
-            defaultValue={answer?.query}
-            required
-            autoComplete="off"
-            className={`${FIELD} w-full`}
-          />
-        </label>
-        <Submit className="">{submit}</Submit>
-      </form>
-      {answer && <CatalogResults answer={answer} pick={pick} pickAs={pickAs} />}
-    </>
-  )
-}
-
 // The Catálogo search inside a form that posts (Nova Sessão, Contar como foi), and the films "Parecido com" took.
-//
-// Before the JavaScript, the search is a button that sends the form with `buscar-catalogo=sim`, so the server keeps
-// what the form holds and comes back with the search; Enter in the field searches too (the form's default button says
-// `tecla=enter`, and `buscado`, what the field came back with, tells a new search from one already run:
-// `searchAsked`). With the JavaScript (#235), it searches while the Dono types, the button goes, and Enter in the
-// field sends nothing.
+// It searches while the Dono types (#235), and Enter in the field sends nothing.
 
 /** The Catálogo search of `scope` for what the Dono types. */
 const searchIn = (scope: CatalogScope) => (text: string) =>
   scope === 'films' ? searchFilms(text) : searchCatalog(text, scope)
 
-/** The Catálogo search of a form that posts. With `fill`, the field is the
- * film the form sends (Contar como foi): picking a film sends its id, and
- * `onType` hears the Dono typing over it. With the JavaScript, the
- * Catálogo combobox (#924); before it, the field, the button and the
- * results of the page's search. */
-export function SessionFilmLookup(props: SessionLookupProps) {
-  const live = useHydrated()
-  return live ? <LiveLookup {...props} /> : <PlainLookup {...props} />
-}
-
-type SessionLookupProps = Pick & {
+type SessionLookupProps = {
   name: 'buscar' | 'busca'
   label: string
   answer: SearchAnswer | null
   value?: string
+  onPick: (film: { id: string; label: string }) => void
   fill?: boolean
   /** The field keeps what she typed after a pick (Parecido com takes
    * several). */
@@ -787,15 +373,16 @@ type SessionLookupProps = Pick & {
   onType?: () => void
 }
 
-/** The lookup with the JavaScript: picking a film gives it to `onPick` (or
- * opens `pick`'s address). The field posts what she typed; with `fill`,
- * the film picked instead, until she types again. */
-function LiveLookup({
+/** The Catálogo search of a form that posts, the Catálogo combobox
+ * (#924): picking a film gives it to `onPick`. The field posts what she
+ * typed; with `fill`, the field is the film the form sends (Contar como
+ * foi): the id of the film picked, until she types again, which `onType`
+ * hears. */
+export function SessionFilmLookup({
   name,
   label,
   answer: initial,
   value,
-  pick,
   onPick,
   fill = false,
   keep = false,
@@ -807,7 +394,6 @@ function LiveLookup({
     <section
       ref={controlValues({
         [name]: fill ? (chosen ?? typed) : undefined,
-        buscado: typed.trim(),
       })}
       aria-label={CATALOG_SEARCH.title}
       className="flex flex-col gap-lg"
@@ -823,8 +409,7 @@ function LiveLookup({
         onPick={(film) => {
           setChosen(film.id)
           if (!fill && !keep) setTyped('')
-          if (onPick) onPick({ id: film.id, label: foundText(film) })
-          else if (pick) leave(pick(film.id))
+          onPick({ id: film.id, label: foundText(film) })
         }}
         onType={(text) => {
           setTyped(text)
@@ -832,40 +417,6 @@ function LiveLookup({
           onType?.()
         }}
       />
-    </section>
-  )
-}
-
-/** The lookup before the JavaScript: the button sends the form with
- * `buscar-catalogo=sim`, and the page comes back with the results. */
-function PlainLookup({
-  name,
-  label,
-  answer,
-  value,
-  pick,
-  pickAs,
-}: SessionLookupProps) {
-  const typed = value ?? answer?.query ?? ''
-  return (
-    <section aria-label={CATALOG_SEARCH.title} className="flex flex-col gap-lg">
-      <div className="grid items-end gap-sm sm:grid-cols-[1fr_auto]">
-        <FieldLabel label={label}>
-          <input
-            type="search"
-            name={name}
-            defaultValue={typed}
-            autoComplete="off"
-            enterKeyHint="search"
-            className={`${FIELD} w-full`}
-          />
-        </FieldLabel>
-        <Submit name="buscar-catalogo" value="sim" formNoValidate>
-          {CATALOG_SEARCH.submit}
-        </Submit>
-      </div>
-
-      {answer && <CatalogResults answer={answer} pick={pick} pickAs={pickAs} />}
     </section>
   )
 }
@@ -984,9 +535,6 @@ const SAGA_PICKER = {
   search: 'Buscar uma saga pelo nome',
   /** In the field, as Explorar's: the label is for the screen reader. */
   searchPlaceholder: 'Buscar uma saga, como Harry Potter',
-  /** Only without the script: with it, the field searches as she types
-   * (#1653). */
-  searchButton: 'Buscar',
   short: 'Escreva pelo menos 2 letras.',
   none: (query: string) => `Nenhuma saga com “${query}”.`,
   famous: 'Ver as mais conhecidas',
@@ -1050,8 +598,7 @@ const SAGA_SHEET = {
 // posts the saga, each marked `filme` and its `nota-<id>` to `action` in
 // one write (`recordSeenBatch`). "Voltar um filme" goes back one film, and
 // after the last the sheet says what Gravar records (#1559). A film she has already is marked and
-// left out of the post. Needs the JavaScript, as the picker (Dono,
-// 2026-12-11).
+// left out of the post.
 
 /** What she can still change: the films not in her taste yet. */
 const open = (saga: SagaChoice) => saga.films.filter((film) => !film.seen)
@@ -1423,7 +970,7 @@ function SagaSheet({
 // The Sagas (#1490), shared by the screens where someone with few Notas says at once what she saw (the guest's "Traga
 // o seu gosto" on the Link da Sessão; Avaliar, #1492). The covers of the best known Sagas and a name search above
 // them; a tap opens the saga in its sheet (`saga-sheet.tsx`, #1513), which posts to `action`; the page says what it
-// recorded in a notice above the covers. The screen hands it its readers. Needs the JavaScript (Dono, 2026-12-10).
+// recorded in a notice above the covers. The screen hands it its readers.
 
 type Search = { query: string; found: ReadonlyArray<SagaCard> | null }
 
@@ -1534,8 +1081,7 @@ function SagaCover({
 
 /** The name search above the covers (#1653): the design system's
  * rounded field with its icon, that searches as she types; Enter at once,
- * never the form around it. "Buscar" is only for a browser without the
- * script. */
+ * never the form around it. */
 function SagaSearch({ list }: { list: ReturnType<typeof useSagaList> }) {
   return (
     <div className="flex flex-col gap-sm">
@@ -1557,16 +1103,6 @@ function SagaSearch({ list }: { list: ReturnType<typeof useSagaList> }) {
         autoComplete="off"
         aria-busy={list.busy || undefined}
       />
-      <button
-        type="button"
-        onClick={() => void list.find(list.typed, true)}
-        className={buttonVariants({
-          variant: 'option',
-          className: 'self-start scripting:hidden',
-        })}
-      >
-        {SAGA_PICKER.searchButton}
-      </button>
     </div>
   )
 }

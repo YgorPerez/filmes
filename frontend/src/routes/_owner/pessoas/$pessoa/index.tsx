@@ -33,7 +33,7 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
 function PersonRoute() {
   const { pessoa } = Route.useParams()
   const search = Route.useSearch()
-  const { feito, erro, em, campo, editar, item } = search
+  const { feito, erro, em, campo, item } = search
   const { page, shows } = Route.useLoaderData()
   return (
     <PersonScreen
@@ -43,7 +43,6 @@ function PersonRoute() {
       refusal={erro}
       spot={em}
       problem={readProblemParam(campo)}
-      editing={editar}
       saved={item}
       shows={shows}
       showDone={readShowDone(search)}
