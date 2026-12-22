@@ -46,7 +46,6 @@ export function Segmented<V extends string>({
       name={name}
       value={value}
       onValueChange={(next) => onChange(next as V)}
-      className="inline-flex w-full rounded-md bg-sunken p-1 font-ui"
     >
       {options.map((o) => {
         const on = o.value === value
@@ -55,10 +54,6 @@ export function Segmented<V extends string>({
             key={o.value}
             value={o.value}
             onClick={on ? onReselect : undefined}
-            className={cx(
-              'flex min-h-10 flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
-              on ? 'bg-lifted font-bold text-fg' : 'text-fg-2 hover:text-fg',
-            )}
           >
             {o.label}
           </RadioGroupItem>

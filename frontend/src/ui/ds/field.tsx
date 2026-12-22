@@ -106,7 +106,8 @@ export function TextField({
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, hint, error)}
-          className={cx(icon && 'pl-10', className)}
+          lens={icon !== undefined}
+          className={className}
           {...input}
         />
       </div>

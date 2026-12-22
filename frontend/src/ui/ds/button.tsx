@@ -6,7 +6,7 @@ import {
 } from 'react'
 import { type ButtonSize, type ButtonVariant } from './button-class'
 import { Icon, type IconName } from './icons'
-import { Button as ShadcnButton } from '../shadcn/button'
+import { ShadcnButton } from '../shadcn/button'
 
 // The design system's buttons (#986). `primary` is the screen's one main action, the velvet seat's red (one per
 // screen). `secondary` is every other action that matters: an outline on the raised surface. `quiet` is the small,

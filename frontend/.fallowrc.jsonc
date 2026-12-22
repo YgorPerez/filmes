@@ -26,6 +26,9 @@
     // TanStack Start's client and server entries import React DOM (hydrate,
     // stream); the app itself does not, yet.
     "react-dom",
+    // The shadcn CLI (#2747): `scripts/shadcn.ts` runs it as a command, by
+    // name, to generate `src/ui/shadcn/`. No import points to it.
+    "shadcn",
   ],
   "duplicates": {
     "ignore": [

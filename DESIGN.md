@@ -337,7 +337,7 @@ Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos 
 
 ### Botões: `button.tsx`
 
-O Button do shadcn (`shadcn/button.tsx`, sobre o do Base UI), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
+O Button do shadcn (`shadcn/button.tsx`, sobre o do Base UI), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink; `neutral` é o mesmo em fg-2, para o que pede cuidado e não é escolha dela), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
 
 ### Campos e seleção: `field.tsx`
 

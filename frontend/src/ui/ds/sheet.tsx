@@ -1,11 +1,7 @@
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './button'
 import { cx } from './cx'
-import {
-  Sheet as ShadcnSheet,
-  SheetContent,
-  SheetFooter,
-} from '../shadcn/sheet'
+import { ShadcnSheet, SheetContent, SheetFooter } from '../shadcn/sheet'
 import { useDragClose, useModal } from './sheet-behaviour'
 
 // The sheet (#986, #1342): the one layer the design system has, the one every screen's sheet is. On the phone it
@@ -14,9 +10,9 @@ import { useDragClose, useModal } from './sheet-behaviour'
 // 900px, `auto` sits in the middle and `tall` and `full` are a panel on the right, so the results stay in view.
 // Only `page` fills every viewport: a playing title sheet expands at its canonical URL so the video stays mounted.
 // `center` (Explorar's Mais filtros, #1478) is `tall` on the phone and a wide box in the middle from 900px, with no
-// panel's scrollbar beside the page's. It is shadcn's Sheet (`shadcn/sheet.tsx`) on the native modal `<dialog>`: the focus stays in it and goes back to what
-// opened it, Esc closes it, and the page behind does not scroll (`ds/tokens.css`). It closes by its X, by a tap in
-// the dimmed room and by dragging its top down. The house lights go down behind it (the scrim fades in); with reduced
+// panel's scrollbar beside the page's. It is shadcn's Sheet (`shadcn/sheet.tsx`) on the native modal `<dialog>`: the
+// focus stays in it and goes back to what opened it, Esc and the phone's Back close it, and the page behind does not
+// scroll (`ds/tokens.css`). It closes by its X, by a tap in the dimmed room and by dragging its top down. The house lights go down behind it (the scrim fades in); with reduced
 // motion it just shows.
 //
 // The header holds the close button, the title (on two lines at most, never cut short on one, #1590) and one optional
@@ -25,7 +21,7 @@ import { useDragClose, useModal } from './sheet-behaviour'
 // too, in Chrome's `overflow: auto`, and take the header off the top (#1590). `scrollSheetTo` scrolls the body alone.
 // The footer stays at the foot, above the phone's safe area.
 
-type SheetSize = 'page' | 'auto' | 'tall' | 'full' | 'center'
+import type { SheetSize } from '../shadcn/sheet'
 
 type SheetProps = {
   open: boolean
@@ -50,16 +46,6 @@ type SheetProps = {
    * without it. */
   initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
-}
-
-/** The dialog's own place and size, by `size`. */
-const PLACE: Record<SheetSize, string> = {
-  page: 'm-0 h-dvh max-h-none w-full max-w-none',
-  auto: 'mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
-  tall: 'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:m-0 min-[900px]:ml-auto min-[900px]:h-dvh min-[900px]:w-[440px] min-[900px]:rounded-none min-[900px]:border-l min-[900px]:border-line',
-  full: 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line',
-  center:
-    'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:my-auto min-[900px]:h-[min(85dvh,720px)] min-[900px]:w-[640px] min-[900px]:rounded-lg',
 }
 
 /** The panel's height, under the dialog's. */
@@ -102,13 +88,9 @@ export function Sheet({
         tabIndex={-1}
         aria-labelledby={title === undefined ? labelledBy : heading}
         aria-describedby={description === undefined ? undefined : describing}
-        data-size={size}
+        size={size}
+        bridge={bridge}
         data-theme={dark ? 'dark' : undefined}
-        className={cx(
-          'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
-          bridge && 'ds-bridge',
-          PLACE[size],
-        )}
       >
         <div className={cx('flex flex-col', HEIGHT[size])}>
           <SheetTop

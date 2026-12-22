@@ -19,7 +19,7 @@ import { cn } from './utils'
 const ICON =
   'inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-fg transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-ink'
 
-function Button({
+function ShadcnButton({
   className,
   variant,
   size,
@@ -62,4 +62,4 @@ function FormButton({
   )
 }
 
-export { Button, FormButton }
+export { ShadcnButton, FormButton }

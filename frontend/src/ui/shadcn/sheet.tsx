@@ -1,18 +1,29 @@
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog'
-import { useRef, type ComponentProps, type Ref } from 'react'
+import { useState, type ComponentProps, type Ref } from 'react'
 import { cn } from './utils'
 
 // shadcn's Sheet (#2747), from the CLI (`pnpm --filter frontend shadcn add
 // sheet`), on Base UI's Dialog, redrawn for the room as `carousel.tsx` is.
-// Base UI keeps the focus in the sheet, names it and counts the sheets open
-// over it. The popup is the browser's own modal `<dialog>`, portalled in
+// Base UI gives it its parts, its role and its open state. The popup is the browser's own modal `<dialog>`, portalled in
 // place, not into the body: the top layer puts it over the player's own
 // stacking, the theme of the screen around it (`data-theme`, the old
 // colours' bridge) reaches it, the `::backdrop` is the dimmed room, and the
 // phone's Back closes it as Esc does, through the dialog's `cancel`, which
 // Base UI never sees. The look and the sizes are `ds/sheet.tsx`'s.
 
-function Sheet({
+export type SheetSize = 'page' | 'auto' | 'tall' | 'full' | 'center'
+
+/** The dialog's own place and size, by `size`. */
+const PLACE: Record<SheetSize, string> = {
+  page: 'm-0 h-dvh max-h-none w-full max-w-none',
+  auto: 'mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
+  tall: 'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:m-0 min-[900px]:ml-auto min-[900px]:h-dvh min-[900px]:w-[440px] min-[900px]:rounded-none min-[900px]:border-l min-[900px]:border-line',
+  full: 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line',
+  center:
+    'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:my-auto min-[900px]:h-[min(85dvh,720px)] min-[900px]:w-[640px] min-[900px]:rounded-lg',
+}
+
+function ShadcnSheet({
   onClose,
   ...props
 }: Omit<SheetPrimitive.Root.Props, 'onOpenChange'> & {
@@ -21,6 +32,10 @@ function Sheet({
   return (
     <SheetPrimitive.Root
       data-slot="sheet"
+      // The native modal `<dialog>` is the modal: it makes the page behind
+      // inert and keeps the focus in. Base UI's own would hide the page
+      // from the reader with the sheet in it, since the sheet stays there.
+      modal={false}
       // Esc reaches the dialog as its `cancel` too: the sheet closes once.
       onOpenChange={(open, details) => {
         if (!open && details.reason !== 'escape-key') onClose()
@@ -37,34 +52,50 @@ function Sheet({
 function SheetContent({
   ref,
   onCancel,
+  size,
+  bridge,
   ...props
-}: Omit<SheetPrimitive.Popup.Props, 'ref' | 'render'> & {
+}: Omit<SheetPrimitive.Popup.Props, 'ref' | 'render' | 'className'> & {
   ref: Ref<HTMLDialogElement>
   onCancel: () => void
+  size: SheetSize
+  /** Inside, the old pieces' colour names read as the room's
+   * (`ds/bridge.css`). */
+  bridge: boolean
 }) {
-  const host = useRef<HTMLDivElement>(null)
+  // An element, not a ref: the portal waits for it (`null`), where a ref
+  // still empty when the portal looks would send it to the body.
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
   return (
-    <div ref={host} data-slot="sheet-host" className="contents">
+    <div ref={setHost} data-slot="sheet-host" className="contents">
       <SheetPrimitive.Portal keepMounted container={host}>
         <SheetPrimitive.Popup
-          data-slot="sheet-content"
-          // `useModal` gives the focus and takes it back, as it always did.
-          initialFocus={false}
-          finalFocus={false}
-          render={
+          // The `<dialog>` is the popup: Base UI's ref and props go on it.
+          ref={ref as unknown as Ref<HTMLDivElement>}
+          render={(popup) => (
             <dialog
-              ref={ref}
+              {...popup}
               // Esc and the phone's Back: the parent decides, so the sheet
               // stays controlled.
               onCancel={(event) => {
                 event.preventDefault()
                 onCancel()
               }}
-              onClick={(event) => {
-                if (event.target === event.currentTarget) onCancel()
-              }}
             />
-          }
+          )}
+          data-slot="sheet-content"
+          data-size={size}
+          className={cn(
+            'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
+            bridge && 'ds-bridge',
+            PLACE[size],
+          )}
+          // `useModal` gives the focus and takes it back, as it always did.
+          initialFocus={false}
+          finalFocus={false}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) onCancel()
+          }}
           {...props}
         />
       </SheetPrimitive.Portal>
@@ -85,4 +116,4 @@ function SheetFooter({ className, ...props }: ComponentProps<'footer'>) {
   )
 }
 
-export { Sheet, SheetContent, SheetFooter }
+export { ShadcnSheet, SheetContent, SheetFooter }
