@@ -86,7 +86,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await snap(page, info, 'feedback-form')
 
   // Bruno and Quim loved the first film; Rosa did not.
-  await page.getByRole('checkbox').first().check()
+  await page.locator('input[name="filme"]').first().check()
   await rate(page, 'Você', '10')
   await rate(page, 'Quim', '9')
   await commentOn(page, 'Quim', 'quero ver de novo')

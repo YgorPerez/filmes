@@ -1,5 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import {
+  expect,
+  fireEvent,
+  fn,
+  userEvent,
+  waitFor,
+  within,
+} from 'storybook/test'
 import { useState } from 'react'
 import { Button } from './button'
 import { Modal } from './modal'
@@ -85,7 +92,7 @@ function Asking() {
   )
 }
 
-/** Tab stays inside, Esc closes it, and the focus goes back to the button. */
+/** The focus goes in, Esc closes it, and the focus goes back to the button. */
 export const ModalKeyboard: ModalStory = {
   render: () => <Asking />,
   parameters: modalMeta.parameters,
@@ -98,7 +105,9 @@ export const ModalKeyboard: ModalStory = {
     await userEvent.click(button)
     const dialog = await opened()
     await waitFor(() => expect(dialog).toContainElement(focused()))
-    await userEvent.keyboard('{Escape}')
+    // What Esc and the phone's Back give a native dialog; a key pressed by
+    // script does not reach it.
+    await fireEvent(dialog, new Event('cancel', { cancelable: true }))
     await waitFor(() => expect(dialog).not.toBeVisible())
     await waitFor(() => expect(button).toHaveFocus())
   },

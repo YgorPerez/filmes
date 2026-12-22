@@ -13,7 +13,7 @@ import {
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
  * away, back to what had it before, unless the closing put it elsewhere. */
-export function useModal(
+function useModal(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
   first?: RefObject<HTMLElement | null>,
