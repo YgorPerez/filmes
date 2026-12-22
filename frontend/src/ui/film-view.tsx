@@ -2870,13 +2870,13 @@ function FilmViewSkeleton() {
       </p>
       <FilmHeaderSkeleton />
       <div aria-hidden="true" className="@container flex flex-col gap-3">
-        <Skeleton className="h-11 rounded-md" />
-        <Skeleton className="h-11 rounded-md" />
-        <Skeleton className="h-11 rounded-md" />
+        <Skeleton shape="md" className="h-11" />
+        <Skeleton shape="md" className="h-11" />
+        <Skeleton shape="md" className="h-11" />
         <SkeletonText width="5rem" className="mt-2 text-title-s" />
         <div className="grid grid-cols-5 gap-1.5 @min-[32rem]:grid-cols-10">
           {Array.from({ length: 10 }, (_, n) => (
-            <Skeleton key={n} className="h-11 rounded-md" />
+            <Skeleton shape="md" key={n} className="h-11" />
           ))}
         </div>
       </div>

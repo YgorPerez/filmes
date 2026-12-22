@@ -21,7 +21,7 @@ import {
 } from '@filmes/finder/session-view'
 import { buttonVariants } from './session-actions'
 import { REWATCH } from './billboard-lines'
-import { ActionHint, PressedPill } from './ds/segmented'
+import { ActionHint, PressedPill } from './ds/segmented-links'
 import { formButtonClass, FIELD, CHOSEN_PRESSED } from './ds/button-class'
 import { NEVER_AGAIN } from './account-labels'
 import type {

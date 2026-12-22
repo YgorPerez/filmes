@@ -267,7 +267,9 @@ test('the Dono identifies a receiving TV when approving its pairing', async ({
   }
   await page.goto(url)
   await page.getByRole('combobox', { name: 'Casa' }).selectOption(household)
-  await page.getByLabel('É uma Android TV ou Fire TV Stick').check()
+  await page
+    .getByRole('checkbox', { name: 'É uma Android TV ou Fire TV Stick' })
+    .check()
   await snap(page, info, 'pair')
   await page.getByRole('button', { name: 'Conectar TV' }).click()
   await expect(page.getByText('TV conectada.')).toBeVisible()

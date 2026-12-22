@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, afterEach, expect, it, vi } from 'vite-plus/test'
+import { describe, afterEach, beforeAll, expect, it, vi } from 'vite-plus/test'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { FilterSheet, GROUP_PREVIEW, type FilterGroup } from './filter-sheet'
+import { GROUP_PREVIEW, type FilterGroup } from './filter-sheet'
+import { FilterSheet } from './filter-sheet-panel'
+import { preloadSheet } from './sheet'
 import {
   EMPTY_FILTERS,
   type FilterState,
@@ -20,6 +22,8 @@ describe('filter-sheet', () => {
   // The filter sheet (#986): three-state chips, several at once, a live
   // count, Limpar per group and Limpar tudo, long groups that open in place.
 
+  // The open sheet's module, loaded as a press on a page would.
+  beforeAll(preloadSheet)
   afterEach(cleanup)
 
   const LONG: FilterGroup = {

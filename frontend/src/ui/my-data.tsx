@@ -44,6 +44,8 @@ import { openStorage } from './billboard-marks'
 import { buttonVariants } from './session-actions'
 import { useBlocker } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
+import { Checkbox } from './shadcn/checkbox'
+import { Switch } from './shadcn/switch'
 
 // "Excluir minha conta" (#606), in the words of research #590.
 
@@ -517,25 +519,12 @@ function HereSwitch({
   const on = here === 'on'
   return (
     <div className="flex items-center gap-lg">
-      {/* A 44px tall target around the 28px drawn track (#922). */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
+      <Switch
         aria-label={COPY.switch}
+        checked={on}
         disabled={here === 'checking' || here === 'unready' || busy}
-        onClick={() => onSwitch(!on)}
-        className="group inline-flex h-touch w-14 shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-60"
-      >
-        <span
-          aria-hidden
-          className="inline-flex h-7 w-12 items-center rounded-pill border-(length:--border-width-stroke) border-ink bg-surface-2 p-0.5 group-aria-checked:bg-ink"
-        >
-          <span
-            className={`size-5 rounded-pill bg-surface transition-transform ${on ? 'translate-x-5' : ''}`}
-          />
-        </span>
-      </button>
+        onCheckedChange={onSwitch}
+      />
       <p role="status" className="text-meta text-ink-2">
         <BusyLabel
           busy={busy}
@@ -616,17 +605,15 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
             key={kind}
             className="flex min-h-touch cursor-pointer items-center gap-md"
           >
-            <input
-              type="checkbox"
+            <Checkbox
               disabled={busy}
               checked={ticked === null || ticked.has(kind)}
-              onChange={(event) =>
+              onCheckedChange={(checked) =>
                 onKinds(
                   device.endpoint,
-                  nextKinds(all, device.kinds, kind, event.target.checked),
+                  nextKinds(all, device.kinds, kind, checked),
                 )
               }
-              className="size-5 shrink-0 accent-ink"
             />
             <span>{COPY.kinds[kind] ?? kind}</span>
           </label>

@@ -339,7 +339,10 @@ function ApplyButton({
         {count === null ? (
           <>
             <span className="sr-only">{FILTER_SHEET.counting}</span>
-            <Skeleton className="inline-block h-4 w-32 bg-on-brand/30 align-middle" />
+            <Skeleton
+              tone="on-brand"
+              className="inline-block h-4 w-32 align-middle"
+            />
           </>
         ) : (
           children
