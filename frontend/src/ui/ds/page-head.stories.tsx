@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
-import { PageHead, PageHeader, Screen, Panel, Slip } from './page-head'
+import { expect, fn, within } from 'storybook/test'
+import {
+  PageHead,
+  PageHeader,
+  Screen,
+  ScreenBackLink,
+  Panel,
+  Slip,
+} from './page-head'
 import { dark, light } from './theme-decorators'
 import { buttonClass } from './button-class'
 import { LinkList } from './fold-row'
@@ -86,6 +93,27 @@ export const PageHeaderLongTitle: PageHeaderStory = {
     title: 'Apichatpong Weerasethakul',
     lead: undefined,
     aside: <span className="text-caption text-fg-2">12 filmes</span>,
+  },
+}
+
+const backLinkMeta = {
+  component: ScreenBackLink,
+  args: { back: { onClick: fn(), label: 'Voltar' } },
+  parameters: { axe: true, tapTargets: true },
+  decorators: [light],
+} satisfies Meta<typeof ScreenBackLink>
+
+/** The way back that is a step of the same page: a button, drawn as the
+ * link is. */
+export const BackToTheStepBefore: StoryObj<typeof backLinkMeta> = {
+  render: (args) => <backLinkMeta.component {...args} />,
+  parameters: backLinkMeta.parameters,
+  decorators: backLinkMeta.decorators,
+  args: backLinkMeta.args,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', { name: 'Voltar' }),
+    ).toBeVisible()
   },
 }
 

@@ -1,4 +1,5 @@
 import { AppLink } from './ds/button'
+import { ScreenBackLink } from './ds/page-head'
 import {
   type ReactNode,
   useEffect,
@@ -6,7 +7,7 @@ import {
   useState,
   type FormEventHandler,
 } from 'react'
-import { Icon, InlineIcon } from './ds/icons'
+import { InlineIcon } from './ds/icons'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { buttonVariants } from './session-actions'
@@ -301,15 +302,12 @@ export function SessionFrame({
       <main
         className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
-        {backAction ?? (
-          <AppLink
-            href={backTo}
-            className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm px-2 text-control-m text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-          >
-            <Icon name="back" size={20} />
-            {back}
-          </AppLink>
-        )}
+        {/* 4px over the title, not the column's 24. */}
+        <div className="-mb-5 flex">
+          {backAction ?? (
+            <ScreenBackLink back={{ href: backTo, label: back }} />
+          )}
+        </div>
         {children}
       </main>
     </div>

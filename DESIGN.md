@@ -245,7 +245,7 @@ São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, az
 ### Hierarchy
 
 - **display** 34/1,04, 800, estreita: o título da página e do filme no celular. **display-wide** 48 a partir de 900px.
-- **title-l** 26, 760, semiestreita: o número grande (a nota no cabeçalho do filme).
+- **title-l** 26, 760, semiestreita: o número grande (a nota no cabeçalho do filme, o número de um `StatTile`).
 - **title-m** 20, 700: título de folha e de seção.
 - **title-s** 16, 650: título de grupo de filtro, título de card no estado vazio.
 - **body-l** 17/1,5 e **body-m** 15/1,45: o texto que se lê (sinopse, Evidência, aviso).
@@ -329,15 +329,15 @@ Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e 
 
 ### Lista de lugares: `link-list.tsx`
 
-O que mora numa aba, uma linha por tela: o nome, uma linha do que tem lá e a seta. As páginas de Explorar, Amigos e Você são essas listas, e o fim de Hoje também, então toda tela fica a um toque da página da aba. Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline.
+O que mora numa aba, uma linha por tela: o nome, uma linha do que tem lá e a seta. As páginas de Explorar, Amigos e Você são essas listas, e o fim de Hoje também, então toda tela fica a um toque da página da aba. Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
 
 ### Tela: `screen.tsx`
 
-Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). No topo à esquerda fica a volta para a página da aba ou para a tela de cima ("‹ Você", "‹ Meu gosto"), com 44px, e ela continua lá mesmo quando a tela tem barra de ação própria. Embaixo vêm o título em display estreito, uma linha do que a tela guarda e, à direita do título, a ação da tela quando ela tem uma ("Ver a Lista"). A coluna é a do app (`max-w-page`, ou `max-w-wide` em Operações), com a margem de 16px. `ScreenBackLink` é só a volta, para a tela que desenha o próprio cabeçalho (Meu gosto). A tela leva a classe `ds-bridge` (`bridge.css`), que liga os nomes de cor e de fonte antigos aos da sala. Assim, uma peça antiga dividida com outras abas, como as seções da Pessoa ou a busca de filme, já se lê como a sala até mudar também. Os botões não passam pela ponte: a tela que mudou desenha os seus com `button.tsx`.
+Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). No topo à esquerda fica a volta para a página da aba ou para a tela de cima ("‹ Você", "‹ Meu gosto"), com 44px, e ela continua lá mesmo quando a tela tem barra de ação própria. Embaixo vêm o título em display estreito, uma linha do que a tela guarda e, à direita do título, a ação da tela quando ela tem uma ("Ver a Lista"). A coluna é a do app (`max-w-page`, ou `max-w-wide` em Operações), com a margem de 16px. `ScreenBackLink` é a única volta do site (#2828): 44px de altura, a seta de 20px com o traço na margem do texto e 4px até o título. `PageHeader`, `Screen`, `SessionFrame` e `ImportsFrame` já a trazem; a tela que desenha o próprio cabeçalho (Meu gosto) a usa sozinha, e a volta que é um passo da mesma tela passa `onClick` no lugar do endereço. A tela leva a classe `ds-bridge` (`bridge.css`), que liga os nomes de cor e de fonte antigos aos da sala. Assim, uma peça antiga dividida com outras abas, como as seções da Pessoa ou a busca de filme, já se lê como a sala até mudar também. Os botões não passam pela ponte: a tela que mudou desenha os seus com `button.tsx`.
 
 ### Painel: `panel.tsx`
 
-Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos md. O título vai em title-m e, à direita, um aparte curto (uma contagem, uma data); embaixo, uma linha do que o painel guarda. É o lugar da antiga ficha nas telas de Você. O painel que representa um item de uma lista (uma Sessão) é um `article` e traz o próprio cabeçalho.
+Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos md. O título vai em title-m e, à direita, um aparte curto (uma contagem, uma data); embaixo, uma linha do que o painel guarda. É o lugar da antiga ficha nas telas de Você. O painel que representa um item de uma lista (uma Sessão) é um `article` e traz o próprio cabeçalho. Um título de painel é sempre title-m, também na seção que não pode virar `Panel`. O número com o que ele conta (`StatTile`) usa a mesma caixa: raised, fio de 1px, cantos md.
 
 ### Botões: `button.tsx`
 
@@ -363,7 +363,7 @@ A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em li
 
 ### Cabeçalho da tela: `page-header.tsx`
 
-A volta para a página da aba ("‹ Explorar", 44px), o título estreito e uma linha do que a tela tem. Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
+A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título estreito e uma linha do que a tela tem. `PageHead` é o mesmo cabeçalho sem a volta. Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
 
 ### Segmentado de links: `segmented-links.tsx`
 
@@ -427,7 +427,7 @@ Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre e
 
 ### As telas de Hoje (#991)
 
-A home, a Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi já estão na sala. Duas peças fora de `ds/` fazem a ponte enquanto as outras abas não mudam: `session-frame.tsx` (a sala de ponta a ponta, a coluna da página e o voltar com a seta, 44px) e `session-marks.tsx` (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button.tsx`.
+A home, a Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi já estão na sala. Duas peças fora de `ds/` fazem a ponte enquanto as outras abas não mudam: `session-frame.tsx` (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`) e `session-marks.tsx` (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button.tsx`.
 
 ### Ícones: `icons.tsx`
 

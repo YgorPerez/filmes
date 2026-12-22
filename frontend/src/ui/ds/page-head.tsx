@@ -3,16 +3,14 @@ import { type ReactNode, type PointerEvent, useId, useRef } from 'react'
 import { Icon } from './icons'
 import { cx } from './cx'
 
-// A screen's title and, under it, what the screen is for: the title in Archivo 700, the lead in the system's 16px
-// `ink-2`, up to 60ch.
+/** A page's one title: every page draws the same one (#2828). */
+const TITLE =
+  'min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide'
+
+// The title and what the page is for, alone: for a page with no way back of its own, or whose frame draws it.
 
 export function PageHead({ title, lead }: { title: string; lead?: string }) {
-  return (
-    <div className="flex flex-col gap-xs">
-      <h1 className="font-display text-page-title text-balance">{title}</h1>
-      {lead && <p className="max-w-[60ch] text-pretty text-ink-2">{lead}</p>}
-    </div>
-  )
+  return <PageHeader title={title} lead={lead} />
 }
 
 // A screen's head (#992): the way back to the tab's landing, the title and one line of what the screen is for. The
@@ -30,23 +28,18 @@ export function PageHeader({
   /** One line under the title. */
   lead?: ReactNode
   /** The landing it came from: its address and its name ("Explorar"). */
-  back?: { href: string; label: string }
+  back?: ScreenBack
   aside?: ReactNode
 }) {
   return (
     <header className="flex flex-col font-ui text-fg">
       {back && (
-        <AppLink
-          href={back.href}
-          data-back=""
-          className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-2 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-        >
-          <Icon name="back" size={20} />
-          {back.label}
-        </AppLink>
+        <div className="mb-1 flex">
+          <ScreenBackLink back={back} />
+        </div>
       )}
       <div className="flex items-end justify-between gap-3">
-        <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
+        <h1 className={TITLE}>
           {title}
         </h1>
         {aside && <div className="shrink-0 pb-1">{aside}</div>}
@@ -104,7 +97,7 @@ export function Screen({
         <header className="flex flex-col gap-1">
           {back && <ScreenBackLink back={back} />}
           <div className="flex items-start justify-between gap-3">
-            <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
+            <h1 className={TITLE}>
               {title}
             </h1>
             {actions && (
@@ -123,18 +116,34 @@ export function Screen({
   )
 }
 
-/** The way back of a screen, alone: for a screen that draws its own head
- * (Meu gosto, with her name and the tabs under it). */
-export function ScreenBackLink({ back }: { back: ScreenBack }) {
-  return (
-    <AppLink
-      href={back.href}
-      data-back=""
-      className="-ml-3 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-3 pl-1 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink"
-    >
-      <Icon name="back" size={22} />
+/** The way back that is a step, not a page (Pedir filme): a button. */
+interface StepBack {
+  onClick: () => void
+  label: string
+}
+
+const BACK =
+  '-ml-1.5 inline-flex min-h-11 cursor-pointer items-center gap-1 self-start rounded-sm pr-3 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink'
+
+/** The one way back of the site (#2828): 44px tall, the arrow's ink on the
+ * text's column (`-ml-1.5` is the empty edge of its box). `PageHeader`,
+ * `Screen`, `SessionFrame` and `ImportsFrame` draw it 4px over the title; a
+ * screen that draws its own head does the same (`gap-1`). */
+export function ScreenBackLink({ back }: { back: ScreenBack | StepBack }) {
+  const inside = (
+    <>
+      <Icon name="back" size={20} />
       {back.label}
+    </>
+  )
+  return 'href' in back ? (
+    <AppLink href={back.href} data-back="" className={BACK}>
+      {inside}
     </AppLink>
+  ) : (
+    <button type="button" onClick={back.onClick} className={BACK}>
+      {inside}
+    </button>
   )
 }
 

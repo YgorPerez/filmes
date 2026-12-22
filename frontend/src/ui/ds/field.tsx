@@ -18,7 +18,9 @@ import { Textarea } from '../shadcn/textarea'
 //
 // The select is the browser's own `<select>`, dressed: on a phone it opens the system's picker, which every
 // first-time visitor already knows how to use, scrolls a long list well and reads aloud right. A list of many values
-// that can be several at once is not a select: it is a group of chips in the filter sheet.
+// that can be several at once is not a select: it is a group of chips in the filter sheet. No screen draws a
+// `<select>` of its own (#2828): `Select` brings the label, the hint and the error, and `NativeSelect` of
+// `shadcn/native-select.tsx` is the box alone, for a label the screen draws or grouped options.
 //
 // The label, the input, the text area and the select are shadcn's (`shadcn/label.tsx`, `input.tsx`, `textarea.tsx`,
 // `native-select.tsx`).

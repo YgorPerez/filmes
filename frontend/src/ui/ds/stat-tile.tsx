@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react'
 import { latestShare, useScrollToLatest } from './sheet-behaviour'
 
 // A stat as a number and what it counts ("1.234 filmes", "86 horas"), for the top of a stats page (#611). The number
-// is text: nothing to hide.
+// is text: nothing to hide. The same box as a `Panel`, so the numbers and the panels around them are one material
+// (#2828).
 
 export function StatTile({
   value,
@@ -15,11 +16,11 @@ export function StatTile({
   label: string
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2xs rounded-card bg-surface p-md">
-      <span className="font-display text-counter-title text-ink tabular-nums">
+    <div className="flex min-w-0 flex-col gap-1 rounded-md border border-line bg-raised p-3 font-ui">
+      <span className="text-title-l text-fg tabular-nums">
         {typeof value === 'number' ? formatNumber(value) : value}
       </span>
-      <span className="text-meta text-ink-2">{label}</span>
+      <span className="text-caption text-fg-2">{label}</span>
     </div>
   )
 }
