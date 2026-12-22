@@ -98,16 +98,6 @@ export function searchEntry(search: Search, television: boolean) {
   return !search.films?.length && !search.query ? 'focus' : 'field'
 }
 
-/** The gallery under the suggestions, by its kind (#2714). */
-const GALLERY_HEADS: Record<string, string> = {
-  filme: 'Filmes',
-  serie: 'Séries',
-  anime: 'Anime',
-}
-
-export const galleryHeading = (type?: string) =>
-  `${(type && GALLERY_HEADS[type]) || 'Títulos'} na galeria`
-
 export const searchable = (text: string): string[] =>
   text
     .normalize('NFD')
@@ -116,9 +106,9 @@ export const searchable = (text: string): string[] =>
 
 export const searchesCatalog = (chars: string[]) => chars.length >= 2
 
-export const suggestionHeading = 'Sugestões do Catálogo'
-
-export function suggestionDetail(item: Film) {
+/** A search result's line: its original title when it differs, its kind
+ * and its year. */
+export function titleDetail(item: Film) {
   return [
     item.originalTitle !== item.title && item.originalTitle,
     item.kind === 'show' ? 'Série' : 'Filme',
@@ -132,29 +122,15 @@ export function suggestionDetail(item: Film) {
  * page is of the other one: Filmes and Séries trade places; Todos and
  * Anime already hold both (#2714). */
 export function otherKind(
-  suggestions: readonly Film[],
+  results: readonly Film[],
   tipo: string | undefined,
 ): { label: string; tipo: 'filme' | 'serie' } | undefined {
-  const [best] = suggestions
+  const [best] = results
   if (!best || (tipo !== 'filme' && tipo !== 'serie')) return
   if ((best.kind === 'show') === (tipo === 'serie')) return
   return tipo === 'serie'
     ? { label: 'Ver em Filmes', tipo: 'filme' }
     : { label: 'Ver em Séries', tipo: 'serie' }
-}
-
-/** Whether the leading title is missing from a gallery that could hold
- * it: Todos and Anime hold both kinds (#2714). */
-export function galleryLimit(
-  best: Film,
-  films: readonly Film[],
-  tipo: string | undefined,
-) {
-  const otherKind =
-    (tipo === 'filme' && best.kind === 'show') ||
-    (tipo === 'serie' && best.kind !== 'show')
-  if (otherKind || films.some((item) => item.id === best.id)) return
-  return `Com os filtros atuais, “${best.title}” não aparece nesta página.`
 }
 
 export function galleryText(current: Filters, text: string): Filters {

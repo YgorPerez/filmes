@@ -68,4 +68,14 @@ export const EXPLORE_WORDS = {
   groupFilms: 'Em grupo, Todos e Anime mostram a Recomendação de filmes.',
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',
+  /** The Destaques that are lists of their own (#2715): the Lançamentos
+   * and, with a Casa that has Serviços, Chegou. */
+  releases: 'Lançamentos',
+  arrivals: 'Chegou',
+  /** The header's first row (#2715): the page's name for a screen reader,
+   * the sheet's button and the mode's link each way. */
+  title: 'Explorar',
+  filters: 'Filtros',
+  rate: 'Dar notas',
+  backToExplore: 'Voltar ao Explorar',
 } as const

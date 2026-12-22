@@ -91,7 +91,7 @@ import {
 } from './person-parts'
 import type { HouseholdListSection, HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
-import { ARRIVALS_PATH } from '#/content/film-page'
+import { ARRIVALS_HREF } from '#/content/paths'
 import { FieldLabel } from './ds/chip'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
@@ -968,7 +968,7 @@ function HouseholdServicesSection({
       </ValidatedForm>
       {services.chosen.length > 0 && (
         <AppLink
-          href={ARRIVALS_PATH}
+          href={ARRIVALS_HREF}
           className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
         >
           {SERVICES.arrivals}

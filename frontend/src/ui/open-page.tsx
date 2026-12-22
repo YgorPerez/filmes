@@ -65,7 +65,6 @@ export function OpenPage({
  * skeleton. */
 const OPEN_PAGE_SHAPES: Readonly<Record<string, PageShape>> = {
   '/explorar': 'grid',
-  '/lancamentos': 'grid',
   '/': 'home',
 }
 

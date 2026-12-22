@@ -87,9 +87,7 @@ test('with nothing left, “Buscar em todo o catálogo” keeps only the title',
   await clear.hover()
   await page.mouse.down()
   scripts.resolve()
-  await expect(
-    page.getByRole('button', { name: /^Mais filtros/ }),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Filtros/ })).toBeVisible()
   await page.mouse.up()
   await expect(page).toHaveURL(/\/explorar\?q=farol$/)
   await expect(

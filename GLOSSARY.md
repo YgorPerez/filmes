@@ -441,8 +441,12 @@ O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, a
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:
-O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos mais estão em Mais filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi.
+O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos filtros estão ligados no botão Filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi. A fileira de chips tem uma ordem só, a de `EXPLORE_ROW`: tipo, Destaques, filtros rápidos, Ordenar e o que está ligado (#2715).
 _Evitar_: toolbar, cabeçalho de filtros
+
+**Destaque** [highlight, `ExploreHighlight`; as prateleiras, `shelves`]:
+Um chip dos Destaques do Explorar: uma prateleira editorial da Galeria (um prêmio, uma lista curada, os 250 de maior nota, #658), que é um filtro, ou uma lista à parte que aparece embaixo do mesmo cabeçalho, Lançamentos ou Chegou (`destaque=lancamentos`, `destaque=chegou`, #2715).
+_Evitar_: aba, vitrine
 
 **Filtros de lista** [list filters, `ListFilters`, `list_filters`]:
 Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).

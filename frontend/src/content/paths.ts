@@ -797,12 +797,10 @@ export const ROW_MAX = 48
 export const ROW_PAGE = 12
 export const GRID_PAGE = 24
 
-// The Lançamentos page's address (#641): `/lancamentos`, sorted by TMDB's popularity (#1971), with `?ordem=data` by date
-// and with `?ordem=nota` by the Dono's Nota prevista.
-// The filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
+// The Lançamentos' address (#641): Explorar's `?destaque=lancamentos` since #2715 (`/lancamentos` leads there), sorted
+// by TMDB's popularity (#1971), with `?ordem=data` by date and with `?ordem=nota` by the Dono's Nota prevista. The
+// filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
 // or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`. Client-safe.
-
-export const RELEASES_PATH = '/lancamentos'
 
 /** The minimum Nota prevista the filter offers (the engine's `RELEASE_MIN_PREDICTED`). */
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
@@ -873,16 +871,30 @@ export function releasesSearch(
   ) as ReleasesSearch
 }
 
-/** The page's address for the query. */
-export function releasesHref(search: ReleasesSearch): string {
+/** The query's words, as the address writes them, in a fixed order. */
+export function releasesQuery(search: ReleasesSearch): string {
   const query = new URLSearchParams()
   for (const key of KEYS) {
     const value = search[key]
     if (value !== undefined) query.set(key, String(value))
   }
-  const words = query.toString()
-  return words === '' ? RELEASES_PATH : `${RELEASES_PATH}?${words}`
+  return query.toString()
 }
+
+/** The Lançamentos' address for the query: Explorar with the Destaque
+ * (#2715), where `/lancamentos` leads (301). */
+export function releasesHref(search: ReleasesSearch): string {
+  const words = releasesQuery(search)
+  return `${EXPLORE_PATH}?destaque=lancamentos${words === '' ? '' : `&${words}`}`
+}
+
+/** Explorar's address (the Galeria's, `GALLERY_PATH`), here without
+ * importing its module. */
+const EXPLORE_PATH = '/explorar'
+
+/** Chegou's address: Explorar with the Destaque (#2715), where `/chegou`
+ * leads (301). */
+export const ARRIVALS_HREF = `${EXPLORE_PATH}?destaque=chegou`
 
 // The Lançamentos for a visitor (#2062, map #2059): the genres, the order by popularity or by date, and Nos cinemas
 // alone (`onde=cinema`, the "Ver todos" of her Hoje's row), which only compares a release's date with Today. What

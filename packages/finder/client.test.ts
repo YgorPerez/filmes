@@ -2111,19 +2111,3 @@ await test('external playback refuses embedded credentials and intent fragments'
     }
   }
 })
-
-await test('the suggestions name the gallery of each kind and miss a title only of its kind (#2714)', async () => {
-  const { galleryHeading, galleryLimit } = await import('./title-search.ts')
-  assert.equal(galleryHeading(), 'Títulos na galeria')
-  assert.equal(galleryHeading('filme'), 'Filmes na galeria')
-  assert.equal(galleryHeading('serie'), 'Séries na galeria')
-  assert.equal(galleryHeading('anime'), 'Anime na galeria')
-  const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
-  const missing =
-    'Com os filtros atuais, “Estação Norte” não aparece nesta página.'
-  assert.equal(galleryLimit(show, [], undefined), missing)
-  assert.equal(galleryLimit(show, [], 'anime'), missing)
-  assert.equal(galleryLimit(show, [], 'serie'), missing)
-  assert.equal(galleryLimit(show, [], 'filme'), undefined)
-  assert.equal(galleryLimit(show, [show], undefined), undefined)
-})
