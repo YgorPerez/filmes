@@ -70,6 +70,16 @@ function QuickReactionRoute() {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas font-ui text-fg">
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-8 pb-10">
+        <QuickReaction
+          view={view}
+          action={`${quickReactionPath(sessao, pessoa)}/enviar`}
+          chave={chave}
+          change={`${quickReactionHome(sessao, pessoa, chave)}&mudar=1`}
+          changing={search.mudar === 1}
+          notSeen={search[NOT_SEEN] === 1}
+          failed={search.erro === 1}
+        />
+        {/* It comes after the page: below, it moves no Nota under a tap (#2741). */}
         {android && view.state === 'film' && (
           <a
             className="min-h-touch text-link underline"
@@ -80,15 +90,6 @@ function QuickReactionRoute() {
             Abrir no app
           </a>
         )}
-        <QuickReaction
-          view={view}
-          action={`${quickReactionPath(sessao, pessoa)}/enviar`}
-          chave={chave}
-          change={`${quickReactionHome(sessao, pessoa, chave)}&mudar=1`}
-          changing={search.mudar === 1}
-          notSeen={search[NOT_SEEN] === 1}
-          failed={search.erro === 1}
-        />
       </main>
       <SiteFooter />
     </div>

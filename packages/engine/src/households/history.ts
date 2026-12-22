@@ -11,7 +11,6 @@ import {
   type EpisodeJson,
 } from '../episodes/actions.ts'
 import { mergeImportedEpisodes } from '../episodes/facts.ts'
-import { recommend } from '../recommendation/recommend.ts'
 import * as crypto from 'node:crypto'
 import { Clock, Effect } from 'effect'
 import {
@@ -44,7 +43,11 @@ import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
 import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
-import { allowedShelves, shelves } from '../recommendation/shelves.ts'
+import {
+  allowedShelves,
+  shelves,
+  suggestedShows,
+} from '../recommendation/shelves.ts'
 import { releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
@@ -68,6 +71,7 @@ import {
   type ToldReaction,
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
+import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
 import { digest, identifierHash, keepAccessIdentifier } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
@@ -100,6 +104,7 @@ import {
   groupLimit,
   profileLimit,
   stricterRating,
+  type ChildLimit,
 } from './child-limit.ts'
 
 export interface HouseholdSession extends Pick<
@@ -948,21 +953,53 @@ const homeSections = Effect.fnUntraced(function* (
   ]
 })
 
-const suggestedShows = Effect.fnUntraced(function* (
-  person: string,
-  maxRating?: ClassIndRating,
-) {
-  const options = {
-    attendees: [person],
-    unseen: true,
-    count: 12,
-    ...(maxRating !== undefined && { filters: { maxAgeRating: maxRating } }),
-  }
-  const shows = yield* timedPart(
-    'finderShows',
-    recommend({ ...options, kind: 'show' }),
+/** What of her document the home's rows read: all of it but where she
+ * stopped playing, which the TV writes every few seconds (#2632). */
+const digestWithoutPlayback = (viewer: Person) => {
+  const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
+  return digest(
+    JSON.stringify({
+      ...taste,
+      playbackRatings: [...(taste.playbackRatings ?? [])],
+    }),
   )
-  return shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
+}
+
+/** Her Prateleiras and Séries within `limit`, for the site and the app
+ * (#2795). One computation per Pessoa, limit and day while her taste is
+ * the same (#2632): the loads that ask meanwhile wait for it, and a reload
+ * reads it back. Of the Sessions, only those she is or was in count: a
+ * Voto in one of strangers leaves her rows alone. The shows go first: their
+ * job brings the shelves. */
+const homeTitles = Effect.fnUntraced(function* (
+  viewer: Person,
+  limit: ChildLimit | null | undefined,
+) {
+  const person = viewer.slug
+  return yield* sharedRead(
+    'homeTitles',
+    [person, digestWithoutPlayback(viewer), limit?.maxRating ?? null],
+    Effect.gen(function* () {
+      const shows = yield* timedPart(
+        'finderShows',
+        suggestedShows(person, limit?.maxRating),
+      )
+      const result = yield* timedPart(
+        'finderFilms',
+        limit ? allowedShelves({ person }, limit) : shelves({ person }),
+      )
+      return { shows, shelves: result.shelves }
+    }),
+    {
+      scope: {
+        catalog: true,
+        sessions: yield* attendedSessions(person),
+        outsideDocument: [person],
+      },
+      perViewer: false,
+      clone: false,
+    },
+  )
 })
 
 /** Her rows, or in a group's home the chooser's (`person`) with the
@@ -978,11 +1015,8 @@ const viewerSections = Effect.fnUntraced(function* (
     attendees.length > 1
       ? yield* groupLimit(attendees)
       : profileLimit(viewer, yield* requestToday)
-  const result = yield* timedPart(
-    'finderFilms',
-    limit ? allowedShelves({ person }, limit) : shelves({ person }),
-  )
-  const rows = result.shelves.map(({ slug, title, films }) => ({
+  const titles = yield* homeTitles(viewer, limit)
+  const rows = titles.shelves.map(({ slug, title, films }) => ({
     slug,
     title,
     films: films.map((f) => ({
@@ -990,51 +1024,17 @@ const viewerSections = Effect.fnUntraced(function* (
       ...predictionOf(f, person),
     })),
   }))
-  const films = yield* suggestedShows(person, limit?.maxRating)
+  const shows = titles.shows.map((f) => ({ ...card(f), kind: 'show' as const }))
   const sections = yield* timedPart(
     'finderSections',
-    homeSections(rows, films, limit?.maxRating),
+    homeSections(rows, shows, limit?.maxRating),
   )
-  return { sections, pages: result.shelves }
+  return { sections, pages: titles.shelves }
 })
 
-/** What of her document the home's rows read: all of it but where she
- * stopped playing, which the TV writes every few seconds (#2632). */
-const digestWithoutPlayback = (viewer: Person) => {
-  const { playbackPositions: _, playbackEvents: __, ...taste } = viewer
-  return digest(
-    JSON.stringify({
-      ...taste,
-      playbackRatings: [...(taste.playbackRatings ?? [])],
-    }),
-  )
-}
-
-/** The same eligible rows as the Casa, plus the page totals the site needs.
- * One computation per Pessoa and day while her taste is the same (#2632):
- * the loads that ask meanwhile wait for it, and a reload reads it back.
- * Of the Sessions, only those she is or was in count: a Voto in one of
- * strangers leaves her rows alone. */
+/** The same eligible rows as the Casa, plus the page totals the site needs. */
 export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const viewer = yield* resolvePerson(person)
-  const slug = viewer.slug
-  return yield* sharedRead(
-    'accountShelves',
-    [slug, digestWithoutPlayback(viewer)],
-    accountRows(viewer),
-    {
-      scope: {
-        catalog: true,
-        sessions: yield* attendedSessions(slug),
-        outsideDocument: [slug],
-      },
-      perViewer: false,
-      clone: false,
-    },
-  )
-})
-
-const accountRows = Effect.fnUntraced(function* (viewer: Person) {
   const { sections, pages } = yield* viewerSections(viewer, [viewer.slug])
   // A home opens on the first film of a row, drawn large (#2830).
   const illustrated = yield* backdrops(
@@ -1052,6 +1052,57 @@ const accountRows = Effect.fnUntraced(function* (viewer: Person) {
     }
   })
 })
+
+/** How many homes are computed ahead: each costs some 20 s of the VPS's one
+ * vCPU, and the first ones hold the deploy's swap. */
+const WARM_HOMES = 5
+
+/** The Pessoas who last gave a Nota, listed or watched a film. */
+const RECENT_TASTE = `SELECT pessoa FROM (
+    SELECT pessoa, data FROM notas
+    UNION ALL SELECT pessoa, data FROM watchlist
+    UNION ALL SELECT pessoa, data FROM ja_visto
+  ) GROUP BY pessoa ORDER BY max(data) DESC, pessoa LIMIT ?`
+
+/** Computes today's home rows of the Pessoas most active, one at a time
+ * (#2795), so their first load finds them ready. One whose rows fail is
+ * skipped. Gives how many homes are ready. */
+export const warmHomes = Effect.gen(function* () {
+  const { today } = yield* Run
+  const people = yield* (yield* Sqlite).read((db) =>
+    db.all(RECENT_TASTE, WARM_HOMES),
+  )
+  let ready = 0
+  for (const row of people) {
+    const titles = Effect.gen(function* () {
+      const viewer = yield* resolvePerson(text(row, 'pessoa'))
+      return yield* homeTitles(viewer, profileLimit(viewer, today))
+    })
+    if (yield* Effect.isSuccess(titles)) ready++
+  }
+  return ready
+})
+
+/** When each day's homes are computed ahead, in São Paulo: past the nightly
+ * backup and the evening's last Nota. */
+const WARM_HOUR = 5
+
+/** `warmHomes` every day at 05:00, forever, each in a request of its own;
+ * `report` hears how many are ready. */
+export const warmHomesDaily = (report: (ready: number) => void) =>
+  Effect.forever(
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      yield* sleepWithoutHolding(delayToHour(now, WARM_HOUR))
+      yield* warmHomes.pipe(
+        Effect.provide(Run.layer),
+        Effect.map(report),
+        Effect.catchCause((cause) =>
+          Effect.logError('home: the daily warm-up failed', cause),
+        ),
+      )
+    }),
+  )
 
 const memberShelves = Effect.fnUntraced(function* (
   h: Household,

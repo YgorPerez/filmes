@@ -35,6 +35,9 @@ const player = {
   recovering: '',
   recovered: idle,
   stopRecovery: idle,
+  watchAnotherLanguage: undefined,
+  languageOffer: undefined,
+  languageElsewhere: undefined,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
@@ -60,6 +63,7 @@ const player = {
     undo: idle,
     again: idle,
   },
+  fileStart: () => ({ time: 0, languages: [] }),
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {

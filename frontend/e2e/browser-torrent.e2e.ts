@@ -90,12 +90,18 @@ async function tracker(...contexts: BrowserContext[]) {
           for (const [id, socket] of peers) if (socket === ws) peers.delete(id)
       })
     })
-  return { open: () => open.size }
+  return {
+    open: () => open.size,
+    /** How many pages announce the torrent now. */
+    peers: (infoHash: string) =>
+      swarms.get(Buffer.from(infoHash, 'hex').toString('latin1'))?.size ?? 0,
+  }
 }
 
 /** A page of its own context that seeds the clip; its infoHash, and what
- * it uploaded and to how many peers it is connected. */
-async function seeder(page: Page) {
+ * it uploaded and to how many peers it is connected. A `silent` one seeds
+ * another file, gives its metadata and never a byte of the video. */
+async function seeder(page: Page, silent = false) {
   await page.route('**/__e2e/webtorrent.js', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
@@ -106,19 +112,27 @@ async function seeder(page: Page) {
     route.fulfill({ contentType: 'video/webm', body: readFileSync(CLIP) }),
   )
   await page.goto('/entrar')
-  const infoHash = await page.evaluate(async (announce) => {
-    const { default: WebTorrent } = (await import(
-      '/__e2e/webtorrent.js' as string
-    )) as { default: new (o: object) => SeedClient }
-    const bytes = await (await fetch('/__e2e/clip.webm')).arrayBuffer()
-    const client = new WebTorrent({ dht: false, lsd: false })
-    const file = new File([bytes], 'clip.webm', { type: 'video/webm' })
-    const torrent = await new Promise<SeedTorrent>((done) =>
-      client.seed(file, { announce: [announce] }, done),
-    )
-    Object.assign(window, { seeded: torrent })
-    return torrent.infoHash
-  }, TRACKER)
+  const infoHash = await page.evaluate(
+    async ([announce, silent]) => {
+      const { default: WebTorrent } = (await import(
+        '/__e2e/webtorrent.js' as string
+      )) as { default: new (o: object) => SeedClient }
+      const bytes = await (await fetch('/__e2e/clip.webm')).arrayBuffer()
+      const client = new WebTorrent({ dht: false, lsd: false })
+      const name = silent ? 'silent.webm' : 'clip.webm'
+      const file = new File([bytes], name, { type: 'video/webm' })
+      const torrent = await new Promise<SeedTorrent>((done) =>
+        client.seed(file, { announce: [announce] }, done),
+      )
+      if (silent)
+        torrent.on('wire', (wire) => {
+          wire.unchoke = () => undefined
+        })
+      Object.assign(window, { seeded: torrent })
+      return torrent.infoHash
+    },
+    [TRACKER, silent] as const,
+  )
   const read = () =>
     page.evaluate(() => {
       const { seeded } = window as unknown as { seeded: SeedTorrent }
@@ -126,7 +140,12 @@ async function seeder(page: Page) {
     })
   return { infoHash, read }
 }
-type SeedTorrent = { infoHash: string; uploaded: number; numPeers: number }
+type SeedTorrent = {
+  infoHash: string
+  uploaded: number
+  numPeers: number
+  on(event: 'wire', listener: (wire: { unchoke(): void }) => void): void
+}
 type SeedClient = {
   seed(file: File, o: object, done: (t: SeedTorrent) => void): void
 }
@@ -168,6 +187,34 @@ async function torrentCasa(page: Page, infoHash: string) {
     })
   })
   // No Motor on this computer.
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  return asked
+}
+
+/** The resolver of a Casa whose torrents are `infoHashes`, best first: the
+ * first is chosen and the others come beside it (#2738). One that won is
+ * asked for by its file. */
+async function severalTorrents(page: Page, infoHashes: string[]) {
+  const asked: { expectedFile?: string; failedFiles?: string[] }[] = []
+  const files = infoHashes.map((infoHash, index) => ({
+    next: index + 1,
+    fileId: infoHash.padEnd(64, '0'),
+    torrent: { infoHash, fileIdx: 0, webTrackers: [TRACKER], webSeeds: [] },
+  }))
+  await page.route('**/api/tv/resolver', (route) => {
+    const body = route.request().postDataJSON() as (typeof asked)[number]
+    asked.push(body)
+    const chosen = files.find((f) => f.fileId === body.expectedFile) ?? files[0]
+    return route.fulfill({
+      json: {
+        ...chosen,
+        beside: body.expectedFile ? undefined : files.slice(1),
+        sources: files.map((f) => f.next),
+      },
+    })
+  })
   await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
     route.abort('connectionrefused'),
   )
@@ -233,6 +280,46 @@ test('a torrent with WebRTC peers plays in the page through Play, with no prompt
   await page.goto('/')
   await expect.poll(async () => (await seed.read()).peers).toBe(0)
   await expect.poll(() => signaling.open()).toBe(1)
+  await other.close()
+})
+
+test('torrents are tried side by side: one nobody shares and one that sends no video lose to one that does, and are closed', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const other = await browser.newContext({ baseURL })
+  const signaling = await tracker(page.context(), other)
+  const silent = await seeder(await other.newPage(), true)
+  const seed = await seeder(await other.newPage())
+  const nobody = 'c'.repeat(40)
+  const asked = await severalTorrents(page, [
+    nobody,
+    silent.infoHash,
+    seed.infoHash,
+  ])
+
+  await play(page)
+  const video = page.getByLabel('Reprodução do filme')
+  // Well before the 20 s the first one alone would take.
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(0.5)
+  // Its file list, and nothing of the video.
+  expect((await silent.read()).uploaded).toBeLessThan(1024)
+  expect(asked.map((body) => body.expectedFile)).toEqual([
+    undefined,
+    seed.infoHash.padEnd(64, '0'),
+  ])
+  await expect.poll(() => signaling.peers(nobody)).toBe(0)
+  await expect.poll(async () => (await silent.read()).peers).toBe(0)
+  expect((await seed.read()).peers).toBe(1)
+
+  await page.goto('/')
+  await expect.poll(async () => (await seed.read()).peers).toBe(0)
+  await expect.poll(() => signaling.open()).toBe(2)
   await other.close()
 })
 

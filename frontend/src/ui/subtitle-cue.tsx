@@ -99,27 +99,72 @@ const shownTrack = (video: HTMLVideoElement) =>
       (track.kind === 'subtitles' || track.kind === 'captions'),
   )
 
-/** Follows the cues on screen of the subtitle track that shows, whichever
- * it is; returns the cleanup. */
-function watchCues(video: HTMLVideoElement, setCues: (cues: VTTCue[]) => void) {
-  const tracks = video.textTracks
-  let current: TextTrack | undefined
-  const read = () => setCues(Array.from(current?.activeCues ?? []) as VTTCue[])
-  const pick = () => {
-    const shown = shownTrack(video)
-    if (shown !== current) {
-      current?.removeEventListener('cuechange', read)
-      current = shown
-      current?.addEventListener('cuechange', read)
+/** What changes the line out of its turn. */
+const CLOCK_EVENTS = [
+  'playing',
+  'pause',
+  'ratechange',
+  'seeking',
+  'seeked',
+  'timeupdate',
+]
+const TRACK_EVENTS = ['change', 'addtrack', 'removetrack']
+/** A line may change this early or late, in seconds. */
+const CUE_SLACK = 0.02
+
+/** The cues `track` shows at `time`, and when the next change is. */
+function cuesAt(track: TextTrack | undefined, time: number) {
+  const shown: VTTCue[] = []
+  let next = Infinity
+  for (const cue of Array.from(track?.cues ?? []) as VTTCue[]) {
+    if (cue.startTime > time) next = Math.min(next, cue.startTime)
+    else if (cue.endTime > time) {
+      shown.push(cue)
+      next = Math.min(next, cue.endTime)
     }
-    read()
   }
-  const events = ['change', 'addtrack', 'removetrack']
-  for (const name of events) tracks.addEventListener(name, pick)
-  pick()
+  return { shown, next }
+}
+
+/** Follows the cues on screen of the subtitle track that shows, whichever
+ * it is, by the video's own clock; returns the cleanup. The browser's
+ * `activeCues` may stay one line behind (#2695): when Chrome wakes a little
+ * before a line's edge, it keeps the old line until the next edge. */
+function watchCues(video: HTMLVideoElement, setCues: (cues: VTTCue[]) => void) {
+  let timer: number | undefined
+  let last: VTTCue[] = []
+  let track: TextTrack | undefined
+  function read() {
+    window.clearTimeout(timer)
+    const shownNow = shownTrack(video)
+    if (shownNow !== track) {
+      // Its cues may still be loading: their first change says they came.
+      track?.removeEventListener('cuechange', read)
+      track = shownNow
+      track?.addEventListener('cuechange', read)
+    }
+    const time = video.currentTime + CUE_SLACK
+    const { shown, next } = cuesAt(track, time)
+    if (shown.length !== last.length || shown.some((c, i) => c !== last[i])) {
+      last = shown
+      setCues(shown)
+    }
+    if (video.paused || video.seeking || next === Infinity) return
+    timer = window.setTimeout(
+      read,
+      // A stalled video keeps its clock: never spin at the edge.
+      Math.max(20, ((next - time) / (video.playbackRate || 1)) * 1000),
+    )
+  }
+  for (const name of TRACK_EVENTS) video.textTracks.addEventListener(name, read)
+  for (const name of CLOCK_EVENTS) video.addEventListener(name, read)
+  read()
   return () => {
-    for (const name of events) tracks.removeEventListener(name, pick)
-    current?.removeEventListener('cuechange', read)
+    window.clearTimeout(timer)
+    for (const name of TRACK_EVENTS)
+      video.textTracks.removeEventListener(name, read)
+    for (const name of CLOCK_EVENTS) video.removeEventListener(name, read)
+    track?.removeEventListener('cuechange', read)
   }
 }
 

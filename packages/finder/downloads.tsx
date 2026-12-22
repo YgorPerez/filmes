@@ -18,7 +18,7 @@ import type {
   finderClient,
 } from './client'
 
-import { Choice, dangerLabel, label } from './access'
+import { Choice, dangerLabel, label, primaryLabel } from './access'
 import { body, alert } from './cinema'
 import { PageTitle, SectionTitle } from './page-parts'
 import { useColors } from './palette'
@@ -369,7 +369,7 @@ export function DownloadAction({
                 )}
                 {message}
                 <Choice primary onPress={() => void run()}>
-                  <Text className="text-title-s text-on-brand">
+                  <Text className={primaryLabel}>
                     {mode === 'edit'
                       ? 'Salvar'
                       : mode === 'season'

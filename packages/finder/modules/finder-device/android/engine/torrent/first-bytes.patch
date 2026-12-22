@@ -1,0 +1,605 @@
+--- a/peer.go
++++ b/peer.go
+@@ -429,6 +429,10 @@
+ 	pw := piece.incrementPendingWrites()
+ 	// Record that we have the chunk, so we aren't trying to download it while waiting for it to be
+ 	// written to storage.
++	if t.writingChunks == nil {
++		t.writingChunks = make(map[RequestIndex]struct{})
++	}
++	t.writingChunks[req] = struct{}{}
+ 	piece.unpendChunkIndex(chunkIndexFromChunkSpec(ppReq.ChunkSpec, t.chunkSize))
+ 
+ 	// Cancel pending requests for this chunk from *other* peers.
+@@ -456,6 +460,8 @@
+ func (c *Peer) receiveChunkEpilogue(w *pendingChunkWrite, err error) {
+ 	t := w.t
+ 	w.pw.decrementPendingWrites()
++	delete(t.writingChunks, w.req)
++	w.piece.state().readerCond.Broadcast()
+ 	if err != nil {
+ 		c.logger.WithDefaultLevel(log.Error).Printf("writing received chunk %v: %v", w.req, err)
+ 		t.pendRequest(w.req)
+--- a/peerconn.go
++++ b/peerconn.go
+@@ -1666,7 +1666,7 @@
+ 
+ // The actual value to use as the maximum outbound requests.
+ func (cn *PeerConn) nominalMaxRequests() maxRequests {
+-	return max(1, min(cn.PeerMaxRequests, cn.peakRequests*2, maxLocalToRemoteRequests))
++	return max(1, min(cn.PeerMaxRequests, cn.peakRequests*2, maxLocalToRemoteRequests, cn.queueLimit()))
+ }
+ 
+ // Set the Peer loggers. This is given Client loggers, and later Torrent loggers when the Torrent is
+@@ -1835,8 +1835,8 @@
+ 	return nil
+ }
+ 
+-func (cn *PeerConn) mustRequest(r RequestIndex) bool {
+-	more, err := cn.request(r)
++func (cn *PeerConn) mustRequestUpTo(r RequestIndex, limit maxRequests) bool {
++	more, err := cn.requestUpTo(r, limit)
+ 	if err != nil {
+ 		panic(err)
+ 	}
+@@ -1844,13 +1844,17 @@
+ }
+ 
+ func (cn *PeerConn) request(r RequestIndex) (more bool, err error) {
++	return cn.requestUpTo(r, cn.nominalMaxRequests())
++}
++
++func (cn *PeerConn) requestUpTo(r RequestIndex, limit maxRequests) (more bool, err error) {
+ 	if err := cn.shouldRequest(r); err != nil {
+ 		panic(err)
+ 	}
+ 	if cn.requestIndexes().Requests.Contains(r) {
+ 		return true, nil
+ 	}
+-	if cn.wireState.NumRequests() >= cn.nominalMaxRequests() {
++	if cn.wireState.NumRequests() >= limit {
+ 		return true, errors.New("too many outstanding requests")
+ 	}
+ 	ppReq := cn.t.requestIndexToRequest(r)
+--- a/reader.go
++++ b/reader.go
+@@ -7,6 +7,8 @@
+ 	"io"
+ 	"log/slog"
+ 	"sync"
++	"sync/atomic"
++	"time"
+ 
+ 	"github.com/anacrolix/missinggo/v2"
+ 	"github.com/anacrolix/missinggo/v2/panicif"
+@@ -82,6 +84,10 @@
+ 	// after a seek or with a new reader at the starting position.
+ 	reading    bool
+ 	responsive bool
++
++	// Torrent offsets plus one, 0 for none, read with the Client locked: where the reader is, and
++	// where a read is blocked.
++	at, blockedAt atomic.Int64
+ }
+ 
+ func (r *reader) SetContext(ctx context.Context) {
+@@ -129,7 +135,7 @@
+ 		if !r.responsive && !r.t.pieceComplete(pieceIndex(req.Index)) {
+ 			break
+ 		}
+-		if !r.t.haveChunk(req) {
++		if !r.t.haveChunk(req) || r.responsive && r.t.chunkWriting(r.t.requestIndexFromRequest(req)) {
+ 			break
+ 		}
+ 		len1 := int64(req.Length) - (off - r.t.requestOffset(req))
+@@ -193,6 +199,7 @@
+ func (r *reader) readContext(ctx context.Context, b []byte) (n int, err error) {
+ 	if len(b) > 0 {
+ 		r.reading = true
++		r.at.Store(r.torrentOffset(r.pos) + 1)
+ 		// TODO: Rework reader piece priorities so we don't have to push updates in to the Client
+ 		// and take the lock here.
+ 		r.mu.Lock()
+@@ -210,6 +217,7 @@
+ 
+ 	r.mu.Lock()
+ 	r.pos += int64(n)
++	r.at.Store(r.torrentOffset(r.pos) + 1)
+ 	r.posChanged()
+ 	r.mu.Unlock()
+ 	if r.pos >= r.length {
+@@ -235,6 +243,13 @@
+ 	block bool,
+ ) (avail int64, err error) {
+ 	t := r.t
++	var check *time.Timer
++	defer func() {
++		if check != nil {
++			check.Stop()
++			r.blockedAt.Store(0)
++		}
++	}()
+ 	for {
+ 		t.cl.rLock()
+ 		avail = r.available(pos, wanted)
+@@ -246,10 +261,22 @@
+ 		var dontWait <-chan struct{}
+ 		if !block || wanted == 0 {
+ 			dontWait = closedChan
++		} else if check == nil {
++			check = time.NewTimer(blockedCheck)
++			r.blockedAt.Store(r.torrentOffset(pos) + 1)
++			t.readerBlocked(r.torrentOffset(pos))
++		}
++		var look <-chan time.Time
++		if check != nil {
++			look = check.C
+ 		}
+ 		select {
+ 		case <-readerCond:
+ 			continue
++		case <-look:
++			check.Reset(blockedCheck)
++			t.readerBlocked(r.torrentOffset(pos))
++			continue
+ 		case <-r.t.closed.Done():
+ 			err = errTorrentClosed
+ 		case <-ctx.Done():
+@@ -469,6 +496,7 @@
+ 	if newPos != r.pos {
+ 		r.reading = false
+ 		r.pos = newPos
++		r.at.Store(0)
+ 		r.contiguousReadStartPos = newPos
+ 		r.posChanged()
+ 	}
+--- /dev/null
++++ b/readerfirst.go
+@@ -0,0 +1,195 @@
++package torrent
++
++import (
++	"time"
++
++	typedRoaring "github.com/anacrolix/torrent/typed-roaring"
++)
++
++// Finder (#2818): requests by the byte a reader is at, not by the piece it is in. A piece can hold 16 MB, and a
++// player that waits for a few KB of it waits, piece by piece, for all of it.
++//
++//   - Inside a reader's piece, chunks are asked for from the reader's position on, then from the
++//     piece's start.
++//   - The chunks a blocked reader needs next (blockedWindow) go before anything else, past the
++//     peer's queue limit, and move from a holder that is late to a peer that is sooner.
++const (
++	blockedWindow = 1 << 20
++	// How far past its limit a peer's queue may go with a blocked reader's chunks.
++	blockedOverLimit = 16
++	// A blocked read looks again at who holds its chunk this often.
++	blockedCheck = 250 * time.Millisecond
++	// A holder that sent nothing for this long is not going to.
++	holderSilent = 1500 * time.Millisecond
++	// A peer takes a chunk over when it delivers it at least this much sooner, and twice as soon.
++	takeOverGain = 200 * time.Millisecond
++	// What a peer is asked for in advance while a reader needs a piece now. A longer queue holds
++	// back the chunk a reader comes to need, which waits behind the ones already asked for.
++	queueAhead = 1500 * time.Millisecond
++	// The queue of a peer whose rate is not known yet.
++	queueUnknown = 16
++	never        = time.Duration(1<<63 - 1)
++)
++
++type chunkSpan struct{ begin, end RequestIndex }
++
++func (t *Torrent) requestIndexAt(off int64) RequestIndex {
++	piece := off / t.info.PieceLength
++	return t.pieceRequestIndexBegin(pieceIndex(piece)) + RequestIndex((off-piece*t.info.PieceLength)/int64(t.chunkSize))
++}
++
++// What the readers want right now. Taken once per request update, with the Client locked.
++type readerWants struct {
++	// The first chunk to ask for in each piece a reader is in.
++	from map[pieceIndex]RequestIndex
++	// The chunks blocked readers wait for.
++	blocked []chunkSpan
++}
++
++func (t *Torrent) readerWants() (w readerWants) {
++	if !t.haveInfo() {
++		return
++	}
++	for r := range t.readers {
++		if at := r.at.Load() - 1; at >= 0 && at < t.length() {
++			piece, chunk := pieceIndex(at/t.info.PieceLength), t.requestIndexAt(at)
++			if known, ok := w.from[piece]; !ok || chunk < known {
++				if w.from == nil {
++					w.from = make(map[pieceIndex]RequestIndex)
++				}
++				w.from[piece] = chunk
++			}
++		}
++		if at := r.blockedAt.Load() - 1; at >= 0 && at < t.length() {
++			end := min(at+blockedWindow, r.offset+r.length, t.length())
++			w.blocked = append(w.blocked, chunkSpan{t.requestIndexAt(at), t.requestIndexAt(end-1) + 1})
++		}
++	}
++	return
++}
++
++// How far a chunk is from the start of the window that holds it, or -1 when no blocked reader
++// waits for it.
++func (w *readerWants) blockedDistance(r RequestIndex) int {
++	best := -1
++	for _, s := range w.blocked {
++		if r >= s.begin && r < s.end {
++			if d := int(r - s.begin); best < 0 || d < best {
++				best = d
++			}
++		}
++	}
++	return best
++}
++
++// The place of a chunk in its piece, counted from the reader's position and around the end.
++func (t *Torrent) chunkOrder(w *readerWants, piece pieceIndex, r RequestIndex) RequestIndex {
++	begin := t.pieceRequestIndexBegin(piece)
++	from, ok := w.from[piece]
++	if !ok {
++		return r - begin
++	}
++	if r >= from {
++		return r - from
++	}
++	return r + t.pieceNumChunks(piece) - from
++}
++
++func (t *Torrent) iterWantedRequestIndexesInPiece(
++	it *typedRoaring.Iterator[RequestIndex],
++	w *readerWants,
++	piece pieceIndex,
++	f func(RequestIndex),
++) {
++	from, ok := w.from[piece]
++	if !ok {
++		t.iterUndirtiedRequestIndexesInPiece(it, piece, f)
++		return
++	}
++	begin := t.pieceRequestIndexBegin(piece)
++	it.Initialize(&t.dirtyChunks)
++	iterBitmapUnsetInRange(it, from, begin+t.pieceNumChunks(piece), f)
++	it.Initialize(&t.dirtyChunks)
++	iterBitmapUnsetInRange(it, begin, from, f)
++}
++
++func (cn *PeerConn) timeFor(chunks int) time.Duration {
++	rate := cn.downloadRate()
++	if rate <= 0 {
++		return never
++	}
++	return time.Duration(float64(chunks) * float64(cn.t.chunkSize) / rate * float64(time.Second))
++}
++
++// Whether p should take from holder a chunk that a blocked reader waits for.
++func (p *PeerConn) delivers(holder *PeerConn, r RequestIndex) bool {
++	now := time.Now()
++	if p.wireState.PeerChoking() || now.Sub(p.lastUsefulChunkReceived) > holderSilent {
++		return false
++	}
++	held := now.Sub(p.t.requestState[r].when)
++	if held > holderSilent && now.Sub(holder.lastUsefulChunkReceived) > holderSilent {
++		return true
++	}
++	mine := p.timeFor(int(p.requestIndexes().Requests.GetCardinality()) + 1)
++	if mine == never {
++		return false
++	}
++	// The chunk may be anywhere in the holder's queue. What it had when it was asked is not known,
++	// so take the whole queue, less the time it had already.
++	theirs := holder.timeFor(int(holder.requestIndexes().Requests.GetCardinality()))
++	if theirs == never {
++		return held > holderSilent
++	}
++	if held > holderSilent && held > 2*theirs {
++		return true
++	}
++	theirs -= held
++	return theirs >= 2*mine && theirs-mine >= takeOverGain
++}
++
++func (cn *PeerConn) queueLimit() maxRequests {
++	if cn.t == nil || cn.t.readerNowPieces().IsEmpty() {
++		return maxLocalToRemoteRequests
++	}
++	rate := cn.downloadRate()
++	if rate == 0 {
++		return queueUnknown
++	}
++	return max(4, maxRequests(rate*queueAhead.Seconds()/float64(cn.t.chunkSize)))
++}
++
++// The limit for a chunk a blocked reader waits for.
++func (cn *PeerConn) blockedMaxRequests() maxRequests {
++	return min(cn.nominalMaxRequests()+blockedOverLimit, max(1, cn.PeerMaxRequests), maxLocalToRemoteRequests)
++}
++
++// A reader is blocked at a torrent offset: the peers that have the chunk choose again, unless one
++// that is delivering already holds it.
++func (t *Torrent) readerBlocked(off int64) {
++	t.cl.lock()
++	defer t.cl.unlock()
++	if t.closed.IsSet() || !t.haveInfo() || off >= t.length() {
++		return
++	}
++	r := t.requestIndexAt(off)
++	if t.dirtyChunks.Contains(r) {
++		return
++	}
++	if holder := t.requestingPeer(r); holder != nil && holder.timeFor(int(holder.requestIndexes().Requests.GetCardinality())) < 2*takeOverGain &&
++		time.Since(t.requestState[r].when) < holderSilent {
++		return
++	}
++	piece := t.pieceIndexOfRequestIndex(r)
++	for c := range t.conns {
++		if c.peerHasPiece(piece) {
++			c.onNeedUpdateRequests("reader blocked")
++		}
++	}
++}
++
++// Chunks received and not yet in storage. A responsive reader must not read them.
++func (t *Torrent) chunkWriting(r RequestIndex) bool {
++	_, ok := t.writingChunks[r]
++	return ok
++}
+--- /dev/null
++++ b/readerfirst_test.go
+@@ -0,0 +1,105 @@
++package torrent
++
++import (
++	"context"
++	"io"
++	"math/rand"
++	"net"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++
++	"github.com/go-quicktest/qt"
++	"golang.org/x/time/rate"
++
++	"github.com/anacrolix/torrent/bencode"
++	"github.com/anacrolix/torrent/metainfo"
++)
++
++func filmPeer(t *testing.T, dir string, perSecond int, pieces *metainfo.MetaInfo) (*Client, *Torrent) {
++	c := NewDefaultClientConfig()
++	c.DataDir, c.ListenPort = dir, 0
++	c.ListenHost = func(string) string { return "127.0.0.1" }
++	c.NoDHT, c.DisableTrackers, c.DisablePEX, c.DisableUTP, c.DisableIPv6 = true, true, true, true, true
++	c.NoDefaultPortForwarding, c.DisableAcceptRateLimiting = true, true
++	if perSecond > 0 {
++		c.Seed = true
++		c.UploadRateLimiter = rate.NewLimiter(rate.Limit(perSecond), 1<<16)
++	}
++	cl, err := NewClient(c)
++	qt.Assert(t, qt.IsNil(err))
++	t.Cleanup(func() { cl.Close() })
++	to, err := cl.AddTorrent(pieces)
++	qt.Assert(t, qt.IsNil(err))
++	return cl, to
++}
++
++// A film in pieces of 16 MB, from a peer that sends it and one that barely does: a player gets the
++// end and the middle of a piece without the rest of it, and reads on without the slow peer's blocks
++// holding it back.
++func TestReaderGetsItsBytesBeforeThePiece(t *testing.T) {
++	dir := t.TempDir()
++	film := make([]byte, 64<<20)
++	rand.New(rand.NewSource(1)).Read(film)
++	qt.Assert(t, qt.IsNil(os.WriteFile(filepath.Join(dir, "film"), film, 0o600)))
++	info := metainfo.Info{PieceLength: 16 << 20}
++	qt.Assert(t, qt.IsNil(info.BuildFromFilePath(filepath.Join(dir, "film"))))
++	infoBytes, err := bencode.Marshal(info)
++	qt.Assert(t, qt.IsNil(err))
++	mi := &metainfo.MetaInfo{InfoBytes: infoBytes}
++
++	var peers []PeerInfo
++	for _, perSecond := range []int{2 << 20, 20 << 10} {
++		cl, to := filmPeer(t, dir, perSecond, mi)
++		<-to.Complete().On()
++		peers = append(peers, PeerInfo{Addr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: cl.LocalPort()}, Trusted: true})
++	}
++	_, to := filmPeer(t, t.TempDir(), 0, mi)
++	to.AddPeers(peers)
++
++	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
++	defer cancel()
++	read := func(off, n int) {
++		r := to.NewReader()
++		defer r.Close()
++		r.SetResponsive()
++		r.SetReadahead(32 << 20)
++		r.SetContext(ctx)
++		_, err := r.Seek(int64(off), io.SeekStart)
++		qt.Assert(t, qt.IsNil(err))
++		got := make([]byte, n)
++		_, err = io.ReadFull(r, got)
++		qt.Assert(t, qt.IsNil(err))
++		qt.Assert(t, qt.IsTrue(string(got) == string(film[off:off+n])))
++	}
++	received := func() int64 {
++		s := to.Stats()
++		return s.BytesReadUsefulData.Int64()
++	}
++	read(len(film)-1<<16, 1<<16)
++	read(28<<20, 2<<20)
++	// By pieces it is 32 MB: the last one, and the second from its start.
++	qt.Assert(t, qt.IsTrue(received() < 16<<20), qt.Commentf("received %d", received()))
++}
++
++// A chunk that arrived and is not in storage yet reads as missing.
++func TestResponsiveReaderWaitsForTheWrite(t *testing.T) {
++	dir := t.TempDir()
++	qt.Assert(t, qt.IsNil(os.WriteFile(filepath.Join(dir, "film"), make([]byte, 1<<20), 0o600)))
++	info := metainfo.Info{PieceLength: 1 << 20}
++	qt.Assert(t, qt.IsNil(info.BuildFromFilePath(filepath.Join(dir, "film"))))
++	infoBytes, err := bencode.Marshal(info)
++	qt.Assert(t, qt.IsNil(err))
++	cl, to := filmPeer(t, t.TempDir(), 0, &metainfo.MetaInfo{InfoBytes: infoBytes})
++	r := to.NewReader().(*reader)
++	defer r.Close()
++	r.SetResponsive()
++	cl.lock()
++	defer cl.unlock()
++	to.piece(0).unpendChunkIndex(0)
++	to.writingChunks = map[RequestIndex]struct{}{0: {}}
++	qt.Assert(t, qt.Equals(r.available(0, 1<<14), int64(0)))
++	delete(to.writingChunks, 0)
++	qt.Assert(t, qt.Equals(r.available(0, 1<<14), int64(1<<14)))
++}
+--- a/requesting.go
++++ b/requesting.go
+@@ -82,6 +82,7 @@
+ 	// Torrent's peers, so if someone else fills them while we're still sorting, our comparisons are
+ 	// against another peer's states.
+ 	pieceStatesGen uint64
++	readers        readerWants
+ }
+ 
+ type peerRequestPieceStates struct {
+@@ -132,6 +133,16 @@
+ 			!p.peer.wireState.PeerAllowedFast().Contains(rightPieceIndex),
+ 		)
+ 	}
++	// What a blocked reader waits for, nearest first.
++	leftBlocked, rightBlocked := p.readers.blockedDistance(leftRequest), p.readers.blockedDistance(rightRequest)
++	ml = ml.Bool(rightBlocked >= 0, leftBlocked >= 0)
++	if leftBlocked >= 0 && rightBlocked >= 0 {
++		ml = ml.Compare(leftBlocked, rightBlocked)
++		ml = ml.Compare(leftRequest, rightRequest)
++	}
++	if ml.Ok() {
++		return ml.MustLess()
++	}
+ 	leftPiece := p.pieceStates.Get(leftPieceIndex)
+ 	rightPiece := p.pieceStates.Get(rightPieceIndex)
+ 	// Putting this first means we can steal requests from lesser-performing peers for our first few
+@@ -202,6 +213,12 @@
+ 		} else {
+ 			ml = ml.Compare(t.pieceRequestOrder[leftPieceIndex], t.pieceRequestOrder[rightPieceIndex])
+ 		}
++		if leftPieceIndex == rightPieceIndex {
++			ml = ml.Compare(
++				t.chunkOrder(&p.readers, leftPieceIndex, leftRequest),
++				t.chunkOrder(&p.readers, rightPieceIndex, rightRequest),
++			)
++		}
+ 		ml = ml.Compare(leftRequest, rightRequest)
+ 	}
+ 	// Prefer request indexes in order for storage write performance. Since the heap request heap
+@@ -246,6 +263,7 @@
+ 		peer:           p,
+ 		pieceStates:    &t.requestPieceStates,
+ 		requestIndexes: t.requestIndexes,
++		readers:        t.readerWants(),
+ 	}
+ 	candidateLimit := p.requestCandidateLimit()
+ 	var stealCandidates []RequestIndex
+@@ -264,7 +282,7 @@
+ 			}
+ 			requestHeap.pieceStates.Set(pieceIndex, pieceExtra)
+ 			allowedFast := p.wireState.PeerAllowedFast().Contains(pieceIndex)
+-			t.iterUndirtiedRequestIndexesInPiece(&it, pieceIndex, func(r requestStrategy.RequestIndex) {
++			t.iterWantedRequestIndexesInPiece(&it, &requestHeap.readers, pieceIndex, func(r requestStrategy.RequestIndex) {
+ 				if !allowedFast {
+ 					// We must signal interest to request this. TODO: We could set interested if the
+ 					// peers pieces (minus the allowed fast set) overlap with our missing pieces if
+@@ -285,7 +303,9 @@
+ 					return
+ 				}
+ 				requestingPeer := t.requestingPeer(r)
+-				if requestingPeer == nil || requestingPeer == p {
++				if requestHeap.readers.blockedDistance(r) >= 0 {
++					requestHeap.requestIndexes = append(requestHeap.requestIndexes, r)
++				} else if requestingPeer == nil || requestingPeer == p {
+ 					if len(requestHeap.requestIndexes) < candidateLimit {
+ 						requestHeap.requestIndexes = append(requestHeap.requestIndexes, r)
+ 					}
+@@ -296,7 +316,8 @@
+ 					stealCandidates = append(stealCandidates, r)
+ 				}
+ 			})
+-			return len(requestHeap.requestIndexes) < candidateLimit
++			// Every piece a reader needs now, however many chunks the first ones have.
++			return pieceExtra.Priority >= PiecePriorityNow || len(requestHeap.requestIndexes) < candidateLimit
+ 		},
+ 	)
+ 	requestHeap.requestIndexes = mergeRequestCandidates(
+@@ -424,7 +445,8 @@
+ 	originalRequestCount := current.Requests.GetCardinality()
+ 	for requestHeap.Len() > 0 {
+ 		numPending := maxRequests(current.Requests.GetCardinality() + current.Cancelled.GetCardinality())
+-		if numPending >= p.nominalMaxRequests() {
++		blocked := next.Requests.readers.blockedDistance(next.Requests.requestIndexes[0]) >= 0
++		if numPending >= p.nominalMaxRequests() && (!blocked || numPending >= p.blockedMaxRequests()) {
+ 			break
+ 		}
+ 		req := heap.Pop(requestHeap)
+@@ -449,22 +471,32 @@
+ 				continue
+ 			}
+ 
+-			// Don't steal from the poor.
+-			diff := int64(current.Requests.GetCardinality()) + 1 - (int64(existing.uncancelledRequests()) - 1)
+-			// Steal a request that leaves us with one more request than the existing peer
+-			// connection if the stealer more recently received a chunk.
+-			if diff > 1 || (diff == 1 && !p.lastUsefulChunkReceived.After(existing.lastUsefulChunkReceived)) {
+-				continue
+-			}
+-			// Don't steal a request the current holder has not had time to answer. The tests
+-			// above compare queue depths, which say nothing about whether the block is already
+-			// on the wire; see ClientConfig.StealRequestGrace.
+-			if !t.stealRequestGraceElapsed(req) {
+-				continue
++			if blocked {
++				if !p.delivers(existing, req) {
++					continue
++				}
++			} else {
++				// Don't steal from the poor.
++				diff := int64(current.Requests.GetCardinality()) + 1 - (int64(existing.uncancelledRequests()) - 1)
++				// Steal a request that leaves us with one more request than the existing peer
++				// connection if the stealer more recently received a chunk.
++				if diff > 1 || (diff == 1 && !p.lastUsefulChunkReceived.After(existing.lastUsefulChunkReceived)) {
++					continue
++				}
++				// Don't steal a request the current holder has not had time to answer. The tests
++				// above compare queue depths, which say nothing about whether the block is already
++				// on the wire; see ClientConfig.StealRequestGrace.
++				if !t.stealRequestGraceElapsed(req) {
++					continue
++				}
+ 			}
+ 			t.cancelRequest(req)
+ 		}
+-		more = p.mustRequest(req)
++		limit := p.nominalMaxRequests()
++		if blocked {
++			limit = p.blockedMaxRequests()
++		}
++		more = p.mustRequestUpTo(req, limit)
+ 		if !more {
+ 			break
+ 		}
+--- a/torrent.go
++++ b/torrent.go
+@@ -172,6 +172,7 @@
+ 	gotMetainfoC chan struct{}
+ 
+ 	readers                map[*reader]struct{}
++	writingChunks          map[RequestIndex]struct{}
+ 	_readerNowPieces       typedRoaring.Bitmap[pieceIndex]
+ 	_readerReadaheadPieces typedRoaring.Bitmap[pieceIndex]
+ 

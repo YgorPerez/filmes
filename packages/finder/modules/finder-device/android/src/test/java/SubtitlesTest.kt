@@ -113,7 +113,7 @@ class SubtitlesTest {
     @Test fun aRealDebridLinkRelayedByTheEngineGivesTheHashOfItsBytes() {
         val engine = TorrentEngine(fake, OkHttpClient())
         val (url, key) = engine.relay(host.link)
-        assertTrue(url.startsWith(fake.http.url("/proxy/stream").toString()))
+        assertTrue(url.startsWith(fake.url("/proxy/stream").toString()))
         assertEquals(host.expected() to 300_000L, fileHash(OkHttpClient(), url))
         assertEquals(fileHash(OkHttpClient(), host.link), fileHash(OkHttpClient(), url))
         val stops = fake.stops
@@ -193,7 +193,7 @@ class SubtitlesTest {
         idle()
 
         val relayed = video.view!!.player!!.url!!
-        assertTrue(relayed.startsWith(fake.http.url("/proxy/stream").toString()))
+        assertTrue(relayed.startsWith(fake.url("/proxy/stream").toString()))
         // The subtitles are looked up on the bytes the player reads.
         assertEquals(listOf(relayed), phone.read)
         // The server's description and its Sincronização automática reach the player whole.

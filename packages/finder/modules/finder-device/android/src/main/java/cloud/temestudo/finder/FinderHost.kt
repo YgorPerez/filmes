@@ -46,6 +46,7 @@ class FinderPackage : Package {
     override fun createApplicationLifecycleListeners(context: Context) = listOf(object : ApplicationLifecycleListener {
         override fun onCreate(application: Application) {
             DownloadStore(application).discardInterrupted()
+            application.registerActivityLifecycleCallbacks(OnScreen { TorrentEngine.leave() })
             // The artwork cache's size (VideoCache), before React Native starts Fresco with its default.
             if (!Fresco.hasBeenInitialized()) Fresco.initialize(application, VideoCache.images(application).frescoConfig)
             // The JavaScript the updater before expo-updates downloaded, 16 MB at most (#2867).
@@ -79,6 +80,21 @@ class FinderPackage : Package {
 
     override fun createReactActivityLifecycleListeners(activityContext: Context): List<ReactActivityLifecycleListener> =
         listOf(FinderActivity())
+}
+
+/** Tells once no activity of the app is on screen any more. */
+internal class OnScreen(private val left: () -> Unit) : Application.ActivityLifecycleCallbacks {
+    private var shown = 0
+    override fun onActivityStarted(activity: Activity) { shown++ }
+    override fun onActivityStopped(activity: Activity) {
+        // One recreated in place comes right back.
+        if (--shown == 0 && !activity.isChangingConfigurations) left()
+    }
+    override fun onActivityCreated(activity: Activity, state: Bundle?) {}
+    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
+    override fun onActivityDestroyed(activity: Activity) {}
 }
 
 private class FinderActivity : ReactActivityLifecycleListener {

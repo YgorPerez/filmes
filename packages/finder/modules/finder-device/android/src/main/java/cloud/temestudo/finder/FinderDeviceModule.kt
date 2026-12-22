@@ -29,6 +29,7 @@ class FinderDeviceModule : Module() {
         AsyncFunction("editingForm") { active: Boolean -> bridge.editingForm(active) }
         AsyncFunction("updateScreen") { safe: Boolean, mounted: Boolean -> bridge.updateScreen(safe, mounted) }
         AsyncFunction("updates") { manual: Boolean -> bridge.updates(manual) }
+        AsyncFunction("prepare") { body: String? -> bridge.prepare(body) }
         AsyncFunction("view") { body: String -> bridge.view(body) }
         AsyncFunction("control") { action: String, body: String -> bridge.control(action, body) }
         AsyncFunction("finishPractice") { bridge.finishPractice() }

@@ -6,6 +6,8 @@
 // overwrites what was saved. The Android player follows the same table, held
 // equal by playback-recovery-golden.json (PlaybackRecoveryTest.kt).
 
+import { languageName } from './subtitles.ts'
+
 const origin =
   /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
 
@@ -15,6 +17,70 @@ export function resolverOrigin(value?: string | null) {
 
 export const attemptNote = (n: number) =>
   `Tentando fonte compatível · tentativa ${n}`
+
+/** A language in the middle of a sentence: "alemão". */
+const inSentence = (code: string) => {
+  const name = languageName(code)
+  return name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1)
+}
+
+/** The files in the wanted language, searched side by side (#2703, #2801):
+ * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas". */
+export const languageNote = (code: string, tried: number, total: number) => {
+  const discarded = Math.min(tried, total)
+  return (
+    `Procurando em ${total} ${total === 1 ? 'fonte' : 'fontes'} em ${inSentence(code)}` +
+    (total === 1 ? '' : ' ao mesmo tempo') +
+    (discarded
+      ? ` · ${discarded} ${discarded === 1 ? 'descartada' : 'descartadas'}`
+      : '')
+  )
+}
+
+/** None of them opened: which language plays instead, when the file says it. */
+export const missedNote = (code: string, playing?: string) =>
+  `Nenhuma fonte abriu em ${inSentence(code)}. ` +
+  (playing ? `Tocando em ${inSentence(playing)}.` : 'Tocando em outro idioma.')
+
+export const OTHER_LANGUAGE = 'Assistir em outro idioma'
+
+/** While another language plays (#2704): what is said of the wanted one, and
+ * the button for it. */
+export const languageOfferLabels = (code: string) => {
+  const name = inSentence(code)
+  return {
+    ask: { action: `Tentar em ${name}` },
+    searching: { note: `Procurando em ${name}` },
+    none: { note: `Nenhuma fonte nova em ${name}.` },
+    ready: {
+      note: `Encontramos uma fonte em ${name}.`,
+      action: `Trocar para ${name}`,
+    },
+  } satisfies Record<string, { note?: string; action?: string }> as Record<
+    'ask' | 'searching' | 'none' | 'ready',
+    { note?: string; action?: string }
+  >
+}
+
+/** While another language plays for the wanted one, whose files this browser
+ * does not open or reach (#2765): where it plays. */
+export const languageElsewhereLabels = (code: string, way: 'app' | 'motor') => {
+  const name = inSentence(code)
+  // The button is short: "português", not "português (Brasil)".
+  const short = name.replace(/ \(.*\)$/, '')
+  const note = `O áudio em ${name} não abre neste navegador.`
+  return way === 'app'
+    ? {
+        note,
+        action: `Continuar em ${short} no app`,
+        brief: `${short.charAt(0).toLocaleUpperCase('pt-BR') + short.slice(1)} no app`,
+      }
+    : {
+        note: note + ' Com o Motor do filmes, ele toca aqui.',
+        action: 'Instalar o Motor',
+        brief: 'Instalar o Motor',
+      }
+}
 
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */

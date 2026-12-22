@@ -13,6 +13,32 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlaybackRecoveryTest {
+    @Test fun withOthersReadyAStallIsGivenUpSooner() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, waiting = true, others = true))
+        assertFalse(watch.stalled(7999, 20, 25, waiting = true, others = true))
+        assertTrue(watch.stalled(8000, 20, 25, waiting = true, others = true))
+    }
+
+    /** #2819: what trickles in does not hold the film back when another source is ready. */
+    @Test fun withOthersReadyArrivingBytesBuyNoTime() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, waiting = true, others = false, arrived = 0))
+        assertFalse(watch.stalled(20_000, 20, 25, waiting = true, others = false, arrived = 19_000))
+        assertTrue(watch.still(20_000) >= StallWatch.TROUBLE_MS)
+        assertTrue(watch.stalled(20_001, 20, 25, waiting = true, others = true, arrived = 20_000))
+    }
+
+    /** #2794: with nothing else to play, a torrent whose bytes still come is waited for. */
+    @Test fun aloneASourceWhoseBytesStillArriveIsWaitedForUpToFortySeconds() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, waiting = true))
+        assertFalse(watch.stalled(16_000, 20, 25, waiting = true, arrived = 10_000))
+        assertTrue(watch.stalled(25_000, 20, 25, waiting = true, arrived = 10_000))
+        assertFalse(watch.stalled(64_999, 20, 25, waiting = true, arrived = 64_000))
+        assertTrue(watch.stalled(65_000, 20, 25, waiting = true, arrived = 64_000))
+    }
+
     @Test fun aGrowingBufferRestartsTheStallClock() {
         val watch = StallWatch()
         assertFalse(watch.stalled(0, 20, 25, true))
@@ -30,6 +56,20 @@ class PlaybackRecoveryTest {
     @Test
     fun sameTextsAndLimitAsTheWeb() {
         assertEquals(golden.getString("attempt"), PlaybackRecovery.attemptNote(3))
+        val language = golden.getJSONObject("language")
+        assertEquals(language.getString("looking"), PlaybackRecovery.languageNote("de", 3, 15))
+        assertEquals(language.getString("last"), PlaybackRecovery.languageNote("de", 15, 15))
+        assertEquals(language.getString("untouched"), PlaybackRecovery.languageNote("de", 0, 6))
+        assertEquals(language.getString("oneDiscarded"), PlaybackRecovery.languageNote("de", 1, 6))
+        assertEquals(language.getString("single"), PlaybackRecovery.languageNote("de", 0, 1))
+        assertEquals(language.getString("missed"), PlaybackRecovery.missedNote("de", "en"))
+        assertEquals(language.getString("missedUnnamed"), PlaybackRecovery.missedNote("de", null))
+        assertEquals(language.getString("other"), PlaybackRecovery.OTHER_LANGUAGE)
+        for (offer in LanguageSearch.Offer.entries) {
+            val said = language.getJSONObject("offer").getJSONObject(offer.name.lowercase())
+            val labels = said.optString("note").ifEmpty { null } to said.optString("action").ifEmpty { null }
+            assertEquals(labels, PlaybackRecovery.offerLabels(offer, "de"))
+        }
         assertEquals(golden.getLong("resolverTimeoutMs"), PlaybackRecovery.RESOLVER_TIMEOUT_MS)
         val labels = golden.getJSONObject("labels")
         assertEquals(labels.keys().asSequence().toList(), PlaybackRecovery.LABELS.keys.toList())

@@ -331,8 +331,8 @@ function listen(video: Locator) {
           paint.drawImage(v, 0, 0, 16, 9)
           const [r, g, b] = paint.getImageData(8, 5, 1, 1).data
           const bit = (level: number | undefined) => (level! > 128 ? 1 : 0)
-          const cue = Array.from(v.textTracks).find((t) => t.mode === 'showing')
-            ?.activeCues?.[0] as VTTCue | undefined
+          // The line on screen: Chrome's own `activeCues` may lag (#2695).
+          const line = document.querySelector('[data-cue]')?.textContent
           const hz = tone()
           return {
             time: v.currentTime,
@@ -341,7 +341,7 @@ function listen(video: Locator) {
             picture: bit(r) + 2 * bit(g) + 4 * bit(b),
             eng: asMark(hz, 400),
             ger: asMark(hz, 1300),
-            subtitle: cue ? Number(/Marca (\d)/.exec(cue.text)?.[1]) : null,
+            subtitle: line ? Number(/Marca (\d)/.exec(line)?.[1]) : null,
           }
         },
       })
@@ -360,7 +360,7 @@ type Marks = {
 }
 
 /** Reads the marks away from a mark's edge (the picture, the analyser and
- * the cue each lag a little there) and expects the three to agree with the
+ * the line each lag a little there) and expects the three to agree with the
  * clock on `track`. A failure lists every reading and the ms it took, since
  * the last one alone hides one that hung (#2695). */
 async function expectMarks(page: Page, track: Track) {
