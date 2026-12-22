@@ -1,0 +1,93 @@
+import { Slot, Stack } from 'expo-router'
+import { createContext, use, useState, type ReactNode } from 'react'
+import { Platform, StyleSheet, Text, View } from 'react-native'
+import { pageFrame, type PageFrame } from './page-frame'
+
+/** What the app gives its routes (#2755): the page she sees and its path,
+ * how a page is drawn, and the shell around her pages. */
+export type FinderRoutes = {
+  path: string | undefined
+  screen: object
+  framed(screen: object, frame: PageFrame): ReactNode
+  /** A page on its way or one that failed, over the page she is on. */
+  transient: ReactNode
+  /** Whether that one stands in the shell, under its tabs. */
+  inShell: boolean
+  chrome: { rail: ReactNode; tabs: ReactNode; offline: string | undefined }
+}
+
+const Context = createContext<FinderRoutes | null>(null)
+
+export const Routes = Context
+
+/** Her pages, one over the other: on the phone the one under stays as she
+ * left it. The TV draws only the page she is on, as before the router: the
+ * remote's focus cannot land on a page the native stack has yet to show, so
+ * a page that comes back is drawn again and focuses where she was (#2755). */
+export function PageStack() {
+  if (Platform.isTV) return <Slot />
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: 'none',
+        freezeOnBlur: true,
+        contentStyle: { backgroundColor: 'transparent' },
+      }}
+    />
+  )
+}
+
+/** A page's route: it draws the page she sees on its path and keeps it, its
+ * scroll included, while she is on a page above. */
+export function RoutePage({ path }: { path: string }) {
+  const routes = use(Context)
+  const [frame] = useState(pageFrame)
+  const current = routes?.path === path ? routes.screen : undefined
+  const [kept, keep] = useState(current)
+  if (current && current !== kept) keep(current)
+  const shown = current ?? kept
+  return shown ? routes?.framed(shown, frame) : null
+}
+
+/** The page on its way, over the one she is on. */
+export function Transient({ children }: { children: ReactNode }) {
+  return (
+    <View style={StyleSheet.absoluteFill} className="bg-canvas">
+      {children}
+    </View>
+  )
+}
+
+/** Her shell (#2170): the phone's bar under her pages, the TV's rail beside
+ * them. */
+export function ShellLayout() {
+  const routes = use(Context)
+  const chrome = routes?.chrome
+  return (
+    <>
+      {chrome?.offline && (
+        <Text
+          accessibilityRole="text"
+          className="px-4 py-1 text-caption text-fg-2"
+        >
+          {chrome.offline}
+        </Text>
+      )}
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        {chrome?.rail && (
+          <View style={{ width: 240, justifyContent: 'center' }}>
+            {chrome.rail}
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <PageStack />
+          {routes?.inShell && routes.transient && (
+            <Transient>{routes.transient}</Transient>
+          )}
+        </View>
+      </View>
+      {chrome?.tabs}
+    </>
+  )
+}
