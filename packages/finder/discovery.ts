@@ -1,5 +1,7 @@
 import { plural } from './personal-words.ts'
-import { clearGallery, switchGallery } from './title-search.ts'
+import { clearGallery, switchKind } from './title-search.ts'
+import { KIND_WORDS } from './kind-choices.ts'
+import type { CatalogMemory } from './catalog-memory.ts'
 import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { Film } from './screens'
@@ -112,6 +114,7 @@ export function DiscoveryFilters({
   groups,
   filters,
   otherFilters,
+  memory,
   active,
   change,
   open,
@@ -123,6 +126,8 @@ export function DiscoveryFilters({
   groups: Group[]
   filters: Filters
   otherFilters?: Filters
+  /** Each kind's filters the device kept (#2714). */
+  memory?: CatalogMemory
   active?: string
   change: (next: Filters) => void
   open: (key?: string) => void
@@ -183,7 +188,12 @@ export function DiscoveryFilters({
     buttons.push(
       button(
         key,
-        title + (summary ? ' · ' + summary : key === 'tipo' ? ' · Filmes' : ''),
+        title +
+          (summary
+            ? ' · ' + summary
+            : key === 'tipo'
+              ? ' · ' + KIND_WORDS.all
+              : ''),
         () => open(active === key ? undefined : key),
         !!filters[key] || !!excluded.length,
       ),
@@ -211,7 +221,10 @@ export function DiscoveryFilters({
           () =>
             change(
               key === 'tipo'
-                ? switchGallery(filters, otherFilters)
+                ? switchKind(filters, on ? undefined : value, {
+                    memory,
+                    left: otherFilters,
+                  })
                 : pick(filters, group, value, excluding),
             ),
           on || off,
