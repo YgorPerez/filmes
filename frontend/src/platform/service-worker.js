@@ -92,7 +92,6 @@ self.addEventListener('fetch', (event) => {
     (url.origin === self.location.origin ||
       request.mode === 'cors' ||
       url.protocol === 'https:') &&
-    !video.opaque &&
     video.url === request.url &&
     request.headers.has('range')
   ) {
@@ -347,6 +346,9 @@ async function saveBlock(cache, key, bytes) {
 }
 
 async function videoRange(request, video) {
+  // The browser takes a later range of an opaque file only from whoever
+  // fetched its start (Opaque Response Blocking), so that stays the worker.
+  if (video.opaque) return fetch(request)
   // Always ask the current authorized URL first. A denial, an opaque body,
   // a different representation or an unverified range cannot hit disk.
   const requested = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range'))
