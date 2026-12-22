@@ -1434,6 +1434,7 @@ test('The next play skips a torrent Real-Debrid refused, for that account only (
     next: 1,
   })
   expect(calls()).toBe(2)
+})
 
 test('An alternative named by its file opens after the ranking moved it (#2696)', async () => {
   const hashes = ['a', 'b', 'c'].map((c) => c.repeat(40))
