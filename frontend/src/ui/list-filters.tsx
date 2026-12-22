@@ -167,7 +167,10 @@ type ListFilterProps<T> = {
   /** The screen's own way to open the sheet, over the band (Explorar's
    * quick chips and Mais filtros, #1478): the band then has no Filtros
    * button. `open` opens the sheet; `on`, how many filters are on. */
-  opener?: (open: () => void, on: number) => ReactNode
+  opener?: (open: () => void, on: number, band?: ReactNode) => ReactNode
+  /** The chips of what is on go to the opener, at the end of its row
+   * (Explorar's chip row, #2715), and not in a band of their own. */
+  inline?: boolean
   /** The groups the band names values by, when the sheet shows fewer
    * (Explorar's quick chips hold the rest, #1478); `groups` when absent. */
   named?: (state: ListState) => readonly FilterGroup[]
@@ -228,6 +231,7 @@ function Band<T>({
         onApply(withList(applied, next))
       }}
       others={otherChips}
+      inline={controls.inline}
       onRemoveOther={(key) => {
         const chip = otherChips.find((other) => other.key === key)
         if (chip === undefined) return
@@ -251,17 +255,21 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
     setRemoved(null)
     sheet.openSheet()
   }
+  const band = (
+    <Band
+      controls={props}
+      onOpen={open}
+      onRemoved={(label) => setRemoved({ label, before: applied })}
+    />
+  )
   return (
     <>
       {props.opener?.(
         open,
         props.on?.(applied) ?? activeCount(listOf(applied)),
+        props.inline ? band : undefined,
       )}
-      <Band
-        controls={props}
-        onOpen={open}
-        onRemoved={(label) => setRemoved({ label, before: applied })}
-      />
+      {!props.inline && band}
       <FilterSheet
         open={sheet.open}
         onClose={sheet.close}

@@ -55,7 +55,7 @@ test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste
   expect(cinema).toMatchObject({
     key: 'cinema',
     title: 'Nos cinemas',
-    href: '/lancamentos?onde=cinema',
+    href: '/explorar?destaque=lancamentos&onde=cinema',
   })
   expect(cinema!.films.length).toBeGreaterThan(0)
   expect(genres.map((row) => row.title)).toContain('Drama')

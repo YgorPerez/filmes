@@ -9,10 +9,23 @@ import {
   useRouter,
   useRouterState,
 } from '@tanstack/react-router'
-import { readExploreLanding } from '#/content/gallery'
+import {
+  readExploreLanding,
+  readReleases,
+  readReleasesPreview,
+} from '#/content/gallery'
+import {
+  exploreRouteSearch,
+  highlightOf,
+  releasesOf,
+  type ReleasesHighlight,
+} from '#/content/explore-search'
+import { releasesAskForAPessoa, visitorReleasesSearch } from '#/content/paths'
+import { Releases } from '#/ui/shelf-page'
+import { ArrivalsScreen } from '#/ui/arrivals'
+import { useListPages } from '#/ui/social-queries'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
-  exploreSearch,
   galleryHref,
   type GallerySearch,
   type RatingModeSearch,
@@ -20,7 +33,7 @@ import {
   asksForAPessoa,
 } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
-import { GalleryScreen, SlowRead } from '#/ui/gallery'
+import { FilmSheetHost, GalleryScreen, SlowRead } from '#/ui/gallery'
 import {
   ratingModeQuery,
   galleryQuery,
@@ -65,13 +78,30 @@ const RatingMode = import.meta.env.SSR
 // Its link preview (#2064), built in the loader as a visitor reads the page,
 // on the server only: a bot runs no JavaScript, and a change of filters in
 // the browser asks nothing more.
+//
+// Lançamentos and Chegou are Destaques (#2715): `?destaque=lancamentos`, with
+// the Lançamentos' filters (#1543), and `?destaque=chegou`, a Dono's, show
+// their lists under the same header; `/lancamentos` and `/chegou` lead here
+// (301).
 
 export const Route = createFileRoute('/explorar')({
-  validateSearch: exploreSearch,
+  validateSearch: exploreRouteSearch,
   loaderDeps: ({ search }) => search,
   beforeLoad: ({ context: { owner }, location, search }) => {
     if (owner) return
-    if (search.avaliar)
+    const destaque = highlightOf(search)
+    if (destaque === 'lancamentos') {
+      const releases = releasesOf(search as ReleasesHighlight)
+      // A visitor's address says only what she reads.
+      if (releasesAskForAPessoa(releases))
+        throw redirect({
+          to: '/explorar',
+          search: { destaque, ...visitorReleasesSearch(releases) },
+          replace: true,
+        })
+      return
+    }
+    if (destaque === 'chegou' || ('avaliar' in search && search.avaliar))
       throw redirect({
         to: '/entrar',
         search: {
@@ -81,7 +111,7 @@ export const Route = createFileRoute('/explorar')({
         },
       })
     // A visitor's address says only what she reads (`visitorSearch`).
-    if (asksForAPessoa(search))
+    if (!('destaque' in search) && asksForAPessoa(search))
       throw redirect({
         to: '/explorar',
         search: visitorSearch(search),
@@ -90,6 +120,10 @@ export const Route = createFileRoute('/explorar')({
   },
   loader: async ({ deps, context: { owner, queryClient }, cause }) => {
     const alert = adminPushAlert(owner, queryClient)
+    if ('destaque' in deps)
+      return deps.destaque === 'lancamentos'
+        ? releasesLoad(deps, owner !== null, queryClient, alert)
+        : arrivalsLoad(queryClient, alert)
     const arrivals = deps.avaliar
       ? ratingModeArrivals(deps, queryClient)
       : catalogArrivals(deps, owner?.person, queryClient, cause === 'stay')
@@ -98,7 +132,7 @@ export const Route = createFileRoute('/explorar')({
         ? readExplorePreview({ data: deps }).catch(() => [])
         : []
     const [shown, tab, meta] = await Promise.all([alert, arrivals, preview])
-    return { arrivals: tab, alert: shown, meta }
+    return { arrivals: tab, alert: shown, meta, releases: null }
   },
   head: previewHead,
   headers: ({ match }) => openPageHeaders(match.context.owner),
@@ -106,6 +140,45 @@ export const Route = createFileRoute('/explorar')({
   pendingComponent: OpenPagePending,
   errorComponent: OpenPageFailed,
 })
+
+/** The Lançamentos with Chegou's Destaque and the link preview of the
+ * Lançamentos (#2065). */
+async function releasesLoad(
+  search: ReleasesHighlight,
+  owner: boolean,
+  queryClient: QueryClient,
+  alert: ReturnType<typeof adminPushAlert>,
+) {
+  const releases = releasesOf(search)
+  const preview = import.meta.env.SSR
+    ? readReleasesPreview({ data: releases }).catch(() => [])
+    : []
+  const [page, arrivals, shown, meta] = await Promise.all([
+    readReleases({ data: releases }),
+    owner && arrivalsTab(queryClient),
+    alert,
+    preview,
+  ])
+  return { arrivals, alert: shown, meta, releases: page }
+}
+
+/** Chegou's first page (#1176): a page that failed to open keeps nothing
+ * for the next visit. */
+async function arrivalsLoad(
+  queryClient: QueryClient,
+  alert: ReturnType<typeof adminPushAlert>,
+) {
+  const query = arrivalsQuery()
+  const [list, shown] = await Promise.all([
+    queryClient.ensureInfiniteQueryData(query),
+    alert,
+  ])
+  if (list.pages[0] === null) {
+    queryClient.removeQueries({ queryKey: query.queryKey })
+    throw new Error('arrivals unavailable')
+  }
+  return { arrivals: true, alert: shown, meta: [], releases: null }
+}
 
 async function ratingModeArrivals(
   search: RatingModeSearch,
@@ -158,12 +231,18 @@ function ExploreRoute() {
   const { alert } = Route.useLoaderData()
   return (
     <OpenPage alert={alert}>
-      {search.avaliar ? (
+      {'destaque' in search ? (
+        search.destaque === 'lancamentos' ? (
+          <ReleasesRoute search={search} />
+        ) : (
+          <ArrivalsRoute />
+        )
+      ) : search.avaliar ? (
         <Suspense fallback={<PageSkeleton shape="grid" />}>
-          <RatingModeRoute key={search.pessoa} />
+          <RatingModeRoute key={search.pessoa} search={search} />
         </Suspense>
       ) : (
-        <CatalogRoute />
+        <CatalogRoute search={search} />
       )}
     </OpenPage>
   )
@@ -172,7 +251,7 @@ function ExploreRoute() {
 /** Explorar's grid. A visitor's (#2061) has the same props: under her
  * frame (`VisitorSignIn`) the posters and the sheet show Entrar instead of
  * what writes, and she has no Sessions to read. */
-function CatalogRoute() {
+function CatalogRoute({ search }: { search: GallerySearch }) {
   const { owner } = Route.useRouteContext()
   const visitor = useVisitorSignIn() !== null
   const router = useRouter()
@@ -181,7 +260,6 @@ function CatalogRoute() {
   const film = useRouterState({
     select: ({ resolvedLocation }) => resolvedLocation?.state.searchFilm,
   })
-  const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
   const person = Route.useRouteContext().owner?.person
@@ -265,8 +343,7 @@ function CatalogRoute() {
   )
 }
 
-function RatingModeRoute() {
-  const search = Route.useSearch()
+function RatingModeRoute({ search }: { search: RatingModeSearch }) {
   const navigate = useNavigate({ from: Route.fullPath })
   return (
     <RatingMode
@@ -276,5 +353,50 @@ function RatingModeRoute() {
         navigate({ search: { ...next, avaliar: 1 }, replace })
       }
     />
+  )
+}
+
+/** The Lançamentos under Explorar's header (#2715). */
+function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
+  const { releases, arrivals } = Route.useLoaderData()
+  const person = Route.useRouteContext().owner?.person
+  const navigate = useNavigate({ from: Route.fullPath })
+  return (
+    <FilmSheetHost
+      sendSeen={postSeen(person)}
+      sendWatchlist={postWatchlist(person)}
+    >
+      <Releases
+        page={releases}
+        search={releasesOf(search)}
+        arrivals={arrivals}
+        onSearch={(next) =>
+          void navigate({ search: { destaque: 'lancamentos', ...next } })
+        }
+      />
+    </FilmSheetHost>
+  )
+}
+
+/** Chegou under Explorar's header (#2715): what arrived on the Serviços
+ * of her Casas, a page at a time (#895). */
+function ArrivalsRoute() {
+  const navigate = useNavigate({ from: Route.fullPath })
+  const list = useListPages(arrivalsQuery())
+  const read = list.pages.filter((page) => page !== null)
+  const first = read[0]
+  return (
+    <FilmSheetHost>
+      <ArrivalsScreen
+        page={{
+          items: read.flatMap((p) => p.items),
+          next: read.at(-1)?.next ?? null,
+          households: first?.households ?? 0,
+          withServices: first?.withServices ?? 0,
+        }}
+        more={list}
+        onSearch={(next) => void navigate({ search: next })}
+      />
+    </FilmSheetHost>
   )
 }

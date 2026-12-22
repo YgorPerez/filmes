@@ -94,9 +94,6 @@ export function searchEntry(search: Search, television: boolean) {
   return !search.films?.length && !search.query ? 'focus' : 'field'
 }
 
-export const galleryHeading = (type?: string) =>
-  `${type === 'serie' ? 'Séries' : 'Filmes'} na galeria`
-
 export const searchable = (text: string): string[] =>
   text
     .normalize('NFD')
@@ -105,9 +102,9 @@ export const searchable = (text: string): string[] =>
 
 export const searchesCatalog = (chars: string[]) => chars.length >= 2
 
-export const suggestionHeading = 'Sugestões do Catálogo'
-
-export function suggestionDetail(item: Film) {
+/** A search result's line: its original title when it differs, its kind
+ * and its year. */
+export function titleDetail(item: Film) {
   return [
     item.originalTitle !== item.title && item.originalTitle,
     item.kind === 'show' ? 'Série' : 'Filme',
@@ -117,23 +114,10 @@ export function suggestionDetail(item: Film) {
     .join(' · ')
 }
 
-export function otherKind(suggestions: readonly Film[], shows: boolean) {
-  const [best] = suggestions
+export function otherKind(results: readonly Film[], shows: boolean) {
+  const [best] = results
   if (!best || (best.kind === 'show') === shows) return
   return shows ? 'Ver em Filmes' : 'Ver em Séries'
-}
-
-export function galleryLimit(
-  best: Film,
-  films: readonly Film[],
-  shows: boolean,
-) {
-  if (
-    (best.kind === 'show') !== shows ||
-    films.some((item) => item.id === best.id)
-  )
-    return
-  return `Com os filtros atuais, “${best.title}” não aparece nesta página.`
 }
 
 export function galleryText(current: Filters, text: string): Filters {
