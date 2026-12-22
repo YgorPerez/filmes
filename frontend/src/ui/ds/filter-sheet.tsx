@@ -111,7 +111,7 @@ const RANKS = {
   sub: { heading: 'h4', title: 'text-title-s', box: 'py-4 first:pt-0' },
   section: {
     heading: 'h3',
-    title: 'scroll-mt-16 font-display text-title',
+    title: 'scroll-mt-16 text-title-m',
     box: 'py-8 first:pt-0 last:pb-0',
   },
 } as const

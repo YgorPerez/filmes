@@ -92,7 +92,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeVisible()
   await expect(page.locator('ol').getByRole('listitem').first()).toBeVisible()
   await expect(
-    page.getByRole('region', { name: 'Sessão em andamento' }),
+    page.getByRole('region', { name: 'Sessão de hoje' }),
   ).toContainText('Bruno e Iara')
   await expect(page.getByRole('region', { name: 'Para vocês' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveAttribute(
@@ -782,7 +782,7 @@ test('changing who chooses keeps the child and edits only the active progress', 
   ).toBeVisible()
   await expect(row.getByText('Fronteira')).toHaveCount(0)
   await expect(
-    page.getByRole('region', { name: 'Sessão em andamento' }),
+    page.getByRole('region', { name: 'Sessão de hoje' }),
   ).toContainText('Iara')
   await snap(page, info, 'group-active')
   const menu = row.getByRole('button', { name: 'Opções: O Farol de Areia' })

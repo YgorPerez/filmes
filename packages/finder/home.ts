@@ -170,12 +170,12 @@ export function homeFeature<F>(
   if (attendees?.length)
     return {
       kind: 'session' as const,
-      title: 'Sessão em andamento',
+      title: 'Sessão de hoje',
       attendees:
         attendees.length === 1
           ? attendees[0]!
           : attendees.slice(0, -1).join(', ') + ' e ' + attendees.at(-1),
-      action: 'Continuar sessão',
+      action: 'Voltar para a Sessão',
     }
   const lead = heroRow(rows)
   const film = lead?.films[0]
