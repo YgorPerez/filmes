@@ -7,8 +7,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import androidx.core.view.allViews
+import java.io.File
 import java.time.Duration
 import okhttp3.OkHttpClient
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -115,6 +117,49 @@ class PlayerLoadingTest {
         assertTrue(ok(KeyEvent.ACTION_DOWN, 1))
         assertTrue(ok(KeyEvent.ACTION_UP))
         assertFalse(ok(KeyEvent.ACTION_DOWN))
+    }
+
+    /** packages/finder/cut-game-golden.json, which the web's cut-game.ts writes. */
+    private val golden by lazy {
+        JSONObject(listOf("../cut-game-golden.json", "packages/finder/cut-game-golden.json").map(::File).first { it.exists() }.readText())
+    }
+
+    private fun okTap() {
+        screen.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        screen.startupKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    @Test fun theCutGameKeepsTheWebsRulesAndStreak() {
+        val rules = golden.getJSONObject("rules")
+        assertEquals(rules.getLong("startPeriodMs"), CutRules.START_PERIOD_MS)
+        assertEquals(rules.getLong("minPeriodMs"), CutRules.MIN_PERIOD_MS)
+        assertEquals(rules.getDouble("speedUp"), CutRules.SPEED_UP, 0.0)
+        assertEquals(rules.getDouble("startBand"), CutRules.START_BAND, 0.0)
+        assertEquals(rules.getDouble("narrow"), CutRules.NARROW, 0.0)
+        assertEquals(rules.getDouble("minBand"), CutRules.MIN_BAND, 0.0)
+        screen.connect()
+        val taps = golden.getJSONArray("taps")
+        for (i in 0 until taps.length()) {
+            val tap = taps.getJSONObject(i)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(tap.getLong("waitMs")))
+            okTap()
+            assertTrue("tap ${i + 1}: ${shown()}", shown().contains(tap.getString("text")))
+        }
+    }
+
+    @Test fun theRecordStaysOnTheDeviceForTheNextStartup() {
+        screen.connect()
+        repeat(2) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(if (it == 0) 750 else 1275))
+            okTap()
+        }
+        assertTrue(shown(), shown().contains("Sequência 2 · Recorde 2"))
+        screen.done()
+        val next = PlayerLoading(RuntimeEnvironment.getApplication(), OkHttpClient())
+        next.connect()
+        next.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        val text = next.allViews.filterIsInstance<TextView>().joinToString(" ") { it.text }
+        assertTrue(text, text.contains("Errou! · Sequência 0 · Recorde 2"))
     }
 
     @Test fun failureReturnsOkToTheRecoveryActions() {
