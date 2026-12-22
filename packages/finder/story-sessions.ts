@@ -17,9 +17,12 @@ export const MEMBERS: SessionMember[] = [
 export function storySessions({
   listed = [],
   view,
+  views = {},
 }: {
   listed?: SessionListed[]
   view?: SessionView
+  /** What each Sessão of `listed` reads as, by its id. */
+  views?: Record<string, SessionView>
 }): SessionAccess {
   return {
     personal: false,
@@ -33,8 +36,10 @@ export function storySessions({
     }),
     tell: done,
     sessions: async () => listed,
-    read: async (_id, revision) =>
-      view && revision !== view.revision ? view : null,
+    read: async (id, revision) => {
+      const read = views[id] ?? view
+      return read && revision !== read.revision ? read : null
+    },
     edit: done,
     vote: done,
     confirmTonight: done,
