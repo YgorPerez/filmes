@@ -275,3 +275,42 @@ void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serv
     ],
   )
 })
+
+void test('Mais filtros offers the four kinds with Todos as none, each with its own filters (#2714)', () => {
+  const groups = discoveryGroups(options, [])
+  let filters: Filters = { q: 'vale', decada: '2020' }
+  let active: string | undefined
+  const labels: string[] = []
+  const press = (label: string) => {
+    const buttons = new Map<string, () => void>()
+    labels.length = 0
+    void DiscoveryFilters({
+      groups,
+      filters,
+      active,
+      memory: { anime: { tipo: 'anime', ordem: 'ano' } },
+      change: (next) => {
+        filters = next
+      },
+      open: (key) => {
+        active = key
+      },
+      button: (_key, text, action) => {
+        buttons.set(text, action)
+        labels.push(text)
+        return null
+      },
+    })
+    const action = buttons.get(label)
+    assert.ok(action, label)
+    action()
+  }
+  press('Tipo · Todos')
+  press('Anime')
+  assert.ok(['Filmes', 'Séries', 'Anime'].every((l) => labels.includes(l)))
+  assert.deepEqual(filters, { tipo: 'anime', ordem: 'ano', q: 'vale' })
+  press('Anime')
+  assert.deepEqual(filters, { q: 'vale' })
+  press('Séries')
+  assert.deepEqual(filters, { tipo: 'serie', q: 'vale' })
+})

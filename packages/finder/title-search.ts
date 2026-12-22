@@ -2,7 +2,11 @@ import type { ReactNode } from 'react'
 
 import type { tvTitleSearch } from './tv-title-search'
 import type { Discovery, Filters } from './discovery'
-import type { CatalogMemory } from './catalog-memory'
+import {
+  type CatalogMemory,
+  catalogKind,
+  restoreCatalog,
+} from './catalog-memory.ts'
 import type { Film } from './screens'
 
 export type Search = {
@@ -114,10 +118,19 @@ export function titleDetail(item: Film) {
     .join(' · ')
 }
 
-export function otherKind(results: readonly Film[], shows: boolean) {
+/** The shortcut to the kind of the title leading the Catálogo, when the
+ * page is of the other one: Filmes and Séries trade places; Todos and
+ * Anime already hold both (#2714). */
+export function otherKind(
+  results: readonly Film[],
+  tipo: string | undefined,
+): { label: string; tipo: 'filme' | 'serie' } | undefined {
   const [best] = results
-  if (!best || (best.kind === 'show') === shows) return
-  return shows ? 'Ver em Filmes' : 'Ver em Séries'
+  if (!best || (tipo !== 'filme' && tipo !== 'serie')) return
+  if ((best.kind === 'show') === (tipo === 'serie')) return
+  return tipo === 'serie'
+    ? { label: 'Ver em Filmes', tipo: 'filme' }
+    : { label: 'Ver em Séries', tipo: 'serie' }
 }
 
 export function galleryText(current: Filters, text: string): Filters {
@@ -125,9 +138,8 @@ export function galleryText(current: Filters, text: string): Filters {
   return searchesCatalog(searchable(text)) ? { ...filters, q: text } : filters
 }
 
-export function switchGallery(current: Filters, previous?: Filters): Filters {
-  const { grupo: _, ...saved } =
-    previous ?? (current.tipo === 'serie' ? {} : { tipo: 'serie' })
+function switchGallery(current: Filters, previous: Filters): Filters {
+  const { grupo: _, ...saved } = previous
   return galleryText(
     {
       ...saved,
@@ -135,6 +147,23 @@ export function switchGallery(current: Filters, previous?: Filters): Filters {
     },
     current.q ?? '',
   )
+}
+
+/** The query of the kind `tipo` names (#2714), from the page `current`:
+ * the filters she left that kind with on this visit (`left`, when they are
+ * that kind's), else the ones the device kept, else the kind alone. The
+ * group and the title of the page stay. */
+export function switchKind(
+  current: Filters,
+  tipo: string | undefined,
+  { memory = {}, left }: { memory?: CatalogMemory; left?: Filters },
+): Filters {
+  const target = catalogKind(tipo ? { tipo } : {})
+  const saved =
+    left && catalogKind(left) === target
+      ? left
+      : restoreCatalog(memory, { grupo: current.grupo ?? '' }, target)
+  return switchGallery(current, saved)
 }
 
 export function clearGallery({ grupo, tipo, ordem, q }: Filters): Filters {
@@ -175,10 +204,15 @@ export function keyboardGallery(search: Search) {
   if (!origin?.filters || !search.films?.length) return
   const current = galleryText(origin.filters, search.query)
   if (!current.q) return
-  const label = otherKind(search.films, current.tipo === 'serie')
+  const other = otherKind(search.films, current.tipo)
   return {
-    label: label ?? 'Ver na galeria',
-    filters: label ? switchGallery(current, origin.otherFilters) : current,
+    label: other?.label ?? 'Ver na galeria',
+    filters: other
+      ? switchKind(current, other.tipo, {
+          memory: origin.memory,
+          left: origin.otherFilters,
+        })
+      : current,
   }
 }
 

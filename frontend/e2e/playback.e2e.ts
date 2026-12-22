@@ -638,7 +638,15 @@ test('the player says the real step while loading, fades its controls after 5 s 
   await start.click()
   const step = page.getByRole('status').filter({ hasText: 'Procurando fonte' })
   await expect(step).toBeVisible()
+  // Acertar o corte (#2721) plays under the step, which stays the status.
+  const game = page.getByText(/^Acertar o corte · Toque ou Espaço/)
+  await expect(game).toBeVisible()
   await snap(page, info, 'loading', step.locator('../..'))
+  await game.click()
+  await expect(
+    page.getByText(/^(Acertou|Errou)! · Sequência \d+ · Recorde \d+$/),
+  ).toBeVisible()
+  await expect(step).toBeVisible()
   answer()
   const video = page.getByLabel('Reprodução do filme')
   await expect
