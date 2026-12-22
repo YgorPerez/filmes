@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, Platform, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
-import { BackLink, PageTitle } from './page-parts'
 import type { PersonalClient } from './personal'
 import {
   FLAG_REASON_LABELS,
@@ -205,11 +204,6 @@ export function useRead<T>(read: () => Promise<T>) {
   return { value, reload, set: setValue }
 }
 
-/** The way back until each screen says where it goes (`BackLink`). */
-export const backChoice = (back: () => void, words = 'Voltar') => (
-  <BackLink label={words} onPress={back} />
-)
-
 /** Curtir on an item, and its comments: a heart she gives or takes back, and the way to read and write them. */
 export function ReactLine({
   nav,
@@ -296,6 +290,3 @@ export function FlagChoices({
     </View>
   )
 }
-
-/** The page's title: `PageTitle`, by the name the social screens call. */
-export const Heading = PageTitle

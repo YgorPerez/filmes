@@ -156,6 +156,9 @@ export type TitleAction =
 export type TitleYou = {
   readonly version?: string
   readonly watched?: boolean
+  /** Why Não vi cannot take her Já visto out (#2853): an import or a Sessão
+   * gave it. None when it can. */
+  readonly seenElsewhere?: string
   /** Her Nota prevista, while she has no Nota of her own. */
   readonly predicted?: {
     readonly value: number
@@ -198,6 +201,8 @@ export type TitlePage = {
 export type TitleActionDone = {
   readonly notice: string
   readonly page: TitlePage
+  /** After Não vi: how long, in ms, its Desfazer lasts. */
+  readonly undoMs?: number
 }
 
 // The words of the page every host says the same.

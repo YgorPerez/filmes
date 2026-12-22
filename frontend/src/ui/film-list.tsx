@@ -1536,7 +1536,7 @@ function Card({ item, names, viewer, first }: CardProps) {
         <div className="flex items-start gap-xl">
           <BlankTape title={title} />
           <div className="flex min-w-0 flex-col gap-xs">
-            <h2 id={headingId} className="font-display text-title">
+            <h2 id={headingId} className="text-title-m">
               {title}
             </h2>
             <p className="text-meta text-ink-2">{item.reason}</p>

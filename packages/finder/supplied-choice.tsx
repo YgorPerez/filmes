@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { FinderDevice } from './device'
 import { Choice, link as linkText } from './access'
 import { alert, body } from './cinema'
 import { suppliedReport, type SuppliedCheck } from './supplied-media'
-import { Input } from './ui/input'
+import { TextField } from './text-field'
 import { Text as Words } from './ui/text'
 
 // Usar arquivo ou link próprio on the phone's title page (#2581, spec #2567),
@@ -64,8 +64,9 @@ export function SuppliedChoice() {
       <Choice onPress={() => void play(null)}>
         <Words>Escolher arquivo deste aparelho</Words>
       </Choice>
-      <Input
-        accessibilityLabel="Link HTTPS do vídeo"
+      <TextField
+        label="Link HTTPS do vídeo"
+        television={Platform.isTV}
         placeholder="https://"
         keyboardType="url"
         autoCapitalize="none"

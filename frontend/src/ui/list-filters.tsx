@@ -421,8 +421,8 @@ function UndoToast<T>({
 
 // The toggle triplo (#1543): a filter of three states right in the filter row, one tap each and no menu ("Tanto faz ·
 // Já vi · Não vi"). Each state is a link, so a state is an address (a new tab opens it); with `go`, a tap stays on
-// the page. The state on is lifted and heavier, on the velvet's tint when it is not the first ("Tanto
-// faz", the filter off), and says so with `aria-current`, not by tone alone.
+// the page. The filter on has the chosen look of the row's other chips (#2830); the first state ("Tanto faz", the filter
+// off) is only lifted. The state on is heavier and says so with `aria-current`, not by tone alone.
 
 export type TriToggleOption = {
   readonly key: string
@@ -450,7 +450,7 @@ export function TriToggle({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex shrink-0 rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
+      className="inline-flex shrink-0 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
     >
       {options.map((option, i) => (
         <AppLink
@@ -459,13 +459,13 @@ export function TriToggle({
           aria-current={option.current ? 'true' : undefined}
           onClick={go && inPlace(go, option.key)}
           className={cx(
-            'flex min-h-11 items-center rounded-xs text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+            'flex min-h-11 items-center rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
             dense ? 'px-2' : 'px-3',
-            !option.current && 'text-fg-2 hover:text-fg',
+            !option.current && 'border-transparent text-fg-2 hover:text-fg',
             option.current &&
               (i === 0
-                ? 'bg-lifted font-bold text-fg'
-                : 'bg-brand-tint font-bold text-brand-ink'),
+                ? 'border-transparent bg-lifted font-bold text-fg'
+                : 'border-brand bg-brand-tint font-bold text-fg'),
           )}
         >
           {option.label}

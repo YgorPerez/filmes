@@ -114,3 +114,23 @@ export const TVFailed = {
     <Inicio television shelf={NO_SHELF} recovery="failed" retry={press} />
   ),
 }
+
+/** No picture of the title came: only the words, never an empty box. */
+const NO_PICTURE: ShelfData = {
+  ...SHELF,
+  home: {
+    shelves: (SHELF.home?.shelves ?? []).map((row) => ({
+      ...row,
+      films: row.films.map((film) => ({
+        ...film,
+        poster: undefined,
+        backdrop: undefined,
+      })),
+    })),
+  },
+}
+
+export const PhoneNoPicture = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={NO_PICTURE} />,
+}

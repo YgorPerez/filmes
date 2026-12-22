@@ -3700,7 +3700,7 @@ function Sources({
       aria-labelledby="de-onde"
       className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
     >
-      <h2 id="de-onde" className="font-display text-title">
+      <h2 id="de-onde" className="text-title-m">
         {sources.title(page.name, page.own)}
       </h2>
       <div ref={feedback} className="flex flex-col">

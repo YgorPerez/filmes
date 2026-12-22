@@ -1,6 +1,6 @@
 // What she says of a title from a card's ⋯ on the phone and the TV (#2806),
-// as the site's card menu does: Já vi, which opens her scale of Notas and Vi
-// sem nota, and Quero ver. They act as the profile that chooses. Nothing is
+// as the site's card menu does: Já vi, which opens her scale of Notas, Vi
+// sem nota and Não vi, and Quero ver. They act as the profile that chooses. Nothing is
 // read to open a menu: a card brings her Já vi and the list of hers it is on
 // (#2841).
 import { useMemo, useState, type ReactNode } from 'react'
@@ -15,14 +15,15 @@ const LIST_ROW = 'da-sua-lista'
 
 type Client = Pick<
   ReturnType<typeof finderClient>,
-  'title' | 'rateTitle' | 'seenTitle' | 'titleAction'
+  'title' | 'rateTitle' | 'seenTitle' | 'unseeTitle' | 'titleAction'
 >
 
-/** What she marked, and what the card said then (`over`, `from`): a card
- * that comes back saying something else is newer than the mark. */
+/** What she marked (`seen: null` is Não vi), and what the card said before
+ * it (`over`, `from`): a card that comes back saying something else is newer
+ * than the mark. */
 type Mark = {
-  seen?: SeenMark
-  over?: SeenMark | null
+  seen?: SeenMark | null
+  over?: readonly (SeenMark | null)[]
   listed?: boolean
   from?: string | null
 }
@@ -63,7 +64,7 @@ export function useCardMarks(
       film: (film) => {
         const kept = all[key(film.id)]
         return kept?.seen !== undefined &&
-          (kept.over ?? null) === (film.seen ?? null)
+          kept.over?.includes(film.seen ?? null)
           ? { ...film, seen: kept.seen }
           : film
       },
@@ -97,9 +98,10 @@ export function useCardMarks(
           film={rating}
           client={client}
           close={(value) => {
-            const kept = all[key(rating.id)]
-            // A second Nota still covers what the server's card said.
-            const over = kept?.seen === rating.seen ? kept?.over : rating.seen
+            // A second mark still covers what the server's card said before
+            // the first, and the first itself.
+            const before = all[key(rating.id)]?.over ?? []
+            const over = [...before, rating.seen ?? null]
             if (value !== undefined) mark(rating.id, { seen: value, over })
             rate(undefined)
           }}

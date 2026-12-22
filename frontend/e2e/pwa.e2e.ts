@@ -583,7 +583,11 @@ test.describe('Apple installation', () => {
   })
 })
 
-test('desktop leaves installation to the browser', async ({ page }) => {
+test('desktop leaves installation to the browser', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'an Android phone gets the Finder app instead')
   await loginAsBruno(page)
   await page.goto('/voce')
   await reactHydrated(
