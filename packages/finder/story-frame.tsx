@@ -2,7 +2,7 @@
 // the app opens it (`index.tsx`), with uniwind's stylesheet and the APK's
 // faces. Both go in while the story is open and leave with it, so the web
 // stories that Storybook shows after it keep the site's own.
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import room from './story.css?inline'
 import regular from '../../frontend/src/fonts/archivo-latin-500.ttf?url'
@@ -27,17 +27,21 @@ const faces = Object.entries(FACES)
 
 export function StoryFrame({ children }: { children: ReactNode }) {
   const { height } = useWindowDimensions()
+  // The screen draws once the sheet is in: uniwind reads a class's colour
+  // (a field's `accent-fg-2`) from the page's styles as it first renders.
+  const [styled, setStyled] = useState(false)
   useLayoutEffect(() => {
     const style = document.createElement('style')
     style.dataset.finder = 'story'
     style.textContent = faces + '\n' + room
     document.head.append(style)
+    setStyled(true)
     return () => style.remove()
   }, [])
   return (
     <View style={{ minHeight: height }}>
       <ViewportRoot>
-        <Palette dark>{children}</Palette>
+        <Palette dark>{styled && children}</Palette>
       </ViewportRoot>
     </View>
   )
