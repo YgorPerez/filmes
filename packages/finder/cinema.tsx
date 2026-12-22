@@ -3,7 +3,6 @@ import { useColors } from './palette'
 import { theme } from './theme'
 import {
   Image,
-  Modal,
   useWindowDimensions,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import {
   findNodeHandle,
 } from 'react-native'
 import { useViewport } from './viewport-root'
+import { Overlay } from './overlay'
 
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
@@ -611,24 +611,14 @@ export function CardMenu({
         <More />
       </Pressable>
       {open && (
-        <Modal transparent onRequestClose={close}>
-          <View className="flex-1 items-center justify-center p-4">
-            <Pressable
-              accessible={false}
-              focusable={false}
-              className="absolute inset-0 bg-canvas opacity-80"
-              onPress={close}
-            />
-            <View className="w-full max-w-sm gap-3 rounded-lg bg-raised p-4">
-              <Text accessibilityRole="header" className={heading}>
-                {film.title}
-              </Text>
-              {option(actions.details, select, true)}
-              {actions.play && option(actions.play, resume)}
-              {option('Fechar')}
-            </View>
-          </View>
-        </Modal>
+        <Overlay tv={tv} close={close}>
+          <Text accessibilityRole="header" className={heading}>
+            {film.title}
+          </Text>
+          {option(actions.details, select, true)}
+          {actions.play && option(actions.play, resume)}
+          {option('Fechar')}
+        </Overlay>
       )}
     </>
   )

@@ -6,7 +6,7 @@ import {
   Icon as LinkListIcon,
 } from './icons'
 import { MENU_PANEL } from './button-class'
-import { closeOnOutside } from './sheet-behaviour'
+import { closeOnOutside } from './dismiss'
 import { AppLink } from './button'
 
 // A fold with no box of its own (#274): a row of the touch height, its

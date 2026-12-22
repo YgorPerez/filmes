@@ -1,5 +1,13 @@
 import { type ReactNode, useState } from 'react'
-import { Alert, Modal, ScrollView, Switch, Text, View } from 'react-native'
+import {
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  Switch,
+  Text,
+  View,
+} from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
 import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
@@ -95,6 +103,13 @@ function Picker({
           alignItems: 'center',
         }}
       >
+        {/* A press in the room behind closes it, as any menu (#2712). */}
+        <Pressable
+          accessible={false}
+          focusable={false}
+          className="absolute inset-0"
+          onPress={close}
+        />
         <View
           className="bg-raised"
           style={{

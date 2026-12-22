@@ -79,7 +79,7 @@ import {
 import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { closeOnOutside } from './ds/sheet-behaviour'
+import { useDetailsMenu } from './ds/dismiss'
 import {
   SeenAndRating,
   ListFilterControls,
@@ -287,15 +287,12 @@ export function QuickMenu<S = GallerySearch>({
   end = false,
   dense = false,
 }: QuickMenuProps<S>) {
-  const details = useRef<HTMLDetailsElement | null>(null)
+  const { ref: menuRef, close } = useDetailsMenu()
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
   return (
     <details
-      ref={(element) => {
-        details.current = element
-        return closeOnOutside(element)
-      }}
+      ref={menuRef}
       name={QUICK_MENUS}
       className={cx('group min-[560px]:relative', dense && 'min-w-0')}
     >
@@ -316,9 +313,7 @@ export function QuickMenu<S = GallerySearch>({
           choices={choices}
           go={go}
           hrefOf={hrefOf}
-          close={() => {
-            if (details.current) details.current.open = false
-          }}
+          close={close}
         />
         {foot && (
           <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
@@ -1199,19 +1194,13 @@ type ActionsProps = {
 /** The "…" menu. It closes once a row acted (#1043); while closed, its
  * rows are not there at all, so nothing nameless sits in the card. */
 function Actions({ film, n, list, nominate }: ActionsProps) {
-  const details = useRef<HTMLDetailsElement | null>(null)
+  const { ref: menuRef, close } = useDetailsMenu()
   const [open, setOpen] = useState(false)
   const live = useHydrated()
-  const close = () => {
-    if (details.current) details.current.open = false
-  }
   const onNominate = nominate?.onNominate
   return (
     <details
-      ref={(element) => {
-        details.current = element
-        return closeOnOutside(element)
-      }}
+      ref={menuRef}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary

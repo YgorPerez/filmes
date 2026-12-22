@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Image, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { muted } from './cinema'
+import { heading, muted } from './cinema'
 import {
   EXPLORE_WORDS,
   type ExploreChoice,
@@ -9,11 +9,13 @@ import {
 } from './explore-chrome'
 import type { GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
+import { Overlay } from './overlay'
 
 // Explorar's chips on the phone and the TV (#2154, map #2146): the same
 // sort, quick chips, service logos and removable chips the web draws, from
-// the chrome the server sends with the cards. A chip opens its menu under
-// the row; a choice or a removable chip applies its query at once. The
+// the chrome the server sends with the cards. A chip opens its menu over
+// the screen (`Overlay`: a press outside it or Back closes it, #2712); a
+// choice or a removable chip applies its query at once. The
 // phone scrolls the row sideways; the TV wraps it, so the D-pad reaches
 // every chip.
 
@@ -117,13 +119,23 @@ export function ExploreChips({
           </View>
         </ScrollView>
       )}
-      {menu && (
-        <View className="flex-row flex-wrap gap-2">
-          {menu.choices.map((choice) => (
-            <MenuChoice key={choice.key} choice={choice} go={go} />
-          ))}
+      {menu && open && (
+        <Overlay tv={television} close={() => setOpen(undefined)}>
+          <Text accessibilityRole="header" className={heading}>
+            {'text' in menu ? menu.text : chrome.sort?.text}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            {menu.choices.map((choice, i) => (
+              <MenuChoice
+                key={choice.key}
+                choice={choice}
+                go={go}
+                preferred={i === 0}
+              />
+            ))}
+          </View>
           {menu.foot && <Text className={muted}>{menu.foot}</Text>}
-        </View>
+        </Overlay>
       )}
       <ActiveChips
         chrome={chrome}
@@ -145,13 +157,17 @@ export function ExploreChips({
 function MenuChoice({
   choice,
   go,
+  preferred,
 }: {
   choice: ExploreChoice
   go: (next: GallerySearch) => void
+  /** The D-pad starts here when the menu opens. */
+  preferred: boolean
 }) {
   const logo = choice.logo?.logo
   return (
     <Choice
+      preferred={preferred}
       selected={choice.on}
       onPress={() => go(choice.next)}
       accessibilityLabel={choice.label + (choice.on ? ', ligado' : '')}
