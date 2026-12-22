@@ -1204,8 +1204,10 @@ open class ViewingActivity : Activity() {
     private fun checkStall() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
-        if (!stallWatch.stalled(android.os.SystemClock.elapsedRealtime(), player.currentPosition, player.bufferedPosition,
-            !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING, race?.playing == true)) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val waiting = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        if (waiting) seeArriving(source, now)
+        if (!stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, race?.playing == true, arrivedAt)) return
         remember()
         val at = player.currentPosition
         recovering = true
@@ -1244,6 +1246,19 @@ open class ViewingActivity : Activity() {
             recoveryActions()
         }
     }
+
+    /** When the torrent the player waits for last had bytes on their way, and when the engine was last asked. */
+    @Volatile private var arrivedAt = 0L
+    private var arrivalAskedAt = 0L
+
+    private fun seeArriving(source: Source, now: Long) {
+        val engine = torrentEngine ?: return
+        val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
+        if (now - arrivalAskedAt < ARRIVAL_EVERY_MS) return
+        arrivalAskedAt = now
+        torrentWorker.execute { if ((engine.observe(hash)?.throughput ?: 0) >= ARRIVING) arrivedAt = now }
+    }
+
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
     private fun goOnWithOthers(source: Source): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
@@ -1923,6 +1938,7 @@ open class ViewingActivity : Activity() {
             },
             check = SourceRace.Check({ it.has("torrent") }) { d, cancel, done -> checkTorrent(d, cancel, ::current, done) },
             keepsOthers = true,
+            later = { it is TorrentQuiet },
         )
         race = self
         self.start()
@@ -2485,6 +2501,7 @@ open class ViewingActivity : Activity() {
         fallback: () -> Unit, rendered: () -> Unit
     ) {
         stallWatch = StallWatch()
+        arrivedAt = 0
         playingSource = source
         val view = titleView(this, playback)
         val media = view.createTitlePlayer(playback, source.url, source.video)
@@ -2612,6 +2629,9 @@ open class ViewingActivity : Activity() {
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
 /** How much of a source plays before the others the race got ready close. */
 private const val SETTLED_MS = 20_000L
+/** Bytes a second that count as a torrent still on its way. */
+private const val ARRIVING = 64_000L
+private const val ARRIVAL_EVERY_MS = 2_000L
 
 /** The next steps of a failed play that leave the player for the app (#2171). */
 private val LEAVING = setOf("settings", "casa", "signin", "terms")

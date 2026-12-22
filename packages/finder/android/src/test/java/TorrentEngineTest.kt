@@ -165,8 +165,11 @@ class TorrentEngineTest {
         assertEquals(3, fake.paths().count { it == "GET /$hash/2" })
         fake.late = 2
         fake.stats = """{"peers":1,"downloadSpeed":0}"""
-        assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) }
+        assertThrows(TorrentQuiet::class.java) { impatient.bothEnds(url) }
         assertEquals(4, fake.paths().count { it == "GET /$hash/2" })
+        fake.late = 2
+        fake.stats = """{"peers":0,"downloadSpeed":0}"""
+        assertFalse(assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) } is TorrentQuiet)
     }
 
     @Test fun aTorrentWithoutMetadataOrTheFileIsUnavailableAndNothingStaysOpen() {

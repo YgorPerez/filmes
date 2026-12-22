@@ -41,7 +41,10 @@ internal interface EngineServer {
 internal class EngineUnavailable(cause: Throwable? = null) : IOException("Torrent engine unavailable", cause)
 
 /** This torrent gave no metadata or no file: another one may play. */
-internal class TorrentUnavailable(message: String) : IOException(message)
+internal open class TorrentUnavailable(message: String) : IOException(message)
+
+/** Somebody shares the torrent and sent nothing yet: a later try may play it (#2794). */
+internal class TorrentQuiet : TorrentUnavailable("no bytes")
 
 /**
  * The torrents this device plays without debrid (#1937). Media3 reads
@@ -141,7 +144,9 @@ internal class TorrentEngine(
                 if (size > END_BYTES) read("${size - END_BYTES}-${size - 1}")
                 return
             } catch (error: java.io.InterruptedIOException) {
-                if (wait == WAITS || (observe(hash)?.throughput ?: 0) == 0L) throw TorrentUnavailable("no bytes")
+                val seen = observe(hash)
+                if (wait < WAITS && seen != null && seen.throughput > 0) continue
+                throw if (seen != null && seen.peers > 0) TorrentQuiet() else TorrentUnavailable("no bytes")
             } catch (error: IOException) {
                 throw if (error is TorrentUnavailable) error else TorrentUnavailable(error.message ?: "bytes")
             }
