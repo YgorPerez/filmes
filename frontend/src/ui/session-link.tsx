@@ -313,6 +313,9 @@ const NOBODY: Missing = { you: false, others: [] }
 export type Confirm = {
   action: string
   post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
+  /** An outline: the screen's velvet is another step, Votar while her
+   * Votos are missing or another card's Confirmar (#2731). */
+  quiet?: boolean
 }
 
 type SessionTonightProps = {
@@ -562,7 +565,10 @@ export function ConfirmForm({
         name="hoje"
         value="sim"
         disabled={confirm.post != null && confirm.post.busy !== null}
-        className={buttonVariants()}
+        data-steps-down="bar"
+        className={buttonVariants({
+          variant: confirm.quiet ? 'option' : 'primary',
+        })}
       >
         {button}
       </button>
@@ -1327,8 +1333,10 @@ function LinkFilmRow({
 
 /** Confirmar on the link: for the Dono who opened the Session, logged
  * in. */
-const linkConfirm = (view: SessionLinkView) =>
-  view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
+const linkConfirm = (view: SessionLinkView, voting: boolean) =>
+  view.selected?.owner
+    ? { action: `${sessionPath(view.session)}/hoje`, quiet: voting }
+    : null
 
 /** What the link says in Confirmar's place: a Dona who did not open the
  * Session confirms on the Cartaz; anyone else reads the opener's name
@@ -1346,8 +1354,11 @@ function Instead({ view }: { view: SessionLinkView }) {
   return <p className="text-fg-2">{TONIGHT.ownerConfirms(view.owner)}</p>
 }
 
-/** Todos toparam and Hoje é este share a card when they name the same film. */
-function LinkTonight({ view }: { view: SessionLinkView }) {
+type LinkTonightProps = { view: SessionLinkView; voting: boolean }
+
+/** Todos toparam and Hoje é este share a card when they name the same film.
+ * `voting`: Votar is below, the screen's velvet, so Confirmar is an outline. */
+function LinkTonight({ view, voting }: LinkTonightProps) {
   const film = view.films.find((f) => f.id === view.allYes?.[0])
   const tonight = view.tonight
   const allYes = film !== undefined && !tonight?.confirmed
@@ -1361,7 +1372,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
         <SessionAllYes
           film={film.id}
           title={film.title}
-          confirm={linkConfirm(view)}
+          confirm={linkConfirm(view, voting)}
           instead={<Instead view={view} />}
         />
       )}
@@ -1371,7 +1382,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
           shown
           allYes={same}
           first={view.films[0]?.id === tonight.film}
-          confirm={same ? linkConfirm(view) : null}
+          confirm={same ? linkConfirm(view, voting) : null}
           instead={<Instead view={view} />}
         />
       )}
@@ -1426,9 +1437,9 @@ export function LinkFilms({
       aria-labelledby="filmes-da-sessao"
       className="group/link flex flex-col gap-lg"
     >
-      {night && <LinkTonight view={view} />}
+      {night && <LinkTonight view={view} voting={open && !done} />}
       <LinkFilmsHead view={view} done={done} night={night} />
-      {!night && <LinkTonight view={view} />}
+      {!night && <LinkTonight view={view} voting={open && !done} />}
       {seenCheck}
       <LinkLineup
         view={view}
@@ -1568,10 +1579,11 @@ function VoteInvite({ deck }: { deck: string }) {
   // The button sticks to the screen's foot while the list scrolls by: on
   // a phone, five films push it out of sight (round 3 of #420). It is the
   // section's own child, so it sticks over the whole list. While her Quem
-  // já viu? is open, its own "Pronto" bar holds the foot (#1226).
+  // já viu? is open, its own "Pronto" bar holds the foot (#1226), and its
+  // Enviar is the velvet: Votar steps down to the outline (#2731).
   return (
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
-      <AppLink href={deck} className={buttonVariants()}>
+      <AppLink href={deck} data-steps-down="seen" className={buttonVariants()}>
         {PARTICIPATION.vote}
       </AppLink>
     </div>

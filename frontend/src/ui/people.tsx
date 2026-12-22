@@ -2641,7 +2641,8 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="primary">{vetoes.save}</Submit>
+              {/* The page's next step holds the velvet (#2731). */}
+              <Submit variant="commit">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>
