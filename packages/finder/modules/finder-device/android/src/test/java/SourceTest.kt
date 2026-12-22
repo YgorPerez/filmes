@@ -1580,9 +1580,14 @@ class SourceTest {
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativa 2") })
         val cancel = shownButton("Cancelar")
         if (tv) {
+            // OK plays the game while it shows; an arrow ends it, and then OK is Cancelar's.
             assertTrue(cancel.hasFocus())
-            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
-                phone.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            assertFalse(phone.isFinishing)
+            assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("Sequência") })
+            press(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+            assertTrue(cancel.hasFocus())
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         } else cancel.performClick()
         phone.answer(source(2))
         assertTrue(phone.isFinishing)
@@ -1782,5 +1787,51 @@ class SourceTest {
         assertEquals("brazuca", reports[1].getString("provider"))
         assertFalse(reports[1].has("firstFrame"))
         for (report in reports) assertFalse(Regex("1111|4444|fixture|link-|tt9000101|bruno|home").containsMatchIn(report.toString()))
+    }
+
+    private fun press(code: Int) {
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+            phone.dispatchKeyEvent(android.view.KeyEvent(action, code))
+    }
+
+    private fun television() = shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+        .setSystemFeature("amazon.hardware.fire_tv", true)
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun tvPlaybackStartsWithTheFocusOnPlay() {
+        television()
+        phone.answer(source(1))
+        assertTrue(shownButton("Cancelar").hasFocus())
+        ready()
+        assertTrue(bar("Reproduzir").hasFocus())
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun tvPlayPauseOpensTheControlsWithTheFocusOnPlay() {
+        television()
+        start()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertFalse(bar("Reproduzir").isShown)
+        press(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        assertTrue(player.playWhenReady)
+        assertTrue(bar("Pausar").hasFocus())
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun theEndOfAFilmKeepsTheControlsAndPlayWatchesItAgain() {
+        start()
+        player.playWhenReady = true
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        val again = bar("Reproduzir")
+        assertTrue(again.isShown)
+        assertTrue(bar("Opções").isShown)
+        assertTrue(screen.allViews.filterIsInstance<android.widget.SeekBar>().any { it.isShown })
+        // Skipping on from the end goes nowhere.
+        bar("Avançar 10 segundos").performClick()
+        assertEquals(13000L, player.currentPosition)
+        again.performClick()
+        assertEquals(0L, player.currentPosition)
+        assertTrue(player.playWhenReady)
+        assertEquals(1, phone.resolutions)
     }
 }

@@ -60,6 +60,15 @@ class PlayerEvents {
     @Implementation fun addListener(value: Player.Listener) { listener = value }
 }
 
+/** Reports the end when told to: the simulated audio decides when a playing title reaches its own. */
+@Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+class PlayerEnd {
+    companion object { var ended = false }
+    @RealObject lateinit var real: ExoPlayer
+    @Implementation fun getPlaybackState(): Int = if (ended) Player.STATE_ENDED else
+        org.robolectric.shadow.api.Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", "getPlaybackState")
+}
+
 /** The source URL the player opened. */
 val Player.url get() = currentMediaItem?.localConfiguration?.tag as String?
 
