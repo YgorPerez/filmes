@@ -536,6 +536,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   ).toBeAttached()
   await snap(page, info, 'results')
   await rateFromResults(page, info, choose)
+  const results = page.url()
   await title.click()
   await expect(
     page.getByRole('heading', { name: 'O Farol de Areia' }),
@@ -544,39 +545,75 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('button', { name: 'Assistir filme' }),
   ).toBeVisible()
   await snap(page, info, 'filtered-film')
-  // What she types before the page hydrates stays in the box (#2831), and
-  // an Enter that early leaves the page as it is.
-  // The service worker would answer the scripts from its cache, unheld.
-  await page.evaluate(async () => {
-    const workers = await navigator.serviceWorker.getRegistrations()
-    await Promise.all(workers.map((worker) => worker.unregister()))
-  })
-  const scripts = '**/assets/*.js'
-  let hydrate = () => {}
-  const held = new Promise<void>((resolve) => {
-    hydrate = resolve
-  })
-  await page.route(scripts, async (route) => {
-    await held
-    await route.continue()
-  })
-  await page.goBack({ waitUntil: 'commit' })
+  await page.goBack()
+  await expect(title).toBeVisible()
   const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
   await search.fill('zzzzzz')
-  await search.press('Enter')
-  hydrate()
   await reactHydrated(search)
-  await page.unroute(scripts)
-  await expect(title).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Tirar Drama' })).toBeVisible()
   await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
   await expect(
     page.getByText('Nenhum filme ou série encontrado.'),
   ).toBeVisible()
   await snap(page, info, 'no-results')
-  await choose('Buscar em todo o catálogo')
+  await exploreBeforeHydration(page, results)
+  await page.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
   await expect(page.getByRole('button', { name: 'Tirar Drama' })).toHaveCount(0)
+}
+
+/** Explorar answers before it hydrates (#2831): the way out of an empty
+ * result works, and what she types stays in the box, where an Enter that
+ * early leaves the page as it is. `page` shows the empty result, `results`
+ * is the address with films. The context is its own: a service worker, which
+ * would answer the scripts from its cache, never starts in it, and the held
+ * route goes away with it. */
+async function exploreBeforeHydration(page: Page, results: string) {
+  const early = await page
+    .context()
+    .browser()!
+    .newContext({
+      storageState: await page.context().storageState(),
+      serviceWorkers: 'block',
+    })
+  let hydrate = () => {}
+  const held = new Promise<void>((resolve) => {
+    hydrate = resolve
+  })
+  try {
+    await early.route('**/assets/*.js', async (route) => {
+      await held
+      await route.continue()
+    })
+    const tab = await early.newPage()
+    const drama = tab.getByRole('button', { name: 'Tirar Drama' })
+    await tab.goto(page.url(), { waitUntil: 'commit' })
+    await expect(drama).toBeVisible()
+    await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
+    await expect(tab).not.toHaveURL(page.url())
+    await expect(
+      tab.getByText('Nenhum filme ou série encontrado.'),
+    ).toBeVisible()
+    await expect(drama).toHaveCount(0)
+
+    await tab.goto(results, { waitUntil: 'commit' })
+    const title = tab.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await title.click()
+    await expect(
+      tab.getByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
+    await tab.goBack({ waitUntil: 'commit' })
+    const search = tab.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await search.fill('zzzzzz')
+    await search.press('Enter')
+    hydrate()
+    await reactHydrated(search)
+    await expect(title).toBeVisible()
+    await expect(drama).toBeVisible()
+    await expect(search).toHaveValue('zzzzzz')
+  } finally {
+    hydrate()
+    await early.close()
+  }
 }
 
 async function exploreServicesAndGroup(page: Page, info: TestInfo) {

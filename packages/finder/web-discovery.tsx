@@ -35,20 +35,31 @@ function address(
   return '/perfis?' + params.toString()
 }
 
-/** Opens Explorar with `filters`. A group's Recomendação is a Session of
- * its own, which the Casa opens on a POST; the rest is an address. */
+/** Who watches with `person` under `filters`, and who chose. A group's
+ * Recomendação is a Session of its own, which the Casa opens on a POST; the
+ * rest, null here, is an address. */
+function groupChoice(person: string, filters: Filters, chooser: string) {
+  if (!filters.grupo || filters.tipo === 'serie') return null
+  const attendees = [person, ...filters.grupo.split(',')]
+  return {
+    attendees,
+    chooser: attendees.includes(chooser) ? chooser : person,
+  }
+}
+
+/** Opens Explorar with `filters`. */
 function openExplore(person: string, filters: Filters, chooser: string) {
-  if (!filters.grupo || filters.tipo === 'serie') {
+  const group = groupChoice(person, filters, chooser)
+  if (!group) {
     window.location.assign(address(person, filters))
     return
   }
-  const attendees = [person, ...filters.grupo.split(',')]
   const form = document.createElement('form')
   form.method = 'post'
   form.action = '/api/casa/escolher'
   const fields = [
-    ['escolha', attendees.includes(chooser) ? chooser : person],
-    ...attendees.map((id) => ['pessoa', id]),
+    ['escolha', group.chooser],
+    ...group.attendees.map((id) => ['pessoa', id]),
     ['explorar', new URLSearchParams(filters).toString()],
   ]
   for (const [name, value] of fields) {
@@ -547,9 +558,10 @@ export function createWebDiscovery({
             title={title}
             action={
               <Widen
+                person={person}
+                chooser={chooser}
                 filters={filters}
                 all={canExpand(applied, page)}
-                open={open}
               />
             }
           />
@@ -568,22 +580,41 @@ export function createWebDiscovery({
   }
 
   /** The way out of an empty Explorar: the same words over the whole
-   * Catálogo (`all`), or no filter. None with no filter to drop. */
+   * Catálogo (`all`), or no filter. None with no filter to drop. A link, or
+   * a form for a group, so a click before the page hydrates also counts. */
   function Widen({
+    person,
+    chooser,
     filters,
     all,
-    open,
   }: {
+    person: string
+    chooser: string
     filters: Filters
     all: boolean
-    open: (next: Filters) => void
   }) {
     const next = all ? catalogSearch(filters) : clearGallery(filters)
     if (Object.keys(next).length === Object.keys(filters).length) return null
+    const label = all ? 'Buscar em todo o catálogo' : 'Limpar filtros'
+    const group = groupChoice(person, next, chooser)
+    if (!group)
+      return (
+        <a data-reload href={address(person, next)} className={secondary}>
+          {label}
+        </a>
+      )
     return (
-      <button type="button" className={secondary} onClick={() => open(next)}>
-        {all ? 'Buscar em todo o catálogo' : 'Limpar filtros'}
-      </button>
+      <form method="post" action="/api/casa/escolher">
+        <GroupFields {...group} />
+        <input
+          type="hidden"
+          name="explorar"
+          value={new URLSearchParams(next).toString()}
+        />
+        <button type="submit" className={secondary}>
+          {label}
+        </button>
+      </form>
     )
   }
 
