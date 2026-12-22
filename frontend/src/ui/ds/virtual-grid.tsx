@@ -20,7 +20,7 @@ import {
 } from 'react'
 import { cx } from './cx'
 import { Button } from './button'
-import { PosterCardSkeleton } from './poster'
+import { FinderCardSkeleton } from './finder-card'
 import { SkeletonText } from './skeleton'
 
 // A long list in a grid that scrolls with the page (#894, map #887): only the rows near the screen are on the page,
@@ -360,7 +360,7 @@ export function LoadMore({
       {loading && skeletons > 0 && shape === 'cards' && (
         <div className="grid w-full grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
           {Array.from({ length: skeletons }, (_, i) => (
-            <PosterCardSkeleton
+            <FinderCardSkeleton
               key={i}
               className={i >= 3 ? 'max-[559px]:hidden' : undefined}
             />

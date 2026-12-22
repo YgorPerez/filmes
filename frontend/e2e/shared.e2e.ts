@@ -16,6 +16,7 @@ import {
   loginAsBruno,
   reactHydrated,
   pastSignUpStep,
+  velvets,
 } from './support'
 
 // On desktop, the sign-in test and Continuar assistindo both configure the
@@ -55,6 +56,9 @@ async function expectGroupRestored(
   await expect(page.getByRole('status')).toHaveText(
     `${chooser} escolhe, e o filme começa de onde parou.`,
   )
+  await snap(page, test.info(), `grupo-${chooser}`)
+  // Quem escolhe takes the chosen look: the submit is the one velvet (#2731).
+  await expect(velvets(page)).toHaveText(['Continuar com 2 pessoas'])
 }
 
 async function checkGroupSelection(page: Page, info: TestInfo) {

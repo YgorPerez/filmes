@@ -8,7 +8,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personView, recommend, recommendSession } from '@filmes/engine'
-import { type Page } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -46,6 +46,19 @@ const posters = (page: Page) =>
   page
     .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
     .getByRole('listitem')
+
+/** A poster's ⋯ menu (#2718): Já vi, Quero ver and the Indicação live
+ * there, as on Início. Before the page hydrates, the button does nothing. */
+async function cardMenu(page: Page, poster: Locator) {
+  const menu = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('link', { name: 'Ver detalhes' }) })
+  await expect(async () => {
+    await poster.getByRole('button', { name: /^Opções: / }).click()
+    await expect(menu).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return menu
+}
 
 /** The filter sheet (#989): "Filtros", the search row's button (#2715). */
 const sheet = (page: Page, name = 'Filtros') =>
@@ -264,9 +277,9 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(resultCount(page)).not.toHaveText(String(catalogSize))
-  const seen = posters(page)
-    .first()
-    .getByRole('link', { name: /^Entre para dizer que já viu / })
+  const seen = (await cardMenu(page, posters(page).first())).getByRole('link', {
+    name: /^Entre para dizer que já viu /,
+  })
   await expect(seen).toHaveAttribute(
     'href',
     '/entrar?voltar=%2Fexplorar%3Fgenero%3DDrama',
@@ -702,13 +715,12 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const title = label.replace(/ \(\d{4}\).*$/, '')
-  // Before the page hydrates, the poster has no Já vi yet.
-  await expect(async () => {
-    await poster.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
-      timeout: 1000,
-    })
-  }).toPass()
+  await (
+    await cardMenu(page, poster)
+  )
+    .getByRole('button', { name: /^Já vi/ })
+    .click()
+  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   await page.getByRole('button', { name: 'Nota 8' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
@@ -716,10 +728,13 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   ).toBeVisible({
     timeout: 15_000,
   })
-  await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   await snap(page, info, 'galeria-ja-vi')
+  const undo = (await cardMenu(page, poster)).getByRole('button', {
+    name: 'Desfazer',
+  })
+  await expect(undo).toBeVisible()
   await page.context().setOffline(true)
-  await poster.getByRole('button', { name: 'Desfazer' }).click()
+  await undo.click()
   const pending = page.getByRole('complementary', {
     name: 'Alterações pendentes',
   })
@@ -764,12 +779,12 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   await expect(vila).toHaveCount(1)
   await snap(page, info, 'galeria-series')
 
-  await expect(async () => {
-    await vila.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
-      timeout: 1000,
-    })
-  }).toPass()
+  await (
+    await cardMenu(page, vila)
+  )
+    .getByRole('button', { name: /^Já vi/ })
+    .click()
+  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   await page.getByRole('button', { name: 'Nota 9' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
@@ -834,23 +849,23 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const poster = posters(page).first()
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
-  const toggle = poster.getByRole('button', { name: 'Quero ver' })
-  // Before the page hydrates, there is no toggle yet.
-  await expect(toggle).toBeVisible()
+  const toggle = (await cardMenu(page, poster)).getByRole('button', {
+    name: 'Quero ver',
+  })
   await toggle.click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
     timeout: 15_000,
   })
-  await expect(poster.getByText('Na minha lista')).toBeVisible()
   await snap(page, info, 'galeria-quero-ver')
 
   await page.goto('/explorar?lista=sim')
   await expect(posters(page)).toHaveCount(1)
   const listed = posters(page).first()
   await expect(listed.getByRole('link', { name: label })).toBeVisible()
-  const off = listed.getByRole('button', { name: 'Quero ver' })
-  await expect(off).toBeVisible()
+  const off = (await cardMenu(page, listed)).getByRole('button', {
+    name: 'Quero ver',
+  })
   await off.click()
   await expect(off).toHaveAttribute('aria-pressed', 'false', {
     timeout: 15_000,
@@ -892,13 +907,11 @@ test('a poster nominates a film for her open Session', async ({
   // The grid grows as it scrolls: down to the film.
   await scrollUntil(page, () => expect(poster).toBeVisible({ timeout: 500 }))
   await poster.scrollIntoViewIfNeeded()
-  const row = poster.getByRole('button', { name: /^Sessão de / })
-  // Before the page hydrates, the menu has no Session rows yet.
-  await expect(async () => {
-    await poster.locator('summary').click()
-    await expect(row).toBeVisible({ timeout: 1000 })
-  }).toPass()
-  await row.click()
+  await (
+    await cardMenu(page, poster)
+  )
+    .getByRole('button', { name: /^Sessão de / })
+    .click()
   // The redo is a commit to filmes-dados: slow on a busy machine.
   await expect(notice(page)).toHaveText(/ entrou na Sessão\.$/, {
     timeout: 15_000,
@@ -977,16 +990,12 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   const other = await context.newPage()
   for (const tab of [page, other]) {
     await tab.goto('/explorar?visto=nao')
-    const seen = posters(tab)
-      .first()
+    await (
+      await cardMenu(tab, posters(tab).first())
+    )
       .getByRole('button', { name: /^Já vi/ })
-    await reactHydrated(seen)
-    await expect(async () => {
-      await seen.click()
-      await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
-        timeout: 1000,
-      })
-    }).toPass()
+      .click()
+    await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   }
   await context.setOffline(true)
   await Promise.all([

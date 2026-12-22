@@ -2,8 +2,15 @@ import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
 import { useEffect, useState } from 'react'
 import { useColors } from './palette'
-import { theme } from './theme'
-import { Platform, Modal, ScrollView, Text, View, Switch } from 'react-native'
+import { Platform, ScrollView, Text, View } from 'react-native'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from './ui/alert-dialog'
+import { Switch } from './ui/switch'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { libraryGroups } from './client'
 import type {
   Download,
@@ -13,7 +20,7 @@ import type {
 } from './client'
 
 import { Choice, label } from './access'
-import { heading, body, accent, alert } from './cinema'
+import { heading, body, alert } from './cinema'
 
 function qualityLabel(quality: number) {
   return quality ? quality + 'p' : 'Padrão'
@@ -283,15 +290,21 @@ export function DownloadAction({
         </Text>
       )}
       {!draft && message}
+      {/* React Native Reusables' AlertDialog (#2748): the screen waits on
+       * it; Back and Cancelar cancel, the room behind does not. */}
       {draft && (
-        <Modal transparent onRequestClose={cancel}>
-          <View className="flex-1 justify-end bg-scrim">
-            <ScrollView className="max-h-[90%] grow-0 rounded-t-lg bg-raised">
+        <AlertDialog open onOpenChange={(open) => open || cancel()}>
+          <AlertDialogContent
+            side="bottom"
+            overlayClassName="bg-scrim opacity-100"
+            className="max-h-[90%] bg-raised"
+          >
+            <ScrollView className="grow-0">
               <View className="gap-3 p-5">
-                <Text accessibilityRole="header" className={heading}>
-                  {title}
-                </Text>
-                {description && <Text className={body}>{description}</Text>}
+                <AlertDialogTitle>{title}</AlertDialogTitle>
+                {description && (
+                  <AlertDialogDescription>{description}</AlertDialogDescription>
+                )}
                 <DownloadDestination client={client} />
                 {draft.editing ? (
                   <Options
@@ -321,8 +334,8 @@ export function DownloadAction({
                 </Choice>
               </View>
             </ScrollView>
-          </View>
-        </Modal>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </>
   )
@@ -342,16 +355,22 @@ function Options({
         Estas escolhas valem para os próximos downloads neste aparelho.
       </Text>
       <Text className={label}>Qualidade</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <ToggleGroup
+        type="single"
+        value={String(quality)}
+        onValueChange={(value) =>
+          change({ ...options, quality: value ? Number(value) : quality })
+        }
+      >
         {optionsContract.qualities.map((q) => (
-          <Action
-            key={q}
-            title={qualityLabel(q)}
-            selected={quality === q}
-            run={() => change({ ...options, quality: q })}
-          />
+          <ToggleGroupItem key={q} value={String(q)}>
+            <Text className={label}>
+              {quality === q && '✓ '}
+              {qualityLabel(q)}
+            </Text>
+          </ToggleGroupItem>
         ))}
-      </View>
+      </ToggleGroup>
       <View
         style={{
           flexDirection: 'row',
@@ -363,11 +382,9 @@ function Options({
           Permitir dados móveis
         </Text>
         <Switch
-          style={{ minWidth: 48, minHeight: 48 }}
-          trackColor={{ false: theme.color.lineStrong, true: accent }}
           accessibilityLabel="Permitir dados móveis"
-          value={cellular}
-          onValueChange={(cellular) => change({ ...options, cellular })}
+          checked={cellular}
+          onCheckedChange={(cellular) => change({ ...options, cellular })}
         />
       </View>
       <Text className={body}>
