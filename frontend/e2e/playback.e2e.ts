@@ -4761,11 +4761,7 @@ test('after another language plays, one tap looks for hers and a second one swit
   page,
 }, info) => {
   await loginAsBruno(page)
-  const files = ['en', 'de'].map((tag, i) => ({
-    next: i + 1,
-    fileId: String(i + 1).repeat(64),
-    audio: [tag],
-  }))
+  const files = filesIn('en', 'de')
   await page.route('**/api/tv/resolver', async (route) => {
     const body = route.request().postDataJSON() as {
       refresh?: boolean
@@ -4794,11 +4790,7 @@ test('after another language plays, one tap looks for hers and a second one swit
       : { ...list, sources: [1], sourceDetails: [files[0]] }
     return route.fulfill({ response, json: { ...json, ...known, ...file } })
   })
-  await page.goto('/filme/tt9000101')
-  const start = page.getByRole('button', {
-    name: /Assistir filme|Continuar de/,
-  })
-  await reactHydrated(start)
+  const start = await filmPage(page)
   const video = await startFilm(page, start)
   await page.getByRole('button', { name: 'Tentar em alemão' }).press('Enter')
   const switching = page.getByRole('button', { name: 'Trocar para alemão' })
