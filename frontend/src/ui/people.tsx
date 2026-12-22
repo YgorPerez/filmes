@@ -92,7 +92,9 @@ import {
   Section,
 } from './person-parts'
 import { RowArrow, Breakable } from './ds/avatar'
-import { Panel, ScreenBackLink, Screen } from './ds/page-head'
+import { Screen } from './ds/page-head'
+import { Panel } from './ds/panel'
+import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
 import { guideSteps, isSkipped } from './session-actions'

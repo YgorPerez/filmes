@@ -40,7 +40,8 @@ import type {
 import { useHydrated, PostAnswers, ValidatedForm } from './post-form'
 import { TextArea, TextField, Choices } from './ds/field'
 import { Notice, EmptyState } from './ds/notice'
-import { Panel, Screen } from './ds/page-head'
+import { Screen } from './ds/page-head'
+import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import {
   InlineIcon,
