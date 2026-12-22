@@ -14,6 +14,8 @@ import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { ratingText } from './ds/nota'
+import { CutGame, type CutRecord } from './ds/cut-game'
+import { openStorage } from './open-storage'
 import { AgeRating } from './film-details'
 import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
@@ -590,9 +592,16 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
   )
 }
 
+/** The record of Acertar o corte, kept on this device. */
+const CUT_RECORD: CutRecord = {
+  read: () => Number(openStorage()?.getItem('finder.cut-game.record')) || 0,
+  write: (record) =>
+    openStorage()?.setItem('finder.cut-game.record', String(record)),
+}
+
 /** While a source starts (#1972): the film's backdrop, dimmed, its title, the
  * estimate and the real step, "Procurando fonte", "Conectando"
- * or "Carregando 42%". */
+ * or "Carregando 42%", and Acertar o corte under the step (#2721). */
 export function LoadingScreen({
   local = false,
   title,
@@ -616,7 +625,10 @@ export function LoadingScreen({
         : 2,
   )
   return (
-    <div className="absolute inset-0 z-40 grid place-items-center overflow-hidden bg-canvas text-fg">
+    <div
+      data-cut-area
+      className="absolute inset-0 z-40 grid place-items-center overflow-hidden bg-canvas text-fg"
+    >
       {backdrop && backdrop !== failedBackdrop && (
         <img
           src={backdrop}
@@ -636,6 +648,7 @@ export function LoadingScreen({
           {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
           {estimate && <span className="hidden @lg:block">{estimate}</span>}
         </p>
+        <CutGame record={CUT_RECORD} />
         {children}
       </div>
     </div>
