@@ -27,7 +27,7 @@ import {
   useEffect,
 } from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
-import { InlineIcon, Icon, type IconName } from './ds/icons'
+import { InlineIcon, PlayIcon, Icon, type IconName } from './ds/icons'
 import {
   AgainstMark,
   EvidenceDetails,
@@ -1079,13 +1079,15 @@ function LeadAction({
   kind,
   lead,
   action,
+  viewer,
 }: {
   film: string
   kind: Kind
   lead: NonNullable<Lead>
   action: string
+  viewer: FilmPageViewer
 }) {
-  const primary = buttonClass({ className: 'w-full' })
+  const primary = leadLook(viewer)
   if (lead === 'want')
     return (
       <ValidatedForm
@@ -1620,6 +1622,15 @@ type FilmActionsProps = {
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
  * Nota, and the Veto comes with a low one; but the sheet of a cover marks an unseen film Já vi in one tap, as its seal
  * does (#2458). */
+/** The first action's look: the player beside it has the screen's one velvet
+ * (#2719), so then it is the outline. */
+function leadLook(viewer: FilmPageViewer) {
+  return buttonClass({
+    variant: viewer.playbackPosition ? 'secondary' : 'primary',
+    className: 'w-full',
+  })
+}
+
 function FilmActions({
   title,
   film,
@@ -1642,13 +1653,11 @@ function FilmActions({
       className="flex flex-col gap-3"
     >
       {vote !== null && (
-        <AppLink href={vote} className={buttonClass({ className: 'w-full' })}>
+        <AppLink href={vote} className={leadLook(viewer)}>
           {FILM_PAGE.backToVote}
         </AppLink>
       )}
-      {lead && (
-        <LeadAction film={film} kind={kind} lead={lead} action={action} />
-      )}
+      {lead && <LeadAction {...{ film, kind, lead, action, viewer }} />}
       {taps.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {taps.map((tap) => (
@@ -3771,7 +3780,7 @@ export function TrailerPlayer({
           onClick={() => setPlaying(true)}
           className={formButtonClass({ variant: 'option' })}
         >
-          <InlineIcon name="play" className="size-[18px]" />
+          <PlayIcon />
           {TRAILER.play}
         </button>
         <YoutubeLink trailer={trailer} />

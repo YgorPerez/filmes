@@ -7,6 +7,7 @@ import {
   type Ref,
 } from 'react'
 import { useColors } from './palette'
+import { CHOICE_LABEL, choiceLook } from './choice-look'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
 import {
@@ -92,43 +93,6 @@ function ChildBadge() {
   )
 }
 
-/** The site's classes for a choice, on the phone and the TV (#2150): only
- * focus draws a ring; a selected choice is filled (#2101), so the chosen
- * quality never reads as the focused one. */
-function choiceClass(kind: {
-  compact: boolean
-  excluded?: boolean
-  selected?: boolean
-  quiet: boolean
-  card: boolean
-  primary: boolean
-}) {
-  const fill = kind.excluded
-    ? 'bg-excluded'
-    : kind.primary
-      ? 'bg-brand active:opacity-82'
-      : kind.selected
-        ? 'bg-brand-tint'
-        : kind.quiet || kind.card
-          ? 'bg-transparent'
-          : 'bg-sunken'
-  return [
-    kind.compact
-      ? 'min-h-12 min-w-12 max-w-full justify-center rounded-full border-[3px] border-transparent'
-      : 'min-h-[50px] min-w-12 max-w-full justify-center gap-2 rounded-md border-[3px] border-transparent',
-    kind.compact
-      ? 'px-3 py-1'
-      : kind.card
-        ? 'p-[3px]'
-        : kind.quiet
-          ? 'px-1.5 py-2.5'
-          : 'px-3.5 py-2.5',
-    kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
-    fill,
-    kind.excluded || kind.primary ? '' : 'focus:bg-lifted active:bg-lifted',
-  ].join(' ')
-}
-
 export function Choice({
   ref,
   onPress,
@@ -142,6 +106,7 @@ export function Choice({
   quiet = false,
   card = false,
   primary = false,
+  danger = false,
   preferred = false,
   restore = false,
   width,
@@ -161,6 +126,8 @@ export function Choice({
   quiet?: boolean
   card?: boolean
   primary?: boolean
+  /** The error outline, for what cannot be undone (Excluir, Bloquear). */
+  danger?: boolean
   preferred?: boolean
   restore?: boolean
   width?: number
@@ -173,6 +140,15 @@ export function Choice({
     },
     [ref],
   )
+  const look = choiceLook({
+    compact,
+    excluded,
+    selected,
+    quiet,
+    card,
+    primary,
+    danger,
+  })
   return (
     <Pressable
       ref={restore ? focus : ref}
@@ -185,21 +161,19 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
-      className={choiceClass({
-        compact,
-        excluded,
-        selected,
-        quiet,
-        card,
-        primary,
-      })}
+      className={look.box}
       style={{ width }}
     >
+      {look.face && <View className={look.face} />}
       {children}
     </Pressable>
   )
 }
-export const label = 'text-title-s text-fg'
+export const label = CHOICE_LABEL.secondary
+/** A danger choice's words (Excluir, Bloquear), in the error colour. */
+export const dangerLabel = CHOICE_LABEL.danger
+/** The words on the screen's one velvet choice. */
+export const primaryLabel = CHOICE_LABEL.primary
 /** A quiet choice's words that leave or go back (Sair, Voltar). */
 export const link = 'text-title-s text-brand-ink'
 export function Credential({
@@ -312,7 +286,7 @@ export function Login({
         )}
         submit={(title) => (
           <Choice primary onPress={() => signIn(identifier, password)}>
-            <Text className={label}>{title}</Text>
+            <Text className={primaryLabel}>{title}</Text>
           </Choice>
         )}
       />
@@ -380,7 +354,7 @@ export function PinPrompt({
               void attempt.submit(unlock, pin, done, () => setStatus('failed'))
             }}
           >
-            <Text className={label}>Desbloquear</Text>
+            <Text className={primaryLabel}>Desbloquear</Text>
           </Choice>
           <Choice onPress={cancel}>
             <Text className={label}>Cancelar</Text>
@@ -542,7 +516,7 @@ export function Viewers({
           testID={CONTINUE}
           onPress={() => start(group, chooser)}
         >
-          <Text className={label}>{title}</Text>
+          <Text className={primaryLabel}>{title}</Text>
         </Choice>
       )}
     />
@@ -648,7 +622,7 @@ export function Ratings({
             )
           }}
         >
-          <Text className={label}>Salvar</Text>
+          <Text className={primaryLabel}>Salvar</Text>
         </Choice>
       )}
     </>
@@ -776,7 +750,7 @@ export function WatchTogether({
                       close()
                     }}
                   >
-                    <Text className={label}>Confirmar</Text>
+                    <Text className={primaryLabel}>Confirmar</Text>
                   </Choice>
                   <Choice quiet onPress={close}>
                     <Text className={link}>Cancelar</Text>

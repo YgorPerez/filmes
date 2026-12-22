@@ -23,7 +23,14 @@ import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, alert } from './cinema'
-import { Choice, Credential, label, link } from './access'
+import {
+  Choice,
+  Credential,
+  dangerLabel,
+  label,
+  link,
+  primaryLabel,
+} from './access'
 import { SETTINGS } from './settings'
 import {
   AvatarSettings,
@@ -54,10 +61,15 @@ type Props = {
 }
 
 const page = HOUSEHOLDS.page
-function button(title: string, press: () => void, preferred = false) {
+function button(
+  title: string,
+  press: () => void,
+  preferred = false,
+  danger = false,
+) {
   return (
-    <Choice key={title} onPress={press} preferred={preferred}>
-      <Text className={label}>{title}</Text>
+    <Choice key={title} onPress={press} preferred={preferred} danger={danger}>
+      <Text className={danger ? dangerLabel : label}>{title}</Text>
     </Choice>
   )
 }
@@ -304,7 +316,7 @@ export function Manage({
                 </Text>
               )}
               <Choice primary preferred onPress={retryVerification}>
-                <Text className={label}>
+                <Text className={primaryLabel}>
                   {busy
                     ? 'Verificando…'
                     : pairing
@@ -350,7 +362,11 @@ export function Manage({
                 primary={!personal || television}
                 onPress={() => void change({ action: 'open' })}
               >
-                <Text className={label}>Já autorizei</Text>
+                <Text
+                  className={!personal || television ? primaryLabel : label}
+                >
+                  Já autorizei
+                </Text>
               </Choice>
               {web && !personal && (
                 <>
@@ -542,22 +558,33 @@ function Settings({
       </View>
     )
   }
-  function confirm(title: string, command: Command, clear?: () => void) {
-    return button(title, () =>
-      Alert.alert(
-        title + '?',
-        'A mudança vale para toda a Casa · ' + data.name,
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          {
-            text: 'Confirmar',
-            onPress: () => {
-              clear?.()
-              save(command)
+  /** A change for the whole Casa, after a question; `danger` takes something
+   * away (a member, a device, a key). */
+  function confirm(
+    title: string,
+    command: Command,
+    clear?: () => void,
+    danger = false,
+  ) {
+    return button(
+      title,
+      () =>
+        Alert.alert(
+          title + '?',
+          'A mudança vale para toda a Casa · ' + data.name,
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Confirmar',
+              onPress: () => {
+                clear?.()
+                save(command)
+              },
             },
-          },
-        ],
-      ),
+          ],
+        ),
+      false,
+      danger,
     )
   }
   function field(
@@ -603,10 +630,12 @@ function Settings({
                 </Text>
               ) : (
                 <View key={member.person}>
-                  {confirm(page.removeLabel(member.name), {
-                    action: 'tirar',
-                    person: member.person,
-                  })}
+                  {confirm(
+                    page.removeLabel(member.name),
+                    { action: 'tirar', person: member.person },
+                    undefined,
+                    true,
+                  )}
                 </View>
               )
             }
@@ -658,6 +687,8 @@ function Settings({
                   suffix +
                   (command.device === id ? ' (este aparelho)' : ''),
                 command,
+                undefined,
+                true,
               )}
             </View>
           )}
@@ -709,7 +740,12 @@ function Settings({
             }
           />
           {data.service &&
-            confirm(page.debridRemove, { action: 'debrid-remover' })}
+            confirm(
+              page.debridRemove,
+              { action: 'debrid-remover' },
+              undefined,
+              true,
+            )}
         </>,
       )}
       {fold(
@@ -726,7 +762,13 @@ function Settings({
           {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
             setDeeplKey('')
           })}
-          {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
+          {data.deepl &&
+            confirm(
+              page.deeplRemove,
+              { action: 'deepl-remover' },
+              undefined,
+              true,
+            )}
         </>,
       )}
       {fold(
@@ -773,7 +815,12 @@ function Settings({
             },
           )}
           {data.openSubtitles &&
-            confirm(OPEN_SUBTITLES.unlink, { action: 'opensubtitles-remover' })}
+            confirm(
+              OPEN_SUBTITLES.unlink,
+              { action: 'opensubtitles-remover' },
+              undefined,
+              true,
+            )}
         </>,
       )}
     </>
