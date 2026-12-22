@@ -1622,7 +1622,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')
   const row = page.locator('[id="tt9050733"]')
-  const more = row.locator('summary').filter({ hasText: 'Mais opções' })
+  const more = row.getByRole('button', { name: /^Mais opções/ })
   if (await more.isVisible()) await more.click()
   const mark = row.getByRole('button', { name: 'Vi até aqui' })
   page.once('dialog', async (dialog) => {

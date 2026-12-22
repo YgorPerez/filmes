@@ -19,8 +19,13 @@ import type {
   SharedSelection,
 } from '#/content/shared-household'
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
-import { buttonClass } from './ds/button-class'
+import { Button } from './ds/button'
 import { EpisodeAction, FilmPlayer } from './film-watch'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from './shadcn/collapsible'
 import { EpisodePreview, useSeason } from './season-previews'
 import { CasaFace, CasaSections } from './shared-household-title'
 import { activeViewer } from './shared-household-viewer'
@@ -68,14 +73,14 @@ function CasaTitle({
             const key =
               item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind
             return (
-              <button
+              <Button
                 key={key}
-                className={buttonClass({ variant: 'secondary' })}
+                variant="secondary"
                 disabled={status === 'Salvando…'}
                 onClick={() => void save(key)}
               >
                 {actionLabel(item)}
-              </button>
+              </Button>
             )
           })}
         </div>
@@ -252,15 +257,13 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   }
   return (
     <>
-      <button
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
+      <Button
+        variant="secondary"
+        className="self-start"
         onClick={() => void dismiss()}
       >
         Remover de Continuar assistindo
-      </button>
+      </Button>
       {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
     </>
   )
@@ -493,72 +496,92 @@ function useEpisodeHistory(
     await router.invalidate()
     setStatus('saved')
   }
-  const disabled = status === 'saving' || !!retry || status === 'refresh'
-  const style = buttonClass({ variant: 'quiet' })
-  function notice() {
-    if (!viewer || !progress) return null
-    return (
-      <div role="status">
-        {status === 'saving' && 'Salvando…'}
-        {status === 'saved' && 'Histórico atualizado. '}
-        {retry && (
-          <>
-            Não foi possível confirmar a alteração.{' '}
-            <button className={style} onClick={() => void run(retry)}>
-              Tentar salvar novamente
-            </button>
-          </>
-        )}
-        {status === 'refresh' && (
-          <>
-            Salvo. Não foi possível atualizar.{' '}
-            <button className={style} onClick={() => void refresh()}>
-              Atualizar
-            </button>
-          </>
-        )}
-        {receipt && (
-          <button
-            className={style}
-            disabled={!!retry || status === 'saving'}
-            onClick={() =>
-              void run({
-                episode: receipt.episode,
-                undo: receipt.token,
-                requestId: crypto.randomUUID(),
-              })
-            }
-          >
-            Desfazer
-          </button>
-        )}
-      </div>
-    )
-  }
   return {
-    notice: notice(),
+    notice: viewer && progress && (
+      <HistoryNotice
+        status={status}
+        retry={retry && (() => void run(retry))}
+        refresh={() => void refresh()}
+        undo={
+          receipt &&
+          (() =>
+            void run({
+              episode: receipt.episode,
+              undo: receipt.token,
+              requestId: crypto.randomUUID(),
+            }))
+        }
+      />
+    ),
     action(episode: string, code: string) {
       const count = counts.get(episode)
       if (!viewer || !progress || !count) return null
       const button = (
-        <button
-          className={style}
-          disabled={disabled}
+        <Button
+          variant="quiet"
+          disabled={status === 'saving' || !!retry || status === 'refresh'}
           onClick={() => mark(episode, count)}
         >
           Vi até aqui
-        </button>
+        </Button>
       )
       return progress.next === code || (!progress.next && count === 1) ? (
         button
       ) : (
-        <details>
-          <summary className="cursor-pointer py-2">
+        <Collapsible>
+          <CollapsibleTrigger
+            render={<Button variant="quiet" icon="chevronDown" />}
+          >
             Mais opções de {code}
-          </summary>
-          {button}
-        </details>
+          </CollapsibleTrigger>
+          <CollapsibleContent>{button}</CollapsibleContent>
+        </Collapsible>
       )
     },
   }
+}
+
+/** How the last change to the Histórico went, and what she can do of it. */
+function HistoryNotice({
+  status,
+  retry,
+  refresh,
+  undo,
+}: {
+  status: 'saving' | 'refresh' | 'saved' | undefined
+  retry: (() => void) | undefined
+  refresh: () => void
+  undo: (() => void) | undefined
+}) {
+  return (
+    <div role="status">
+      {status === 'saving' && 'Salvando…'}
+      {status === 'saved' && 'Histórico atualizado. '}
+      {retry && (
+        <>
+          Não foi possível confirmar a alteração.{' '}
+          <Button variant="quiet" onClick={retry}>
+            Tentar salvar novamente
+          </Button>
+        </>
+      )}
+      {status === 'refresh' && (
+        <>
+          Salvo. Não foi possível atualizar.{' '}
+          <Button variant="quiet" onClick={refresh}>
+            Atualizar
+          </Button>
+        </>
+      )}
+      {undo && (
+        <Button
+          variant="quiet"
+          disabled={!!retry || status === 'saving'}
+          onClick={undo}
+        >
+          Desfazer
+        </Button>
+      )}
+    </div>
+  )
 }

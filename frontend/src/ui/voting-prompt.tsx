@@ -21,7 +21,9 @@ export default function VotingPrompt({
     <ModalDialog
       open
       label={question ?? 'Falha na votação'}
-      // A failure waits for one of its two ways out.
+      // Esc, Back and a press outside keep on voting, as the question's
+      // first button does. A failure needs an answer to go on, so it waits
+      // for one of its two ways out (#2907).
       onClose={() => {
         if (question) close()
       }}

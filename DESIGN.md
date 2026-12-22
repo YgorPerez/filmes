@@ -317,7 +317,7 @@ Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro 
 
 ### Janela: `modal.tsx`
 
-O que precisa de resposta antes de a página seguir, sobre o mesmo Dialog da folha (#2870): não desliza e um toque fora não fecha; Esc e o Voltar do celular fecham e o foco volta para o que a abriu. Quatro formas: `confirm`, a pergunta antes do que não tem volta (Excluir Sessão); `question`, a pequena sobre os votos, sempre escura; `reading`, uma coluna para ler sobre a página; e `cover`, a tela inteira (o QR code).
+O que precisa de resposta antes de a página seguir, sobre o mesmo Dialog da folha (#2870): não desliza; Esc, o Voltar do celular e um toque fora fecham, como um cancelar que não responde nada (#2907), e o foco volta para o que a abriu. A falha da votação espera por um dos botões dela. Na `cover`, fora é em volta da coluna. Quatro formas: `confirm`, a pergunta antes do que não tem volta (Excluir Sessão); `question`, a pequena sobre os votos, sempre escura; `reading`, uma coluna para ler sobre a página; e `cover`, a tela inteira (o QR code).
 
 ### Popover, menu e combobox: `popover.tsx`, `combobox.tsx`
 

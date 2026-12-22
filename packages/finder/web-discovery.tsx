@@ -1,6 +1,7 @@
 import { canExpand, catalogSearch, clearGallery } from './title-search'
 import { viewerFilters } from './filter-fields'
 import {
+  type ComponentProps,
   type ComponentType,
   type ReactNode,
   useCallback,
@@ -144,6 +145,13 @@ export function useRememberViewers(
   }, [household, selected])
 }
 
+/** The host's own button, in the looks this page asks for. */
+type HostButton = ComponentType<
+  ComponentProps<'button'> & {
+    variant?: 'primary' | 'secondary' | 'quiet' | 'choice'
+  }
+>
+
 export function WebProfilePicker<
   T extends {
     person: string
@@ -155,21 +163,19 @@ export function WebProfilePicker<
   household,
   profiles,
   avatar,
-  choiceClass,
-  actorClass,
-  primary,
-  secondary,
+  Button,
+  tile,
+  tileLink,
   children,
 }: {
   household: string
   profiles: readonly T[]
   avatar: (profile: T) => ReactNode
-  choiceClass: string
-  /** Quem escolhe: an outline that takes the chosen look when pressed,
-   * so the group's submit stays the one velvet (#2731). */
-  actorClass: string
-  primary: string
-  secondary: string
+  Button: HostButton
+  /** What a profile's button adds to its look, and the whole look of the
+   * link it is for one viewer alone. */
+  tile: string
+  tileLink: string
   children: ReactNode
 }) {
   const last = useLastViewers(household)
@@ -193,17 +199,19 @@ export function WebProfilePicker<
         profiles={profiles}
         last={last}
         actor={(profile, title, active, select) => (
-          <button
+          // An outline that takes the chosen look when pressed, so the
+          // group's submit stays the one velvet (#2731).
+          <Button
             key={profile.person}
-            type="button"
+            variant="choice"
+            className="self-start"
             aria-label={title}
             aria-pressed={active}
             onClick={select}
-            className={actorClass}
           >
             {active ? '✓ ' : ''}
             {profile.name}
-          </button>
+          </Button>
         )}
         choice={(profile, { selected, chooser, preferred, toggle }) => {
           const { person, name, locked } = profile
@@ -234,7 +242,7 @@ export function WebProfilePicker<
           return selected === undefined ? (
             <a
               key={person}
-              className={choiceClass}
+              className={tileLink}
               data-reload
               data-last={preferred && last ? '' : undefined}
               href={address(person)}
@@ -242,15 +250,15 @@ export function WebProfilePicker<
               {content}
             </a>
           ) : (
-            <button
+            <Button
               key={person}
-              className={choiceClass}
-              type="button"
+              variant="choice"
+              className={tile}
               aria-pressed={selected}
               onClick={toggle}
             >
               {content}
-            </button>
+            </Button>
           )
         }}
         hint={(text) => (
@@ -259,9 +267,9 @@ export function WebProfilePicker<
           </p>
         )}
         mode={(title, toggle) => (
-          <button type="button" onClick={toggle} className={secondary}>
+          <Button variant="quiet" className="self-start" onClick={toggle}>
             {title}
-          </button>
+          </Button>
         )}
         submit={(title, group, chooser, preferred) => (
           <>
@@ -269,13 +277,13 @@ export function WebProfilePicker<
               attendees={group.map((p) => p.person)}
               chooser={chooser.person}
             />
-            <button
+            <Button
               type="submit"
-              className={primary}
+              className="self-start"
               data-last={preferred ? '' : undefined}
             >
               {title}
-            </button>
+            </Button>
           </>
         )}
       />
@@ -390,6 +398,7 @@ export function createWebDiscovery({
   ExploreHead,
   Empty,
   Alert,
+  Button,
   secondary,
 }: {
   Home: ComponentType<HomeProps>
@@ -400,6 +409,8 @@ export function createWebDiscovery({
   ExploreHead: ComponentType<ExploreHeadProps>
   Empty: ComponentType<{ title: string; action: ReactNode }>
   Alert: ComponentType<{ children: string }>
+  Button: HostButton
+  /** A link in the look of a secondary button. */
   secondary: string
 }) {
   const viewerNames = new Intl.ListFormat('pt-BR')
@@ -472,13 +483,13 @@ export function createWebDiscovery({
           <section className="mx-4 flex flex-col items-start gap-2 rounded-md bg-raised p-4">
             <h2 className="text-title-m">{START_TASTE.title}</h2>
             <p className="text-body-m text-fg-2">{START_TASTE.text}</p>
-            <button
-              type="button"
-              className={secondary}
+            <Button
+              variant="secondary"
+              className="self-start"
               onClick={() => skip(selected.chooser)}
             >
               {START_TASTE.dismiss}
-            </button>
+            </Button>
           </section>
         )}
         <Home
@@ -611,9 +622,9 @@ export function createWebDiscovery({
           name="explorar"
           value={new URLSearchParams(next).toString()}
         />
-        <button type="submit" className={secondary}>
+        <Button type="submit" variant="secondary" className="self-start">
           {label}
-        </button>
+        </Button>
       </form>
     )
   }
