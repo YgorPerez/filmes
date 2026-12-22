@@ -23,7 +23,7 @@ import java.util.Locale
  * Our own player controls (#1941), the same on phone and TV, over the title's Media3 view
  * (which shows no controls of its own). The web player (#1972) mirrors the same three bands:
  *
- * - top, over a gradient: Voltar and the ⓘ of Detalhes; on the phone, the screen lock at the right;
+ * - top, over a gradient: Voltar and the ⓘ of Detalhes; on the phone, Baixar beside them;
  * - centre, on the phone: −10 s, play or pause, +10 s;
  * - bottom, over a gradient: the seek bar between the elapsed and the remaining time, and under
  *   it one row of [actions] (#2053): on TV the transport at the left, then the title, then the
@@ -67,21 +67,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         setPadding(dp(12), 0, dp(12), 0)
     }
 
-    /** Detalhes and, on the phone, the screen lock: the top bar's buttons that need a title on screen. */
+    /** Detalhes and, on the phone, Baixar: the top bar's buttons that need a title on screen. */
     private val topActions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-    /** The phone's screen lock (#2053, Netflix's "Bloquear tela"): a touch only brings this button. */
-    private val unlock = Button(context).apply {
-        iconStyle(R.drawable.player_lock, dp(56), "Desbloquear tela")
-        background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(token(R.color.finder_canvas).seenThrough(.7f))
-        }
-        visibility = GONE
-        setOnClickListener { unlockScreen() }
-    }
-    private val hideUnlock = Runnable { unlock.visibility = GONE }
-    var locked = false
-        private set
 
     /** The pause screen: what is on, over the dimmed frame. */
     private val pauseInfo = LinearLayout(context).apply {
@@ -186,10 +173,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     init {
         isClickable = true
         isFocusable = false
-        setOnClickListener {
-            if (locked) flashUnlock()
-            else if (shown) hide() else show()
-        }
+        setOnClickListener { if (shown) hide() else show() }
         addView(dim, LayoutParams(-1, -1))
         addView(chrome, LayoutParams(-1, -1))
         // The TV keeps its bands inside the 5% overscan margin; the phone clears the camera cutout.
@@ -207,10 +191,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(nudge, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
-        if (!television) top.addView(Button(context).apply {
-            iconStyle(R.drawable.player_lock, dp(48), "Bloquear tela")
-            setOnClickListener { lockScreen() }
-        })
         chrome.addView(top, LayoutParams(-1, -2, Gravity.TOP))
 
         chrome.addView(transport, LayoutParams(-2, -2, Gravity.CENTER))
@@ -274,10 +254,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-        addView(unlock, LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.START).apply {
-            leftMargin = side
-            topMargin = edge + dp(4)
-        })
         val metrics = resources.displayMetrics
         addView(panel, LayoutParams(dp(panelWidthDp((metrics.widthPixels / metrics.density).toInt(), television)), -1, Gravity.END))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
@@ -435,7 +411,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
-    override fun onTouchEvent(event: MotionEvent) = (prepared || locked) && super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = prepared && super.onTouchEvent(event)
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -444,7 +420,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     fun show() {
-        if (floating || locked) return
+        if (floating) return
         val was = shown
         rested = false
         removeCallbacks(rest)
@@ -517,11 +493,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     /** Back: closes the panel, then leaves Detalhes, then hides the controls on TV. False lets Back leave the player. */
     fun back(): Boolean {
-        // Locked, Back only shows the lock: a child's hand does not leave the film.
-        if (locked) {
-            flashUnlock()
-            return true
-        }
         if (panel.isOpen) {
             panel.back()
             return true
@@ -531,34 +502,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             return true
         }
         return false
-    }
-
-    private fun lockScreen() {
-        panel.close()
-        hide()
-        locked = true
-        flashUnlock()
-    }
-
-    private fun flashUnlock() {
-        unlock.visibility = VISIBLE
-        removeCallbacks(hideUnlock)
-        postDelayed(hideUnlock, 3000)
-    }
-
-    private fun unlockScreen() {
-        locked = false
-        hideUnlock.run()
-        removeCallbacks(hideUnlock)
-        show()
-    }
-
-    /** Locked, a touch reaches only the lock. */
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        if (!locked) return super.onInterceptTouchEvent(event)
-        val onLock = unlock.visibility == VISIBLE && event.x >= unlock.left && event.x < unlock.right &&
-            event.y >= unlock.top && event.y < unlock.bottom
-        return !onLock
     }
 
     /** Picture-in-picture shows only the frame. */
@@ -573,7 +516,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     override fun onDetachedFromWindow() {
         removeCallbacks(hideLater)
         removeCallbacks(hidePreview)
-        removeCallbacks(hideUnlock)
         removeCallbacks(rest)
         super.onDetachedFromWindow()
     }

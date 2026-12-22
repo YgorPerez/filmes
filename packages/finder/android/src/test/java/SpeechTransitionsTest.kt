@@ -140,7 +140,7 @@ class SpeechTransitionsTest {
                 it.isShown && it.contentDescription?.toString()?.startsWith("$row,") == true
             }.performClick()
         }
-        openTracks(if (tv) "Áudio e legendas" else "Legendas", "Idioma e faixa")
+        openTracks("Áudio e legendas", "Legenda")
         fun pick(label: String) {
             val button = views.allViews.filterIsInstance<Button>().single {
                 it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
@@ -163,7 +163,7 @@ class SpeechTransitionsTest {
         val original = collect()
         if (!tv) {
             views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
-            openTracks("Áudio", "Faixa")
+            openTracks("Áudio e legendas", "Áudio")
         }
         pick("Faixa 2")
         tracks(true, true)
