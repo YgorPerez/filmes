@@ -188,6 +188,7 @@ import {
   type Tab,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { useCardMarks } from './card-marks'
 import { GridRating } from './grid-rating'
 import { ExploreChips, FiltersChip } from './explore-chips'
 import { EXPLORE_WORDS } from './explore-words'
@@ -1983,6 +1984,10 @@ function Finder({ children }: { children: ReactNode }) {
     finish(loadCatalog())
   }
   const [skipped, skip] = useState<readonly string[]>([])
+  const marks = useCardMarks(
+    liveClient,
+    shelfShell?.viewers.find((v) => v.person === shelfShell.chooser.person),
+  )
   const personalArea = (
     screen: Extract<Screen, { kind: 'you' | 'friends' }>,
   ) => {
@@ -2606,7 +2611,7 @@ function Finder({ children }: { children: ReactNode }) {
       const attendees = viewers.map((v) => v.person)
       const chooser = playbackChooser(attendees, screen.chooser, primary)
       const films = search
-        ? (search.films ?? [])
+        ? (search.films ?? []).map((film) => marks?.film(film) ?? film)
         : [
             ...shelf.films,
             ...(shelf.rows ?? []).flatMap((row) => row.films),
@@ -3130,6 +3135,7 @@ function Finder({ children }: { children: ReactNode }) {
               shelf={shelf}
               selected={selected}
               tv={device.television}
+              marks={marks}
               select={(item, row) => {
                 setSelectedRow(row)
                 setSelected(item.id)
@@ -3224,6 +3230,7 @@ function Finder({ children }: { children: ReactNode }) {
         <CardMenu
           film={withProgress(item, shelf.unfinished ?? [])}
           row="explore"
+          marks={marks}
           tv={device.television}
           select={() => openResult(item)}
           resume={() => playResult(item)}
@@ -3827,6 +3834,7 @@ function Finder({ children }: { children: ReactNode }) {
         />
       )}
       {remote}
+      {marks?.scale}
       {phone &&
         screen.kind === 'shelf' &&
         screen.profiles.length > 1 &&
