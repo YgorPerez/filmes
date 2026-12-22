@@ -172,6 +172,8 @@ test(
         await tab(page, 'Sessões').click()
         await expect(page).toHaveURL(/\/sessoes/)
         await expect(forYou).toHaveCount(0)
+        // Sessões' own skeleton is not Início's.
+        await expect(page.locator(SKELETON)).toHaveCount(0)
         await recordBusy(page)
         const landing = page.waitForResponse('**/_serverFn/**')
         await tab(page, 'Início').click()
