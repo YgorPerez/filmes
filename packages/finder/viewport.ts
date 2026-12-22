@@ -27,3 +27,11 @@ export function catalogLayout(width: number, television: boolean) {
     narrowPadding: (limit: number) => Math.max(gutter, (width - limit) / 2),
   }
 }
+
+/** A shelf card's poster width, as the web's shelf lays it out (#2771):
+ * 7.25rem under 600px and 9rem from there (`shelf-row.tsx`); the TV's
+ * eighth of the screen, up to 180. */
+export function shelfCardWidth(width: number, television: boolean) {
+  if (television) return Math.min(width * 0.125, 180)
+  return width < 600 ? 116 : 144
+}

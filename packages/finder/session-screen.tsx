@@ -632,7 +632,6 @@ function CartazTitle({
                 }
               : card
           }
-          tv={tv}
         />
       </Choice>
       {group && title && (
@@ -999,7 +998,7 @@ export function CardVote({
       {shared ? (
         <>
           <SwipeArea {...shared} choose={choose}>
-            <TitleCard film={card} tv={shared.tv} />
+            <TitleCard film={card} />
           </SwipeArea>
           <View
             className={
