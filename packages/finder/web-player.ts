@@ -135,6 +135,8 @@ type Selection = {
   lastShown?: TextTrack | null
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
+  /** The title's original languages, when the server knows them (#2702). */
+  original?: string[]
 }
 
 function subtitleTracks(text: TextTrackList) {
@@ -284,7 +286,9 @@ function playbackTracks(
       const choice =
         (selection.audio && preferred(tracks, selection.audio)) ||
         (profile.preferredAudioLanguage === 'original'
-          ? tracks.find((track) => track.kind === 'main')
+          ? (selection.original
+              ?.map((code) => preferred(tracks, code))
+              .find(Boolean) ?? tracks.find((track) => track.kind === 'main'))
           : (preferred(tracks, profile.preferredAudioLanguage) ??
             preferred(tracks, profile.fallbackAudioLanguage)))
       if (choice) for (const track of tracks) track.enabled = track === choice
@@ -719,6 +723,9 @@ export type Source = {
   local?: boolean
   /** The source's audio languages, as the addons named them. */
   audio?: string[]
+  /** The title's original languages: what a profile's "Áudio original"
+   * stands for (#2702). */
+  originalAudio?: string[]
   /** The external subtitles the server found for this file (#1942). */
   subtitles?: ExternalSubtitle[]
   /** The file those subtitles are for, by its hash, when the browser read
@@ -3015,6 +3022,7 @@ export function usePlayer(
   })
   useEffect(() => {
     selection.current.hint = audioHint(shown)
+    selection.current.original = shown?.originalAudio
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)

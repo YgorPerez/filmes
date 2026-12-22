@@ -702,6 +702,42 @@ it('browses seasons without advancing and only plays an available pick', async (
   expect(advance).toHaveBeenCalledWith('two')
 })
 
+it('plays the original track of a file with a dub, not the one the file starts (#2702)', async () => {
+  vi.stubGlobal('fetch', async (path: string) =>
+    path.endsWith('resolver')
+      ? Response.json({
+          url: 'https://fixture.test/movie.mp4',
+          next: 1,
+          sources: [1],
+          originalAudio: ['de'],
+        })
+      : Response.json({ position: 0, revisions: [0] }),
+  )
+  const profile = { ...film.profile, preferredAudioLanguage: 'original' }
+  const { result } = renderHook(() => usePlayer({ ...film, profile }, () => {}))
+  await act(() => result.current.play(0))
+  const video = document.createElement('video')
+  const dub = { language: 'en', enabled: true }
+  const original = { language: 'ger', enabled: false }
+  Object.defineProperties(video, {
+    audioTracks: {
+      value: Object.assign(new EventTarget(), {
+        length: 2,
+        0: dub,
+        1: original,
+      }),
+    },
+    textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+  })
+  let detach: (() => void) | undefined
+  await act(async () => {
+    detach = result.current.attach(video)
+  })
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
+  expect([dub.enabled, original.enabled]).toEqual([false, true])
+  await act(async () => detach?.())
+})
+
 it.each(['showing', 'disabled'])(
   'hands off the current external subtitle choice (%s)',
   async (mode) => {
