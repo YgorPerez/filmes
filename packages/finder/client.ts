@@ -91,6 +91,17 @@ export function libraryGroups(films: Download[]) {
   return groups
 }
 
+/** The room left on the device, rounded down: "48 GB livres", "1,5 GB
+ * livres", and MB under 1 GB. */
+export function freeSpaceText(bytes: number) {
+  const [size, unit, digits] =
+    bytes < 1e9 ? [bytes / 1e6, 'MB', 0] : [bytes / 1e9, 'GB', 1]
+  const step = 10 ** digits
+  return (
+    (Math.floor(size * step) / step).toLocaleString('pt-BR') + ` ${unit} livres`
+  )
+}
+
 export type DownloadEvent =
   | { revoked: true }
   | { person: string; films: Download[] }

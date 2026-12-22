@@ -5,14 +5,13 @@ import { useCallback } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { Choice, dangerLabel, label } from './access'
 import { body } from './cinema'
+import { BackLink, ListRow, PageTitle } from './page-parts'
 import { listDetails, listSaveBody, listsWords } from './personal'
 import {
   Busy,
   Cover,
   Failed,
-  Heading,
   ReactLine,
-  backChoice,
   card,
   titled,
   useAct,
@@ -24,34 +23,32 @@ import type { ListJsonView, ListView } from './social-views'
 // The Listas on the phone (#2110, #2155), as "Suas Listas" and the Lista page of the site: hers, which she makes,
 // orders, opens to others and deletes here; another's, which she copies and hearts. Who may see what is the engine's.
 
-/** The Listas of a Perfil as rows; each opens the Lista. `owner` names whose they are, null for hers. */
+/** The Listas of a Perfil as rows, on the phone and the TV; each opens the Lista. `owner` names whose they are, null
+ * for hers. */
 export function ListRows({
-  nav,
+  open,
   lists,
   owner = null,
+  preferred = false,
 }: {
-  nav: SocialNav
+  open: (list: ListJsonView) => void
   lists: readonly ListJsonView[]
   owner?: string | null
+  /** The TV's focus lands on the first one when the page opens. */
+  preferred?: boolean
 }) {
-  const words = listsWords(owner)
+  if (lists.length === 0)
+    return <Text className={body}>{listsWords(owner).empty}</Text>
   return (
     <>
-      <Heading>{words.heading}</Heading>
-      {lists.length === 0 && <Text className={body}>{words.empty}</Text>}
-      {lists.map((list) => (
-        <Choice
-          card
+      {lists.map((list, index) => (
+        <ListRow
           key={list.id}
-          onPress={() =>
-            nav.go({ kind: 'list', id: list.id, owner: list.owner })
-          }
-        >
-          <View className="gap-0.5">
-            <Text className={label}>{list.title}</Text>
-            <Text className={body}>{listDetails(list)}</Text>
-          </View>
-        </Choice>
+          title={list.title}
+          detail={listDetails(list)}
+          preferred={preferred && index === 0}
+          onPress={() => open(list)}
+        />
       ))}
     </>
   )
@@ -144,18 +141,21 @@ function OpenList({
   nav,
   reload,
   back,
+  from,
 }: {
   view: ListView
   nav: SocialNav
   reload: () => void
   back: () => void
+  /** The page Voltar goes to. */
+  from: string
 }) {
   const { list } = view
   const owner = view.viewer === 'owner' && list.owner === nav.me
   return (
     <>
-      {backChoice(back)}
-      <Heading>{list.title}</Heading>
+      <BackLink label={from} onPress={back} />
+      <PageTitle>{list.title}</PageTitle>
       <Text className={body}>
         {owner ? listDetails(list) : `${view.name} · ${listDetails(list)}`}
       </Text>
@@ -203,11 +203,14 @@ export function ListScreen({
   id,
   owner,
   back,
+  from,
 }: {
   nav: SocialNav
   id: string
   owner: string
   back: () => void
+  /** The page Voltar goes to. */
+  from: string
 }) {
   const read = useCallback(
     () => nav.account.list(id, owner),
@@ -215,10 +218,18 @@ export function ListScreen({
   )
   const { value, reload } = useRead(read)
   if (typeof value === 'object')
-    return <OpenList view={value} nav={nav} reload={reload} back={back} />
+    return (
+      <OpenList
+        view={value}
+        nav={nav}
+        reload={reload}
+        back={back}
+        from={from}
+      />
+    )
   return (
     <>
-      {backChoice(back, 'Voltar')}
+      <BackLink label={from} onPress={back} />
       {value === 'busy' && <Busy />}
       {value === 'missing' && (
         <Failed>Esta Lista não existe mais ou deixou de ser pública.</Failed>
