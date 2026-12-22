@@ -10,7 +10,7 @@ import { buttonClass } from './button-class'
 import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
 import { PlayIcon } from './icons'
-import { Skeleton, SkeletonText } from './skeleton'
+import { ShadcnSkeleton } from '../shadcn/skeleton'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 // The recommendation a home opens with: the first of Para você, large, with Assistir (#1953). `page` is the Casa's,
@@ -266,21 +266,14 @@ export function FinderHeroSkeleton() {
       className={cx('relative flex flex-col', section, still)}
     >
       <div className={cx(ART, art)}>
-        <Skeleton className="size-full" />
+        <ShadcnSkeleton className="size-full" />
       </div>
       <div className={cx('relative flex flex-col gap-3', text)}>
-        <SkeletonText width="30%" className="text-overline" />
-        <SkeletonText
-          width="75%"
-          className="text-display min-[900px]:text-display-wide"
-        />
-        <SkeletonText width="55%" className="text-body-m" />
-        <div className="text-body-l">
-          <SkeletonText width="100%" />
-          <SkeletonText width="94%" />
-          <SkeletonText width="62%" />
-        </div>
-        <Skeleton shape="md" className="mt-2 h-11 w-32" />
+        <ShadcnSkeleton className="h-3 w-1/4" />
+        <ShadcnSkeleton className="h-9 w-3/4 min-[900px]:h-12" />
+        <ShadcnSkeleton className="h-5 w-1/2" />
+        <ShadcnSkeleton className="h-19 w-full" />
+        <ShadcnSkeleton shape="md" className="mt-2 h-11 w-32" />
       </div>
     </div>
   )
