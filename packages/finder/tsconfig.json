@@ -14,5 +14,12 @@
       "@/*": ["./*"]
     }
   },
-  "include": ["*.ts", "*.tsx", "ui/*.tsx", "distribution/*.ts"]
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "ui/*.tsx",
+    "distribution/*.ts"
+  ]
 }

@@ -182,6 +182,10 @@ export type TitlePage = {
   readonly progress?: import('./personal').ShowProgress
   readonly id: string
   readonly kind?: 'show'
+  /** Its name and year, for a page a link opened with no card (#2755);
+   * a page kept from before they came has neither. */
+  readonly title?: string
+  readonly year?: number | null
   readonly about: TitleAbout
   readonly watch?: WatchOffers
   readonly social?: TitleSocial

@@ -10,6 +10,18 @@ const link = (host: string, path?: string) => ({
   data: [{ scheme: 'finder', host, ...(path && { pathPrefix: path }) }],
 })
 
+/** The site paths the router opens from a `finder://` link (routes.ts). */
+const ROUTED = [
+  'filme',
+  'serie',
+  'nome',
+  'explorar',
+  'buscar',
+  'sessoes',
+  'voce',
+  'amigos',
+  'downloads',
+]
 /** The certificate of the key the site signs updates with (#2757), which
  * `frontend/scripts/updates-wizard.sh` writes; the key never comes here. */
 export const UPDATES_CERTIFICATE = './certs/updates.pem'
@@ -65,11 +77,18 @@ const config: ExpoConfig = {
       },
       // The browser hands the phone back after pairing (#2099).
       link('conectado'),
+      // The site's pages, on their routes (#2755): finder://filme/tt…
+      {
+        ...link('filme'),
+        data: ROUTED.map((host) => ({ scheme: 'finder', host })),
+      },
     ],
   },
   plugins: [
     // One APK for phone and TV: the leanback launcher, no touchscreen required.
     ['@react-native-tvos/config-tv', { isTV: true }],
+    // The routes of app/ (#2755).
+    'expo-router',
     './plugins/with-finder-android.cjs',
   ],
 }

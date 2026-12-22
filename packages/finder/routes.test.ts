@@ -1,0 +1,138 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { linkPlace, linkRoute, screenPath } from './routes.ts'
+
+const shelf = { kind: 'shelf' }
+
+void test('Início, Explorar and a title page sit on the site paths', () => {
+  assert.equal(screenPath(shelf, false), '/')
+  assert.equal(
+    screenPath({ ...shelf, search: { query: '', filters: {} } }, false),
+    '/explorar',
+  )
+  assert.equal(
+    screenPath({ ...shelf, film: { id: 'tt9000102', kind: 'movie' } }, false),
+    '/filme/tt9000102',
+  )
+  assert.equal(
+    screenPath({ ...shelf, film: { id: 'tt9000301', kind: 'show' } }, false),
+    '/serie/tt9000301',
+  )
+})
+
+void test('the TV keeps its Buscar on a path of its own', () => {
+  const search = { ...shelf, search: { query: 'duna' } }
+  assert.equal(screenPath(search, true), '/buscar')
+  assert.equal(screenPath(search, false), '/explorar')
+})
+
+void test('every other page has a path, the site one when the site has it', () => {
+  const paths = {
+    sessions: '/sessoes',
+    you: '/voce',
+    menu: '/voce',
+    friends: '/amigos',
+    accounts: '/voce/contas',
+    device: '/voce/aparelho',
+    import: '/voce/importar',
+    site: '/voce/no-site',
+    administration: '/voce/administrar',
+    downloads: '/downloads',
+    login: '/entrar',
+    pair: '/parear',
+    profiles: '/perfis',
+  }
+  for (const [kind, path] of Object.entries(paths))
+    assert.equal(screenPath({ kind }, false), path, kind)
+  assert.equal(
+    screenPath({ kind: 'session', id: 'abc' }, false),
+    '/sessoes/abc',
+  )
+  assert.equal(
+    screenPath({ kind: 'library', person: 'bruno' }, false),
+    '/downloads/bruno',
+  )
+  assert.equal(
+    screenPath({ kind: 'unlock', person: 'bruno' }, false),
+    '/downloads/bruno',
+  )
+  assert.equal(
+    screenPath({ kind: 'social', section: 'lists' }, true),
+    '/voce/listas',
+  )
+  assert.equal(
+    screenPath({ kind: 'social', section: 'history' }, true),
+    '/voce/historico',
+  )
+})
+
+void test('a page on its way or one that failed keeps the path it was opened on', () => {
+  assert.equal(screenPath({ kind: 'start' }, false), undefined)
+  assert.equal(screenPath({ kind: 'error' }, false), undefined)
+})
+
+void test('a link to a site page, from the site or as finder://, opens that page', () => {
+  for (const link of [
+    'https://finder.temestudo.cloud/filme/tt9000102',
+    'https://cinema.temestudo.cloud/filme/tt9000102',
+    'finder://filme/tt9000102',
+    '/filme/tt9000102',
+  ])
+    assert.deepEqual(
+      linkPlace(link),
+      { page: 'title', id: 'tt9000102', show: false },
+      link,
+    )
+  assert.deepEqual(linkPlace('/serie/tt9000301'), {
+    page: 'title',
+    id: 'tt9000301',
+    show: true,
+  })
+  assert.deepEqual(linkPlace('https://finder.temestudo.cloud/nome/Q42'), {
+    page: 'name',
+    id: 'Q42',
+  })
+  assert.deepEqual(linkPlace('finder://sessoes/abc-1'), {
+    page: 'session',
+    id: 'abc-1',
+  })
+  const pages = {
+    '/': 'today',
+    '/explorar?ordem=nota': 'explore',
+    '/buscar': 'search',
+    '/sessoes': 'sessions',
+    '/voce': 'you',
+    '/amigos': 'friends',
+    '/downloads': 'downloads',
+  }
+  for (const [path, page] of Object.entries(pages))
+    assert.deepEqual(linkPlace(path), { page }, path)
+})
+
+void test('a link the app does not know, or another site, opens nothing', () => {
+  for (const link of [
+    'https://example.org/filme/tt9000102',
+    '/filme/abc',
+    '/termos',
+    'finder://outro/abc',
+    // These keep their own handlers: the player, the guest and the pairing.
+    'finder://play/tt9000102',
+    'finder://participar/abc',
+    'finder://como-foi/abc',
+    'finder://conectado',
+  ])
+    assert.equal(linkPlace(link), null, link)
+})
+
+void test('the router takes a link on the site path of its page', () => {
+  assert.equal(linkRoute('finder://filme/tt9000102'), '/filme/tt9000102')
+  assert.equal(
+    linkRoute('https://finder.temestudo.cloud/serie/tt9000301?temporada=2'),
+    '/serie/tt9000301',
+  )
+  assert.equal(linkRoute('https://finder.temestudo.cloud/'), '/')
+  assert.equal(linkRoute('finder://sessoes/abc'), '/sessoes/abc')
+  assert.equal(linkRoute('finder://nome/Q42'), '/nome/Q42')
+  assert.equal(linkRoute('finder://explorar'), '/explorar')
+  assert.equal(linkRoute('finder://play/tt9000102'), null)
+})

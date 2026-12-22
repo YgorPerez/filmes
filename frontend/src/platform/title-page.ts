@@ -379,6 +379,8 @@ export async function titlePageOf(
   return {
     id: page.id,
     ...(page.kind === 'show' && { kind: 'show' as const }),
+    title: page.title,
+    year: page.year,
     about,
     ...present({
       watch,

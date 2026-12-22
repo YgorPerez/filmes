@@ -4,6 +4,9 @@ import { PhoneInbox } from './phone-inbox'
 import { Disconnect } from './disconnect'
 import { Palette, useColors } from './palette'
 import { deviceDestinations } from './navigation'
+import { backStep } from './back'
+import { linkPlace, placePath, screenPath, type Place } from './routes'
+import { usePathname, useRouter } from 'expo-router'
 import {
   type ThemePreference,
   viewerTheme,
@@ -65,6 +68,7 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from 'react'
@@ -86,8 +90,6 @@ import {
 import type { ViewNode, ScrollNode } from './native-refs'
 import { FinderDevice } from './device'
 import { EXIT_HINT, exitGuard } from './last-viewers'
-import { registerRootComponent } from 'expo'
-import './update-check'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Input } from './ui/input'
@@ -1782,6 +1784,13 @@ function Finder() {
       shelves: !device.television,
     })
   }
+  // The router holds the path of the page she sees (#2755): her pages here
+  // write it, and a path the router opens (a tab, a link) opens its page.
+  const router = useRouter()
+  const pathname = usePathname()
+  const shownPath = screenPath(screen, device.television)
+  const written = useRef<string>(undefined)
+  const waitingPlace = useRef<Place>(undefined)
   /** Back at Início: a second one soon after closes the app (#2149). */
   function atHome() {
     if (exit.press(Date.now()) === 'exit') return false
@@ -1789,64 +1798,34 @@ function Finder() {
     return true
   }
   function back() {
-    // Her Início on its way at a launch is Início.
-    if (screen.kind === 'start' && screen.shelves) return atHome()
-    // A page on its way in her shell: Back stays in the app, on Início.
-    if (screen.kind === 'start' && shelfShell) {
-      goHome()
-      return true
+    const step = backStep(screen, !!shelfShell)
+    if ('clearSelection' in step) setSelected(undefined)
+    switch (step.step) {
+      case 'exit':
+        return atHome()
+      case 'system':
+        return false
+      case 'home':
+        goHome()
+        return true
+      case 'return-home':
+        returnHome()
+        return true
+      case 'leave':
+        return leave()
+      case 'launch':
+        void open(launchPhone, { shelves: true })
+        return true
+      case 'downloads':
+        downloads()
+        return true
+      case 'shelf':
+        showShelf(step.to as ShelfScreen)
+        return true
+      case 'show':
+        setScreen(step.to)
+        return true
     }
-    if (screen.kind === 'profiles') return false // The PIN prompt handles Back.
-    if (screen.kind === 'error' || screen.kind === 'downloads') return leave()
-    if (screen.kind === 'menu' && screen.back) showShelf(screen.back)
-    else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
-    else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
-    if (screen.kind === 'menu' || screen.kind === 'accounts') return true
-    if (
-      screen.kind === 'import' ||
-      screen.kind === 'device' ||
-      screen.kind === 'social' ||
-      screen.kind === 'site'
-    ) {
-      setScreen(screen.menu)
-      return true
-    }
-    if (screen.kind === 'pair') {
-      setScreen({ kind: 'login' })
-      return true
-    }
-    if (
-      screen.kind === 'you' ||
-      screen.kind === 'friends' ||
-      screen.kind === 'sessions'
-    ) {
-      if (screen.back) setScreen(screen.back)
-      else void open(launchPhone, { shelves: true })
-      return true
-    }
-    if (screen.kind === 'session') {
-      setScreen(screen.list ?? screen.back)
-      return true
-    }
-    if (screen.kind === 'library' || screen.kind === 'unlock') {
-      downloads()
-      return true
-    }
-    if (screen.kind !== 'shelf') return false
-    if (screen.film) {
-      if (screen.fromSession) setScreen(screen.fromSession)
-      else if (screen.pending && !screen.search) goHome()
-      else setScreen({ ...screen, film: undefined })
-    } else if (screen.search?.editing) {
-      setScreen({ ...screen, search: { ...screen.search, editing: false } })
-    } else if (screen.search?.rating) {
-      setScreen({ ...screen, search: { ...screen.search, rating: undefined } })
-    } else if (screen.search) {
-      setSelected(undefined)
-      if (screen.pending && !screen.search.back) goHome()
-      else setScreen({ ...screen, search: screen.search.back })
-    } else return atHome()
-    return true
   }
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', back)
@@ -3599,9 +3578,10 @@ function Finder() {
     television: device.television,
     catalog,
   })
-  function navigation(shell: ShelfScreen) {
-    const { chooser } = shell
-    const go = {
+  /** What each tab opens (#2755): the router takes her to its path, and the
+   * path opens it here. */
+  function tabActions(shell: ShelfScreen) {
+    return {
       today: goHome,
       explore: () => {
         interrupt()
@@ -3631,6 +3611,89 @@ function Finder() {
         openSearch(returnToShelf(shell))
       },
     }
+  }
+  /** A page a path asks for (#2755): a tab, a link from the site or a
+   * `finder://` one. One that needs her shelves waits for them. */
+  function openPlace(place: Place) {
+    if (place.page === 'name') {
+      void Linking.openURL(device.origin + placePath(place)).catch(() =>
+        Alert.alert('Não foi possível abrir o navegador.'),
+      )
+      if (shownPath) router.replace(shownPath)
+      return
+    }
+    if (place.page === 'downloads') return downloads()
+    const shell = shelfShell
+    // Início is where her launch lands anyway.
+    if (!shell) {
+      if (place.page !== 'today') waitingPlace.current = place
+      return
+    }
+    switch (place.page) {
+      case 'title': {
+        // No card brings its name: the page itself says it.
+        const person = shell.chooser.person
+        return void open(
+          async () => {
+            const page = await client.title(person, place.id)
+            return {
+              ...returnToShelf(shell),
+              film: {
+                id: page.id,
+                title: page.title ?? '',
+                year: page.year,
+                kind: page.kind ?? 'film',
+              },
+            }
+          },
+          { shape: 'film' },
+        )
+      }
+      case 'session':
+        return void open(
+          async () => ({
+            kind: 'session',
+            id: place.id,
+            access: await sessionAccess(shell),
+            back: shell,
+          }),
+          pageOpening('session', 'list'),
+        )
+      case 'friends':
+        if (device.television || verifiedPerson !== shell.chooser.person)
+          return settings(shell)
+        return tabActions(shell).friends()
+      case 'search':
+        return tabActions(shell)[device.television ? 'search' : 'explore']()
+      default:
+        return tabActions(shell)[place.page]()
+    }
+  }
+  useEffect(() => {
+    if (!shownPath || shownPath === written.current) return
+    written.current = shownPath
+    router.replace(shownPath)
+  }, [shownPath, router, written])
+  const openPath = useEffectEvent((path: string) => {
+    if (path === written.current) return
+    written.current = path
+    const place = linkPlace(path)
+    if (place) openPlace(place)
+  })
+  useEffect(() => openPath(pathname), [pathname])
+  // A link that came before her shelves opens once they are here.
+  const ready = !!shelfShell
+  const openWaiting = useEffectEvent(() => {
+    const place = waitingPlace.current
+    waitingPlace.current = undefined
+    if (place) openPlace(place)
+  })
+  useEffect(() => {
+    if (ready) openWaiting()
+  }, [ready])
+  function navigation(shell: ShelfScreen) {
+    const { chooser } = shell
+    const go = tabActions(shell)
     const entries = deviceDestinations({
       television: device.television,
       person: chooser.person,
@@ -3639,7 +3702,12 @@ function Finder() {
       id,
       name: label,
       icon,
-      go: () => go[id](),
+      go: () => {
+        const path = placePath({ page: id })
+        // Her tab again starts it over, as before the router.
+        if (path === pathname) go[id]()
+        else router.replace(path)
+      },
       image:
         id === 'you'
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
@@ -4061,11 +4129,17 @@ function playbackDetails({
   }
 }
 
-registerRootComponent(() => (
-  <ViewportRoot>
-    <Finder />
-  </ViewportRoot>
-))
+/** The app under Expo Router's root layout (#2755). `routes`, the router's
+ * current route, names the page; the page itself is drawn here from her
+ * screen until each page keeps its own state in its route. */
+export function FinderApp({ routes }: { routes: ReactNode }) {
+  return (
+    <ViewportRoot>
+      <Finder />
+      <View style={{ display: 'none' }}>{routes}</View>
+    </ViewportRoot>
+  )
+}
 
 function useFilterLabel(
   person: string,
