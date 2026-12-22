@@ -1388,15 +1388,15 @@ const checkFilters = (request: ReleasesRequest) =>
       request.seen !== 'unseen'
     )
       return yield* engineError('invalid_usage', 'já vi é seen ou unseen')
-    if (
-      request.maxAgeRating !== undefined &&
-      !CLASSIND_BADGES.includes(request.maxAgeRating)
-    )
-      return yield* engineError(
+  })
+
+const checkAgeRating = (rating: ClassIndRating | undefined) =>
+  rating === undefined || CLASSIND_BADGES.includes(rating)
+    ? Effect.void
+    : engineError(
         'invalid_usage',
         `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
       )
-  })
 
 const SORTS: ReadonlyArray<ReleaseSort> = ['popularity', 'date', 'predicted']
 
@@ -1554,6 +1554,7 @@ export const releases = (
     yield* checkDate('from', request.from)
     yield* checkDate('to', request.to)
     yield* checkFilters(request)
+    yield* checkAgeRating(request.maxAgeRating)
     yield* checkSort(request.sort)
     const viewer =
       request.viewer === undefined && !asksCatalog(request)
