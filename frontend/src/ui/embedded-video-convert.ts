@@ -243,15 +243,17 @@ function encode(encoder: VideoEncoder, sample: VideoSample, keyFrame: boolean) {
 }
 
 /** Until the encoder takes another frame. */
-async function roomIn(encoder: VideoEncoder, signal: AbortSignal) {
-  while (encoder.encodeQueueSize > ENCODE_QUEUE && !signal.aborted)
-    await new Promise<void>((resolve) => {
-      const stop = new AbortController()
-      const done = () => {
-        stop.abort()
-        resolve()
-      }
-      encoder.addEventListener('dequeue', done, { signal: stop.signal })
-      signal.addEventListener('abort', done, { signal: stop.signal })
-    })
+function roomIn(encoder: VideoEncoder, signal: AbortSignal) {
+  const room = () => signal.aborted || encoder.encodeQueueSize <= ENCODE_QUEUE
+  return new Promise<void>((resolve) => {
+    if (room()) return resolve()
+    const stop = new AbortController()
+    const check = () => {
+      if (!room()) return
+      stop.abort()
+      resolve()
+    }
+    encoder.addEventListener('dequeue', check, { signal: stop.signal })
+    signal.addEventListener('abort', check, { signal: stop.signal })
+  })
 }
