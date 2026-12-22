@@ -25,3 +25,24 @@
  	defer func() { _ = r.Close() }()
  	r.SetReadahead(256 << 10)
  	hdr := make([]byte, 8)
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -2109,6 +2109,7 @@
+ 		Uploaded:          ul,
+ 		DownloadSpeed:     dlSpeed,
+ 		UploadSpeed:       ulSpeed,
++		BadPieces:         ts.PiecesDirtiedBad.Int64(),
+ 		Sources:           sources,
+ 		Opts:              opts,
+ 		PeerSearchRunning: !swarmPaused,
+--- a/internal/types/types.go
++++ b/internal/types/types.go
+@@ -265,6 +265,8 @@
+ 	Uploaded      int64      `json:"uploaded"`
+ 	DownloadSpeed float64    `json:"downloadSpeed"`
+ 	UploadSpeed   float64    `json:"uploadSpeed"`
++	// Finder (#2818): pieces that failed their check after a player could have read them.
++	BadPieces int64 `json:"badPieces"`
+ 	Sources       []Source   `json:"sources"`
+ 	Opts          Options    `json:"opts"`
+ 	// PeerSearchRunning is REQUIRED (non-null) by stremio-core's Statistics.
