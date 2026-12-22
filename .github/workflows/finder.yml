@@ -3,6 +3,10 @@ name: Finder client
   pull_request:
     paths:
       - 'packages/finder/**'
+      # The site's files the app's tests compare it with.
+      - 'frontend/src/ui/ds/button-class.ts'
+      - 'frontend/src/ui/ds/icons.tsx'
+      - 'frontend/src/ui/ds/tokens.css'
       - '.github/workflows/finder.yml'
   # A push to master or a spec saves the Gradle cache there, which a PR into
   # that branch can read: GitHub lets a PR read only its own and its base's.
@@ -10,6 +14,10 @@ name: Finder client
     branches: [master, 'spec/**']
     paths:
       - 'packages/finder/**'
+      # The site's files the app's tests compare it with.
+      - 'frontend/src/ui/ds/button-class.ts'
+      - 'frontend/src/ui/ds/icons.tsx'
+      - 'frontend/src/ui/ds/tokens.css'
       - '.github/workflows/finder.yml'
 permissions:
   contents: read

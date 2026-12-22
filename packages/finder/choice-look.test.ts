@@ -14,7 +14,10 @@ const web = readFileSync(
 /** The colour classes of a web variant at rest: no hover, disabled or
  * width, only `bg-*`, `text-*` and `border-*` that name a colour. */
 function webColours(variant: ChoiceVariant) {
-  const line = web.match(new RegExp(`\\n\\s+${variant}:\\s*\\n?\\s*'([^']+)'`))
+  // Its classes are written on the spot or in a constant above.
+  const name = web.match(new RegExp(`\\n  ${variant}: ([A-Z_]+),`))?.[1]
+  const start = name ? `const ${name} =` : `\\n  ${variant}:`
+  const line = web.match(new RegExp(`${start}\\s*'([^']+)'`))
   assert.ok(line, `web variant ${variant}`)
   return line[1]!
     .split(/\s+/)
