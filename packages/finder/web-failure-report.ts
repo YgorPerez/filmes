@@ -1,4 +1,4 @@
-import { receiveFailures, type Failure } from './failure-report.ts'
+import type { Failure } from './failure-report.ts'
 import { browserContext } from './playback-outcome.ts'
 
 // The site's Relatórios de falha on their way out (#2924). The server is asked first whether one may leave, only
@@ -69,11 +69,10 @@ async function send(report: object) {
   })
 }
 
-/** Sends the failures of this page, which runs `version` of the site, until
- * the function it returns is called. One that does not arrive is lost in
- * silence. */
-export const sendSiteFailures = (version: string) =>
-  receiveFailures((failure: Failure, watchers: readonly string[]) => {
+/** Sends the failures of this page, which runs `version` of the site. One
+ * that does not arrive is lost in silence. */
+export const siteFailures =
+  (version: string) => (failure: Failure, watchers: readonly string[]) => {
     const context = browserContext()
     void send({
       watchers,
@@ -88,4 +87,4 @@ export const sendSiteFailures = (version: string) =>
         },
       },
     }).catch(() => undefined)
-  })
+  }

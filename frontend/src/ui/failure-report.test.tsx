@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // A play that fails says so to the server, and plays, recovers and fails the
 // same whether or not a report leaves (#2924).
-import { sendSiteFailures } from '@filmes/finder/web-failure-report'
+import { receiveFailures } from '@filmes/finder/failure-report'
+import { siteFailures } from '@filmes/finder/web-failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -111,7 +112,7 @@ async function brokenPlay() {
 }
 
 function reporting() {
-  const stop = sendSiteFailures('20261120.101500-7ac8dd0a4')
+  const stop = receiveFailures(siteFailures('20261120.101500-7ac8dd0a4'))
   return { [Symbol.dispose]: stop }
 }
 
