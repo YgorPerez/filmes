@@ -44,9 +44,23 @@ const reactNative: Plugin = {
 /** The rn-primitives under React Native Reusables (#2748) ship their ESM
  * with JSX in `.mjs` files, which Vite reads as plain JavaScript. They stay
  * out of the dependency bundle and this compiles each one. */
-const RN_PRIMITIVES = ['dialog', 'hooks', 'portal', 'slot', 'types'].map(
-  (name) => `@rn-primitives/${name}`,
-)
+const RN_PRIMITIVES = [
+  'alert-dialog',
+  'avatar',
+  'checkbox',
+  'dialog',
+  'dropdown-menu',
+  'hooks',
+  'portal',
+  'separator',
+  'slot',
+  'switch',
+  'tabs',
+  'toggle',
+  'toggle-group',
+  'types',
+  'utils',
+].map((name) => `@rn-primitives/${name}`)
 const rnPrimitives: Plugin = {
   name: 'finder-rn-primitives',
   async transform(code, id) {

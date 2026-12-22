@@ -180,7 +180,7 @@ describe('the preview', () => {
       content: 'Nos cinemas agora',
     })
     expect(tag(meta, 'og:url')).toMatchObject({
-      content: 'https://finder.example/lancamentos',
+      content: 'https://finder.example/explorar?destaque=lancamentos',
     })
     expect(tag(meta, 'og:image:alt')).toMatchObject({
       content:

@@ -104,8 +104,18 @@ export type ExploreActiveChip = {
   readonly removed: string
 }
 
+/** The Destaques that are lists of their own, under the same header
+ * (#2715): the Lançamentos and Chegou. */
+export const EXPLORE_HIGHLIGHTS = ['lancamentos', 'chegou'] as const
+export type ExploreHighlight = (typeof EXPLORE_HIGHLIGHTS)[number]
+
+/** Where a Destaque of its own leads: Explorar with it, or with none. */
+export type HighlightTarget = { readonly destaque?: ExploreHighlight }
+
 export type ExploreChrome = {
   readonly kinds: ReadonlyArray<ExploreChoice>
+  /** Lançamentos and, with Serviços, Chegou: none in a group. */
+  readonly highlights: ReadonlyArray<ExploreChoice<HighlightTarget>>
   readonly shelves: ReadonlyArray<ExploreChoice>
   /** None in a group, whose Recomendação has its own order. */
   readonly sort?: ExploreSort
@@ -416,7 +426,13 @@ export function exploreChrome(
   {
     visitor = false,
     group = false,
-  }: { visitor?: boolean; group?: boolean } = {},
+    arrivals = false,
+  }: {
+    visitor?: boolean
+    group?: boolean
+    /** One of her Casas has Serviços: Chegou is a Destaque (#1419). */
+    arrivals?: boolean
+  } = {},
 ): ExploreChrome {
   const now = SORT_LABELS[search.ordem ?? 'votos']
   const others = otherChips(search, options.topRated.size, !visitor)
@@ -424,6 +440,7 @@ export function exploreChrome(
   if (group)
     return {
       kinds: kindChoices(search),
+      highlights: [],
       shelves: [],
       quick: quick.filter((chip) => chip.id !== 'seen'),
       active: activeChips(options, search, others),
@@ -431,6 +448,7 @@ export function exploreChrome(
     }
   return {
     kinds: kindChoices(search),
+    highlights: highlightChoices(undefined, { arrivals: arrivals && !visitor }),
     shelves: shelfChoices(search, options.topRated.size),
     sort: {
       text: EXPLORE_WORDS.sortBy(now),
@@ -486,10 +504,65 @@ export function shelfChoices(
 
 /** Todos, Filmes, Séries and Anime (#2713): the query of each kind, the
  * page's own on. */
-const kindChoices = (search: GallerySearch): ExploreChoice[] =>
+export const kindChoices = (search: GallerySearch): ExploreChoice[] =>
   KIND_CHOICES.map(([label, tipo]) => ({
     key: tipo ?? 'todos',
     label,
     on: search.tipo === tipo,
     next: gallerySearch({ ...search, tipo }),
   }))
+
+/** Lançamentos and Chegou as Destaques (#2715): each leads to Explorar
+ * with its list, and a second tap back to the plain one. Chegou only when
+ * one of her Casas has Serviços, or while it is the one on. */
+export function highlightChoices(
+  current: ExploreHighlight | undefined,
+  { arrivals }: { arrivals: boolean },
+): ExploreChoice<HighlightTarget>[] {
+  const words = {
+    lancamentos: EXPLORE_WORDS.releases,
+    chegou: EXPLORE_WORDS.arrivals,
+  } as const
+  return EXPLORE_HIGHLIGHTS.filter(
+    (key) => key !== 'chegou' || arrivals || current === 'chegou',
+  ).map((key) => ({
+    key,
+    label: words[key],
+    on: current === key,
+    next: current === key ? {} : { destaque: key },
+  }))
+}
+
+/** The parts of Explorar's chip row, in the order every client draws
+ * them (#2715, spec #2709 D5): the kind, the Destaques of their own
+ * (Lançamentos, Chegou), the shelves, the quick filters, Ordenar and the
+ * chips of what is on. */
+export const EXPLORE_ROW = [
+  'kinds',
+  'highlights',
+  'shelves',
+  'quick',
+  'sort',
+  'active',
+] as const
+export type ExploreRowPart = (typeof EXPLORE_ROW)[number]
+
+/** One item of the chip row: its part and its own key. */
+export type ExploreRowItem = {
+  readonly part: ExploreRowPart
+  readonly key: string
+}
+
+/** The chip row of the chrome, one item per chip, in `EXPLORE_ROW`'s
+ * order. */
+export function exploreRow(chrome: ExploreChrome): ExploreRowItem[] {
+  const keys: Record<ExploreRowPart, readonly string[]> = {
+    kinds: chrome.kinds.map((c) => c.key),
+    highlights: chrome.highlights.map((c) => c.key),
+    shelves: chrome.shelves.map((c) => c.key),
+    quick: chrome.quick.map((c) => c.id),
+    sort: chrome.sort ? ['ordem'] : [],
+    active: chrome.active.map((c) => c.key),
+  }
+  return EXPLORE_ROW.flatMap((part) => keys[part].map((key) => ({ part, key })))
+}

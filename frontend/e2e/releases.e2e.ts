@@ -17,13 +17,34 @@ import {
   googleLogin,
 } from './support'
 
+// Lançamentos is a Destaque of Explorar (#2715): an old link leads there
+// (301) with its filters, and Chegou's too.
+test('an old /lancamentos or /chegou link moves to Explorar with the Destaque', async ({
+  request,
+}) => {
+  const releases = await request.get('/lancamentos?onde=cinema&ordem=data', {
+    maxRedirects: 0,
+  })
+  expect(releases.status()).toBe(301)
+  expect(releases.headers().location).toBe(
+    '/explorar?destaque=lancamentos&onde=cinema&ordem=data',
+  )
+  const arrivals = await request.get('/chegou', { maxRedirects: 0 })
+  expect([301, 307]).toContain(arrivals.status())
+})
+
 test('Lançamentos: from Explorar to a release’s film page', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
   await openVia(page, 'Explorar', 'Lançamentos')
 
-  await expect(page).toHaveURL(/\/lancamentos$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Destaques' })
+      .getByRole('link', { name: 'Lançamentos' }),
+  ).toHaveAttribute('aria-current', 'page')
   const now = page.getByRole('region', { name: 'Nos cinemas' })
   // The most popular first, with its original title under the title.
   await expect(now.getByRole('listitem').first()).toContainText(
@@ -76,7 +97,7 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
     await expect(byPredicted).toBeVisible({ timeout: 1000 })
   }).toPass()
   await byPredicted.click()
-  await expect(page).toHaveURL(/\/lancamentos\?ordem=nota$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&ordem=nota$/)
   await snap(page, info, 'lancamentos-nota')
 
   await release.click()
@@ -120,10 +141,10 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
 
   // What reads a Pessoa leaves her address; the date order stays.
   await page.goto('/lancamentos?ordem=nota&visto=sim')
-  await expect(page).toHaveURL(/\/lancamentos$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
   // Nos cinemas alone, the "Ver todos" of her Hoje's row, stays.
   await page.goto('/lancamentos?onde=cinema')
-  await expect(page).toHaveURL(/\/lancamentos\?onde=cinema$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&onde=cinema$/)
   await expect(now.getByRole('listitem').first()).toBeVisible()
   await expect(page.getByRole('link', { name: /^Deserto Branco/ })).toHaveCount(
     0,
@@ -136,14 +157,14 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   const signIn = page.getByRole('link', { name: 'Entrar' })
   await expect(signIn).toHaveAttribute(
     'href',
-    '/entrar?voltar=%2Flancamentos%3Fordem%3Ddata',
+    '/entrar?voltar=%2Fexplorar%3Fdestaque%3Dlancamentos%26ordem%3Ddata',
   )
   await signIn.click()
   await expect(page).toHaveURL(
-    /\/entrar\?voltar=%2Flancamentos%3Fordem%3Ddata$/,
+    /\/entrar\?voltar=%2Fexplorar%3Fdestaque%3Dlancamentos%26ordem%3Ddata$/,
   )
   await googleLogin(page, 'bruno@example.org')
-  await expect(page).toHaveURL(/\/lancamentos\?ordem=data$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&ordem=data$/)
   await expect(tab(page, 'Explorar')).toBeVisible()
 
   const owner = await page.goto('/lancamentos')
@@ -162,7 +183,7 @@ test(
     await cover.click()
     const sheet = page.getByRole('dialog', { name: 'Filme' })
     await expect(sheet).toBeVisible()
-    await expect(page).toHaveURL(/\/lancamentos$/)
+    await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
     if (info.project.name === 'mobile') {
       await expect
         .poll(() =>

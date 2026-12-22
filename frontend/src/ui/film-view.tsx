@@ -2482,7 +2482,6 @@ function FilmView({
   session,
   ...own
 }: FilmViewProps) {
-  const providers = view?.watch ?? null
   const pageAddress = addressOf(page, address)
   const show = usePageShowControls(page, view)
   return (
@@ -2506,7 +2505,7 @@ function FilmView({
       <div className={COLUMNS}>
         <div className={SIDE}>
           <OwnPart {...own} address={pageAddress.film} page={page} />
-          <FilmViewWatch providers={providers} />
+          <FilmViewWatch providers={view?.watch ?? null} />
         </div>
         <div className={READ}>
           <FilmSynopsis page={page} />
@@ -3065,7 +3064,7 @@ function useFilmAnswer(id: string) {
     if (client) void stampPoster(client, id)
     void router?.invalidate({
       filter: (match) =>
-        match.routeId === '/lancamentos' ||
+        match.routeId === '/explorar' ||
         (TITLE_ROUTES.has(match.routeId) &&
           (match.params as { id?: string }).id === id),
     })

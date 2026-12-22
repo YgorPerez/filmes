@@ -20,9 +20,15 @@ function genreMenu(page: Page) {
   return { chip, menu }
 }
 
-/** Somewhere on the page that is no control, above the menu: its heading. */
-const blank = (page: Page) =>
-  page.getByRole('heading', { level: 1, name: 'Explorar' })
+/** Somewhere on the page that is no control, above the menu: the page's
+ * margin beside the search row (#2715: the heading is the screen reader's
+ * alone). */
+async function pressBlank(page: Page, isMobile: boolean) {
+  const row = await page.getByRole('search').boundingBox()
+  if (!row) throw new Error('no search row')
+  const [x, y] = [Math.max(2, row.x / 2), row.y + row.height / 2]
+  await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+}
 
 test(
   "an Explorar chip's menu closes from its chip, a tap outside and Back",
@@ -41,7 +47,7 @@ test(
 
     await press(chip, isMobile)
     await expect(menu).toBeVisible()
-    await press(blank(page), isMobile)
+    await pressBlank(page, isMobile)
     await expect(menu).toBeHidden()
 
     await press(chip, isMobile)

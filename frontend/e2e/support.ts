@@ -554,6 +554,11 @@ export async function sessionLinkOn(page: Page): Promise<string> {
   return new URL(href, page.url()).href
 }
 
+/** The filled velvet buttons and links on the page (The One Velvet Rule,
+ * DESIGN.md): a screen shows one at most (#2731). */
+export const velvets = (page: Page) =>
+  page.locator(':is(a, button)[class~="bg-brand"]:visible')
+
 /** A section of the page by its exact title. */
 export const section = (page: Page, name: string) =>
   page.getByRole('region', { name, exact: true })

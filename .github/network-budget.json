@@ -25,7 +25,7 @@
     },
     "nav:/explorar": {
       "requests": 3,
-      "jsBytes": 70662,
+      "jsBytes": 58508,
       "cssBytes": 0,
       "apiBytes": 13888,
       "serverFns": 1

@@ -2,7 +2,6 @@ import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import {
-  titleSuggestions,
   expandSeed,
   filmCovers,
   seedGrid,
@@ -365,7 +364,6 @@ export interface GalleryPage {
   readonly options?: GalleryOptions
   /** With a title search (#1478), on the first page: the people it finds, for the row over the covers. */
   readonly people?: ReadonlyArray<BrowsePerson>
-  readonly suggestions?: readonly TitleCard[]
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the page is Mais votados. */
   readonly computing?: true
@@ -383,7 +381,6 @@ export interface GalleryView {
   readonly options: GalleryOptions
   /** The people the title search finds (#1478); none without one. */
   readonly people?: ReadonlyArray<BrowsePerson>
-  readonly suggestions?: readonly TitleCard[]
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the pages are Mais votados. */
   readonly computing?: boolean
@@ -459,21 +456,6 @@ export async function firstPageOptions(
   }
 }
 
-export async function suggestionCards(
-  engine: Engine,
-  person: string | null,
-  query: string,
-  group: readonly string[] = [],
-) {
-  const found = await engine.run(
-    titleSuggestions(person ? [person, ...group] : [], query),
-    lookerOf(person),
-  )
-  return found.exitCode === 0 && found.output.length
-    ? titleCards(engine, person, found.output, logEngineError)
-    : undefined
-}
-
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
  * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
@@ -504,14 +486,11 @@ export async function galleryPage(
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null
-  const [cards, seen, lists, first, suggestions] = await Promise.all([
+  const [cards, seen, lists, first] = await Promise.all([
     titleCards(engine, person, page.films.map(scored), logEngineError),
     other && engine.run(personSeenOf(other), owner).then(galleryValueOf),
     about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
-    cursor === undefined && search.q && subject === person
-      ? suggestionCards(engine, person, search.q)
-      : undefined,
   ])
   return {
     // "Já vi" is about `subject`, who is not whoever looks in the rating mode (#569); none for a visitor's.
@@ -525,7 +504,6 @@ export async function galleryPage(
         ...(list != null && { watchlist: list }),
       }
     }),
-    ...(suggestions && { suggestions }),
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),

@@ -88,8 +88,8 @@ const Guide = import.meta.env.SSR
 /** The page's title, what a request gives back, and "Pedir filme", the
  * one velvet button, full width under the thumb, the one way in: the
  * Dica's link went with the step-by-step flow (#1480). With tonight's Sessão above (#1417), the velvet is its way
- * back, and this one is an outline. */
-function Ask({ another = false }: { another?: boolean }) {
+ * back, and on the first visit it is the guide's Dar notas (#1109, #2731): there this one is an outline. */
+function Ask({ secondary = false }: { secondary?: boolean }) {
   const { ask } = HOME
   return (
     <section aria-labelledby="pedir" className="flex flex-col gap-4">
@@ -103,7 +103,7 @@ function Ask({ another = false }: { another?: boolean }) {
       <AppLink
         href={NEW_SESSION}
         className={buttonClass({
-          variant: another ? 'secondary' : 'primary',
+          variant: secondary ? 'secondary' : 'primary',
           size: 'lg',
           className: PAGE_ACTION,
         })}
@@ -720,7 +720,7 @@ export function Home(given: HomeProps) {
     return (
       <FirstVisit home={home} setup={setup} name={name}>
         {recommendation}
-        <Ask />
+        <Ask secondary />
         {catalog}
       </FirstVisit>
     )
@@ -737,7 +737,7 @@ export function Home(given: HomeProps) {
       ) : (
         recommendation
       )}
-      <Ask another={tonight !== null} />
+      <Ask secondary={tonight !== null} />
       {catalog}
       <HomeStaleSessions home={home} />
       {/* Tonight's card above already shows it (#1417). */}

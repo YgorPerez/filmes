@@ -56,6 +56,7 @@ import {
   sessionLinkOn,
   snap,
   test,
+  velvets,
 } from './support'
 
 // Both projects open their Sessions as Bruno on this file's copy, more than
@@ -2185,6 +2186,8 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
   await expect(card).toContainText(title)
   const banner = card.getByRole('form', { name: 'Todos toparam: hoje é este?' })
   await snap(page, info, 'sessao-todos-toparam')
+  // Confirmar is the velvet; the head's Votar steps down (#2731).
+  await expect(velvets(page)).toHaveText(['Confirmar'])
 
   await banner.getByRole('button', { name: 'Confirmar' }).click()
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
