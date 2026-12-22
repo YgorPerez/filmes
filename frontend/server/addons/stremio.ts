@@ -29,6 +29,9 @@ export type Stream = {
   webTrackers?: string[]
   /** HTTPS addresses that serve its files (web seeds, BEP 19). */
   webSeeds?: string[]
+  /** The addon marks it private: it is announced only to the trackers it
+   * lists (#2814). */
+  private?: true
   /** The addons that list the torrent, by name. */
   addons: string[]
 } & Release
@@ -202,6 +205,21 @@ function addressesOf(sources: unknown) {
     webSeeds: sourceUrls(sources, 'webseed:', /^https:$/),
   }
 }
+/** Whether the addon says the torrent is private, or lists it with a tracker
+ * address that carries somebody's passkey. */
+function privateTorrent(value: Record<string, unknown>) {
+  const { behaviorHints, sources } = value
+  const passkey = /[?&](?:pass|auth|torrent_pass)\w*=|\/[a-z0-9]{32,}\//i
+  return (
+    value.private === true ||
+    (record(behaviorHints) && behaviorHints.private === true) ||
+    (Array.isArray(sources) &&
+      sources.some(
+        (s) =>
+          typeof s === 'string' && s.startsWith('tracker:') && passkey.test(s),
+      ))
+  )
+}
 function parse(stream: unknown, addon: string): Stream[] {
   const torrent = torrentOf(stream)
   if (!torrent) return []
@@ -223,6 +241,7 @@ function parse(stream: unknown, addon: string): Stream[] {
       seeds: seedsOf(all),
       ...audioOf(all),
       ...addressesOf(value.sources),
+      private: privateTorrent(value) || undefined,
     },
   ]
 }

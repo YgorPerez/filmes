@@ -1,5 +1,6 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
 import { languageBase } from '@filmes/finder/source-details'
+import { withLiveSeeds } from './live-seeds'
 import { rankedRecovery } from './ranked-recovery'
 import {
   preferLastFile,
@@ -385,11 +386,8 @@ export async function torrentSources(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const streams = await discover(
-      media,
-      AbortSignal.timeout(15000),
-      from,
-      options.refresh,
+    const streams = await withLiveSeeds(
+      await discover(media, AbortSignal.timeout(15000), from, options.refresh),
     )
     return { choices: numbered(rank(streams, { ...options, debrid: false })) }
   } catch (error) {
@@ -627,11 +625,17 @@ async function rankedCandidates(
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline
-  const [streams, cached] = await Promise.all([
+  const [found, cached] = await Promise.all([
     // The public listing can have other waiters. Only cancel this play’s private work.
     discover(media, deadline, from, options.refresh),
     held(key, signal),
   ])
+  // Seeds only matter for what the device plays as a torrent, and never for
+  // what Real-Debrid already holds (#2814).
+  const streams = await withLiveSeeds(
+    found,
+    (s) => !cached.has(s.hash) && options.independent?.(s) === true,
+  )
   const choices = numbered(
     rank(streams, { ...options, debrid: true, cached: new Set(cached.keys()) }),
   )
