@@ -30,6 +30,8 @@ export type SourceRace<C, T> = {
   waiting?: (ready: C) => void
   signal?: AbortSignal
   timers?: Timers
+  /** How many prepare at once. */
+  atOnce?: number
 }
 
 /** No candidate opened: the last failure is its cause. */
@@ -44,7 +46,7 @@ type State<T> =
   | { status: 'preparing'; stop: AbortController }
   | { status: 'ready'; stop: AbortController; value: T }
 
-const browserTimers: Timers = {
+export const browserTimers: Timers = {
   setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
   clearTimeout: (handle) =>
     globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -59,6 +61,7 @@ export function raceSources<C, T>({
   waiting,
   signal,
   timers = browserTimers,
+  atOnce = PREPARED_AT_ONCE,
 }: SourceRace<C, T>): Promise<{ candidate: C; value: T }> {
   const states: State<T>[] = candidates.map(() => ({ status: 'idle' }))
   type Won = { candidate: C; value: T }
@@ -110,7 +113,7 @@ export function raceSources<C, T>({
   }
   function launch() {
     let active = states.filter((s) => 'stop' in s).length
-    for (let i = 0; i < states.length && active < PREPARED_AT_ONCE; i++)
+    for (let i = 0; i < states.length && active < atOnce; i++)
       if (states[i].status === 'idle') {
         start(i)
         active++

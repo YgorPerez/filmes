@@ -4747,6 +4747,72 @@ test('a play counts the files in her language and offers another one while it lo
   held.resolve()
 })
 
+test('after another language plays, one tap looks for hers and a second one switches, in place @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const files = ['en', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1).repeat(64),
+    audio: [tag],
+  }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as {
+      refresh?: boolean
+      expectedFile?: string
+    }
+    const list = {
+      sources: [1, 2],
+      sourceDetails: files,
+      originalAudio: ['de'],
+    }
+    if (body.refresh) return route.fulfill({ json: list })
+    // The fixture's own film, whichever file is asked for.
+    const plain = {
+      ...body,
+      expectedFile: undefined,
+      requestedAudio: undefined,
+    }
+    const response = await route.fetch({
+      postData: { ...plain, preferredFile: undefined, from: 0 },
+    })
+    const json = (await response.json()) as object
+    const file = files[body.expectedFile ? 1 : 0]
+    // Only the English file is known until the list is fetched again.
+    const known = body.expectedFile
+      ? list
+      : { ...list, sources: [1], sourceDetails: [files[0]] }
+    return route.fulfill({ response, json: { ...json, ...known, ...file } })
+  })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await page.getByRole('button', { name: 'Tentar em alemão' }).press('Enter')
+  const switching = page.getByRole('button', { name: 'Trocar para alemão' })
+  await expect(switching).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  await snap(page, info, 'language-offer', video.locator('..'))
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/resolver') &&
+      request.postDataJSON().expectedFile === files[1].fileId,
+  )
+  await switching.press('Enter')
+  expect((await asked).postDataJSON()).toMatchObject({ requestedAudio: 'de' })
+  await expect(switching).toHaveCount(0)
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+})
+
 test('German selection remains identified while its resolver is pending @layout', async ({
   page,
 }) => {

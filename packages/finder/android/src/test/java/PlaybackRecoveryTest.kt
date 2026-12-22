@@ -36,6 +36,11 @@ class PlaybackRecoveryTest {
         assertEquals(language.getString("missed"), PlaybackRecovery.missedNote("de", "en"))
         assertEquals(language.getString("missedUnnamed"), PlaybackRecovery.missedNote("de", null))
         assertEquals(language.getString("other"), PlaybackRecovery.OTHER_LANGUAGE)
+        for (offer in LanguageSearch.Offer.entries) {
+            val said = language.getJSONObject("offer").getJSONObject(offer.name.lowercase())
+            val labels = said.optString("note").ifEmpty { null } to said.optString("action").ifEmpty { null }
+            assertEquals(labels, PlaybackRecovery.offerLabels(offer, "de"))
+        }
         assertEquals(golden.getLong("resolverTimeoutMs"), PlaybackRecovery.RESOLVER_TIMEOUT_MS)
         val labels = golden.getJSONObject("labels")
         assertEquals(labels.keys().asSequence().toList(), PlaybackRecovery.LABELS.keys.toList())

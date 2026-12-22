@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   attemptNote,
   languageNote,
+  languageOfferLabels,
   missedNote,
   OTHER_LANGUAGE,
   stallWatch,
@@ -74,6 +75,7 @@ function current() {
       missed: missedNote('de', 'en'),
       missedUnnamed: missedNote('de'),
       other: OTHER_LANGUAGE,
+      offer: languageOfferLabels('de'),
     },
     resolverTimeoutMs: RESOLVER_TIMEOUT_MS,
     labels: RECOVERY_LABELS,

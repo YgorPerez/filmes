@@ -19,6 +19,17 @@ internal object PlaybackRecovery {
     /** A language in the middle of a sentence: "alemão". */
     private fun inSentence(code: String) = languageName(code).replaceFirstChar { it.lowercase() }
 
+    /** While another language plays (#2704): what is said of the wanted one, and the button for it. */
+    fun offerLabels(offer: LanguageSearch.Offer, code: String): Pair<String?, String?> {
+        val name = inSentence(code)
+        return when (offer) {
+            LanguageSearch.Offer.ASK -> null to "Tentar em $name"
+            LanguageSearch.Offer.SEARCHING -> "Procurando em $name" to null
+            LanguageSearch.Offer.NONE -> "Nenhuma fonte nova em $name." to null
+            LanguageSearch.Offer.READY -> "Encontramos uma fonte em $name." to "Trocar para $name"
+        }
+    }
+
     const val OTHER_LANGUAGE = "Assistir em outro idioma"
 
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */

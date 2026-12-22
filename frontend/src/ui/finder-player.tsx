@@ -106,7 +106,10 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
-import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
+import {
+  languageOfferLabels,
+  OTHER_LANGUAGE,
+} from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { Icon, InlineIcon } from './ds/icons'
@@ -2399,6 +2402,9 @@ function Skin(props: Props & StyledChoice) {
                 embedded={embedded}
               />
               <SwitchNotice text={notice.text} />
+              {!step && !player.recovering && (
+                <LanguageOffer offer={player.languageOffer} />
+              )}
               <Shortcuts />
               <StatusAnnouncer />
             </>
@@ -2423,7 +2429,8 @@ function useSwitchNotice(source: Source, loading: boolean) {
       // The play passed over sources that did not open (#2052, #2092).
       automatic: Boolean(source.replaced || source.skipped),
     })
-  const key = source.next + ' ' + source.url
+  // A list fetched again moves the file's number, not the file.
+  const key = (source.fileId ?? source.next) + ' ' + source.url
   const [seen, setSeen] = useState(key)
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
@@ -2442,6 +2449,39 @@ function useSwitchNotice(source: Source, loading: boolean) {
     return () => clearTimeout(timer)
   }, [text, loading])
   return { text: loading ? null : text, tell: setText }
+}
+
+/** Over the picture, bottom left: the language she wanted, while another
+ * plays (#2704). */
+function LanguageOffer({ offer }: { offer: PlayerControls['languageOffer'] }) {
+  if (!offer) return null
+  const { status, language, accept, decline } = offer
+  const { note, action } = languageOfferLabels(language)[status]
+  return (
+    <div className="absolute bottom-24 left-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded-md bg-canvas/90 px-3 py-2 text-fg @lg:bottom-28">
+      {note && (
+        <p role="status" className="text-body-m">
+          {note}
+        </p>
+      )}
+      {action && (
+        <button
+          type="button"
+          className={tap + ' min-h-11 px-4'}
+          onClick={accept}
+        >
+          {action}
+        </button>
+      )}
+      <button
+        type="button"
+        className={tap + ' min-h-11 px-4'}
+        onClick={decline}
+      >
+        {status === 'searching' ? 'Cancelar' : 'Agora não'}
+      </button>
+    </div>
+  )
 }
 
 /** The notice over the picture, at the top. */

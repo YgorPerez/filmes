@@ -775,6 +775,109 @@ it('tries every file in the original language before another plays, and says so 
   )
 })
 
+/** An English file plays for want of a German one, and the list then has one. */
+async function fellBack(connection?: string) {
+  const connected = Object.assign(new EventTarget(), { type: connection })
+  vi.stubGlobal(
+    'navigator',
+    Object.assign(navigator, { connection: connected }),
+  )
+  const asked: Record<string, unknown>[] = []
+  const ids = ['e'.repeat(64), 'd'.repeat(64)]
+  const files = ['en', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: ids[i],
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    asked.push(body)
+    // The German file ranks first now: the English one moves.
+    const listed = [files[1], files[0]].map((d, i) => ({ ...d, next: i + 1 }))
+    if (body.refresh) {
+      return Response.json({ sources: [1, 2], sourceDetails: listed })
+    }
+    const file = body.expectedFile ? files[1] : files[0]
+    return Response.json({
+      ...file,
+      next: 1,
+      url: 'https://fixture.test/' + file.audio[0],
+      sources: [1],
+      sourceDetails: body.expectedFile ? listed : [files[0]],
+      originalAudio: ['de'],
+    })
+  })
+  const hook = renderHook(() =>
+    usePlayer(
+      { ...film, film: 'tt9000106', profile: originalProfile },
+      () => {},
+    ),
+  )
+  const player = () => hook.result.current
+  await act(() => player().play(0))
+  await act(async () => player().recovered())
+  return { asked, connected, ids, player }
+}
+
+it('looks for her language once when she asks, and switches only when she accepts (#2704)', async () => {
+  const { asked, ids, player } = await fellBack()
+  expect(player().languageOffer).toMatchObject({
+    language: 'de',
+    status: 'ask',
+  })
+  expect(asked).toHaveLength(1)
+  await act(async () => player().languageOffer?.accept())
+  expect(asked.slice(1)).toMatchObject([
+    { refresh: true, requestedAudio: 'de' },
+    { expectedFile: ids[1], manual: true, from: 0 },
+  ])
+  expect(player().languageOffer?.status).toBe('ready')
+  expect(player().source).toMatchObject({ fileId: ids[0], next: 2 })
+  await act(async () => player().languageOffer?.accept())
+  // What plays stays until the German file shows its picture.
+  expect(player().source?.fileId).toBe(ids[0])
+  await act(async () =>
+    player().replacement?.check(document.createElement('video')),
+  )
+  expect(player().source?.fileId).toBe(ids[1])
+  expect(player().languageOffer).toBeUndefined()
+})
+
+it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, player } = await fellBack('wifi')
+    expect(player().languageOffer).toBeUndefined()
+    await act(() => vi.advanceTimersByTimeAsync(59_000))
+    expect(asked).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(player().languageOffer?.status).toBe('ready')
+    act(() => player().languageOffer?.decline())
+    expect(player().languageOffer).toBeUndefined()
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000))
+    expect(asked).toHaveLength(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('stops looking for her language when it leaves the Wi-Fi (#2704)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, connected } = await fellBack('wifi')
+    connected.type = 'cellular'
+    act(() => void connected.dispatchEvent(new Event('change')))
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000))
+    expect(asked).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('reopens the last file as hers only when she picked it (#2705)', async () => {
   const asked: Record<string, unknown>[] = []
   const ids = ['a'.repeat(64), 'b'.repeat(64)]
