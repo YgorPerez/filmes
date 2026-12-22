@@ -1910,15 +1910,23 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    /** The file among [response]'s in the torrent her last Episode of this show played from. */
-    private fun fileOfShow(response: JSONObject): String? {
-        if (episode == null) return null
-        val hash = store.showTorrent(chooser, titleId) ?: return null
-        val details = response.optJSONArray("sourceDetails") ?: return null
-        return (0 until details.length()).firstNotNullOfOrNull { i ->
-            details.optJSONObject(i)?.takeIf { it.optJSONObject("torrent")?.optString("infoHash").equals(hash, ignoreCase = true) }
-                ?.optString("fileId")?.takeIf { it.isNotBlank() }
+    /** The file in the torrent her last Episode of this show played from. */
+    private fun fileOfShow(response: JSONObject) =
+        if (episode == null) null else fileOfShow(response, store.showTorrent(chooser, titleId))
+
+    /** The next Episode's sources, looked for while this one ends (#2803). */
+    private val warmup by lazy {
+        torrentEngine?.let { engine ->
+            SourceWarmup(engine, store, torrentWorker, { playbackContext() }) { body ->
+                token?.let { requests.resolve(it, body) }
+            }
         }
+    }
+
+    private fun prepareNext() {
+        val next = successor?.takeIf { !it.has("missing") } ?: return
+        if (offline || castSession != null || !onWifi()) return
+        warmup?.prepare(JSONObject(session.toString()).put("film", titleId).put("episode", next))
     }
 
     private val raceTimers = object : RaceTimers {
@@ -2320,7 +2328,10 @@ open class ViewingActivity : Activity() {
                     }
                     remember()
                     val reached = reachedCredits()
-                    if (reached && !credits) savePosition()
+                    if (reached && !credits) {
+                        savePosition()
+                        prepareNext()
+                    }
                     credits = reached
                     main.postDelayed(this, 1000)
                 }

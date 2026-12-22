@@ -187,8 +187,8 @@ class TorrentEngineTest {
     }
 
     @Test fun aTorrentOpenedAheadIsThePlayersOnceItOpensIt() {
-        assertTrue(waiting.warm(torrent()))
-        assertTrue(waiting.warm(other('b')))
+        assertEquals(fake.http.url("/$hash/2").toString(), waiting.warm(torrent()))
+        assertNotNull(waiting.warm(other('b')))
         waiting.open(torrent())
         waiting.dropWaiting(keepPlayed = true)
         assertEquals(listOf('b'), removed())
@@ -199,11 +199,11 @@ class TorrentEngineTest {
 
     @Test fun aTorrentOpenedAheadThatNobodySharesLeavesNothingOpen() {
         fake.create = 504
-        assertFalse(waiting.warm(torrent()))
+        assertNull(waiting.warm(torrent()))
         assertEquals(listOf('a'), removed())
         assertEquals(1, fake.stops)
         fake.failStart = true
-        assertFalse(waiting.warm(torrent()))
+        assertNull(waiting.warm(torrent()))
     }
 
     @Test fun aTorrentThatPlayedOpensFromWhatItsLastPlayKept() {
