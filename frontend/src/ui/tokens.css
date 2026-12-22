@@ -109,13 +109,6 @@
    * avatar menu. The row sets its line height. */
   --text-row-title: 15px;
   --text-row-title--font-weight: 700;
-  /* The title of an app screen (`PageHead`). */
-  --text-page-title: 24px;
-  --text-page-title--line-height: 1.15;
-  --text-page-title--font-weight: 700;
-  --text-counter-title: 24px;
-  --text-counter-title--line-height: 1.2;
-  --text-counter-title--font-weight: 800;
   --text-step-title: 17px;
   --text-step-title--line-height: 1.25;
   --text-step-title--font-weight: 700;

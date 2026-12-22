@@ -90,8 +90,6 @@ export const TOKENS = {
     'sticker',
     'title',
     'row-title',
-    'page-title',
-    'counter-title',
     'step-title',
     'step-title-small',
     'brand',
