@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { makeEngine, type ErrorCode, type Outcome } from '@filmes/engine'
+import {
+  favoritesSet,
+  makeEngine,
+  type ErrorCode,
+  type Outcome,
+} from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import { peopleDirectory } from './engine'
@@ -253,6 +258,7 @@ describe('people', () => {
       tagGroups: async () => ({ exitCode: 0, output: [] }),
       email: async () => ({ exitCode: 0, output: null }),
       keepers: async () => ({ exitCode: 0, output: [] }),
+      withPosters: async () => [],
       act: async (person, action, owner) => {
         acted.push({ person, action, owner })
         return outcome
@@ -345,14 +351,14 @@ describe('people', () => {
         people,
         ORIGIN,
       )
-      // The field it lacks, for the page to mark without the JavaScript.
+      // The field it lacks, for the page to mark after a plain post.
       expect(response.to).toBe(
         '/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos',
       )
       expect(acted).toEqual([])
     })
 
-    it('names the field a form without the JavaScript lacked', async () => {
+    it('names the field a plain form post lacked', async () => {
       const { people, acted } = fakePeople()
       const response = await personAction(
         post({ acao: 'vetar', texto: 'x', alvo: '', grupo: '' }),
@@ -606,6 +612,20 @@ describe('people', () => {
       }
     }, 60_000)
   })
+
+  it('gives her Favoritos in her order with their posters, null where TMDB has none', async () => {
+    const engine = makeEngine(useFixture().vars)
+    try {
+      const films = ['tt9000101', 'tt9000102']
+      await engine.run(favoritesSet({ person: 'bruno', films }))
+      const page = await personPage('bruno', peopleFromEngine(engine), BRUNO)
+      expect(page).toMatchObject({
+        favorites: films.map((film) => ({ film, poster: null })),
+      })
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000)
 
   const IARA_OWNER: Owner = {
     person: 'iara',

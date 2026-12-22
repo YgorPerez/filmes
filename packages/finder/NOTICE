@@ -3,15 +3,15 @@ the GPL-3.0 FFmpeg decoder below. No warranty. See LICENSE.
 https://github.com/YgorPerez/filmes
 
 rivulet-engine v0.34.0 (MIT, under the license text below), built as
-librivulet-engine.so by android/engine/build.sh from the pinned module.
+librivulet-engine.so by modules/finder-device/android/engine/build.sh from the pinned module.
 Copyright (c) 2026 The rivulet-engine Authors (see AUTHORS)
 https://github.com/rivulet-kodi/rivulet-engine/tree/v0.34.0
 Its Go dependencies keep their own licenses, among them anacrolix/torrent
 (MPL-2.0); the module's go.mod and go.sum name each version, and their
 sources come from the Go module proxy. anacrolix/torrent is built with the
-changes in android/engine/torrent/*.patch, under the MPL-2.0 too.
+changes in modules/finder-device/android/engine/torrent/*.patch, under the MPL-2.0 too.
 
-Material Icons (Apache-2.0), the player's icons in android/src/main/res/drawable/player_*.xml. Copyright Google LLC. Source: https://github.com/google/material-design-icons
+Material Icons (Apache-2.0), the player's icons in modules/finder-device/android/src/main/res/drawable/player_*.xml. Copyright Google LLC. Source: https://github.com/google/material-design-icons
 
 Jellyfin media3-ffmpeg-decoder 1.8.0+1 (GPL-3.0), the FFmpeg decoder
 extension of AndroidX Media3 built with FFmpeg as libffmpegJNI.so. It plays

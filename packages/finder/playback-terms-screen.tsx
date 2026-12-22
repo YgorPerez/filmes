@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Choice, label, onBrandLabel } from './access'
+import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
 import type { PlaybackTerms } from './client'
 import { PLAYBACK_TERMS_COPY as COPY } from './playback-terms-copy'
+import { BarRoom } from './viewport-root'
 
 // The Termos de reprodução (#2611) on the phone and the TV: the first play of
 // a profile that has not accepted them opens this screen in place of the
@@ -109,35 +110,37 @@ export function PlaybackTermsScreen({
   }
   return (
     <Modal visible onRequestClose={decline}>
-      <ScrollView
-        className="bg-sunken"
-        contentContainerClassName={tv ? 'p-12 gap-4' : 'p-7 gap-3.5'}
-      >
-        <Text className={heading} accessibilityRole="header">
-          {terms.title}
-        </Text>
-        <Text className={body}>{COPY.profile(name)}</Text>
-        {terms.text.map((line) => (
-          <Text key={line} className={body}>
-            {line}
+      <BarRoom className="bg-sunken">
+        <ScrollView
+          className="bg-sunken"
+          contentContainerClassName={tv ? 'p-12 gap-4' : 'p-7 gap-3.5'}
+        >
+          <Text className={heading} accessibilityRole="header">
+            {terms.title}
           </Text>
-        ))}
-        {failed && (
-          <Text className={alert} accessibilityRole="alert">
-            {COPY.failed}
-          </Text>
-        )}
-        <View className="flex-row flex-wrap gap-3">
-          <Choice primary preferred={tv} onPress={agree}>
-            <Text className={onBrandLabel}>
-              {busy ? COPY.recording : COPY.accept}
+          <Text className={body}>{COPY.profile(name)}</Text>
+          {terms.text.map((line) => (
+            <Text key={line} className={body}>
+              {line}
             </Text>
-          </Choice>
-          <Choice onPress={decline}>
-            <Text className={label}>{COPY.decline}</Text>
-          </Choice>
-        </View>
-      </ScrollView>
+          ))}
+          {failed && (
+            <Text className={alert} accessibilityRole="alert">
+              {COPY.failed}
+            </Text>
+          )}
+          <View className="flex-row flex-wrap gap-3">
+            <Choice primary preferred={tv} onPress={agree}>
+              <Text className={primaryLabel}>
+                {busy ? COPY.recording : COPY.accept}
+              </Text>
+            </Choice>
+            <Choice onPress={decline}>
+              <Text className={label}>{COPY.decline}</Text>
+            </Choice>
+          </View>
+        </ScrollView>
+      </BarRoom>
     </Modal>
   )
 }

@@ -64,41 +64,9 @@ export type ListState = Readonly<
   Record<string, Readonly<Record<string, 'include' | 'exclude'>>>
 >
 
-/** The plain form's three-way field of one value (#1294): the group's
- * include field, `~` and the value, as `genero~Drama`. A radio group per
- * value, so `TRI.include` (`so`), `TRI.exclude` (`sem`) or empty, "tanto
- * faz"; a value she never touched sends nothing. */
-export const triName = (params: ListParams, group: ListFilterField) =>
-  `${params[group].include}~`
-
-export const TRI = { include: 'so', exclude: 'sem' } as const
-
-/** The last word of a field, a form's repeated one as its last value. */
-const lastOf = (value: unknown): unknown =>
-  Array.isArray(value) ? value.at(-1) : value
-
-/** The three-way fields of `group` in `source` over `values`: each one
- * sets its value, empty takes it out. */
-function readTri(
-  source: Readonly<Record<string, unknown>>,
-  prefix: string,
-  group: ListFilterField,
-  values: Record<string, 'include' | 'exclude'>,
-) {
-  for (const [key, raw] of Object.entries(source)) {
-    if (!key.startsWith(prefix)) continue
-    const value = key.slice(prefix.length).trim()
-    if (!VALID[group](value)) continue
-    const said = lastOf(raw)
-    if (said === TRI.include) values[value] = 'include'
-    else if (said === TRI.exclude) values[value] = 'exclude'
-    else delete values[value]
-  }
-}
-
 /** The state the fields of `source` say (an address's query, or a form's
  * fields as `fieldsOf` reads them); a value both included and excluded is
- * excluded, and a three-way field (`triName`) says last. */
+ * excluded. */
 export function listStateOf(
   source: Readonly<Record<string, unknown>>,
   params: ListParams,
@@ -110,7 +78,6 @@ export function listStateOf(
       values[v] = 'include'
     for (const v of readValues(source[params[group].exclude], group))
       values[v] = 'exclude'
-    readTri(source, triName(params, group), group, values)
     if (Object.keys(values).length > 0) state[group] = values
   }
   return state
@@ -216,8 +183,9 @@ const LIST_KEYS = [
  * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in
  * `-indicado` asks for its nominees (#658). */
 export type GallerySearch = ListFields & {
-  /** The Séries de TV (#531); films when absent. A page is of one kind. */
-  readonly tipo?: 'serie'
+  /** Films, Séries de TV (#531) or Anime (#2713); every kind when absent
+   * (Todos). */
+  readonly tipo?: GalleryKind
   /** The title search (#1478): the films one of whose titles has it, on
    * top of every other filter. */
   readonly q?: string
@@ -285,6 +253,24 @@ function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
     .flatMap((v) => v.split(','))
   return offerField(values)
 }
+
+/** Explorar's kinds besides Todos, the default (#2713), in the order the
+ * choice shows them after it. */
+export const GALLERY_KINDS = ['filme', 'serie', 'anime'] as const
+export type GalleryKind = (typeof GALLERY_KINDS)[number]
+
+/** The engine's kind of the browse for the query's: every kind when it
+ * names none. */
+export const browseKindOf = (
+  tipo: GalleryKind | undefined,
+): 'all' | 'film' | 'show' | 'anime' =>
+  tipo === undefined
+    ? 'all'
+    : tipo === 'filme'
+      ? 'film'
+      : tipo === 'serie'
+        ? 'show'
+        : 'anime'
 
 export const GALLERY_YEARS = ['este', 'passado'] as const
 type GalleryYear = (typeof GALLERY_YEARS)[number]
@@ -359,7 +345,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
   )
   const read: Record<string, unknown> = {
-    tipo: search.tipo === 'serie' ? 'serie' : undefined,
+    tipo: GALLERY_KINDS.find((kind) => kind === search.tipo),
     q: titleQuery(search.q),
     ...lists,
     nota: rating(search.nota),

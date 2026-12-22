@@ -47,7 +47,6 @@ function FriendsRoute() {
       }
       people={
         <ProfileSearch
-          action="/amigos"
           tab={tab}
           query={people.query}
           results={people.results}

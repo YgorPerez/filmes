@@ -4,15 +4,16 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useLayoutEffect,
+  useState,
 } from 'react'
 
 // What the sheet (`sheet.tsx`) does besides drawing itself: open as a modal and give the focus back to what opened
-// it, close on a tap in the dimmed room, and follow a finger down its handle to close (#1342).
+// it, and follow a finger down its handle to close (#1342).
 
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
  * away, back to what had it before, unless the closing put it elsewhere. */
-export function useModal(
+function useModal(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
   first?: RefObject<HTMLElement | null>,
@@ -47,21 +48,20 @@ export function useModal(
   }, [ref, open, first])
 }
 
-/** A tap on the dimmed room behind the sheet (the dialog itself, outside
- * its panel) closes it. */
-export function useBackdropClose(
-  ref: RefObject<HTMLDialogElement | null>,
-  onClose: () => void,
+/** `useModal` for a dialog that comes a render after the piece that draws
+ * it (`shadcn/sheet.tsx`): `place` is the dialog's ref. */
+export function usePlacedModal(
+  open: boolean,
+  first?: RefObject<HTMLElement | null>,
 ) {
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog === null) return
-    const onClick = (event: MouseEvent) => {
-      if (event.target === dialog) onClose()
-    }
-    dialog.addEventListener('click', onClick)
-    return () => dialog.removeEventListener('click', onClick)
-  }, [ref, onClose])
+  const ref = useRef<HTMLDialogElement>(null)
+  const [placed, setPlaced] = useState(false)
+  useModal(ref, open && placed, first)
+  const place = (dialog: HTMLDialogElement | null) => {
+    ref.current = dialog
+    setPlaced(dialog !== null)
+  }
+  return { ref, place }
 }
 
 /** How far down, as a share of the sheet's height, a drag closes it; a
@@ -135,46 +135,6 @@ export function scrollSheetTo(target: HTMLElement | null) {
 
 /** The body's own top padding (`py-4`), kept above a section scrolled to. */
 const SHEET_BODY_GAP = 16
-
-// A `<details>` that opens over the page (the Cartaz's ⋯ menu and "?" legend) closes by itself like a menu (#272): a
-// tap or a click outside it, or Esc, closes it, and Esc gives the focus back to its summary. Opening one closes the
-// other: they share a `name` (`HEAD_POPOVERS`), the HTML exclusive accordion. A ref callback: React calls the cleanup
-// it returns.
-
-/** The `name` the Cartaz head's popovers share, so one opens at a time. */
-export const HEAD_POPOVERS = 'cartaz-head'
-
-export const closeOnOutside = (details: HTMLDetailsElement | null) => {
-  if (!details) return
-  const doc = details.ownerDocument
-  const down = (event: PointerEvent) => {
-    if (details.open && !details.contains(event.target as Node))
-      details.open = false
-  }
-  const key = (event: KeyboardEvent) => {
-    if (!details.open || event.key !== 'Escape') return
-    const focused = details.contains(doc.activeElement)
-    details.open = false
-    if (focused) details.querySelector('summary')?.focus()
-  }
-  // The browser closes the others by their `name`; this does it where the
-  // exclusive accordion is missing (Firefox before 130).
-  const toggle = () => {
-    if (!details.open || details.name === '') return
-    for (const other of doc.querySelectorAll<HTMLDetailsElement>(
-      `details[name="${details.name}"]`,
-    ))
-      if (other !== details) other.open = false
-  }
-  doc.addEventListener('pointerdown', down)
-  doc.addEventListener('keydown', key)
-  details.addEventListener('toggle', toggle)
-  return () => {
-    doc.removeEventListener('pointerdown', down)
-    doc.removeEventListener('keydown', key)
-    details.removeEventListener('toggle', toggle)
-  }
-}
 
 // A chart wider than its card scrolls inside it (#611), and opens with its latest period in view (#1361): the right
 // edge of the scroller sits on the end of the `latest` share of its width, so a phone shows December, not January,

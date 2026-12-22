@@ -71,7 +71,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     }
     const [page] = await Promise.all([
       readSessionPage({ data: { session: params.sessao } }),
-      // The first load and the page without the JavaScript have them
+      // The first load and the page before the JavaScript have them
       // from here; later the screen asks.
       nota ? queryClient.prefetchQuery(sessionNoteQuery(nota)) : null,
       surpresa

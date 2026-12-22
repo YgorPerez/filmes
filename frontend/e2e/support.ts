@@ -215,8 +215,11 @@ export async function pastSignUpStep(page: Page) {
     (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
   )
   if (new URL(page.url()).pathname !== '/aceite') return
-  await page.getByLabel('Tenho 18 anos ou mais.').check()
-  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await reactHydrated(page.getByRole('button', { name: 'Continuar' }))
+  await page.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' }).check()
+  await page
+    .getByRole('checkbox', { name: /Li e aceito os Termos de Uso/u })
+    .check()
   await page.getByRole('radio', { name: /^Perfil público/u }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.waitForURL((url) => url.pathname !== '/aceite')
@@ -414,11 +417,11 @@ export async function callPresente(page: Page, name: string) {
   await chip.check()
 }
 
-/** Opens the combobox of "Chamar mais alguém" (a select before the
- * JavaScript) and takes `option` of its list. */
+/** Opens the combobox of "Chamar mais alguém" and takes `option` of its
+ * list. */
 export async function pickOther(page: Page, option: Locator) {
   const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.click()
   await page
     .getByRole('listbox', { name: 'Pessoas para chamar' })
@@ -433,12 +436,16 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
+  // An earlier refusal stays on the page until the form is sent: it answers
+  // nothing here, and must not hide the question that comes beside it.
+  const alerts = page.getByRole('alert')
+  const old = (await alerts.count()) ? await alerts.first().textContent() : null
   const posted = Promise.race([
     page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
-    page
-      .getByRole('alert')
+    alerts
       // The choice is an alert too. It still needs a click before the form posts.
       .filter({ hasNotText: 'Continuar nela ou abrir outra?' })
+      .filter(old ? { hasNotText: old } : {})
       .first()
       .waitFor()
       .then(() => false),
@@ -512,8 +519,7 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
-/** The head's ⋯ once the page has hydrated: a sheet's button (#1533),
- * not the `<details>` of the page without JavaScript. */
+/** The head's ⋯: a sheet's button (#1533). */
 export const sessionMenuButton = (page: Page) =>
   page.locator(
     'button[aria-haspopup="dialog"][aria-label="Mais ações da Sessão"]',
@@ -531,10 +537,8 @@ export async function openSessionMenu(page: Page) {
 
 /** The Link para os Presentes on a Session's Cartaz: in the dialog that
  * "Chamar", in the head's ⋯ (#1533), opens (#1037, #1509).
- * Gives its address and closes the dialog. Before the page hydrates the
- * ⋯ is a menu of links, Chamar one to the Link da Sessão itself (#1090),
- * so its button is waited for and the click tried again until the dialog
- * opens. */
+ * Gives its address and closes the dialog. Before the page hydrates a tap
+ * does nothing, so it is tried again until the dialog opens. */
 export async function sessionLinkOn(page: Page): Promise<string> {
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   await expect(async () => {
@@ -553,6 +557,11 @@ export async function sessionLinkOn(page: Page): Promise<string> {
   await dialog.getByRole('button', { name: 'Fechar' }).click()
   return new URL(href, page.url()).href
 }
+
+/** The filled velvet buttons and links on the page (The One Velvet Rule,
+ * DESIGN.md): a screen shows one at most (#2731). */
+export const velvets = (page: Page) =>
+  page.locator(':is(a, button)[class~="bg-brand"]:visible')
 
 /** A section of the page by its exact title. */
 export const section = (page: Page, name: string) =>
@@ -586,6 +595,10 @@ export async function newCasa(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
   )
 }
+
+/** Opens a section of the Casa's page that starts folded (#2836). */
+export const unfold = (section: Locator) =>
+  section.locator('summary').first().click()
 
 export async function expectTouchTarget(control: Locator) {
   const box = await control.boundingBox()

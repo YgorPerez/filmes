@@ -3,6 +3,7 @@ import {
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
 } from './filter-fields.ts'
+import { KIND_CHOICES } from './kind-choices.ts'
 type BrowseOption = { id: string; label: string }
 type ListOptions = {
   genres: readonly BrowseOption[]
@@ -48,8 +49,6 @@ export const LIST_FILTERS = {
   removed: (label: string) => `Tirei ${label}.`,
   removedExcluded: (label: string) => `Tirei sem ${label}.`,
   undo: 'Desfazer',
-  /** The plain form's disclosure, before the script runs. */
-  summary: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
   /** The Clima group in Nova Sessão's and Editar o pedido's sheet: the
    * page's Clima chips pull the order, these keep or take out (#1040).
    * Only "Só de" and "Nada de" here (#1294), never the page's meaning. */
@@ -185,7 +184,13 @@ export function discoveryGroups(
       values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
     )
   const groups = [
-    single('tipo', 'Tipo', { serie: 'Séries' }),
+    single(
+      'tipo',
+      'Tipo',
+      Object.fromEntries(
+        KIND_CHOICES.flatMap(([label, tipo]) => (tipo ? [[tipo, label]] : [])),
+      ),
+    ),
     single('ordem', 'Ordem', SORT_LABELS),
     ...LIST_GROUPS.map((group) => ({
       key: GALLERY_PARAMS[group].include,

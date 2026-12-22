@@ -197,7 +197,7 @@ _Evitar_: plataforma, assinatura, provedor
 O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
 
 **Acertar o corte** [cut game, `CutGame`]:
-Jogo opcional durante a abertura do vídeo. Um toque no celular ou OK na TV marca o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257).
+Jogo opcional durante a abertura do vídeo, no app e na web. Um toque no celular, OK na TV, ou um clique ou Espaço na web marca o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. Com as animações desligadas, o jogo não aparece (#2721).
 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
@@ -399,6 +399,10 @@ _Evitar_: obra, item
 Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
 _Evitar_: seriado (no código), programa
 
+**Anime** [anime, `BrowseKind` `anime`]:
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É uma escolha do tipo no Explorar, ao lado de Todos, Filmes e Séries (#2713).
+_Evitar_: animação japonesa (no código)
+
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
@@ -437,8 +441,12 @@ O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, a
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:
-O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos mais estão em Mais filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi.
+O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos filtros estão ligados no botão Filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi. A fileira de chips tem uma ordem só, a de `EXPLORE_ROW`: tipo, Destaques, filtros rápidos, Ordenar e o que está ligado (#2715).
 _Evitar_: toolbar, cabeçalho de filtros
+
+**Destaque** [highlight, `ExploreHighlight`; as prateleiras, `shelves`]:
+Um chip dos Destaques do Explorar: uma prateleira editorial da Galeria (um prêmio, uma lista curada, os 250 de maior nota, #658), que é um filtro, ou uma lista à parte que aparece embaixo do mesmo cabeçalho, Lançamentos ou Chegou (`destaque=lancamentos`, `destaque=chegou`, #2715).
+_Evitar_: aba, vitrine
 
 **Filtros de lista** [list filters, `ListFilters`, `list_filters`]:
 Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).

@@ -7,7 +7,6 @@ import {
   FilmHeader,
   FilmHeaderSkeleton,
   FilmRow,
-  FilmRowSkeleton,
   EvidenceKey,
   EvidenceLine,
   StrengthMark,
@@ -181,8 +180,7 @@ export const FilmRowListDark: FilmRowStory = {
   render: (args) => (
     <div className="divide-y divide-line">
       <FilmRow {...args} />
-      <FilmRowSkeleton reason />
-      <FilmRowSkeleton />
+      <FilmRow {...args} reason={undefined} />
     </div>
   ),
 }
@@ -293,7 +291,7 @@ const filmTitleMeta = {
     as: 'h2',
     title: 'Um Sonho de Liberdade',
     original: 'The Shawshank Redemption',
-    titleClassName: 'font-display text-title text-balance',
+    titleClassName: 'text-title-m text-balance',
   },
 } satisfies Meta<typeof FilmTitle>
 

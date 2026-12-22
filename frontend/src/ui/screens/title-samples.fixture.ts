@@ -1,0 +1,326 @@
+import type {
+  FilmDetails,
+  FilmPage,
+  ListsWithFilm,
+  NamePage,
+} from '@filmes/engine'
+import type { TitleCard } from '@filmes/finder/title-card'
+import farol from '../fixture-posters/tt9000101.svg?url'
+import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
+import milagres from '../fixture-posters/tt9000601.svg?url'
+
+// The titles of the Catálogo's screen stories (#2723): O Farol de Areia,
+// the fixture's film the finder's stories show too (`story-films.ts`), its
+// director's page, a Série de TV, and the cards of a row. Made up, with the
+// fixture's posters; the rest of each row are real titles without one.
+
+/** A row of title cards: the fixture's two posters, then real titles. */
+export const SAMPLE_CARDS: readonly TitleCard[] = [
+  {
+    id: 'tt9000101',
+    title: 'O Farol de Areia',
+    year: 2012,
+    runtimeMinutes: 104,
+    poster: farol,
+    imdbRating: 7.6,
+    predicted: { value: 8.4, confidence: 0.72 },
+  },
+  {
+    id: 'tt9000601',
+    title: 'Milagres de Domingo',
+    year: 2019,
+    runtimeMinutes: 96,
+    poster: milagres,
+    imdbRating: 7.1,
+    progress: 0.4,
+  },
+  {
+    id: 'tt0317248',
+    title: 'Cidade de Deus',
+    year: 2002,
+    runtimeMinutes: 130,
+    imdbRating: 8.6,
+    seen: 9,
+  },
+  {
+    id: 'tt0140888',
+    title: 'Central do Brasil',
+    year: 1998,
+    runtimeMinutes: 113,
+    imdbRating: 8,
+  },
+  {
+    id: 'tt14961016',
+    title: 'Ainda Estou Aqui',
+    year: 2024,
+    runtimeMinutes: 137,
+    imdbRating: 8.2,
+    predicted: { value: 7.9, confidence: 0.55 },
+  },
+  {
+    id: 'tt0455944',
+    title: 'O Auto da Compadecida',
+    year: 2000,
+    runtimeMinutes: 104,
+    imdbRating: 8.6,
+  },
+]
+
+const entity = (id: string, name: string) => ({ id, name })
+
+const DETAILS: FilmDetails = {
+  id: 'tt9000101',
+  runtime: '1h44',
+  countries: [entity('Q155', 'Brasil')],
+  originalLanguages: [entity('Q5146', 'português')],
+  studios: [entity('Q9000201', 'Maré Filmes')],
+  distributors: [],
+  crew: {
+    director: [entity('Q9000001', 'Helena Prado')],
+    writer: [entity('Q9000002', 'Rui Valença')],
+    cinematography: [],
+    producer: [],
+    music: [],
+  },
+  cast: [
+    { id: 'Q9000011', name: 'Marta Lume', photo: null, character: 'Ilda' },
+    { id: 'Q9000012', name: 'Caio Pena', photo: null, character: 'Tomás' },
+  ],
+  ageRating: '12',
+  ageRatingSource: 'Wikidata',
+  tags: [{ tag: 'lighthouse', label: 'farol' }],
+  backdrop: farolBackdrop,
+  attributions: [],
+}
+
+/** O Farol de Areia's page as Bruno sees it: his Nota prevista and why. */
+export const FILM_PAGE: FilmPage = {
+  id: 'tt9000101',
+  kind: 'film',
+  endYear: null,
+  seasons: [],
+  title: 'O Farol de Areia',
+  originalTitle: null,
+  year: 2012,
+  runtime: 104,
+  duration: '1h44',
+  imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+  imdbRating: 7.6,
+  imdbRatingText: '7,6',
+  votes: 45200,
+  votesText: '45 mil',
+  genres: ['Drama', 'Mistério'],
+  directors: [entity('Q9000001', 'Helena Prado')],
+  writers: [entity('Q9000002', 'Rui Valença')],
+  cast: [entity('Q9000011', 'Marta Lume'), entity('Q9000012', 'Caio Pena')],
+  series: [],
+  tmdbCollection: null,
+  awards: ['indicado ao Grande Prêmio do Cinema Brasileiro'],
+  curatedLists: [],
+  poster: farol,
+  synopsis:
+    'Numa praia do litoral cearense, a faroleira Ilda percebe que a luz do farol apaga sempre na mesma hora, e só ela parece notar.',
+  synopsisLanguage: 'pt',
+  trailer: null,
+  details: DETAILS,
+  critics: ['91% no Rotten Tomatoes'],
+  attributions: [],
+  viewer: {
+    person: 'bruno',
+    rating: null,
+    seen: null,
+    seenElsewhere: [],
+    watchlist: { date: '2026-11-02', source: 'app' },
+    vetoes: [],
+    statements: [],
+    predicted: { value: 8.4, text: '8,4', raters: 12, confidence: 0.72 },
+    lines: [
+      {
+        strength: 'moderate',
+        text: 'dirigido por Helena Prado, como 2 filmes a que você deu nota alta',
+        source: 'Wikidata',
+        against: false,
+      },
+    ],
+    progress: null,
+  },
+}
+
+/** A Série de TV's page: its two seasons, Bruno past the first episode. */
+export const SHOW_PAGE: FilmPage = {
+  ...FILM_PAGE,
+  id: 'tt9000701',
+  kind: 'show',
+  title: 'Vila Serena',
+  year: 2021,
+  endYear: null,
+  runtime: 45,
+  duration: '45 min',
+  imdbUrl: 'https://www.imdb.com/title/tt9000701/',
+  poster: null,
+  synopsis:
+    'Numa vila de pescadores, uma médica recém-chegada descobre que todos guardam o mesmo segredo.',
+  details: { ...DETAILS, id: 'tt9000701', backdrop: null },
+  seasons: [1, 2].map((season) => ({
+    number: season,
+    episodes: [1, 2, 3].map((number) => ({
+      episode: `tt90007${season}${number}`,
+      season,
+      number,
+      code: `T${season}E${number}`,
+      title: `Episódio ${number}`,
+      year: 2020 + season,
+      runtime: 45,
+    })),
+  })),
+  viewer: {
+    ...FILM_PAGE.viewer!,
+    predicted: null,
+    lines: [],
+    progress: {
+      watched: ['tt9000711'],
+      last: 'T1E1',
+      next: {
+        episode: 'tt9000712',
+        season: 1,
+        number: 2,
+        code: 'T1E2',
+        title: 'Episódio 2',
+      },
+    },
+  },
+}
+
+const PROFILE = {
+  preferredAudioLanguage: 'pt-BR',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
+  autoplay: true,
+  autoSkip: false,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleSize: 'medium',
+  subtitleStyle: 'white',
+  subtitleAutosync: true,
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
+} as const
+
+/** `page` where Bruno's Casa plays it: the film, or every episode. */
+export const playable = (page: FilmPage): FilmPage => ({
+  ...page,
+  viewer: {
+    ...page.viewer!,
+    watchlist: { date: '2026-11-02', source: 'filmes' },
+    ...(page.kind === 'film'
+      ? {
+          playbackPosition: {
+            household: 'casa-do-bruno',
+            position: 0,
+            profile: PROFILE,
+          },
+        }
+      : {
+          episodePlayback: {
+            households: Object.fromEntries(
+              page.seasons.flatMap((s) =>
+                s.episodes.map((e) => [
+                  `${e.season}:${e.number}`,
+                  'casa-do-bruno',
+                ]),
+              ),
+            ),
+            profile: PROFILE,
+          },
+        }),
+  },
+})
+
+/** The public Listas with the title, the followed owners' first. */
+export const listsWith = (
+  film: string,
+  title: string,
+  kind: 'film' | 'show',
+): ListsWithFilm => ({
+  film,
+  title,
+  kind,
+  page: 1,
+  total: 2,
+  more: false,
+  lists: [
+    {
+      id: 'praia',
+      title: 'Filmes de praia',
+      owner: { handle: 'iara', name: 'Iara' },
+      films: 18,
+      ranked: false,
+      followed: true,
+    },
+    {
+      id: 'nacionais-2010',
+      title: 'Os nacionais da década de 2010',
+      owner: { handle: 'caio', name: 'Caio' },
+      films: 40,
+      ranked: true,
+      followed: false,
+    },
+  ],
+})
+
+/** Helena Prado's page: the films she directed and wrote. */
+export const NAME_PAGE: NamePage = {
+  id: 'Q9000001',
+  name: 'Helena Prado',
+  roles: [
+    {
+      role: 'director',
+      films: [
+        {
+          id: 'tt9000601',
+          title: 'Milagres de Domingo',
+          originalTitle: null,
+          year: 2019,
+          imdbRating: 7.1,
+          imdbRatingText: '7,1',
+          votes: 9800,
+          votesText: '9,8 mil',
+          billing: null,
+          viewer: { rating: null, seen: false },
+        },
+        {
+          id: 'tt9000101',
+          title: 'O Farol de Areia',
+          originalTitle: null,
+          year: 2012,
+          imdbRating: 7.6,
+          imdbRatingText: '7,6',
+          votes: 45200,
+          votesText: '45 mil',
+          billing: null,
+          viewer: { rating: 8, seen: true },
+        },
+      ],
+    },
+  ],
+  viewer: { person: 'bruno', links: [], statements: [] },
+  person: {
+    photo: null,
+    birthday: '1971-05-04',
+    placeOfBirth: 'Fortaleza, Ceará, Brasil',
+    biography: {
+      text: 'Diretora e roteirista cearense, conhecida pelos filmes que se passam no litoral do Nordeste.',
+      language: 'pt',
+    },
+  },
+  attributions: [],
+}
+
+/** The covers of the name's films, by id. */
+export const NAME_COVERS: Readonly<Record<string, string | null>> = {
+  tt9000101: farol,
+  tt9000601: milagres,
+}

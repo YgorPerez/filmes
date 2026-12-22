@@ -1,18 +1,12 @@
-import { AppLink } from './button'
 import { type ReactNode, type PointerEvent, useId, useRef } from 'react'
-import { Icon } from './icons'
+import { type ScreenBack, ScreenBackLink } from './screen-back-link'
 import { cx } from './cx'
+import { PAGE_TITLE } from './page-title'
 
-// A screen's title and, under it, what the screen is for: the title in Archivo 700, the lead in the system's 16px
-// `ink-2`, up to 60ch.
+// The title and what the page is for, alone: for a page with no way back of its own, or whose frame draws it.
 
 export function PageHead({ title, lead }: { title: string; lead?: string }) {
-  return (
-    <div className="flex flex-col gap-xs">
-      <h1 className="font-display text-page-title text-balance">{title}</h1>
-      {lead && <p className="max-w-[60ch] text-pretty text-ink-2">{lead}</p>}
-    </div>
-  )
+  return <PageHeader title={title} lead={lead} />
 }
 
 // A screen's head (#992): the way back to the tab's landing, the title and one line of what the screen is for. The
@@ -30,25 +24,18 @@ export function PageHeader({
   /** One line under the title. */
   lead?: ReactNode
   /** The landing it came from: its address and its name ("Explorar"). */
-  back?: { href: string; label: string }
+  back?: ScreenBack
   aside?: ReactNode
 }) {
   return (
     <header className="flex flex-col font-ui text-fg">
       {back && (
-        <AppLink
-          href={back.href}
-          data-back=""
-          className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-2 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-        >
-          <Icon name="back" size={20} />
-          {back.label}
-        </AppLink>
+        <div className="mb-1 flex">
+          <ScreenBackLink back={back} />
+        </div>
       )}
       <div className="flex items-end justify-between gap-3">
-        <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
-          {title}
-        </h1>
+        <h1 className={PAGE_TITLE}>{title}</h1>
         {aside && <div className="shrink-0 pb-1">{aside}</div>}
       </div>
       {lead && (
@@ -68,12 +55,6 @@ export function PageHeader({
 // A screen that has moved may still hold an old piece that other tabs share (a Pessoa's sections, the film search, a
 // chart). `ds-bridge` (`bridge.css`) points the old colour and font names at the room's inside the screen, so those
 // pieces read as the room until they move too.
-
-export interface ScreenBack {
-  href: string
-  /** The place it goes back to ("Você"). */
-  label: string
-}
 
 export function Screen({
   title,
@@ -104,9 +85,7 @@ export function Screen({
         <header className="flex flex-col gap-1">
           {back && <ScreenBackLink back={back} />}
           <div className="flex items-start justify-between gap-3">
-            <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
-              {title}
-            </h1>
+            <h1 className={PAGE_TITLE}>{title}</h1>
             {actions && (
               <div className="flex shrink-0 gap-2 pt-1">{actions}</div>
             )}
@@ -120,64 +99,6 @@ export function Screen({
         {children}
       </div>
     </main>
-  )
-}
-
-/** The way back of a screen, alone: for a screen that draws its own head
- * (Meu gosto, with her name and the tabs under it). */
-export function ScreenBackLink({ back }: { back: ScreenBack }) {
-  return (
-    <AppLink
-      href={back.href}
-      data-back=""
-      className="-ml-3 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-3 pl-1 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink"
-    >
-      <Icon name="back" size={22} />
-      {back.label}
-    </AppLink>
-  )
-}
-
-// A panel (#994): one part of a screen on the raised tone, split from the canvas by a 1px line, with its title in
-// title-m and, at the right, a short aside (a count, a date). A lead under the title says what the panel holds. A
-// panel that stands for one thing of a list (a Sessão) is an `article` and brings its own `head`.
-
-type Head =
-  | { id: string; title: string; aside?: ReactNode; head?: never }
-  | { head: ReactNode; id?: never; title?: never; aside?: never }
-
-export function Panel({
-  lead,
-  as: Tag = 'section',
-  children,
-  ...head
-}: Head & {
-  lead?: ReactNode
-  as?: 'section' | 'article'
-  children: ReactNode
-}) {
-  return (
-    <Tag
-      aria-labelledby={head.id}
-      className="flex min-w-0 scroll-mt-4 flex-col gap-4 rounded-md border border-line bg-raised p-4 font-ui text-fg"
-    >
-      {head.head === undefined ? (
-        <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-          <h2 id={head.id} className="text-title-m text-balance">
-            {head.title}
-          </h2>
-          {head.aside !== undefined && (
-            <span className="text-caption text-fg-2 tabular-nums">
-              {head.aside}
-            </span>
-          )}
-        </header>
-      ) : (
-        head.head
-      )}
-      {lead && <p className="-mt-2 text-body-m text-fg-2">{lead}</p>}
-      {children}
-    </Tag>
   )
 }
 

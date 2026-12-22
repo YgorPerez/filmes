@@ -76,7 +76,9 @@ function Problem({ id, children }: { id: string; children: string }) {
 
 type FilePickerProps = {
   name: string
-  label: string
+  /** The field's name over it, or the id of the heading that already says
+   * it (#2832). */
+  label: string | { headingId: string }
   /** The input's `accept`. */
   accept: string
   /** The endings a right file has, lower case: `.zip`. */
@@ -109,15 +111,18 @@ export function FilePicker({
     onPick,
   })
   const problemId = `${id}-problema`
+  const labelId = typeof label === 'string' ? `${id}-rotulo` : label.headingId
   return (
     <div className="flex flex-col gap-xs">
-      <label
-        id={`${id}-rotulo`}
-        htmlFor={`${id}-arquivo`}
-        className="font-display text-field-label"
-      >
-        {label}
-      </label>
+      {typeof label === 'string' && (
+        <label
+          id={labelId}
+          htmlFor={`${id}-arquivo`}
+          className="font-display text-field-label"
+        >
+          {label}
+        </label>
+      )}
       <label
         className={`flex min-h-[64px] cursor-pointer items-center gap-md rounded-field bg-surface-2 px-lg py-md focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink hover:border-ink ${
           problem
@@ -141,7 +146,7 @@ export function FilePicker({
           name={name}
           required
           accept={accept}
-          aria-labelledby={`${id}-rotulo`}
+          aria-labelledby={labelId}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? problemId : undefined}
           className="sr-only"

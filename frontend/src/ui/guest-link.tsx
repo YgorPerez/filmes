@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { SessionButton } from './session-button'
 import {
   type GuestImportRefusal,
   type JoinRefusal,
@@ -5,7 +7,7 @@ import {
   type GuestImportNotice,
   type GuestImportForm,
 } from '#/content/paths'
-import { AppLink, BusyLabel } from './ds/button'
+import { FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   guestImportSubmit,
   quickReactionImportSubmit,
@@ -19,9 +21,10 @@ import {
   type MouseEvent,
 } from 'react'
 import { buttonVariants, controlValues } from './session-actions'
-import { FIELD, formButtonClass, PRESSED_PILL } from './ds/button-class'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
+import { ScreenBackLink } from './ds/screen-back-link'
+import { PAGE_TITLE } from './ds/page-title'
 import { FilePicker } from './ds/file-picker'
 import { ValidatedForm, PostAnswers } from './post-form'
 import { Alert, Notice, PostFailed } from './ds/notice'
@@ -76,9 +79,7 @@ function capitalized(text: string): string {
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
-// brings it, which is also her first step once she joined (#1490). Plain
-// forms: they work before the JavaScript, but the mapped CSV and the
-// Sagas, which need it.
+// brings it, which is also her first step once she joined (#1490).
 
 /** Why the server refused her last name: a Presente's says whose. */
 const refusalText = (refusal: JoinRefusal, present?: string) =>
@@ -101,7 +102,7 @@ function NameField({
       hint={GUEST_JOIN.nameHint}
       error={refusal && { id: problem, text: refusalText(refusal, present) }}
     >
-      <input
+      <Input
         type="text"
         name="nome"
         required
@@ -109,7 +110,6 @@ function NameField({
         autoComplete="given-name"
         aria-invalid={refusal ? true : undefined}
         aria-describedby={refusal ? problem : undefined}
-        className={FIELD}
       />
     </FieldLabel>
   )
@@ -177,17 +177,13 @@ export function GuestJoin({
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonVariants({ className: 'self-start' })}
-            >
+            <SessionButton type="submit" disabled={busy} className="self-start">
               <BusyLabel
                 busy={busy}
                 label={GUEST_JOIN.join}
                 pending={GUEST_JOIN.joining}
               />
-            </button>
+            </SessionButton>
           </>
         )}
       </ValidatedForm>
@@ -233,7 +229,9 @@ function ProfileForm({
   /** The one path the page leads with: the velvet button (#1295). */
   recommended?: boolean
 }) {
-  const problem = useId()
+  const field = useId()
+  const hint = `${field}-dica`
+  const problem = `${field}-problema`
   return (
     <ValidatedForm
       submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
@@ -247,39 +245,47 @@ function ProfileForm({
         const error = said('usuario') ?? refused
         return (
           <>
-            <h2 className="text-title-s">{copy.title}</h2>
-
-            <FieldLabel
-              label={copy.user}
-              hint={copy.hint}
-              error={error ? { id: problem, text: error } : undefined}
-            >
-              <input
-                type="text"
-                name="usuario"
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? problem : undefined}
-                className={FIELD}
-              />
-            </FieldLabel>
-            <button
+            {/* The heading is the field's label (#2832). */}
+            <div className="flex flex-col gap-2xs">
+              <h2 className="text-title-s">
+                <label htmlFor={field}>{copy.user}</label>
+              </h2>
+              <p id={hint} className="text-caption text-fg-2">
+                {copy.hint}
+              </p>
+            </div>
+            <Input
+              id={field}
+              type="text"
+              name="usuario"
+              required
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${problem} ${hint}` : hint}
+            />
+            {error && (
+              <p
+                id={problem}
+                className="flex items-start gap-2xs text-meta text-ink"
+              >
+                <Icon name="alert" className="mt-px size-4 shrink-0" />
+                {error}
+              </p>
+            )}
+            <SessionButton
               type="submit"
               disabled={busy}
-              className={buttonVariants({
-                variant: recommended ? 'primary' : 'option',
-                className: 'self-start',
-              })}
+              variant={recommended ? 'primary' : 'option'}
+              className="self-start"
             >
               <BusyLabel
                 busy={busy}
                 label={copy.send}
                 pending={GUEST_IMPORT.sending}
               />
-            </button>
+            </SessionButton>
           </>
         )
       }}
@@ -298,6 +304,7 @@ function FileForm({
   refused?: string
 }) {
   const { file } = GUEST_IMPORT
+  const heading = useId()
   return (
     <ValidatedForm
       submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
@@ -310,31 +317,31 @@ function FileForm({
     >
       {(busy, said) => (
         <>
-          <h2 className="text-title-s">{file.title}</h2>
+          <h2 id={heading} className="text-title-s">
+            {file.label}
+          </h2>
 
           <FilePicker
             name="arquivo"
-            label={file.label}
+            label={{ headingId: heading }}
             accept=".zip,application/zip"
             extensions={['.zip']}
             wrongType={file.wrongType}
             copy={file.copy}
             error={said('arquivo') ?? refused}
           />
-          <button
+          <SessionButton
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
+            variant="option"
+            className="self-start"
           >
             <BusyLabel
               busy={busy}
               label={file.send}
               pending={GUEST_IMPORT.sending}
             />
-          </button>
+          </SessionButton>
         </>
       )}
     </ValidatedForm>
@@ -499,12 +506,21 @@ export function GuestImport({
 }: GuestImportProps) {
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
-      <h1
-        id="trazer-gosto"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {GUEST_IMPORT.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        {!skip && (
+          <ScreenBackLink
+            back={{
+              href: back,
+              label: afterNight
+                ? GUEST_IMPORT.afterNight.back
+                : GUEST_IMPORT.back,
+            }}
+          />
+        )}
+        <h1 id="trazer-gosto" className={PAGE_TITLE}>
+          {GUEST_IMPORT.title}
+        </h1>
+      </div>
       {!guest ? (
         <p className="max-w-[60ch] text-pretty text-fg-2">
           {GUEST_IMPORT.notGuest}
@@ -522,16 +538,17 @@ export function GuestImport({
           {sagas}
         </>
       )}
-      <AppLink
-        href={skip ?? back}
-        className={buttonVariants({ variant: 'link', className: 'self-start' })}
-      >
-        {skip
-          ? GUEST_IMPORT.skip
-          : afterNight
-            ? GUEST_IMPORT.afterNight.back
-            : GUEST_IMPORT.back}
-      </AppLink>
+      {skip && (
+        <AppLink
+          href={skip}
+          className={buttonVariants({
+            variant: 'link',
+            className: 'self-start',
+          })}
+        >
+          {GUEST_IMPORT.skip}
+        </AppLink>
+      )}
     </section>
   )
 }
@@ -562,6 +579,7 @@ function OtherFileForm({
 }) {
   const { other, picker } = PERSON_IMPORTS
   const copy = GUEST_IMPORT.more.file
+  const heading = useId()
   return (
     <ValidatedForm
       submit={guestImportSubmit}
@@ -574,31 +592,31 @@ function OtherFileForm({
     >
       {(busy, said) => (
         <>
-          <h3 className="text-title-s">{copy.title}</h3>
+          <h3 id={heading} className="text-title-s">
+            {other.file}
+          </h3>
 
           <FilePicker
             name="arquivo"
-            label={other.file}
+            label={{ headingId: heading }}
             accept=".zip,application/zip,.csv,text/csv,.json,application/json"
             extensions={['.zip', '.csv', '.json']}
             wrongType={other.wrongType}
             copy={picker}
             error={said('arquivo') ?? refused}
           />
-          <button
+          <SessionButton
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
+            variant="option"
+            className="self-start"
           >
             <BusyLabel
               busy={busy}
               label={copy.send}
               pending={GUEST_IMPORT.sending}
             />
-          </button>
+          </SessionButton>
         </>
       )}
     </ValidatedForm>
@@ -636,8 +654,7 @@ export function GuestMoreSources({
 
 // "Queremos ver" (#502): a pill per Casa that puts the film on its Lista da Casa or takes it off, pressed while the
 // film is on it. On a Cartaz card for the Dono (the Session's Casa, else each of hers), and on the Link da Sessão's
-// film sheet for a Presente of the Session's Casa. A plain POST that comes back to `back` before the JavaScript; with
-// it, the page stays where it is and the pill flips once the server took it. A failure goes to the Casa's page, which
+// film sheet for a Presente of the Session's Casa. The page stays where it is and the pill flips once the server took it. A failure goes to the Casa's page, which
 // says so.
 
 /** The id of the form a Cartaz card's pill posts by, for `film` and the
@@ -686,7 +703,7 @@ function PillFields({
 }: PillProps & PillState) {
   return (
     <>
-      <button
+      <FormButton
         ref={
           form
             ? (button) =>
@@ -699,14 +716,11 @@ function PillFields({
         aria-pressed={on}
         aria-label={WANTED_COPY.toggleLabel(pill.list.name, on)}
         onClick={onPress}
-        className={formButtonClass({
-          variant: 'option',
-          className: `gap-sm ${PRESSED_PILL}`,
-        })}
+        variant="toggle"
       >
         {on && <Icon name="check" className="size-4 shrink-0" />}
         <MarkText>{WANTED_COPY.toggle(pill.list.name, pill.one)}</MarkText>
-      </button>
+      </FormButton>
     </>
   )
 }
@@ -737,7 +751,7 @@ function Pill(props: PillProps) {
 }
 
 /** A Cartaz card's pill inside the reply form: its fields name the form
- * after it, and with the JavaScript the press posts that form by `fetch`. */
+ * after it, and the press posts that form by `fetch`. */
 function ReplyPill(props: PillProps) {
   const { list, film } = props
   const [on, setOn] = useState(() => list.films.includes(film))
@@ -771,7 +785,7 @@ function WantedToggle({
 }: {
   lists: readonly WantedList[]
   film: string
-  /** The page to come back to before the JavaScript. */
+  /** The page the post comes back to. */
   back: string
   link?: ListLink
   className?: string

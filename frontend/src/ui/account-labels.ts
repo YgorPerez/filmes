@@ -15,7 +15,6 @@ import {
 } from '#/content/person-action'
 import { listed, MONTHS } from './dates'
 import { ratingFromFive } from './ds/nota'
-import { buttonClass } from './ds/button-class'
 import type { Bonus } from '@filmes/engine'
 import { HOME } from './session-actions'
 
@@ -330,8 +329,6 @@ export const PEOPLE = {
   title: 'Pessoas',
   lead: 'Quem assiste com você e o que o Finder sabe de cada gosto.',
   myTaste: 'Meu gosto',
-  /** The way to the Casas (#487). */
-  households: 'Ver as Casas',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) => `também ${aliases.join(', ')}`,
   empty: 'Nenhuma Pessoa ainda. Acrescente quem assiste com você.',
@@ -593,8 +590,6 @@ export const PERSON = {
     noDatabase: 'As Notas aparecem depois que o banco for reconstruído.',
   },
   contents: 'Nesta página',
-  /** Gosto's chip for what she said of her taste: the tab (#1419). */
-  said: 'O que você disse',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) =>
     namesOnly(aliases).length === 0
@@ -727,8 +722,6 @@ export const PERSON = {
   statementTarget: 'Sobre o quê',
   targetHint: 'opcional: um filme, uma pessoa, um gênero ou uma série',
   targetSearch: 'Busque pelo nome',
-  /** Before the JavaScript, the field takes the ID. */
-  idHint: 'tt… de um filme ou Q… de uma pessoa, gênero ou série',
   groupsLabel: 'ou um grupo',
   targetChip: (label: string, kind: string) => `${label} · ${kind}`,
   film: 'Filme',
@@ -739,10 +732,8 @@ export const PERSON = {
   source: 'Fonte',
   sourceHint: (fallback: string) => `opcional; sem ela, “${fallback}”`,
   ownSourceHint: 'opcional; sem ela, conta como dito por você',
-  filmHint: 'tt… do Catálogo',
   rating: 'Nota',
   noRating: 'sem Nota',
-  noGroup: 'nenhum',
 
   questions: {
     title: 'Perguntas abertas',
@@ -901,10 +892,6 @@ const REQUIRED: Record<string, string> = {
   nome: 'Falta o nome.',
   ano: 'Falta o ano em que nasceu.',
 }
-
-/** A row's small text action (Editar, Tirar on Você disse, #1456): the
- * design system's quiet button, no box, 44px tall. */
-export const ROW_ACTION = buttonClass({ variant: 'quiet' })
 
 /** Como o app escolhe (#1000): the screen's words. Each control has its
  * label and one short line that says what it does. */
@@ -1131,7 +1118,6 @@ export const MODERATION = {
     lead: 'Quem você bloqueou não vê nada seu, e você não vê nada dessa pessoa.',
     none: 'Você não bloqueou ninguém.',
     noneHint: 'Para bloquear alguém, abra o Perfil da pessoa.',
-    back: 'Amigos',
     unavailable: 'Não deu para ler quem você bloqueou agora.',
     since: (date: string) => `desde ${date}`,
     unblock: 'Desbloquear',

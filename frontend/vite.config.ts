@@ -6,6 +6,7 @@ import { nitro } from 'nitro/vite'
 import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
@@ -69,6 +70,7 @@ const appPlugins = (): PluginOption[] => [
   },
   nitro({
     features: { websocket: true },
+    plugins: ['./server/process-exit.ts'],
     handlers: [
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
       // The WebTorrent tracker of the pages that play one torrent (#2574).
@@ -232,10 +234,50 @@ export default defineConfig({
                   test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
+                // The APK's link is on an Android phone's Início (`install-sheet.tsx`)
+                // and in the player. With the `useQuery` it takes along, it stays out
+                // of the other screens' chunks: from there, it brought 1.2 MB of
+                // their code to the first page (#2864).
+                {
+                  name: 'finder-apk',
+                  test: /\/ui\/finder-apk\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                  includeDependenciesRecursively: true,
+                },
                 // Widely used by editors and detail screens, but not by Home.
                 {
                   name: 'film-labels',
                   test: /\/ui\/film-declared\.ts$/,
+                  priority: 7,
+                },
+                // The credits page and the frame it shares with the libraries' notices,
+                // which stay a file of their own: they are long.
+                {
+                  name: 'credits-pages',
+                  test: /\/(?:routes\/creditos\.tsx\?|ui\/credits-shell\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The open sheet and the open modal (#2870) are one popup on the
+                // same Dialog, loaded at the first press of a button.
+                {
+                  name: 'sheet-dialog',
+                  test: /\/ui\/ds\/(?:sheet|modal)-dialog\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What Base UI's sheets (the Dialog, in the Friends screen) and the
+                // popovers, menus and comboboxes that load on demand (#2745) share:
+                // a chunk of its own, so a first popover on Início never fetches
+                // the Friends screen, and the Friends screen none of the popovers.
+                // The data attributes are what those pieces read of the tooltip and the
+                // collapsible: in another chunk, this one imports it back and breaks initialization.
+                // `theme-of` is theirs too, too small for a file of its own.
+                {
+                  name: 'floating',
+                  test: /\/ui\/ds\/theme-of\.ts$|\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
+                  minShareCount: 2,
                   priority: 7,
                 },
                 {
@@ -277,8 +319,9 @@ export default defineConfig({
                   // Friends and Explore share the list controls. Keep filters
                   // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
+                  // The Casa's fields are built on the ones here.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },
@@ -327,6 +370,7 @@ export default defineConfig({
     // The stories run in a Chrome (`vitest.stories.config.ts`).
     exclude: ['src/**/*.browser.test.tsx'],
     environment: 'node',
+    maxWorkers: localWorkers(1),
     // The DOM tests (`@vitest-environment happy-dom`) run with reduced
     // motion, so a Voto counts at once; a test that wants the animation
     // stubs `matchMedia`.
@@ -352,6 +396,9 @@ export default defineConfig({
     // The engine's fixture (English filmes-dados and config, the database
     // the engine builds), for the tests that run the real engine
     // (`useFixture`). Built once and cached, as in the engine's own tests.
-    globalSetup: ['../packages/engine/test/global-setup.ts'],
+    globalSetup: [
+      '../scripts/end-with-runner.ts',
+      '../packages/engine/test/global-setup.ts',
+    ],
   },
 })

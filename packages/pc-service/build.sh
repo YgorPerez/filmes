@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the PC service (#1938) for each target given: filmes-motor and,
 # beside it, rivulet-engine from the same pinned and patched source as the
-# Finder app (packages/finder/android/engine/source.sh), so the browser on a PC and the app
+# Finder app (packages/finder/modules/finder-device/android/engine/source.sh), so the browser on a PC and the app
 # play through the same engine. Each target goes to <out>/<os>-<arch>/ and to
 # <out>/filmes-motor-<os>-<arch>.tar.gz (Linux) or, with WiX 5 (`wix`) on the
 # PATH, the per-user installer <out>/filmes-motor-<os>-<arch>.msi (Windows).
@@ -18,7 +18,7 @@ set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 shift
 here=$(cd "$(dirname "$0")" && pwd)
-. "$here/../finder/android/engine/source.sh"
+. "$here/../finder/modules/finder-device/android/engine/source.sh"
 service_version=${FILMES_MOTOR_VERSION:-0.0.1}
 
 work=$(mktemp -d)

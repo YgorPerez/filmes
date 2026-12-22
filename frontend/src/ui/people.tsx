@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
@@ -63,7 +64,7 @@ import {
   exportPath,
 } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/session-request'
-import { formButtonClass, buttonClass, FIELD } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import {
   PEOPLE,
   PERSON,
@@ -71,7 +72,6 @@ import {
   MY_START,
   PERSON_CHILD_AGE,
   COMPATIBILITY,
-  ROW_ACTION,
 } from './account-labels'
 import {
   OwnerTag,
@@ -92,11 +92,13 @@ import {
   Section,
 } from './person-parts'
 import { RowArrow, Breakable } from './ds/avatar'
-import { Panel, ScreenBackLink, Screen } from './ds/page-head'
+import { Screen } from './ds/page-head'
+import { Panel } from './ds/panel'
+import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
 import { guideSteps, isSkipped } from './session-actions'
-import { SegmentedLinks } from './ds/segmented'
+import { SegmentedLinks } from './ds/segmented-links'
 import type {
   Compatibility,
   CompatibilityFilm,
@@ -109,7 +111,8 @@ import type {
   PersonImports,
   SourceFilms,
 } from '@filmes/engine'
-import { FoldRow } from './ds/fold-row'
+import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
+import { FavoritePosters } from './favorite-posters'
 import { ratingFromFive } from './ds/nota'
 import { TargetField, type Target } from './film-lookup'
 import { useHydrated } from '@tanstack/react-router'
@@ -118,7 +121,7 @@ import type { ShowsView } from '#/platform/film-page'
 import { ShowProgress } from './stale-sessions'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
-import { YOU_BACK, shortDate, weekdayDate } from './dates'
+import { TAB_LANDINGS, YOU_BACK, shortDate, weekdayDate } from './dates'
 import { RatingScale } from './rating-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
@@ -137,6 +140,7 @@ import {
   type ExportList,
 } from './imports'
 import { PERSON_IMPORTS as COPY, rssUser, type Resolved } from './import-status'
+import { Checkbox } from './shadcn/checkbox'
 
 /** The create form as it comes back: why it was refused, what was typed. */
 export type CreateState = {
@@ -183,34 +187,23 @@ const knownOf = ({ ratings, vetoes }: PersonEntry) => {
 /** A Pessoa on the list: a link to her page, with how much the filmes
  * knows of her. */
 function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
-  const { person, name, owner } = entry
   const aliases = aliasesOf(entry.aliases, mine)
+  const hint = [
+    mine ? PEOPLE.myTaste : null,
+    aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
+    entry.childAge === undefined ? null : PEOPLE.child(entry.childAge),
+    ...knownOf(entry),
+  ].filter((part) => part !== null)
   return (
-    <li>
-      <AppLink
-        href={personPath(person, mine)}
-        className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
-      >
-        <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
-          <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-            <span className="font-display text-row-title">{name}</span>
-            {owner && <OwnerTag />}
-          </span>
-          <Meta
-            parts={[
-              mine ? PEOPLE.myTaste : null,
-              aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
-              entry.childAge === undefined
-                ? null
-                : PEOPLE.child(entry.childAge),
-              ...knownOf(entry),
-            ]}
-          />
-        </span>
-        <span className="flex items-center px-xl">
-          <RowArrow />
-        </span>
-      </AppLink>
+    <li className="not-first:border-t not-first:border-line">
+      <LinkRow
+        item={{
+          href: personPath(entry.person, mine),
+          label: entry.name,
+          hint: hint.join(' · '),
+          aside: entry.owner && <OwnerTag />,
+        }}
+      />
     </li>
   )
 }
@@ -237,32 +230,22 @@ export function PeopleList({
   create?: CreateState
 }) {
   return (
-    // The column of a Pessoa's page (#273): from the list to one of them,
-    // the left edge stays; the list itself keeps a reading width in it.
-    <main className="mx-auto flex max-w-[720px] flex-col gap-3xl px-2xl py-3xl min-[900px]:max-w-[1040px] min-[900px]:*:max-w-[656px]">
-      <div className="flex flex-col gap-sm">
-        <h1 className="font-display text-page-title">{PEOPLE.title}</h1>
-        <p className="text-ink-2">{PEOPLE.lead}</p>
-      </div>
-      {/* The Casas are groups of Pessoas (#487): their way in is here, so
-          the bar keeps its four tabs. */}
-      <AppLink
-        href={HOUSEHOLDS_PATH}
-        className={formButtonClass({
-          variant: 'option',
-          className: 'self-start',
-        })}
-      >
-        {PEOPLE.households}
-      </AppLink>
+    <Screen
+      title={PEOPLE.title}
+      lead={PEOPLE.lead}
+      back={{ href: '/amigos', label: TAB_LANDINGS.friends.title }}
+    >
       {gone && <Alert>{PEOPLE.gone[gone]}</Alert>}
       {removed && <PlainNotice>{PEOPLE.removed}</PlainNotice>}
       {!people ? (
         <Alert>{PEOPLE.unavailable}</Alert>
       ) : people.length === 0 ? (
-        <p className="text-ink-2">{PEOPLE.empty}</p>
+        <p className="text-fg-2">{PEOPLE.empty}</p>
       ) : (
-        <ul className="flex flex-col gap-xs" aria-label={PEOPLE.title}>
+        <ul
+          className="overflow-hidden rounded-md border border-line bg-raised"
+          aria-label={PEOPLE.title}
+        >
           {selfFirst(people, self).map((entry) => (
             <PersonRow
               key={entry.person}
@@ -273,7 +256,12 @@ export function PeopleList({
         </ul>
       )}
       {people && <CreateForm state={create} admin={admin} />}
-    </main>
+      {/* The Casas are groups of Pessoas (#487): a row after them, not the
+          page's first action (#2834). */}
+      <LinkList
+        items={[{ href: HOUSEHOLDS_PATH, ...TAB_LANDINGS.you.households }]}
+      />
+    </Screen>
   )
 }
 
@@ -304,27 +292,19 @@ function useCreatePost(refusal: CreateState['refusal']) {
   return { refused, field, alert, fieldProps, ...post }
 }
 
-/** "É Dono", in the kit's 20px box, as the import page's consent
- * (#273). */
+/** "É Dono", in shadcn's Checkbox (#273, #2747). */
 function OwnerBox({ checked }: { checked: boolean | undefined }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input
-        type="checkbox"
-        name="dono"
-        value="sim"
-        defaultChecked={checked}
-        className="size-5 shrink-0 accent-ink"
-      />
+      <Checkbox name="dono" value="sim" defaultChecked={checked} />
       <span className="font-semibold">{PEOPLE.create.owner}</span>
     </label>
   )
 }
 
-/** "Acrescentar Pessoa": a plain POST, so it works before the JavaScript.
- * Open, with what was typed and why not, when the server refused it. With
- * the JavaScript (#235), it posts by `fetch`: a refusal shows in place,
- * over what was typed, and the new Pessoa's page opens without reloading. */
+/** "Acrescentar Pessoa": it posts by `fetch` (#235). A refusal shows in
+ * place, over what was typed, and the new Pessoa's page opens without
+ * reloading. */
 function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
   const { create } = PEOPLE
   const typed = state?.typed ?? {}
@@ -373,8 +353,8 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           />
         </div>
         <OwnerBox checked={typed.owner} />
-        {/* A Dono's e-mail, only once "É Dono" is marked: CSS, so it
-            works before the JavaScript (#273). */}
+        {/* A Dono's e-mail, only once "É Dono" is marked: CSS
+            alone (#273). */}
         <div className="hidden flex-col gap-xl group-has-checked/new:flex">
           <ActionTextField
             name="email"
@@ -409,7 +389,7 @@ function NameForm({
   slug: string
   name: string
   back?: 'inicio'
-  /** The field the server refused, before the JavaScript. */
+  /** The field the server refused. */
   problem?: FieldProblem | null
 }) {
   return (
@@ -554,11 +534,18 @@ const MY_TASTE_TABS_COPY = {
 } as const
 
 // Meu gosto's tabs (#926, #1419): Gosto and O que você disse (#1300); Dados and Conta are pages of their own, reached
-// from Você. Each tab is a link (`?aba=`), so switching works without the JavaScript, as the Estatísticas' year tabs;
+// from Você. Each tab is a link (`?aba=`), as the Estatísticas' year tabs;
 // with it, the router opens them (`data-route`, #1041). The one open is marked, `aria-current`. A segmented control
 // that scrolls sideways on the phone (#1044): wrapped in two rows, the tabs read as buttons.
 
-function MyTasteTabs({ current }: { current: MyTasteTab }) {
+function MyTasteTabs({
+  current,
+  said,
+}: {
+  current: MyTasteTab
+  /** How many Vetos, Declarados and Relatos she has: Você disse's. */
+  said: number
+}) {
   return (
     <SegmentedLinks
       label={MY_TASTE_TABS_COPY.label}
@@ -567,6 +554,7 @@ function MyTasteTabs({ current }: { current: MyTasteTab }) {
       options={MY_TASTE_TABS.map((tab) => ({
         href: myTastePath(tab),
         label: MY_TASTE_TABS_COPY.tabs[tab],
+        count: tab === 'disse' ? said : undefined,
         current: tab === current,
       }))}
     />
@@ -866,9 +854,9 @@ const TASTE_ANALYSIS = {
   more: (n: number) => `e mais ${films(n)}`,
 }
 
-// Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, numbered. "Editar Favoritos" folds the
+// Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
 // editor: each film moves up or down or leaves, and the Catálogo search adds one at the end while there is room. Each
-// change is a plain post of the whole new list (`acao=favoritos`, `filmes`), so it works before the JavaScript.
+// change posts the whole new list (`acao=favoritos`, `filmes`).
 
 type Favorite = Pick<FavoriteJson, 'film' | 'title' | 'year'>
 
@@ -888,7 +876,7 @@ function FavoritesSlip({
   status,
 }: {
   slug: string
-  favorites: readonly Favorite[]
+  favorites: PersonPage['favorites']
   /** On her own page (Meu gosto), the lead speaks to her. */
   own: boolean
   /** The editor open from the start: a post of it came back here. */
@@ -907,11 +895,7 @@ function FavoritesSlip({
       {favorites.length === 0 ? (
         <p className="text-ink-2">{FAVORITES.empty}</p>
       ) : (
-        <ol className="flex list-decimal flex-col gap-xs pl-xl">
-          {favorites.map((f) => (
-            <li key={f.film}>{FAVORITES.titled(f.title, f.year)}</li>
-          ))}
-        </ol>
+        <FavoritePosters favorites={favorites} />
       )}
       <FoldRow summary={FAVORITES.edit} open={open}>
         <FavoritesEditor slug={slug} favorites={favorites} />
@@ -987,7 +971,7 @@ function FavoriteRow({
             films={moved(films, i, i - 1)}
             label={FAVORITES.up(f.title)}
           >
-            ↑
+            <Icon name="chevron" className="size-5 rotate-180" />
           </Change>
         )}
         {i < films.length - 1 && (
@@ -996,7 +980,7 @@ function FavoriteRow({
             films={moved(films, i, i + 1)}
             label={FAVORITES.down(f.title)}
           >
-            ↓
+            <Icon name="chevron" className="size-5" />
           </Change>
         )}
         <Change
@@ -1314,8 +1298,6 @@ type PersonScreenProps = {
   /** On Meu gosto, "Avisos neste aparelho" (#582): her browsers, null
    * when the engine could not read them. */
   push?: PushSettingsView | null
-  /** Before the JavaScript, the item open for editing (`?editar=`). */
-  editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
   /** Her shows in progress and finished (#520); null when the engine
@@ -1340,11 +1322,10 @@ type PersonScreenProps = {
  * (#273); then her Sessões and Notas on the left, and on the right what
  * the Dono acts on: the open questions, the Vetos, and "Afinar" folded
  * (Declarados, Relatos, Como o app escolhe, Acesso). Meu gosto opens with its
- * glance and the setup guide's leftovers (`start`). Every form is a plain
- * POST that comes back to the ficha that posted it (`spot`, `#<spot>`),
- * which says what happened (`notice`, `refusal`, the refused field in
- * `problem`); with the JavaScript, it goes by `fetch` and reloads the
- * page in place (`ActionForm`). `page` is null when the engine cannot run
+ * glance and the setup guide's leftovers (`start`). Every form
+ * posts by `fetch` and reloads the page in place (`ActionForm`); the ficha
+ * that posted it (`spot`, `#<spot>`) says what happened (`notice`,
+ * `refusal`, the refused field in `problem`). `page` is null when the engine cannot run
  * on this server. */
 export function PersonScreen({
   slug,
@@ -1360,7 +1341,6 @@ export function PersonScreen({
   profile,
   myData,
   push,
-  editing,
   saved,
   shows = null,
   showDone,
@@ -1379,20 +1359,20 @@ export function PersonScreen({
       className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-4 pt-2 pb-10 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
     >
       {banner}
-      <ScreenBackLink
-        back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
-      />
       {shown === null ? (
-        <Alert>{PERSON.unavailable}</Alert>
+        <>
+          <ScreenBackLink back={backOf(own)} />
+          <Alert>{PERSON.unavailable}</Alert>
+        </>
       ) : (
         <PostedAt.Provider
           value={{ spot, notice, refusal, problem, name: shown.name, own }}
         >
           <ActionForms name={shown.name}>
-            <EditingItem initial={editing} saved={saved}>
+            <EditingItem saved={saved}>
               <PersonHeader slug={slug} page={shown} own={own} part={tab} />
               {own && (tab === 'gosto' || tab === 'disse') && (
-                <MyTasteTabs current={tab} />
+                <MyTasteTabs current={tab} said={saidCount(shown)} />
               )}
               <PersonColumns
                 slug={slug}
@@ -1429,6 +1409,10 @@ export function PersonScreen({
     </main>
   )
 }
+
+/** The way back: Você from her own page, the Pessoas from another's. */
+const backOf = (own: boolean) =>
+  own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }
 
 /** A child under 13 is not asked the taste questions (#1299): she does
  * not read them, and a Dono answering for her would only guess. */
@@ -1732,13 +1716,7 @@ function TraktStatus({ state }: { state: 'connected' | 'disconnected' }) {
 export function UnknownPerson() {
   const { unknown } = PERSON
   return (
-    // The Pessoa route is `wide`, so the bar is: the block takes its
-    // column too (#273).
-    <main className="mx-auto flex max-w-[720px] flex-col gap-xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
-      <div className="flex flex-col gap-xs">
-        <h1 className="font-display text-page-title">{unknown.title}</h1>
-        <p className="max-w-[60ch] text-ink-2">{unknown.lead}</p>
-      </div>
+    <Screen title={unknown.title} lead={unknown.lead}>
       <AppLink
         href="/pessoas"
         className={buttonClass({
@@ -1748,7 +1726,7 @@ export function UnknownPerson() {
       >
         {unknown.back}
       </AppLink>
-    </main>
+    </Screen>
   )
 }
 
@@ -1776,7 +1754,8 @@ function PersonHeader({
   const here = spot === undefined && !stale
   return (
     <>
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={backOf(own)} />
         {/* The sticker beside the h1, not in it: the heading is her name
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
@@ -2281,9 +2260,10 @@ function Glance({
 
 /** Meu gosto's fichas that hold something, as a row of links with how
  * many: the page is long, and the Dono comes for one of them. The Vetos,
- * Declarados and Relatos are in O que você disse (#1300). */
+ * Declarados and Relatos are in Você disse, which counts them on its tab
+ * (#1300, #2834). */
 function Contents({ page }: { page: PersonPage }) {
-  const entries = contentsOf(page)
+  const entries = tasteParts(page).filter(([id, , n]) => n > 0 && !SAID.has(id))
   if (entries.length === 0) return null
   return (
     <nav aria-label={PERSON.contents}>
@@ -2291,7 +2271,7 @@ function Contents({ page }: { page: PersonPage }) {
         {entries.map(([id, title, n]) => (
           <li key={id}>
             <AppLink
-              href={id === 'disse' ? myTastePath('disse') : `#${id}`}
+              href={`#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
@@ -2303,19 +2283,11 @@ function Contents({ page }: { page: PersonPage }) {
   )
 }
 
-/** Gosto's row of what holds something: the fichas of this tab, and
- * what she said (Vetos, Declarados, Relatos) as one "O que você disse",
- * the tab they are in (#1419). */
-function contentsOf(page: PersonPage) {
-  const parts = tasteParts(page).filter(([, , n]) => n > 0)
-  const said = parts
+/** What she said: the count on the tab Você disse (#2834). */
+const saidCount = (page: PersonPage) =>
+  tasteParts(page)
     .filter(([id]) => SAID.has(id))
     .reduce((sum, [, , n]) => sum + n, 0)
-  const here: (readonly [string, string, number])[] = parts.filter(
-    ([id]) => !SAID.has(id),
-  )
-  return said > 0 ? [...here, ['disse', PERSON.said, said] as const] : here
-}
 
 /** The fichas the Afinar fold holds. */
 const REFINE = new Set(['declarados', 'relatos', 'acesso'])
@@ -2641,7 +2613,8 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="primary">{vetoes.save}</Submit>
+              {/* The page's next step holds the velvet (#2731). */}
+              <Submit variant="commit">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>
@@ -3098,18 +3071,13 @@ const Editing = createContext<{
 })
 
 function EditingItem({
-  initial,
   saved,
   children,
 }: {
-  initial?: string
   saved?: string
   children: ReactNode
 }) {
-  const [state, setState] = useState<EditState>({
-    ...CLOSED,
-    open: initial ?? null,
-  })
+  const [state, setState] = useState<EditState>(CLOSED)
   const close = () => setState((was) => ({ ...CLOSED, closed: was.open }))
   const hold = (was: EditState) => ({
     ...was,
@@ -3242,11 +3210,9 @@ const firstField = (item: HTMLElement | null) =>
     'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
   ) ?? null
 
-const LINK = buttonClass({ variant: 'quiet' })
-
-/** "Editar": opens the item's form. Before the JavaScript, a link the
- * server opens it for (`?editar=`). A small text button, as "Tirar"
- * beside it (#1456). */
+/** "Editar": opens the item's form. A small text button, as "Tirar"
+ * beside it (#1456). It is in no form, which would hold an early tap: it
+ * waits disabled until the page hydrates (#984). */
 function EditOpen({ id, label }: { id: string; label: string }) {
   const hydrated = useHydrated()
   const editing = useContext(Editing)
@@ -3255,26 +3221,17 @@ function EditOpen({ id, label }: { id: string; label: string }) {
   useEffect(() => {
     if (back) button.current?.focus()
   }, [back])
-  if (!hydrated)
-    return (
-      <AppLink
-        href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`}
-        aria-label={PERSON.edit.label(label)}
-        className={ROW_ACTION}
-      >
-        {PERSON.edit.open}
-      </AppLink>
-    )
   return (
-    <button
+    <Button
       ref={button}
       type="button"
+      disabled={!hydrated}
       aria-label={PERSON.edit.label(label)}
       onClick={() => editing.open(id)}
-      className={ROW_ACTION}
+      variant="quiet"
     >
       {PERSON.edit.open}
-    </button>
+    </Button>
   )
 }
 
@@ -3333,7 +3290,7 @@ function EditForm({
         >
           {children}
         </div>
-        <EditButtons id={id} close={editing.close} />
+        <EditButtons close={editing.close} />
       </ActionForm>
     </li>
   )
@@ -3354,21 +3311,14 @@ const editKeys = (leave: () => void) => (event: KeyboardEvent<HTMLElement>) => {
   leave()
 }
 
-/** Salvar, and Cancelar: a button once hydrated, a link before. */
-function EditButtons({ id, close }: { id: string; close: () => void }) {
-  const hydrated = useHydrated()
+/** Salvar, and Cancelar. */
+function EditButtons({ close }: { close: () => void }) {
   return (
     <span className="flex flex-wrap items-center gap-lg">
       <Submit variant="commit">{PERSON.save}</Submit>
-      {hydrated ? (
-        <button type="button" onClick={close} className={LINK}>
-          {PERSON.edit.cancel}
-        </button>
-      ) : (
-        <AppLink href={`?#${itemAnchor(id)}`} className={LINK}>
-          {PERSON.edit.cancel}
-        </AppLink>
-      )}
+      <Button type="button" onClick={close} variant="quiet">
+        {PERSON.edit.cancel}
+      </Button>
     </span>
   )
 }
@@ -3516,9 +3466,8 @@ export type ImportDoneView = {
  * files, then the sources; right after an import, the sources fold under
  * "Importar mais" (#1421). Levar daqui is linked once, at the foot. A
  * refusal shows under the
- * form that was sent (`refusedIn`), with its field marked. Every form is
- * a plain POST (the upload multipart) that comes back here; with the
- * JavaScript, by `fetch`, without a reload (#240). `page` is `'unknown'`
+ * form that was sent (`refusedIn`), with its field marked. Every form
+ * posts by `fetch` (the upload multipart), without a reload (#240). `page` is `'unknown'`
  * when no Pessoa has the slug, null when the engine cannot run on this
  * server. */
 export function PersonImportsScreen({
@@ -3749,7 +3698,7 @@ function Sources({
       aria-labelledby="de-onde"
       className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
     >
-      <h2 id="de-onde" className="font-display text-title">
+      <h2 id="de-onde" className="text-title-m">
         {sources.title(page.name, page.own)}
       </h2>
       <div ref={feedback} className="flex flex-col">
@@ -3802,7 +3751,7 @@ const actionOf = (slug: string, form?: FormName) =>
   `/importar/${encodeURIComponent(slug)}/acao${form ? `?de=${form}` : ''}`
 
 /** A form of this page: a POST, multipart when it sends a file, by `fetch`
- * once the JavaScript is in (#240). `form` names it in the action, so a
+ * (#240). `form` names it in the action, so a
  * refusal comes back to it. `children` see whether its post is running. */
 function ImportForm({
   values,
@@ -4570,13 +4519,7 @@ function Rss({
 function Consent({ name }: { name: string }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
-      <input
-        type="checkbox"
-        name="consentimento"
-        value="sim"
-        required
-        className="mt-0.5 size-5 shrink-0 accent-ink"
-      />
+      <Checkbox name="consentimento" value="sim" required />
       <span>{COPY.rss.consent(name)}</span>
     </label>
   )
@@ -4590,7 +4533,7 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
   return (
     <div className="flex flex-col gap-xs">
       <FieldLabel label={rss.user} hint={rss.userHint}>
-        <input
+        <Input
           type="text"
           name="usuario"
           required
@@ -4599,7 +4542,6 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
           spellCheck={false}
           aria-invalid={refused ? true : undefined}
           aria-describedby={refused ? id : undefined}
-          className={FIELD}
         />
       </FieldLabel>
       {refused && (

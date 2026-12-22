@@ -214,7 +214,6 @@ function changeExisting(
 function saveList(list: ListEdit['list'], { engine, owner }: Caller) {
   const data = listEdit({
     ...list,
-    query: list.query ?? '',
     description: list.description ?? '',
     items: list.items.map(({ film, note }) => ({ film, note: note ?? '' })),
   })

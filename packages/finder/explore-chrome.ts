@@ -21,6 +21,7 @@ import {
   type OtherFilter,
 } from './filter-query.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
+import { KIND_CHOICES } from './kind-choices.ts'
 
 export {
   EXPLORE_WORDS,
@@ -103,8 +104,18 @@ export type ExploreActiveChip = {
   readonly removed: string
 }
 
+/** The Destaques that are lists of their own, under the same header
+ * (#2715): the Lançamentos and Chegou. */
+export const EXPLORE_HIGHLIGHTS = ['lancamentos', 'chegou'] as const
+export type ExploreHighlight = (typeof EXPLORE_HIGHLIGHTS)[number]
+
+/** Where a Destaque of its own leads: Explorar with it, or with none. */
+export type HighlightTarget = { readonly destaque?: ExploreHighlight }
+
 export type ExploreChrome = {
   readonly kinds: ReadonlyArray<ExploreChoice>
+  /** Lançamentos and, with Serviços, Chegou: none in a group. */
+  readonly highlights: ReadonlyArray<ExploreChoice<HighlightTarget>>
   readonly shelves: ReadonlyArray<ExploreChoice>
   /** None in a group, whose Recomendação has its own order. */
   readonly sort?: ExploreSort
@@ -415,14 +426,28 @@ export function exploreChrome(
   {
     visitor = false,
     group = false,
-  }: { visitor?: boolean; group?: boolean } = {},
+    arrivals = false,
+    highlight,
+  }: {
+    visitor?: boolean
+    group?: boolean
+    /** One of her Casas has Serviços: Chegou is a Destaque (#1419). */
+    arrivals?: boolean
+    /** The Destaque of its own on (#2716): its list under the row. */
+    highlight?: ExploreHighlight
+  } = {},
 ): ExploreChrome {
+  if (highlight && !group)
+    return highlightChrome(highlight, options, {
+      arrivals: arrivals && !visitor,
+    })
   const now = SORT_LABELS[search.ordem ?? 'votos']
   const others = otherChips(search, options.topRated.size, !visitor)
   const quick = quickChips(options, search, !visitor)
   if (group)
     return {
       kinds: kindChoices(search),
+      highlights: [],
       shelves: [],
       quick: quick.filter((chip) => chip.id !== 'seen'),
       active: activeChips(options, search, others),
@@ -430,6 +455,7 @@ export function exploreChrome(
     }
   return {
     kinds: kindChoices(search),
+    highlights: highlightChoices(undefined, { arrivals: arrivals && !visitor }),
     shelves: shelfChoices(search, options.topRated.size),
     sort: {
       text: EXPLORE_WORDS.sortBy(now),
@@ -439,6 +465,25 @@ export function exploreChrome(
     quick,
     active: activeChips(options, search, others),
     more: moreOn(search),
+  }
+}
+
+/** The row while a Destaque of its own is on (#2716): no kind on (each
+ * leads to the Galeria of its kind), the Destaque on (a second tap goes
+ * back), the Galeria's shelves, and no filter, order nor chip of what is
+ * on, which are the Galeria's. */
+function highlightChrome(
+  highlight: ExploreHighlight,
+  options: ExploreOptions,
+  { arrivals }: { arrivals: boolean },
+): ExploreChrome {
+  return {
+    kinds: kindChoices({}).map((choice) => ({ ...choice, on: false })),
+    highlights: highlightChoices(highlight, { arrivals }),
+    shelves: shelfChoices({}, options.topRated.size),
+    quick: [],
+    active: [],
+    more: 0,
   }
 }
 
@@ -465,7 +510,6 @@ export function shelfChoices(
   search: GallerySearch,
   topRated: number,
 ): ExploreChoice[] {
-  if (search.tipo === 'serie') return []
   const state = galleryListState(search)
   const top = search.maior_nota === 'sim'
   return [
@@ -484,16 +528,47 @@ export function shelfChoices(
   ]
 }
 
-/** Filmes and Séries: the query of each kind, the page's own on. */
-const kindChoices = (search: GallerySearch): ExploreChoice[] =>
-  (
-    [
-      [EXPLORE_WORDS.films, undefined],
-      [EXPLORE_WORDS.shows, 'serie'],
-    ] as const
-  ).map(([label, tipo]) => ({
-    key: tipo ?? 'filme',
+/** Todos, Filmes, Séries and Anime (#2713): the query of each kind, the
+ * page's own on. */
+export const kindChoices = (search: GallerySearch): ExploreChoice[] =>
+  KIND_CHOICES.map(([label, tipo]) => ({
+    key: tipo ?? 'todos',
     label,
     on: search.tipo === tipo,
     next: gallerySearch({ ...search, tipo }),
   }))
+
+/** Lançamentos and Chegou as Destaques (#2715): each leads to Explorar
+ * with its list, and a second tap back to the plain one. Chegou only when
+ * one of her Casas has Serviços, or while it is the one on. */
+export function highlightChoices(
+  current: ExploreHighlight | undefined,
+  { arrivals }: { arrivals: boolean },
+): ExploreChoice<HighlightTarget>[] {
+  const words = {
+    lancamentos: EXPLORE_WORDS.releases,
+    chegou: EXPLORE_WORDS.arrivals,
+  } as const
+  return EXPLORE_HIGHLIGHTS.filter(
+    (key) => key !== 'chegou' || arrivals || current === 'chegou',
+  ).map((key) => ({
+    key,
+    label: words[key],
+    on: current === key,
+    next: current === key ? {} : { destaque: key },
+  }))
+}
+
+/** The parts of Explorar's chip row, in the order every client draws
+ * them (#2715, spec #2709 D5): the kind, the Destaques of their own
+ * (Lançamentos, Chegou), the shelves, the quick filters, Ordenar and the
+ * chips of what is on. */
+export const EXPLORE_ROW = [
+  'kinds',
+  'highlights',
+  'shelves',
+  'quick',
+  'sort',
+  'active',
+] as const
+export type ExploreRowPart = (typeof EXPLORE_ROW)[number]

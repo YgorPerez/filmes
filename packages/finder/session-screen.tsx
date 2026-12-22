@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert,
   BackHandler,
   AccessibilityInfo,
   Animated,
@@ -12,20 +11,14 @@ import {
   Text,
   View,
 } from 'react-native'
+import type { ViewNode } from './native-refs'
 import { TellSession } from './tell-session'
 import { BillboardEditor } from './billboard-editor'
-import { Choice, label, onBrandLabel, link } from './access'
+import { BackLink, PageTitle, SectionTitle } from './page-parts'
+import { Button } from './ui/button'
+import { Choice, label, link, primaryLabel } from './access'
 import { GroupDetails } from './title-sections'
-import {
-  surface,
-  alert,
-  body,
-  codeStyle,
-  heading,
-  Artwork,
-  More,
-  TitleCard,
-} from './cinema'
+import { alert, body, heading, Artwork, More, TitleCard } from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
@@ -50,16 +43,22 @@ import {
   sharedVoting,
   votingTransition,
   type SharedAction,
+  cardNotes,
   inviteWords,
+  tellFirst,
   missingOf,
   missingVotes,
   tonightCaption,
   type SessionCard,
   type SessionInvite,
   type SessionView,
+  type SessionVote,
   type SharedVote,
   voteLines,
 } from './session-view'
+import { BarRoom } from './viewport-root'
+import { landFocus } from './tv-focus'
+import { ask } from './question'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
 // model the web's Cartaz reads, drawn here. The TV is the room's shared
@@ -84,6 +83,16 @@ export type SessionScreenProps = {
   originCard?: string
   open: (card: SessionCard) => void
   posterWidth: number
+  /** The day it is here, ISO; a story fixes it. */
+  today?: string
+}
+
+/** The device's own calendar day, ISO. */
+function deviceDay() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-')
 }
 
 export function SessionScreen(props: SessionScreenProps) {
@@ -163,15 +172,23 @@ export function SessionScreen(props: SessionScreenProps) {
   return (
     <ScrollView
       scrollEnabled={!choosing}
-      contentContainerClassName={
-        choosing ? 'flex-1' : tv ? 'gap-4 p-7' : 'gap-4 p-4.5'
-      }
+      // The app's frame already gives the margin (#2885); this scroll
+      // takes it over, so the posters still reach the screen's edges.
+      className={choosing ? undefined : '-mx-5'}
+      contentContainerClassName={choosing ? 'flex-1' : 'gap-4 px-5 py-1'}
     >
       {!choosing &&
         (!view?.shared || billboard || !view.canVote || view.matches) && (
-          <Choice quiet onPress={back}>
-            <Text className={link}>{backLabel}</Text>
-          </Choice>
+          // The Sessão's own next step takes the TV's focus once it shows.
+          <BackLink
+            // A boolean always: without one BackLink takes the focus (#2709).
+            preferred={
+              !view ||
+              (!!view.shared && !view.canVote && !view.tonight && !view.matches)
+            }
+            label={backLabel}
+            onPress={back}
+          />
         )}
       {view ? (
         <SessionBody
@@ -220,6 +237,7 @@ function SessionBody({
   open,
   originCard,
   posterWidth,
+  today,
 }: SessionScreenProps & {
   again: () => Promise<void>
   view: SessionView
@@ -298,9 +316,7 @@ function SessionBody({
       const { lead, starters } = sharedVoting.pause(turn, view.members)
       return (
         <>
-          <Text accessibilityRole="header" className={heading}>
-            {sharedVoting.lost}
-          </Text>
+          <PageTitle>{sharedVoting.lost}</PageTitle>
           <Text className={body}>{lead}</Text>
           {starters.map((member) => (
             <Choice
@@ -331,16 +347,17 @@ function SessionBody({
     if (turn.handoff)
       return (
         <>
-          <Text className={heading}>
+          <PageTitle>
             {tv ? 'Passe o controle para ' : 'Passe o celular para '}
             {voter.name}
-          </Text>
+          </PageTitle>
           <Text className={body}>{sharedVoting.count(turn.films.length)}</Text>
           <Choice
+            primary
             preferred
             onPress={() => void act(voter.person, 'begin', film.id)}
           >
-            <Text className={label}>Sou {voter.name}, começar</Text>
+            <Text className={primaryLabel}>Sou {voter.name}, começar</Text>
           </Choice>
           {replay}
           <Choice quiet onPress={() => setBillboard(true)}>
@@ -385,18 +402,17 @@ function SessionBody({
                 compact
                 accessibilityLabel="Mais ações do filme"
                 onPress={() =>
-                  Alert.alert(
-                    film.title,
-                    'Quer vetar este filme nas próximas sessões?',
-                    [
-                      { text: 'Cancelar', style: 'cancel' },
+                  ask({
+                    title: film.title,
+                    text: 'Quer vetar este filme nas próximas sessões?',
+                    answers: [
                       {
                         text: 'Nunca mais',
                         onPress: () =>
                           void act(voter.person, 'answer', film.id, 'never'),
                       },
                     ],
-                  )
+                  })
                 }
               >
                 <More />
@@ -411,41 +427,43 @@ function SessionBody({
               <Text className={label}>?</Text>
             </Choice>
           </View>
-          <View className="min-h-12 flex-row flex-wrap items-center justify-between">
+          <View className="min-h-12 flex-row flex-wrap items-center">
             <Text className={body}>
               Filme {turn.at + 1} de {turn.films.length}
             </Text>
-            {!seen && turn.canPass && (
-              <Choice
-                quiet
-                compact
-                onPress={() => {
-                  const pass = () => void act(voter.person, 'pass', film.id)
-                  const question = sharedVoting.passQuestion(turn)
-                  if (!question) return pass()
-                  Alert.alert(
-                    question,
-                    undefined,
-                    [
-                      { text: sharedVoting.continueVoting, style: 'cancel' },
-                      { text: sharedVoting.passAnyway, onPress: pass },
-                    ],
-                    { cancelable: true },
-                  )
-                }}
-              >
-                <Text className={link}>{sharedVoting.pass}</Text>
-              </Choice>
-            )}
-            {!seen && turn.at > 0 && (
-              <Choice
-                compact
-                quiet
-                onPress={() => void act(voter.person, 'undo', film.id)}
-              >
-                <Text className={link}>Desfazer</Text>
-              </Choice>
-            )}
+            {/* At the right, the pass always last: Desfazer comes from the
+             * second film on and moves nothing (#2885). */}
+            <View className="ml-auto flex-row items-center">
+              {!seen && turn.at > 0 && (
+                <Choice
+                  compact
+                  quiet
+                  onPress={() => void act(voter.person, 'undo', film.id)}
+                >
+                  <Text className={link}>Desfazer</Text>
+                </Choice>
+              )}
+              {!seen && turn.canPass && (
+                <Choice
+                  quiet
+                  compact
+                  onPress={() => {
+                    const pass = () => void act(voter.person, 'pass', film.id)
+                    const question = sharedVoting.passQuestion(turn)
+                    if (!question) return pass()
+                    ask({
+                      title: question,
+                      cancel: sharedVoting.continueVoting,
+                      answers: [
+                        { text: sharedVoting.passAnyway, onPress: pass },
+                      ],
+                    })
+                  }}
+                >
+                  <Text className={link}>{sharedVoting.pass}</Text>
+                </Choice>
+              )}
+            </View>
           </View>
         </View>
         {!seen &&
@@ -484,11 +502,45 @@ function SessionBody({
       />
     )
   const missing = missingVotes(missingOf(view.members, null))
+  // While she has Votos to give, Votar is the velvet button (#2709).
+  const resume = billboard && view.shared && view.canVote
+  const chosen =
+    view.tonight?.confirmed && view.members.length > 1
+      ? view.cards.find((card) => card.id === view.tonight?.film)
+      : undefined
+  const canTell = !view.shared && (view.tonight?.confirmed || !view.open)
+  const telling = canTell && (!chosen || tellFirst(view, today ?? deviceDay()))
+  // One velvet button: the film until its night is over, then telling how
+  // it went. The main one comes first.
+  // "Hoje é este" goes away with the press that confirms it (#2884): the TV's
+  // focus moves on to the night's next step.
+  const landing = !originCard && !resume
+  const tell = canTell && (
+    <TellSession
+      key="tell"
+      access={access}
+      session={view.id}
+      primary={telling}
+      preferred={telling && landing}
+    />
+  )
+  const film = chosen && (
+    <Choice
+      key="open"
+      primary={!telling}
+      preferred={!telling && landing}
+      onPress={() => open(chosen)}
+    >
+      <Text className={telling ? label : primaryLabel}>
+        Abrir {chosen.title}
+      </Text>
+    </Choice>
+  )
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
+      <PageTitle>
         {view.kind === 'show' ? 'Sessão de séries' : 'Sessão de hoje'}
-      </Text>
+      </PageTitle>
       <Text className={body}>{view.request}</Text>
       {view.shortfall && (
         <Text accessibilityRole="alert" className={alert}>
@@ -496,30 +548,24 @@ function SessionBody({
         </Text>
       )}
       {view.tonight && (
-        <Tonight view={view} confirm={confirm} tonight={view.tonight} />
+        <Tonight
+          view={view}
+          confirm={confirm}
+          tonight={view.tonight}
+          main={!choose && !resume}
+        />
       )}
-      {!view.shared && (view.tonight?.confirmed || !view.open) && (
-        <TellSession access={access} session={view.id} />
-      )}
-      {view.tonight?.confirmed &&
-        view.members.length > 1 &&
-        view.cards
-          .filter((card) => card.id === view.tonight?.film)
-          .map((card) => (
-            <Choice key={card.id} onPress={() => open(card)}>
-              <Text className={label}>Abrir {card.title}</Text>
-            </Choice>
-          ))}
+      {telling ? [tell, film] : [film, tell]}
       <Members view={view} />
       {missing !== '' && <Text className={body}>{missing}</Text>}
-      {billboard && view.shared && view.canVote && (
+      {resume && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className={onBrandLabel}>{sharedVoting.resume}</Text>
+          <Text className={primaryLabel}>{sharedVoting.resume}</Text>
         </Choice>
       )}
       {choose && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className={onBrandLabel}>Votar</Text>
+          <Text className={primaryLabel}>Votar</Text>
         </Choice>
       )}
       {view.editor && (
@@ -541,7 +587,16 @@ function SessionBody({
         />
       )}
       {view.invite && <Invite invite={view.invite} tv={tv} />}
-      <ScrollView horizontal contentContainerClassName="gap-2">
+      {/* To the screen's edges, with the first poster under the title: the
+       * card's own 6px (its focus ring) come out of the page's margin. The
+       * cards stretch to the tallest, so the votes under them line up
+       * whatever each one says. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        className="-mx-5"
+        contentContainerClassName="px-3.5 pb-1"
+      >
         {view.cards.map((card, index) => (
           <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
             <CartazTitle
@@ -552,17 +607,10 @@ function SessionBody({
                   ? card.id === originCard
                   : !choose && !view.shared && index === 0 && !view.tonight
               }
-              returning={!tv && card.id === originCard}
               open={open}
               group={view.members.length > 1}
+              listed
             />
-            {card.new && <Text className={label}>Novo</Text>}
-            {card.nomination && <Text className={body}>{card.nomination}</Text>}
-            {card.outsideRequest && (
-              <Text className={body}>
-                Fora do pedido: {card.outsideRequest}
-              </Text>
-            )}
             {!choose && !view.shared && view.canVote && (
               <CardVote card={card} vote={vote} />
             )}
@@ -579,22 +627,26 @@ function CartazTitle({
   card,
   tv,
   preferred,
-  returning,
   open,
   group,
+  listed = false,
 }: {
   card: SessionCard
   tv: boolean
   preferred: boolean
-  returning?: boolean
+  /** In the Sessão's own row: with Novo, who nominated it and what it broke
+   * of the request, as tall as the row. */
+  listed?: boolean
   open: SessionScreenProps['open']
   group: boolean
 }) {
-  const poster = useRef<View>(null)
-  const why = useRef<View>(null)
+  const poster = useRef<ViewNode>(null)
+  const why = useRef<ViewNode>(null)
   const [from, inspect] = useState<'poster' | 'why' | null>(null)
   const title = card.groupTitle
-  const restore = useRef<View | null>(null)
+  const notes = listed ? cardNotes(card) : []
+  const seal = listed && card.new ? 'Novo' : undefined
+  const restore = useRef<ViewNode | null>(null)
   const close = () => {
     restore.current = from === 'poster' ? poster.current : why.current
     inspect(null)
@@ -602,40 +654,55 @@ function CartazTitle({
   // Android accepts focus requests only after the modal window is gone.
   useEffect(() => {
     if (from || !restore.current) return
-    if (tv) restore.current.requestTVFocus()
-    else restore.current.focus()
+    landFocus(tv, restore.current)
     restore.current = null
   }, [from, tv])
+  // In the row the poster takes what is left, so what comes under it stands
+  // at the same height on every card.
+  const Poster = listed ? View : Fragment
   return (
     <>
-      <Choice
-        ref={poster}
-        restore={returning}
-        card
-        preferred={preferred && !from}
-        accessibilityLabel={card.number + '. ' + card.title}
-        onPress={() => (group && title ? inspect('poster') : open(card))}
-      >
-        <TitleCard
-          film={
-            group
-              ? {
-                  id: card.id,
-                  title: card.title,
-                  poster: card.poster,
-                  year: card.year,
-                  imdbRating: card.imdbRating,
-                  kind: card.kind,
-                }
-              : card
-          }
-          tv={tv}
-        />
-      </Choice>
-      {group && title && (
-        <Choice ref={why} onPress={() => inspect('why')}>
-          <Text className={label}>{groupWhy}</Text>
+      <Poster {...(listed && { className: 'grow' })}>
+        <Choice
+          ref={poster}
+          card
+          preferred={preferred && !from}
+          accessibilityLabel={[
+            card.number + '. ' + card.title,
+            ...(seal ? [seal] : []),
+            ...notes,
+          ].join(', ')}
+          onPress={() => (group && title ? inspect('poster') : open(card))}
+        >
+          <TitleCard
+            seal={seal}
+            film={
+              group
+                ? {
+                    id: card.id,
+                    title: card.title,
+                    poster: card.poster,
+                    year: card.year,
+                    imdbRating: card.imdbRating,
+                    kind: card.kind,
+                  }
+                : card
+            }
+          />
+          {notes.map((note) => (
+            <Text key={note} className="text-caption text-fg-2">
+              {note}
+            </Text>
+          ))}
         </Choice>
+      </Poster>
+      {group && title && (
+        // As wide as the poster over it, clear of the next card's.
+        <View className="px-1.5">
+          <Choice ref={why} onPress={() => inspect('why')}>
+            <Text className={label}>{groupWhy}</Text>
+          </Choice>
+        </View>
       )}
       {title && from && (
         <RoomTitle
@@ -666,39 +733,39 @@ function RoomTitle({
   const [details, expand] = useState(expanded)
   return (
     <Modal onRequestClose={close}>
-      <ScrollView
-        style={{ backgroundColor: surface }}
-        contentContainerStyle={{ padding: tv ? 32 : 20, gap: 16 }}
-      >
-        <Choice preferred onPress={close}>
-          <Text className={label}>Voltar ao Cartaz</Text>
-        </Choice>
-        <Text className={heading} accessibilityRole="header">
-          {card.title}
-        </Text>
-        <Text className={label}>{groupWhy}</Text>
-        {title.reasons.map((line) => (
-          <Text key={line} className={body}>
-            {line}
-          </Text>
-        ))}
-        {!details ? (
-          <Choice primary onPress={() => expand(true)}>
-            <Text className={onBrandLabel}>Ver detalhes</Text>
-          </Choice>
-        ) : (
-          <>
-            {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
-            <GroupDetails
-              page={{ id: card.id, about: title.about, watch: title.watch }}
-              television={tv}
-            />
-            <Choice onPress={close}>
-              <Text className={label}>Voltar ao Cartaz</Text>
+      <BarRoom className="bg-canvas">
+        <ScrollView
+          className="bg-canvas"
+          contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}
+        >
+          <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
+          <PageTitle>{card.title}</PageTitle>
+          <SectionTitle>{groupWhy}</SectionTitle>
+          {title.reasons.map((line) => (
+            <Text key={line} className={body}>
+              {line}
+            </Text>
+          ))}
+          {!details ? (
+            <Choice onPress={() => expand(true)}>
+              <Text className={label}>Ver detalhes</Text>
             </Choice>
-          </>
-        )}
-      </ScrollView>
+          ) : (
+            <>
+              {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
+              <GroupDetails
+                page={{ id: card.id, about: title.about, watch: title.watch }}
+                television={tv}
+              />
+              <BackLink
+                preferred={false}
+                label="Voltar ao Cartaz"
+                onPress={close}
+              />
+            </>
+          )}
+        </ScrollView>
+      </BarRoom>
     </Modal>
   )
 }
@@ -819,9 +886,7 @@ function SharedMatches({
   }
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        {sharedVoting.results}
-      </Text>
+      <PageTitle>{sharedVoting.results}</PageTitle>
       <Text className={body}>{sharedVoting.discuss}</Text>
       {failed && (
         <Text accessibilityRole="alert" className={alert}>
@@ -832,7 +897,7 @@ function SharedMatches({
         const id = card.id
         return (
           <View key={id} className="gap-2 rounded-md bg-raised p-4">
-            <Text className={heading}>{card.title}</Text>
+            <SectionTitle>{card.title}</SectionTitle>
             {voteLines(card.namedVotes).map((line) => (
               <Text key={line} className={body}>
                 {line}
@@ -858,9 +923,12 @@ function Tonight({
   view,
   tonight,
   confirm,
+  main,
 }: {
   view: SessionView
   tonight: NonNullable<SessionView['tonight']>
+  /** The page's main button; Votar is, while there are Votos to give. */
+  main: boolean
   confirm: (film: string) => Promise<void>
 }) {
   const [saving, save] = useState(false)
@@ -878,17 +946,17 @@ function Tonight({
           {line}
         </Text>
       ))}
-      {view.canConfirm && (
+      {view.canConfirm && !tonight.confirmed && (
         <Choice
-          primary
-          preferred
+          primary={main}
+          preferred={main}
           onPress={() => {
             if (saving) return
             save(true)
             void confirm(tonight.film).finally(() => save(false))
           }}
         >
-          <Text className={onBrandLabel}>
+          <Text className={main ? primaryLabel : label}>
             {saving ? 'Salvando…' : 'Confirmar: hoje é este'}
           </Text>
         </Choice>
@@ -918,18 +986,19 @@ function Members({ view }: { view: SessionView }) {
 /** Chamar (#1533): the TV shows the QR and the Código; the phone, the Código
  * and the link to share. */
 function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
+  const qr = tv && invite.qr
   return (
     <View className={tv ? 'flex-row gap-4' : 'gap-4'}>
-      {tv && invite.qr && (
+      {qr && (
         <Image
-          source={{ uri: invite.qr }}
+          source={{ uri: qr }}
           accessibilityLabel={'QR para entrar na Sessão: ' + invite.url}
           className="w-50 h-50"
         />
       )}
       <View className={tv ? 'flex-1 gap-2' : 'gap-2'}>
-        <Text className={codeStyle}>{invite.code}</Text>
-        <Text className={body}>{inviteWords(invite)}</Text>
+        <Text className="text-display text-fg">{invite.code}</Text>
+        <Text className={body}>{inviteWords(invite, !!qr)}</Text>
         {!tv && (
           <Choice onPress={() => void Share.share({ message: invite.url })}>
             <Text className={label}>Compartilhar o link</Text>
@@ -977,13 +1046,31 @@ export function CardVote({
       onPress={() => choose(value)}
     >
       <Text className={label}>
-        {!shared && saving === value
-          ? 'Salvando…'
+        {card.vote === value ? '✓ ' + words : words}
+      </Text>
+    </Choice>
+  )
+  /** Half of the card's width, so Sim and Não share its foot. */
+  const half = (value: SessionVote, words: string) => (
+    <Button
+      focusable
+      selected={card.vote === value}
+      accessibilityLabel={`${words}: ${card.title}`}
+      accessibilityState={{
+        selected: card.vote === value,
+        busy: saving === value,
+      }}
+      onPress={() => choose(value)}
+      className="flex-1 px-0"
+    >
+      <Text numberOfLines={1} className={label}>
+        {saving === value
+          ? words + '…'
           : card.vote === value
             ? '✓ ' + words
             : words}
       </Text>
-    </Choice>
+    </Button>
   )
   if (shared && shared.stage !== 'vote')
     return <ReactionPrompt stage={shared.stage} card={card} option={option} />
@@ -996,7 +1083,7 @@ export function CardVote({
       {shared ? (
         <>
           <SwipeArea {...shared} choose={choose}>
-            <TitleCard film={card} tv={shared.tv} />
+            <TitleCard film={card} />
           </SwipeArea>
           <View
             className={
@@ -1009,10 +1096,10 @@ export function CardVote({
           </View>
         </>
       ) : (
-        <>
-          {option('yes', 'Sim')}
-          {option('no', 'Não')}
-        </>
+        <View className="flex-row gap-2 px-1.5">
+          {half('yes', 'Sim')}
+          {half('no', 'Não')}
+        </View>
       )}
       {failed && (
         <Text accessibilityRole="alert" className={alert}>
@@ -1079,7 +1166,7 @@ function SwipeArea({
       {preview && (
         <Text
           pointerEvents="none"
-          className={`absolute top-6 self-center rounded-md px-3 py-2 font-strong text-lg ${stamp[preview]}`}
+          className={`absolute top-6 self-center rounded-md px-3 py-2 text-title-m ${stamp[preview]}`}
         >
           {voteLabel(sharedSides[stage][preview], stage)}
         </Text>
@@ -1166,7 +1253,9 @@ function PracticeCard({
       Animated.timing(offset, {
         toValue,
         duration: toValue ? 220 : 340,
-        easing: toValue ? Easing.out(Easing.cubic) : Easing.inOut(Easing.cubic),
+        easing: toValue
+          ? Easing.out((t) => Easing.cubic(t))
+          : Easing.inOut((t) => Easing.cubic(t)),
         useNativeDriver: true,
       })
     const motion = Animated.sequence([
@@ -1204,7 +1293,7 @@ function PracticeCard({
       <View className="rounded-md bg-sunken p-4 gap-2">
         <Text className={body}>Filme de exemplo</Text>
         <Text
-          className={`self-start rounded-md px-3 py-2 font-strong text-lg ${stamp[step.side]}`}
+          className={`self-start rounded-md px-3 py-2 text-title-m ${stamp[step.side]}`}
         >
           {reduced ? arrow + ' ' + step.title : step.title}
         </Text>
@@ -1254,9 +1343,9 @@ export function Practice({
   return (
     <View className="flex-1 justify-center gap-4 px-4">
       <View className="flex-row items-center justify-between">
-        <Text accessibilityRole="header" className={heading}>
+        <SectionTitle>
           Treino · {state.at + 1} de {practiceSteps.length}
-        </Text>
+        </SectionTitle>
         <Choice quiet onPress={close}>
           <Text className={link}>Pular</Text>
         </Choice>
@@ -1290,7 +1379,7 @@ export function Practice({
       <Text accessibilityLiveRegion="polite" className={body + ' text-center'}>
         {state.hint ||
           (tv
-            ? 'Pressione Select em ' + step.title + '.'
+            ? 'Aperte OK em ' + step.title + '.'
             : 'stage' in step
               ? 'Toque em ' + step.title + '.'
               : 'Arraste ' +

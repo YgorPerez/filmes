@@ -340,18 +340,6 @@ describe('paths', () => {
     // request, and the links of the page rebuild the query.
 
     describe('gallerySearch', () => {
-      it('reads the plain form’s three-way seats over the two fields (#1294)', () => {
-        expect(
-          gallerySearch({
-            genero: 'Drama,Comedy',
-            'genero~Drama': '',
-            'genero~Horror': 'sem',
-            'pais~Q155': 'so',
-            'decada~1995': 'so',
-          }),
-        ).toEqual({ genero: 'Comedy', 'sem-genero': 'Horror', pais: 'Q155' })
-      })
-
       it('reads every filter, as the URL or the router hands it', () => {
         expect(
           gallerySearch({
@@ -416,6 +404,7 @@ describe('paths', () => {
             'bruno',
           ),
         ).toEqual({
+          kind: 'all',
           include: {
             genres: ['Comedy'],
             countries: ['Q155'],
@@ -429,10 +418,14 @@ describe('paths', () => {
           onWatchlist: true,
           sort: 'year',
         })
-        expect(browseRequestOf({}, 'bruno')).toEqual({ sort: 'votes' })
+        expect(browseRequestOf({}, 'bruno')).toEqual({
+          kind: 'all',
+          sort: 'votes',
+        })
         expect(
           browseRequestOf({ visto: 'sim', ordem: 'nota' }, 'iara'),
         ).toEqual({
+          kind: 'all',
           person: 'iara',
           seen: 'seen',
           sort: 'rating',
@@ -506,6 +499,7 @@ describe('paths', () => {
 
       it('asks the engine for the badge, counts as a filter and goes into the link', () => {
         expect(browseRequestOf({ classificacao: 12 }, 'bruno')).toEqual({
+          kind: 'all',
           maxAgeRating: '12',
           sort: 'votes',
         })
@@ -544,6 +538,7 @@ describe('paths', () => {
         expect(
           browseRequestOf({ clima: 'assustador,pra rir' }, 'bruno'),
         ).toEqual({
+          kind: 'all',
           include: { moods: ['assustador', 'pra rir'] },
           sort: 'votes',
         })
@@ -579,17 +574,20 @@ describe('paths', () => {
       })
     })
 
-    describe('Filmes / Séries (#531)', () => {
-      it('reads `tipo=serie` as the Séries de TV, anything else as films', () => {
+    describe('Todos, Filmes, Séries and Anime (#531, #2713)', () => {
+      it('reads `tipo` as Filmes, Séries or Anime, anything else as Todos', () => {
         expect(gallerySearch({ tipo: 'serie' })).toEqual({ tipo: 'serie' })
-        expect(gallerySearch({ tipo: 'filme' })).toEqual({})
+        expect(gallerySearch({ tipo: 'filme' })).toEqual({ tipo: 'filme' })
+        expect(gallerySearch({ tipo: 'anime' })).toEqual({ tipo: 'anime' })
         expect(gallerySearch({ tipo: 'episodio' })).toEqual({})
       })
 
-      it('asks the engine for one kind and keeps it first in the link, not as a filter', () => {
+      it('asks the engine for the kind, every kind without one, and keeps it first in the link, not as a filter', () => {
         const search = gallerySearch({ tipo: 'serie', genero: 'Drama' })
         expect(browseRequestOf(search, 'ygor').kind).toBe('show')
-        expect(browseRequestOf({}, 'ygor').kind).toBeUndefined()
+        expect(browseRequestOf({ tipo: 'filme' }, 'ygor').kind).toBe('film')
+        expect(browseRequestOf({ tipo: 'anime' }, 'ygor').kind).toBe('anime')
+        expect(browseRequestOf({}, 'ygor').kind).toBe('all')
         expect(galleryHref(search)).toBe('/explorar?tipo=serie&genero=Drama')
         expect(filtersOn(search)).toBe(1)
       })
@@ -689,6 +687,7 @@ describe('paths', () => {
           'sem-com': 'Q2',
         })
         expect(browseRequestOf(search, 'ygor')).toEqual({
+          kind: 'all',
           include: {
             genres: ['Drama', 'Comedy'],
             tags: ['heist'],
@@ -742,6 +741,7 @@ describe('paths', () => {
         '/explorar?lista_id=a1b2c3d4e5&visto=nao',
       )
       expect(browseRequestOf(search, 'ana')).toEqual({
+        kind: 'all',
         person: 'ana',
         filmList: 'a1b2c3d4e5',
         seen: 'unseen',
@@ -1190,9 +1190,9 @@ describe('paths', () => {
       })
 
       it('keeps an item’s fato_id and drops anything else', () => {
-        const search = personSearch({ editar: 'vetos:3f2a', item: 'a b' })
-        expect(search.editar).toBe('vetos:3f2a')
-        expect(search.item).toBeUndefined()
+        const search = personSearch({ item: 'vetos:3f2a' })
+        expect(search.item).toBe('vetos:3f2a')
+        expect(personSearch({ item: 'a b' }).item).toBeUndefined()
       })
     })
   }
@@ -1273,11 +1273,13 @@ describe('paths', () => {
     it('write the address in a fixed order, and the engine’s request', () => {
       const search = releasesSearch({ visto: 'sim', onde: 'cinema,8' })
 
-      expect(releasesHref({})).toBe('/lancamentos')
+      expect(releasesHref({})).toBe('/explorar?destaque=lancamentos')
       expect(releasesHref(search)).toBe(
-        '/lancamentos?onde=cinema%2C8&visto=sim',
+        '/explorar?destaque=lancamentos&onde=cinema%2C8&visto=sim',
       )
-      expect(releasesHref({ ordem: 'data' })).toBe('/lancamentos?ordem=data')
+      expect(releasesHref({ ordem: 'data' })).toBe(
+        '/explorar?destaque=lancamentos&ordem=data',
+      )
       expect(releasesRequestOf({ ordem: 'data' })).toEqual({ sort: 'date' })
       expect(releasesRequestOf(search)).toEqual({
         sort: 'popularity',

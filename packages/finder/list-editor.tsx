@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Share, Text, View } from 'react-native'
-import { Choice, label, onBrandLabel } from './access'
+import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { listSaveBody, moveItem } from './personal'
 import { Busy, Cover, Failed, Field, card, titled } from './social-parts'
@@ -31,19 +31,19 @@ export function CreateList({
   }
   return (
     <View className="gap-2">
-      <Text className={body}>Criando como {actor}</Text>
       {title === null ? (
-        <Choice onPress={() => setTitle('')}>
-          <Text className={label}>Nova Lista</Text>
+        <Choice primary onPress={() => setTitle('')}>
+          <Text className={primaryLabel}>Nova Lista</Text>
         </Choice>
       ) : (
         <>
+          <Text className={body}>Criando como {actor}</Text>
           <Field title="Título" value={title} change={setTitle} limit={100} />
           {state === 'busy' ? (
             <Busy />
           ) : (
             <Choice primary onPress={() => void submit()}>
-              <Text className={onBrandLabel}>Criar Lista privada</Text>
+              <Text className={primaryLabel}>Criar Lista privada</Text>
             </Choice>
           )}
           {state === 'failed' && (
@@ -162,7 +162,7 @@ export function ListEditor({
   if (state === 'busy') return <Busy />
   const submitButton = (
     <Choice primary onPress={() => void submit()}>
-      <Text className={onBrandLabel}>Salvar Lista</Text>
+      <Text className={primaryLabel}>Salvar Lista</Text>
     </Choice>
   )
   return (
@@ -197,7 +197,7 @@ export function ListEditor({
           </Text>
         </Choice>
         <Choice selected={ranked} onPress={() => change({ ranked: !ranked })}>
-          <Text className={label}>Numerada</Text>
+          <Text className={label}>{ranked ? '✓ ' : ''}Numerada</Text>
         </Choice>
       </View>
       {view.list.visibility === 'public' &&

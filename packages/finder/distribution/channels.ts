@@ -1,11 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import {
-  createHash,
-  createPrivateKey,
-  createPublicKey,
-  sign,
-  verify,
-} from 'node:crypto'
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   mkdirSync,
@@ -49,40 +43,6 @@ function inspect(file: string) {
     native: data.match(/^native-code: (.+)$/m)?.[1],
   }
 }
-function signBundle(folder: string, code: number, channel: string) {
-  const key = process.env.FINDER_OTA_KEY
-  if (!key) return undefined
-  const asset = (name: string) =>
-    execFileSync(
-      'unzip',
-      ['-p', join(folder, 'Finder.apk'), 'assets/' + name],
-      {
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    )
-  const runtime = asset('runtime.txt').toString()
-  assert.match(runtime, /^[a-f0-9]{64}$/)
-  const bundle = asset('index.android.bundle')
-  assert(bundle.length)
-  const sha256 = createHash('sha256').update(bundle).digest('hex')
-  const message = Buffer.from(
-    `finder-v1:${channel}:${code}:${runtime}:${sha256}`,
-  )
-  const privateKey = createPrivateKey(readFileSync(key))
-  assert.equal(privateKey.asymmetricKeyType, 'rsa')
-  assert((privateKey.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048)
-  const signature = sign('sha256', message, privateKey)
-  const publicKey = createPublicKey({
-    key: Buffer.from(asset('ota.pub').toString(), 'base64'),
-    type: 'spki',
-    format: 'der',
-  })
-  assert(verify('sha256', message, publicKey, signature))
-  const path = join(folder, 'index.android.bundle')
-  if (channel === 'teste') writeFileSync(path, bundle)
-  else assert.equal(digest(path), sha256)
-  return { runtime, sha256, signature: signature.toString('base64') }
-}
 function point(channel: string, code: number) {
   const link = join(root, channel)
   symlinkSync(String(code), link + '.next')
@@ -90,8 +50,6 @@ function point(channel: string, code: number) {
 }
 type Release = {
   notes?: string
-  teste?: ReturnType<typeof signBundle>
-  estavel?: ReturnType<typeof signBundle>
   code: number
   name: string
   sha256: string
@@ -103,6 +61,20 @@ function digest(file: string) {
 function history(channel: string): Release[] {
   const file = join(root, channel, 'versions.json')
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
+}
+/** The certificate the app checks its updates with (#2757): public, and the
+ * build needs it, so the source archive carries it. */
+const CERTIFICATE = /^([^/]+\/)?packages\/finder\/certs\/updates\.pem$/
+
+/** Whether `path` in the archive is that certificate, byte for byte: any other
+ * file under its name could be a key. */
+function isCertificate(archive: string, path: string) {
+  return (
+    CERTIFICATE.test(path) &&
+    execFileSync('tar', ['xzOf', archive, '--', path]).equals(
+      readFileSync(new URL('../certs/updates.pem', import.meta.url)),
+    )
+  )
 }
 function stage() {
   const folder = join(lock, 'release')
@@ -135,16 +107,16 @@ function stage() {
       'Missing license or attribution',
     )
   assert(
-    !entries.some((path) =>
-      /(^|\/)(\.env(\..*)?|local\.properties|[^/]+\.(jks|keystore|p12|pem|key))$/i.test(
-        path,
-      ),
+    !entries.some(
+      (path) =>
+        /(^|\/)(\.env(\..*)?|local\.properties|[^/]+\.(jks|keystore|p12|pem|key))$/i.test(
+          path,
+        ) && !isCertificate(archive, path),
     ),
     'Review private files in source archive',
   )
   releases.unshift({
     notes: process.env.FINDER_RELEASE_NOTES?.trim(),
-    teste: signBundle(folder, next.code, 'teste'),
     code: next.code,
     name: next.name,
     sha256: digest(apk),
@@ -184,14 +156,6 @@ function promote() {
     digest(join(root, candidate, 'source.tar.gz')),
     release.sourceSha256,
   )
-  if (release.teste) {
-    const folder = join(root, candidate)
-    release.estavel = signBundle(folder, release.code, 'estavel')
-    assert(release.estavel)
-    const nextHistory = join(lock, 'versions.json')
-    writeFileSync(nextHistory, JSON.stringify(releases))
-    renameSync(nextHistory, join(folder, 'versions.json'))
-  }
   point('estavel', release.code)
 }
 mkdirSync(root, { recursive: true })

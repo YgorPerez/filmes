@@ -9,7 +9,17 @@
     "noEmit": true,
     "skipLibCheck": true,
     "strict": true,
-    "types": ["node", "react"]
+    "types": ["node", "react"],
+    "paths": {
+      "@/*": ["./*"]
+    }
   },
-  "include": ["*.ts", "*.tsx", "distribution/*.ts"]
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "ui/*.tsx",
+    "distribution/*.ts"
+  ]
 }

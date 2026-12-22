@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import {
   personActionInput,
   personActionSubmit,
@@ -20,19 +21,18 @@ import {
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
-import { ROW_ACTION, PERSON } from './account-labels'
-import { FIELD } from './ds/button-class'
+import { PERSON } from './account-labels'
 import {
   useMutationSubmit,
   refusalOn,
   useRefusalInPlace,
 } from './mutation-submit'
-import { useHydrated } from './post-form'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
-import { ShadcnButton as Button } from './shadcn/button'
+import { FormButton as Button, ShadcnButton } from './shadcn/button'
 import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
@@ -71,7 +71,7 @@ export function Section({
       <div className="flex flex-col gap-xs">
         <h2
           id={id}
-          className={titleHidden ? 'sr-only' : 'font-display text-title'}
+          className={titleHidden ? 'sr-only' : 'font-display text-title-m'}
         >
           {title}
         </h2>
@@ -235,7 +235,7 @@ type ActionFormProps = {
   className?: string
   busy?: string
   /** The field the server refused, when this form came back refused
-   * without the JavaScript (#273): marked from the start. */
+   * from a plain post (#273): marked from the start. */
   problem?: FieldProblem | null
   /** After a post that went through, before the page reloads: an edit
    * closes (#330). */
@@ -244,11 +244,9 @@ type ActionFormProps = {
 }
 
 /** A form that posts one action to the Pessoa's route
- * (`platform/people.ts`). A plain POST: it works before the JavaScript.
- * With it (#235), it posts by `fetch`: a refusal shows here, over what was
+ * (`platform/people.ts`, #235): a refusal shows here, over what was
  * typed; what went through reloads the page through the router. Its
- * submits say `busy` while the post runs. With the JavaScript, a field the
- * action would refuse (`formProblem`) keeps the post: the field is marked,
+ * submits say `busy` while the post runs. A field the action would refuse (`formProblem`) keeps the post: the field is marked,
  * says why under it and takes the focus (#268); typing clears it. */
 export function ActionForm({
   values,
@@ -333,9 +331,8 @@ type RemoveFormProps = {
   quiet?: boolean
 }
 
-/** "Tirar": takes one item out of her file. With the JavaScript, it asks
- * first, in place (#330): beside "Editar", a slip of the thumb would lose
- * the item. Before it, the post goes at once. */
+/** "Tirar": takes one item out of her file. It asks first, in place
+ * (#330): beside "Editar", a slip of the thumb would lose the item. */
 export function RemoveForm({
   slug,
   what,
@@ -345,7 +342,6 @@ export function RemoveForm({
   mayAsk = () => true,
   quiet = false,
 }: RemoveFormProps) {
-  const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
     <ActionForm
@@ -355,13 +351,12 @@ export function RemoveForm({
       className="flex shrink-0 flex-wrap gap-xs"
       busy={PERSON.removing}
     >
-      {live && asking && (
+      {asking && (
         <p className="basis-full text-meta text-ink-2">
           {PERSON.removeWarning}
         </p>
       )}
       <RemoveButton
-        live={live}
         asking={asking}
         quiet={quiet}
         label={label}
@@ -371,7 +366,7 @@ export function RemoveForm({
           if (mayAsk()) toggle(true)
         }}
       />
-      {live && asking && (
+      {asking && (
         <Button type="button" variant="link" onClick={keep}>
           {PERSON.removeKeep}
         </Button>
@@ -381,7 +376,6 @@ export function RemoveForm({
 }
 
 function RemoveButton({
-  live,
   asking,
   quiet,
   label,
@@ -389,7 +383,6 @@ function RemoveButton({
   confirmRef,
   onAsk,
 }: {
-  live: boolean
   asking: boolean
   quiet: boolean
   label: string
@@ -397,31 +390,23 @@ function RemoveButton({
   confirmRef: Ref<HTMLButtonElement>
   onAsk: () => void
 }) {
-  return live && !asking ? (
+  return !asking ? (
     <AskButton
       ref={askRef}
       quiet={quiet}
       label={PERSON.removeLabel(label)}
       onClick={onAsk}
     />
-  ) : !live && quiet ? (
-    <button
-      type="submit"
-      className={ROW_ACTION}
-      aria-label={PERSON.removeLabel(label)}
-    >
-      {PERSON.remove}
-    </button>
   ) : (
     <Submit
       ref={confirmRef}
       // The decisive step, in the commit look: no new colour, and not
       // the look of a marked option (#347).
-      variant={live ? 'commit' : 'option'}
+      variant="commit"
       className=""
-      aria-label={live ? PERSON.removeSure(label) : PERSON.removeLabel(label)}
+      aria-label={PERSON.removeSure(label)}
     >
-      {live ? PERSON.removeSureShort : PERSON.remove}
+      {PERSON.removeSureShort}
     </Submit>
   )
 }
@@ -440,15 +425,15 @@ function AskButton({
 }) {
   if (quiet)
     return (
-      <button
+      <ShadcnButton
         ref={ref}
         type="button"
-        className={ROW_ACTION}
+        variant="quiet"
         aria-label={label}
         onClick={onClick}
       >
         {PERSON.remove}
-      </button>
+      </ShadcnButton>
     )
   return (
     <Button
@@ -507,7 +492,7 @@ function useRemoveAsking(onAsking: ((asking: boolean) => void) | undefined) {
   return { asking, toggle, confirm, ask, keep }
 }
 
-/** A form that opens on demand, as a `<details>`: no JavaScript needed. */
+/** A form that opens on demand, as a `<details>`. */
 export function Disclosure({
   id,
   summary,
@@ -541,8 +526,6 @@ export function Disclosure({
     </details>
   )
 }
-
-const control = `${FIELD} w-full`
 
 type ActionTextFieldProps = {
   name: string
@@ -593,7 +576,7 @@ export function ActionTextField({
         }
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <input
+      <Input
         {...aria}
         ref={inputRef}
         onInput={onInput}
@@ -606,7 +589,6 @@ export function ActionTextField({
         pattern={pattern}
         defaultValue={defaultValue}
         autoComplete="off"
-        className={control}
       />
     </FieldLabel>
   )
@@ -631,19 +613,18 @@ export function SelectField({
   const { error, aria } = useFieldProblem(name)
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <select
+      <NativeSelect
         {...aria}
         name={name}
         defaultValue={defaultValue}
         onChange={(event) => onChange?.(event.currentTarget)}
-        className={control}
       >
         {options.map(({ value, label: text }) => (
-          <option key={value} value={value}>
+          <NativeSelectOption key={value} value={value}>
             {text}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     </FieldLabel>
   )
 }

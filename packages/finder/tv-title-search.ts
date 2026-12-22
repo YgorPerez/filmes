@@ -66,21 +66,38 @@ export function tvTitleSearch(
   }
 }
 
+let requests = 0
+
 // Only the screen that started this read may receive its answer, even
-// when a later edit or another viewer has requested the same text.
+// when a later edit or another viewer has requested the same text. The read
+// is known by its id, not by the screen object, so a screen that came newer
+// around it (her shelves refreshed on the way back from the background)
+// still takes its answer and its timeout (#2711).
 export function searchRequest<T extends object>(screen: T, input: Search) {
+  const request = ++requests
   const pending = {
     ...screen,
-    search: { ...input, status: 'pending' as const },
+    search: { ...input, request, status: 'pending' as const },
   }
-  const slow = { ...screen, search: { ...input, status: 'slow' as const } }
+  const waiting = (current: unknown): current is typeof pending => {
+    const search =
+      current instanceof Object && 'search' in current
+        ? (current.search as Search | undefined)
+        : undefined
+    return (
+      search?.request === request &&
+      (search.status === 'pending' || search.status === 'slow')
+    )
+  }
   return {
     pending,
-    slow,
-    finish<U>(this: void, current: U, result: Search) {
-      return Object.is(current, pending) || Object.is(current, slow)
-        ? { ...screen, search: result }
+    slowed<U>(this: void, current: U): U {
+      return waiting(current)
+        ? ({ ...current, search: { ...current.search, status: 'slow' } } as U)
         : current
+    },
+    finish<U>(this: void, current: U, result: Search): U {
+      return waiting(current) ? ({ ...current, search: result } as U) : current
     },
   }
 }

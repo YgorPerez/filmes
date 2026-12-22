@@ -52,7 +52,9 @@ async function target(
   query: string,
   pick: RegExp,
 ) {
-  await form.getByRole('combobox', { name: label }).fill(query)
+  const field = form.getByRole('combobox', { name: label })
+  await reactHydrated(field)
+  await field.fill(query)
   await form.getByRole('option', { name: pick }).first().click()
 }
 
@@ -381,7 +383,7 @@ test('the Dono adds a Dono, who logs in with her e-mail', async ({
   await loginAsBruno(page)
   const form = await createForm(page)
   await form.getByLabel('Nome').fill('Farias')
-  await form.getByLabel(/^É Dono/).check()
+  await form.getByRole('checkbox', { name: /^É Dono/ }).check()
   await form.getByLabel(/^E-mail do Google/).fill('Farias@Example.org')
   await form.getByRole('button', { name: 'Acrescentar' }).click()
   await expect(page).toHaveURL(/\/pessoas\/farias\?feito=criada$/)

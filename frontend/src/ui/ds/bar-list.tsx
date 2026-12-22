@@ -72,7 +72,7 @@ function Row({
       <span className="flex items-baseline justify-between gap-sm text-body">
         {item.href ? (
           <AppLink
-            className="min-w-0 wrap-anywhere text-ink underline"
+            className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere text-ink underline"
             href={item.href}
           >
             {item.label}

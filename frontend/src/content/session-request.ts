@@ -5,7 +5,6 @@ import {
   PROGRAM_SAVE_REFUSALS,
   ORIGIN_GROUPS,
   SESSION_PARAMS,
-  TRI,
   fieldsOf,
   listFiltersOf,
   listStateOf,
@@ -130,37 +129,10 @@ function peopleIn(form: FeedbackInput): string[] {
   return [...people]
 }
 
-/** The Catálogo search the post asks for (`searchAsked`): the text to look
- * up, at most 200 characters, empty when nothing was typed; undefined when
- * the post sends the Feedback. */
-export const feedbackSearch = (form: FeedbackInput): string | undefined =>
-  form.searchCatalog === 'sim' ||
-  (form.key === 'enter' &&
-    form.search?.trim() &&
-    form.search.trim() !== form.searched?.trim())
-    ? (form.search?.trim().slice(0, 200) ?? '')
-    : undefined
-
-/** What each Presente had filled when the Dono searched the Catálogo: the
- * form comes back with it. */
+/** Each Presente's reaction and comment, as a correction fills the form. */
 export type FeedbackDraft = Readonly<
   Record<string, { readonly reaction?: string; readonly comment?: string }>
 >
-
-/** The reactions and comments of the form as they are, refused or not. */
-export function feedbackDraftOf(form: FeedbackInput): FeedbackDraft {
-  const draft: Record<string, { reaction?: string; comment?: string }> = {}
-  for (const person of peopleIn(form)) {
-    const reaction = response(form, `${REACTION}${person}`)
-    const comment = response(form, `${COMMENT}${person}`)
-    if (reaction !== undefined || comment !== undefined)
-      draft[person] = {
-        ...(reaction !== undefined && { reaction }),
-        ...(comment !== undefined && { comment }),
-      }
-  }
-  return draft
-}
 
 type Parsed<A> = { ok: A } | { refused: FeedbackRefusal }
 
@@ -614,29 +586,10 @@ function filtersOf(state: ListState, form: Filters): ListFilters | undefined {
   return Object.keys(filters).length > 0 ? filters : undefined
 }
 
-/** The start of a Clima's seat in the Padrões' and a Programa's form
- * before the script (#1294): `climas~leve` is `so`, the Session starts
- * with it, or `sem`, Nada de. */
-export const MOOD_SEAT = 'climas~'
-
-/** "Só esses climas" of Pedir filme's Clima step before the script
- * (#1580): the Climas that puxam are `onlyMoods` too. With the script,
- * the switch posts `so-climas` as the list filters do. */
-export const ONLY_THESE_MOODS = 'so-esses-climas'
-
-/** The Climas of the seats on one side. */
-const moodSeats = (form: Filters, side: 'include' | 'exclude') =>
-  Object.entries(form)
-    .filter(
-      ([key, value]) => key.startsWith(MOOD_SEAT) && value.includes(TRI[side]),
-    )
-    .map(([key]) => key.slice(MOOD_SEAT.length))
-
 /** The Climas asked for: the "Só de" ones pull the order too (#444). */
 const moodsOf = (form: Filters, moods: string[]): string[] => [
   ...new Set([
     ...unique(moods),
-    ...moodSeats(form, 'include'),
     ...(sideOf(sheetOf(form), 'moods', 'include') ?? []),
   ]),
 ]
@@ -775,27 +728,13 @@ function withPeople(form: Filters) {
   return sideOf(sheetOf(form), 'people', 'include')
 }
 
-/** `values` with the seats', undefined when none. */
-const withSeats = (values: string[] | undefined, seats: string[]) => {
-  const merged = [...new Set([...(values ?? []), ...seats])]
-  return merged.length > 0 ? merged : undefined
-}
-
 /** The sheet's Restrições but Com fulano: Só de and Nada de a Clima, Só
  * de a tag, and the list filters. */
-function sheetFields(form: Filters, moods: string[]) {
+function sheetFields(form: Filters) {
   const state = sheetOf(form)
   return {
-    noMoods: withSeats(
-      sideOf(state, 'moods', 'exclude'),
-      moodSeats(form, 'exclude'),
-    ),
-    onlyMoods: withSeats(
-      sideOf(state, 'moods', 'include'),
-      checked(form, ONLY_THESE_MOODS)
-        ? [...unique(moods), ...moodSeats(form, 'include')]
-        : [],
-    ),
+    noMoods: sideOf(state, 'moods', 'exclude'),
+    onlyMoods: sideOf(state, 'moods', 'include'),
     filters: filtersOf(state, form),
   }
 }
@@ -865,7 +804,7 @@ function contextOf(data: RequestInput): SessionRequestEditForm {
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
-    ...sheetFields(form, data.moods),
+    ...sheetFields(form),
     minRating: minRating(form),
     minVotes: integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
     watchlistOnly: checked(form, 'so-das-listas'),
@@ -1017,7 +956,7 @@ export function draftOf(
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
-    ...sheetFields(form, data.moods),
+    ...sheetFields(form),
     minRating: loose(() => minRating(form)),
     minVotes: loose(() =>
       integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
@@ -1222,7 +1161,7 @@ export const isStepScreen = (value: unknown): value is StepScreenId =>
   value === 'resumo' || STEPS.includes(value as Step)
 
 // What a Casa's chip does to Nova Sessão (#489): its members as the Presentes, its Padrões on top of what the Dono
-// had set (as a Programa), the Casa kept. The server's `usar-casa` (with no JavaScript) and the browser's tap (#1578)
+// had set (as a Programa), the Casa kept. The server's `usar-casa` (a plain post) and the browser's tap (#1578)
 // fill the form by this same rule.
 
 /** A Casa as the chip knows it. */

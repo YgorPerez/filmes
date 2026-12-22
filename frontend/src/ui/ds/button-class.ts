@@ -23,50 +23,125 @@ export const CHOSEN_CURRENT =
 // The classes of the design system's buttons (#986), apart from the components in `button.tsx`, so a link can look
 // like a button.
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
-export type ButtonSize = 'md' | 'lg'
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'quiet'
+  | 'neutral'
+  | 'danger'
+  | 'remove'
+  | 'choice'
+  | 'action'
+  | 'action-open'
+export type ButtonSize =
+  | 'md'
+  | 'lg'
+  | 'compact'
+  | 'square'
+  | 'hero'
+  | 'seat'
+  | 'seat-dense'
 
 const BASE =
-  'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100'
+  'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100 aria-disabled:opacity-50'
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+
+const QUIET =
+  'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline'
+const SECONDARY =
+  'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg'
+const ACTION = cx(
+  QUIET,
+  'min-h-14 w-full flex-col gap-1 rounded-md border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken disabled:opacity-100',
+  CHOSEN_PRESSED,
+)
+
+/** The focus ring over the hero's picture: ink, since the velvet is lost on a dark still. */
+export const HERO_FOCUS =
+  'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg'
 
 const VARIANTS: Record<ButtonVariant, string> = {
   // Disabled, the velvet goes: a faded velvet read as a light velvet, the
   // chosen look, so the action that cannot run yet is neutral (#1350).
   primary:
     'rounded-md bg-brand text-on-brand hover:brightness-110 disabled:bg-sunken disabled:text-fg-2 disabled:hover:brightness-100',
-  secondary:
-    'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg',
-  quiet: 'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline',
+  secondary: SECONDARY,
+  quiet: cx(QUIET, 'min-h-11'),
+  // The quiet one in neutral ink, for what asks for care and is not a
+  // choice of hers, which the velvet would say (#1366).
+  neutral:
+    'min-h-11 rounded-sm px-2 text-fg-2 underline-offset-4 hover:text-fg hover:underline',
   danger:
     'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
+  // The quiet one that opens a removal (Apagar), before its confirm.
+  remove: cx(QUIET, 'min-h-11 text-error'),
+  // The secondary that stays pressed (`aria-pressed`).
+  choice: cx(SECONDARY, CHOSEN_PRESSED),
+  // One of the film page's row: the icon over the word. An open panel's button is sunken: a variant set by the
+  // caller, not an `aria-expanded:` class, keeps the CSS budget.
+  action: ACTION,
+  'action-open': cx(ACTION, 'bg-sunken'),
 }
 
-const SIZES: Record<ButtonSize, string> = {
+type SeatSize = 'seat' | 'seat-dense'
+
+const SIZES: Record<Exclude<ButtonSize, SeatSize>, string> = {
   md: 'min-h-11 px-4 text-control-m',
   lg: 'min-h-13 w-full px-5 text-control-m',
+  /** Beside others in one row of the phone. */
+  compact: 'min-h-11 px-3.5 text-control-m',
+  /** Only an icon, in the outline. */
+  square: 'min-h-11 w-11 px-0 text-control-m',
+  hero: cx('min-h-11 px-4 text-control-m', HERO_FOCUS),
+}
+
+// A filter's chip, the seat of the room: its corners are the seat's, and its colours the state's, so it takes no variant.
+const SEAT =
+  'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
+
+function seatState({ selected, excluded }: SeatState) {
+  if (excluded) return 'border-excluded bg-excluded text-on-excluded'
+  return selected
+    ? 'border-brand bg-brand-tint font-bold text-fg'
+    : 'border-line-strong bg-raised text-fg hover:border-fg'
 }
 
 /** A page's `lg` action from 900px (#1360): the phone's full width, capped
  * at the content's 320px on a wide page, never a 1000px velvet bar. */
 export const PAGE_ACTION = 'min-[900px]:max-w-80'
 
+/** A seat's state, as the app's `Button` takes it (`packages/finder/ui/button.tsx`). */
+export type SeatState = { selected?: boolean; excluded?: boolean }
+
 /** The classes of a button, for a link that looks like one. */
 export function buttonClass({
   variant = 'primary',
   size = 'md',
+  selected,
+  excluded,
   className,
-}: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
-  return cx(
-    BASE,
-    FOCUS,
-    SIZES[size],
-    VARIANTS[variant],
-    variant === 'quiet' && 'min-h-11 px-2',
-    className,
-  )
+}: {
+  variant?: ButtonVariant
+  size?: ButtonSize
+  className?: string
+} & SeatState = {}) {
+  if (size === 'seat' || size === 'seat-dense')
+    return cx(
+      SEAT,
+      size === 'seat' ? 'px-3' : 'min-w-0 px-2',
+      FOCUS,
+      seatState({ selected, excluded }),
+      className,
+    )
+  return cx(BASE, FOCUS, SIZES[size], VARIANTS[variant], className)
 }
+
+/** The padding of `MARK_PILL` (`option.tsx`) for a button that says its
+ * state in `aria-pressed`. */
+export const PRESSED_PILL = 'px-3xl aria-pressed:pr-2.5 aria-pressed:pl-2.25'
+
+const OPTION = `rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-ink hover:border-ink aria-pressed:border-2 ${CHOSEN_PRESSED}`
 
 // Form controls and links share the button base. Their secondary action can also stay pressed, or commit a change in
 // a nested form.
@@ -75,7 +150,20 @@ const variants = cva(cx(BASE, 'min-h-touch gap-sm text-control-m'), {
     variant: {
       primary: cx(VARIANTS.primary, 'px-xl'),
       big: cx(VARIANTS.primary, 'min-h-13 w-full px-3xl'),
-      option: `rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-ink hover:border-ink aria-pressed:border-2 ${CHOSEN_PRESSED}`,
+      option: OPTION,
+      // The option that shows its ✓ while pressed, the same width either way.
+      toggle: cx(OPTION, 'gap-sm', PRESSED_PILL),
+      // A choice that is a button (a Programa, a time): the pill of a Clima's option, marked the same way (#1166),
+      // with the room of its ✓ kept. The option button has the `md` corner (#1213); this one keeps the pill, as the
+      // Climas beside it.
+      pill: cx(
+        OPTION,
+        'gap-sm rounded-pill',
+        PRESSED_PILL,
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+      ),
+      // An option of more than one line, from the left edge.
+      row: cx(OPTION, 'flex-col items-start py-sm text-left'),
       // The step a form exists for when the screen's one velvet is taken
       // or too loud (#330: "Gravar" of an edit, "Tirar de vez"): the
       // secondary in bold. Never the pressed look, which says chosen:
@@ -121,21 +209,3 @@ export const MENU_PANEL = 'rounded-md border border-line bg-raised p-1 font-ui'
 
 /** The name of a group of rows, over them. */
 export const MENU_LABEL = 'px-3 pt-2 pb-1 text-overline text-fg-2 uppercase'
-
-/** The padding of `MARK_PILL` (`option.tsx`) for a button that says its
- * state in `aria-pressed`. */
-export const PRESSED_PILL = 'px-3xl aria-pressed:px-[9.5px]'
-
-/** A choice that is a button (a Programa, a time): the pill of a Clima's
- * option, marked the same way (#1166), with the room of its ✓ kept. The
- * option button has the `md` corner (#1213); this one keeps the pill, as
- * the Climas beside it. */
-export const CHOICE_PILL = formButtonClass({
-  variant: 'option',
-  className: `rounded-pill gap-sm ${PRESSED_PILL} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`,
-})
-
-/** One icon slot of a card's row (#1368): 44px tall, 38px wide, so three
- * fit a phone's column of the grid on one line. */
-export const POSTER_SLOT =
-  'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'

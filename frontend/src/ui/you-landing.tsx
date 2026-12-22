@@ -1,5 +1,6 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
+import { Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { Avatar } from './ds/avatar'
@@ -15,7 +16,6 @@ import {
 } from '#/content/paths'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { TAB_LANDINGS } from './dates'
-import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { LinkList, LinkRow } from './ds/fold-row'
 import { Landing } from './landing'
@@ -150,7 +150,7 @@ function useShortcutFocus(handle: string) {
  * her taste (one door, Meu gosto, which holds Notas and Importar, #1456),
  * her record, her account and devices (with "Instalar o app"
  * on a phone's browser, #1302), Operações for an admin, the sources'
- * credits (#1537), and Sair. Each
+ * credits (#1537), Sair, and last, quiet, the version (#2834). Each
  * place once (#1230): what lives in Meu gosto (Programas, Como o app
  * escolhe, Importar, the queue, the Trakt) is reached from there, and
  * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
@@ -183,17 +183,19 @@ export function YouLanding({
   return (
     <Landing
       title={name}
+      avatar={
+        <Avatar
+          medium
+          person={{
+            name,
+            color: 1,
+            initial: name.slice(0, 1).toUpperCase(),
+            ...(avatar && { id: avatar }),
+          }}
+        />
+      }
       lead={
         <>
-          <Avatar
-            named
-            person={{
-              name,
-              color: 1,
-              initial: name.slice(0, 1).toUpperCase(),
-              ...(avatar && { id: avatar }),
-            }}
-          />{' '}
           <span className="sr-only">{you.signedInAs} </span>
           {email}
         </>
@@ -216,8 +218,8 @@ export function YouLanding({
         >
           <InstallRow />
         </LinkList>
-        <Updates />
         <Logout />
+        <Updates />
       </div>
     </Landing>
   )
@@ -251,12 +253,9 @@ function Logout() {
       action="/auth/logout"
       onSubmit={() => forgetLinks(browserStorage())}
     >
-      <button
-        type="submit"
-        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
-      >
+      <Button type="submit" variant="secondary" className="w-full">
         {you.logout}
-      </button>
+      </Button>
     </form>
   )
 }

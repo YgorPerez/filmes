@@ -1,4 +1,4 @@
-// The Chegou page (#1176) over the build, on the fixture copy: a film on
+// Chegou (#1176), a Destaque of Explorar since #2715, over the build, on the fixture copy: a film on
 // the Lista of the Dono's Casa that the daily check recorded as arrived on
 // Netflix shows under its day, and leads to the film's page; the Casa's
 // Serviços link to it. The check itself is the engine's
@@ -72,7 +72,7 @@ test('Chegou: from Explorar to the film that arrived, and from the Casa', async 
   await loginAsBruno(page)
   await openVia(page, 'Explorar', 'Chegou')
 
-  await expect(page).toHaveURL(/\/chegou$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=chegou$/)
   await expect(
     page.getByRole('heading', { name: '19 de novembro de 2026' }),
   ).toBeVisible()
@@ -88,5 +88,5 @@ test('Chegou: from Explorar to the film that arrived, and from the Casa', async 
   await page
     .getByRole('link', { name: 'Ver o que chegou nestes serviços' })
     .click()
-  await expect(page).toHaveURL(/\/chegou$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=chegou$/)
 })

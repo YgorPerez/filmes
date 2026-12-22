@@ -1,3 +1,6 @@
+import { Textarea } from './shadcn/textarea'
+import { Modal } from './ds/modal'
+import { SessionButton } from './session-button'
 import type {
   Billboard as BillboardModel,
   BillboardFilm,
@@ -50,14 +53,13 @@ import {
   storedMarks,
 } from './billboard-marks'
 import { chipMoods, InReplyForm } from './household-settings'
-import { FIELD, buttonClass, PRESSED_PILL } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { Option, MarkText } from './ds/option'
-import { AppLink } from './ds/button'
+import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
 import { InlineIcon, Icon } from './ds/icons'
 import { groupReasons, groupWhy } from '@filmes/finder/session-view'
-import { useModal } from './ds/sheet-behaviour'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './account-labels'
@@ -66,7 +68,7 @@ import { AgeRating, FilmDetails } from './film-details'
 import { ratingOrigin } from './film-declared'
 import { FilmTitle, TapeCase } from './ds/film-cover'
 import { createPortal } from 'react-dom'
-import { Chip } from './ds/chip'
+import { PAGE_TITLE } from './ds/page-title'
 import {
   NewSticker,
   PriceSticker,
@@ -92,7 +94,7 @@ import {
 } from '#/content/form-fields'
 import { Notice } from './ds/notice'
 import { focusInToast } from './mutation-submit'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/sheet-behaviour'
+import { Popover } from './ds/popover'
 import { Toast, ToastRegion } from './ds/toast'
 import {
   AgainstMark,
@@ -267,10 +269,7 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
       aria-labelledby="pedir"
       className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
     >
-      <h2
-        id="pedir"
-        className="text-display font-stretch-condensed text-balance"
-      >
+      <h2 id="pedir" className="text-title-m text-balance">
         {ASK.title}
       </h2>
       <p className="text-caption text-pretty text-fg-2">{ASK.lead}</p>
@@ -287,12 +286,11 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
           {ASK.request}{' '}
           <span className="font-normal text-fg-2">{ASK.requestHint}</span>
         </span>
-        <textarea
+        <Textarea
           id="pedido-novo"
           rows={2}
           value={marks.addition}
           onChange={(e) => onAddition(e.target.value)}
-          className={FIELD}
         />
       </label>
     </section>
@@ -373,20 +371,18 @@ function SendButton({
   ready: boolean
 }) {
   return (
-    <button
+    <SessionButton
       id={SEND_ID}
       type="submit"
+      variant="send"
       aria-busy={sending || undefined}
       disabled={!ready && !sending}
-      className={buttonVariants({
-        className:
-          'shrink-0 disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
-      })}
+      className="shrink-0"
     >
       {/* No pulsing line under the words (#1449): the bar's status line
           says what runs, and the line read as an underline. */}
       {sending ? reply.sending : reply.send}
-    </button>
+    </SessionButton>
   )
 }
 
@@ -442,21 +438,17 @@ function Unread({ unread }: { unread: Unread }) {
           : reply.unread(unread.words)}
       </p>
       <div className="flex flex-wrap justify-end gap-sm">
-        <button
-          type="button"
-          onClick={unread.onEdit}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <SessionButton type="button" onClick={unread.onEdit} variant="option">
           {reply.edit}
-        </button>
-        <button
+        </SessionButton>
+        <SessionButton
           type="submit"
           name="confirmar"
           value="sim"
-          className={buttonVariants(toRequest ? { variant: 'option' } : {})}
+          {...(toRequest ? { variant: 'option' } : {})}
         >
           {reply.sendAnyway}
-        </button>
+        </SessionButton>
         {toRequest && (
           <AppLink href={editRequest} className={buttonVariants()}>
             {reply.editRequest}
@@ -485,21 +477,12 @@ function Exclusion({
         {reply.understoodFilters(filters)}
       </p>
       <div className="flex flex-wrap justify-end gap-sm">
-        <button
-          type="button"
-          onClick={unread.onEdit}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <SessionButton type="button" onClick={unread.onEdit} variant="option">
           {reply.edit}
-        </button>
-        <button
-          type="submit"
-          name="confirmar"
-          value="filtros"
-          className={buttonVariants()}
-        >
+        </SessionButton>
+        <SessionButton type="submit" name="confirmar" value="filtros">
           {reply.applyExclusion(excluded)}
-        </button>
+        </SessionButton>
       </div>
     </div>
   )
@@ -612,25 +595,18 @@ function Toggle({
 }: {
   pressed: boolean
   onChange: (pressed: boolean) => void
-  /** The Trocar and Já vi row's tighter pill, the same width pressed or
-   * not: 16px a side, and pressed 8px a side around the smaller ✓ and
-   * its gap, so the ✓ and the word never touch the outline (#272, #277,
-   * #1093, #1238). */
+  /** The Trocar and Já vi row's tighter pill. */
   compact?: boolean
+  /** On a card, where the row is a side note: no fill, small words. */
   subtle?: boolean
   children: ReactNode
 }) {
   return (
-    <button
+    <SessionButton
       type="button"
       aria-pressed={pressed}
       onClick={() => onChange(!pressed)}
-      className={buttonVariants({
-        variant: 'option',
-        className: compact
-          ? `gap-0.5 px-2xl aria-pressed:px-sm ${subtle ? 'border-line bg-transparent text-control-s' : ''}`
-          : `gap-sm ${PRESSED_PILL}`,
-      })}
+      variant={subtle ? 'toggle-subtle' : compact ? 'toggle-compact' : 'toggle'}
     >
       {pressed && (
         <CartazIcon
@@ -639,7 +615,7 @@ function Toggle({
         />
       )}
       <MarkText>{children}</MarkText>
-    </button>
+    </SessionButton>
   )
 }
 
@@ -684,7 +660,7 @@ function SeenNote({
           })
         }
       />
-      <textarea
+      <Textarea
         rows={1}
         placeholder={copy.thought(who)}
         aria-label={copy.thoughtLabel(who, position, kind)}
@@ -695,7 +671,6 @@ function SeenNote({
             thoughts: { ...marks.thoughts, [person.slug]: e.target.value },
           })
         }
-        className={FIELD}
       />
     </div>
   )
@@ -762,14 +737,13 @@ function Comment({
     if (opened) field.current?.focus()
   }, [opened])
   return (
-    <textarea
+    <Textarea
       ref={field}
       rows={1}
       placeholder={copy.comment}
       aria-label={copy.commentLabel(position, kind)}
       value={comment}
       onChange={(e) => onChange(e.target.value)}
-      className={FIELD}
     />
   )
 }
@@ -826,16 +800,6 @@ type MarksProps = {
   onChange: (marks: FilmMarks) => void
 }
 
-/** Whether the page runs its script: before it hydrates (and with no
- * JavaScript) the Já vi picker is a `<details>` (#1409). */
-const noStore = () => () => {}
-const useScripted = () =>
-  useSyncExternalStore(
-    noStore,
-    () => true,
-    () => false,
-  )
-
 /** Todos, then each Presente, in the Já vi sheet (#1409). */
 function SeenChoices({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
@@ -873,20 +837,12 @@ function SeenChoices({ film, people, marks, onChange }: MarksProps) {
 }
 
 /** The look of "Já vi ▾": an option, chosen once someone is marked. */
-const SEEN_OPENER = buttonVariants({
-  variant: 'option',
-  className:
-    'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg [&::-webkit-details-marker]:hidden',
-})
-
 /** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
  * option that opens the sheet with Todos first and then each Presente, so
- * the card's actions stay in one row. Its face says how many are marked.
- * Without the JavaScript, a `<details>` with the same options. */
+ * the card's actions stay in one row. Its face says how many are marked. */
 function SeenGroup(props: MarksProps) {
   const { film, people, marks, onChange } = props
   const { marks: copy } = BILLBOARD
-  const scripted = useScripted()
   const [open, setOpen] = useState(false)
   const alone = people.length === 1 ? people[0] : undefined
   if (alone) {
@@ -909,36 +865,20 @@ function SeenGroup(props: MarksProps) {
     )
   }
   const n = marks.seen.length
-  const face = (
-    <>
-      {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
-      <span>{copy.seenCount(n)}</span>
-      <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
-    </>
-  )
-  if (!scripted)
-    return (
-      <details>
-        <summary data-chosen={n > 0 || undefined} className={SEEN_OPENER}>
-          {face}
-        </summary>
-        <div className="pt-sm">
-          <SeenChoices {...props} />
-        </div>
-      </details>
-    )
   return (
     <>
-      <button
+      <SessionButton
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         data-chosen={n > 0 || undefined}
         onClick={() => setOpen(true)}
-        className={SEEN_OPENER}
+        variant="opener"
       >
-        {face}
-      </button>
+        {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
+        <span>{copy.seenCount(n)}</span>
+        <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
+      </SessionButton>
       {open && (
         <Sheet
           open
@@ -980,17 +920,15 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
   const [opened, setOpened] = useState(false)
   if (!opened && marks.comment === '')
     return (
-      <button
+      <SessionButton
         type="button"
         aria-expanded={false}
         onClick={() => setOpened(true)}
-        className={buttonVariants({
-          variant: 'link',
-          className: 'self-start',
-        })}
+        variant="link"
+        className="self-start"
       >
         {BILLBOARD.marks.openComment}
-      </button>
+      </SessionButton>
     )
   return (
     <Comment
@@ -1131,15 +1069,15 @@ export function ChosenReactions({
    * "Sessão contada" (#272, #1043). */
   bare?: boolean
 }) {
-  const Label = level === 3 ? 'h4' : 'h3'
+  const Heading = level === 3 ? 'h4' : 'h3'
   const kind = useTitleKind()
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <Label className="text-control-s text-fg-2 uppercase">
+      <Heading className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
-      </Label>
+      </Heading>
       <Lines reactions={reactions} people={people} />
     </div>
   )
@@ -1201,12 +1139,6 @@ function ChosenFilm({
 //
 // The title and poster open the sheet at each Presente’s facts (#2429).
 
-/** The outlined chips that leave the app: the IMDb and the trailer. The
- * link is 44px tall and the chip drawn inside it (#272, #277). */
-const LINK_CHIP =
-  'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
-const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
-
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
 
@@ -1245,7 +1177,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
   const cover = film.poster !== null && !broken
   const kind = useTitleKind()
   return (
-    <div className="relative self-start min-[560px]:row-span-2">
+    <div className="relative self-start min-[560px]:row-span-2 min-[560px]:group-data-[shared=true]/card:row-span-3">
       <TapeCase
         className="w-full"
         cover={
@@ -1358,9 +1290,10 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The title, after NOVO on a film that came in with this version (#380):
+/** The title, then NOVO on a film that came in with this version (#380):
  * on the title's row, not over the poster's corner, where it covered both
- * (#1409). */
+ * (#1409), and after it, so the title starts where the original one under
+ * it does (#2832). */
 function TitleRow({
   film,
   id,
@@ -1393,43 +1326,45 @@ function TitleRow({
   if (!film.new) return title
   return (
     <div className="flex min-w-0 items-start gap-sm">
-      <NewSticker className="mt-xs shrink-0" />
       {title}
+      {/* As tall as the title's link, so it sits on its first line. */}
+      <span className="flex min-h-touch shrink-0 items-center">
+        <NewSticker />
+      </span>
     </div>
   )
 }
 
-/** The film's chips and its ClassInd badge (#572), then the IMDb as a
- * linked chip. In a Session with a child, the badge is the rating that
- * let the film in, with where it came from (#1094). */
-function BillboardCardChips({ film }: { film: BillboardFilm }) {
+/** The film's facts as the title page writes them, one line of text split
+ * by "·" (#2832), the IMDb last as its link, then the ClassInd badge
+ * (#572). In a Session with a child, the badge is the rating that let the
+ * film in, with where it came from (#1094). */
+function BillboardCardFacts({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
-    <div className="flex flex-wrap items-center gap-x-xs gap-y-xs wrap-anywhere">
-      {film.chips.map((chip) => (
-        <Chip key={chip}>{chip}</Chip>
-      ))}
-      {film.childRating ? (
-        <span className="inline-flex items-center gap-xs">
-          <AgeRating rating={film.childRating.rating} />
-          <span className="text-caption text-fg-2">
-            {ratingOrigin(film.childRating.from)}
-          </span>
-        </span>
-      ) : (
-        film.details.ageRating && <AgeRating rating={film.details.ageRating} />
-      )}
+    <p className="text-caption text-fg-2 tabular-nums wrap-anywhere">
+      {film.chips.map((fact) => `${fact} · `)}
       <AppLink
         href={film.imdbUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={LINK_CHIP}
+        className="mr-sm inline-flex min-h-touch items-center text-fg underline decoration-line-strong underline-offset-3 hover:decoration-fg"
       >
-        <span className={LINK_CHIP_FACE}>
-          {card.imdb(film.imdbRatingText, film.votesText)}
-        </span>
+        {card.imdb(film.imdbRatingText, film.votesText)}
       </AppLink>
-    </div>
+      {film.childRating ? (
+        <span className="inline-flex items-center gap-xs align-middle">
+          <AgeRating rating={film.childRating.rating} />
+          {ratingOrigin(film.childRating.from)}
+        </span>
+      ) : (
+        film.details.ageRating && (
+          <span className="inline-flex align-middle">
+            <AgeRating rating={film.details.ageRating} />
+          </span>
+        )
+      )}
+    </p>
   )
 }
 
@@ -1512,7 +1447,7 @@ function Header({
       />
       {!compact && <Synopsis film={film} />}
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
-      <BillboardCardChips film={film} />
+      <BillboardCardFacts film={film} />
       <OutsideRequest film={film} />
       {compact ? (
         film.nomination && (
@@ -1705,7 +1640,9 @@ function BillboardCard({
     <article
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
-      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
+      // "Por que para nós" is a row of its own beside the poster (#2832).
+      data-shared={people.length > 1}
+      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] min-[560px]:data-[shared=true]:grid-rows-[max-content_max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
     >
       <Poster
         film={film}
@@ -1761,52 +1698,44 @@ function BillboardCard({
 function GroupExplanation({ film }: { film: BillboardFilm }) {
   const session = useContext(GroupSession)
   const [open, setOpen] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useModal(dialog, open)
   if (!session) return null
   return (
     <>
-      <button
+      <Button
         type="button"
-        className={buttonClass({
-          variant: 'secondary',
-          className:
-            'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2',
-        })}
+        variant="secondary"
+        className={
+          // Its own size: stretched, it was a 250px box (#2832).
+          'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2 min-[560px]:self-start min-[560px]:justify-self-start'
+        }
         onClick={() => setOpen(true)}
       >
         {groupWhy}
-      </button>
-      {open && (
-        <dialog
-          ref={dialog}
-          aria-label={groupWhy}
-          tabIndex={-1}
-          onCancel={(event) => {
-            event.preventDefault()
-            setOpen(false)
-          }}
-          className="m-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-xl text-fg backdrop:bg-raised"
-        >
-          <div className="flex flex-col gap-lg">
-            <button
-              type="button"
-              className={buttonClass({ variant: 'secondary' })}
-              onClick={() => setOpen(false)}
-            >
-              Voltar ao Cartaz
-            </button>
-            <h2 className="text-title-l">{film.title}</h2>
-            <h3 className="text-title-m">{groupWhy}</h3>
-            {groupReasons(film, session).map((line) => (
-              <p className="text-body-m" key={line}>
-                {line}
-              </p>
-            ))}
-            <GroupDetails film={film} />
-          </div>
-        </dialog>
-      )}
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        look="reading"
+        label={groupWhy}
+      >
+        <div className="flex flex-col gap-lg">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setOpen(false)}
+          >
+            Voltar ao Cartaz
+          </Button>
+          <h2 className="text-title-l">{film.title}</h2>
+          <h3 className="text-title-m">{groupWhy}</h3>
+          {groupReasons(film, session).map((line) => (
+            <p className="text-body-m" key={line}>
+              {line}
+            </p>
+          ))}
+          <GroupDetails film={film} />
+        </div>
+      </Modal>
     </>
   )
 }
@@ -1819,7 +1748,7 @@ function GroupDetails({ film }: { film: BillboardFilm }) {
       </summary>
       <div className="flex flex-col gap-lg">
         <Synopsis film={film} />
-        <BillboardCardChips film={film} />
+        <BillboardCardFacts film={film} />
         <FilmDetails details={film.details} />
         {film.watchProviders && (
           <WatchProvidersBlock providers={film.watchProviders} />
@@ -1986,15 +1915,15 @@ function RemovedStrip({
                       <span className="text-fg-2"> ({film.tag})</span>
                     )}
                   </span>
-                  <button
+                  <SessionButton
                     type="button"
                     aria-pressed={on}
                     aria-label={REMOVED.bringBackLabel(film.title)}
                     onClick={() => onChange(toggled(bringBack, film.id))}
-                    className={buttonVariants({ variant: 'option' })}
+                    variant="option"
                   >
                     {on ? REMOVED.brought : REMOVED.bringBack}
-                  </button>
+                  </SessionButton>
                 </li>
               )
             })}
@@ -2068,28 +1997,20 @@ function Warnings({ warnings }: { warnings: readonly string[] }) {
 // the app's one mark, `StrengthMark` of `ds/evidence-line.tsx` (#1216).
 
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
- * the page's head, and the key is for who asks. A tap outside or Esc
- * closes it, and so does opening another of the head's popovers
- * (`ds/dismiss.ts`). On a phone it spans the window less its gutters,
- * under the "?": it never falls off the screen (#966). */
+ * the page's head, and the key is for who asks. A panel under the "?"
+ * (`ds/popover.tsx`, #2745) that never falls off the screen (#966). */
 function Legend() {
   const kind = useTitleKind()
   return (
-    <details
-      ref={closeOnOutside}
-      name={HEAD_POPOVERS}
-      className="group/legend relative self-end"
+    <Popover
+      label={BILLBOARD.legend}
+      align="end"
+      triggerClassName="grid size-touch cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
+      trigger="?"
+      popupClassName="w-max max-w-[320px]"
     >
-      <summary
-        aria-label={BILLBOARD.legend}
-        className="grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-control-m text-fg [&::-webkit-details-marker]:hidden"
-      >
-        ?
-      </summary>
-      <div className="fixed inset-x-2xl z-20 mt-xs rounded-md border border-line bg-raised p-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:w-max sm:max-w-[320px]">
-        <LegendKey kind={kind} />
-      </div>
-    </details>
+      <LegendKey kind={kind} />
+    </Popover>
   )
 }
 
@@ -3237,9 +3158,7 @@ export function BillboardExample({
           <p className="text-overline text-fg-2 uppercase">
             {EXAMPLE.overline}
           </p>
-          <h1 className="text-display text-balance font-stretch-condensed">
-            {EXAMPLE.title}
-          </h1>
+          <h1 className={PAGE_TITLE}>{EXAMPLE.title}</h1>
           <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>
         </header>
         <ShelfLabel items={request.items} note={request.speech} />

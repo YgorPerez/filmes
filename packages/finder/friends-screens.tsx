@@ -1,7 +1,9 @@
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, link } from './access'
 import { body } from './cinema'
+import { ListRow, PageTitle } from './page-parts'
 import {
   appendPage,
   countsText,
@@ -16,7 +18,6 @@ import {
   EntryCard,
   Failed,
   Field,
-  Heading,
   ReactLine,
   titled,
   useRead,
@@ -59,7 +60,7 @@ function PersonLine({
       quiet
       onPress={() => nav.go({ kind: 'profile', handle: person.handle })}
     >
-      <Text className={label}>{words}</Text>
+      <Text className={link}>{words}</Text>
     </Choice>
   )
 }
@@ -103,7 +104,7 @@ function FeedCard({ item, nav }: { item: FeedItemView; nav: SocialNav }) {
             })
           }
         >
-          <Text className={label}>Abrir a Lista</Text>
+          <Text className={link}>Abrir a Lista</Text>
         </Choice>
       )}
       <ReactLine
@@ -253,13 +254,11 @@ function FindPeople({ nav }: { nav: SocialNav }) {
           <Text className={body}>Ninguém com esse nome.</Text>
         )}
       {found.map((person) => (
-        <Choice
-          card
+        <ListRow
           key={person.handle}
+          title={person.name}
           onPress={() => nav.go({ kind: 'profile', handle: person.handle })}
-        >
-          <Text className={label}>{person.name}</Text>
-        </Choice>
+        />
       ))}
     </View>
   )
@@ -270,10 +269,10 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
   const [tab, setTab] = useState<Tab>('feed')
   return (
     <>
-      <Heading>Amigos</Heading>
+      <PageTitle>Amigos</PageTitle>
       <Text className={body}>Agindo como {nav.actor}</Text>
-      <Choice
-        quiet
+      <ListRow
+        title="Quem eu sigo"
         onPress={() =>
           nav.go({
             kind: 'follows',
@@ -282,24 +281,25 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
             side: 'following',
           })
         }
-      >
-        <Text className={label}>Quem eu sigo</Text>
-      </Choice>
+      />
       <FindPeople nav={nav} />
-      <View
-        accessibilityRole="tablist"
-        style={{ flexDirection: 'row', gap: 8 }}
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          setTab(value === 'writeups' ? 'writeups' : 'feed')
+        }
       >
-        <Choice selected={tab === 'feed'} onPress={() => setTab('feed')}>
-          <Text className={label}>Seguindo</Text>
-        </Choice>
-        <Choice
-          selected={tab === 'writeups'}
-          onPress={() => setTab('writeups')}
-        >
-          <Text className={label}>Resenhas</Text>
-        </Choice>
-      </View>
+        <TabsList className="flex-nowrap">
+          <TabsTrigger value="feed">
+            <Text className={label}>{tab === 'feed' ? '✓ ' : ''}Seguindo</Text>
+          </TabsTrigger>
+          <TabsTrigger value="writeups">
+            <Text className={label}>
+              {tab === 'writeups' ? '✓ ' : ''}Resenhas
+            </Text>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
       {tab === 'feed' ? (
         <TabList
           key="feed"

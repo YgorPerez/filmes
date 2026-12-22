@@ -156,6 +156,9 @@ export type TitleAction =
 export type TitleYou = {
   readonly version?: string
   readonly watched?: boolean
+  /** Why Não vi cannot take her Já visto out (#2853): an import or a Sessão
+   * gave it. None when it can. */
+  readonly seenElsewhere?: string
   /** Her Nota prevista, while she has no Nota of her own. */
   readonly predicted?: {
     readonly value: number
@@ -182,6 +185,10 @@ export type TitlePage = {
   readonly progress?: import('./personal').ShowProgress
   readonly id: string
   readonly kind?: 'show'
+  /** Its name and year, for a page a link opened with no card (#2755);
+   * a page kept from before they came has neither. */
+  readonly title?: string
+  readonly year?: number | null
   readonly about: TitleAbout
   readonly watch?: WatchOffers
   readonly social?: TitleSocial
@@ -194,6 +201,8 @@ export type TitlePage = {
 export type TitleActionDone = {
   readonly notice: string
   readonly page: TitlePage
+  /** After Não vi: how long, in ms, its Desfazer lasts. */
+  readonly undoMs?: number
 }
 
 // The words of the page every host says the same.
@@ -367,6 +376,19 @@ export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto'
     ? TITLE_PAGE.actions.unveto(action.text)
     : TITLE_PAGE.actions[action.kind]
+
+/** One key for an action and its undo: pressed, it changes its words and
+ * keeps its place and the TV's focus (#2884). */
+export function actionKeys(actions: readonly TitleAction[]) {
+  let vetoed = false
+  return actions.map((action) => {
+    if (action.kind === 'want' || action.kind === 'unwant') return 'want'
+    const first = !vetoed
+    vetoed = true
+    return !first && action.kind === 'unveto' ? 'veto ' + action.id : 'veto'
+  })
+}
+
 export type ShowProgressView = Pick<
   import('./personal').ShowProgress,
   'watched' | 'next'

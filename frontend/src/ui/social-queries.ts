@@ -27,7 +27,7 @@ import {
   useSuspenseInfiniteQuery,
   type QueryKey,
 } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 // The lists that grow as they scroll (#894, map #887): TanStack Query's infinite query over the engine's cursor, one
 // page per call, so the next page never reads the ones before it again. The route's loader fills the query on the
@@ -92,31 +92,66 @@ export function useListPages<P>(query: CursorListQuery<P>): ListPages<P> {
   }
 }
 
+/** How long a list may take before the screen says it is slow (#2710),
+ * as a page that takes long to open (`navigation-recovery.tsx`). */
+const SLOW_MS = 3000
+
 /** The pages of `query` where the address changes it in place (the
- * Galeria's filters, #1040): while the new list comes, the last one's
- * pages stay, `pending`, so the screen keeps its header and waits only in
- * the grid, never the whole page's skeleton. Null before any list came
- * (the loader fills the first, so only a failed read). */
-export function useKeptListPages<P>(
-  query: CursorListQuery<P>,
-): (ListPages<P> & { readonly pending: boolean }) | null {
+ * Galeria's filters, #1040), and how its read goes (#2710). While the new
+ * list comes, the last one's pages stay, `pending`, so the screen keeps its
+ * header and waits only in the grid, never the whole page's skeleton.
+ * `list` is null before any list came; `failed`, the read failed with none
+ * to show; `slow`, it has taken longer than `SLOW_MS`; `retry` reads it
+ * again. */
+export function useKeptListPages<P>(query: CursorListQuery<P>): {
+  readonly list: (ListPages<P> & { readonly pending: boolean }) | null
+  readonly failed: boolean
+  readonly slow: boolean
+  readonly retry: () => void
+} {
   const result = useInfiniteQuery({
     ...query,
     placeholderData: keepPreviousData,
   })
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = result
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = result
   const pending = result.isPlaceholderData
   const more = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage && !pending) void fetchNextPage()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, pending])
-  if (result.data === undefined) return null
+  const retry = useCallback(() => void refetch(), [refetch])
+  const waiting = pending || result.data === undefined
+  const slow = useTakingLong(waiting && result.fetchStatus === 'fetching')
+  const failed =
+    result.isError && result.data === undefined && !result.isFetching
   return {
-    pages: result.data.pages,
-    more,
-    loading: isFetchingNextPage,
-    failed: result.isFetchNextPageError,
-    pending,
+    list:
+      result.data === undefined
+        ? null
+        : {
+            pages: result.data.pages,
+            more,
+            loading: isFetchingNextPage,
+            failed: result.isFetchNextPageError,
+            pending,
+          },
+    failed,
+    slow,
+    retry,
   }
+}
+
+/** Whether `active` has held for `SLOW_MS`. */
+function useTakingLong(active: boolean) {
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    const timer = window.setTimeout(() => setLong(true), SLOW_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setLong(false)
+    }
+  }, [active])
+  return active && long
 }
 
 // The lists of the Histórico, the Feed, the Perfil and Seguir as TanStack Query holds them (#895, map #887): one infinite
@@ -138,7 +173,7 @@ const feedQuery = () =>
     (page: FeedScreenPage) => page.next,
   )
 
-/** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page into its query and the people search for `pessoa`.
+/** Amigos' loader (#1456): the Feed's first page into its query and the people search for `pessoa`.
  * The engine that cannot run is the page that failed to open, with nothing kept. */
 export async function loadFeed(
   client: QueryClient,

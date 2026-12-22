@@ -12,9 +12,11 @@ import {
 export function EpisodeHistory({
   series,
   remove,
+  openTitle,
 }: {
   series: readonly HistorySeries[]
   remove: (episode: string) => Promise<void>
+  openTitle?: (id: string) => void
 }) {
   const [show, setShow] = useState<string>()
   const [season, setSeason] = useState<number | null>()
@@ -49,6 +51,11 @@ export function EpisodeHistory({
           >
             <Text className={label}>{seriesLabel(item)}</Text>
           </Choice>
+          {show === item.show && openTitle && (
+            <Choice onPress={() => openTitle(item.show)}>
+              <Text className={label}>Abrir a página da série</Text>
+            </Choice>
+          )}
           {show === item.show &&
             item.seasons.map((group) => (
               <View key={group.season} className="gap-2 pl-3">

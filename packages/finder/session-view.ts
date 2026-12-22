@@ -270,9 +270,42 @@ export const tonightCaption = (tonight: SessionTonight) =>
       ? 'Hoje é este'
       : 'Hoje é este?'
 
-/** What the device says about joining (Chamar): scan, or type the code. */
-export const inviteWords = (invite: SessionInvite) =>
-  `Leia o QR com o celular ou digite o código ${invite.code} em ${new URL(invite.url).host}/participar.`
+/** What the device says about joining (Chamar), under the code it shows
+ * large: type it, or scan the QR where the screen has one (the TV). */
+export const inviteWords = (invite: SessionInvite, qr: boolean) => {
+  const where = `digite o código em ${new URL(invite.url).host}/participar.`
+  return qr
+    ? 'Leia o QR com o celular ou ' + where
+    : where[0]!.toUpperCase() + where.slice(1)
+}
+
+/** What tells one open Sessão from another in the list: who is in it, and
+ * the film once Hoje é este is confirmed. */
+export const sessionLine = ({
+  people = [],
+  filmTitle,
+}: {
+  people?: readonly string[]
+  filmTitle?: string
+}) => [joinNames(people), filmTitle].filter(Boolean).join(' · ')
+
+/** Whether the film's night is over, so telling how it went comes before
+ * opening the film: the Sessão was told, or is from a day before `today`
+ * (both ISO). */
+export const tellFirst = (
+  { open, date }: Pick<SessionView, 'open' | 'date'>,
+  today: string,
+) => !open || date.slice(0, 10) < today.slice(0, 10)
+
+/** What a card of the list says besides the film: who nominated it, and
+ * what it broke of the request. */
+export const cardNotes = ({
+  nomination,
+  outsideRequest,
+}: Pick<SessionCard, 'nomination' | 'outsideRequest'>) => [
+  ...(nomination ? [nomination] : []),
+  ...(outsideRequest ? ['Fora do pedido: ' + outsideRequest] : []),
+]
 
 /** How often a device asks again while the Sessão is on screen, in ms: the
  * TV is the shared screen and follows closer. */

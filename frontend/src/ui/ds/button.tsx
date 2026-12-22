@@ -1,22 +1,22 @@
 import {
   type ButtonHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
   useLayoutEffect,
   useRef,
 } from 'react'
-import { cx } from './cx'
-import {
-  buttonClass,
-  type ButtonSize,
-  type ButtonVariant,
-} from './button-class'
+import type { ButtonSize, ButtonVariant, SeatState } from './button-class'
 import { Icon, type IconName } from './icons'
+import { ShadcnButton } from '../shadcn/button'
 
 // The design system's buttons (#986). `primary` is the screen's one main action, the velvet seat's red (one per
 // screen). `secondary` is every other action that matters: an outline on the raised surface. `quiet` is the small,
 // frequent action (Limpar tudo, Pular): no box, the brand's ink; on its own row it takes `px-0`, so its words line up
 // with the column (#1462). `danger` asks for care (Excluir): an outline in the error colour, never a red fill, so it
-// never reads as the primary. Every size keeps the 44px tap target; `lg` is the full-width action at a sheet's foot.
+// never reads as the primary. Every size keeps the 44px tap target; `lg` is the full-width action at a sheet's foot,
+// and `seat` a filter's chip, as in the app, which takes its colours from its state (`selected`, `excluded`) and not a
+// variant.
+// Both are shadcn's Button (`shadcn/button.tsx`), with the room's variants.
 
 export function Button({
   variant,
@@ -26,22 +26,23 @@ export function Button({
   children,
   type = 'button',
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+}: ComponentProps<'button'> & {
   variant?: ButtonVariant
   size?: ButtonSize
   /** A drawn icon before the words. */
   icon?: IconName
-  children: ReactNode
-}) {
+} & SeatState) {
   return (
-    <button
+    <ShadcnButton
       type={type}
-      className={buttonClass({ variant, size, className })}
+      variant={variant}
+      size={size}
+      className={className}
       {...rest}
     >
       {icon && <Icon name={icon} size={20} />}
       {children}
-    </button>
+    </ShadcnButton>
   )
 }
 
@@ -56,22 +57,20 @@ export function IconButton({
   label: string
 }) {
   return (
-    <button
-      type="button"
+    <ShadcnButton
+      size="icon"
       aria-label={label}
-      className={cx(
-        'inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-fg transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-ink',
-        className,
-      )}
+      className={className}
       {...rest}
     >
       <Icon name={icon} size={22} />
-    </button>
+    </ShadcnButton>
   )
 }
 
 // The public shell imports this directly to avoid loading the button icons.
 export { AppLink } from '../outside-shell'
+export { FormButton } from '../shadcn/button'
 
 // What a piece waits for, in the old world's tone (#995): the shape of a line of text, pulsing in `surface-2` as the
 // shelves' tapes do, never the word "Carregando" on screen. The words stay for the screen reader, in the same place,

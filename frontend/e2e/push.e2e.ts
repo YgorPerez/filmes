@@ -2,7 +2,7 @@
 // fixture copy: with the notifications permission granted and a stubbed
 // `pushManager`, the switch stores this browser's Inscrição de aviso for
 // the logged-in Pessoa, and turning it off removes it. The server has a
-// throwaway VAPID key (`playwright.config.ts`), and the subscriptions point
+// throwaway VAPID key (`run.ts`), and the subscriptions point
 // at the stand-in Google's push service. Each project has
 // its own Dono, on the same copy. Then the service worker's side (#584): a
 // push delivered through the DevTools protocol shows the Aviso, and its

@@ -135,9 +135,8 @@ export const queueFrom = (value: unknown) =>
 
 /** The queue page's query, as its route keeps it: what the last decision
  * did (`feito`, with `resolvidos` and `restam`, and the film it was on,
- * `item` and `titulo`) or why not (`erro`); and the Catálogo search one
- * film's card asks (`buscar`, for the film `para`); and whose import sent
- * her there (`de`). */
+ * `item` and `titulo`) or why not (`erro`); and whose import sent her
+ * there (`de`). */
 export const queueSearch = (search: Record<string, unknown>) => ({
   feito: isQueueNotice(search.feito) ? search.feito : undefined,
   erro: isQueueRefusal(search.erro) ? search.erro : undefined,
@@ -145,7 +144,5 @@ export const queueSearch = (search: Record<string, unknown>) => ({
   restam: countOf(search.restam),
   item: textOf(search.item),
   titulo: textOf(search.titulo),
-  buscar: searchParam(search.buscar),
-  para: textOf(search.para),
   de: queueFrom(search.de),
 })

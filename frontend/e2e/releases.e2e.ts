@@ -17,13 +17,34 @@ import {
   googleLogin,
 } from './support'
 
+// Lançamentos is a Destaque of Explorar (#2715): an old link leads there
+// (301) with its filters, and Chegou's too.
+test('an old /lancamentos or /chegou link moves to Explorar with the Destaque', async ({
+  request,
+}) => {
+  const releases = await request.get('/lancamentos?onde=cinema&ordem=data', {
+    maxRedirects: 0,
+  })
+  expect(releases.status()).toBe(301)
+  expect(releases.headers().location).toBe(
+    '/explorar?destaque=lancamentos&onde=cinema&ordem=data',
+  )
+  const arrivals = await request.get('/chegou', { maxRedirects: 0 })
+  expect([301, 307]).toContain(arrivals.status())
+})
+
 test('Lançamentos: from Explorar to a release’s film page', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
   await openVia(page, 'Explorar', 'Lançamentos')
 
-  await expect(page).toHaveURL(/\/lancamentos$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Destaques' })
+      .getByRole('link', { name: 'Lançamentos' }),
+  ).toHaveAttribute('aria-current', 'page')
   const now = page.getByRole('region', { name: 'Nos cinemas' })
   // The most popular first, with its original title under the title.
   await expect(now.getByRole('listitem').first()).toContainText(
@@ -65,18 +86,18 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
 
   // The order is in the Ordenar button of the filter row (#1543).
   const order = page
-    .locator('details > summary')
+    .locator('button[aria-haspopup="menu"]')
     .filter({ hasText: 'Ordenar: Popularidade' })
   const byPredicted = page
-    .getByRole('list', { name: 'Ordenar' })
-    .getByRole('link', { name: 'Nota prevista' })
+    .getByRole('menu', { name: 'Ordenar' })
+    .getByRole('menuitem', { name: 'Nota prevista' })
   await reactHydrated(order)
   await expect(async () => {
     if (!(await byPredicted.isVisible())) await order.click()
     await expect(byPredicted).toBeVisible({ timeout: 1000 })
   }).toPass()
   await byPredicted.click()
-  await expect(page).toHaveURL(/\/lancamentos\?ordem=nota$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&ordem=nota$/)
   await snap(page, info, 'lancamentos-nota')
 
   await release.click()
@@ -120,10 +141,10 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
 
   // What reads a Pessoa leaves her address; the date order stays.
   await page.goto('/lancamentos?ordem=nota&visto=sim')
-  await expect(page).toHaveURL(/\/lancamentos$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
   // Nos cinemas alone, the "Ver todos" of her Hoje's row, stays.
   await page.goto('/lancamentos?onde=cinema')
-  await expect(page).toHaveURL(/\/lancamentos\?onde=cinema$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&onde=cinema$/)
   await expect(now.getByRole('listitem').first()).toBeVisible()
   await expect(page.getByRole('link', { name: /^Deserto Branco/ })).toHaveCount(
     0,
@@ -136,14 +157,14 @@ test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
   const signIn = page.getByRole('link', { name: 'Entrar' })
   await expect(signIn).toHaveAttribute(
     'href',
-    '/entrar?voltar=%2Flancamentos%3Fordem%3Ddata',
+    '/entrar?voltar=%2Fexplorar%3Fdestaque%3Dlancamentos%26ordem%3Ddata',
   )
   await signIn.click()
   await expect(page).toHaveURL(
-    /\/entrar\?voltar=%2Flancamentos%3Fordem%3Ddata$/,
+    /\/entrar\?voltar=%2Fexplorar%3Fdestaque%3Dlancamentos%26ordem%3Ddata$/,
   )
   await googleLogin(page, 'bruno@example.org')
-  await expect(page).toHaveURL(/\/lancamentos\?ordem=data$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&ordem=data$/)
   await expect(tab(page, 'Explorar')).toBeVisible()
 
   const owner = await page.goto('/lancamentos')
@@ -162,7 +183,7 @@ test(
     await cover.click()
     const sheet = page.getByRole('dialog', { name: 'Filme' })
     await expect(sheet).toBeVisible()
-    await expect(page).toHaveURL(/\/lancamentos$/)
+    await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
     if (info.project.name === 'mobile') {
       await expect
         .poll(() =>
@@ -212,10 +233,14 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   await sheet.getByRole('button', { name: 'Quero ver' }).click()
   await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
   await page.keyboard.press('Escape')
-  await expect(card.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
+  // The cover's ⋯ menu says it too (#2718).
+  await card.getByRole('button', { name: /^Opções: / }).click()
+  const menu = page.getByRole('dialog', { name: 'Deserto Branco' })
+  await expect(menu.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
+  await page.keyboard.press('Escape')
   await cover.click()
   await sheet.getByRole('button', { name: 'Nota 7', exact: true }).click()
   await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)

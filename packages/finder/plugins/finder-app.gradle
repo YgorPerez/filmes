@@ -1,0 +1,55 @@
+// The generated app's Gradle settings (#2754), applied to android/app by
+// with-finder-android.cjs: the release signing, the ABIs, the debug and
+// fixture installs and the JavaScript every variant carries.
+def fixture = project.hasProperty('finderFixture')
+def emulator = project.hasProperty('finderEmulator')
+
+android {
+    defaultConfig {
+        manifestPlaceholders = [networkSecurity: '@xml/network_security']
+    }
+    signingConfigs {
+        release {
+            def path = System.getenv('FINDER_RELEASE_STORE_FILE')
+            storeFile = path ? file(path) : null
+            storePassword = System.getenv('FINDER_RELEASE_STORE_PASSWORD')
+            keyAlias = System.getenv('FINDER_RELEASE_KEY_ALIAS')
+            keyPassword = System.getenv('FINDER_RELEASE_KEY_PASSWORD')
+        }
+        // The machine's debug key, as before Expo: a debug install updates in place.
+        def machine = new File(System.getProperty('user.home'), '.android/debug.keystore')
+        if (machine.isFile()) debug { storeFile = machine }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            ndk {
+                if (emulator) abiFilters 'x86_64'
+                else abiFilters 'armeabi-v7a', 'arm64-v8a'
+            }
+            if (fixture) {
+                applicationIdSuffix '.fixture'
+                manifestPlaceholders = [networkSecurity: '@xml/network_security_fixture']
+            }
+        }
+        release {
+            ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+// Finder-debug.apk and Finder-release.apk, as before.
+base.archivesName = 'Finder'
+
+// The debug APK carries its JavaScript too and runs without a Metro server.
+react { debuggableVariants = [] }
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        def signing = android.signingConfigs.release
+        if (!signing.storeFile?.isFile() || !signing.storePassword || !signing.keyAlias || !signing.keyPassword) {
+            throw new GradleException('Finder release requires the original FINDER_RELEASE_* credentials')
+        }
+    }
+}

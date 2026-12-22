@@ -92,7 +92,7 @@ test('a show’s id under /filme goes to its /serie page', async ({
     page.getByRole('button', { name: /Ler sinopse de T2E1/ }),
   ).toHaveCount(0)
   const season = page.getByRole('list', { name: 'Temporada 2' })
-  await expect(season.getByText('T2E1', { exact: true })).toBeVisible()
+  await expect(season.getByRole('heading', { name: /^T2E1 · / })).toBeVisible()
   const widths = await season
     .getByRole('listitem')
     .evaluateAll((items) => items.map((item) => item.clientWidth))

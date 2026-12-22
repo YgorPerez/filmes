@@ -1,10 +1,15 @@
 import optionsContract from './download-options.json' with { type: 'json' }
 import { EstimateBar } from './estimate-bar'
-import { useEffect, useState } from 'react'
-import { useColors } from './palette'
-import { theme } from './theme'
-import { Platform, Modal, ScrollView, Text, View, Switch } from 'react-native'
-import { libraryGroups } from './client'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Platform, ScrollView, Text, View } from 'react-native'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from './ui/alert-dialog'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import { freeSpaceText, libraryGroups } from './client'
 import type {
   Download,
   DownloadMode,
@@ -12,8 +17,12 @@ import type {
   finderClient,
 } from './client'
 
-import { Choice, label, onBrandLabel } from './access'
-import { heading, body, accent, alert } from './cinema'
+import { Choice, dangerLabel, label, primaryLabel } from './access'
+import { body, alert } from './cinema'
+import { PageTitle, SectionTitle } from './page-parts'
+import { PreferenceSwitch } from './settings-screens'
+import { useColors } from './palette'
+import { PlayLabel } from './play-action'
 
 function qualityLabel(quality: number) {
   return quality ? quality + 'p' : 'Padrão'
@@ -21,26 +30,54 @@ function qualityLabel(quality: number) {
 function Action({
   title,
   run,
-  selected,
   short,
+  look,
+  preferred = false,
 }: {
+  preferred?: boolean
   title: string
   run: () => void
-  selected?: boolean
   /** The word on the button when `title` stays only for the screen reader. */
   short?: string
+  /** `play`, outlined after the play icon; `quiet` and `remove`, text only;
+   * `icon`, the download icon with no word. */
+  look?: 'play' | 'quiet' | 'remove' | 'icon'
 }) {
+  const words = short ?? title
   return (
     <Choice
-      selected={selected}
+      preferred={preferred}
+      quiet={!!look && look !== 'play'}
       onPress={run}
-      accessibilityLabel={short && title}
+      accessibilityLabel={short || look === 'icon' ? title : undefined}
     >
-      <Text className={label}>
-        {selected && '✓ '}
-        {short ?? title}
-      </Text>
+      {look === 'icon' ? (
+        <DownloadGlyph />
+      ) : look === 'play' ? (
+        <PlayLabel outlined>{words}</PlayLabel>
+      ) : (
+        <Text className={look === 'remove' ? dangerLabel : label}>{words}</Text>
+      )}
     </Choice>
+  )
+}
+
+/** The download icon (an arrow into a tray), drawn with borders as the play
+ * triangle is: the app has no SVG. */
+function DownloadGlyph() {
+  const { fg } = useColors()
+  return (
+    <View accessible={false} className="size-5 items-center self-center">
+      <View className="h-3 w-0.5" style={{ backgroundColor: fg }} />
+      <View
+        className="absolute top-1 size-2 rotate-45 border-r-2 border-b-2"
+        style={{ borderColor: fg }}
+      />
+      <View
+        className="absolute bottom-0 h-1.5 w-full border-x-2 border-b-2"
+        style={{ borderColor: fg }}
+      />
+    </View>
   )
 }
 
@@ -48,10 +85,11 @@ const waiting = new Map(Object.entries(optionsContract.waiting))
 
 export function DownloadDestination({
   client,
-  viewer,
+  television = Platform.isTV,
 }: {
   client: OptionsClient
-  viewer?: string
+  /** The device it names; a story says which. */
+  television?: boolean
 }) {
   const [space, setSpace] =
     useState<Awaited<ReturnType<OptionsClient['downloadSpace']>>>()
@@ -72,8 +110,7 @@ export function DownloadDestination({
   return (
     <View className="gap-1">
       <Text className={label}>
-        {Platform.isTV ? 'Nesta TV' : 'Neste celular'} · Armazenamento interno
-        {viewer && ' · ' + viewer}
+        {television ? 'Nesta TV' : 'Neste celular'} · Armazenamento interno
       </Text>
       <Text className={body}>
         {space === undefined
@@ -81,8 +118,7 @@ export function DownloadDestination({
           : space === 'unsupported'
             ? 'Download local indisponível. Abra o Finder em um celular Android compatível.'
             : typeof space === 'number'
-              ? Math.floor(space / 1000000).toLocaleString('pt-BR') +
-                ' MB livres'
+              ? freeSpaceText(space)
               : 'Até 1 MB livre. Remova downloads ou use outro celular.'}
       </Text>
       <Text className={body}>
@@ -99,18 +135,29 @@ export function Library({
   retry,
   discard,
   play,
+  continuing,
+  children,
 }: {
   name: string
   films: Download[]
+  /** The room on the device, under the title. */
+  children?: ReactNode
   discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
   play: (id: string) => void
+  /** Whether she left this title halfway (#2885). */
+  continuing?: (id: string) => boolean
 }) {
-  const color = useColors()
   const [error, fail] = useState('')
-  function action(film: Download, text: string, run: () => Promise<unknown>) {
+  function action(
+    film: Download,
+    text: string,
+    run: () => Promise<unknown>,
+    look?: 'quiet' | 'remove',
+  ) {
     return (
       <Action
+        look={look}
         title={text + ' · ' + film.title}
         short={text}
         run={() => {
@@ -124,24 +171,27 @@ export function Library({
   }
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        Downloads de {name}
-      </Text>
+      <PageTitle>Downloads de {name}</PageTitle>
       <Text className={body}>
         {films.length
           ? 'Assista sem internet aos títulos já baixados.'
           : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
       </Text>
+      {children}
       {Array.from(libraryGroups(films), ([key, group]) => (
         <View key={key} className="gap-3">
           {group.heading && (
-            <Text accessibilityRole="header" className={heading}>
-              {group.heading} · Baixados neste aparelho ·{' '}
-              {group.items.filter((item) => !item.progress).length}
-            </Text>
+            <View className="gap-0.5">
+              <SectionTitle>{group.heading}</SectionTitle>
+              <Text className="text-caption text-fg-2">
+                Baixados neste aparelho ·{' '}
+                {group.items.filter((item) => !item.progress).length}
+              </Text>
+            </View>
           )}
           {group.items.map((film) => {
             const { progress } = film
+            const watch = continuing?.(film.id) ? 'Continuar' : 'Assistir'
             const failed =
               progress === 'failed' ||
               progress === 'unsupported' ||
@@ -153,8 +203,10 @@ export function Library({
                 </Text>
                 <Text
                   accessibilityLiveRegion="polite"
-                  className={body}
-                  style={{ color: failed ? color.error : color.markInk }}
+                  className={
+                    'text-body-m ' +
+                    (failed ? 'text-error' : progress ? 'text-fg-2' : 'text-ok')
+                  }
                 >
                   {!progress
                     ? 'Baixado · Disponível sem internet'
@@ -169,8 +221,9 @@ export function Library({
                 <View className="flex-row flex-wrap gap-2">
                   {!progress && (
                     <Action
-                      title={'Assistir · ' + film.title}
-                      short="Assistir"
+                      title={watch + ' · ' + film.title}
+                      short={watch}
+                      look="play"
                       run={() => play(film.id)}
                     />
                   )}
@@ -180,6 +233,7 @@ export function Library({
                     film,
                     progress ? 'Cancelar download' : 'Remover download',
                     () => discard(film.id, !progress),
+                    progress ? 'quiet' : 'remove',
                   )}
                 </View>
               </View>
@@ -208,7 +262,13 @@ export function DownloadAction({
   description,
   mode,
   save,
+  icon = false,
+  preferred = false,
 }: {
+  /** The TV's focus opens on it. */
+  preferred?: boolean
+  /** The download icon alone, on a row of many (an episode's). */
+  icon?: boolean
   description?: string
   client: OptionsClient
   title: string
@@ -276,22 +336,38 @@ export function DownloadAction({
   )
   return (
     <>
-      <Action title={title} short={short} run={() => void run()} />
+      <Action
+        title={title}
+        short={short}
+        look={icon ? 'icon' : undefined}
+        preferred={preferred}
+        run={() => void run()}
+      />
       {saved && (
         <Text accessibilityLiveRegion="polite" className={body}>
           Preferências salvas.
         </Text>
       )}
       {!draft && message}
+      {/* React Native Reusables' AlertDialog (#2748): the screen waits on
+       * it; Cancelar, Back and a press on the room behind cancel. */}
       {draft && (
-        <Modal transparent onRequestClose={cancel}>
-          <View className="flex-1 justify-end bg-scrim">
-            <ScrollView className="max-h-[90%] grow-0 rounded-t-lg bg-raised">
-              <View className="gap-3 p-5">
-                <Text accessibilityRole="header" className={heading}>
-                  {title}
-                </Text>
-                {description && <Text className={body}>{description}</Text>}
+        <AlertDialog open onOpenChange={(open) => open || cancel()}>
+          <AlertDialogContent
+            side="bottom"
+            overlayClassName="bg-scrim opacity-100"
+            className="max-h-[90%] bg-raised"
+          >
+            <ScrollView className="grow-0">
+              <View
+                className={
+                  Platform.isTV ? 'gap-3 px-12 py-[30px]' : 'gap-3 p-5'
+                }
+              >
+                <AlertDialogTitle>{title}</AlertDialogTitle>
+                {description && (
+                  <AlertDialogDescription>{description}</AlertDialogDescription>
+                )}
                 <DownloadDestination client={client} />
                 {draft.editing ? (
                   <Options
@@ -308,7 +384,7 @@ export function DownloadAction({
                 )}
                 {message}
                 <Choice primary onPress={() => void run()}>
-                  <Text className={onBrandLabel}>
+                  <Text className={primaryLabel}>
                     {mode === 'edit'
                       ? 'Salvar'
                       : mode === 'season'
@@ -317,12 +393,12 @@ export function DownloadAction({
                   </Text>
                 </Choice>
                 <Choice quiet onPress={cancel}>
-                  <Text className={label}>Cancelar</Text>
+                  <Text className={label + ' text-center'}>Cancelar</Text>
                 </Choice>
               </View>
             </ScrollView>
-          </View>
-        </Modal>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </>
   )
@@ -342,34 +418,27 @@ function Options({
         Estas escolhas valem para os próximos downloads neste aparelho.
       </Text>
       <Text className={label}>Qualidade</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {optionsContract.qualities.map((q) => (
-          <Action
-            key={q}
-            title={qualityLabel(q)}
-            selected={quality === q}
-            run={() => change({ ...options, quality: q })}
-          />
-        ))}
-      </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
+      <ToggleGroup
+        type="single"
+        value={String(quality)}
+        onValueChange={(value) =>
+          change({ ...options, quality: value ? Number(value) : quality })
+        }
       >
-        <Text className={label} style={{ flexShrink: 1 }}>
-          Permitir dados móveis
-        </Text>
-        <Switch
-          style={{ minWidth: 48, minHeight: 48 }}
-          trackColor={{ false: theme.color.lineStrong, true: accent }}
-          accessibilityLabel="Permitir dados móveis"
-          value={cellular}
-          onValueChange={(cellular) => change({ ...options, cellular })}
-        />
-      </View>
+        {optionsContract.qualities.map((q) => (
+          <ToggleGroupItem key={q} value={String(q)}>
+            <Text className={label}>
+              {quality === q && '✓ '}
+              {qualityLabel(q)}
+            </Text>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <PreferenceSwitch
+        title="Permitir dados móveis"
+        on={cellular}
+        toggle={() => change({ ...options, cellular: !cellular })}
+      />
       <Text className={body}>
         {cellular
           ? 'Os downloads podem consumir seu pacote de dados.'

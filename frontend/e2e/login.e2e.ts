@@ -1,6 +1,13 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, reactHydrated, snap, youTab, pastSignUpStep } from './support'
+import {
+  openVia,
+  reactHydrated,
+  snap,
+  youTab,
+  pastSignUpStep,
+  velvets,
+} from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
@@ -136,6 +143,9 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(
     guide.getByRole('link', { name: 'Avaliar o que já vi' }),
   ).toBeVisible()
+  await snap(page, info, 'primeira-visita')
+  // The guide's call is the one velvet: Pedir filme is an outline (#2731).
+  await expect(velvets(page)).toHaveText(['Avaliar o que já vi'])
   // After the name, "Traga o seu gosto": a card per source, each opening
   // its row of the import page (#1512).
   await expect(
@@ -215,4 +225,26 @@ test('a visitor opens the Termos de uso from Entrar and from its footer, with no
   ).toHaveAttribute('href', '/privacidade')
   await footer.getByRole('link', { name: 'Termos de uso' }).click()
   await expect(page).toHaveURL(/\/termos$/)
+})
+
+// The texts under Você lead back to it (#2837); a visitor has no Você.
+test('a Dono goes back to Você from the Termos de uso; a visitor sees no way there', async ({
+  page,
+}) => {
+  await page.goto('/termos')
+  const back = page
+    .getByRole('main')
+    .getByRole('link', { name: 'Você', exact: true })
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Termos de uso' }),
+  ).toBeVisible()
+  await expect(back).toHaveCount(0)
+
+  await page.goto('/entrar')
+  await loginAs(page, 'vera@example.org')
+  await page.goto('/voce')
+  await page.getByRole('link', { name: /^Termos de uso/ }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+  await back.click()
+  await expect(page).toHaveURL(/\/voce$/)
 })

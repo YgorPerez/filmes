@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { Button, IconButton, BusyLabel } from './button'
+import { FormButton, Button, IconButton, BusyLabel } from './button'
 import { dark, light } from './theme-decorators'
-import { formButtonClass } from './button-class'
+import { PlayIcon } from './icons'
 import { Chip, TriChip } from './chip'
 import { useState } from 'react'
 import { nextTriState, type TriState } from './filter-state'
-import { ActionHint, PressedPill } from './segmented'
+import { ActionHint, PressedPill } from './segmented-links'
 import { Option, OptionHint } from './option'
 import { OwnerTag } from '../person-parts'
 
@@ -31,6 +31,30 @@ export const ButtonPrimary: ButtonStory = {
   play: async ({ args, canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button'))
     await expect(args.onClick).toHaveBeenCalled()
+  },
+}
+
+/** The play action (#2719): the filled play icon before the words, on the
+ * screen's one velvet. */
+export const ButtonPlay: ButtonStory = {
+  render: (args) => <buttonMeta.component {...args} />,
+  parameters: buttonMeta.parameters,
+  decorators: buttonMeta.decorators,
+  args: {
+    ...buttonMeta.args,
+    children: (
+      <>
+        <PlayIcon />
+        Continuar de 1:12:40
+      </>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button')
+    await expect(button).toHaveAccessibleName('Continuar de 1:12:40')
+    await expect(button.querySelector('svg')?.getAttribute('fill')).toBe(
+      'currentColor',
+    )
   },
 }
 
@@ -66,6 +90,25 @@ export const ButtonLarge: ButtonStory = {
   parameters: buttonMeta.parameters,
   decorators: buttonMeta.decorators,
   args: { ...buttonMeta.args, size: 'lg' },
+}
+
+/** A filter's chip (#2870): the seat takes its colours from its state. */
+export const ButtonSeat: ButtonStory = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="seat">Anos 80</Button>
+      <Button size="seat" selected aria-pressed>
+        Anos 90
+      </Button>
+      <Button size="seat" excluded>
+        Sem terror
+      </Button>
+      <Button size="seat-dense">2024</Button>
+    </div>
+  ),
+  parameters: buttonMeta.parameters,
+  decorators: buttonMeta.decorators,
+  args: buttonMeta.args,
 }
 
 /** Disabled, the primary is neutral, never a faded velvet that reads as
@@ -132,13 +175,9 @@ const busyLabelMeta = {
     pending: 'Salvando…',
   },
   render: (args) => (
-    <button
-      type="button"
-      disabled={args.busy}
-      className={formButtonClass({ variant: 'option' })}
-    >
+    <FormButton type="button" disabled={args.busy} variant="option">
       <BusyLabel {...args} />
-    </button>
+    </FormButton>
   ),
 } satisfies Meta<typeof BusyLabel>
 

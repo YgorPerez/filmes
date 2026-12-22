@@ -1,0 +1,41 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect } from 'storybook/test'
+import { FilmScreen } from '../film-view'
+import { onScreen } from './screen.fixture'
+import { FILM_PAGE, playable } from './title-samples.fixture'
+
+// `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
+// the Catálogo's part, her Nota prevista and why, and her actions.
+
+export default {
+  title: 'Screens/Filme',
+  component: FilmScreen,
+  ...onScreen('/filme/tt9000101'),
+  args: {
+    page: FILM_PAGE,
+    view: null,
+    address: 'https://finder.temestudo.cloud/filme/tt9000101',
+  },
+} satisfies Meta<typeof FilmScreen>
+
+export const Web: StoryObj<typeof FilmScreen> = {
+  play: async ({ canvas }) => {
+    // The still runs from edge to edge, at every width.
+    const still = canvas.getByTestId('film-backdrop')
+    await expect(still.offsetWidth).toBe(still.parentElement!.offsetWidth)
+  },
+}
+
+/** A film her Casa plays, already on her list and stopped halfway. */
+export const ComFonte: StoryObj<typeof FilmScreen> = {
+  args: { page: playable(FILM_PAGE) },
+  play: async ({ canvas, userEvent }) => {
+    const own = () => canvas.getByText('Usar arquivo ou link próprio')
+    await expect(own()).not.toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Mais' }))
+    await expect(own()).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Baixar no celular' }),
+    ).toBeVisible()
+  },
+}

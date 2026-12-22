@@ -1,4 +1,10 @@
-import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
+import {
+  buttonClass,
+  CHOSEN_PRESSED,
+  PRESSED_PILL,
+  type ButtonSize,
+  type ButtonVariant,
+} from './ds/button-class'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
 import type { BillboardReaction } from '@filmes/engine'
@@ -48,29 +54,90 @@ export const SEEN_AND_RATING = {
 // with the column's edge on their own row (#1462). A `className` passed in replaces the classes it
 // conflicts with.
 
-type Variant = 'primary' | 'big' | 'option' | 'commit' | 'link'
+export type SessionButtonVariant =
+  | 'primary'
+  | 'big'
+  | 'option'
+  | 'commit'
+  | 'link'
+  | 'toggle'
+  | 'toggle-compact'
+  | 'toggle-subtle'
+  | 'opener'
+  | 'send'
+  | 'digit'
+  | 'skip'
+  | 'tool'
 
-const PRESSED = `aria-pressed:border-2 ${CHOSEN_PRESSED}`
+const PRESSED_OPTION = `aria-pressed:border-2 ${CHOSEN_PRESSED}`
 
+/** The room's button each name stands for, and what it adds. */
+const LOOKS: Record<
+  SessionButtonVariant,
+  { variant?: ButtonVariant; size?: ButtonSize; adds?: string }
+> = {
+  primary: {},
+  big: { size: 'lg' },
+  option: {
+    variant: 'secondary',
+    adds: PRESSED_OPTION,
+  },
+  commit: { variant: 'secondary', adds: 'font-bold' },
+  link: { variant: 'quiet', adds: 'justify-start px-0' },
+  // An option with its ✓ before the word, the same width pressed or not.
+  toggle: {
+    variant: 'secondary',
+    adds: cx(PRESSED_OPTION, 'gap-sm', PRESSED_PILL),
+  },
+  // The Trocar and Já vi row's tighter pill: 16px a side, and pressed 8px a side around the smaller ✓ and its gap, so
+  // the ✓ and the word never touch the outline (#272, #277, #1093, #1238).
+  'toggle-compact': {
+    variant: 'secondary',
+    adds: cx(PRESSED_OPTION, 'gap-0.5 px-2xl aria-pressed:px-sm'),
+  },
+  // The same on a card: no fill, small words.
+  'toggle-subtle': {
+    variant: 'secondary',
+    adds: cx(
+      PRESSED_OPTION,
+      'gap-0.5 border-line bg-transparent px-2xl text-control-s aria-pressed:px-sm',
+    ),
+  },
+  // "Já vi ▾" (#1409): chosen by `data-chosen`, since it opens a sheet and is not pressed.
+  opener: {
+    variant: 'secondary',
+    adds: 'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg',
+  },
+  // The Cartaz's Enviar: outlined and at full ink while there is nothing to send.
+  send: {
+    adds: 'disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
+  },
+  // A Nota of the 1 to 10 strip.
+  digit: {
+    variant: 'secondary',
+    adds: cx(PRESSED_OPTION, 'px-0 tabular-nums'),
+  },
+  // The quiet one beside other words, not on its own row.
+  skip: { variant: 'quiet', adds: 'justify-start px-sm' },
+  // The vote's bar: quiet, in ink, with its icon.
+  tool: { variant: 'quiet', adds: 'justify-start gap-xs px-sm text-fg' },
+}
+
+/** The `Button` props of a name, for `SessionButton`. */
+export function sessionLook(
+  name: SessionButtonVariant = 'primary',
+  className?: string,
+) {
+  const { adds, ...look } = LOOKS[name]
+  return { ...look, className: cx('disabled:opacity-60', adds, className) }
+}
+
+/** Its classes, for a link that looks like one. */
 export function buttonVariants({
-  variant = 'primary',
+  variant,
   className,
-}: { variant?: Variant; className?: string } = {}) {
-  const base =
-    variant === 'big'
-      ? buttonClass({ size: 'lg' })
-      : variant === 'primary'
-        ? buttonClass()
-        : variant === 'link'
-          ? buttonClass({ variant: 'quiet', className: 'justify-start px-0' })
-          : buttonClass({
-              variant: 'secondary',
-              className: cx(
-                'bg-raised text-fg',
-                variant === 'commit' ? 'font-bold' : PRESSED,
-              ),
-            })
-  return cx(base, 'disabled:cursor-default disabled:opacity-60', className)
+}: { variant?: SessionButtonVariant; className?: string } = {}) {
+  return buttonClass(sessionLook(variant, className))
 }
 
 // "Traga o seu gosto" (#1512) and, for another Pessoa, "Traga o gosto de João" (#1538): every source the import
@@ -309,10 +376,6 @@ export const HOME = {
 
 export const SHELVES = {
   loading: 'Separando os filmes…',
-  /** Without the script the streamed shelves never show (#1280): the
-   * home again, with them drawn by the server. */
-  noScript: 'Sem JavaScript, as Prateleiras chegam numa página só.',
-  noScriptLink: 'Ver as Prateleiras',
   /** No shelf came because the engine could not
    * rank them now (the log says why). */
   none: 'As Prateleiras não vieram agora. Tente de novo daqui a pouco.',

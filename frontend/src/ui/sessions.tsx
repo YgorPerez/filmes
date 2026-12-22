@@ -1,3 +1,5 @@
+import { Modal } from './ds/modal'
+import { SessionButton } from './session-button'
 import {
   missingOf,
   type SessionView as SessionViewModel,
@@ -68,10 +70,10 @@ import {
 } from './billboard'
 import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
 import { forgetMarks, openStorage, panelWords } from './billboard-marks'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/sheet-behaviour'
 import { usePageBody } from './page-pending'
 import { RowArrow } from './ds/avatar'
 import { Slip } from './ds/page-head'
+import { PAGE_TITLE } from './ds/page-title'
 import { Notice } from './ds/notice'
 import {
   Avatars,
@@ -100,47 +102,24 @@ import { sessionNoteQuery } from './my-taste-queries'
 // that opens the Link da Sessão as a QR code, full screen, so the Presentes in the TV room join from their phones, with the
 // six-character code (#646) and Compartilhar for whoever is not in the room. The code is drawn in the page
 // (`session-qr-dialog.tsx`), from the link alone, so nothing leaves it.
-//
-// Before the JavaScript (#1090), the dialog cannot open: "Chamar" is a link to the Link da Sessão itself, to open or
-// long-press and copy.
 
 /** The dialog and its QR encoder, loaded on the first "Chamar". */
 const QrDialog = lazy(async () => ({
   default: (await import('./session-qr-dialog')).QrDialog,
 }))
 
-/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row (`className`, #1533). With the JavaScript it opens the
- * dialog through `onOpen`; before it, it is the Link da Sessão itself. */
-function CallTrigger({
-  url,
-  onOpen,
-  className = buttonVariants({ variant: 'link', className: 'px-xs' }),
-}: {
-  url: string
-  onOpen: () => void
-  className?: string
-}) {
-  const hydrated = useHydrated()
-  const label = (
-    <>
-      <InlineIcon name="invite" />
-      {SESSION_QR.call}
-    </>
-  )
-  if (!hydrated)
-    return (
-      <AppLink href={url} className={className}>
-        {label}
-      </AppLink>
-    )
+/** "Chamar" (#1509), a row of the Session's ⋯ (#1533), which opens the
+ * dialog through `onOpen`. */
+function CallTrigger({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
       aria-haspopup="dialog"
-      className={className}
+      className={MENU_ROW}
       onClick={onOpen}
     >
-      {label}
+      <InlineIcon name="invite" />
+      {SESSION_QR.call}
     </button>
   )
 }
@@ -171,34 +150,31 @@ type SessionDeleteProps = {
 
 /** `action`, where the form posts (`sessionDeletePath`). */
 function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
   const heading = useId()
   const description = useId()
   const { onSubmit, busy, failed } = useMutationSubmit()
-  // The dialog opens only with the JavaScript: until the page hydrates the
-  // button waits disabled, or a tap would be lost (#984).
-  const live = useHydrated()
   return (
     <>
       <button
         type="button"
         // Destructive: danger's red, last in the menu (#934).
-        className={cx(
-          MENU_ROW,
-          'text-error disabled:cursor-default disabled:opacity-60',
-        )}
-        onClick={() => dialog.current?.showModal()}
-        disabled={!live}
+        className={cx(MENU_ROW, 'text-error')}
+        onClick={() => setOpen(true)}
       >
         {/* The bin of every Excluir (#1231), not a ×, which closes (#1298). */}
         <Icon name="trash" size={20} className="shrink-0" />
         Excluir
       </button>
-      <dialog
-        ref={dialog}
-        aria-labelledby={heading}
-        aria-describedby={description}
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
+      <Modal
+        open={open}
+        // As Cancelar: off while the post runs.
+        onClose={() => {
+          if (busy === null) setOpen(false)
+        }}
+        look="confirm"
+        labelledBy={heading}
+        describedBy={description}
       >
         <MutationForm
           submit={sessionDeletionSubmit}
@@ -217,12 +193,9 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
           {hasFacts && <FactsChoice />}
           <p className="text-caption text-fg-2">O app não desfaz a exclusão.</p>
           <PostFailed failed={failed} />
-          <DeleteActions
-            busy={busy !== null}
-            onCancel={() => dialog.current?.close()}
-          />
+          <DeleteActions busy={busy !== null} onCancel={() => setOpen(false)} />
         </MutationForm>
-      </dialog>
+      </Modal>
     </>
   )
 }
@@ -259,21 +232,17 @@ function DeleteActions({
 }) {
   return (
     <div className="flex flex-wrap justify-end gap-sm">
-      <button
+      <SessionButton
         type="button"
-        className={buttonVariants({ variant: 'option' })}
+        variant="option"
         onClick={onCancel}
         disabled={busy}
       >
         Cancelar
-      </button>
-      <button
-        type="submit"
-        className={buttonVariants({ variant: 'commit' })}
-        disabled={busy}
-      >
+      </SessionButton>
+      <SessionButton type="submit" variant="commit" disabled={busy}>
         Excluir Sessão
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -290,7 +259,7 @@ export type Surprise = {
 function DrawingSkeleton() {
   return (
     <div className="grid grid-cols-[96px_1fr] items-start gap-md">
-      <Skeleton className="aspect-[2/3] w-full rounded-sm" />
+      <Skeleton shape="sm" className="aspect-[2/3] w-full" />
       <div className="flex min-w-0 flex-col gap-xs">
         <SkeletonText width="70%" className="text-title-m" />
         <SkeletonText width="90%" />
@@ -305,8 +274,7 @@ function DrawingSkeleton() {
  * its section (its Motivo), null in "Outras escolhas". */
 type SurpriseLook = { poster: string | null; reason: string | null }
 
-/** A link of the draw that, with the JavaScript, changes only the
- * address: the page draws in place, without reloading (#935). */
+/** A link of the draw that changes only the address: the page draws in place, without reloading (#935). */
 function InPlace({
   href,
   className,
@@ -337,49 +305,20 @@ type DrawnProps = {
   surprise: Surprise
   look: SurpriseLook | null
   confirm: Confirm
-  heading: string
-  /** In the sheet, whose header row says "Surpresa" next to the X (#1423): no heading of its own. */
-  inSheet: boolean
-}
-
-/** "Surpresa" over the draw on the page, before the JavaScript; in the sheet, its header says it. */
-function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
-  if (hidden) return null
-  return (
-    <h2 id={id} className="text-caption text-fg-2">
-      {SURPRISE.heading}
-    </h2>
-  )
 }
 
 /** The draw itself: the poster, the title, its Motivo, how the draw weighs, "Hoje é este" (Hoje é este's Confirmar) with
- * "Outro" beside it (#1457); once "Outro" drew them all, "Sortear de novo". On the page, "Deixa pra lá" too; in the sheet,
- * its X is that way out, with Esc, so the two never stand side by side (#1457). */
+ * "Outro" beside it (#1457); once "Outro" drew them all, "Sortear de novo". The sheet's X is the way out, with Esc (#1457). */
 function Drawn({
   page,
   surprise: { draw, after, drawing = false },
   look,
   confirm,
-  heading,
-  inSheet,
 }: DrawnProps) {
-  const drop = inSheet ? null : (
-    <InPlace href={page} className="underline">
-      {SURPRISE.drop}
-    </InPlace>
-  )
-  if (drawing && draw === null)
-    return (
-      <>
-        <DrawnHeading id={heading} hidden={inSheet} />
-        <DrawingSkeleton />
-        {drop && <p>{drop}</p>}
-      </>
-    )
+  if (drawing && draw === null) return <DrawingSkeleton />
   if (draw === null)
     return (
       <>
-        <DrawnHeading id={heading} hidden={inSheet} />
         <p className="text-fg-2">{SURPRISE.done}</p>
         <p className="flex flex-wrap items-center gap-sm">
           <InPlace
@@ -388,13 +327,11 @@ function Drawn({
           >
             {SURPRISE.again}
           </InPlace>
-          {drop}
         </p>
       </>
     )
   return (
     <>
-      <DrawnHeading id={heading} hidden={inSheet} />
       <DrawnFilm draw={draw} look={look} drawing={drawing} />
       <ConfirmForm
         confirm={confirm}
@@ -412,7 +349,6 @@ function Drawn({
           )
         }
       />
-      {drop && <p>{drop}</p>}
     </>
   )
 }
@@ -448,7 +384,7 @@ function DrawnFilm({
   )
 }
 
-/** The drawn film in a sheet over the Cartaz once the JavaScript is in (#935), the design system's (#1342), "Surpresa" in
+/** The drawn film in a sheet over the Cartaz (#935), the design system's (#1342), "Surpresa" in
  * its header row next to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa pra lá", which the sheet no
  * longer repeats as a link (#1457). */
 function SurpriseSheet({
@@ -474,8 +410,8 @@ function SurpriseSheet({
 
 /** Surpreenda-me (#652), for a Dono among the Presentes: the link that draws a film from the Session's list; drawn, the film
  * with its poster and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with `filme`), "Outro" (the address carries
- * every film drawn so far, so none repeats) and "Deixa pra lá", which records nothing. With the JavaScript the draw opens in
- * a sheet without reloading the page (#935); before it, in place on the page. `page` is the Session's page. */
+ * every film drawn so far, so none repeats) and the X, which records nothing. The draw opens in a
+ * sheet without reloading the page (#935). `page` is the Session's page. */
 function SessionSurprise({
   page,
   surprise,
@@ -488,8 +424,6 @@ function SessionSurprise({
   look?: SurpriseLook | null
   confirm: Confirm
 }) {
-  const heading = useId()
-  const hydrated = useHydrated()
   if (surprise === null)
     return (
       // A link, below Votar and Sugerir in weight (#934).
@@ -502,24 +436,10 @@ function SessionSurprise({
         </InPlace>
       </p>
     )
-  const drawn = (
-    <Drawn
-      page={page}
-      surprise={surprise}
-      look={look}
-      confirm={confirm}
-      heading={heading}
-      inSheet={hydrated}
-    />
-  )
-  if (hydrated) return <SurpriseSheet page={page}>{drawn}</SurpriseSheet>
   return (
-    <section
-      aria-labelledby={heading}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
-    >
-      {drawn}
-    </section>
+    <SurpriseSheet page={page}>
+      <Drawn page={page} surprise={surprise} look={look} confirm={confirm} />
+    </SurpriseSheet>
   )
 }
 
@@ -535,20 +455,19 @@ function FeedbackLink({ session }: { session: string }) {
   )
 }
 
-/** What a closed Session ended with; the title in italic, so "50%" reads as a film (#1427). */
+/** What a closed Session ended with. */
 function outcome(s: SessionItem): ReactNode {
   const { list } = SESSIONS
   if (!s.chosen) return list.nothing
   if (s.chosen.title === null) return list.outside
   return (
     <>
-      {list.saw} <i>{s.chosen.title}</i>
+      {list.saw} {s.chosen.title}
     </>
   )
 }
 
-/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, in italic as the Evidence sets
- * a title (#1427), and how many more. */
+/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, and how many more. */
 function shelfOf(s: SessionItem): ReactNode {
   const titles = s.recommendation.map((film) => film.title)
   if (titles.length === 0) return SESSIONS.films(0)
@@ -557,7 +476,7 @@ function shelfOf(s: SessionItem): ReactNode {
       {titles.slice(0, 3).map((title, index) => (
         <Fragment key={title}>
           {index > 0 && ' · '}
-          <i>{title}</i>
+          {title}
         </Fragment>
       ))}
       {titles.length > 3 && SESSIONS.list.more(titles.length - 3)}
@@ -593,16 +512,12 @@ function RowState({
 }) {
   const { list } = SESSIONS
   return (
-    <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
-      <span>{whoOf(s, viewer)}</span>
-      {s.household && (
-        <span>
-          · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
-        </span>
-      )}
-      <span
-        className={`rounded-full border px-sm text-control-s uppercase ${s.open ? 'border-fg text-fg' : 'border-line text-fg-2'}`}
-      >
+    <span className="text-caption text-fg-2">
+      {whoOf(s, viewer)}
+      {s.household &&
+        ` · ${s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}`}
+      {' · '}
+      <span className={s.open ? 'text-fg' : undefined}>
         {s.toTell ? list.toTell : s.open ? list.open : list.told}
       </span>
     </span>
@@ -718,10 +633,15 @@ export function SessionList({
     { href: PENDING_FEEDBACK_PATH, label: list.pending, current: pendingOnly },
   ]
   return (
-    <SessionFrame back={SESSIONS.today} backTo="/" wide>
+    // A tab's own page: no way back, as in the other tabs (#2832).
+    <SessionFrame wide>
       <header className="flex flex-wrap items-center justify-between gap-lg">
-        <h1 className="text-display font-stretch-condensed">{list.title}</h1>
+        <h1 className={PAGE_TITLE}>{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
+          {/* One velvet button (#272): the empty list has its own. */}
+          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
+            <NewSessionLink>{list.create}</NewSessionLink>
+          )}
           {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
             <AppLink
               href={groupStatsPath([viewer])}
@@ -729,10 +649,6 @@ export function SessionList({
             >
               {list.stats}
             </AppLink>
-          )}
-          {/* One orange button (#272): the empty list has its own. */}
-          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
-            <NewSessionLink>{list.create}</NewSessionLink>
           )}
         </div>
       </header>
@@ -826,7 +742,7 @@ function UnknownSession() {
   const { session } = SESSIONS
   return (
     <section className="flex flex-col gap-lg">
-      <h1 className="text-display font-stretch-condensed">{session.unknown}</h1>
+      <h1 className={PAGE_TITLE}>{session.unknown}</h1>
       <p className="text-fg-2">{session.unknownLead}</p>
       <div className="flex flex-wrap gap-sm">
         <AppLink
@@ -857,14 +773,15 @@ const voting = (page: CartazPage) =>
  * the layer outlives the menu that closed. */
 type HeadLayer = 'menu' | 'call' | 'nominate' | null
 
-/** Keep the date and menu together, then the Presentes and the optional vote. */
-function SessionHead({
-  page,
-  onNominated,
-}: {
+type SessionHeadProps = {
   page: CartazPage
   onNominated: (reply: string) => void
-}) {
+  /** A Confirmar over the Cartaz holds the velvet. */
+  confirms: boolean
+}
+
+/** Keep the date and menu together, then the Presentes and the optional vote. */
+function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
   const body = usePageBody()
@@ -873,7 +790,7 @@ function SessionHead({
   return (
     <header className="flex flex-col gap-2xs">
       <div className="flex items-start justify-between gap-md">
-        <h1 className="min-w-0 text-display font-stretch-condensed">
+        <h1 className={PAGE_TITLE}>
           <SessionDate date={s.date} />
         </h1>
         <SessionMenu
@@ -887,7 +804,7 @@ function SessionHead({
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
       {page.voteLink && voting(page) && (
-        <VoteButton session={s.id} href={page.voteLink} />
+        <VoteButton session={s.id} href={page.voteLink} outline={confirms} />
       )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
@@ -915,18 +832,28 @@ function SessionHead({
   )
 }
 
-/** Before hydration the link opens her swipe. Kept turns resume on this device. */
-function VoteButton({ session, href }: { session: string; href: string }) {
+/** Before hydration the link opens her swipe. Kept turns resume on this device. Votar is the velvet unless a Confirmar
+ * (`outline`) or the reply's bar has it (#2731). */
+function VoteButton({
+  session,
+  href,
+  outline,
+}: {
+  session: string
+  href: string
+  outline: boolean
+}) {
   const kept = useVotingKept(session)
   return (
     <AppLink
+      data-steps-down="bar"
       href={href}
       onClick={(event) => {
         event.preventDefault()
         openVoting(session)
       }}
       className={buttonVariants({
-        variant: kept ? 'option' : 'primary',
+        variant: kept || outline ? 'option' : 'primary',
         className: 'mt-xs self-start',
       })}
     >
@@ -966,28 +893,12 @@ type MenuProps = {
   onNominate: () => void
 }
 
-/** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so with the JavaScript it is
- * a sheet (the drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are links. */
+/** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so it is a sheet (the
+ * drawer, `ds/sheet.tsx`). */
 function SessionMenu(props: MenuProps) {
-  const hydrated = useHydrated()
   const face = <span aria-hidden="true">⋯</span>
   const button =
-    'grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg [&::-webkit-details-marker]:hidden'
-  if (!hydrated)
-    return (
-      <details
-        ref={closeOnOutside}
-        name={HEAD_POPOVERS}
-        className="relative shrink-0"
-      >
-        <summary aria-label={SESSIONS.session.menu} className={button}>
-          {face}
-        </summary>
-        <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
-          <MenuRows {...props} />
-        </div>
-      </details>
-    )
+    'grid size-touch cursor-pointer place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg'
   return (
     <>
       <button
@@ -1032,7 +943,7 @@ const NominateSheet = lazy(async () => ({
   default: (await import('./nominate')).NominateSheet,
 }))
 
-/** A row that, with the JavaScript, opens a layer of the head's instead
+/** A row that opens a layer of the head's instead
  * of its page: the menu gives way to it (#935, #1533). */
 function LayerRow({
   href,
@@ -1045,12 +956,10 @@ function LayerRow({
   onOpen: () => void
   children: ReactNode
 }) {
-  const hydrated = useHydrated()
   return (
     <AppLink
       href={href}
       onClick={(event) => {
-        if (!hydrated) return
         event.preventDefault()
         onOpen()
       }}
@@ -1062,7 +971,7 @@ function LayerRow({
   )
 }
 
-/** Surpreenda-me (#652), in the ⋯ since #1533: with the JavaScript the
+/** Surpreenda-me (#652), in the ⋯ since #1533: the
  * draw opens in its sheet without reloading the page (#935). */
 function SurpriseRow({ page, onClose }: { page: string; onClose: () => void }) {
   const router = useRouter({ warn: false })
@@ -1143,11 +1052,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
     <ul className="flex flex-col">
       {invitable(page) && page.sessionLink && (
         <li>
-          <CallTrigger
-            url={page.sessionLink}
-            onOpen={onCall}
-            className={MENU_ROW}
-          />
+          <CallTrigger onOpen={onCall} />
         </li>
       )}
       {s.open && (
@@ -1961,6 +1866,17 @@ function tonightOf(props: TonightProps) {
   return { attends, waiting, confirm, shown, voted }
 }
 
+/** A Confirmar shows over the Cartaz (`TonightTop`): it is the velvet, and the head's Votar an outline (#2731). */
+function confirming(props: TonightProps) {
+  const { confirm, shown } = tonightOf(props)
+  const { billboard, tonight } = props
+  return (
+    confirm !== null &&
+    !tonight.confirmed &&
+    (shown || billboard.films.some((f) => f.id === tonight.allYes[0]))
+  )
+}
+
 /** The drawn film's poster and Motivo, as its card and section have them (#935); null with nothing drawn. */
 function surpriseLook(
   billboard: TonightProps['billboard'],
@@ -1988,6 +1904,9 @@ function TonightTop(props: TonightProps) {
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
   // Todos toparam the film Hoje é este suggests: one card, one Confirmar (#1036).
   const same = shown && !tonight.confirmed && allYes?.id === tonight.film
+  // Two films, two Confirmar: the match's above is the velvet (#2731).
+  const second =
+    confirm && allYes && !same ? { ...confirm, quiet: true } : confirm
   return (
     <>
       {allYes && !same && (
@@ -2002,7 +1921,7 @@ function TonightTop(props: TonightProps) {
           tonight={tonight}
           waiting={waiting}
           shown
-          confirm={confirm}
+          confirm={second}
           ask={null}
           feedback={feedbackPath(id)}
           allYes={same}
@@ -2181,7 +2100,11 @@ function SessionView({
   const tonight = availableTonight(page, suggest, surprise, { onSubmit, busy })
   return (
     <>
-      <SessionHead page={page} onNominated={setNominated} />
+      <SessionHead
+        page={page}
+        onNominated={setNominated}
+        confirms={tonight !== null && confirming(tonight)}
+      />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
       <SpokenNotice notice={notice} page={page} />
       <ReplyAlerts

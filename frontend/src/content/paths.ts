@@ -143,9 +143,7 @@ const FILM_ID = /^[\w-]{1,40}$/u
 
 /** `mudar`: the deck over every film of the screen, to change her Votos (#275). The router writes it back as `mudar=true`
  * and reads that as `true`, so both spellings hold, or the page loses it (pass 4 F1). `fora`: the films her sim went to
- * after they had left the screen, by id, comma-separated (pass 4 F3). `sim`, `nao`, `gostei`, `naogostei`, `nuncamais`:
- * before the JavaScript, each card's button asks for the deck again with her answers so far in the form's own fields
- * (#1038), and the deck opens on the next card; only the last card posts them. */
+ * after they had left the screen, by id, comma-separated (pass 4 F3). */
 export const voteSearch = (search: Record<string, unknown>) => ({
   feito: within(VOTE_NOTICES)(search.feito) ? search.feito : undefined,
   erro: within(VOTE_REFUSALS)(search.erro) ? search.erro : undefined,
@@ -157,22 +155,7 @@ export const voteSearch = (search: Record<string, unknown>) => ({
       ? true
       : undefined,
   fora: staleOf(search.fora),
-  sim: idsOf(search.sim),
-  nao: idsOf(search.nao),
-  gostei: idsOf(search.gostei),
-  naogostei: idsOf(search.naogostei),
-  nuncamais: idsOf(search.nuncamais),
 })
-
-/** The film ids of a field the query may repeat, at most a hundred, or undefined. */
-function idsOf(value: unknown): string[] | undefined {
-  const ids = (Array.isArray(value) ? value : [value])
-    .filter((id) => typeof id === 'string' || typeof id === 'number')
-    .map(String)
-    .filter((id) => FILM_ID.test(id))
-    .slice(0, 100)
-  return ids.length > 0 ? ids : undefined
-}
 
 /** The ids of `fora`, at most ten, or undefined. */
 function staleOf(value: unknown): string | undefined {
@@ -446,8 +429,8 @@ export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`
 
-/** The home with her Prateleiras drawn by the server (#1280): the
- * browser without the script cannot take them streamed in. */
+/** The home with her Prateleiras drawn by the server (#1280), where
+ * "Tentar novamente" leads when none came. */
 export const SHELVES_NOW_PATH = '/?prateleiras=agora'
 
 /** The path whose tab the bar marks: another Pessoa's queue (`?de=`, from her import page) is hers, under Pessoas, though
@@ -797,12 +780,10 @@ export const ROW_MAX = 48
 export const ROW_PAGE = 12
 export const GRID_PAGE = 24
 
-// The Lançamentos page's address (#641): `/lancamentos`, sorted by TMDB's popularity (#1971), with `?ordem=data` by date
-// and with `?ordem=nota` by the Dono's Nota prevista.
-// The filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
+// The Lançamentos' address (#641): Explorar's `?destaque=lancamentos` since #2715 (`/lancamentos` leads there), sorted
+// by TMDB's popularity (#1971), with `?ordem=data` by date and with `?ordem=nota` by the Dono's Nota prevista. The
+// filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
 // or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`. Client-safe.
-
-export const RELEASES_PATH = '/lancamentos'
 
 /** The minimum Nota prevista the filter offers (the engine's `RELEASE_MIN_PREDICTED`). */
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
@@ -873,16 +854,30 @@ export function releasesSearch(
   ) as ReleasesSearch
 }
 
-/** The page's address for the query. */
-export function releasesHref(search: ReleasesSearch): string {
+/** The query's words, as the address writes them, in a fixed order. */
+export function releasesQuery(search: ReleasesSearch): string {
   const query = new URLSearchParams()
   for (const key of KEYS) {
     const value = search[key]
     if (value !== undefined) query.set(key, String(value))
   }
-  const words = query.toString()
-  return words === '' ? RELEASES_PATH : `${RELEASES_PATH}?${words}`
+  return query.toString()
 }
+
+/** The Lançamentos' address for the query: Explorar with the Destaque
+ * (#2715), where `/lancamentos` leads (301). */
+export function releasesHref(search: ReleasesSearch): string {
+  const words = releasesQuery(search)
+  return `${EXPLORE_PATH}?destaque=lancamentos${words === '' ? '' : `&${words}`}`
+}
+
+/** Explorar's address (the Galeria's, `GALLERY_PATH`), here without
+ * importing its module. */
+const EXPLORE_PATH = '/explorar'
+
+/** Chegou's address: Explorar with the Destaque (#2715), where `/chegou`
+ * leads (301). */
+export const ARRIVALS_HREF = `${EXPLORE_PATH}?destaque=chegou`
 
 // The Lançamentos for a visitor (#2062, map #2059): the genres, the order by popularity or by date, and Nos cinemas
 // alone (`onde=cinema`, the "Ver todos" of her Hoje's row), which only compares a release's date with Today. What
@@ -943,16 +938,12 @@ export const filmPath = (film: string) => `/filme/${encodeURIComponent(film)}`
 /** The id of the film page's Nota scale (#1280). */
 export const FILM_RATING_ID = 'sua-nota'
 
-/** A film's page, at its Nota scale: where a cover of Avaliar goes when the page runs without the script (#1280). */
-export const filmRatingPath = (film: string) =>
-  `${filmPath(film)}#${FILM_RATING_ID}`
-
 /** A film's page on TMDB, its credit when the Catálogo has no page. */
 export const tmdbFilmUrl = (tmdbId: number) =>
   `https://www.themoviedb.org/movie/${tmdbId}`
 
-// Meu gosto's parts (#926, map #919). Meu gosto holds only her taste, in two tabs, each a link (`?aba=`) that works
-// without the JavaScript (#1419, map #1209): Gosto is the page as it opens; O que você disse holds what she said of
+// Meu gosto's parts (#926, map #919). Meu gosto holds only her taste, in two tabs, each a link (`?aba=`) (#1419, map
+// #1209): Gosto is the page as it opens; O que você disse holds what she said of
 // her taste (the Vetos, the Declarados and the Relatos), where the Ajustes were until they went into Como o app
 // escolhe (#1300). Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
 // browsers' Avisos, who keeps her, whom she blocks and, last, Excluir minha conta) are pages of their own, reached
@@ -987,7 +978,7 @@ const SPOT_PARTS: Partial<Record<string, MyTastePart>> = {
   relatos: 'disse',
 }
 
-/** An item of O que você disse edited in place (`?editar=`, `?item=`): a Veto, a Declarado or a Relato of her file. */
+/** An item of O que você disse edited in place (`?item=`): a Veto, a Declarado or a Relato of her file. */
 const isSaidItem = (value: unknown) =>
   typeof value === 'string' && /^(vetos|declarados|relatos):/.test(value)
 
@@ -1021,7 +1012,7 @@ export function myTasteTab(search: Record<string, unknown>): MyTastePart {
   const named = myTasteTabParam(search.aba)
   if (named) return named
   if (typeof search.em === 'string') return SPOT_PARTS[search.em] ?? 'gosto'
-  if (isSaidItem(search.editar) || isSaidItem(search.item)) return 'disse'
+  if (isSaidItem(search.item)) return 'disse'
   if (search.erro === 'meus-dados') return 'dados'
   const answer = ANSWER_PARTS.find(([key]) => search[key] !== undefined)
   return answer?.[1] ?? 'gosto'
@@ -1057,6 +1048,7 @@ export const MOVED_TO = {
   myTaste: MY_TASTE,
   ratings: RATINGS_PATH,
   queue: QUEUE_PATH,
+  feed: '/amigos',
   // The export page became the download in Meu gosto's Notas (#222), and
   // then Importar e exportar (#1301), then Levar daqui (#1421).
   export: `${MY_TASTE}/levar`,

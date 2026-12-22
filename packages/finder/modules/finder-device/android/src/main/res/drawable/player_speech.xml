@@ -1,0 +1,7 @@
+<!-- Video.js "speech" (Apache-2.0), the web player's Áudio e legendas, tinted by the player. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="18" android:viewportHeight="18">
+    <path android:fillColor="@color/finder_fg" android:pathData="M6,12a5,5 0,0 1,4.511 2.843c0.273,0.57 -0.203,1.157 -0.835,1.157H2.325c-0.633,0 -1.109,-0.587 -0.836,-1.157A5,5 0,0 1,6.001 12M8.5,8.5a2.5,2.5 0,1 1,-5 0,2.5 2.5,0 0,1 5,0" />
+    <path android:fillColor="@color/finder_fg" android:fillAlpha="0.5" android:pathData="M14.5,2A1.5,1.5 0,0 1,16 3.5v2A1.5,1.5 0,0 1,14.5 7H12l-1.146,1.146A0.5,0.5 0,0 1,10 7.793v-0.88A1.5,1.5 0,0 1,9 5.5v-2A1.5,1.5 0,0 1,10.5 2z" />
+</vector>

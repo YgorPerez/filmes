@@ -3,6 +3,7 @@ import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { homeHero, homeRows as clientRows } from '@filmes/finder/home'
 import type {
   AttendeeEditCommand,
   RequestCommand,
@@ -110,8 +111,6 @@ import {
   parseSessionRequest,
   presetChildAge,
   type SessionRequestForm,
-  feedbackDraftOf,
-  feedbackSearch,
   parseFeedback,
   feedbackAttendees,
   type FeedbackDraft,
@@ -921,22 +920,6 @@ const withPreset = (
     : merged
 }
 
-/** The search redirects without putting the request's fields in the URL. */
-function searchSimilar(form: RequestCommand['data'], notes: Notes): Result {
-  const previous = notes.recall(form.note?.trim() || undefined)
-  const token = notes.remember({
-    warnings: [],
-    addition: null,
-    form: draftOf(form),
-    reading: previous?.reading,
-  })
-  const params = new URLSearchParams()
-  const query = (form.search?.trim() || undefined)?.slice(0, 200)
-  if (query) params.set('buscar', query)
-  if (token) params.set('nota', token)
-  return destination(`/sessoes/nova?${params}`)
-}
-
 /** Whether the form asks to add a Pessoa (#971): her button, or Enter
  * with a name typed in her field. */
 const personAsked = (form: RequestCommand['data']) =>
@@ -1013,9 +996,7 @@ function continueIn(
  * logged-in Dono and goes to its page (`?feito=aberta`, with `?nota=` for
  * the Recomendação's warnings), or back to the form saying why not
  * (`?erro=`). With `ler=sim` ("Ler"), opens nothing: back to the form
- * filled from its sentence (`readSentence`); nor with the Catálogo search
- * (its button, or Enter in its field: `searchSimilar`), nor with a
- * Programa's chip (`programa=`: `applyPreset`), nor with "Continuar nela"
+ * filled from its sentence (`readSentence`); nor with a Programa's chip (`programa=`: `applyPreset`), nor with "Continuar nela"
  * (`continuar=<id>`: `continueIn`). Only a Dono, and only a form of
  * this site (the `Origin`): the page gate does not cover this route. */
 export async function sessionRequestAction(
@@ -1040,13 +1021,6 @@ export async function sessionRequestAction(
       programs ?? appPrograms(),
       notes,
     )
-  if (
-    form.searchCatalog === 'sim' ||
-    (form.key === 'enter' &&
-      form.search?.trim() &&
-      form.search.trim() !== form.searched?.trim())
-  )
-    return searchSimilar(form, notes)
   if (personAsked(form))
     return addPersonAndBack(form, poster, people ?? appPeople(), notes)
   if (form.read === 'sim')
@@ -1635,35 +1609,11 @@ function feedbackRefusalOf(outcome: { output: ErrorOutput }): FeedbackRefusal {
   }
 }
 
-/** The Catálogo search: back to the form with the results (with nothing
- * typed, saying so) and, in a note (`?nota=`), the reactions and comments
- * as the Dono left them, which the URL does not carry. */
-function searchCatalog(
-  form: FeedbackActionCommand['data'],
-  query: string,
-  session: string,
-  notes: Notes,
-  again = '',
-): Result {
-  const draft = feedbackDraftOf(form)
-  const token = notes.remember({
-    warnings: [],
-    addition: null,
-    ...(Object.keys(draft).length > 0 && { feedback: draft }),
-  })
-  const params = new URLSearchParams(
-    query ? { buscar: query } : { erro: 'filme' },
-  )
-  if (token) params.set('nota', token)
-  return destination(`${feedbackPath(session)}?${params}${again}`)
-}
-
 /** `POST /feedback/<sessao>/enviar`: records the form's Feedback as the
  * logged-in Dono and goes to the Sessão (`?feito=contada`), or back to the
  * form saying why not (`?erro=`); a Sessão gone shows its page's own
  * notice, and one another Dono told first, its Cartaz
- * (`?feito=ja-contada`, #1287). The Catálogo search (its button, or Enter in its field) records
- * nothing: `searchCatalog`. Only a Dono, and only a form of this site
+ * (`?feito=ja-contada`, #1287). Only a Dono, and only a form of this site
  * (the `Origin`, as the logout checks): the page gate does not cover this
  * route. */
 export async function feedbackAction(
@@ -1685,9 +1635,6 @@ export async function feedbackAction(
       correction.append('presentes', person)
   }
   const again = correction.size > 0 ? `&${correction}` : ''
-  const query = feedbackSearch(form)
-  if (query !== undefined)
-    return searchCatalog(form, query, session, notes, again)
   const parsed = parseFeedback(form)
   if ('refused' in parsed)
     return destination(
@@ -1713,13 +1660,6 @@ export async function feedbackAction(
   const notice = token ? `feito=${done}&nota=${token}` : `feito=${done}`
   return destination(`${sessionPath(session)}?${notice}`)
 }
-
-/** The reactions and comments the note `token` holds; null when there are
- * none (gone after a restart, or a note of another form). */
-const feedbackDraft = (
-  token: string | undefined,
-  notes: Notes,
-): FeedbackDraft | null => notes.recall(token)?.feedback ?? null
 
 // --- the app's -----------------------------------------------------------------
 
@@ -1815,10 +1755,6 @@ async function correctionFor(id: string, viewer: string, attendees?: string[]) {
   if (selected.length === 0) return 'unknown'
   return feedbackCorrection(id, feedback, selected)
 }
-
-/** The draft of `/sessoes/<sessao>/contar?nota=`, for the app. */
-export const appFeedbackDraft = (token: string) =>
-  feedbackDraft(token, appNotes())
 
 // `POST /sessoes/nova/contar` (#1634): Pedir filme's form, as it is now, counted. The form is read as Recomendar
 // reads it (`parseSessionRequest`, or what of it holds while a field is refused) and the count is the Galeria's of
@@ -2294,7 +2230,11 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 // `shelfPageView` reads them a page at a time for the row and the shelf's own page (#1479). Server only.
 
 /** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
-export type ShelfFilm = TitleCard
+export type ShelfFilm = TitleCard & {
+  /** Only the film the home opens on carries these two (#2830). */
+  readonly synopsis?: string
+  readonly backdrop?: string
+}
 
 /** One row of the home. */
 export type ShelfView = {
@@ -2328,6 +2268,15 @@ export type HomeShelves = {
 
 const NONE: HomeShelves = { failed: true, shelves: [] }
 
+/** What the home's large recommendation says besides its card. */
+const heroFacts = (film: {
+  synopsis: string | null
+  backdrop?: string | null
+}) => ({
+  ...(film.synopsis && { synopsis: film.synopsis }),
+  ...(film.backdrop && { backdrop: film.backdrop }),
+})
+
 /** Her shelves; none when the engine refused them (the log says why). */
 async function homeShelves(
   engine: Engine,
@@ -2336,8 +2285,9 @@ async function homeShelves(
   const options = { owner: person }
   const rows = valueOf(await engine.run(accountShelves(person), options))
   if (!rows) return NONE
-  const { shelves } = await homeRows(engine, person, rows, (_, card) =>
-    card ? [card] : [],
+  const hero = homeHero(clientRows({ shelves: rows }))?.id
+  const { shelves } = await homeRows(engine, person, rows, (film, card) =>
+    card ? [film.id === hero ? { ...card, ...heroFacts(film) } : card] : [],
   )
   return { shelves }
 }

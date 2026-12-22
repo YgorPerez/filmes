@@ -4,6 +4,7 @@ import type { ReactNode, ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
+import { Page } from './lost-page'
 import { SHELL, goesBack, plainClick } from './came-from'
 import { Link, useRouter } from '@tanstack/react-router'
 
@@ -88,12 +89,6 @@ const LOST = {
     home: 'Ir para o início',
     sessions: 'Ver as Casas',
   },
-  error: {
-    title: 'Esta página não abriu',
-    lead: 'Algo deu errado do nosso lado, e o erro ficou registrado. Tente de novo, ou volte ao início.',
-    retry: 'Tentar de novo',
-    home: 'Ir para o início',
-  },
 } as const
 
 // The pages for an address that leads nowhere (DESIGN.md, Página perdida, #268): a 404 and the error of a page that
@@ -101,28 +96,6 @@ const LOST = {
 // Dono, or the guest pages) `OutsideShell` (`outside-shell.tsx`) adds the raised bar with the Finder mark and the footer,
 // and the way in is Entrar. Neither says why the address leads nowhere (a page only an admin opens is a 404 like any
 // other).
-
-function Page({
-  title,
-  lead,
-  children,
-}: {
-  title: string
-  lead: string
-  children: ReactNode
-}) {
-  return (
-    <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-display text-balance font-stretch-condensed">
-          {title}
-        </h1>
-        <p className="max-w-[60ch] text-pretty text-body-m text-fg-2">{lead}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">{children}</div>
-    </main>
-  )
-}
 
 /** The 404: the one orange "Ir para o início", and Ver Sessões for a Dono.
  * A Sessão that does not exist (`what="session"`) says so; a Casa she is
@@ -165,22 +138,6 @@ export function NotFound({
         className={buttonClass({ variant: 'secondary' })}
       >
         {copy.sessions}
-      </AppLink>
-    </Page>
-  )
-}
-
-/** A page that failed to open: Tentar de novo loads it again (`onRetry`),
- * and the way home. */
-export function LoadFailed({ onRetry }: { onRetry: () => void }) {
-  const copy = LOST.error
-  return (
-    <Page title={copy.title} lead={copy.lead}>
-      <button type="button" onClick={onRetry} className={buttonClass()}>
-        {copy.retry}
-      </button>
-      <AppLink href="/" className={buttonClass({ variant: 'secondary' })}>
-        {copy.home}
       </AppLink>
     </Page>
   )

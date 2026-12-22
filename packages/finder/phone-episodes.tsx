@@ -1,11 +1,21 @@
 import { seasonLabel, synopsisLabel } from './title-page'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Image, BackHandler, ScrollView, Text, View } from 'react-native'
+import {
+  Image,
+  BackHandler,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native'
+import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { theme } from './theme'
+import { useColors } from './palette'
+import { PlayGlyph } from './play-action'
+import { landFocus } from './tv-focus'
 
 export function SeasonSelector({
   seasons,
@@ -20,7 +30,7 @@ export function SeasonSelector({
 }) {
   const { fontScale } = useViewport()
   const [choosing, open] = useState<boolean>()
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ScrollNode>(null)
   useEffect(() => {
     if (!choosing) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -28,6 +38,11 @@ export function SeasonSelector({
       return true
     })
     return () => back.remove()
+  }, [choosing])
+  // Its button takes the remote back once the seasons are gone.
+  const trigger = useRef<ViewNode>(null)
+  useEffect(() => {
+    if (choosing === false) landFocus(Platform.isTV, trigger.current)
   }, [choosing])
   return (
     <>
@@ -39,10 +54,10 @@ export function SeasonSelector({
           <Choice
             accessibilityLabel={seasonLabel(chosen.number)}
             expanded={!!choosing}
-            restore={choosing === false}
+            ref={trigger}
             onPress={() => open(!choosing)}
           >
-            <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-row items-center justify-between gap-2 self-stretch">
               <Text className="shrink text-title-s text-fg">
                 Temporada {chosen.number}
               </Text>
@@ -54,7 +69,12 @@ export function SeasonSelector({
       </View>
       {choosing && (
         <View className="gap-2">
-          <ScrollView horizontal ref={scroll} contentContainerClassName="gap-2">
+          <ScrollView
+            horizontal
+            ref={scroll}
+            className="m-[-3px]"
+            contentContainerClassName="gap-2 p-[3px]"
+          >
             {seasons.map((row) => (
               <View
                 key={row.number}
@@ -74,23 +94,13 @@ export function SeasonSelector({
                     open(false)
                   }}
                 >
-                  <Text
-                    className={label}
-                    style={{
-                      color:
-                        chosen.number === row.number
-                          ? theme.color.brandInk
-                          : theme.color.fg,
-                    }}
-                  >
-                    Temporada {row.number}
-                  </Text>
+                  <Text className={label}>Temporada {row.number}</Text>
                 </Choice>
               </View>
             ))}
           </ScrollView>
           <Choice quiet onPress={() => open(false)}>
-            <Text className={link}>Fechar temporadas</Text>
+            <Text className={link + ' text-center'}>Fechar temporadas</Text>
           </Choice>
         </View>
       )}
@@ -111,7 +121,7 @@ export function PhoneEpisode({
   resumed,
   position,
 }: {
-  targetRef?: React.RefObject<View | null>
+  targetRef?: React.RefObject<ViewNode | null>
   preferred: boolean
   item: Episode
   seriesImage?: string | null
@@ -129,6 +139,7 @@ export function PhoneEpisode({
   const uri = [item.still, seriesImage].find(
     (url) => url && !failed.includes(url),
   )
+  const color = useColors()
   const { width, fontScale } = useViewport()
   const stack = width / fontScale < 360
   return (
@@ -139,32 +150,35 @@ export function PhoneEpisode({
         accessibilityLabel={episodePlayLabel(item, { watched, position, next })}
         onPress={play}
       >
-        <View className={stack ? 'gap-3' : 'flex-row items-center gap-3'}>
-          {uri ? (
-            <Image
-              accessible={false}
-              source={{ uri }}
-              onError={() => setFailed((urls) => [...urls, uri])}
-              className={
-                stack
-                  ? 'w-full aspect-video rounded-sm'
-                  : 'w-[108px] aspect-video rounded-sm'
-              }
-            />
-          ) : (
-            <View
-              accessible={false}
-              className="min-h-16 w-[108px] items-center justify-center rounded-sm bg-raised"
-            >
-              <Text className={label}>{item.code}</Text>
+        <View
+          className={
+            stack
+              ? 'gap-3 self-stretch'
+              : 'flex-row items-center gap-3 self-stretch'
+          }
+        >
+          <View
+            accessible={false}
+            className={
+              'aspect-video items-center justify-center overflow-hidden rounded-sm bg-sunken ' +
+              (stack ? 'w-full' : 'w-[108px]')
+            }
+          >
+            {uri && (
+              <Image
+                accessible={false}
+                source={{ uri }}
+                onError={() => setFailed((urls) => [...urls, uri])}
+                className="absolute size-full"
+              />
+            )}
+            <View className="size-8 items-center justify-center rounded-full bg-canvas">
+              <PlayGlyph size={14} color={color.fg} />
             </View>
-          )}
+          </View>
           <View className="shrink gap-1">
-            <Text
-              className={label}
-              style={{ color: resumed ? theme.color.brandInk : theme.color.fg }}
-            >
-              ▶ {item.code} · {item.title}
+            <Text className={label}>
+              {item.code} · {item.title}
             </Text>
             {(!!position || next) && (
               <Text className={link}>{episodeStatus(position, next)}</Text>
@@ -208,8 +222,12 @@ export function PhoneEpisode({
             <Text className={link}>{synopsisLabel(expanded)}</Text>
           </Choice>
         )}
-        {mark}
-        {download}
+        {/* At the row's end, the download last: in one place on every
+         * episode, with or without a ⋯ (#2885). */}
+        <View className="ml-auto flex-row flex-wrap items-center gap-2">
+          {mark}
+          {download}
+        </View>
       </View>
     </View>
   )

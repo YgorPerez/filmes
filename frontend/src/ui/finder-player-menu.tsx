@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import type { Source } from '@filmes/finder/web-player'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from './ds/icons'
@@ -191,9 +192,8 @@ function seasonSelector(
   return {
     label: 'Temporada',
     render: () => (
-      <select
+      <NativeSelect
         aria-label="Temporada"
-        className="min-h-12 rounded-sm bg-lifted px-2 text-body-m"
         value={season}
         onChange={(event) => {
           event.currentTarget.focus()
@@ -201,11 +201,11 @@ function seasonSelector(
         }}
       >
         {seasons.map((number) => (
-          <option key={number} value={number}>
+          <NativeSelectOption key={number} value={number}>
             Temporada {number}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     ),
   }
 }

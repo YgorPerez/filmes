@@ -599,9 +599,6 @@ export const QUEUE = {
   searchLabel: (title: string) => `Buscar outro título para ${title}`,
   searchField: 'Título no Catálogo',
   searchHint: '“Título (ano)” filtra pelo ano',
-  searchSubmit: 'Buscar',
-  found: (query: string) => `No Catálogo, para “${query}”`,
-  none: 'Nada no Catálogo com esse nome. Tente o título original, ou o ano: Matrix (1999).',
   /** The id paste, inside the search's fold. */
   link: 'Ou cole o link',
   confirm: 'Confirmar',
@@ -932,15 +929,11 @@ export const RATINGS = {
   searchLead: 'Busque pelo título e dê nota direto.',
   /** The search's field (#924). */
   searchLabel: 'Filme para dar nota',
-  pick: 'Dar nota',
-  pickLabel: (title: string) => `Dar nota a ${title}`,
   /** A film she already gave a Nota (#274). */
   yourRating: (rating: number) => `sua nota ${ratingText(rating)}`,
   /** A film found with a Nota in the draft (#923). */
   pendingRating: (rating: number) =>
     `nota ${ratingText(rating)}, ainda não salva`,
-  change: 'Mudar',
-  changeLabel: (title: string) => `Mudar a Nota de ${title}`,
   ratedNow: (rating: number) =>
     `Sua nota: ${rating}. Toque em outra para mudar.`,
   refusals: {
@@ -1075,13 +1068,6 @@ export const withRating = (
     [film.id]: { title: film.title, year: film.year, rating },
   },
   history: last(draft.history, film.id),
-})
-
-/** The draft with the film passed over ("Não vi"). */
-export const withSkipped = (draft: Draft, film: string): Draft => ({
-  ...draft,
-  skipped: [...draft.skipped, film],
-  history: last(draft.history, film),
 })
 
 /** The draft without the film's Nota ("Tirar"). */

@@ -1,14 +1,16 @@
 import { AppLink } from './ds/button'
 import { filmPath } from '#/content/paths'
 import { WATCH } from './service-ids'
-import { ExploreTabs, ServiceLogo } from './explore-tabs'
+import { ServiceLogo } from './explore-tabs'
+import { ExploreHeader, HighlightChips, KindChips } from './explore-header'
+import { GalleryTitleSearch, useTitleSearch } from './gallery'
+import type { GallerySearch } from '#/content/gallery-search'
 import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/people'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
-import { Skeleton, SkeletonText } from './ds/skeleton'
-import { type MorePages, LoadMoreFoot, PagedList, SocialPage } from './feed'
+import { type MorePages, LoadMoreFoot, PagedList } from './feed'
 
 const ARRIVALS = {
   title: 'Chegou',
@@ -50,7 +52,7 @@ const ARRIVALS = {
   attribution: WATCH.attribution,
 } as const
 
-// `/chegou` (#1176, map #1173): the films of the members' Watchlists and of Queremos ver that arrived on a Serviço of
+// Chegou (#1176, map #1173; a Destaque of Explorar since #2715): the films of the members' Watchlists and of Queremos ver that arrived on a Serviço of
 // one of the Dono's Casas, the newest day first, as the daily check recorded them (#657). Each day is a heading over
 // its rows; a row is the poster, the title, the service it arrived on with its logo, whose list it is on and the way
 // to the film's page. With more than one Casa, the row names the Casa. The list grows as it scrolls (#895). The empty
@@ -75,17 +77,38 @@ type ArrivalsScreenProps = {
   page: ArrivalsScreenPage
   /** The next page; none, the list holds what it has. */
   more?: MorePages
+  /** Goes to the Galeria of the search box's query. */
+  onSearch: (next: GallerySearch) => void
 }
 
-export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
+/** Chegou as a Destaque of Explorar (#2715): under its header, the box
+ * that searches the Galeria, the kinds and the Destaques with Chegou on;
+ * then the lead and the list. */
+export function ArrivalsScreen({ page, more, onSearch }: ArrivalsScreenProps) {
+  const field = useTitleSearch({}, onSearch)
+  return (
+    <>
+      <ExploreHeader
+        search={<GalleryTitleSearch field={field} />}
+        row={{
+          kinds: <KindChips none />,
+          highlights: <HighlightChips current="chegou" arrivals />,
+        }}
+      />
+      <p className="text-body-m text-pretty text-fg-2">{ARRIVALS.lead}</p>
+      <ArrivalsList page={page} more={more} />
+    </>
+  )
+}
+
+function ArrivalsList({
+  page,
+  more,
+}: Pick<ArrivalsScreenProps, 'page' | 'more'>) {
   const { items, next } = page
   const empty = emptyOf(page)
   return (
-    <SocialPage
-      title={ARRIVALS.title}
-      lead={ARRIVALS.lead}
-      head={<ExploreTabs current="arrivals" arrivals />}
-    >
+    <>
       {items.length === 0 ? (
         <EmptyState
           icon="film"
@@ -129,7 +152,7 @@ export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
           </p>
         </div>
       )}
-    </SocialPage>
+    </>
   )
 }
 
@@ -200,30 +223,5 @@ function Row({ item, newDay, named }: RowProps) {
         </div>
       </div>
     </>
-  )
-}
-
-/** The page while it loads: its title and three rows in a row's shape. */
-export function ArrivalsSkeleton() {
-  return (
-    <SocialPage
-      title={ARRIVALS.title}
-      lead={ARRIVALS.lead}
-      head={<ExploreTabs current="arrivals" arrivals />}
-      busy
-    >
-      <div className="flex flex-col">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="flex gap-3 border-t border-line py-3.5">
-            <Skeleton className="aspect-[2/3] w-16 shrink-0 rounded-sm" />
-            <div className="flex flex-1 flex-col gap-1">
-              <SkeletonText width="60%" className="text-title-s" />
-              <SkeletonText width="45%" />
-              <SkeletonText width="35%" className="text-caption" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </SocialPage>
   )
 }

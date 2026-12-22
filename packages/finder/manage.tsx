@@ -2,7 +2,7 @@ import { FileTransfer } from './file-transfer'
 import { AccountZip } from './account-zip'
 import type { ThemePreference } from './viewer-theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
+import { AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
   DeviceList,
@@ -19,11 +19,19 @@ import {
   type DebridService,
   type DeviceStatuses,
 } from './administration'
+import { BackLink, ListRow, PageTitle } from './page-parts'
 import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
-import { heading, codeStyle, body, alert } from './cinema'
-import { Choice, Credential, label, onBrandLabel, link } from './access'
+import { heading, codeStyle, body } from './cinema'
+import {
+  Choice,
+  Credential,
+  dangerLabel,
+  label,
+  link,
+  primaryLabel,
+} from './access'
 import { SETTINGS } from './settings'
 import {
   AvatarSettings,
@@ -32,6 +40,8 @@ import {
 } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
+import { ask } from './question'
+import { toast } from './toast'
 
 type Command = Record<string, unknown>
 type Props = {
@@ -54,10 +64,15 @@ type Props = {
 }
 
 const page = HOUSEHOLDS.page
-function button(title: string, press: () => void, preferred = false) {
+function button(
+  title: string,
+  press: () => void,
+  preferred = false,
+  danger = false,
+) {
   return (
-    <Choice key={title} onPress={press} preferred={preferred}>
-      <Text className={label}>{title}</Text>
+    <Choice key={title} onPress={press} preferred={preferred} danger={danger}>
+      <Text className={danger ? dangerLabel : label}>{title}</Text>
     </Choice>
   )
 }
@@ -132,10 +147,7 @@ export function Manage({
       if (!hooks.active()) return
       if ('kind' in next) return signedOut(next)
       if (!next.saved && command.action !== 'open')
-        Alert.alert(
-          'Não foi possível salvar',
-          'Confira os dados e tente novamente.',
-        )
+        toast('Não foi possível salvar. Confira os dados e tente novamente.')
       setMessage(
         personal && command.action !== 'open'
           ? ''
@@ -154,11 +166,10 @@ export function Manage({
     } catch {
       if (!hooks.active()) return
       if (data) {
-        Alert.alert(
-          'Alteração não confirmada',
+        toast(
           personal
-            ? 'Abra o perfil novamente para conferir se a alteração foi salva.'
-            : 'Confira a conexão e autorize a Casa novamente para verificar se a alteração foi salva.',
+            ? 'Alteração não confirmada. Abra o perfil de novo para conferir.'
+            : 'Alteração não confirmada. Autorize a Casa de novo para conferir.',
         )
         hooks.exit()
       } else
@@ -264,9 +275,11 @@ export function Manage({
             justifyContent: 'space-between',
           }}
         >
-          <Choice quiet onPress={hooks.exit}>
-            <Text className={link}>‹ Voltar</Text>
-          </Choice>
+          <BackLink
+            label="Você"
+            preferred={checkingSession || Boolean(data)}
+            onPress={hooks.exit}
+          />
           {data && busy && (
             <Text accessibilityRole="progressbar" className={body}>
               Salvando…
@@ -275,11 +288,11 @@ export function Manage({
         </View>
       )}
       {!personal || !data ? (
-        <Text accessibilityRole="header" className={heading}>
+        <PageTitle>
           {personal
             ? SETTINGS.profile.title + ' · @' + personal
             : (data?.name ?? SETTINGS.household.title)}
-        </Text>
+        </PageTitle>
       ) : null}
       {message !== '' && (
         <Text accessibilityRole="alert" className={label}>
@@ -304,7 +317,7 @@ export function Manage({
                 </Text>
               )}
               <Choice primary preferred onPress={retryVerification}>
-                <Text className={onBrandLabel}>
+                <Text className={primaryLabel}>
                   {busy
                     ? 'Verificando…'
                     : pairing
@@ -351,7 +364,7 @@ export function Manage({
                 onPress={() => void change({ action: 'open' })}
               >
                 <Text
-                  className={!personal || television ? onBrandLabel : label}
+                  className={!personal || television ? primaryLabel : label}
                 >
                   Já autorizei
                 </Text>
@@ -522,46 +535,42 @@ function Settings({
   function fold(title: string, children: ReactNode) {
     return (
       <View className="gap-2.5">
-        <Choice
-          selected={section === title}
+        <ListRow
+          title={title}
+          expanded={section === title}
           onPress={() => setSection(section === title ? '' : title)}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}
-          >
-            <Text className={label} style={{ flexShrink: 1 }}>
-              {title}
-            </Text>
-            <Text className={alert}>
-              {section === title ? 'Fechar' : 'Abrir'}
-            </Text>
-          </View>
-        </Choice>
+        />
         {section === title && children}
       </View>
     )
   }
-  function confirm(title: string, command: Command, clear?: () => void) {
-    return button(title, () =>
-      Alert.alert(
-        title + '?',
-        'A mudança vale para toda a Casa · ' + data.name,
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          {
-            text: 'Confirmar',
-            onPress: () => {
-              clear?.()
-              save(command)
+  /** A change for the whole Casa, after a question; `danger` takes something
+   * away (a member, a device, a key). */
+  function confirm(
+    title: string,
+    command: Command,
+    clear?: () => void,
+    danger = false,
+  ) {
+    return button(
+      title,
+      () =>
+        ask({
+          title: title + '?',
+          text: 'A mudança vale para toda a Casa · ' + data.name,
+          answers: [
+            {
+              text: 'Confirmar',
+              danger,
+              onPress: () => {
+                clear?.()
+                save(command)
+              },
             },
-          },
-        ],
-      ),
+          ],
+        }),
+      false,
+      danger,
     )
   }
   function field(
@@ -607,10 +616,12 @@ function Settings({
                 </Text>
               ) : (
                 <View key={member.person}>
-                  {confirm(page.removeLabel(member.name), {
-                    action: 'tirar',
-                    person: member.person,
-                  })}
+                  {confirm(
+                    page.removeLabel(member.name),
+                    { action: 'tirar', person: member.person },
+                    undefined,
+                    true,
+                  )}
                 </View>
               )
             }
@@ -662,6 +673,8 @@ function Settings({
                   suffix +
                   (command.device === id ? ' (este aparelho)' : ''),
                 command,
+                undefined,
+                true,
               )}
             </View>
           )}
@@ -713,7 +726,12 @@ function Settings({
             }
           />
           {data.service &&
-            confirm(page.debridRemove, { action: 'debrid-remover' })}
+            confirm(
+              page.debridRemove,
+              { action: 'debrid-remover' },
+              undefined,
+              true,
+            )}
         </>,
       )}
       {fold(
@@ -730,7 +748,13 @@ function Settings({
           {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
             setDeeplKey('')
           })}
-          {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
+          {data.deepl &&
+            confirm(
+              page.deeplRemove,
+              { action: 'deepl-remover' },
+              undefined,
+              true,
+            )}
         </>,
       )}
       {fold(
@@ -777,7 +801,12 @@ function Settings({
             },
           )}
           {data.openSubtitles &&
-            confirm(OPEN_SUBTITLES.unlink, { action: 'opensubtitles-remover' })}
+            confirm(
+              OPEN_SUBTITLES.unlink,
+              { action: 'opensubtitles-remover' },
+              undefined,
+              true,
+            )}
         </>,
       )}
     </>

@@ -1,3 +1,6 @@
+import { Checkbox } from './shadcn/checkbox'
+import { Textarea } from './shadcn/textarea'
+import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
 import { shortDate, YOU_BACK } from './dates'
@@ -14,7 +17,7 @@ import type {
   ReplayJob,
   OperationsPage,
 } from '#/platform/operations'
-import { AppLink, BusyLabel } from './ds/button'
+import { Button, AppLink, BusyLabel } from './ds/button'
 import { moderationActionSubmit } from '#/content/lists'
 import type {
   FlagView,
@@ -25,8 +28,8 @@ import type {
   SessionsReplay,
 } from '@filmes/engine'
 import { MODERATION_ACTION, profilePath } from '#/content/person-action'
-import { buttonClass, FIELD } from './ds/button-class'
-import { ValidatedForm, useHydrated } from './post-form'
+import { buttonClass } from './ds/button-class'
+import { ValidatedForm } from './post-form'
 import {
   Alert,
   Section,
@@ -63,7 +66,6 @@ import {
   type FeedbackRefusal,
 } from '#/content/session-request'
 import { feedbackPath, sessionPath, NOT_SEEN } from '#/content/paths'
-import type { SearchAnswer } from '#/platform/people'
 import type {
   FeedbackAttendee,
   FeedbackPage,
@@ -698,19 +700,13 @@ function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
     >
       {(busy) => (
         <>
-          <button
-            type="submit"
-            className={buttonClass({
-              variant: answer === 'manter' ? 'secondary' : 'secondary',
-            })}
-            disabled={busy}
-          >
+          <Button type="submit" variant="secondary" disabled={busy}>
             <BusyLabel
               busy={busy}
               label={LABELS[answer]}
               pending={MODERATION.queue.sending}
             />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -1031,7 +1027,7 @@ function SavedQueries() {
 }
 
 /** The read-only SQL console: a plain GET of this page, so the query is in
- * the address and works before the JavaScript loads. Consultar is the
+ * the address. Consultar is the
  * page's orange button, except while pushes fail (`quiet`): then the push's
  * retry is. */
 function ConsultSection({
@@ -1047,14 +1043,14 @@ function ConsultSection({
     <Section id="consultar" title={COPY.title} lead={COPY.lead}>
       <form method="get" action="/operacoes" className="flex flex-col gap-xl">
         <FieldLabel label={COPY.label}>
-          <textarea
+          <Textarea
             name="sql"
             required
             rows={5}
             spellCheck={false}
             defaultValue={answer?.sql}
             placeholder={COPY.placeholder}
-            className={`${FIELD} resize-y font-mono`}
+            mono
           />
         </FieldLabel>
         <Submit variant={quiet ? 'option' : 'primary'}>{COPY.run}</Submit>
@@ -1099,18 +1095,16 @@ function CopyButton({
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-sm">
-      <button
+      <Button
         type="button"
         onClick={copy}
         aria-label={name}
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'whitespace-nowrap',
-        })}
+        variant="secondary"
+        className="whitespace-nowrap"
       >
         <InlineIcon name="copy" className="size-4" />
         {label}
-      </button>
+      </Button>
       <span role="status" className="text-meta text-ink-2 empty:hidden">
         {state === 'copied' && OPERATIONS.copied}
         {state === 'manual' && OPERATIONS.copyManual}
@@ -1660,22 +1654,12 @@ function RunForm() {
       submitClassName="sm:ml-auto"
     >
       <label className="flex min-h-touch cursor-pointer items-center gap-md">
-        {/* Drawn, not the browser's: the native box looks disabled in the
-            dark theme. A 2px ring, and an ink fill with the check when on. */}
-        <span className="relative grid size-5 shrink-0 place-items-center">
-          <input
-            type="checkbox"
-            name="grade"
-            value="sim"
-            aria-labelledby="avaliar-pesos"
-            aria-describedby="avaliar-pesos-ajuda"
-            className="peer size-5 cursor-pointer appearance-none rounded-note border-2 border-ink-2 bg-surface checked:border-ink checked:bg-ink"
-          />
-          <InlineIcon
-            name="check"
-            className="pointer-events-none absolute size-4 text-surface opacity-0 peer-checked:opacity-100"
-          />
-        </span>
+        <Checkbox
+          name="grade"
+          value="sim"
+          aria-labelledby="avaliar-pesos"
+          aria-describedby="avaliar-pesos-ajuda"
+        />
         <span>
           <span id="avaliar-pesos" className="block font-semibold">
             {EVALUATION_COPY.grid}
@@ -2040,8 +2024,7 @@ function Result({ replay }: { replay: ReplayAnswer }) {
 
 /** The replay of the Sessions (#553), which runs in the admin worker
  * (#1032): a button that starts it (it writes nothing), the run while it
- * goes (the page asks again on its own; without JavaScript, a reload
- * shows it) and, after, the averages and each Session. */
+ * goes (the page asks again on its own) and, after, the averages and each Session. */
 function ReplaySection({
   initial,
   read,
@@ -2161,44 +2144,30 @@ type FeedbackScreenProps = {
   /** "Não vimos nada" comes marked: what the corrected Session told. */
   nothing?: boolean
   refusal?: FeedbackRefusal
-  search?: SearchAnswer | null
   film?: string
   /** The episode told, in a correction of a Sessão of séries (#523). */
   upTo?: string
   draft?: FeedbackDraft | null
-  note?: string
 }
 
 /** `feedbackPath(<sessao>)`: the form that records the Session's Feedback and
- * closes it, and the satisfaction of its Presentes now. A plain POST to
- * `/feedback/<sessao>/enviar`: it works before the JavaScript. `page` is
- * `'unknown'` when no open Session has that id, null when the engine cannot
- * run on this server. The Catálogo search (`search`) comes first: its
- * "Usar" comes back with `film` chosen, from the list or as "Outro filme".
- * `draft` holds the reactions and comments the search kept, in the note
- * `note`: the form comes back with them, and "Usar" keeps them. */
+ * closes it, and the satisfaction of its Presentes now, posted to
+ * `/feedback/<sessao>/enviar`. `page` is `'unknown'` when no open Session
+ * has that id, null when the engine cannot run on this server. `film` and
+ * `draft` are what a correction starts with: the film told, and each
+ * Presente's reaction and comment. */
 export function FeedbackScreen({
   session,
   page,
   refusal,
-  search = null,
   film,
   upTo,
   draft = null,
-  note,
   told,
   correcting = false,
   editAttendees = false,
   nothing = false,
 }: FeedbackScreenProps) {
-  const pick = pickHref({
-    session,
-    search,
-    note,
-    correcting,
-    attendees:
-      editAttendees && page && page !== 'unknown' ? page.attendees : [],
-  })
   return (
     <SessionFrame back={FEEDBACK.back} backTo={sessionPath(session)}>
       {page === null ? (
@@ -2209,14 +2178,12 @@ export function FeedbackScreen({
         <>
           <Heading page={page} correcting={correcting} />
           <FeedbackForm
-            key={`${session} ${film ?? ''} ${search?.query ?? ''} ${note ?? ''}`}
+            key={`${session} ${film ?? ''}`}
             session={session}
             page={page}
             film={film}
             upTo={upTo}
-            search={search}
             draft={draft}
-            pick={pick}
             refusal={refusal}
             correcting={correcting}
             editAttendees={editAttendees}
@@ -2226,32 +2193,6 @@ export function FeedbackScreen({
       )}
     </SessionFrame>
   )
-}
-
-/** Where "Usar" goes with a film: the form again, with the search, the
- * note, the correction and the Presentes edited kept. */
-function pickHref({
-  session,
-  search,
-  note,
-  correcting,
-  attendees,
-}: {
-  session: string
-  search: SearchAnswer | null
-  note: string | undefined
-  correcting: boolean
-  attendees: readonly FeedbackAttendee[]
-}) {
-  return (id: string) => {
-    const params = new URLSearchParams({ filme: id })
-    if (search) params.set('buscar', search.query)
-    if (note) params.set('nota', note)
-    if (correcting) params.set('corrigir', 'sim')
-    for (const attendee of attendees)
-      params.append('presentes', attendee.person)
-    return `${feedbackPath(session)}?${params.toString()}`
-  }
 }
 
 /** No open Session to tell (#272): told already, with what they saw and
@@ -2342,25 +2283,21 @@ type FeedbackFormProps = {
   page: FeedbackPage
   film?: string
   upTo?: string
-  search: SearchAnswer | null
   draft: FeedbackDraft | null
-  pick: (id: string) => string
   refusal?: FeedbackRefusal
   correcting: boolean
   editAttendees: boolean
   nothing: boolean
 }
 
-/** The film chosen, from the page or the search, and whether it is one
- * off the shelf. */
+/** The film chosen, and whether the one told is off the shelf. */
 function useChoice({
   page,
   film,
-  search,
   nothing,
-}: Pick<FeedbackFormProps, 'page' | 'film' | 'search' | 'nothing'>) {
+}: Pick<FeedbackFormProps, 'page' | 'film' | 'nothing'>) {
   const listed = shelfOf(page).some((item) => item.id === film)
-  const other = !listed && (film !== undefined || search !== null)
+  const other = !listed && film !== undefined
   const [choice, setChoice] = useState(() =>
     firstChoice(page, film, other, nothing),
   )
@@ -2387,8 +2324,7 @@ function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
 }
 
 function FeedbackForm(props: FeedbackFormProps) {
-  const { session, page, film, search, draft, pick, refusal, correcting } =
-    props
+  const { session, page, film, draft, refusal, correcting } = props
   const { other, choice, choose, fixed } = useChoice(props)
   const { refused, alert, onAnswer } = useRefusalInPlace(
     refusal,
@@ -2416,7 +2352,7 @@ function FeedbackForm(props: FeedbackFormProps) {
         else onSubmit(event)
       }}
     >
-      <button type="submit" name="tecla" value="enter" hidden>
+      <button type="submit" hidden>
         {FEEDBACK.form.submit}
       </button>
       {refused && !(fixed && FILM_REFUSALS.has(refused)) && (
@@ -2429,8 +2365,6 @@ function FeedbackForm(props: FeedbackFormProps) {
         page={page}
         film={film}
         other={other}
-        search={search}
-        pick={pick}
         choice={choice}
         onChoose={choose}
       />
@@ -2456,8 +2390,7 @@ function FeedbackForm(props: FeedbackFormProps) {
   )
 }
 
-/** The reactions once a film is chosen, before the JavaScript too; none
- * for "não vimos nada". */
+/** The reactions once a film is chosen; none for "não vimos nada". */
 function Reactions({
   page,
   draft,
@@ -2552,18 +2485,16 @@ function DropsNotice({ drops }: { drops: readonly string[] }) {
 }
 
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
- * records the correction (#344). With the JavaScript, the bar's button
+ * records the correction (#344). The bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
  * closes the Session. The question is the design system's sheet
  * (`ds/sheet`, #1423), rising from the bottom as every other one, not a
- * card of its own in the middle. Before it, the button posts. While the
+ * card of its own in the middle. While the
  * sheet is open the bar hides, so its velvet does not sit under the dialog's (The
  * One Velvet Rule, #1214). With nothing marked, the button stays off
- * and a line says why (#1358); before the JavaScript, the server's
- * refusal does. */
+ * and a line says why (#1358). */
 function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
   const { form } = FEEDBACK
-  const live = useHydrated()
   const why = useId()
   const label = correcting ? form.correctSubmit : form.submit
   const [asking, setAsking] = useState(false)
@@ -2573,7 +2504,7 @@ function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
         data-action-bar=""
         className={`sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe ${asking ? 'invisible' : ''}`}
       >
-        {live && !ready && (
+        {!ready && (
           <p id={why} className="pb-sm text-caption text-fg-2">
             {form.pickFirst(alone)}
           </p>
@@ -2583,45 +2514,31 @@ function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
             <DropsNotice drops={drops} />
           </div>
         )}
-        {live ? (
-          <button
-            type="button"
-            disabled={busy || !ready}
-            aria-describedby={ready ? undefined : why}
-            className={buttonVariants({
-              variant: 'primary',
-              className: 'w-full sm:w-auto',
-            })}
-            onClick={() => setAsking(true)}
-          >
-            <BusyLabel busy={busy} label={label} pending={form.submitting} />
-          </button>
-        ) : (
-          <Submit
-            variant="primary"
-            disabled={busy}
-            className="w-full sm:w-auto"
-          >
-            <BusyLabel busy={busy} label={label} pending={form.submitting} />
-          </Submit>
-        )}
-      </div>
-      {live && (
-        <Sheet
-          open={asking}
-          onClose={() => setAsking(false)}
-          title={correcting ? form.confirmCorrect : form.confirm}
-          description={correcting ? form.confirmCorrectLead : form.confirmLead}
-          footer={
-            <ConfirmButtons
-              correcting={correcting}
-              close={() => setAsking(false)}
-            />
-          }
+        <SessionButton
+          type="button"
+          disabled={busy || !ready}
+          aria-describedby={ready ? undefined : why}
+          variant="primary"
+          className="w-full sm:w-auto"
+          onClick={() => setAsking(true)}
         >
-          <DropsNotice drops={drops} />
-        </Sheet>
-      )}
+          <BusyLabel busy={busy} label={label} pending={form.submitting} />
+        </SessionButton>
+      </div>
+      <Sheet
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={correcting ? form.confirmCorrect : form.confirm}
+        description={correcting ? form.confirmCorrectLead : form.confirmLead}
+        footer={
+          <ConfirmButtons
+            correcting={correcting}
+            close={() => setAsking(false)}
+          />
+        }
+      >
+        <DropsNotice drops={drops} />
+      </Sheet>
     </>
   )
 }
@@ -2637,20 +2554,12 @@ function ConfirmButtons({
   const { form } = FEEDBACK
   return (
     <div className="flex flex-wrap justify-end gap-sm">
-      <button
-        type="button"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={close}
-      >
+      <SessionButton type="button" variant="option" onClick={close}>
         {form.confirmBack}
-      </button>
-      <button
-        type="submit"
-        className={buttonVariants({ variant: 'primary' })}
-        onClick={close}
-      >
+      </SessionButton>
+      <SessionButton type="submit" variant="primary" onClick={close}>
         {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -2694,8 +2603,7 @@ function refusalText(page: FeedbackPage, refused: FeedbackRefusal) {
 
 /** In a Sessão of séries, the episode they stopped at, for the show
  * chosen (#523): its episodes from the one the night starts at, that one
- * first marked, or the one told. Its field is the show's, so a show
- * chosen before the JavaScript posts only its own. */
+ * first marked, or the one told. */
 function EpisodeChoice({
   page,
   show,
@@ -2745,34 +2653,17 @@ type FilmChoiceProps = {
   page: FeedbackPage
   film?: string
   other: boolean
-  search: SearchAnswer | null
-  pick: (id: string) => string
   choice?: string
   onChoose: (value: string) => void
 }
 
 /** The chosen film or a title to look up. `choice` is the radio marked.
- * With the JavaScript, "Usar" takes the film in place: its radio when the
- * list has it, else "Outro filme" with its id in the field; before it,
- * "Usar" is a link (`pick`). */
-function FilmChoice({
-  page,
-  film,
-  other,
-  search,
-  pick,
-  choice,
-  onChoose,
-}: FilmChoiceProps) {
+ * A film picked in the search is taken in place: its radio when the list
+ * has it, else "Outro filme" with its id in the field. */
+function FilmChoice({ page, film, other, choice, onChoose }: FilmChoiceProps) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
-  const { title, setTitle, take } = useOtherFilm({
-    page,
-    film,
-    other,
-    search,
-    onChoose,
-  })
+  const { title, setTitle, take } = useOtherFilm(page, onChoose)
   const radio = (value: string) => ({
     type: 'radio' as const,
     shape: 'row' as const,
@@ -2800,9 +2691,7 @@ function FilmChoice({
         </Option>
         <OtherFilm
           title={title}
-          value={other ? (film ?? search?.query) : undefined}
-          search={search}
-          pick={pick}
+          value={other ? film : undefined}
           take={take}
           onType={() => setTitle(undefined)}
         />
@@ -2814,24 +2703,8 @@ function FilmChoice({
 
 /** The title of the film the search field holds, until the Dono types
  * over it; a film picked off the shelf is chosen there. */
-function useOtherFilm({
-  page,
-  film,
-  other,
-  search,
-  onChoose,
-}: {
-  page: FeedbackPage
-  film: string | undefined
-  other: boolean
-  search: SearchAnswer | null
-  onChoose: (value: string) => void
-}) {
-  const selected =
-    search && 'found' in search
-      ? search.found.films.find((item) => item.id === film)
-      : undefined
-  const [title, setTitle] = useState(other ? selected?.title : undefined)
+function useOtherFilm(page: FeedbackPage, onChoose: (value: string) => void) {
+  const [title, setTitle] = useState<string>()
   const take = (picked: { id: string; label: string }) => {
     const inList = shelfOf(page).some((item) => item.id === picked.id)
     onChoose(inList ? picked.id : 'outro')
@@ -2844,19 +2717,14 @@ function useOtherFilm({
 function OtherFilm({
   title,
   value,
-  search,
-  pick,
   take,
   onType,
 }: {
   title: string | undefined
   value: string | undefined
-  search: SearchAnswer | null
-  pick: (id: string) => string
   take: (picked: { id: string; label: string }) => void
   onType: () => void
 }) {
-  const live = useHydrated()
   return (
     <div className="hidden flex-col gap-sm rounded-md border border-line bg-sunken p-lg group-has-[input[value=outro]:checked]/film:flex">
       {title && <p className="font-semibold">{title}</p>}
@@ -2864,9 +2732,8 @@ function OtherFilm({
         name="busca"
         label={FEEDBACK.form.search}
         value={value}
-        answer={search}
-        pick={pick}
-        onPick={live ? take : undefined}
+        answer={null}
+        onPick={take}
         fill
         onType={onType}
       />
@@ -3313,15 +3180,15 @@ function Buttons({
               showLabel={false}
             />
           </div>
-          <button
+          <SessionButton
             type="submit"
             name="nota"
             value={NOT_SEEN}
             disabled={busy}
-            className={buttonVariants({ variant: 'link' })}
+            variant="link"
           >
             {QUICK_REACTION.notSeen}
-          </button>
+          </SessionButton>
         </>
       )}
     </ValidatedForm>

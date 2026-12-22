@@ -1,0 +1,184 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { backStep } from './back.ts'
+
+const home = { kind: 'shelf' }
+
+void test('Back at Início warns, then closes the app', () => {
+  assert.deepEqual(backStep(home, true), { step: 'exit' })
+  // Her Início still on its way at a launch is Início.
+  assert.deepEqual(backStep({ kind: 'start', shelves: true }, true), {
+    step: 'exit',
+  })
+})
+
+void test('a title page goes back to the page under it', () => {
+  const film = { id: 'tt9000102' }
+  assert.deepEqual(backStep({ ...home, film }, true), {
+    step: 'show',
+    to: { ...home, film: undefined },
+  })
+  const search = { query: 'duna', filters: {} }
+  assert.deepEqual(backStep({ ...home, search, film }, true), {
+    step: 'show',
+    to: { ...home, search, film: undefined },
+  })
+  const session = { kind: 'session', id: 'abc' }
+  assert.deepEqual(backStep({ ...home, film, fromSession: session }, true), {
+    step: 'show',
+    to: session,
+  })
+  // A row of her Histórico (#2885), on the phone and on the TV.
+  const from = { kind: 'you', initial: { person: 'ana', kind: 'history' } }
+  assert.deepEqual(backStep({ ...home, film, from }, true), {
+    step: 'show',
+    to: from,
+  })
+  // A title a link opened before her Início came: Início.
+  assert.deepEqual(backStep({ ...home, film, pending: true }, true), {
+    step: 'home',
+  })
+})
+
+void test('a facet goes back to the facets, keeping what she chose (#2770)', () => {
+  const draft = { filters: { genero: 'drama' }, found: [] }
+  const search = { query: '', filters: {}, editing: true, draft }
+  assert.deepEqual(
+    backStep({ ...home, search: { ...search, facet: 'genero' } }, true),
+    { step: 'show', to: { ...home, search: { ...search, facet: undefined } } },
+  )
+})
+
+void test('a facet a chip of Explorar opened goes back to Explorar (#2770)', () => {
+  const search = {
+    query: '',
+    filters: {},
+    editing: true,
+    facet: 'genero',
+    straight: true,
+    draft: { filters: { genero: 'drama' }, found: [] },
+  }
+  assert.deepEqual(backStep({ ...home, search }, true), {
+    step: 'show',
+    to: {
+      ...home,
+      search: {
+        ...search,
+        editing: false,
+        facet: undefined,
+        straight: undefined,
+        draft: undefined,
+      },
+    },
+  })
+})
+
+void test('Explorar closes the filters, then the rating, then the search', () => {
+  const results = { query: '', filters: { genero: 'drama' } }
+  const draft = { filters: { genero: 'drama,horror' }, found: [] }
+  assert.deepEqual(
+    backStep({ ...home, search: { ...results, editing: true, draft } }, true),
+    {
+      step: 'show',
+      to: {
+        ...home,
+        search: {
+          ...results,
+          editing: false,
+          facet: undefined,
+          straight: undefined,
+          draft: undefined,
+        },
+      },
+    },
+  )
+  assert.deepEqual(
+    backStep({ ...home, search: { ...results, rating: 'tt9000102' } }, true),
+    {
+      step: 'show',
+      to: { ...home, search: { ...results, rating: undefined } },
+    },
+  )
+  const earlier = { query: '', filters: {} }
+  assert.deepEqual(
+    backStep({ ...home, search: { ...results, back: earlier } }, true),
+    { step: 'show', to: { ...home, search: earlier }, clearSelection: true },
+  )
+  assert.deepEqual(backStep({ ...home, search: results }, true), {
+    step: 'show',
+    to: { ...home, search: undefined },
+    clearSelection: true,
+  })
+  assert.deepEqual(
+    backStep({ ...home, search: results, pending: true }, true),
+    { step: 'home', clearSelection: true },
+  )
+})
+
+void test('her other pages go back to where they opened, else to Início', () => {
+  const menu = { kind: 'menu' }
+  assert.deepEqual(backStep({ kind: 'menu', back: home }, true), {
+    step: 'shelf',
+    to: home,
+  })
+  assert.deepEqual(backStep(menu, true), { step: 'return-home' })
+  assert.deepEqual(backStep({ kind: 'accounts', menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+  assert.deepEqual(backStep({ kind: 'accounts' }, true), {
+    step: 'return-home',
+  })
+  for (const kind of ['import', 'device', 'social', 'site'])
+    assert.deepEqual(backStep({ kind, menu }, true), { step: 'show', to: menu })
+  for (const kind of ['you', 'friends', 'sessions']) {
+    assert.deepEqual(backStep({ kind, back: home }, true), {
+      step: 'show',
+      to: home,
+    })
+    assert.deepEqual(backStep({ kind }, true), { step: 'launch' })
+  }
+  const list = { kind: 'sessions', back: home }
+  assert.deepEqual(backStep({ kind: 'session', back: home, list }, true), {
+    step: 'show',
+    to: list,
+  })
+  assert.deepEqual(backStep({ kind: 'session', back: home }, true), {
+    step: 'show',
+    to: home,
+  })
+  // A page on its way in her shell: Início.
+  assert.deepEqual(backStep({ kind: 'start' }, true), { step: 'home' })
+  assert.deepEqual(backStep({ kind: 'start' }, false), { step: 'system' })
+})
+
+void test('a failed page leaves; Downloads goes back to her launch', () => {
+  assert.deepEqual(backStep({ kind: 'error' }, false), { step: 'leave' })
+  // Opened from the login, it closed the app (#2884).
+  assert.deepEqual(backStep({ kind: 'downloads' }, false), {
+    step: 'return-home',
+  })
+  for (const kind of ['library', 'unlock'])
+    assert.deepEqual(backStep({ kind }, false), { step: 'downloads' })
+})
+
+void test('Back never returns to the login or the picker once she is in', () => {
+  const login = { kind: 'login' }
+  // Before she signs in, Sua Conta and the pairing go back to the login.
+  assert.deepEqual(backStep({ kind: 'you', back: login }, false), {
+    step: 'show',
+    to: login,
+  })
+  assert.deepEqual(backStep({ kind: 'pair' }, false), {
+    step: 'show',
+    // The login opens on Entrar com QR, where she left it.
+    to: { ...login, from: 'pair' },
+  })
+  for (const kind of ['login', 'profiles', 'pair'])
+    assert.deepEqual(backStep({ kind: 'you', back: { kind } }, true), {
+      step: 'return-home',
+    })
+  // The picker's own PIN prompt takes Back; on the login, Back closes the app.
+  for (const kind of ['profiles', 'login'])
+    assert.deepEqual(backStep({ kind }, false), { step: 'system' })
+})

@@ -1,0 +1,406 @@
+import { forgetLinks } from '@filmes/finder/kept-links'
+import { browserStorage } from '@filmes/finder/settings'
+import {
+  createWebDiscovery,
+  forgetLastViewers,
+  homeLinks,
+  WebProfilePicker,
+  useRememberViewers,
+} from '@filmes/finder/web-discovery'
+import { viewerTheme } from '@filmes/finder/viewer-theme'
+import { useRouter } from '@tanstack/react-router'
+import type {
+  SharedHouseholdAsk,
+  SharedHouseholdView as View,
+} from '#/content/shared-household'
+import { Avatar } from './ds/avatar'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { cx } from './ds/cx'
+import {
+  FINDER_MENU_ITEM,
+  FinderBarActions,
+  FinderHome,
+} from './ds/finder-home'
+import { Alert, EmptyState } from './ds/notice'
+import { ScreenBackLink } from './ds/screen-back-link'
+import { TabBar } from './ds/tab-bar'
+import {
+  DeviceSettings,
+  HouseholdSettings,
+  ProfileSettings,
+  SettingsMenu,
+  type SettingsArea,
+} from './finder-settings'
+import { RequiredField } from './household-field'
+import { HouseholdLoginForm } from './login'
+import { AppLink, OutsideShell } from './outside-shell'
+import { CasaExploreHead } from './shared-household-explore'
+import { CasaGrid } from './shared-household-grid'
+import { useTitleOrigin } from './shared-household-origin'
+import { CasaPlayer } from './shared-household-player'
+import { CasaViewers } from './shared-household-title'
+import { activeViewer, GridRating } from './shared-household-viewer'
+import { ProfileFilm } from './shelf-page'
+
+/** The address of `/perfis`. */
+type SharedHouseholdSearch = {
+  escolha?: string
+  sessao: string
+  pessoa: string
+  explorar?: string
+  filme?: string
+  continuar?: string
+  erro?: string
+  ajustes?: SettingsArea
+}
+
+function profileFrame(
+  selected: View['selected'] | undefined,
+  { explorar, filme, ajustes }: SharedHouseholdSearch,
+) {
+  // What fills the page: the home, Explorar's grid, or a column.
+  const kind =
+    !selected || ajustes || filme
+      ? 'page'
+      : explorar === undefined
+        ? 'home'
+        : 'explore'
+  return {
+    home: kind === 'home',
+    frame: FRAME[kind],
+    palette: viewerTheme(
+      !ajustes,
+      activeViewer(selected)?.playbackProfile.theme,
+    ),
+  } as const
+}
+
+type PageProps = {
+  /** The Casa open in this browser; without one, the page asks for it. */
+  data: View | null
+  /** The saved home, when the read that checks it failed. */
+  stale?: boolean
+  search: SharedHouseholdSearch
+  /** The address as the loader read it, the same object until it changes. */
+  ask: SharedHouseholdAsk
+}
+
+/** `/perfis`: the Casa's login, "Quem está assistindo?", a PIN, or the
+ * Casa's titles for who was picked. */
+export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
+  const selected = data?.selected
+  useTitleOrigin(data, search)
+  const { home, frame, palette } = profileFrame(selected, search)
+  return (
+    <OutsideShell
+      palette={palette}
+      wide={home}
+      aside={data && <Bar data={data} search={search} />}
+    >
+      <div
+        className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}
+      >
+        {stale && (
+          <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
+        )}
+        {data ? (
+          <Casa
+            data={data}
+            search={search}
+            ask={ask}
+            settings={frame.settings}
+          />
+        ) : (
+          <SharedLogin erro={search.erro} />
+        )}
+      </div>
+    </OutsideShell>
+  )
+}
+
+/** The signed-in Casa: its settings, then the picker or what was picked. */
+function Casa({
+  data,
+  search,
+  ask,
+  settings,
+}: {
+  data: View
+  search: SharedHouseholdSearch
+  ask: SharedHouseholdAsk
+  settings: string
+}) {
+  const router = useRouter()
+  const { pessoa, explorar, filme, continuar } = search
+  const { selected } = data
+  useRememberViewers(data.household, selected)
+  return (
+    <>
+      <Settings data={data} ajustes={search.ajustes} className={settings} />
+      {selected ? (
+        <div
+          data-theme="dark"
+          className={`flex flex-col bg-canvas text-fg scheme-dark ${filme ? 'gap-6' : 'gap-4'}`}
+        >
+          <GridRating value={{ chooser: activeViewer(selected), ask }}>
+            <Browser
+              selected={selected}
+              query={explorar}
+              person={pessoa}
+              film={filme}
+              refresh={() => router.invalidate()}
+              play={(item) => (
+                <CasaPlayer
+                  key={selected.session + selected.chooser + item.id}
+                  title={data.title}
+                  household={data.household}
+                  selected={selected}
+                  item={item}
+                  ask={ask}
+                  continuar={continuar}
+                />
+              )}
+            />
+          </GridRating>
+        </div>
+      ) : data.locked ? (
+        <Unlock
+          person={data.locked.person}
+          name={data.locked.name}
+          search={search}
+        />
+      ) : (
+        <Picker
+          household={data.household}
+          profiles={data.profiles}
+          erro={search.erro}
+        />
+      )}
+    </>
+  )
+}
+
+const FRAME = {
+  page: {
+    page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
+    settings: 'contents',
+  },
+  explore: {
+    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6',
+    settings: 'contents',
+  },
+  home: {
+    page: 'flex w-full flex-col',
+    settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
+  },
+}
+
+/** A Casa session opens only the shared catalog and settings. */
+function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
+  const { selected } = data
+  return (
+    <>
+      {selected && (
+        <TabBar
+          shared
+          current={
+            search.ajustes
+              ? 'you'
+              : search.explorar !== undefined
+                ? 'explore'
+                : 'today'
+          }
+          hrefs={{
+            ...homeLinks(selected, search.explorar),
+            you: settingsPath(search, 'perfil'),
+          }}
+        />
+      )}
+      <FinderBarActions viewers={selected?.viewers ?? []}>
+        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+        {selected && (
+          <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
+            Trocar perfil
+          </AppLink>
+        )}
+        <SettingsMenu
+          current={search.ajustes}
+          href={(area) => settingsPath(search, area)}
+        />
+      </FinderBarActions>
+    </>
+  )
+}
+
+/** The settings area the avatar menu opened (#1952), if any. */
+function Settings({
+  data,
+  ajustes,
+  className,
+}: {
+  data: View
+  ajustes: SettingsArea | undefined
+  className: string
+}) {
+  const { selected } = data
+  const chooser = activeViewer(selected)
+  if (!ajustes) return null
+  return (
+    <div className={className}>
+      {ajustes === 'perfil' ? (
+        <ProfileSettings
+          name={chooser?.name}
+          {...(chooser && { avatar: chooser.avatar })}
+          playback={chooser?.playbackProfile}
+        />
+      ) : ajustes === 'casa' ? (
+        <HouseholdSettings name={data.name} household={data.household} />
+      ) : (
+        <DeviceSettings
+          signOut={() => {
+            forgetLastViewers()
+            forgetLinks(browserStorage())
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** This page with the settings area opened or closed, the rest kept. */
+function settingsPath(
+  search: SharedHouseholdSearch,
+  area: SettingsArea | undefined,
+) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries({ ...search, ajustes: area }))
+    if (value) params.set(key, value)
+  const query = params.toString()
+  return '/perfis' + (query ? '?' + query : '')
+}
+
+const panel =
+  'mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6'
+const quiet = buttonClass({ variant: 'quiet' })
+function accessError(error: string | undefined, message: string) {
+  return (
+    error && (
+      <Alert>
+        {error === 'limite'
+          ? 'Muitas tentativas. Tente de novo em um minuto.'
+          : message}
+      </Alert>
+    )
+  )
+}
+
+function SharedLogin({ erro }: { erro?: string }) {
+  return (
+    <div className={panel}>
+      <h1 className="text-display font-stretch-condensed">
+        Entrar com uma Casa
+      </h1>
+      <p>
+        Use o acesso que um Dono criou em Casas para escolher perfis e ver as
+        Prateleiras.
+      </p>
+      {accessError(erro, 'Confira o identificador e a senha da Casa.')}
+      <HouseholdLoginForm />
+      <AppLink href="/entrar" data-reload className={quiet}>
+        Voltar para a entrada
+      </AppLink>
+    </div>
+  )
+}
+
+/** A profile's tile. The one this browser chose last carries the velvet
+ * border, as a chosen button does, until another is picked. */
+const TILE =
+  'mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
+
+function Picker({
+  household,
+  profiles,
+  erro,
+}: {
+  household: string
+  profiles: View['profiles']
+  erro?: string
+}) {
+  return (
+    <WebProfilePicker
+      household={household}
+      profiles={profiles}
+      Button={Button}
+      tile={TILE}
+      tileLink={buttonClass({ variant: 'choice', className: TILE })}
+      avatar={({ avatar, name }) => (
+        <Avatar large person={{ ...avatar, color: avatar.color ?? 0, name }} />
+      )}
+    >
+      {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
+    </WebProfilePicker>
+  )
+}
+
+function Unlock({
+  person,
+  name,
+  search: { erro, pessoa, explorar, sessao, escolha },
+}: {
+  person: string
+  name: string
+  search: SharedHouseholdSearch
+}) {
+  return (
+    <form method="post" action="/api/casa/desbloquear" className={panel}>
+      <h1 className="text-display font-stretch-condensed">
+        Desbloquear perfil
+      </h1>
+      {accessError(erro, 'Confira o PIN e tente de novo.')}
+      {Object.entries({
+        pessoa: person,
+        principal: pessoa,
+        sessao,
+        escolha,
+        explorar,
+      }).map(
+        ([name, value]) =>
+          value !== undefined && (
+            <input key={name} type="hidden" name={name} value={value} />
+          ),
+      )}
+      <RequiredField
+        label={`PIN de ${name}`}
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        name="pin"
+        pattern="[0-9]{4}"
+        maxLength={4}
+      />
+      <Button type="submit">Desbloquear</Button>
+      <AppLink data-reload href="/perfis" className={quiet}>
+        Cancelar
+      </AppLink>
+    </form>
+  )
+}
+
+const Browser = createWebDiscovery({
+  Home: FinderHome,
+  Shelf: CasaGrid,
+  Detail: ProfileFilm,
+  Viewers: CasaViewers,
+  Back: ScreenBackLink,
+  ExploreHead: CasaExploreHead,
+  Empty: ({ title, action }) => (
+    <EmptyState icon="search" title={title} action={action}>
+      Tente outras palavras ou menos filtros.
+    </EmptyState>
+  ),
+  Alert,
+  Button,
+  secondary: buttonClass({ variant: 'secondary', className: 'self-start' }),
+})

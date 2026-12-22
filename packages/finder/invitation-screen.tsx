@@ -1,17 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
-import {
-  Alert,
-  Linking,
-  Modal,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { theme } from './theme'
+import { Linking, Modal, ScrollView, Text, View } from 'react-native'
+import type { ScrollNode } from './native-refs'
 import { PageSkeleton } from './page-skeleton'
-import { Choice, label } from './access'
-import { body, heading, alert } from './cinema'
+import { Choice, label, link, primaryLabel } from './access'
+import { body, alert } from './cinema'
+import { BackLink, PageTitle, SectionTitle } from './page-parts'
+import { TextField } from './text-field'
 import {
   personalLinkHint,
   guestSession,
@@ -24,6 +18,8 @@ import {
 } from './invitation'
 import { CardVote, Practice } from './session-screen'
 import { sharedQuestion } from './session-view'
+import { BarRoom } from './viewport-root'
+import { toast } from './toast'
 
 export function useInvitation() {
   const [start, set] = useState<string | null>(null)
@@ -105,9 +101,16 @@ const button = (name: string, press: () => void, key = name) => (
   </Choice>
 )
 
+/** The step's main action, its one velvet button. */
+const main = (name: string, press: () => void) => (
+  <Choice primary onPress={press}>
+    <Text className={primaryLabel}>{name}</Text>
+  </Choice>
+)
+
 export function InvitationScreen(props: Props) {
   const { view, post, busy, expired, error, close } = useGuest(props)
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ScrollNode>(null)
   const go = (step: InvitationStep) => {
     if (view) post({ path: invitationStep(view.path, step) })
   }
@@ -115,49 +118,62 @@ export function InvitationScreen(props: Props) {
   const browser = () =>
     void Linking.openURL(props.origin + (view?.path || props.initial)).then(
       close,
-      () => Alert.alert('Não foi possível abrir o navegador.'),
+      () => toast('Não foi possível abrir o navegador.'),
     )
   useEffect(() => {
     if (view) scroll.current?.scrollTo({ y: 0, animated: false })
   }, [view])
   return (
     <Modal visible onRequestClose={back}>
-      <ScrollView
-        ref={scroll}
-        className="bg-sunken"
-        contentContainerClassName="p-7 gap-3.5"
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text className={heading}>
-          {view?.selected || 'Entrar pelo convite'}
-        </Text>
-        {error && (
-          <Text className={alert} accessibilityRole="alert">
-            {error}
-          </Text>
-        )}
-        {busy && !view && (
-          <PageSkeleton shape="list" poster={props.posterWidth} />
-        )}
-        {busy && !!view && <Text className={body}>Aguarde…</Text>}
-        {view ? (
-          <Step
-            key={view.step + view.selected + view.version}
-            view={view}
-            go={go}
-            post={post}
-            tv={props.tv}
-            posterWidth={props.posterWidth}
-          />
-        ) : (
-          !busy && !expired && <Entry initial={props.initial} post={post} />
-        )}
-        {!!view?.step && button('Voltar aos meus filmes', () => go(''))}
-        {!expired &&
-          (view || props.initial) &&
-          button('Continuar no navegador', browser)}
-        {button('Sair do convite', close)}
-      </ScrollView>
+      <BarRoom className="bg-canvas">
+        <ScrollView
+          ref={scroll}
+          className="bg-canvas"
+          contentContainerClassName={
+            props.tv
+              ? 'w-full max-w-[680px] gap-4 self-center py-7'
+              : 'gap-4 px-4.5 py-7'
+          }
+          keyboardShouldPersistTaps="handled"
+        >
+          {!!view?.step && (
+            <BackLink label="Voltar aos meus filmes" onPress={() => go('')} />
+          )}
+          <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
+          {!!error && (
+            <Text className={alert} accessibilityRole="alert">
+              {error}
+            </Text>
+          )}
+          {busy && !view && (
+            <PageSkeleton shape="list" poster={props.posterWidth} />
+          )}
+          {busy && !!view && <Text className={body}>Aguarde…</Text>}
+          {view ? (
+            <Step
+              key={view.step + view.selected + view.version}
+              view={view}
+              go={go}
+              post={post}
+              tv={props.tv}
+              posterWidth={props.posterWidth}
+            />
+          ) : (
+            !busy &&
+            !expired && (
+              <Entry initial={props.initial} post={post} tv={props.tv} />
+            )
+          )}
+          {!expired && !!(view || props.initial) && (
+            <Choice quiet onPress={browser}>
+              <Text className={link}>Continuar no navegador</Text>
+            </Choice>
+          )}
+          <Choice quiet onPress={close}>
+            <Text className={link}>Sair do convite</Text>
+          </Choice>
+        </ScrollView>
+      </BarRoom>
     </Modal>
   )
 }
@@ -166,29 +182,37 @@ function Field({
   placeholder,
   action,
   submit,
+  tv,
+  primary = false,
 }: {
   placeholder: string
   action: string
+  tv: boolean
+  /** Sending it is the step's main action. */
+  primary?: boolean
   submit: (text: string) => void
 }) {
   const [value, set] = useState('')
+  const send = () => submit(value.trim())
   return (
-    <View className="gap-2">
-      <TextInput
-        accessibilityLabel={placeholder}
-        placeholder={placeholder}
+    <View className="gap-2.5">
+      <TextField
+        label={placeholder}
+        television={tv}
         value={value}
         onChangeText={set}
-        className={body + ' p-3 border border-line-strong'}
-        placeholderTextColor={theme.color.fg2}
-        onSubmitEditing={() => submit(value.trim())}
+        onSubmitEditing={send}
       />
-      {button(action, () => submit(value.trim()))}
+      {primary ? main(action, send) : button(action, send)}
     </View>
   )
 }
-function Entry({ initial, post }: Pick<Props, 'initial'> & Pick<Page, 'post'>) {
-  if (initial) return button('Tentar de novo', () => post({ path: initial }))
+function Entry({
+  initial,
+  post,
+  tv,
+}: Pick<Props, 'initial' | 'tv'> & Pick<Page, 'post'>) {
+  if (initial) return main('Tentar de novo', () => post({ path: initial }))
   return (
     <>
       <Text className={body}>
@@ -197,6 +221,8 @@ function Entry({ initial, post }: Pick<Props, 'initial'> & Pick<Page, 'post'>) {
       <Field
         placeholder="Código de seis caracteres"
         action="Entrar"
+        tv={tv}
+        primary
         submit={(code) => post({ code })}
       />
     </>
@@ -204,9 +230,9 @@ function Entry({ initial, post }: Pick<Props, 'initial'> & Pick<Page, 'post'>) {
 }
 
 function Step(page: Page) {
-  const { view, post } = page
+  const { view, post, tv } = page
   if (view.rating != null)
-    return <Text className={heading}>Anotado: {view.rating} de 10</Text>
+    return <SectionTitle>Anotado: {view.rating} de 10</SectionTitle>
   if (!view.selected)
     return (
       <>
@@ -221,6 +247,7 @@ function Step(page: Page) {
         <Field
           placeholder="Seu nome"
           action="Não estou na lista • entrar"
+          tv={tv}
           submit={(name) => post({ action: 'join', name })}
         />
       </>
@@ -229,7 +256,7 @@ function Step(page: Page) {
   if (view.questions) return <Questions {...page} />
   if (view.step === '/indicar') return <Nominate {...page} />
   if (view.step === '/importar' && view.guest)
-    return <ImportTaste post={post} go={page.go} />
+    return <ImportTaste post={post} go={page.go} tv={tv} />
   return <Films {...page} />
 }
 function Films({ view, go, post }: Page) {
@@ -239,11 +266,11 @@ function Films({ view, go, post }: Page) {
     <>
       {view.confirmed ? (
         <>
-          <Text className={heading}>Hoje é este • {view.confirmed}</Text>
+          <SectionTitle>Hoje é este • {view.confirmed}</SectionTitle>
           {view.rating === undefined ? (
             <Text className={body}>{personalLinkHint}</Text>
           ) : !telling ? (
-            button('Contar como foi', () => tell(true))
+            main('Contar como foi', () => tell(true))
           ) : (
             <>
               <Text className={body}>{view.selected}, qual é a sua nota?</Text>
@@ -260,7 +287,7 @@ function Films({ view, go, post }: Page) {
         </>
       ) : (
         <>
-          {button('Votar', () => go('/votar'))}
+          {main('Votar', () => go('/votar'))}
           {voted &&
             button('Mudar meus votos', () =>
               post({ path: invitationStep(view.path, '/votar') + '&mudar=1' }),
@@ -280,18 +307,20 @@ function Films({ view, go, post }: Page) {
     </>
   )
 }
-function ImportTaste({ post, go }: Pick<Page, 'post' | 'go'>) {
+function ImportTaste({ post, go, tv }: Pick<Page, 'post' | 'go' | 'tv'>) {
   return (
     <>
       <Text className={body}>Importar minhas notas para esta Sessão</Text>
       <Field
         placeholder="Usuário do Letterboxd"
         action="Trazer do Letterboxd"
+        tv={tv}
         submit={(user) => post({ action: 'taste', source: 'rss', user })}
       />
       <Field
         placeholder="Usuário do Trakt"
         action="Trazer do Trakt"
+        tv={tv}
         submit={(user) => post({ action: 'taste', source: 'trakt', user })}
       />
       <Text className={body}>
@@ -301,12 +330,13 @@ function ImportTaste({ post, go }: Pick<Page, 'post' | 'go'>) {
     </>
   )
 }
-function Nominate({ view, post }: Page) {
+function Nominate({ view, post, tv }: Page) {
   return (
     <>
       <Field
         placeholder="Título do filme"
         action="Buscar"
+        tv={tv}
         submit={(title) =>
           post({
             path:
@@ -385,7 +415,7 @@ function Round({ view, post, tv, posterWidth, go }: Page) {
   if (!card)
     return (
       <>
-        {button('Enviar meus votos', () =>
+        {main('Enviar meus votos', () =>
           post({ action: 'vote', answers, version: view.version }),
         )}
         {button('Revisar desde o início', () => set([]))}

@@ -3,6 +3,7 @@ import type { SyncState } from '@filmes/finder/web-player'
 import { useEstimate } from '@filmes/finder/progress'
 import {
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -14,6 +15,9 @@ import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { ratingText } from './ds/nota'
+import { CutGame, type CutRecord } from './ds/cut-game'
+import { openStorage } from './open-storage'
+import { usePanelDismiss } from './panel-dismiss'
 import { AgeRating } from './film-details'
 import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
@@ -288,7 +292,8 @@ function FrameHead({
 }
 
 /** The side panel's frame: a dialog at the right of the picture with its
- * heading, the way back when it shows a submenu (`onBack`), and Fechar. */
+ * heading, the way back when it shows a submenu (`onBack`), and Fechar. Esc
+ * and a tap outside close it too. */
 export function PanelFrame({
   title,
   onClose,
@@ -304,20 +309,18 @@ export function PanelFrame({
   children: ReactNode
 }) {
   const heading = useId()
+  const own = useRef<HTMLDialogElement>(null)
+  useImperativeHandle(frame, () => own.current!)
+  usePanelDismiss(own, onClose)
   const sheet = useSheet()
   const { anchor, top } = useSheetTop(sheet)
   const dialog = (
     <dialog
       open
-      ref={frame}
+      ref={own}
       aria-labelledby={heading}
       data-theme={sheet ? 'dark' : undefined}
       style={sheet ? { top } : undefined}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        onClose()
-      }}
       className={
         'm-0 flex max-h-none w-full flex-col gap-6 overflow-y-auto border-line bg-raised p-4 text-fg ' +
         // Out of the player, the sheet brings its colours and font along
@@ -590,9 +593,52 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
   )
 }
 
+/** The record of Acertar o corte, kept on this device. */
+const CUT_RECORD: CutRecord = {
+  read: () => Number(openStorage()?.getItem('finder.cut-game.record')) || 0,
+  write: (record) =>
+    openStorage()?.setItem('finder.cut-game.record', String(record)),
+}
+
+/** What the loading screen says above the game: the title, the bar and the
+ * step. The bar keeps its row before there is an estimate, and on a small
+ * frame, with no room to spare, the step is smaller and always has its two
+ * lines (#2892). */
+function LoadingLines({
+  title,
+  step,
+  estimate,
+}: {
+  title?: string
+  step: string
+  estimate: string
+}) {
+  return (
+    <div className="flex w-full min-w-0 flex-col items-center justify-end gap-1 @lg:gap-3">
+      {title && (
+        <p className="w-full shrink-0 truncate text-title-s @lg:text-title-m">
+          {title}
+        </p>
+      )}
+      <div className="flex h-2 w-full shrink-0 justify-center">
+        {estimate && <EstimateBar estimate={estimate} />}
+      </div>
+      <p
+        role="status"
+        className="min-h-[2lh] text-caption text-fg-2 tabular-nums @lg:text-body-m"
+      >
+        {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
+        <span className="hidden @lg:block">{estimate}</span>
+      </p>
+    </div>
+  )
+}
+
 /** While a source starts (#1972): the film's backdrop, dimmed, its title, the
  * estimate and the real step, "Procurando fonte", "Conectando"
- * or "Carregando 42%". */
+ * or "Carregando 42%", and Acertar o corte under the step (#2721). The game
+ * holds the middle row and the lines above keep their room, so it stays put
+ * while they change (#2892). */
 export function LoadingScreen({
   local = false,
   title,
@@ -616,7 +662,10 @@ export function LoadingScreen({
         : 2,
   )
   return (
-    <div className="absolute inset-0 z-40 grid place-items-center overflow-hidden bg-canvas text-fg">
+    <div
+      data-cut-area
+      className="absolute inset-0 z-40 grid place-items-center overflow-hidden bg-canvas text-fg"
+    >
       {backdrop && backdrop !== failedBackdrop && (
         <img
           src={backdrop}
@@ -625,18 +674,10 @@ export function LoadingScreen({
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
-      <div className="relative flex max-h-full min-w-0 w-full flex-col items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3 [&>[role=progressbar]]:max-w-[24rem]">
-        {title && (
-          <p className="w-full shrink-0 truncate text-title-s @lg:text-title-m">
-            {title}
-          </p>
-        )}
-        {estimate && <EstimateBar estimate={estimate} />}
-        <p role="status" className="text-body-m text-fg-2 tabular-nums">
-          {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
-          {estimate && <span className="hidden @lg:block">{estimate}</span>}
-        </p>
-        {children}
+      <div className="relative grid size-full grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3">
+        <LoadingLines title={title} step={step} estimate={estimate} />
+        <CutGame record={CUT_RECORD} />
+        <div className="row-start-3">{children}</div>
       </div>
     </div>
   )

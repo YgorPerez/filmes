@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { CardMenu } from './card-menu'
 import { dark } from './theme-decorators'
 
@@ -22,10 +22,21 @@ export const Options: StoryObj<typeof CardMenu> = {
       name: 'Opções: Cais',
     })
     await userEvent.click(button)
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole(
-      'dialog',
-    )
-    await expect(within(dialog).getAllByRole('link')).toHaveLength(2)
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'Cais' })
+    await expect(
+      within(dialog)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Assistir', 'Ver detalhes'])
     await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+    // The first press swaps the plain button for Base UI's trigger, which
+    // takes the focus back when the panel closes.
+    await waitFor(() =>
+      expect(
+        within(canvasElement).getByRole('button', { name: 'Opções: Cais' }),
+      ).toHaveFocus(),
+    )
   },
 }

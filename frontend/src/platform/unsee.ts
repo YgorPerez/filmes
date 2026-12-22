@@ -7,7 +7,7 @@ import {
   type UnseeResult,
 } from '@filmes/engine'
 import { UNSEE_UNDO_MS } from '#/content/person-action'
-import type { Owner } from './owners'
+import type { Acting } from './people'
 
 // Não vi on the film page (#2029, map #2026). The engine deletes her app Já visto, Nota and logged watch of the film in one
 // write (`unseeFilm`) and holds what it took out in the DataStore until a due time `UNSEE_UNDO_MS` away: "Desfazer"
@@ -22,8 +22,8 @@ export type RestoreOutcome = 'restored' | 'expired' | Outcome<unknown>
 
 /** Não vi, its "Desfazer" and the timer of its sends to Trakt. */
 export interface UnseenSends {
-  unsee(owner: Owner, film: string): Promise<Outcome<UnseeResult>>
-  restore(owner: Owner, film: string): Promise<RestoreOutcome>
+  unsee(owner: Acting, film: string): Promise<Outcome<UnseeResult>>
+  restore(owner: Acting, film: string): Promise<RestoreOutcome>
   /** Sends what is already due and sets the timer for the next one. */
   start(): Promise<void>
 }
@@ -38,7 +38,7 @@ const timeout: Schedule = (send, ms) => {
   return () => clearTimeout(timer)
 }
 
-const authorOf = (owner: Owner) => ({ name: owner.name, email: owner.email })
+const authorOf = (owner: Acting) => ({ name: owner.name, email: owner.email })
 
 /** Sends the due holds and logs what went wrong; the next due time, if any. */
 async function sendAndLog(engine: Engine): Promise<string | null> {

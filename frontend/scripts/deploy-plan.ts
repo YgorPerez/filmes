@@ -497,6 +497,117 @@ echo "The push of filmes-dados is set in ${APP_ENV}."
 `
 }
 
+/** The app's updates in the volume (#2757): the folder `app-update.ts
+ * publish` publishes into and the key the site signs them with, both
+ * named in `app.env`. The key comes from the FILMES_UPDATES_KEY secret
+ * inside the script, through ssh's stdin, never on a command line; without
+ * it the VPS keeps the key it has. */
+const UPDATES = { folder: 'updates', key: 'updates.key' } as const
+
+function updatesKey(key: string, paths: VpsPaths) {
+  const keyFile = `${paths.data}/${UPDATES.key}`
+  const text = key.endsWith('\n') ? key : `${key}\n`
+  return String.raw`( umask 077; cat > "${keyFile}.new" <<'FILMES_UPDATES_KEY'
+${text}FILMES_UPDATES_KEY
+)
+mv -f "${keyFile}.new" "${keyFile}"
+chmod 600 "${keyFile}"
+install -d -m 750 "${paths.data}/${UPDATES.folder}"
+chown ${NODE_USER} "${keyFile}" "${paths.data}/${UPDATES.folder}"
+${setAppEnv({
+  FILMES_UPDATES: `/data/${UPDATES.folder}`,
+  FILMES_UPDATES_KEY: `/data/${UPDATES.key}`,
+})}
+echo "The app's updates are signed with ${UPDATES.key}."
+`
+}
+
+/** A runtime version or an update id, which become folder names on the
+ * VPS. */
+const UPDATE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+/** The folder of a runtime version's updates on the VPS, which goes into
+ * the scripts: only a checked runtime version passes. */
+export function updatesFolder(runtime: string, paths: VpsPaths = ON_VPS) {
+  if (!UPDATE_SEGMENT.test(runtime))
+    throw new Error(`"${runtime}" is not a runtime version.`)
+  return `${paths.data}/${UPDATES.folder}/${runtime}`
+}
+
+/** Unpacks the update received in `incoming` into `<folder>/<id>/` once,
+ * points `current` at it, ends a rollback and keeps only it and the update
+ * before. */
+function unpackUpdate({
+  root,
+  folder,
+  incoming,
+  id,
+  runtime,
+}: Record<'root' | 'folder' | 'incoming' | 'id' | 'runtime', string>) {
+  return String.raw`exec 8>"${root}/.lock"
+flock -w 300 8 || { echo "Another update is being published." >&2; exit 1; }
+install -d -m 750 "${folder}"
+if [ ! -f "${folder}/${id}/update.json" ]; then
+  rm -rf "${folder}/${id}.part"
+  mkdir "${folder}/${id}.part"
+  tar -xf "${incoming}" -C "${folder}/${id}.part" --no-same-owner
+  [ -f "${folder}/${id}.part/update.json" ] || { echo "The update has no update.json." >&2; exit 1; }
+  mv "${folder}/${id}.part" "${folder}/${id}"
+fi
+rm -f "${incoming}"
+PREVIOUS=$(cat "${folder}/current" 2>/dev/null || true)
+printf '%s
+' '${id}' > "${folder}/current.new"
+mv -f "${folder}/current.new" "${folder}/current"
+rm -f "${folder}/rollback"
+for DIR in "${folder}"/*/; do
+  NAME=$(basename "$DIR")
+  if [ "$NAME" != '${id}' ] && [ "$NAME" != "$PREVIOUS" ]; then rm -rf "$DIR"; fi
+done
+chown -R ${NODE_USER} "${root}"
+echo "Update ${id} is live for runtime ${runtime}."`
+}
+
+/** Publishing an update of the app's JS (#2757): the export, tarred, goes to
+ * `updates/.incoming/`, unpacks into `<runtime>/<id>/`, and `current` names
+ * it; the folder of the update before stays for a rollback, older ones go. A
+ * new update ends a rollback to the embedded bundle. The site serves it at
+ * once (`frontend/src/platform/app-updates.ts`): no swap. */
+export function appUpdatePlan({
+  runtime,
+  id,
+  tar,
+  paths = ON_VPS,
+}: {
+  runtime: string
+  id: string
+  /** The local tar of the export, with `update.json` at its root. */
+  tar: string
+  paths?: VpsPaths
+}): Step[] {
+  for (const [name, value] of [
+    ['runtime version', runtime],
+    ['update id', id],
+  ])
+    if (!UPDATE_SEGMENT.test(value))
+      throw new Error(`"${value}" is not an ${name}.`)
+  const root = `${paths.data}/${UPDATES.folder}`
+  const incoming = `${root}/.incoming/${id}.tar`
+  const folder = updatesFolder(runtime, paths)
+  return [
+    {
+      name: 'Receive',
+      script: String.raw`[ -d "${root}" ] || { echo "The VPS has no ${root}: deploy with the FILMES_UPDATES_KEY secret first (frontend/scripts/updates-wizard.sh)." >&2; exit 1; }
+install -d -m 750 "${root}/.incoming"`,
+      send: { file: tar, to: incoming },
+    },
+    {
+      name: 'Publish',
+      script: unpackUpdate({ root, folder, incoming, id, runtime }),
+    },
+  ]
+}
+
 function checkDataRepo({ remote, key }: DataRepo) {
   if (!REMOTE.test(remote))
     throw new Error('FILMES_DATA_REMOTE is not a git URL.')
@@ -1050,10 +1161,14 @@ export function publishPlan({
   dataRepo: data,
   mediafusion,
   addons = {},
+  updates,
   paths = ON_VPS,
 }: {
   sha: string
   dataRepo?: DataRepo
+  /** The private key the site signs the app's updates with (#2757); without
+   * it the VPS keeps the one it has. */
+  updates?: string
   /** The addon settings; each one left out keeps the VPS's. */
   addons?: AddonSettings
   /** MediaFusion's databases; without them the VPS keeps the ones it has. */
@@ -1062,14 +1177,7 @@ export function publishPlan({
 }): Step[] {
   checkSha(sha)
   if (data) checkDataRepo(data)
-  const problem =
-    (mediafusion && mediafusionStoresProblem(mediafusion)) ||
-    Object.entries(addons)
-      .map(([name, value]) =>
-        addonSettingProblem(name as keyof AddonSettings, value),
-      )
-      .find(Boolean)
-  if (problem) throw new Error(problem)
+  checkSettings(addons, mediafusion, updates)
   return [
     {
       name: 'Upload',
@@ -1079,6 +1187,9 @@ export function publishPlan({
     { name: 'Pull', script: pullImage(sha) },
     { name: 'Volume', script: volumeStep(paths, addons, mediafusion) },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
+    ...(updates
+      ? [{ name: 'Updates key', script: updatesKey(updates, paths) }]
+      : []),
     {
       name: 'Swap',
       script: swapApp(
@@ -1094,6 +1205,25 @@ export function publishPlan({
     { name: 'MediaFusion', script: `${LOCK}\n${mediafusionStep(paths)}` },
     { name: 'Addons', script: addonsStep(paths) },
   ]
+}
+
+/** The addon settings, MediaFusion's databases and the update key a deploy
+ * brings, before anything goes into a script. */
+function checkSettings(
+  addons: AddonSettings,
+  mediafusion?: MediaFusionStores,
+  updates?: string,
+) {
+  if (updates !== undefined && !PRIVATE_KEY.test(updates))
+    throw new Error('FILMES_UPDATES_KEY is not a private key.')
+  const problem =
+    (mediafusion && mediafusionStoresProblem(mediafusion)) ||
+    Object.entries(addons)
+      .map(([name, value]) =>
+        addonSettingProblem(name as keyof AddonSettings, value),
+      )
+      .find(Boolean)
+  if (problem) throw new Error(problem)
 }
 
 /** Rolling back to an image the VPS kept. The vhost stays as it is; when the

@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { Checkbox } from './shadcn/checkbox'
 import {
   type CsvKindField,
   type CsvColumn,
@@ -14,12 +16,12 @@ import {
 import type { PreviewRow } from '@filmes/engine'
 import { guestImportSubmit, importActionSubmit } from '#/content/operations'
 import { useId, useState, type ReactNode } from 'react'
-import { FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { FilmTitle } from './ds/film-cover'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
+import { Select } from './ds/field'
 import { StatTile } from './ds/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button, AppLink } from './ds/button'
@@ -31,12 +33,13 @@ import {
   letterboxdListCsvPath,
   letterboxdWatchlistCsvPath,
 } from '#/content/paths'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { Screen } from './ds/page-head'
+import { Panel } from './ds/panel'
+import { ScreenBackLink } from './ds/screen-back-link'
 import type { ImportDoneView, PersonImportsView } from './people'
 import { RowArrow } from './ds/avatar'
-import { InlineIcon } from './ds/icons'
 import { FoldRow } from './ds/fold-row'
 import { PERSON_IMPORTS } from './import-status'
 
@@ -70,7 +73,7 @@ const CSV_MAPPER = {
   } satisfies Record<CsvColumn, string>,
   none: 'Nenhuma',
   filmColumns: 'Coluna do filme: o ID do IMDb (tt…) ou o título com o ano',
-  dateHint: 'sem ela, vale o dia de hoje',
+  dateHint: 'Sem ela, vale o dia de hoje.',
   scale: 'Escala da nota',
   scales: [
     { value: '10', label: '1 a 10' },
@@ -439,20 +442,13 @@ function Mapping({ state, columns }: { state: State; columns: string[] }) {
             />
           ))}
         {state.rated && (
-          <FieldLabel label={CSV_MAPPER.scale}>
-            <select
-              name="escala"
-              value={state.scale}
-              onChange={(e) => state.setScale(e.target.value)}
-              className={FIELD}
-            >
-              {CSV_MAPPER.scales.map(({ value, label }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </FieldLabel>
+          <Select
+            label={CSV_MAPPER.scale}
+            name="escala"
+            value={state.scale}
+            onChange={(e) => state.setScale(e.target.value)}
+            options={CSV_MAPPER.scales}
+          />
         )}
       </div>
     </div>
@@ -476,21 +472,17 @@ function ColumnSelect({
   onChange: (value: string) => void
 }) {
   return (
-    <FieldLabel label={CSV_MAPPER.columns[of]} hint={HINTS[of]}>
-      <select
-        name={CSV_COLUMNS[of]}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={FIELD}
-      >
-        <option value="">{CSV_MAPPER.none}</option>
-        {columns.map((column) => (
-          <option key={column} value={column}>
-            {column}
-          </option>
-        ))}
-      </select>
-    </FieldLabel>
+    <Select
+      label={CSV_MAPPER.columns[of]}
+      hint={HINTS[of]}
+      name={CSV_COLUMNS[of]}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      options={[
+        { value: '', label: CSV_MAPPER.none },
+        ...columns.map((column) => ({ value: column, label: column })),
+      ]}
+    />
   )
 }
 
@@ -617,18 +609,9 @@ function ExportPart({
   children: ReactNode
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl"
-    >
-      <div className="flex flex-col gap-xs">
-        <h2 id={id} className="font-display text-title">
-          {IMPORT_EXPORT.title(app)}
-        </h2>
-        <p className="text-meta text-ink-2">{lead}</p>
-      </div>
+    <Panel id={id} title={IMPORT_EXPORT.title(app)} lead={lead}>
       {children}
-    </section>
+    </Panel>
   )
 }
 
@@ -876,17 +859,11 @@ export function ImportsFrame({
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <header className="flex flex-wrap items-center justify-between gap-xl">
-        {/* A way back, not a chip: the arrow and a link (#923). */}
-        <AppLink
-          href={backTo}
-          className={formButtonClass({ variant: 'link', className: 'gap-xs' })}
-        >
-          <InlineIcon name="arrow" className="size-[18px] rotate-180" />
-          {back}
-        </AppLink>
-      </header>
+    <main className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6">
+      {/* 4px over the title, not the column's 24. */}
+      <div className="-mb-5 flex">
+        <ScreenBackLink back={{ href: backTo, label: back }} />
+      </div>
       {children}
     </main>
   )
@@ -1099,25 +1076,18 @@ function UserForm({
       {(busy) => (
         <>
           <FieldLabel label={TRAKT_SYNC.user} hint={TRAKT_SYNC.userHint}>
-            <input
+            <Input
               type="text"
               name="usuario"
               required
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              className={FIELD}
             />
           </FieldLabel>
           {!own && (
             <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
-              <input
-                type="checkbox"
-                name="consentimento"
-                value="sim"
-                required
-                className="mt-0.5 size-5 shrink-0 accent-ink"
-              />
+              <Checkbox name="consentimento" value="sim" required />
               <span>{TRAKT_SYNC.consent(name)}</span>
             </label>
           )}
