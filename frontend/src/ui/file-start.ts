@@ -1,0 +1,173 @@
+// A file the browser may not open plays from its start through the page's own
+// reader (#2764, map #2761): an MKV with Dolby sound, or one whose first
+// track is not in her language. The video is copied and only Dolby sound is
+// converted (embedded-audio-stream.ts, loaded for such a file alone). What
+// the browser plays by itself stays with it, and so does a file this page
+// cannot read.
+
+import { languageBase } from '@filmes/finder/source-details'
+import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import type { EmbeddedFile, EmbeddedPlayback } from './embedded-audio-stream'
+
+/** Where a play starts, and the languages she wants to hear. */
+export type FileStart = () => { time: number; languages: readonly string[] }
+
+/** The file's track in the first of `languages` it has, the dialogue ahead of
+ * a commentary; else its first. */
+function startTrack(
+  tracks: readonly EmbeddedTrack[],
+  languages: readonly string[],
+) {
+  for (const wanted of languages.map(languageBase)) {
+    const own = tracks.filter(
+      (track) =>
+        track.role === 'main' && languageBase(track.language ?? '') === wanted,
+    )
+    if (own.length) return own.find((track) => !track.converts) ?? own[0]
+  }
+  return tracks[0]
+}
+
+const starts = new WeakMap<HTMLVideoElement, Start>()
+
+/** The page's own start of the file on `video`, when it plays that way. */
+export const startOf = (video: HTMLVideoElement | null) => {
+  const start = video ? starts.get(video) : undefined
+  return start?.track === undefined ? undefined : start
+}
+
+/** One file on one element: as it is, or read by the page. */
+class Start {
+  /** The track the page plays; none while the browser plays the file. */
+  track?: number
+  private file?: EmbeddedFile
+  private playback?: EmbeddedPlayback
+  private stopped = false
+  private readonly native = new AbortController()
+
+  /** An element promoted from its preview keeps its play. */
+  kept = true
+
+  constructor(
+    private readonly video: HTMLVideoElement,
+    readonly url: string,
+    private readonly from: FileStart,
+  ) {}
+
+  async open() {
+    const file = await import('./embedded-audio-stream')
+      .then((stream) => stream.openFile(new URL(this.url, location.href).href))
+      .catch(() => undefined)
+    if (this.stopped) return file?.dispose()
+    const track = file && startTrack(file.tracks, this.from().languages)
+    if (!file || !track) return this.asItIs()
+    this.file = file
+    if (track !== file.tracks[0] || track.converts) {
+      if (!(await this.play(track.id))) this.asItIs()
+      return
+    }
+    // The browser may still not open the container: then the page reads it.
+    this.asItIs(
+      () => void this.play(track.id).then((played) => played || this.fail()),
+    )
+  }
+
+  /** The browser plays the file; `refused` hears that it cannot. */
+  private asItIs(refused?: () => void) {
+    if (this.stopped) return
+    const { video } = this
+    const { signal } = this.native
+    if (refused) {
+      video.addEventListener(
+        'error',
+        (event) => {
+          event.stopImmediatePropagation()
+          this.native.abort()
+          refused()
+        },
+        { capture: true, signal },
+      )
+      video.addEventListener('loadeddata', () => this.native.abort(), {
+        signal,
+      })
+    }
+    video.setAttribute('src', this.url)
+  }
+
+  private async play(track: number, time = this.from().time) {
+    this.track = track
+    try {
+      const playback = await this.file!.start(this.video, track, time, () =>
+        this.fail(),
+      )
+      if (this.stopped) playback.stop()
+      else {
+        this.playback = playback
+        // The subtitle sync by the audio reads this track (#2641).
+        this.video.dataset.audioTrack = String(track)
+      }
+      return true
+    } catch {
+      this.track = undefined
+      return this.stopped
+    }
+  }
+
+  /** The player hears it as any file that broke. */
+  private fail() {
+    if (this.stopped) return
+    this.playback?.stop()
+    this.video.dispatchEvent(new Event('error'))
+  }
+
+  /** Leaves the element to another stream of the file. */
+  pause() {
+    this.playback?.stop()
+    this.playback = undefined
+  }
+
+  /** Takes the element back, where it was. */
+  resume(time: number) {
+    this.pause()
+    if (this.track === undefined) return
+    void this.play(this.track, time).then((played) => played || this.fail())
+  }
+
+  stop() {
+    this.stopped = true
+    this.native.abort()
+    this.pause()
+    this.file?.dispose()
+  }
+}
+
+/** Whether `video` already plays `url` this way. */
+export function keepsStart(video: HTMLVideoElement, url: string) {
+  const start = starts.get(video)
+  if (start?.url !== url) return false
+  start.kept = true
+  return true
+}
+
+export function startFile(
+  video: HTMLVideoElement,
+  url: string,
+  from: FileStart,
+) {
+  starts.get(video)?.stop()
+  const start = new Start(video, url, from)
+  starts.set(video, start)
+  void start.open()
+}
+
+/** The element left the player, unless the same commit gives it back. */
+export function leaveStart(video: HTMLVideoElement) {
+  const start = starts.get(video)
+  if (!start) return
+  start.kept = false
+  queueMicrotask(() => {
+    if (start.kept) return
+    start.stop()
+    if (starts.get(video) === start) starts.delete(video)
+  })
+}

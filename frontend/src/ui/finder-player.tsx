@@ -1,5 +1,5 @@
 import { VlcGuidance } from './vlc-guidance'
-import { PreferredInApp } from './continue-in-app'
+import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
@@ -107,11 +107,13 @@ import {
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
+  languageElsewhereLabels,
   languageOfferLabels,
   OTHER_LANGUAGE,
 } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
+import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ratingText } from './ds/nota'
@@ -1930,6 +1932,8 @@ function Media({
     source.fileId,
     player.cacheScope,
     Boolean(source.local && !source.file),
+    // A container or an audio the browser may not open (#2764).
+    source.container === 'direct' ? player.fileStart : undefined,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -1994,52 +1998,82 @@ function useCommittedSource(
   fileId: string | undefined,
   scope: string,
   torrent: boolean,
+  fileStart: FileStart | undefined,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
-      const detach = attach(video)
-      if (!video || video.getAttribute('src') === url) return detach
-      const start = () => video.setAttribute('src', url)
-      const worker = navigator.serviceWorker?.controller
-      const resolved = new URL(url, location.href)
-      if (
-        !worker ||
-        !fileId ||
-        (!torrent &&
-          resolved.protocol !== 'https:' &&
-          resolved.origin !== location.origin)
-      ) {
-        start()
-        return detach
-      }
-      // Do not let the first range outrun registration. An older worker
-      // may not understand the message, so never block playback on it.
-      const channel = new MessageChannel()
-      const stop = () => {
-        channel.port1.close()
-        window.clearTimeout(deadline)
-      }
-      const ready = () => {
-        stop()
-        start()
-      }
-      const deadline = window.setTimeout(ready, 250)
-      channel.port1.onmessage = ready
-      try {
-        worker.postMessage(
-          { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
-          [channel.port2],
+      const attached = attach(video)
+      if (!video) return attached
+      if (!fileStart) {
+        if (video.getAttribute('src') === url) return attached
+        const stop = afterWorker({ url, fileId, scope, torrent }, () =>
+          video.setAttribute('src', url),
         )
-      } catch {
-        ready()
+        return () => {
+          stop()
+          attached?.()
+        }
       }
+      const stop = keepsStart(video, url)
+        ? undefined
+        : afterWorker({ url, fileId, scope, torrent }, () =>
+            startFile(video, url, fileStart),
+          )
       return () => {
-        stop()
-        detach?.()
+        stop?.()
+        attached?.()
+        leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent],
+    [attach, url, fileId, scope, torrent, fileStart],
   )
+}
+
+/** Starts once the service worker knows the file, or at once when it has
+ * nothing to do with it; gives what cancels a start still waiting. */
+function afterWorker(
+  {
+    url,
+    fileId,
+    scope,
+    torrent,
+  }: { url: string; fileId?: string; scope: string; torrent: boolean },
+  start: () => void,
+) {
+  const worker = navigator.serviceWorker?.controller
+  const resolved = new URL(url, location.href)
+  if (
+    !worker ||
+    !fileId ||
+    (!torrent &&
+      resolved.protocol !== 'https:' &&
+      resolved.origin !== location.origin)
+  ) {
+    start()
+    return () => undefined
+  }
+  // Do not let the first range outrun registration. An older worker
+  // may not understand the message, so never block playback on it.
+  const channel = new MessageChannel()
+  const stop = () => {
+    channel.port1.close()
+    window.clearTimeout(deadline)
+  }
+  const ready = () => {
+    stop()
+    start()
+  }
+  const deadline = window.setTimeout(ready, 250)
+  channel.port1.onmessage = ready
+  try {
+    worker.postMessage(
+      { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
+      [channel.port2],
+    )
+  } catch {
+    ready()
+  }
+  return stop
 }
 
 /** The media events of an element built before React put it in the page. */
@@ -2403,7 +2437,7 @@ function Skin(props: Props & StyledChoice) {
               />
               <SwitchNotice text={notice.text} />
               {!step && !player.recovering && !notice.text && (
-                <LanguageOffer offer={player.languageOffer} />
+                <LanguageNotice player={player} />
               )}
               <Shortcuts />
               <StatusAnnouncer />
@@ -2452,11 +2486,91 @@ function useSwitchNotice(source: Source, loading: boolean) {
 }
 
 /** Over the picture, bottom left, or beside Voltar on a small player: the
- * language she wanted, while another plays (#2704). */
-function LanguageOffer({ offer }: { offer: PlayerControls['languageOffer'] }) {
-  if (!offer) return null
-  const { status, language, accept, decline } = offer
+ * language she wanted, while another plays. A new file in it comes first
+ * (#2704), then where it plays besides this browser (#2765). */
+function LanguageNotice({ player }: { player: PlayerControls }) {
+  const { languageOffer: offer, languageElsewhere: elsewhere } = player
+  const plays = player.preferredInApp ?? elsewhere?.motor
+  if (elsewhere && plays && (!offer || offer.status === 'ask'))
+    return (
+      <LanguageElsewhere elsewhere={elsewhere} app={player.preferredInApp} />
+    )
+  return offer ? <LanguageOffer offer={offer} /> : null
+}
+
+function LanguageOffer({
+  offer: { status, language, accept, decline },
+}: {
+  offer: NonNullable<PlayerControls['languageOffer']>
+}) {
   const { note, action } = languageOfferLabels(language)[status]
+  return (
+    <LanguageBox
+      note={note}
+      action={
+        action && (
+          <button type="button" className={languageAction} onClick={accept}>
+            {action}
+          </button>
+        )
+      }
+      dismiss={status === 'searching' ? 'Cancelar' : 'Agora não'}
+      onDismiss={decline}
+    />
+  )
+}
+
+function LanguageElsewhere({
+  elsewhere,
+  app,
+}: {
+  elsewhere: NonNullable<PlayerControls['languageElsewhere']>
+  app: PlayerControls['preferredInApp']
+}) {
+  const { language, motor, close } = elsewhere
+  const { note, action, brief } = languageElsewhereLabels(
+    language,
+    app ? 'app' : 'motor',
+  )
+  const label = (
+    <>
+      <span className="@lg:hidden">{brief}</span>
+      <span className="hidden @lg:inline">{action}</span>
+    </>
+  )
+  return (
+    <LanguageBox
+      note={note}
+      action={
+        app ? (
+          <FinderLink {...app} label={label} className={languageAction} />
+        ) : (
+          motor && (
+            <AppLink href={motor} rel="noreferrer" className={languageAction}>
+              {label}
+            </AppLink>
+          )
+        )
+      }
+      dismiss="Agora não"
+      onDismiss={close}
+    />
+  )
+}
+
+const languageAction = tap + ' min-h-11 px-3 text-control-m @lg:px-4'
+
+function LanguageBox({
+  note,
+  action,
+  dismiss,
+  onDismiss,
+}: {
+  note?: string
+  action?: ReactNode
+  dismiss: string
+  onDismiss: () => void
+}) {
   return (
     <div className="absolute top-1 right-2 z-30 flex items-center rounded-md bg-canvas/90 text-fg @lg:top-auto @lg:right-auto @lg:bottom-28 @lg:left-4 @lg:gap-2 @lg:px-3 @lg:py-2">
       {note && (
@@ -2470,21 +2584,16 @@ function LanguageOffer({ offer }: { offer: PlayerControls['languageOffer'] }) {
           {note}
         </p>
       )}
-      {action && (
-        <button
-          type="button"
-          className={tap + ' min-h-11 px-3 text-control-m @lg:px-4'}
-          onClick={accept}
-        >
-          {action}
-        </button>
-      )}
+      {action}
       <button
         type="button"
-        className={tap + ' min-h-11 px-3 text-control-m @lg:px-4'}
-        onClick={decline}
+        aria-label={dismiss}
+        className={languageAction}
+        onClick={onDismiss}
       >
-        {status === 'searching' ? 'Cancelar' : 'Agora não'}
+        {/* On a small player the words would reach Voltar and Detalhes. */}
+        <InlineIcon name="close" className="size-5 @lg:hidden" />
+        <span className="hidden @lg:inline">{dismiss}</span>
       </button>
     </div>
   )

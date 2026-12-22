@@ -753,7 +753,7 @@ export type Source = {
   needsEmbedded?: boolean
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
-   * is. */
+   * is, or reads it in the page (#2764). */
   container?: 'remux' | 'direct'
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
@@ -780,6 +780,9 @@ export type Source = {
   /** The profile's language, whose files did not play in this browser: this
    * source plays another one, and the app is offered for it (#2578). */
   preferredAudio?: string
+  /** With `preferredAudio`: no Motor played beside the page, so installing it
+   * may play that language (#2765). */
+  motorless?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -1259,6 +1262,9 @@ type Failure = {
    * server holds it, else [plain], the title's own link. */
   continueInApp?: (plain: string) => Promise<string>
   torrents?: Torrent[]
+  /** How many of the title's files Real-Debrid blocked (#2762): none of them
+   * is offered again. */
+  blocked?: number
   /** No engine here: the Motor's installers for this computer. */
   installers?: ReturnType<typeof motorInstallers>
   /** The Termos de reprodução wait for her (#2611): no message, the page
@@ -1328,14 +1334,30 @@ function failureOf(
   return { mediaFailed, message, actions, details, ...offer }
 }
 
+/** Every file of the title is one Real-Debrid blocked (#2762): no other
+ * player opens them either. */
+const allBlocked = (blocked: number): Partial<Failure> => ({
+  message:
+    'O Real-Debrid bloqueou todas as fontes deste título. Você pode buscar outras ou consultar “Onde assistir”.',
+  blocked: undefined,
+  links: undefined,
+  continueInApp: undefined,
+  installers: undefined,
+  discoverAgain: blocked > 0,
+})
+
 /** The browser cannot play the title: an external player (or the app) gets
- * the file itself, and a file it could not open as it is offers the Motor,
- * which remuxes it (#1940). */
+ * the file itself, and a computer without the Motor is offered it, which
+ * plays what the browser cannot (#1940, #2762). */
 function handoff(
   props: FilmPlayerProps,
   source: Source,
   place: PlaybackResume,
-  audio?: string,
+  {
+    audio,
+    blocked = 0,
+    motor,
+  }: { audio?: string; blocked?: number; motor?: boolean },
 ): Failure {
   if (source.supplied)
     return {
@@ -1351,20 +1373,20 @@ function handoff(
   const links = file
     ? playbackLinks(playbackTarget(props), file, undefined, undefined, resume)
     : undefined
-  const installers = source.container === 'direct' ? motorInstallers() : []
+  // A Motor without ffmpeg does not remux: its newest one does.
+  const installers =
+    motor && source.container !== 'direct' ? [] : motorInstallers()
   const message = source.sources.length
     ? 'As tentativas automáticas terminaram. Escolha uma fonte para continuar.'
     : 'As tentativas automáticas terminaram. Tente novamente.'
   return {
     mediaFailed: true,
+    blocked: blocked || undefined,
     links: links?.length ? links : undefined,
     continueInApp: (plain) => continueInApp(props, resume, plain),
     resume,
     installers,
-    message: installers.length
-      ? message +
-        ' Este navegador não toca o formato ou o áudio deste arquivo. Você pode instalar o Motor do filmes e tentar novamente.'
-      : message,
+    message,
   }
 }
 
@@ -1583,6 +1605,25 @@ function useSource(
           ...now,
           sources: now.sources.filter((n) => !refused[n]),
         },
+    )
+  }
+  /** The automatic attempts ended on `shown`: what else plays it, and the
+   * files Real-Debrid did not block (#2762). */
+  function ranOut(shown: Source, chosen?: number, error?: string) {
+    const refused = restrictions(shown)
+    const left = {
+      ...shown,
+      sources: shown.sources.filter((n) => !refused[n]),
+    }
+    setSource(left)
+    fail(
+      handoff(props, left, playbackResume(shown), {
+        audio: selectedLanguage,
+        blocked: Object.keys(refused).length,
+        motor: engine.hasMotor(),
+      }),
+      chosen,
+      error,
     )
   }
   const preparing = useRef(new Set<string>())
@@ -1995,11 +2036,7 @@ function useSource(
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
-      fail(
-        handoff(props, source, playbackResume(source), selectedLanguage),
-        torrents?.chosen,
-        NOT_PLAYED,
-      )
+      ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
     setPending(true)
@@ -2182,6 +2219,17 @@ function useSource(
         return found
       }
     }
+    /** A file in `wanted` this browser did not open or reach, and another
+     * way may (#2765). One Real-Debrid blocked does not count. */
+    const playsElsewhere = (wanted: string, cap: number) =>
+      preferredUnplayable.current > 0 ||
+      (listed.current.sourceDetails ?? []).some(
+        (d) =>
+          d.fileId &&
+          !blocked.current.has(d.fileId) &&
+          (d.resolution ?? 0) <= cap &&
+          speaks(d.audio, wanted),
+      )
     async function search() {
       let details = [...(source?.sourceDetails ?? [])].sort(
         (a, b) => a.next - b.next,
@@ -2488,11 +2536,14 @@ function useSource(
         : searched
       chosen = {
         ...found,
-        // Another language plays for the profile's, which did not play in
-        // this browser: the app is offered for it (#2578).
+        // Another language plays for the profile's, which this browser did
+        // not play or reach: the app or the Motor is offered (#2578, #2765).
         ...(preference &&
-          preferredUnplayable.current > 0 &&
-          !speaks(found.audio, preference) && { preferredAudio: preference }),
+          !speaks(found.audio, preference) &&
+          playsElsewhere(preference, Math.min(device, quality || device)) && {
+            preferredAudio: preference,
+            motorless: !engine.hasMotor(),
+          }),
         // The player says which language did not open, and which plays; the
         // file that played last comes back without a word (#2703).
         ...(preference &&
@@ -2515,13 +2566,10 @@ function useSource(
       if (
         (mediaFailed || failure?.mediaFailed) &&
         source &&
-        error instanceof NoSource
+        (error instanceof NoSource ||
+          (!manual && fileFailure(error) === 'restricted'))
       ) {
-        setSource(source)
-        fail(
-          handoff(props, source, playbackResume(source), selectedLanguage),
-          manual ? from + 1 : undefined,
-        )
+        ranOut(source, manual ? from + 1 : undefined)
       } else {
         const failed =
           error instanceof PreviewFailure
@@ -2532,11 +2580,17 @@ function useSource(
           blocked.current.size &&
           (fileFailure(error) === 'restricted' || error instanceof NoSource)
         ) {
+          const files = listed.current.sourceDetails ?? []
+          const every =
+            files.length > 0 &&
+            files.every((d) => d.fileId && blocked.current.has(d.fileId))
           failed.discoverAgain = true
+          failed.blocked = blocked.current.size
           failed.message =
             error instanceof NoSource
               ? 'Nenhuma fonte nova disponível. Consulte “Onde assistir” na ficha do título.'
-              : 'O Real-Debrid bloqueou ao menos um arquivo. Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
+              : 'Nenhuma das fontes encontradas abriu. Você pode buscar outras ou consultar “Onde assistir”.'
+          if (every) Object.assign(failed, allBlocked(files.length))
         }
         if (
           requestedAudio &&
@@ -2602,11 +2656,7 @@ function useSource(
     remember()
     if (source.manual || (source.remaining === 0 && tried.current > 0)) {
       mediaFailure('stalled')
-      return fail(
-        handoff(props, source, playbackResume(source), selectedLanguage),
-        torrents?.chosen,
-        NOT_PLAYED,
-      )
+      return ranOut(source, torrents?.chosen, NOT_PLAYED)
     }
     const attempt = stalled.current++
     if (attempt === 0) {
@@ -2714,6 +2764,25 @@ function useSource(
   }
 }
 
+/** A torrent this computer plays, by the Motor or by the page itself. */
+const ownPlay = (
+  { remux, ...source }: Source & { remux?: boolean },
+  url: string,
+): Source => ({
+  ...source,
+  url,
+  local: true,
+  container: remux ? 'direct' : undefined,
+})
+
+/** What a page beside the Motor asks for (#2763): torrents, ranked by what
+ * the page opens, and the links the Motor remuxes for it. */
+const besideMotor = ({ remux }: LocalService) => ({
+  torrents: true,
+  motor: true,
+  remux: remux || undefined,
+})
+
 /** The engine on this computer (#1938), asked only once a play needs it: a
  * torrent for a Casa without Real-Debrid, or a remux for a file the browser
  * cannot open (#1940). Nothing listening is asked again on the next play, so
@@ -2739,6 +2808,12 @@ function useEngineService() {
     if (!found) service.current = null
     // Found once, it may make seek-bar thumbnails later (#1948).
     else rememberLocalService(browserStorage(), found)
+    return found
+  }
+  /** The Motor, when this browser found it before and it runs now. */
+  async function known() {
+    const found = await (service.current ?? knownLocalService(browserStorage()))
+    if (found) service.current = Promise.resolve(found)
     return found
   }
   async function open(
@@ -2781,7 +2856,7 @@ function useEngineService() {
     opened.current.get(url)?.()
     opened.current.delete(url)
   }
-  return { find, open, openBrowser, close, activate }
+  return { find, known, open, openBrowser, close, activate }
 }
 
 type Advance = {
@@ -2841,7 +2916,18 @@ function browserCapabilities() {
   const can = DECODED.filter(([, type]) => probe.canPlayType(type) !== '')
   const of = (kind: 'video' | 'audio') =>
     can.filter((d) => d[2] === kind).map(([name]) => name)
-  return { video: of('video'), audio: of('audio') }
+  const audio = of('audio')
+  if (typeof MediaSource === 'undefined') return { video: of('video'), audio }
+  return {
+    video: of('video'),
+    audio,
+    // What the page reads and converts by itself (#2764, file-start.ts).
+    repackage: ['mkv'],
+    convertAudio:
+      typeof AudioEncoder === 'undefined'
+        ? []
+        : ['AC-3', 'E-AC-3'].filter((codec) => !audio.includes(codec)),
+  }
 }
 
 /** The source to play from `from` on: from the server, as the browser plays
@@ -2850,6 +2936,7 @@ function browserCapabilities() {
 function useLocalEngine(props: FilmPlayerProps) {
   const engine = useEngineService()
   const torrentOnly = useRef(false)
+  const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
   const [capabilities] = useState(browserCapabilities)
@@ -3009,8 +3096,13 @@ function useLocalEngine(props: FilmPlayerProps) {
   ): Promise<Source> {
     const device = readMaxQuality(browserStorage())
     const cap = Math.min(device, quality || device)
-    const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from, cap, recovery)
+    // A Motor this browser found before plays torrents from the start, as
+    // the app does (#2763); any other is asked for once a play needs it.
+    const local = await (torrentOnly.current ? engine.find() : engine.known())
+    if (local) {
+      torrentOnly.current = true
+      return playTorrent(local, from, cap, recovery)
+    }
     try {
       const chosen = await request<
         Source & {
@@ -3072,21 +3164,28 @@ function useLocalEngine(props: FilmPlayerProps) {
     cap: number,
     recovery: RecoveryOptions,
   ): Promise<Source> {
-    const chosen = await request<Source & { torrent?: LocalTorrent }>(
-      { ...options(cap), from, torrents: true, check: true },
+    motor.current = besideMotor(local)
+    const chosen = await request<
+      Source & { remux?: boolean; torrent?: LocalTorrent }
+    >(
+      {
+        ...options(cap),
+        from,
+        ...motor.current,
+        check: true,
+      },
       recovery,
     )
     // On a Casa with a debrid, its link may rank ahead (#2578): the Motor
-    // remuxes it.
-    if (!chosen.torrent)
-      return remuxed({ ...chosen, remux: true }, recovery.signal)
+    // remuxes one the browser does not open.
+    if (!chosen.torrent) return remuxed(chosen, recovery.signal)
     try {
       const url = await engine.open(
         local,
         { torrent: chosen.torrent },
         recovery.signal,
       )
-      return { ...chosen, url, local: true }
+      return ownPlay(chosen, url)
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable) || recovery.manual) throw error
@@ -3175,7 +3274,7 @@ function useLocalEngine(props: FilmPlayerProps) {
               },
             )
       // Its address is this page's: never handed to another player.
-      return { ...source, url, local: true }
+      return ownPlay(source, url)
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable)) throw error
@@ -3236,7 +3335,12 @@ function useLocalEngine(props: FilmPlayerProps) {
   }
   function refresh(cap: number, recovery: RecoveryOptions) {
     return request<Pick<Source, 'sources' | 'sourceDetails'>>(
-      { ...options(cap), refresh: true, browser: true, independent: true },
+      {
+        ...options(cap),
+        refresh: true,
+        // Numbered as the play is.
+        ...(motor.current ?? { browser: true, independent: true }),
+      },
       recovery,
     )
   }
@@ -3245,7 +3349,15 @@ function useLocalEngine(props: FilmPlayerProps) {
   }
   /** Whether nobody shared the file when this page tried it. */
   const peerless = (id: string) => observations.current.get(id)?.().peers === 0
-  return { resolve, refresh, external, peerless, activate: engine.activate }
+  return {
+    /** This play asked beside the Motor (#2762). */
+    hasMotor: () => motor.current !== undefined,
+    resolve,
+    refresh,
+    external,
+    peerless,
+    activate: engine.activate,
+  }
 }
 
 /** How long the player waits before asking the Motor again for the frames
@@ -3392,6 +3504,7 @@ export function usePlayer(
     },
   )
   const { found, stalledVideo, languageInApp, ...shared } = controls
+  const [elsewhereClosed, setElsewhereClosed] = useState(false)
   const shown = controls.source
   const fileId = shown?.fileId
   // Once the source plays (its metadata in), the server's subtitles for it;
@@ -3521,6 +3634,16 @@ export function usePlayer(
     },
     [profile, save, key, fileId, initialTracks],
   )
+  const original = shown?.originalAudio?.join()
+  /** Where a file the page reads itself starts, and in which languages
+   * (#2764). */
+  const fileStart = useCallback(() => {
+    const audio = selection.current.audio ?? profile.preferredAudioLanguage
+    return {
+      time: position.current,
+      languages: audio === 'original' ? (original?.split(',') ?? []) : [audio],
+    }
+  }, [position, profile, original])
   /** Abrir no Finder for the profile's language while another stands in for
    * it in this browser (#2578), on an Android phone: the app gets her place
    * with that language, never the one playing here. */
@@ -3540,6 +3663,7 @@ export function usePlayer(
         ),
     }
   }
+  const wantedElsewhere = languageInApp ?? shown?.preferredAudio
   return {
     ...shared,
     recovered: () => {
@@ -3552,6 +3676,16 @@ export function usePlayer(
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */
     preferredInApp: preferredInApp(shown),
+    /** The notice over the picture for that language (#2765): the app on a
+     * phone, the Motor on a computer without it, until she closes it. */
+    languageElsewhere:
+      wantedElsewhere && !elsewhereClosed
+        ? {
+            language: wantedElsewhere,
+            motor: shown?.motorless ? motorInstallers()[0]?.href : undefined,
+            close: () => setElsewhereClosed(true),
+          }
+        : undefined,
     /** Continuar no app once more (#2577): the server holds the place the
      * browser kept again, after the last hold expired. */
     continueAgain: (place: PlaybackResume) => {
@@ -3580,6 +3714,7 @@ export function usePlayer(
     track,
     save: pause,
     attach,
+    fileStart,
     subtitleDelay,
     subtitleSync,
   }

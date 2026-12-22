@@ -140,6 +140,9 @@ export type Ranking = {
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
    * remuxes any file to HLS for it (#1940): every container plays. */
   remux?: boolean
+  /** The browser asks beside the Motor on its computer (#2763), which plays
+   * any torrent for it as the file is, and any link through the remux. */
+  motor?: boolean
   /** The Casa resolves through Real-Debrid. */
   debrid: boolean
   /** The device plays a bare torrent itself (the Android app's engine). */
@@ -243,7 +246,7 @@ const PLAIN_AUDIO = new Set(['AAC', 'Opus'])
 
 /** Whether a browser opens the file as it is: MP4 and WebM, not MKV or AVI
  * (a release without a file name is given the benefit of the doubt). */
-export function browserPlays(stream: Pick<Stream, 'filename'>) {
+function browserPlays(stream: Pick<Stream, 'filename'>) {
   return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
 }
 
@@ -275,6 +278,12 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   return repackaged || converted ? 'converted' : 'direct'
 }
 
+/** Whether a browser plays the stream with nothing converted for it: its
+ * container, and its audio when it said what it decodes (#2764). */
+export const playsAsItIs = (stream: Stream, capabilities?: Capabilities) =>
+  browserPlays(stream) &&
+  (!capabilities || audioConversion(stream, capabilities) === false)
+
 /** Whether a browser opens the stream, by what it said it does, else by
  * its container alone (#2639). */
 export function browserOpens(stream: Stream, capabilities?: Capabilities) {
@@ -292,9 +301,23 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
     ? 'direct'
     : undefined
 
+/** How a page beside the Motor plays the stream (#2763): the Motor remuxes a
+ * link, and never its own torrents. */
+const motorDelivery = (
+  stream: Stream,
+  { remux, capabilities = {} }: Ranking,
+  route: PlaybackRoute,
+): Delivery =>
+  remux && route === 'debrid' ? 'direct' : probedDelivery(stream, capabilities)
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
-function delivery(stream: Stream, ranking: Ranking): Delivery {
+function delivery(
+  stream: Stream,
+  ranking: Ranking,
+  route: PlaybackRoute,
+): Delivery {
+  if (ranking.motor) return motorDelivery(stream, ranking, route)
   const { debrid, browser, torrents, remux, capabilities } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid && (torrents !== true || browser)) return undefined
@@ -386,7 +409,7 @@ export function rank(
   const { avoidAudio } = ranking
   const standing = standingOf(ranking)
   const key = (s: Stream, route: PlaybackRoute, compared = true) => {
-    const way = delivery(s, ranking)
+    const way = delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),

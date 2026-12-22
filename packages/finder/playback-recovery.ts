@@ -54,6 +54,26 @@ export const languageOfferLabels = (code: string) => {
   >
 }
 
+/** While another language plays for the wanted one, whose files this browser
+ * does not open or reach (#2765): where it plays. */
+export const languageElsewhereLabels = (code: string, way: 'app' | 'motor') => {
+  const name = inSentence(code)
+  // The button is short: "português", not "português (Brasil)".
+  const short = name.replace(/ \(.*\)$/, '')
+  const note = `O áudio em ${name} não abre neste navegador.`
+  return way === 'app'
+    ? {
+        note,
+        action: `Continuar em ${short} no app`,
+        brief: `${short.charAt(0).toLocaleUpperCase('pt-BR') + short.slice(1)} no app`,
+      }
+    : {
+        note: note + ' Com o Motor do filmes, ele toca aqui.',
+        action: 'Instalar o Motor',
+        brief: 'Instalar o Motor',
+      }
+}
+
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */
 export const RESOLVER_TIMEOUT_MS = 60_000
