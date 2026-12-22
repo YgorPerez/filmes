@@ -604,6 +604,41 @@ test('an MKV the browser plays by itself stays with it, and one it refuses is re
   await expectMoving(read)
 })
 
+test('a film resumed past its start is not taken for a silent file before its sound arrives', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  // A phone's decoder counts its first sound only once the film moves.
+  await page.addInitScript(() => {
+    const name = 'webkitAudioDecodedByteCount'
+    const { prototype } = HTMLMediaElement
+    const count = Reflect.get(
+      Object.getOwnPropertyDescriptor(prototype, name)!,
+      'get',
+    ) as (this: HTMLMediaElement) => number
+    Object.defineProperty(prototype, name, {
+      get(this: HTMLMediaElement) {
+        const { played } = this
+        const moved = played.length > 0 && played.end(0) - played.start(0) > 0.5
+        return moved ? count.call(this) : 0
+      },
+    })
+  })
+  let searches = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver')) searches++
+  })
+  const video = await playFile(page, 'audio-tracks.mkv', {
+    language: 'en',
+    position: 7000,
+    remux: true,
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(10)
+  expect(searches).toBe(1)
+})
+
 test('a file that plays as it is loads no converter', async ({ page }) => {
   const loads = readerLoads(page)
   await loginAsBruno(page)
