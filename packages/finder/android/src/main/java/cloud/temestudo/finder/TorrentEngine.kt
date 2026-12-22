@@ -172,9 +172,10 @@ internal class TorrentEngine(
      * Waits for both ends of [url], an open torrent's file: a peer that gave the metadata may send
      * nothing more, and the player reads the index at the end before it shows anything (#2780). One
      * still sending nothing after [SILENT_MS] is given up; one on its way has [WAITS] times that. The
-     * bytes stay in the engine's cache, where the player reads them. Blocks.
+     * bytes stay in the engine's cache, where the player reads them. A source that takes over from
+     * another also gives the place [at] which the video stopped, a share of it (#2819). Blocks.
      */
-    fun bothEnds(url: String, onCall: (okhttp3.Call) -> Unit = {}) {
+    fun bothEnds(url: String, at: Double? = null, onCall: (okhttp3.Call) -> Unit = {}) {
         val (hash, index) = url.toHttpUrlOrNull()!!.pathSegments
         // A file that played is on its way from the player's own cache, and its torrent has somebody.
         if (memory?.of(hash)?.played?.contains(index.toInt()) == true) return
@@ -192,6 +193,7 @@ internal class TorrentEngine(
             try {
                 val size = length ?: read("0-${END_BYTES - 1}")?.also { length = it } ?: return
                 if (size > END_BYTES) read("${size - END_BYTES}-${size - 1}")
+                if (at != null) (size * at.coerceIn(0.0, 1.0)).toLong().coerceAtMost(size - 1).let { read("$it-${minOf(it + END_BYTES, size) - 1}") }
                 return
             } catch (error: java.io.InterruptedIOException) {
                 val seen = observe(hash)

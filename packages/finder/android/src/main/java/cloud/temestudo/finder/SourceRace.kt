@@ -12,9 +12,10 @@ import org.json.JSONObject
  *
  * The best ready source starts; a worse one ready in the same language waits at most [GRACE_MS] for a
  * better one still on its way, and starts sooner if that one fails. What lost is cancelled, and a late
- * answer changes nothing. With [keepsOthers] the ones already preparing stay beside the winner until
- * [settle], and [lost] goes on with them when the winner stops (#2780). SourceRaceTest replays the
- * web's timelines (packages/finder/source-race.ts).
+ * answer changes nothing. With [keepsOthers] the ones already preparing stay beside the winner, the best
+ * [BESIDE] of them for as long as it plays ([settle]). When the winner stops moving, [hurry] looks for
+ * more beside it, and [lost] goes on with the one that is ready (#2780, #2819). SourceRaceTest replays
+ * the web's timelines (packages/finder/source-race.ts).
  *
  * Single-threaded: [start], [cancel], each `prepare` answer and each timer run on one thread (the
  * main looper in the player).
@@ -69,6 +70,8 @@ internal class SourceRace<C, T>(
     private var lastError: Throwable? = null
     private var graceOver = false
     private var timer: Any? = null
+    /** The winner is in trouble: others are looked for beside it. */
+    private var hurried = false
 
     fun start() {
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
@@ -76,33 +79,63 @@ internal class SourceRace<C, T>(
 
     /** The play no longer wants a source: what is on its way is cancelled, later answers ignored. */
     fun cancel(reason: Throwable = RaceCancelled()) {
-        if (playing) settle() else if (!done) finish(null, reason)
+        if (!playing) {
+            if (!done) finish(null, reason)
+            return
+        }
+        done = true
+        for (state in states) if (state !is State.Playing) stopOf(state)?.cancel()
     }
 
     /** A winner plays with the others kept beside it. */
     val playing get() = !done && states.any { it is State.Playing }
 
-    /** The winner plays well: the others close. */
+    /** Another one can start at once. */
+    val ready get() = !done && states.any { it is State.Ready }
+
+    /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
     fun settle() {
         if (!playing) return
-        done = true
-        for (state in states) if (state !is State.Playing) stopOf(state)?.cancel()
+        hurried = false
+        // It plays on: one that stopped before may be tried twice again.
+        secondRound = false
+        val beside = states.indices.filter { states[it] is State.Ready || states[it] is State.Preparing }
+            .sortedBy { states[it] !is State.Ready }.take(BESIDE)
+        states.forEachIndexed { i, state -> if (state !is State.Playing && i !in beside) release(i) }
     }
 
-    /** The winner stopped: the next one ready starts, or the race goes on. False with no winner playing. */
-    fun lost(error: Throwable): Boolean {
+    /** The winner stopped moving: others are looked for while it may still come back. */
+    fun hurry() {
+        if (!playing || hurried) return
+        hurried = true
+        launch()
+    }
+
+    /**
+     * The winner stopped: the next one ready starts, or the race goes on. One that [played] goes to
+     * the end of the line, once. False with no winner playing.
+     */
+    fun lost(error: Throwable, played: Boolean = false): Boolean {
         if (!playing) return false
+        hurried = false
         val i = states.indexOfFirst { it is State.Playing }
         stopOf(states[i])?.cancel()
         // It waited for a better one once already.
         graceOver = true
-        lose(i, error, silent = false)
+        lose(i, error, silent = played && !secondRound)
         if (!paused) launch()
         return true
     }
 
     /** Over, or waiting to see whether the winner plays: nothing starts and nobody is told. */
-    private val paused get() = done || playing
+    private val paused get() = done || (playing && !hurried)
+
+    /** Closes what [i] has open; it may start again. */
+    private fun release(i: Int) {
+        val stop = stopOf(states[i]) ?: return
+        states[i] = State.Idle
+        stop.cancel()
+    }
 
     private fun stopOf(state: State<T>) = when (state) {
         is State.Checking -> state.stop
@@ -119,10 +152,7 @@ internal class SourceRace<C, T>(
         timer = null
         states[i] = State.Playing(won.stop)
         states.forEachIndexed { other, state ->
-            if (state is State.Checking || state is State.Checked) {
-                states[other] = State.Idle
-                stopOf(state)?.cancel()
-            }
+            if (state is State.Checking || state is State.Checked) release(other)
         }
         finished(Result.success(candidates[i] to won.value))
     }
@@ -163,7 +193,7 @@ internal class SourceRace<C, T>(
         states[i] = State.Preparing(stop)
         var answered = false
         prepare(candidates[i], stop) { result ->
-            if (done || answered) return@prepare
+            if (done || answered || stop.cancelled) return@prepare
             answered = true
             result.fold({ value ->
                 states[i] = State.Ready(stop, value)
@@ -179,7 +209,7 @@ internal class SourceRace<C, T>(
 
     private fun lose(i: Int, error: Throwable, silent: Boolean) {
         states[i] = if (silent) State.Silent else State.Failed
-        if (!paused && fatal(error)) return finish(null, error)
+        if (!done && !playing && fatal(error)) return finish(null, error)
         lastError = error
         if (!silent) failed(candidates[i], error)
         attempted += i
@@ -210,7 +240,7 @@ internal class SourceRace<C, T>(
     }
 
     private fun decide() {
-        if (paused) return
+        if (done || playing) return
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
             if (states.any { it == State.Idle || stopOf(it) != null }) return
@@ -239,6 +269,8 @@ internal class SourceRace<C, T>(
         const val CHECKED_AT_ONCE = 12
         /** How long a check waits for someone to answer. */
         const val CHECK_MS = 20_000L
+        /** Files that stay ready beside the one that plays. */
+        const val BESIDE = 2
     }
 }
 

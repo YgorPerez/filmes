@@ -1210,7 +1210,14 @@ open class ViewingActivity : Activity() {
         val now = android.os.SystemClock.elapsedRealtime()
         val waiting = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
-        if (!stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, race?.playing == true, arrivedAt)) return
+        val stopped = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, race?.ready == true, arrivedAt)
+        if (!stopped) {
+            if (waiting && stallWatch.still(now) >= StallWatch.TROUBLE_MS) race?.takeIf { it.playing }?.let {
+                raceRequest = resolution
+                it.hurry()
+            }
+            return
+        }
         remember()
         val at = player.currentPosition
         recovering = true
@@ -1266,7 +1273,10 @@ open class ViewingActivity : Activity() {
     private fun goOnWithOthers(source: Source): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
         outcomes.failed()
-        rememberFailure(source.data)
+        // One that played goes to the end of the line; it is not given up.
+        val played = source.data.optString("fileId") == settledFile
+        if (!played) rememberFailure(source.data)
+        settledFile = null
         nextEpisode.clear()
         showTransport()
         stopSource()
@@ -1276,15 +1286,12 @@ open class ViewingActivity : Activity() {
         raceRequest = ++resolution
         loading.search(PlaybackRecovery.attemptNote(deviceTried + 2))
         recoveryActions()
-        return going.lost(TorrentUnavailable("stopped"))
+        return going.lost(TorrentUnavailable("stopped"), played)
     }
 
-    /** What the race still holds beside the source in play closes: that one plays by itself now. */
-    private fun settleRace(source: Source) {
-        race?.settle()
-        race = null
-        releaseTorrents(keep = source.torrent)
-    }
+    /** The file in play once it played for [SETTLED_MS], and how far into it she is, as a share. */
+    private var settledFile: String? = null
+    @Volatile private var playedShare: Double? = null
 
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
@@ -1415,6 +1422,8 @@ open class ViewingActivity : Activity() {
         controls.prepared = null
         checkpoint = null
         unsaved = false
+        settledFile = null
+        playedShare = null
         failedFiles.clear()
         blockedFiles.clear()
         attemptedLinks = JSONArray()
@@ -1787,7 +1796,7 @@ open class ViewingActivity : Activity() {
         opening: (okhttp3.Call?) -> Unit, withBytes: Boolean = false, done: (Result<JSONObject>) -> Boolean,
     ) = torrentWorker.execute {
         if (stale()) return@execute
-        val url = runCatching { engine.open(torrent, opening).also { if (withBytes && !stale()) engine.bothEnds(it, opening) } }
+        val url = runCatching { engine.open(torrent, opening).also { if (withBytes && !stale()) engine.bothEnds(it, playedShare, opening) } }
         opening(null)
         if (!stale()) observe(engine, torrent, response.optString("fileId"), url.exceptionOrNull())
         main.post {
@@ -2073,6 +2082,9 @@ open class ViewingActivity : Activity() {
         val playing = prepared
         val (opened, video) = search.take() ?: return search.ask()
         languageSearch = null
+        // Its files are of the language she leaves.
+        race?.cancel()
+        race = null
         val source = runCatching { parseSource(opened).copy(video = video) }.getOrNull() ?: return unavailable()
         ++resolution
         savePosition()
@@ -2326,10 +2338,12 @@ open class ViewingActivity : Activity() {
                     if (ended || controls.prepared !== current) return
                     if (++ticks % OBSERVE_EVERY == 0) observePlaying(source)
                     if (current.currentPosition - started >= SETTLED_MS) {
-                        if (race?.playing == true) settleRace(source)
+                        settledFile = source.data.optString("fileId").takeIf { it.isNotBlank() }
+                        if (titleView?.player?.playbackState != Player.STATE_BUFFERING) race?.settle()
                         if (!kept) keepPlayed(source)
                         kept = true
                     }
+                    if (current.duration > 0) playedShare = current.currentPosition.toDouble() / current.duration
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) {
@@ -2699,7 +2713,7 @@ open class ViewingActivity : Activity() {
 
 /** How long a title plays before its thumbnails are read. */
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
-/** How much of a source plays before the others the race got ready close. */
+/** How much of a source plays before most of the others the race got ready close. */
 private const val SETTLED_MS = 20_000L
 /** Bytes a second that count as a torrent still on its way. */
 private const val ARRIVING = 64_000L

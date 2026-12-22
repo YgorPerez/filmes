@@ -256,10 +256,13 @@ class TorrentEngineTest {
         impatient.bothEnds(url)
         fun ranges() = fake.requests.mapNotNull { it.getHeader("Range") }
         assertEquals(listOf("bytes=0-65535", "bytes=934464-999999"), ranges())
+        // One that takes over also gives the place where the video stopped (#2819).
+        impatient.bothEnds(url, at = 0.5)
+        assertEquals("bytes=500000-565535", ranges().last())
         fake.endless = true
         assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) }
         // The start, once read, is not asked for again.
-        assertEquals(2, ranges().count { it == "bytes=0-65535" })
+        assertEquals(3, ranges().count { it == "bytes=0-65535" })
     }
 
     @Test fun aTorrentOnItsWayIsWaitedForLongerThanASilentOne() {
