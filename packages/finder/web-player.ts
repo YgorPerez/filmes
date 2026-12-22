@@ -2777,7 +2777,11 @@ function useEngineService() {
         opened.current.delete(other)
       }
   }
-  return { find, open, openBrowser, activate }
+  function close(url: string) {
+    opened.current.get(url)?.()
+    opened.current.delete(url)
+  }
+  return { find, open, openBrowser, close, activate }
 }
 
 type Advance = {
@@ -2809,6 +2813,10 @@ type RecoveryOptions = {
   listed: (found: Listing) => void
   trace: ResolverAttempt
 }
+
+/** A torrent the server chose for this browser, or one to try beside it
+ * (#2738). */
+type Offered = { next: number; fileId?: string; torrent: BrowserTorrent }
 
 /** A torrent no peer answered for. */
 const NO_PEERS: TorrentObservation = { peers: 0, throughput: 0 }
@@ -3005,7 +3013,11 @@ function useLocalEngine(props: FilmPlayerProps) {
     if (local) return playTorrent(local, from, cap, recovery)
     try {
       const chosen = await request<
-        Source & { remux?: boolean; torrent?: BrowserTorrent }
+        Source & {
+          remux?: boolean
+          torrent?: BrowserTorrent
+          beside?: Offered[]
+        }
       >(
         {
           ...options(cap),
@@ -3021,8 +3033,15 @@ function useLocalEngine(props: FilmPlayerProps) {
         },
         recovery,
       )
-      const { torrent, ...found } = chosen
-      if (torrent) return inBrowser(found, torrent, from, cap, recovery)
+      const { torrent, beside = [], ...found } = chosen
+      if (torrent)
+        return inBrowser(
+          found,
+          [{ next: found.next, fileId: found.fileId, torrent }, ...beside],
+          from,
+          cap,
+          recovery,
+        )
       return remuxed(chosen, recovery.signal)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
@@ -3081,13 +3100,52 @@ function useLocalEngine(props: FilmPlayerProps) {
       })
     }
   }
+  /** Opens the torrents side by side (#2738): the best whose video began to
+   * arrive wins, and the others are closed. TorrentUnavailable when none
+   * sends any. */
+  async function openFirst(
+    torrents: Offered[],
+    audio: (next: number) => boolean,
+    { signal, exclude, failedFiles, skipped, progress }: RecoveryOptions,
+  ) {
+    const [chosen] = torrents
+    const won = await raceSources({
+      candidates: torrents,
+      atOnce: torrents.length,
+      sameLanguage: (a, b) => audio(a.next) === audio(b.next),
+      signal,
+      prepare: async ({ torrent }, stop) => {
+        const played = await engine.openBrowser(torrent, stop)
+        // A ready one that lost is let go of too.
+        stop.addEventListener('abort', () => engine.close(played.url), {
+          once: true,
+        })
+        return played
+      },
+      failed: ({ fileId }) => {
+        if (!fileId) return
+        observations.current.set(fileId, () => NO_PEERS)
+        // The server's step counts the one it chose.
+        if (fileId === chosen.fileId) return
+        failedFiles.push(fileId)
+        exclude(fileId, 'no_source')
+        skipped()
+        progress()
+      },
+      fatal: (error) => !(error instanceof TorrentUnavailable),
+    }).catch((error: unknown) => {
+      throw error instanceof Exhausted ? error.cause : error
+    })
+    return { ...won.candidate, played: won.value }
+  }
   /** A torrent the server chose for this browser: the Motor on this
    * computer plays it when there is one, else this page, through its WebRTC
-   * peers. Peers that never answer move on to the next such torrent; with
-   * none left, or a torrent she chose, the title goes to the app. */
+   * peers, with the next ones tried beside it. When none answers, the server
+   * gives the next such torrents; with none left, or a torrent she chose,
+   * the title goes to the app. */
   async function inBrowser(
     chosen: Source,
-    torrent: BrowserTorrent,
+    torrents: Offered[],
     from: number,
     cap: number,
     recovery: RecoveryOptions,
@@ -3098,17 +3156,34 @@ function useLocalEngine(props: FilmPlayerProps) {
       return playTorrent(local, from, cap, recovery)
     }
     const file = chosen.fileId
+    const known = recovery.failedFiles.length
+    const wanted =
+      recovery.requestedAudio ?? props.profile.preferredAudioLanguage
+    const inWanted = (next: number) =>
+      speaks(chosen.sourceDetails?.find((d) => d.next === next)?.audio, wanted)
     try {
-      const played = await engine.openBrowser(torrent, recovery.signal)
-      if (file) observations.current.set(file, played.seen)
+      const won = await openFirst(torrents, inWanted, recovery)
+      const { url, seen } = won.played
+      if (won.fileId) observations.current.set(won.fileId, seen)
+      const source =
+        won.next === chosen.next
+          ? chosen
+          : await besideSource(won, chosen, cap, recovery).catch(
+              (error: unknown) => {
+                engine.close(url)
+                throw error
+              },
+            )
       // Its address is this page's: never handed to another player.
-      return { ...chosen, url: played.url, local: true }
+      return { ...source, url, local: true }
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable)) throw error
       if (file) observations.current.set(file, () => NO_PEERS)
       const remaining =
-        chosen.remaining ?? chosen.sources.filter((n) => n > chosen.next).length
+        (chosen.remaining ??
+          chosen.sources.filter((n) => n > chosen.next).length) -
+        (recovery.failedFiles.length - known)
       if (recovery.manual && file)
         // The torrents to hand off (TorrentOnly), each with why it does not
         // play here, this one too (#2639).
@@ -3135,6 +3210,29 @@ function useLocalEngine(props: FilmPlayerProps) {
         reason: 'no_source',
       })
     }
+  }
+  /** What the server says of a torrent that won beside the one it chose:
+   * its episode, its subtitles, and that she may still watch. */
+  async function besideSource(
+    { next, fileId }: Offered,
+    { remaining }: Source,
+    cap: number,
+    recovery: RecoveryOptions,
+  ) {
+    const { torrent, ...source } = await request<
+      Source & { torrent?: BrowserTorrent }
+    >(
+      {
+        ...options(cap),
+        from: next - 1,
+        browser: true,
+        independent: true,
+        webTorrents: true,
+      },
+      { ...recovery, manual: true, expectedFile: fileId },
+    )
+    if (!torrent || source.fileId !== fileId) throw new NoSource()
+    return { ...source, remaining }
   }
   function refresh(cap: number, recovery: RecoveryOptions) {
     return request<Pick<Source, 'sources' | 'sourceDetails'>>(
