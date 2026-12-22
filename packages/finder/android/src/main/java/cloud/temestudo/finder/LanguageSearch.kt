@@ -136,16 +136,18 @@ internal class LanguageOffer(activity: Activity, television: Boolean, accept: ()
             addView(refuse)
         })
     }
-    private val bottom = if (television) 140 else 112
+    /** Above the TV's bar; on a phone, below the lock, clear of the buttons in the middle. */
+    private val place = if (television) Gravity.BOTTOM or Gravity.START else Gravity.TOP or Gravity.END
     val shown get() = card.visibility == View.VISIBLE
     /** Whether there is something to take: OK on the remote takes it while the controls are away. */
     val takes get() = shown && action.visibility == View.VISIBLE
 
     fun attach(root: FrameLayout) {
-        root.addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+        root.addView(card, FrameLayout.LayoutParams(-2, -2, place).apply {
             marginStart = card.dp(24)
             marginEnd = card.dp(24)
-            bottomMargin = card.dp(bottom)
+            topMargin = card.dp(64)
+            bottomMargin = card.dp(140)
         })
     }
 
