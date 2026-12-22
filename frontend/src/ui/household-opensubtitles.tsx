@@ -7,8 +7,7 @@ import { householdActionSubmit } from '#/content/lists'
 import { householdActionPath } from '#/content/session-request'
 import type { HouseholdPage } from '#/platform/households'
 import { OPEN_SUBTITLES, SERVICE_SITES } from '@filmes/finder/administration'
-import { TextField } from './ds/field'
-import { SecretField } from './household-field'
+import { RequiredField, SecretField } from './household-field'
 import { ServiceStatusBadge } from './household-service-status'
 import { Submit } from './person-parts'
 import { ValidatedForm } from './post-form'
@@ -42,10 +41,9 @@ function LoginFields({ busy }: { busy: boolean }) {
   const copy = OPEN_SUBTITLES
   return (
     <>
-      <TextField
+      <RequiredField
         label={copy.username}
         name="usuario"
-        required
         maxLength={256}
         autoComplete="off"
       />

@@ -1,6 +1,6 @@
 import { HouseholdSignIn } from '@filmes/finder/screens'
 import { Button } from './ds/button'
-import { TextField } from './ds/field'
+import { RequiredField } from './household-field'
 
 /** The Casa's Acesso compartilhado: its identifier and a new password. */
 export function HouseholdAccessForm({ household }: { household: string }) {
@@ -11,10 +11,9 @@ export function HouseholdAccessForm({ household }: { household: string }) {
         setting
         field={(name, label) => (
           <div className="mb-4">
-            <TextField
+            <RequiredField
               label={label}
               name={name}
-              required
               minLength={4}
               {...(name === 'senha'
                 ? {

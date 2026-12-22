@@ -3,32 +3,40 @@ import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
-// The two fields only the Casas draw (#2836), with the label of `ds/field`.
+// The fields only the Casas draw (#2836), with the label and the box of
+// `ds/field`, whose own fields bring a hint and an error these do not have.
+
+/** A label over an input that has to be filled. */
+export function RequiredField({
+  label,
+  ...input
+}: ComponentProps<typeof Input> & { label: string }) {
+  const id = useId()
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} required {...input} />
+    </div>
+  )
+}
 
 /** A key or a password the page never shows again: once a post ends, the
  * field forgets it. */
 export function SecretField({
-  label,
   busy,
-  ...input
-}: ComponentProps<typeof Input> & { label: string; busy: boolean }) {
-  const id = useId()
-  const field = useRef<HTMLInputElement>(null)
+  ...field
+}: ComponentProps<typeof RequiredField> & { busy: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (!busy && field.current) field.current.value = ''
+    if (!busy && input.current) input.current.value = ''
   }, [busy])
   return (
-    <div>
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        ref={field}
-        type="password"
-        required
-        autoComplete="new-password"
-        {...input}
-      />
-    </div>
+    <RequiredField
+      ref={input}
+      type="password"
+      autoComplete="new-password"
+      {...field}
+    />
   )
 }
 
