@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
-import { onDemand } from './on-demand'
-import { Skeleton } from './skeleton'
+import { ShadcnSkeleton } from '../shadcn/skeleton'
+import { segmentedTrack as track } from './segmented-track'
 
 // The segmented control (#986): two to four choices of one kind, side by side, one always on (Filmes · Séries, Lista
 // · Grade). It is a group of radios, so the arrows move between them and the screen reader says "1 de 2". The chosen
@@ -10,13 +10,6 @@ import { Skeleton } from './skeleton'
 // Base UI's RadioGroup under it loads with the first control a page draws (#2747), most of them in a sheet or a
 // filter's screen: the page that has none never pays for it. The server sends the control drawn; in the browser, while
 // the module arrives, the track's place holds its skeleton, the same size.
-
-const track = onDemand(
-  async () => (await import('./segmented-group')).SegmentedGroup,
-)
-
-/** Loads the track's module: a control drawn after it draws at once. */
-export const preloadSegmented = track.preload
 
 export type SegmentedProps<V extends string> = {
   /** What the choice is about, for the screen reader. */
@@ -41,7 +34,7 @@ export function Segmented<V extends string>(props: SegmentedProps<V>) {
       ...(props as unknown as SegmentedProps<string>),
       labelledBy: showLabel ? labelId : undefined,
     },
-    <Skeleton shape="md" className="h-12 w-full" />,
+    <ShadcnSkeleton shape="md" className="h-12 w-full" />,
   )
   if (!showLabel) return group
   return (

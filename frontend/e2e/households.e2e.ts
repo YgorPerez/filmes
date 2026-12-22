@@ -340,7 +340,7 @@ test('the TV QR survives Google login and the Casa can disconnect the TV', async
   await pastSignUpStep(page)
   await expect(page.getByLabel('Código da TV')).toHaveValue(code)
   await expect(
-    page.getByLabel('É uma Android TV ou Fire TV Stick'),
+    page.getByRole('checkbox', { name: 'É uma Android TV ou Fire TV Stick' }),
   ).toBeChecked()
   await page
     .getByRole('combobox', { name: 'Casa' })

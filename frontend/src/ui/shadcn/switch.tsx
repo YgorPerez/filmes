@@ -2,8 +2,10 @@ import { Switch as SwitchPrimitive } from '@base-ui/react/switch'
 import { cn } from './utils'
 
 // shadcn's Switch (#2747), from the CLI (`pnpm --filter frontend shadcn add switch`), on Base UI's Switch, redrawn
-// for the room as the app's (`packages/finder/ui/switch.tsx`, #2748): the velvet track when on, the `line-strong` one
-// (shadcn's `input`) when off, the ink thumb. The control is 44px tall around its 28px track, so a finger finds it.
+// for the room: off, the sunken track in the `line-strong` outline (shadcn's `input`) with the quieter thumb; on, the
+// ink track with the raised thumb at its end. Ink, not the app's velvet (`packages/finder/ui/switch.tsx`, #2748): on
+// the web the velvet is the screen's one action (#2731). The control is 44px tall around its 28px track, so a finger
+// finds it.
 
 function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
   return (
@@ -15,10 +17,10 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
       )}
       {...props}
     >
-      <span className="flex h-7 w-12 items-center rounded-pill bg-input p-0.5 transition-colors duration-(--duration-state) group-data-checked/switch:bg-primary">
+      <span className="flex h-7 w-12 items-center rounded-pill border-[1.5px] border-input bg-sunken px-0.5 transition-colors duration-(--duration-state) group-data-checked/switch:border-fg group-data-checked/switch:bg-fg">
         <SwitchPrimitive.Thumb
           data-slot="switch-thumb"
-          className="size-6 rounded-pill bg-fg transition-transform duration-(--duration-state) data-checked:translate-x-5 motion-reduce:transition-none"
+          className="size-5 rounded-pill bg-fg-2 transition-transform duration-(--duration-state) data-checked:translate-x-5 data-checked:bg-raised motion-reduce:transition-none"
         />
       </span>
     </SwitchPrimitive.Root>
