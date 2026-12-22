@@ -221,9 +221,9 @@ function Still({
   urls: readonly (string | null | undefined)[]
   playable: boolean
 }) {
-  const [failed, fail] = useState<string[]>([])
+  const [failed, fail] = useState<ReadonlySet<string>>(new Set())
   const [loaded, setLoaded] = useState<string>()
-  const src = urls.find((url) => url && !failed.includes(url))
+  const src = urls.find((url) => url && !failed.has(url))
   return (
     <div
       aria-hidden="true"
@@ -239,7 +239,7 @@ function Still({
           style={{ opacity: loaded === src ? 1 : 0 }}
           src={src}
           onLoad={() => setLoaded(src)}
-          onError={() => fail((urls) => [...urls, src])}
+          onError={() => fail(new Set([...failed, src]))}
         />
       )}
       {playable && (
