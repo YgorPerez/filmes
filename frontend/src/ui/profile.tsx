@@ -125,8 +125,7 @@ export function ModerationDialog({
       {/* Neutral text, not the brand's ink: velvet means what she chose,
           and these ask for care (#1366). */}
       <Button
-        variant="quiet"
-        className="text-fg-2 hover:text-fg"
+        variant="neutral"
         {...(icon && { icon })}
         onClick={() => setShown(true)}
         disabled={!live}

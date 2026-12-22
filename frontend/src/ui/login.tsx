@@ -24,7 +24,7 @@ import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
 import { Logo } from './ds/logo'
-import { ShadcnButton as Button } from './shadcn/button'
+import { FormButton as Button } from './shadcn/button'
 import { HouseholdSignIn } from '@filmes/finder/screens'
 import { FIELD, buttonClass, formButtonClass } from './ds/button-class'
 import type {

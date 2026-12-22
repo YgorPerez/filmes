@@ -18,7 +18,7 @@
     },
     "nav:/amigos": {
       "requests": 3,
-      "jsBytes": 156396,
+      "jsBytes": 241806,
       "cssBytes": 0,
       "apiBytes": 399,
       "serverFns": 1

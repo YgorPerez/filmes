@@ -23,11 +23,16 @@ export const CHOSEN_CURRENT =
 // The classes of the design system's buttons (#986), apart from the components in `button.tsx`, so a link can look
 // like a button.
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'quiet'
+  | 'neutral'
+  | 'danger'
 export type ButtonSize = 'md' | 'lg'
 
 const BASE =
-  'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100'
+  'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100 aria-disabled:opacity-50'
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
@@ -39,6 +44,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary:
     'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg',
   quiet: 'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline',
+  // The quiet one in neutral ink, for what asks for care and is not a
+  // choice of hers, which the velvet would say (#1366).
+  neutral:
+    'rounded-sm px-2 text-fg-2 underline-offset-4 hover:text-fg hover:underline',
   danger:
     'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
 }
@@ -63,7 +72,7 @@ export function buttonClass({
     FOCUS,
     SIZES[size],
     VARIANTS[variant],
-    variant === 'quiet' && 'min-h-11 px-2',
+    (variant === 'quiet' || variant === 'neutral') && 'min-h-11 px-2',
     className,
   )
 }

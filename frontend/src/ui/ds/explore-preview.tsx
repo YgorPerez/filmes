@@ -10,7 +10,7 @@ import { CARD_LINK, FinderCard, FinderCardSkeleton } from './finder-card'
 import { filterSample, SAMPLE_GROUPS, sampleLabel } from './theme-decorators'
 import { Segmented } from './segmented'
 import { SkeletonText } from './skeleton'
-import { TabBar, type Tab } from './segmented'
+import { TabBar, type Tab } from './tab-bar'
 import { Toast, ToastRegion } from './toast'
 
 // The design system at work (#986): a sketch of Explorar at 390px, for the owner's approval before any screen ticket

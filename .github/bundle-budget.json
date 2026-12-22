@@ -1,9 +1,9 @@
 {
   "readme": "Bundle-size ceilings for frontend/.output/public/assets/ (scripts/bundle-budget.ts); CSS is measured gzipped only. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
-  "reason": "Measured on spec/2531 merged with master after spec #2567 (2026-12-21): master's player libraries (mediabunny-ac3, embedded-audio-stream, webtorrent) and the /creditos/bibliotecas notices page, plus spec #2531's /privacidade, /termos and /aceite pages (~35 kB raw JS, 3 chunks, ~0.8 kB CSS gzip). The entry chunk did not grow. Total JS raw +1.1 kB for #2731 (one velvet per screen: the Session screens' Confirmar/Votar choice and the /perfis chosen look), when spec #2709 had already grown it to 103 B under the 3% margin Total JS raw +62.4 kB, gzip +21.4 kB and one chunk for #2717: the phone's full-screen filters on Base UI's Dialog, a chunk loaded only when a phone opens Filtros (measured against spec/2709 at f5bfc18e). The spec's ~173 kB growth is for its merge to master to recalibrate.",
+  "reason": "Measured on spec/2531 merged with master after spec #2567 (2026-12-21): master's player libraries (mediabunny-ac3, embedded-audio-stream, webtorrent) and the /creditos/bibliotecas notices page, plus spec #2531's /privacidade, /termos and /aceite pages (~35 kB raw JS, 3 chunks, ~0.8 kB CSS gzip). The entry chunk did not grow. Total JS raw +1.1 kB for #2731 (one velvet per screen: the Session screens' Confirmar/Votar choice and the /perfis chosen look), when spec #2709 had already grown it to 103 B under the 3% margin Total JS raw +62.4 kB, gzip +21.4 kB and one chunk for #2717: the phone's full-screen filters on Base UI's Dialog, a chunk loaded only when a phone opens Filtros (measured against spec/2709 at f5bfc18e). Total JS for #2747 measured on its merge with spec/2709 at bf40fc4c (2026-12-22): the shadcn Sheet and RadioGroup on Base UI (Dialog, RadioGroup), and the chunks the spec grew since it sat at the 3% margin. The spec's growth is for its merge to master to recalibrate.",
   "ceiling": {
-    "totalJsRaw": 5836411,
-    "totalJsGzip": 1775889,
+    "totalJsRaw": 6012714,
+    "totalJsGzip": 1829323,
     "totalCssGzip": 25825,
     "entryJsRaw": 163483,
     "entryJsGzip": 50738,

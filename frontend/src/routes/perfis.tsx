@@ -28,7 +28,7 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { cx } from '#/ui/ds/cx'
-import { TabBar } from '#/ui/ds/segmented'
+import { TabBar } from '#/ui/ds/tab-bar'
 import { Avatar } from '#/ui/ds/avatar'
 import { type ComponentProps, useState, useEffect } from 'react'
 import {

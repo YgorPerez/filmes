@@ -7,6 +7,9 @@ import {
 } from 'react'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
+import { Input } from '../shadcn/input'
+import { Label } from '../shadcn/label'
+import { Textarea } from '../shadcn/textarea'
 
 // Fields (#986): a label always above, never a placeholder in its place; the hint under it, then the error, which
 // says what is wrong and how to fix it, with the alert mark (never by colour alone). The box is 48px tall on the
@@ -17,6 +20,8 @@ import { Icon, type IconName } from './icons'
 // The select is the browser's own `<select>`, dressed: on a phone it opens the system's picker, which every
 // first-time visitor already knows how to use, scrolls a long list well and reads aloud right. A list of many values
 // that can be several at once is not a select: it is a group of chips in the filter sheet.
+//
+// The label, the input and the text area are shadcn's (`shadcn/label.tsx`, `input.tsx`, `textarea.tsx`).
 
 const BOX = `block min-h-12 w-full ${FIELD_BOX}`
 
@@ -37,12 +42,9 @@ function Frame({
 }) {
   return (
     <div className="font-ui text-fg">
-      <label
-        htmlFor={id}
-        className={hideLabel ? 'sr-only' : 'mb-1.5 block text-control-s'}
-      >
+      <Label htmlFor={id} className={hideLabel ? 'sr-only m-0' : undefined}>
         {label}
-      </label>
+      </Label>
       {children}
       {hint && !error && (
         <p id={`${id}-hint`} className="mt-1.5 text-caption text-fg-2">
@@ -100,11 +102,12 @@ export function TextField({
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2"
           />
         )}
-        <input
+        <Input
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, hint, error)}
-          className={cx(BOX, icon && 'pl-10', className)}
+          lens={icon !== undefined}
+          className={className}
           {...input}
         />
       </div>
@@ -137,12 +140,12 @@ export function TextArea({
       error={error}
       hideLabel={hideLabel}
     >
-      <textarea
+      <Textarea
         id={id}
         rows={rows}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, hint, error)}
-        className={cx(BOX, 'resize-y py-3', className)}
+        className={className}
         {...area}
       />
     </Frame>

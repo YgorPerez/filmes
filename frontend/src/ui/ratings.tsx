@@ -172,9 +172,11 @@ function RatingPending({
       <Button
         type="submit"
         disabled={entries.length === 0}
-        className="shrink-0 whitespace-nowrap tabular-nums"
+        className="shrink-0"
       >
-        {GALLERY_RATING.done} ({entries.length})
+        <span className="whitespace-nowrap tabular-nums">
+          {GALLERY_RATING.done} ({entries.length})
+        </span>
       </Button>
     </MutationForm>
   )

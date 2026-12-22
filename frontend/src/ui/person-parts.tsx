@@ -31,7 +31,7 @@ import { useHydrated } from './post-form'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
-import { ShadcnButton as Button } from './shadcn/button'
+import { FormButton as Button } from './shadcn/button'
 import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
 
 // The pieces the Pessoas screens share, and the other Dono screens with

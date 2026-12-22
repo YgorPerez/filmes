@@ -19,7 +19,7 @@ import { formatNota } from './nota'
 import { Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'
 import { Specimen, ThemeFrame } from './theme-frame'
-import { TabBar } from './segmented'
+import { TabBar } from './tab-bar'
 import { dark, light } from './theme-decorators'
 import { Toast, ToastRegion } from './toast'
 

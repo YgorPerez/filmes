@@ -383,7 +383,6 @@ export function LoadMore({
         onClick={() => {
           if (!loading) onMore()
         }}
-        className="aria-disabled:opacity-50"
       >
         {stuck ? words.retry : words.more}
       </Button>

@@ -2,7 +2,7 @@ import { DESTINATIONS } from '@filmes/finder/navigation'
 import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Tab } from './ds/segmented'
+import type { Tab } from './ds/tab-bar'
 
 // A name in a film's sheet (an actor, a director, the crew) is a link to `/nome/<QID>` (#1534). Back from there
 // brings the sheet back open on the same film: as she taps the name, the sheet keeps the film (and what the screen
