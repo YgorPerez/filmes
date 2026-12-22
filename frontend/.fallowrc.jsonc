@@ -6,6 +6,7 @@
   "dynamicallyLoaded": [
     // Nitro loads these WebSocket handlers by path in vite.config.ts.
     "server/live.ts",
+    "server/process-exit.ts",
     "server/signal.ts",
     // React Doctor finds `doctor.config.ts` by name, at the root of the
     // project it scans. No import points to it.
