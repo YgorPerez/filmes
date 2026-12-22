@@ -1,5 +1,11 @@
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog'
-import { useState, type ComponentProps, type Ref } from 'react'
+import {
+  useRef,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type Ref,
+} from 'react'
 import { cn } from './utils'
 
 // shadcn's Sheet (#2747), from the CLI (`pnpm --filter frontend shadcn add
@@ -149,19 +155,40 @@ const LOOK: Record<ModalLook, string> = {
   reading:
     'm-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-xl backdrop:bg-raised',
   cover:
-    'fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-canvas p-lg backdrop:bg-canvas',
+    'fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none place-items-center bg-canvas p-lg backdrop:bg-canvas open:grid',
 }
 
-/** A modal's dialog, still where it is as it opens. Only its own buttons,
- * Esc and Back close it: a tap outside does nothing. */
+/** Whether a press fell outside the modal: past the edges of its box, or,
+ * in the one that takes the whole screen, around what it holds. Its padding
+ * is inside. */
+function pressedOutside(event: MouseEvent<HTMLElement>, look: ModalLook) {
+  const { target, currentTarget: dialog, clientX: x, clientY: y } = event
+  if (target !== dialog) return false
+  if (look === 'cover') return true
+  const { left, right, top, bottom } = dialog.getBoundingClientRect()
+  return x < left || x > right || y < top || y > bottom
+}
+
+/** A modal's dialog, still where it is as it opens. A press that starts and
+ * ends outside it cancels, as Esc and Back do (#2907): one that comes from
+ * inside is a selection dragged too far. */
 function ModalContent({
   look,
   ...props
 }: ModalPopupProps & { look: ModalLook }) {
+  const began = useRef(false)
+  const { onCancel } = props
   return (
     <ModalPopup
       data-slot="modal-content"
       className={cn('text-fg focus-visible:outline-none', LOOK[look])}
+      onPointerDown={(event) => {
+        began.current = pressedOutside(event, look)
+      }}
+      onClick={(event) => {
+        if (began.current && pressedOutside(event, look)) onCancel()
+        began.current = false
+      }}
       {...props}
     />
   )

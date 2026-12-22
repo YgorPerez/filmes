@@ -14,7 +14,8 @@ import type {
   SharedHouseholdView as View,
 } from '#/content/shared-household'
 import { Avatar } from './ds/avatar'
-import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import {
   FINDER_MENU_ITEM,
@@ -313,10 +314,10 @@ function SharedLogin({ erro }: { erro?: string }) {
   )
 }
 
-/** The profile this browser chose last carries the velvet border, as a
- * chosen button does, until another is picked. */
-const LAST_CHOICE =
-  'data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
+/** A profile's tile. The one this browser chose last carries the velvet
+ * border, as a chosen button does, until another is picked. */
+const TILE =
+  'mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
 
 function Picker({
   household,
@@ -331,19 +332,12 @@ function Picker({
     <WebProfilePicker
       household={household}
       profiles={profiles}
-      choiceClass={buttonClass({
-        variant: 'secondary',
-        className: `mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top ${CHOSEN_PRESSED} ${LAST_CHOICE}`,
-      })}
+      Button={Button}
+      tile={TILE}
+      tileLink={buttonClass({ variant: 'choice', className: TILE })}
       avatar={({ avatar, name }) => (
         <Avatar large person={{ ...avatar, color: avatar.color ?? 0, name }} />
       )}
-      actorClass={buttonClass({
-        variant: 'secondary',
-        className: `self-start ${CHOSEN_PRESSED}`,
-      })}
-      secondary={buttonClass({ variant: 'quiet', className: 'self-start' })}
-      primary={buttonClass({ className: 'self-start' })}
     >
       {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
     </WebProfilePicker>
@@ -386,9 +380,7 @@ function Unlock({
         pattern="[0-9]{4}"
         maxLength={4}
       />
-      <button type="submit" className={buttonClass({ variant: 'primary' })}>
-        Desbloquear
-      </button>
+      <Button type="submit">Desbloquear</Button>
       <AppLink data-reload href="/perfis" className={quiet}>
         Cancelar
       </AppLink>
@@ -409,5 +401,6 @@ const Browser = createWebDiscovery({
     </EmptyState>
   ),
   Alert,
+  Button,
   secondary: buttonClass({ variant: 'secondary', className: 'self-start' }),
 })

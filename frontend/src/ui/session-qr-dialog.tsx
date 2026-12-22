@@ -54,7 +54,8 @@ function JoinCode({ url, code }: { url: string; code: string }) {
   )
 }
 
-/** Opens as a modal once mounted; Esc and Fechar close it. */
+/** Opens as a modal once mounted; Esc, Fechar and a press around the column
+ * close it. */
 export function QrDialog({
   url,
   code,
@@ -67,7 +68,7 @@ export function QrDialog({
   const heading = useId()
   return (
     <ModalDialog open onClose={onClose} look="cover" labelledBy={heading}>
-      <div className="mx-auto flex h-full max-w-[560px] flex-col items-center justify-center gap-lg text-center">
+      <div className="flex w-full max-w-[560px] flex-col items-center gap-lg text-center">
         <h2 id={heading} className="text-display font-stretch-condensed">
           {SESSION_QR.title}
         </h2>

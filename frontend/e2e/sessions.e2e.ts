@@ -2342,8 +2342,16 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
   }
   await openMenu(page)
   await snap(page, info, 'excluir-sessao-menu')
-  await page.getByRole('button', { name: 'Excluir', exact: true }).click()
+  const ask = page.getByRole('button', { name: 'Excluir', exact: true })
+  await ask.click()
   const dialog = page.getByRole('dialog', { name: 'Excluir Sessão?' })
+  await expect(dialog).toBeVisible()
+  // A press outside cancels and deletes nothing (#2907).
+  await page.mouse.click(5, 5)
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${session.id}$`))
+  if (!(await ask.isVisible())) await openMenu(page)
+  await ask.click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('radio')).toHaveCount(withFacts ? 2 : 0)
   if (withFacts)

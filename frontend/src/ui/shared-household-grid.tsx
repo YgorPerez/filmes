@@ -2,7 +2,7 @@ import type { Film } from '@filmes/finder/screens'
 import { use, useState, type ComponentProps } from 'react'
 import type { SharedHouseholdAsk } from '#/content/shared-household'
 import { changeTitle } from '#/content/shared-household-actions'
-import { buttonClass } from './ds/button-class'
+import { Button } from './ds/button'
 import { Alert } from './ds/notice'
 import { RatingStrip } from './rating-strip'
 import { GridRating } from './shared-household-viewer'
@@ -62,12 +62,9 @@ function RatingGrid({
   const close = () => choose()
   return (
     <>
-      <button
-        type="button"
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
+      <Button
+        variant="secondary"
+        className="self-start"
         aria-pressed={rating}
         disabled={status === 'saving'}
         onClick={() => {
@@ -76,7 +73,7 @@ function RatingGrid({
         }}
       >
         {rating ? 'Concluir' : 'Dar notas'} · {chooser.name}
-      </button>
+      </Button>
       <ProfileShelf
         films={films.map((f) =>
           marks[f.id] === undefined ? f : { ...f, seen: marks[f.id] },
