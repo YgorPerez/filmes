@@ -3,17 +3,19 @@ import { useEstimate } from './progress'
 import type { ReactNode } from 'react'
 import { Text, View, type DimensionValue } from 'react-native'
 import { OPENING, type PageShape } from './page-shape'
+import { Skeleton } from './ui/skeleton'
 
 // The app's page while its data comes (#2148), the web's PageSkeleton
 // (`frontend/src/ui/page-skeleton.tsx`) in native blocks: each shape is the
 // screen it stands for, with its title and blocks where they will land. No
 // spinner and no "Carregando": the reader hears the hidden line once.
 
-// The site's sunken fill and radii, as classes (#2150).
+// React Native Reusables' Skeleton (#2748), the site's sunken fill, in the
+// site's radii (#2150).
 const SHAPE = {
-  xs: 'rounded-xs bg-sunken',
-  sm: 'rounded-sm bg-sunken',
-  md: 'rounded-md bg-sunken',
+  xs: 'rounded-xs',
+  sm: 'rounded-sm',
+  md: 'rounded-md',
 }
 type Round = keyof typeof SHAPE
 
@@ -25,7 +27,7 @@ const Block = ({
   width: DimensionValue
   height: number
   round?: Round
-}) => <View className={SHAPE[round]} style={{ width, height }} />
+}) => <Skeleton className={SHAPE[round]} style={{ width, height }} />
 
 /** A block as wide as its column, in the `ratio` of a poster or a hero. */
 const Cover = ({
@@ -37,7 +39,7 @@ const Cover = ({
   round?: Round
   maxHeight?: number
 }) => (
-  <View
+  <Skeleton
     className={SHAPE[round]}
     style={{ width: '100%', aspectRatio: ratio, maxHeight }}
   />

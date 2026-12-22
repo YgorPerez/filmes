@@ -1,13 +1,7 @@
+import { Dialog, DialogContent } from './ui/dialog'
+import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
-import {
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  Switch,
-  Text,
-  View,
-} from 'react-native'
+import { Alert, ScrollView, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
 import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
@@ -19,8 +13,6 @@ import {
   optionLabel,
   type PlaybackPreferences,
 } from './settings'
-import { useColors } from './palette'
-import { theme } from './theme'
 
 const hint = 'text-body-m text-fg-2'
 
@@ -93,52 +85,28 @@ function Picker({
   close: () => void
   children: ReactNode
 }) {
+  // React Native Reusables' Dialog (#2748): a press in the room behind
+  // closes it, as any menu (#2712), and so do Back and Fechar.
   return (
-    <Modal transparent animationType="fade" onRequestClose={close}>
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: theme.color.scrim,
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-        }}
+    <Dialog open onOpenChange={(open) => open || close()}>
+      <DialogContent
+        side="bottom"
+        overlayClassName="bg-scrim opacity-100"
+        className="max-h-[90%] max-w-[620px] self-center p-4"
       >
-        {/* A press in the room behind closes it, as any menu (#2712). */}
-        <Pressable
-          accessible={false}
-          focusable={false}
-          className="absolute inset-0"
-          onPress={close}
-        />
-        <View
-          className="bg-raised"
-          style={{
-            width: '100%',
-            maxWidth: 620,
-            maxHeight: '90%',
-            borderTopLeftRadius: theme.radius.lg,
-            borderTopRightRadius: theme.radius.lg,
-            padding: 16,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Text
-              accessibilityRole="header"
-              className={label}
-              style={{ flex: 1 }}
-            >
-              {title}
-            </Text>
-            <Choice quiet onPress={close}>
-              <Text className="text-title-s text-brand-ink">Fechar</Text>
-            </Choice>
-          </View>
-          <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>
-            {children}
-          </ScrollView>
+        <View className="flex-row items-center gap-3">
+          <Text accessibilityRole="header" className={label + ' flex-1'}>
+            {title}
+          </Text>
+          <Choice quiet onPress={close}>
+            <Text className="text-title-s text-brand-ink">Fechar</Text>
+          </Choice>
         </View>
-      </View>
-    </Modal>
+        <ScrollView contentContainerClassName="gap-2 pb-4">
+          {children}
+        </ScrollView>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -231,7 +199,6 @@ export function PreferenceSwitch({
   on: boolean
   toggle: () => void
 }) {
-  const color = useColors()
   return (
     <Choice quiet accessibilityLabel={title} checked={on} onPress={toggle}>
       <View
@@ -245,9 +212,8 @@ export function PreferenceSwitch({
         <Switch
           accessible={false}
           focusable={false}
-          value={on}
-          trackColor={{ true: color.brand, false: color.lineStrong }}
-          thumbColor={color.fg}
+          checked={on}
+          onCheckedChange={toggle}
         />
       </View>
     </Choice>

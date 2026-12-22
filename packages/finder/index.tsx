@@ -36,7 +36,6 @@ import {
   heading,
   body,
   codeStyle,
-  surface,
   canvas,
 } from './cinema'
 import { phoneDestination } from './send-to-phone'
@@ -82,7 +81,6 @@ import {
   NativeModules,
   Platform,
   ScrollView,
-  TextInput,
   Text,
   ToastAndroid,
   View,
@@ -90,6 +88,7 @@ import {
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
+import { Input } from './ui/input'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
 import {
   Choice,
@@ -570,26 +569,16 @@ function SearchField({
       </Choice>
     )
   return (
-    <TextInput
+    <Input
       autoFocus={device.television || start}
       onBlur={() => setEditing(false)}
       accessibilityLabel={field.label}
       placeholder={field.placeholder}
-      placeholderTextColor={theme.color.fg2}
       maxLength={120}
       returnKeyType="search"
       value={field.value}
       onChangeText={field.change}
       onSubmitEditing={(event) => field.search(event.nativeEvent.text)}
-      className={label}
-      style={{
-        padding: 12,
-        minHeight: 52,
-        borderRadius: 12,
-        borderColor: theme.color.lineStrong,
-        borderWidth: 1,
-        backgroundColor: surface,
-      }}
     />
   )
 }
@@ -765,16 +754,9 @@ function PhoneRemote({
                 button={action}
                 message={(text) => <Text className={label}>{text}</Text>}
                 search={(query, update) => (
-                  <TextInput
-                    className={label}
-                    style={{
-                      minHeight: 52,
-                      padding: 12,
-                      backgroundColor: surface,
-                      borderRadius: 12,
-                    }}
+                  <Input
+                    className="border-0"
                     accessibilityLabel="Buscar filme ou episódio"
-                    placeholderTextColor={theme.color.fg2}
                     placeholder="Buscar filme ou episódio"
                     value={query}
                     onChangeText={update}
