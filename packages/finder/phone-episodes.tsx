@@ -6,7 +6,8 @@ import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
-import { theme } from './theme'
+import { useColors } from './palette'
+import { PlayGlyph } from './play-action'
 
 export function SeasonSelector({
   seasons,
@@ -75,17 +76,7 @@ export function SeasonSelector({
                     open(false)
                   }}
                 >
-                  <Text
-                    className={label}
-                    style={{
-                      color:
-                        chosen.number === row.number
-                          ? theme.color.brandInk
-                          : theme.color.fg,
-                    }}
-                  >
-                    Temporada {row.number}
-                  </Text>
+                  <Text className={label}>Temporada {row.number}</Text>
                 </Choice>
               </View>
             ))}
@@ -130,6 +121,7 @@ export function PhoneEpisode({
   const uri = [item.still, seriesImage].find(
     (url) => url && !failed.includes(url),
   )
+  const color = useColors()
   const { width, fontScale } = useViewport()
   const stack = width / fontScale < 360
   return (
@@ -147,31 +139,28 @@ export function PhoneEpisode({
               : 'flex-row items-center gap-3 self-stretch'
           }
         >
-          {uri ? (
-            <Image
-              accessible={false}
-              source={{ uri }}
-              onError={() => setFailed((urls) => [...urls, uri])}
-              className={
-                stack
-                  ? 'w-full aspect-video rounded-sm'
-                  : 'w-[108px] aspect-video rounded-sm'
-              }
-            />
-          ) : (
-            <View
-              accessible={false}
-              className="min-h-16 w-[108px] items-center justify-center rounded-sm bg-raised"
-            >
-              <Text className={label}>{item.code}</Text>
+          <View
+            accessible={false}
+            className={
+              'aspect-video items-center justify-center overflow-hidden rounded-sm bg-sunken ' +
+              (stack ? 'w-full' : 'w-[108px]')
+            }
+          >
+            {uri && (
+              <Image
+                accessible={false}
+                source={{ uri }}
+                onError={() => setFailed((urls) => [...urls, uri])}
+                className="absolute size-full"
+              />
+            )}
+            <View className="size-8 items-center justify-center rounded-full bg-canvas">
+              <PlayGlyph size={14} color={color.fg} />
             </View>
-          )}
+          </View>
           <View className="shrink gap-1">
-            <Text
-              className={label}
-              style={{ color: resumed ? theme.color.brandInk : theme.color.fg }}
-            >
-              ▶ {item.code} · {item.title}
+            <Text className={label}>
+              {item.code} · {item.title}
             </Text>
             {(!!position || next) && (
               <Text className={link}>{episodeStatus(position, next)}</Text>
