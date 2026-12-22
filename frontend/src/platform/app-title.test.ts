@@ -48,6 +48,8 @@ test('the app reads the title page the web builds, with her explained Nota previ
   expect(page).toEqual(
     await titlePage(engine, PEQUENOS_MILAGRES, 'iara', { log: () => {} }),
   )
+  // A link opens the page with no card before it (#2755): it names itself.
+  expect(page).toMatchObject({ title: 'Pequenos Milagres', year: 2019 })
   expect(page.you?.predicted).toMatchObject({
     value: 6.87,
     caption:

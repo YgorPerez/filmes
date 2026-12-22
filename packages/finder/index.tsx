@@ -3630,12 +3630,25 @@ function Finder() {
       return
     }
     switch (place.page) {
-      case 'title':
-        interrupt()
-        return setScreen({
-          ...returnToShelf(shell),
-          film: { id: place.id, title: '', kind: place.show ? 'show' : 'film' },
-        })
+      case 'title': {
+        // No card brings its name: the page itself says it.
+        const person = shell.chooser.person
+        return void open(
+          async () => {
+            const page = await client.title(person, place.id)
+            return {
+              ...returnToShelf(shell),
+              film: {
+                id: page.id,
+                title: page.title ?? '',
+                year: page.year,
+                kind: page.kind ?? 'film',
+              },
+            }
+          },
+          { shape: 'film' },
+        )
+      }
       case 'session':
         return void open(
           async () => ({
