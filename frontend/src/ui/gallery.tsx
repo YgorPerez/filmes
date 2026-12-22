@@ -1893,14 +1893,42 @@ export function ModeSwitch({
   )
 }
 
-function Unavailable({ arrivals }: { arrivals: boolean }) {
+function Unavailable({
+  arrivals,
+  onRetry,
+}: {
+  arrivals: boolean
+  onRetry?: () => void
+}) {
   return (
     <Page>
       <ExploreTabs current="catalog" arrivals={arrivals} />
       <EmptyState icon="alert" title={GALLERY.unavailable}>
         {GALLERY.unavailableHint}
       </EmptyState>
+      {onRetry && (
+        <Button variant="secondary" className="self-center" onClick={onRetry}>
+          {GALLERY.retry}
+        </Button>
+      )}
     </Page>
+  )
+}
+
+/** A list that has taken long to come (#2710): it says so, and Tentar de
+ * novo reads it again. */
+export function SlowRead({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 font-ui">
+      <p role="status" className="text-body-m text-fg-2">
+        {GALLERY.slow}
+      </p>
+      {onRetry && (
+        <Button variant="secondary" onClick={onRetry}>
+          {GALLERY.retry}
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -2331,6 +2359,11 @@ type GalleryScreenProps = {
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
+  /** The list on its way has taken long (#2710): the grid says so. */
+  slow?: boolean
+  /** Reads the list again: Tentar de novo while it is slow, or once it
+   * failed (`gallery` null). */
+  onRetry?: () => void
 }
 
 export function GalleryScreen({
@@ -2345,8 +2378,11 @@ export function GalleryScreen({
   sessions,
   sendNominate,
   arrivals = false,
+  slow = false,
+  onRetry,
 }: GalleryScreenProps) {
-  if (gallery === null) return <Unavailable arrivals={arrivals} />
+  if (gallery === null)
+    return <Unavailable arrivals={arrivals} onRetry={onRetry} />
   // The sheet's kind is the title's own: a page under Todos or Anime
   // holds both (#2713).
   const kindOf = (id: string) =>
@@ -2371,7 +2407,10 @@ export function GalleryScreen({
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
-            <PendingResults label={wordsOf(search).list} />
+            <>
+              {slow && <SlowRead onRetry={onRetry} />}
+              <PendingResults label={wordsOf(search).list} />
+            </>
           ) : (
             <Results
               gallery={gallery}

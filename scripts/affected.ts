@@ -109,6 +109,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/audio-profile|reproducao|meu-gosto\/audio/, ['audio-profile.e2e.ts']],
   [/theme|audio-profile|reproducao|finder-settings|__root/, ['theme.e2e.ts']],
   [/billboard|cartaz/, ['billboard.e2e.ts']],
+  [
+    /open-page|ui\/home|routes\/index|explorar|gallery|social-queries|_owner|router\.tsx|page-skeleton/,
+    ['web-loading.e2e.ts'],
+  ],
   [/catalog/, ['catalog-search.e2e.ts']],
   [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
   [/choice-settings|como-escolhe/, ['choice-settings.e2e.ts']],

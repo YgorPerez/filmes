@@ -449,6 +449,9 @@ export const GALLERY = {
   count: thousands,
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
+  /** A change of filters whose list takes long, or a read that failed
+   * with none on the screen (#2710). */
+  slow: 'A busca está demorando.',
   moreShows: 'Mais séries',
   /** Under Todos and Anime, which mix films and séries (#2713). */
   titles: 'Títulos',

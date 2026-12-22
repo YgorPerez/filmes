@@ -11,6 +11,7 @@ import {
   Suspense,
   lazy,
   use,
+  useDeferredValue,
 } from 'react'
 import { SHELVES_NOW_PATH, sessionPath } from '#/content/paths'
 import type {
@@ -719,7 +720,10 @@ function HomeCatalog({
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
-export function Home(props: HomeProps) {
+export function Home(given: HomeProps) {
+  // A read again of the page (a return to Início) brings shelves still on
+  // their way: the ones on the screen stay until they arrive (#2710).
+  const props = { ...given, shelves: useDeferredValue(given.shelves) }
   const { home, shelves, name, toTell } = props
   const setup = home.setup
   const recommendation = shelves && (
