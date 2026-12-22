@@ -4,7 +4,7 @@
 // that matters, an outline in `line-strong` on the raised tone, never the grey
 // fill it had; `quiet`, text only; `danger`, the error outline, never a red
 // fill. Only focus draws the 3px ring of the box; the variant's own outline is
-// drawn inside it (`outline`, with the raised tone), so the focused one still
+// drawn inside it (`face`), so the focused one still
 // reads as focused on the TV. A selected choice is filled (#2101), so chosen
 // never reads as focused.
 
@@ -29,10 +29,11 @@ export const CHOICE_LABEL: Record<ChoiceVariant, string> = {
   danger: 'text-title-s text-error',
 }
 
-// Inside the box's transparent 3px border, which only focus paints: the raised
-// tone and the 1.5px line of the web, a 3px gap from the box's edge.
-const OUTLINE =
-  'pointer-events-none absolute inset-0 rounded-[9px] border-[1.5px] bg-raised'
+// The face of a velvet, secondary or danger choice, inside the box's
+// transparent 3px border, which only focus paints: the velvet fill, or the
+// raised tone with the web's 1.5px line. Side by side, the velvet and the
+// outline are the same height.
+const FACE = 'pointer-events-none absolute inset-0 rounded-[9px]'
 
 export function choiceVariant(kind: ChoiceKind): ChoiceVariant {
   if (kind.primary) return 'primary'
@@ -41,23 +42,22 @@ export function choiceVariant(kind: ChoiceKind): ChoiceVariant {
   return 'secondary'
 }
 
-/** The classes of a choice: its box, the variant's outline drawn inside the
- * focus ring (none for a fill, a chip or text), and its words. */
+/** The classes of a choice: its box, the face drawn inside the focus ring
+ * (none for a chip, a chosen or excluded one, or text), and its words. */
 export function choiceLook(kind: ChoiceKind): {
   box: string
-  outline?: string
+  face?: string
   label: string
 } {
   const variant = choiceVariant(kind)
-  const outlined =
-    !kind.compact &&
-    !kind.excluded &&
-    !kind.selected &&
-    (variant === 'secondary' || variant === 'danger')
+  const faced = !kind.compact && !kind.excluded && variant !== 'quiet'
+  const primary = variant === 'primary'
   const fill = kind.excluded
     ? 'bg-excluded'
-    : variant === 'primary'
-      ? 'bg-brand active:opacity-82'
+    : primary
+      ? faced
+        ? 'bg-transparent active:opacity-82'
+        : 'bg-brand active:opacity-82'
       : kind.selected
         ? 'bg-brand-tint'
         : variant === 'quiet'
@@ -78,15 +78,17 @@ export function choiceLook(kind: ChoiceKind): {
           : 'px-3.5 py-2.5',
     kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
     fill,
-    kind.excluded || variant === 'primary'
-      ? ''
-      : 'focus:bg-lifted active:bg-lifted',
+    kind.excluded || primary ? '' : 'focus:bg-lifted active:bg-lifted',
   ].join(' ')
   return {
     box,
-    outline: outlined
-      ? `${OUTLINE} ${variant === 'danger' ? 'border-error' : 'border-line-strong'}`
-      : undefined,
+    face: !faced
+      ? undefined
+      : primary
+        ? `${FACE} bg-brand`
+        : kind.selected
+          ? undefined
+          : `${FACE} border-[1.5px] bg-raised ${variant === 'danger' ? 'border-error' : 'border-line-strong'}`,
     label: CHOICE_LABEL[variant],
   }
 }

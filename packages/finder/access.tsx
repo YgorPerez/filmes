@@ -164,7 +164,7 @@ export function Choice({
       className={look.box}
       style={{ width }}
     >
-      {look.outline && <View className={look.outline} />}
+      {look.face && <View className={look.face} />}
       {children}
     </Pressable>
   )

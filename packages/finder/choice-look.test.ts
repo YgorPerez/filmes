@@ -34,7 +34,7 @@ await test('each native variant draws the colours of the same web button', () =>
   for (const variant of ['primary', 'secondary', 'danger'] as const) {
     const drawn = [
       looks[variant].box,
-      looks[variant].outline,
+      looks[variant].face,
       looks[variant].label,
     ]
       .join(' ')
@@ -42,18 +42,21 @@ await test('each native variant draws the colours of the same web button', () =>
     for (const colour of webColours(variant))
       assert.ok(drawn.includes(colour), `${variant} lacks ${colour}`)
   }
-  assert.equal(looks.quiet.outline, undefined)
+  assert.equal(looks.quiet.face, undefined)
   assert.match(looks.quiet.box, /\bbg-transparent\b/)
 })
 
 await test('a secondary choice is an outline, never the grey fill', () => {
   const look = choiceLook(plain)
   assert.doesNotMatch(look.box, /\bbg-sunken\b/)
-  assert.match(look.outline ?? '', /\bborder-line-strong\b/)
+  assert.match(look.face ?? '', /\bborder-line-strong\b/)
 })
 
 await test('the velvet stays filled without an outline, and danger is no fill', () => {
-  assert.equal(choiceLook({ ...plain, primary: true }).outline, undefined)
+  assert.doesNotMatch(
+    choiceLook({ ...plain, primary: true }).face ?? '',
+    /border/,
+  )
   assert.doesNotMatch(
     choiceLook({ ...plain, danger: true }).box,
     /\bbg-error\b/,
