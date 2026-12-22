@@ -1236,7 +1236,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
   const cover = film.poster !== null && !broken
   const kind = useTitleKind()
   return (
-    <div className="relative self-start min-[560px]:row-span-2 min-[560px]:group-data-shared/card:row-span-3">
+    <div className="relative self-start min-[560px]:row-span-2 min-[560px]:group-data-[shared=true]/card:row-span-3">
       <TapeCase
         className="w-full"
         cover={
@@ -1700,8 +1700,8 @@ function BillboardCard({
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
       // "Por que para nós" is a row of its own beside the poster (#2832).
-      data-shared={people.length > 1 || undefined}
-      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] min-[560px]:data-shared:grid-rows-[max-content_max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
+      data-shared={people.length > 1}
+      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] min-[560px]:data-[shared=true]:grid-rows-[max-content_max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
     >
       <Poster
         film={film}
