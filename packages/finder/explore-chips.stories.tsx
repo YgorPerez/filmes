@@ -79,7 +79,7 @@ function Explore({
       <View className="flex-row flex-wrap gap-3">
         {FILMS.map((film) => (
           <View key={film.id} style={{ width }}>
-            <TitleCard film={film} tv={television} />
+            <TitleCard film={film} />
           </View>
         ))}
       </View>
