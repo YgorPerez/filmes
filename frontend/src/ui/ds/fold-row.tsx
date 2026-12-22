@@ -116,7 +116,7 @@ export function FoldSection({
           )}
         >
           <span className="flex min-w-0 flex-col gap-2xs">
-            <h2 id={heading} className="font-display text-title">
+            <h2 id={heading} className="text-title-m">
               {title}
             </h2>
             {summary && (
@@ -206,7 +206,7 @@ export function LinkList({
   return (
     <section className="font-ui text-fg">
       {title && (
-        <h2 className="mb-2 px-1 text-overline text-fg-2 uppercase">{title}</h2>
+        <h2 className="mb-2 text-overline text-fg-2 uppercase">{title}</h2>
       )}
       <ul
         aria-label={title}

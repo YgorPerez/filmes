@@ -43,7 +43,7 @@ function People({ loaded = false }: { loaded?: boolean }) {
     },
   }
   return (
-    <div className="flex max-w-sm flex-col gap-2 font-ui text-fg">
+    <div className="flex max-w-96 flex-col gap-2 font-ui text-fg">
       {loaded ? (
         <LoadedCombobox
           {...(props as unknown as ComboboxProps<unknown>)}

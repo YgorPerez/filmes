@@ -104,7 +104,7 @@ export function AdjustSection({
       className="flex scroll-mt-16 flex-col gap-lg"
     >
       <div className="flex flex-col gap-xs">
-        <h3 id={heading} className="font-display text-title">
+        <h3 id={heading} className="text-title-m">
           {title}
         </h3>
         {lead && <p className="text-meta text-ink-2">{lead}</p>}
@@ -1505,7 +1505,7 @@ function PanelHead({
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
     <div className={`flex flex-col gap-xs ${stuck ? HEAD_STUCK : ''}`}>
-      <Heading id={heading} className="font-display text-title">
+      <Heading id={heading} className="text-title-m">
         {DJ_PANEL.title}
       </Heading>
       <p className="text-meta text-ink-2">{DJ_PANEL.lead}</p>
