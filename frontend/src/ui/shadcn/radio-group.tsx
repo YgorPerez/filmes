@@ -32,7 +32,7 @@ function RadioGroupItem({
     <RadioPrimitive.Root
       data-slot="radio-group-item"
       className={cn(
-        'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink data-checked:bg-lifted data-checked:font-bold data-checked:text-fg',
+        'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-ink data-checked:bg-lifted data-checked:font-bold data-checked:text-fg',
         className,
       )}
       {...props}
