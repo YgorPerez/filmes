@@ -15,7 +15,7 @@ import { FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
 import type { Missing } from './billboard-lines'
-import { BAR_OUTLINE, buttonVariants } from './session-actions'
+import { buttonVariants } from './session-actions'
 import { SESSIONS, TONIGHT } from './billboard-lines'
 import type { SessionLinkView, LinkPerson } from '#/platform/session-link'
 import { AppLink } from './ds/button'
@@ -565,9 +565,9 @@ export function ConfirmForm({
         name="hoje"
         value="sim"
         disabled={confirm.post != null && confirm.post.busy !== null}
+        data-steps-down="bar"
         className={buttonVariants({
           variant: confirm.quiet ? 'option' : 'primary',
-          className: BAR_OUTLINE,
         })}
       >
         {button}
@@ -1574,10 +1574,6 @@ const awaitingVote = (
   films: readonly Pick<SessionLinkFilm, 'mine' | 'nomination'>[],
 ) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
 
-/** The secondary's look while the Quem já viu? fold is open. */
-const SEEN_OPEN_OUTLINE =
-  'group-has-[details[open]_[data-seen-bar]]/link:border-(length:--border-width-stroke) group-has-[details[open]_[data-seen-bar]]/link:border-line-strong group-has-[details[open]_[data-seen-bar]]/link:bg-raised group-has-[details[open]_[data-seen-bar]]/link:text-fg group-has-[details[open]_[data-seen-bar]]/link:hover:border-fg group-has-[details[open]_[data-seen-bar]]/link:hover:brightness-100'
-
 /** The call to vote before her first Votos. */
 function VoteInvite({ deck }: { deck: string }) {
   // The button sticks to the screen's foot while the list scrolls by: on
@@ -1587,10 +1583,7 @@ function VoteInvite({ deck }: { deck: string }) {
   // Enviar is the velvet: Votar steps down to the outline (#2731).
   return (
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
-      <AppLink
-        href={deck}
-        className={buttonVariants({ className: SEEN_OPEN_OUTLINE })}
-      >
+      <AppLink href={deck} data-steps-down="seen" className={buttonVariants()}>
         {PARTICIPATION.vote}
       </AppLink>
     </div>

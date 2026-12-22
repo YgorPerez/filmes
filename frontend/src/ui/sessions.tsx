@@ -17,7 +17,7 @@ import {
 import { useHydrated, MutationForm, PostAnswers } from './post-form'
 import { useMutationSubmit } from './mutation-submit'
 import { Icon, InlineIcon } from './ds/icons'
-import { BAR_OUTLINE, buttonVariants } from './session-actions'
+import { buttonVariants } from './session-actions'
 import { SURPRISE, SESSION_EDIT, SESSIONS, spoken } from './billboard-lines'
 import { SESSION_QR } from './billboard-lines'
 import type { QueryClient } from '@tanstack/react-query'
@@ -930,6 +930,7 @@ function VoteButton({
   const kept = useVotingKept(session)
   return (
     <AppLink
+      data-steps-down="bar"
       href={href}
       onClick={(event) => {
         event.preventDefault()
@@ -937,7 +938,7 @@ function VoteButton({
       }}
       className={buttonVariants({
         variant: kept || outline ? 'option' : 'primary',
-        className: cx('mt-xs self-start', BAR_OUTLINE),
+        className: 'mt-xs self-start',
       })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
