@@ -1,5 +1,6 @@
-import { catalogPage } from './catalog-memory.ts'
+import { catalogPage, highlightVisit } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
+import type { Filters } from './discovery.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
@@ -7,6 +8,9 @@ import {
   canExpand,
   catalogSearch,
   switchKind,
+  chipVisit,
+  galleryVisit,
+  type Search,
   titleFilters,
   galleryText,
   searchEntry,
@@ -571,7 +575,7 @@ void test('Finder keys edit the same query as the device keyboard and submit it'
 })
 
 void test('TV keyboard in Explore uses its authorized leader and keeps the gallery on Back', async () => {
-  const { keyboardGallery, galleryVisit } = await import('./title-search.ts')
+  const { keyboardGallery } = await import('./title-search.ts')
   const back = {
     query: '',
     filters: { tipo: 'filme', decada: '1990' },
@@ -743,4 +747,66 @@ void test('a kind chip opens that kind with its own filters, the group and the t
   assert.deepEqual(switchKind({ tipo: 'serie', q: 'vale' }, undefined, {}), {
     q: 'vale',
   })
+})
+
+void test('Lançamentos keeps the saved filters of each kind, and tapped off restores the kind she was on (#2868)', async () => {
+  const slots = {
+    todos: { genero: 'Comedy', ordem: 'nota' },
+    serie: { tipo: 'serie', decada: '1990' },
+    anime: { tipo: 'anime', visto: 'nao' },
+  }
+  for (const kind of ['todos', 'serie', 'anime'] as const) {
+    let stored: unknown = { ...slots, kind }
+    const call = async (
+      _action: string,
+      { memory }: Record<string, unknown>,
+    ) => {
+      if (memory) stored = memory
+      return stored
+    }
+    const visit = async (search: Search | undefined, filters: Filters) => {
+      const page = await catalogPage(
+        call,
+        'home',
+        'ana',
+        search,
+        filters,
+        search !== undefined,
+      )
+      return { ...galleryVisit(search, page.filters), memory: page.memory }
+    }
+    const open = await visit(undefined, {})
+    assert.deepEqual(open.filters, slots[kind])
+    const on = await visit(
+      open,
+      highlightVisit(open.memory, { destaque: 'lancamentos' }),
+    )
+    assert.deepEqual(on.filters, { destaque: 'lancamentos' })
+    assert.deepEqual(stored, { ...slots, kind })
+    const off = await visit(on, highlightVisit(on.memory, {}))
+    assert.deepEqual(off.filters, slots[kind])
+    assert.deepEqual(stored, { ...slots, kind })
+    // Todos from the row under it is Todos, not the kind she came from, and
+    // has its filters; the next kind keeps its own too.
+    const kept = { memory: on.memory, left: on.otherFilters }
+    const todos = await visit(on, chipVisit(on.filters, {}, kept))
+    assert.deepEqual(todos.filters, slots.todos)
+    assert.deepEqual(stored, { ...slots, kind: 'todos' })
+    const series = await visit(
+      todos,
+      chipVisit(
+        todos.filters,
+        { tipo: 'serie' },
+        { memory: todos.memory, left: todos.otherFilters },
+      ),
+    )
+    assert.deepEqual(series.filters, slots.serie)
+    // A shelf under it opens alone and writes over no kept filter.
+    const shelf = await visit(
+      on,
+      chipVisit(on.filters, { premio: 'Q179808' }, kept, 'Q179808'),
+    )
+    assert.deepEqual(shelf.filters, { premio: 'Q179808' })
+    assert.deepEqual(stored, { ...slots, kind: 'todos' })
+  }
 })

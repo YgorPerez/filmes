@@ -6,14 +6,7 @@ import { Disconnect } from './disconnect'
 import { Palette, useColors } from './palette'
 import { deviceDestinations } from './navigation'
 import { backStep } from './back'
-import {
-  linkPlace,
-  placePath,
-  routeMove,
-  routeSeen,
-  screenPath,
-  type Place,
-} from './routes'
+import { placePath, routeMove, screenPath, type Place } from './routes'
 import { usePathname, useRouter, useSegments } from 'expo-router'
 import { pageFrame, type PageFrame } from './page-frame'
 import { Routes, Transient, type FinderRoutes } from './route-page'
@@ -51,7 +44,8 @@ import {
 import { phoneDestination } from './send-to-phone'
 import { useEditSync } from './use-edit-sync'
 import { Casting } from './casting'
-import { catalogPage } from './catalog-memory'
+import { catalogPage, highlightVisit } from './catalog-memory'
+import { listenLinks } from './incoming-link'
 import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
@@ -137,7 +131,7 @@ import {
   searchEntry,
   preferredHighlight,
   galleryText,
-  switchKind,
+  chipVisit,
   galleryVisit,
   keyboardGallery,
   titleDetail,
@@ -1778,7 +1772,7 @@ function Finder({ children }: { children: ReactNode }) {
     })
   }
   // The router holds the path of the page she sees (#2755): her pages here
-  // write it, and a path the router opens (a tab, a link) opens its page.
+  // write it, a link's too (incoming-link.ts).
   const router = useRouter()
   const pathname = usePathname()
   const segments = useSegments()
@@ -3404,12 +3398,12 @@ function Finder({ children }: { children: ReactNode }) {
                     discoverFilms(
                       screen,
                       titleFilters(
-                        applied.tipo === next.tipo
-                          ? next
-                          : switchKind(applied, next.tipo, {
-                              memory: search.memory,
-                              left: search.otherFilters,
-                            }),
+                        chipVisit(
+                          applied,
+                          next,
+                          { memory: search.memory, left: search.otherFilters },
+                          key,
+                        ),
                         search.query,
                       ),
                       false,
@@ -3417,7 +3411,14 @@ function Finder({ children }: { children: ReactNode }) {
                       { highlight: key },
                     )
                   }
-                  open={(next) => discoverFilms(screen, next, false, true)}
+                  open={(next) =>
+                    discoverFilms(
+                      screen,
+                      highlightVisit(search.memory ?? {}, next),
+                      false,
+                      true,
+                    )
+                  }
                   television={device.television}
                   preferred={!highlight && !films.length}
                 />
@@ -3543,8 +3544,7 @@ function Finder({ children }: { children: ReactNode }) {
       },
     }
   }
-  /** A page a path asks for (#2755): a tab, a link from the site or a
-   * `finder://` one. One that needs her shelves waits for them. */
+  /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
@@ -3552,15 +3552,28 @@ function Finder({ children }: { children: ReactNode }) {
       void device
         .call('navegador', JSON.stringify({ path: placePath(place) }))
         .catch(() => Alert.alert('Não foi possível abrir o navegador.'))
-      if (shownPath) follow(shownPath)
       return
     }
+    const filters = place.page === 'explore' ? place.filters : undefined
+    if (!filters && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
     if (!shell) {
       if (place.page !== 'today') waitingPlace.current = place
       return
+    }
+    if (filters) {
+      interrupt()
+      // Hers alone, as the link says it: a group would drop its order and
+      // its marks. The kept filters stay until she changes one of these.
+      return discoverFilms(
+        {
+          ...returnToShelf(shell),
+          search: { query: filters.q ?? '', filters },
+        },
+        filters,
+      )
     }
     switch (place.page) {
       case 'title': {
@@ -3605,15 +3618,8 @@ function Finder({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (shownPath && shownPath !== written.current) follow(shownPath)
   })
-  // A path the router took itself, a link's: its page opens here.
-  const openPath = useEffectEvent((path: string) => {
-    if (path === written.current || history.current?.includes(path)) return
-    written.current = path
-    history.current = routeSeen(history.current ?? [], path)
-    const place = linkPlace(path)
-    if (place) openPlace(place)
-  })
-  useEffect(() => openPath(pathname), [pathname])
+  const openLink = useEffectEvent(openPlace)
+  useEffect(() => listenLinks((place) => openLink(place)), [])
   // A link that came before her shelves opens once they are here.
   const ready = !!shelfShell
   const openWaiting = useEffectEvent(() => {

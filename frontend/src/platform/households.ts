@@ -200,6 +200,8 @@ import {
   childBirthYears,
   childMayPlay,
   groupLimit,
+  forChildren,
+  householdArrivals,
   releases,
   stricterRating,
   sessionRequestEditDraft,
@@ -5414,13 +5416,23 @@ async function discovery(
   )
   if (filters.destaque === 'lancamentos' && group.length === 0)
     return releaseDiscovery(engine, person, search, others)
+  if (filters.destaque === 'chegou' && group.length === 0)
+    return arrivalDiscovery(
+      engine,
+      person,
+      discoveryCursor(filters.cursor),
+      others,
+    )
   const results = await discoveryResults(engine, person, filters, search, {
     group,
     household: casa.household,
     stored,
   })
   if (!results) return null
-  const options = results.options ?? (await discoveryMenu(engine, person))
+  const [options, arrivals] = await Promise.all([
+    results.options ?? discoveryMenu(engine, person),
+    withServices(engine, person),
+  ])
   if (!options) return null
   return {
     films: results.films,
@@ -5432,7 +5444,10 @@ async function discovery(
     groups: discoveryGroups(options, others),
     // The chips the web's Explorar draws (#2154): sort, quick, logos and
     // what is on, from the same builder.
-    chrome: exploreChrome(search, options, { group: group.length > 0 }),
+    chrome: exploreChrome(search, options, {
+      group: group.length > 0,
+      arrivals,
+    }),
   }
 }
 
@@ -5446,7 +5461,7 @@ async function releaseDiscovery(
   others: readonly { person: string; name: string }[],
 ) {
   const rating = search.classificacao
-  const [listed, options] = await Promise.all([
+  const [listed, options, arrivals] = await Promise.all([
     engine.run(
       releases({
         viewer: person,
@@ -5455,6 +5470,7 @@ async function releaseDiscovery(
       { owner: person },
     ),
     discoveryMenu(engine, person),
+    withServices(engine, person),
   ])
   if (listed.exitCode !== 0 || !options) return null
   const ids = listed.output.items.flatMap((item) => item.filmId ?? [])
@@ -5470,7 +5486,73 @@ async function releaseDiscovery(
     warnings: listed.output.warnings,
     next: null,
     groups: discoveryGroups(options, others),
-    chrome: exploreChrome(search, options, { highlight: 'lancamentos' }),
+    chrome: exploreChrome(search, options, {
+      highlight: 'lancamentos',
+      arrivals,
+    }),
+  }
+}
+
+/** Whether one of her Casas has Serviços: Chegou is then a Destaque. */
+async function withServices(engine: Engine, person: string) {
+  const mine = await engine.run(listHouseholds({}), { owner: person })
+  return (
+    mine.exitCode === 0 &&
+    mine.output.households.some((household) => household.services.length > 0)
+  )
+}
+
+/** Chegou as Explorar's Destaque on the phone and the TV (#2868): the
+ * films of the web's list, the newest arrival first, as her cards, only
+ * what her age allows, under the Destaque's chip row. */
+async function arrivalDiscovery(
+  engine: Engine,
+  person: string,
+  before: string | undefined,
+  others: readonly { person: string; name: string }[],
+) {
+  const [listed, options] = await Promise.all([
+    engine.run(householdArrivals({ ...(before && { before }) }), {
+      owner: person,
+    }),
+    discoveryMenu(engine, person),
+  ])
+  if (!options) return null
+  // Only a Dono has Casas: for another Pessoa nothing arrived.
+  const nobody =
+    listed.exitCode !== 0 && listed.output.error.code === 'invalid_usage'
+  if (listed.exitCode !== 0 && !nobody) return null
+  const {
+    items,
+    next,
+    withServices: serviced,
+  } = listed.exitCode === 0
+    ? listed.output
+    : { items: [], next: null, withServices: 0 }
+  // One film may arrive in two of her Casas.
+  const ids = [...new Set(items.map((item) => item.film))]
+  const allowed = await engine.run(
+    forChildren(
+      [person],
+      ids.map((id) => ({ id })),
+    ),
+  )
+  if (allowed.exitCode !== 0) return null
+  const films = groupTitles(
+    await withTitleCards(engine, person, allowed.output),
+    undefined,
+  )
+  return {
+    films,
+    // A page of the list, not all of it.
+    total: before || next ? null : films.length,
+    warnings: films.length || next ? [] : [EXPLORE_WORDS.noArrivals],
+    next,
+    groups: discoveryGroups(options, others),
+    chrome: exploreChrome({}, options, {
+      highlight: 'chegou',
+      arrivals: serviced > 0,
+    }),
   }
 }
 

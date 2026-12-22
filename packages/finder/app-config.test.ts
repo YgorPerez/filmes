@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 import { LINK_HOST } from './app-links.ts'
-import { linkRoute } from './routes.ts'
+import { linkPlace } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
 // opened before Expo generated it.
@@ -49,7 +49,7 @@ await test('a finder:// link to a site page opens the app on its route (#2755)',
     'finder://downloads',
   ]) {
     assert.ok(opened(link), link)
-    assert.ok(linkRoute(link), link)
+    assert.ok(linkPlace(link), link)
   }
 })
 
@@ -134,7 +134,7 @@ await test("a link to the site's film, série, name, Sessão and Explorar opens 
   ]) {
     const link = `https://finder.temestudo.cloud${path}`
     assert.ok(verified(link), link)
-    assert.ok(linkRoute(link), link)
+    assert.ok(linkPlace(link), link)
   }
 })
 

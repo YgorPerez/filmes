@@ -650,6 +650,7 @@ export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
 export {
   childMayPlay,
+  forChildren,
   groupLimit,
   stricterRating,
   type ChildLimit,

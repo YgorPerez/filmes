@@ -2,7 +2,11 @@ import { Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { TitleCard } from './cinema'
 import { ExploreChips, FiltersChip } from './explore-chips'
-import { exploreChrome, type ExploreOptions } from './explore-chrome'
+import {
+  EXPLORE_HIGHLIGHTS,
+  exploreChrome,
+  type ExploreOptions,
+} from './explore-chrome'
 import { EXPLORE_WORDS } from './explore-words'
 import type { Filters } from './discovery'
 import { gallerySearch } from './filter-query'
@@ -18,7 +22,7 @@ import { useViewport } from './viewport-root'
 // the cards, as `index.tsx` lays them out. The search with Filtros and the
 // quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
 // the Destaques, the quick filters, Ordenar and what is on. Lançamentos
-// shows the Destaque on, with no filter of the Galeria. In her shell, on
+// and Chegou show the Destaque on, with no filter of the Galeria. In her shell, on
 // the Explorar tab (#2723). On the TV, the search is a button until she
 // searches; then it is the field with Buscar beside it.
 
@@ -59,9 +63,9 @@ function Explore({
   filters: Filters
   television: boolean
 }) {
-  const highlight =
-    filters.destaque === 'lancamentos' ? ('lancamentos' as const) : undefined
+  const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
+    arrivals: true,
     ...(highlight && { highlight }),
   })
   const query = filters.q ?? ''
@@ -118,6 +122,7 @@ function Explore({
 
 const FILTERED = { tipo: 'filme', genero: 'Drama', ordem: 'nota' }
 const RELEASES = { destaque: 'lancamentos' }
+const ARRIVALS = { destaque: 'chegou' }
 
 export const Phone = {
   ...phone,
@@ -142,6 +147,16 @@ export const PhoneReleases = {
 export const TVReleases = {
   ...tv,
   render: () => <Explore filters={RELEASES} television />,
+}
+
+export const PhoneArrivals = {
+  ...phone,
+  render: () => <Explore filters={ARRIVALS} television={false} />,
+}
+
+export const TVArrivals = {
+  ...tv,
+  render: () => <Explore filters={ARRIVALS} television />,
 }
 
 type Play = {
