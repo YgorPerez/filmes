@@ -1,29 +1,21 @@
-import { heroAction, titleFacts } from '@filmes/finder/title-facts'
+import { heroAction } from '@filmes/finder/title-facts'
 import {
   cardActions,
   cardLabel,
   homeFeature,
-  trailerAutoplay,
-  trailerEmbed,
   type CardProgress,
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { FinderHero, HeroActions, HERO_FOCUS } from './finder-hero'
 import { FinderCard } from './finder-card'
 import { CardMenu } from './card-menu'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
 import { Popover } from './popover'
-import { Icon, PlayIcon } from './icons'
-import { TmdbImage, type ImageLoad } from './tmdb-image'
+import { Icon } from './icons'
 
 // The Finder's home (#1953): a hero with the first of Para você (muted
 // trailer where there is one and the device can afford it), then the rows,
@@ -47,30 +39,6 @@ export type HomeFilm = CardProgress & {
   /** The Casa she stopped in, which Remover names (#2030). */
   household?: string
   episode?: { code: string } | null
-}
-
-const FOCUS =
-  'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg'
-
-/** The device, read after hydration: the server renders no trailer. */
-function readDevice(): TrailerDevice {
-  const nav = navigator as Navigator & {
-    deviceMemory?: number
-    connection?: { saveData?: boolean }
-  }
-  return {
-    memory: nav.deviceMemory,
-    saveData: nav.connection?.saveData === true,
-    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  }
-}
-let device: TrailerDevice | null = null
-const once = () => () => {}
-const snapshot = () => (device ??= readDevice())
-
-function useDevice(fixed?: TrailerDevice) {
-  const read = useSyncExternalStore(once, snapshot, () => null)
-  return fixed ?? read
 }
 
 /** The keys that move focus across the home, as a D-pad does. */
@@ -100,154 +68,6 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
   event.preventDefault()
   target.focus()
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-}
-
-/** A TMDB image, or the sunken ground when there is none or it does not
- * load (the fixture has none). The ground stays bare: the caption or the
- * heading beside it already names the title (#2101). */
-function Still({
-  src,
-  kind,
-  sizes,
-  load,
-}: {
-  src?: string | null
-  kind: 'poster' | 'backdrop'
-  sizes: string
-  load: ImageLoad
-}) {
-  const [failed, fail] = useState(false)
-  if (!src || failed) return null
-  return (
-    <TmdbImage
-      src={src}
-      kind={kind}
-      sizes={sizes}
-      alt=""
-      load={load}
-      onError={() => fail(true)}
-      // An image that failed before hydration never calls onError.
-      ref={(img) => {
-        if (img?.complete && img.naturalWidth === 0) fail(true)
-      }}
-      className="size-full object-cover"
-    />
-  )
-}
-
-function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="relative aspect-video w-full overflow-hidden bg-sunken md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:w-[62%] md:rounded-bl-card"
-    >
-      <Still
-        src={film.backdrop ?? film.poster}
-        kind={film.backdrop ? 'backdrop' : 'poster'}
-        sizes="(min-width: 768px) 62vw, 100vw"
-        load="priority"
-      />
-      {embed && (
-        <iframe
-          title={'Trailer de ' + film.title}
-          src={embed}
-          tabIndex={-1}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="pointer-events-none absolute top-1/2 left-1/2 aspect-video h-full min-h-full w-auto min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
-        />
-      )}
-    </div>
-  )
-}
-
-/** Assistir, or Continuar de … where she stopped; both play at once as
- * the Continuar assistindo card does (#2101, #2103); and Ver trailer where a
- * trailer waits to be asked for. */
-function HeroActions({
-  film,
-  href,
-  trailer,
-  ask,
-}: {
-  film: HomeFilm
-  href: string
-  trailer: boolean
-  ask?: (asked: boolean) => void
-}) {
-  const action = heroAction(film)
-  return (
-    <div className="flex flex-wrap gap-3 pt-2">
-      <a
-        data-reload
-        href={action.playsAtOnce ? href + '&continuar=sim' : href}
-        data-home-row={-1}
-        className={buttonClass({ variant: 'primary', className: FOCUS })}
-      >
-        <PlayIcon />
-        {action.label}
-      </a>
-      {trailer && ask && (
-        <button
-          type="button"
-          data-home-row={-1}
-          onClick={() => ask(true)}
-          className={buttonClass({ variant: 'secondary', className: FOCUS })}
-        >
-          Ver trailer
-        </button>
-      )}
-    </div>
-  )
-}
-
-function FinderHero({
-  title,
-  film,
-  href,
-  trailerDevice,
-}: {
-  title: string
-  film: HomeFilm
-  href: string
-  /** For a story: the device as given, never the browser's. */
-  trailerDevice?: TrailerDevice
-}) {
-  const device = useDevice(trailerDevice)
-  const [asked, ask] = useState(false)
-  const embed = trailerEmbed(film.trailer)
-  const autoplay = device !== null && trailerAutoplay(film.trailer, device)
-  const playing = embed && (asked || autoplay) ? embed : null
-  const line = titleFacts(film)
-  return (
-    <section
-      aria-labelledby="finder-hero-title"
-      className="relative flex flex-col md:min-h-[min(66svh,700px)] md:justify-center"
-    >
-      <HeroArt film={film} embed={playing} />
-      <div className="relative flex flex-col gap-3 px-4 pt-5 pb-2 sm:px-8 md:w-[38%] md:min-w-80 md:py-12 lg:pl-12">
-        <p className="text-overline text-brand-ink">{title}</p>
-        <h2
-          id="finder-hero-title"
-          className="text-display text-fg font-stretch-condensed lg:text-display-wide"
-        >
-          {film.title}
-        </h2>
-        {line && <p className="text-body-m text-fg-2">{line}</p>}
-        {film.synopsis && (
-          <p className="line-clamp-3 max-w-[60ch] text-body-l text-fg">
-            {film.synopsis}
-          </p>
-        )}
-        <HeroActions
-          film={film}
-          href={href}
-          trailer={!!embed && !playing}
-          ask={ask}
-        />
-      </div>
-    </section>
-  )
 }
 
 function FinderRow({
@@ -285,7 +105,7 @@ function FinderRow({
                 }
                 className={cx(
                   'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-                  FOCUS,
+                  HERO_FOCUS,
                 )}
               >
                 <FinderCard film={film} priority={index < 2 && column < 6} />
@@ -333,7 +153,7 @@ function MenuFace({ viewers }: { viewers: readonly BarViewer[] }) {
 /** A row of the avatar menu. */
 export const FINDER_MENU_ITEM =
   'flex min-h-11 items-center rounded-md px-3 text-body-m text-fg no-underline hover:bg-sunken aria-[current=page]:text-brand-ink ' +
-  FOCUS
+  HERO_FOCUS
 
 /** The viewers' avatars open profile switching and settings. */
 export function FinderBarActions({
@@ -349,7 +169,7 @@ export function FinderBarActions({
       align="end"
       triggerClassName={cx(
         'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken',
-        FOCUS,
+        HERO_FOCUS,
       )}
       trigger={
         <>
@@ -375,6 +195,11 @@ type FinderHomeProps = {
   trailerDevice?: TrailerDevice
 }
 
+/** Where the hero's button goes: it plays at once, or a series she has not
+ * started opens its page. */
+const playHref = (film: HomeFilm, href: (id: string) => string) =>
+  href(film.id) + (heroAction(film).playsAtOnce ? '&continuar=sim' : '')
+
 function HomeLead({
   attendees,
   rows,
@@ -396,7 +221,7 @@ function HomeLead({
       {first ? (
         <>
           <p className="text-title-m">{first.title}</p>
-          <HeroActions film={first} href={href(first.id)} trailer={false} />
+          <HeroActions film={first} href={playHref(first, href)} />
         </>
       ) : (
         empty
@@ -406,7 +231,7 @@ function HomeLead({
     <FinderHero
       title={feature.title}
       film={feature.film}
-      href={href(feature.film.id)}
+      href={playHref(feature.film, href)}
       trailerDevice={trailerDevice}
     />
   ) : (
@@ -447,7 +272,10 @@ export function FinderHome({
           data-reload
           href="/perfis"
           data-home-row={-1}
-          className={buttonClass({ variant: 'secondary', className: FOCUS })}
+          className={buttonClass({
+            variant: 'secondary',
+            className: HERO_FOCUS,
+          })}
         >
           Pedir filme
         </a>

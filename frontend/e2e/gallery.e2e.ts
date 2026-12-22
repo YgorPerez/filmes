@@ -38,7 +38,7 @@ test.beforeEach(async ({ request }) => {
 })
 
 const resultCount = (page: Page) =>
-  page.locator('p[aria-live=polite]').filter({ hasText: /^[\d.]+$/ })
+  page.locator('p[aria-live=polite]').filter({ hasText: /^[\d.]+ títulos?$/ })
 
 /** The grid: Títulos under Todos and Anime, Filmes under Filmes and in
  * the rating mode. */
@@ -150,7 +150,7 @@ test(
     await tab(page, 'Explorar').click()
 
     await expect(page).toHaveURL(/\/explorar$/)
-    await expect(resultCount(page)).toHaveText(String(catalogSize))
+    await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
@@ -178,7 +178,7 @@ test(
       page.getByRole('button', { name: 'Tirar Drama' }),
     ).toBeVisible()
 
-    await expect(resultCount(page)).not.toHaveText(String(catalogSize))
+    await expect(resultCount(page)).not.toHaveText(`${catalogSize} títulos`)
     await farolIsOut(page)
 
     await page.goto('/explorar')
@@ -187,7 +187,7 @@ test(
     await expect(page).toHaveURL(/genero=Drama$/)
     await page.getByRole('button', { name: 'Tirar Drama' }).click()
     await expect(page).toHaveURL(/\/explorar$/)
-    await expect(resultCount(page)).toHaveText(String(catalogSize))
+    await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
     await expect(posters(page).first()).toBeVisible()
     // Nothing loads past the screen until its end comes on it, so "Mais
     // títulos" follows the last poster drawn, with no blank gap (#931).
@@ -240,7 +240,7 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   if (robots.ok())
     expect(await robots.text()).not.toMatch(/^Disallow: *\/(explorar)?\s*$/m)
 
-  await expect(resultCount(page)).toHaveText(String(catalogSize))
+  await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
   await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
@@ -279,7 +279,7 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
 
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
-  await expect(resultCount(page)).not.toHaveText(String(catalogSize))
+  await expect(resultCount(page)).not.toHaveText(`${catalogSize} títulos`)
   const seen = (await cardMenu(page, posters(page).first())).getByRole('link', {
     name: /^Entre para dizer que já viu /,
   })
@@ -310,7 +310,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 
   await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
   await expect(page).toHaveURL(/\/explorar\?maior_nota=sim&ordem=nota$/)
-  await expect(resultCount(page)).toHaveText('2')
+  await expect(resultCount(page)).toHaveText('2 títulos')
   await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
     /^As Horas Lentas \(2021\), 1h44, IMDb 7,4/,
   )
@@ -773,7 +773,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
     .getByRole('link', { name: 'Séries' })
     .click()
   await expect(page).toHaveURL(/\/explorar\?tipo=serie$/)
-  await expect(resultCount(page)).toHaveText('4')
+  await expect(resultCount(page)).toHaveText('4 títulos')
   const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
   await expect(shows).toHaveCount(4)
   const vila = shows.filter({
@@ -829,7 +829,7 @@ test('Todos mixes films and séries, each poster opens its own page, and Anime p
   await reactHydrated(anime)
   await anime.click()
   await expect(page).toHaveURL(/\/explorar\?tipo=anime$/)
-  await expect(resultCount(page)).toHaveText('2')
+  await expect(resultCount(page)).toHaveText('2 títulos')
   await expect(
     posters(page).getByRole('link', { name: /^Pequenos Espíritos/ }),
   ).toHaveAttribute('href', '/serie/tt9271302')
@@ -1151,7 +1151,7 @@ test('catalog preferences survive a new tab and stay with their owner', async ({
   await context.clearCookies()
   await loginAs(page, 'vera@example.org')
   await tab(page, 'Explorar').click()
-  await expect(resultCount(page)).toHaveText(String(catalogSize))
+  await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
   await expect(criterion).toBeVisible()
   await expect(page).toHaveURL(/\/explorar$/)
 })
@@ -1173,7 +1173,7 @@ test('catalog filters still work when the browser refuses storage', async ({
   await criterion.click()
   await expect(page).toHaveURL(/genero=Drama&curadoria=Q1204187$/)
   await page.goto('/explorar')
-  await expect(resultCount(page)).toHaveText(String(catalogSize))
+  await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
   await expect(page).toHaveURL(/\/explorar$/)
 })
 

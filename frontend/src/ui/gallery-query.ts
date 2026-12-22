@@ -445,7 +445,7 @@ export const GALLERY = {
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
   /** Under Séries (#1043). */
   leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
-  count: thousands,
+  count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
   /** A change of filters whose list takes long, or a read that failed

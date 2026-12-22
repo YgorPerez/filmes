@@ -206,8 +206,8 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 
 - **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro. No escolhido (`chosen.ts`) e no chip incluído, só o contorno, em volta do veludo claro (#1350).
 - **Marca** (logo-front, logo-fold, logo-shade): só o F do Finder (`ds/logo.tsx`), igual no claro e no escuro; o nome ao lado dele vai em fg.
-- **Veludo como texto** (brand-ink; dark-brand-ink): link, "Limpar", a aba atual escrita, a contagem do botão Filtros. No escuro sobe para rosa claro para ler sobre a sala.
-- **Veludo claro** (brand-tint): o fundo do que está escolhido sem ser a ação: todo escolhido (`chosen.ts`), com o contorno de veludo e o texto em fg (15:1 no claro, 13:1 no escuro), o botão Filtros com filtros ligados, a aba atual no topo.
+- **Veludo como texto** (brand-ink; dark-brand-ink): link, "Limpar", a aba atual escrita. No escuro sobe para rosa claro para ler sobre a sala.
+- **Veludo claro** (brand-tint): o fundo do que está escolhido sem ser a ação: todo escolhido (`chosen.ts`), com o contorno de veludo e o texto em fg (15:1 no claro, 13:1 no escuro), o botão Filtros com filtros ligados (também com o contorno e o texto em fg), a aba atual no topo.
 
 ### Secondary
 
@@ -313,7 +313,7 @@ Tela cheia no celular, painel à direita a partir de 900px. No topo, Fechar, o t
 
 ### Faixa de filtros: `filter-band.tsx`
 
-Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro ligado, que se tira com um toque ("Tirar Drama", "Tirar sem Terror"). Tirar um filtro dá o aviso com Desfazer.
+Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro ligado, que se tira com um toque ("Tirar Drama", "Tirar sem Terror"): o incluído na aparência do escolhido, nunca em veludo cheio, e o excluído na cor dele. No Explorar, todo chip da fileira tem a forma da poltrona (#2830). Tirar um filtro dá o aviso com Desfazer.
 
 ### Folha: `sheet.tsx`
 
@@ -351,9 +351,13 @@ Campo de texto (o Input do shadcn), área de texto (o Textarea) e seleção com 
 
 Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a quatro opções do mesmo eixo (Filmes ou Séries).
 
+### Recomendação em destaque: `finder-hero.tsx`
+
+O começo do Início e da Casa (#2830), igual ao do app: a imagem do filme, "Para você" em mark-ink (é o que o app acha), o título em **display**, os fatos, três linhas da sinopse e Assistir, o veludo da tela. No Início, a imagem vai de ponta a ponta no celular e fica à direita do texto a partir de 900px; sem imagem, ficam só as palavras, nunca uma caixa vazia. Com ela, "Pedir filme" é secundário. Com uma Sessão hoje, ela sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário. Enquanto as Prateleiras não chegam, o esqueleto tem a mesma forma.
+
 ### Card do Finder e menu de opções
 
-O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda com a Nota prevista e a Confiança conforme o espaço. O `CardMenu` de `card-menu.tsx` fica ao lado do link, sobre o canto superior direito da capa. Abre um painel sob o ⋯ (o `Popover`, #2745) com o nome do filme, os detalhes, a reprodução quando disponível e as ações da fileira.
+O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda com a Nota prevista e a Confiança conforme o espaço. O `CardMenu` de `card-menu.tsx` fica ao lado do link, sobre o canto superior direito da capa. Abre um painel sob o ⋯ (o `Popover`, #2745) com o nome do filme, Assistir quando dá para ver (o veludo do painel, com o ícone), Ver detalhes e as ações da fileira.
 
 ### Pôster e card do filme: `poster.tsx`, `poster-card.tsx`
 
@@ -399,7 +403,7 @@ As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma q
 
 ### O escolhido: `chosen.ts`
 
-O que ela escolheu tem uma aparência só: o contorno de veludo em volta do veludo claro, o texto em fg e em negrito, com o ✓ ou o número. O veludo cheio fica para a ação da tela: Contar, a Nova Sessão, o Editar Presentes e o formulário do Diário tinham três a seis veludos cheios ao lado do botão de enviar (#1350). É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro sozinho, sem o contorno, fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela, sem ela escolher ("sem nota" e "sem reação" no Diário e em Contar, o "a favor" do Declarado), fica no contorno neutro, sobre a superfície, com o ✓, enquanto é só o padrão (`CHOSEN_DEFAULT`). Pelo mesmo motivo, o botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
+O que ela escolheu tem uma aparência só: o contorno de veludo em volta do veludo claro, o texto em fg e em negrito, com o ✓ ou o número. O veludo cheio fica para a ação da tela: Contar, a Nova Sessão, o Editar Presentes e o formulário do Diário tinham três a seis veludos cheios ao lado do botão de enviar (#1350). É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro sozinho, sem o contorno, fica para o que está ligado sem ser escolha (a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela, sem ela escolher ("sem nota" e "sem reação" no Diário e em Contar, o "a favor" do Declarado), fica no contorno neutro, sobre a superfície, com o ✓, enquanto é só o padrão (`CHOSEN_DEFAULT`). Pelo mesmo motivo, o botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
 
 ### Linha de Evidência: `evidence-line.tsx`
 
@@ -407,7 +411,7 @@ Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app)
 
 ### Página do filme
 
-Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela por `ui/film-page.tsx`, a Galeria por `ui/film-view-sheet.tsx`, e a Ficha técnica é `ui/film-view-details.tsx`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (o veludo da tela, de ponta a ponta), as ações de um toque duas a duas e a escala de nota; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
+Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela por `ui/film-page.tsx`, a Galeria por `ui/film-view-sheet.tsx`, e a Ficha técnica é `ui/film-view-details.tsx`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (Assistir, o veludo da tela, de ponta a ponta no celular; para a visitante, ele leva a Entrar; sem fonte, é o contorno que diz por quê); a fileira de ações, a mesma no filme e na série: Quero ver, Vi (que abre a Nota), Compartilhar e Mais, com o arquivo ou link próprio e o Baixar no celular dentro de Mais; os atalhos das seções, com a cara das abas do app, que levam até a seção sem esconder nenhuma; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
 
 ### Esqueletos: `skeleton.tsx`
 
