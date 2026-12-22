@@ -286,11 +286,13 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
       .getByRole('img', { name: 'Finder' })
       .boundingBox()
     // Explorar's heading is the screen reader's (#2715): its search row
-    // starts the page.
+    // starts the page. Você starts with her face, beside her name (#2834).
     const title = await (
       /^\/(explorar|lancamentos)/.test(path)
         ? page.getByRole('search')
-        : page.getByRole('heading', { level: 1 })
+        : path === '/voce'
+          ? page.locator('main header > *').first()
+          : page.getByRole('heading', { level: 1 })
     ).boundingBox()
     expect(title?.x, path).toBe(brand?.x)
   }

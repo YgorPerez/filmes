@@ -12,6 +12,20 @@ import {
 import { cx } from './ds/cx'
 import { SkeletonText } from './ds/skeleton'
 
+const STATUS_INK = {
+  active: 'text-fg',
+  refused: 'text-error',
+  unavailable: 'text-fg-2',
+}
+
+/** What the Casa's services answer now: one read for the whole page. */
+export const useServiceStatus = (household: string, enabled = true) =>
+  useQuery({
+    queryKey: ['casa', household, 'servicos'],
+    queryFn: () => readHouseholdServiceStatus({ data: household }),
+    enabled,
+  })
+
 export function ServiceStatusBadge<Service extends keyof ServiceDetails>({
   household,
   service,
@@ -24,10 +38,7 @@ export function ServiceStatusBadge<Service extends keyof ServiceDetails>({
     refused: string
   }
 }) {
-  const read = useQuery({
-    queryKey: ['casa', household, 'servicos'],
-    queryFn: () => readHouseholdServiceStatus({ data: household }),
-  })
+  const read = useServiceStatus(household)
   if (read.isPending) return <SkeletonText width="24ch" />
   const status = read.data?.[service] as
     | ServiceStatus<ServiceDetails[Service]>
@@ -36,10 +47,7 @@ export function ServiceStatusBadge<Service extends keyof ServiceDetails>({
   return (
     <p
       data-service-status={status.state}
-      className={cx(
-        'text-meta',
-        status.state === 'active' ? 'text-ink' : 'text-ink-2',
-      )}
+      className={cx('text-meta', STATUS_INK[status.state])}
     >
       {statusLine(status, copy)}
     </p>

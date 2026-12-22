@@ -17,6 +17,7 @@ import {
   reactHydrated,
   pastSignUpStep,
   velvets,
+  unfold,
 } from './support'
 
 // On desktop, the sign-in test and Continuar assistindo both configure the
@@ -157,6 +158,7 @@ async function configureCasa(
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
   const access = page.getByRole('region', { name: 'Acesso compartilhado' })
+  await unfold(access)
   await page.getByLabel('Identificador da Casa').fill(identifier)
   await page.getByLabel('Nova senha da Casa').fill(password)
   await page.getByRole('button', { name: 'Salvar acesso' }).click()

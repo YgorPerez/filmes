@@ -117,6 +117,26 @@ export const HOUSEHOLD: Props<typeof HouseholdScreen>['household'] = {
   },
 }
 
+/** The same Casa with every service set up and a TV paired. */
+export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
+  ...HOUSEHOLD,
+  access: {
+    opened: true,
+    status: { identifier: 'sala-azul', configuredOn: '20 nov 2026' },
+  },
+  debrid: { service: 'torbox', configuredOn: '2026-11-12', torrentio: false },
+  deepl: { configuredOn: '2026-11-14' },
+  openSubtitles: { username: 'casa-do-bruno', configuredOn: '2026-11-15' },
+  tvs: [
+    {
+      id: 'tv-da-sala-4f2a',
+      name: 'TV da sala',
+      pairedOn: '2026-11-10',
+      target: true,
+    },
+  ],
+}
+
 export const DEFAULT_CHOICES: NonNullable<
   Props<typeof HouseholdScreen>['defaults']
 >['choices'] = {
