@@ -598,7 +598,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
   )
 }
 
-const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-11 px-3`
+const ARROW = buttonClass({ variant: 'secondary', className: 'w-11 px-0' })
 
 /** A film of the Lista: its place when numbered, a small poster, the
  * title, her note, and the arrows and "Tirar". With the JavaScript, an
