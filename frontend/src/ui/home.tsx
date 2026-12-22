@@ -30,9 +30,12 @@ import { RowCover } from './row-cover'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { FinderCard } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
-import { PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
+import {
+  FinderCard,
+  FinderCardSkeleton,
+  ShelfRowSkeleton,
+} from './ds/finder-card'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
@@ -379,7 +382,7 @@ function GrowingRow({
       ))}
       {row.busy && (
         <ShelfItem>
-          <PosterCardSkeleton />
+          <FinderCardSkeleton />
           <span role="status" className="sr-only">
             {SHELVES.loadingMore}
           </span>

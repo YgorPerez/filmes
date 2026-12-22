@@ -120,12 +120,12 @@ test(
     await loginAsBruno(page)
     await page.goto('/sessoes')
     await page.goto('/explorar')
-    const more = page.locator('summary', { hasText: 'Mais ações' }).first()
+    const more = page.getByRole('button', { name: /^Opções: / }).first()
     await reactHydrated(more)
     await press(more, isMobile)
-    const open = page
-      .getByRole('link', { name: 'Abrir a página do filme' })
-      .first()
+    const open = page.getByRole('dialog').getByRole('link', {
+      name: 'Ver detalhes',
+    })
     await press(open, isMobile)
     await expect(page).not.toHaveURL(/\/explorar$/)
 

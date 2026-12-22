@@ -552,12 +552,11 @@ export const GALLERY = {
     mark === null
       ? `Já vi ${title}`
       : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${ratingText(mark)}`}`,
+  /** The ⋯ menu's row that opens the strip (#2718). */
+  seenAction: 'Já vi',
   undo: 'Desfazer',
-  actions: 'Mais ações',
-  openFilm: 'Abrir a página do filme',
-  /** The "…" menu's toggle (#566), and the mark it leaves on the poster. */
+  /** The ⋯ menu's toggle (#566). */
   wantToWatch: 'Quero ver',
-  onMyList: 'Na minha lista',
   /** A film only an imported list has: removed at its service. */
   onImported: (service: string) => `Na sua lista do ${service}`,
   removeAt: (service: string) => `Para tirar, tire no ${service}.`,
