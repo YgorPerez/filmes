@@ -149,3 +149,28 @@ export function linkRoute(link: string) {
   const place = linkPlace(link)
   return place && placePath(place)
 }
+
+/** The pages outside her shell: each one starts her history over. */
+const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
+
+/** How the router reaches the path of the page she sees (#2755): a page she
+ * came through is gone back to, kept as she left it (its scroll, Explorar's
+ * results), and a new one goes on top. */
+export function routeMove(
+  stack: readonly string[],
+  path: string,
+): { move: 'stay' | 'push' | 'pop' | 'reset'; stack: string[] } {
+  const top = stack.at(-1)
+  if (top === path) return { move: 'stay', stack: [...stack] }
+  if (!top || OUTSIDE.test(top) || OUTSIDE.test(path))
+    return { move: 'reset', stack: [path] }
+  const at = stack.indexOf(path)
+  if (at >= 0) return { move: 'pop', stack: stack.slice(0, at + 1) }
+  return { move: 'push', stack: [...stack, path] }
+}
+
+/** Her history after a path the router took itself: a link, or the
+ * system's Back. */
+export function routeSeen(stack: readonly string[], path: string) {
+  return routeMove(stack, path).stack
+}

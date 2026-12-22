@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { linkPlace, linkRoute, screenPath } from './routes.ts'
+import {
+  linkPlace,
+  linkRoute,
+  routeMove,
+  routeSeen,
+  screenPath,
+} from './routes.ts'
 
 const shelf = { kind: 'shelf' }
 
@@ -135,4 +141,60 @@ void test('the router takes a link on the site path of its page', () => {
   assert.equal(linkRoute('finder://nome/Q42'), '/nome/Q42')
   assert.equal(linkRoute('finder://explorar'), '/explorar')
   assert.equal(linkRoute('finder://play/tt9000102'), null)
+})
+
+void test('a new page goes on top of the pages she came through', () => {
+  assert.deepEqual(routeMove(['/'], '/explorar'), {
+    move: 'push',
+    stack: ['/', '/explorar'],
+  })
+  assert.deepEqual(routeMove(['/', '/explorar'], '/filme/tt9000601'), {
+    move: 'push',
+    stack: ['/', '/explorar', '/filme/tt9000601'],
+  })
+})
+
+void test('the page she is on stays as it is', () => {
+  assert.deepEqual(routeMove(['/', '/explorar'], '/explorar'), {
+    move: 'stay',
+    stack: ['/', '/explorar'],
+  })
+})
+
+void test('a page she came through is gone back to, kept as she left it', () => {
+  assert.deepEqual(
+    routeMove(['/', '/explorar', '/filme/tt9000601'], '/explorar'),
+    { move: 'pop', stack: ['/', '/explorar'] },
+  )
+  assert.deepEqual(
+    routeMove(['/', '/explorar', '/sessoes', '/sessoes/abc'], '/'),
+    { move: 'pop', stack: ['/'] },
+  )
+})
+
+void test('the login, the picker, the pairing and the downloads start over', () => {
+  assert.deepEqual(routeMove(['/', '/explorar'], '/perfis'), {
+    move: 'reset',
+    stack: ['/perfis'],
+  })
+  assert.deepEqual(routeMove(['/perfis'], '/'), {
+    move: 'reset',
+    stack: ['/'],
+  })
+  assert.deepEqual(routeMove(['/entrar'], '/parear'), {
+    move: 'reset',
+    stack: ['/parear'],
+  })
+  assert.deepEqual(routeMove(['/downloads'], '/downloads/ana'), {
+    move: 'reset',
+    stack: ['/downloads/ana'],
+  })
+})
+
+void test('a path the router took itself is followed in her history', () => {
+  const stack = ['/', '/explorar', '/filme/tt9000601']
+  assert.deepEqual(routeSeen(stack, '/filme/tt9000601'), stack)
+  assert.deepEqual(routeSeen(stack, '/'), ['/'])
+  assert.deepEqual(routeSeen(stack, '/sessoes/abc'), [...stack, '/sessoes/abc'])
+  assert.deepEqual(routeSeen(stack, '/perfis'), ['/perfis'])
 })

@@ -1,1 +1,5 @@
-export { RoutePage as default } from '../../route-page'
+import { RoutePage } from '../../route-page'
+
+export default function Downloads() {
+  return <RoutePage path="/downloads" />
+}
