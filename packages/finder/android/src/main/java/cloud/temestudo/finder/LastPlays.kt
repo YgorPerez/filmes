@@ -15,8 +15,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The torrent each title last played from and where it stopped (#2846): its next play starts from the
- * bytes the device kept, before the server or the torrent answer. In the app's cache, for [KEPT_MS],
+ * The torrent or link each title last played from and where it stopped (#2846, #2889): its next play
+ * starts from the bytes the device kept, or from the link, before the server or the torrent answer. In the app's cache, for [KEPT_MS],
  * the [KEPT] newest; the app's own cache clearing and leaving the account delete them.
  */
 internal class LastPlays(private val folder: File, private val now: () -> Long = System::currentTimeMillis) {
