@@ -6,7 +6,7 @@ name: PC service
   pull_request:
     paths:
       - 'packages/pc-service/**'
-      - 'packages/finder/android/engine/pin.env'
+      - 'packages/finder/android/engine/**'
       - '.github/workflows/pc-service.yml'
   push:
     tags:

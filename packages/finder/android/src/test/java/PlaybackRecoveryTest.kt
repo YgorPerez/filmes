@@ -13,6 +13,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlaybackRecoveryTest {
+    @Test fun withOthersReadyAStallIsGivenUpSooner() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, waiting = true, others = true))
+        assertFalse(watch.stalled(7999, 20, 25, waiting = true, others = true))
+        assertTrue(watch.stalled(8000, 20, 25, waiting = true, others = true))
+    }
+
     @Test fun aGrowingBufferRestartsTheStallClock() {
         val watch = StallWatch()
         assertFalse(watch.stalled(0, 20, 25, true))

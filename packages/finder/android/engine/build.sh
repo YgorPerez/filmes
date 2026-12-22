@@ -3,8 +3,8 @@
 # rivulet-engine (formerly stremio-server-go, MIT) in library mode, plus the
 # JNI bridge, for each Android ABI given, into <out>/jniLibs/<abi>/.
 #
-# The engine's source comes from the Go module proxy at the version pinned in
-# pin.env, shared with the PC service, and must match its checksum. Needs
+# source.sh gets the engine's source, pinned, checked and patched, for this
+# build and the PC service's. Needs
 # Go >= 1.27.4 and NDK r27
 # (ANDROID_NDK_HOME, or the newest r27 under ANDROID_HOME/ndk).
 # Usage: build.sh <out> <abi>...
@@ -12,9 +12,9 @@ set -euo pipefail
 out=$1
 shift
 here=$(cd "$(dirname "$0")" && pwd)
-. "$here/pin.env"
+. "$here/source.sh"
 
-stamp="$VERSION $SUM $(sha256sum "$here/engine_jni.c" "$0" "$here/pin.env" | sha256sum | cut -c1-16)"
+stamp="$VERSION $SUM $(sha256sum "$here/engine_jni.c" "$0" "$here/pin.env" "$here/source.sh" "$here/shared-limits.patch" | sha256sum | cut -c1-16)"
 pending=()
 for abi in "$@"; do
   [ "$(cat "$out/.stamp-$abi" 2>/dev/null)" = "$stamp" ] || pending+=("$abi")
@@ -26,10 +26,9 @@ ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/27.* 2>/dev/null | sort -V | tail -n 
 [ -d "$ndk" ] || { echo "NDK r27 not found: set ANDROID_NDK_HOME" >&2; exit 1; }
 clang=$ndk/toolchains/llvm/prebuilt/$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64/bin
 
-module=$(cd "$here" && go mod download -json "github.com/rivulet-kodi/rivulet-engine@$VERSION")
-dir=$(printf '%s' "$module" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p')
-sum=$(printf '%s' "$module" | sed -n 's/^[[:space:]]*"Sum": "\(.*\)",$/\1/p')
-[ "$sum" = "$SUM" ] || { echo "rivulet-engine $VERSION checksum $sum, expected $SUM" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+engine_source "$work"
 
 for abi in "${pending[@]}"; do
   case $abi in

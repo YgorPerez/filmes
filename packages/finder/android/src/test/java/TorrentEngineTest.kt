@@ -28,6 +28,9 @@ class FakeEngine : EngineServer {
     var dead = ""
     /** Torrents that open and send no byte of their video, by the same letter. */
     var silent = ""
+    /** The length of the video the engine tells, and whether nobody sends its end. */
+    var length: Long? = null
+    var endless = false
     /** How many more reads of a video go unanswered. */
     var late = 0
     var stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
@@ -48,7 +51,10 @@ class FakeEngine : EngineServer {
                     path.matches(Regex("/[0-9a-f]{40}/\\d+")) ->
                         if (late-- > 0) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
                         else if (path[1] in silent) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                        else if (endless && !request.getHeader("Range").orEmpty().startsWith("bytes=0-"))
+                            MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
                         else MockResponse().setResponseCode(206).setBody("video")
+                            .apply { length?.let { setHeader("Content-Range", "bytes 0-4/$it") } }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -131,21 +137,35 @@ class TorrentEngineTest {
 
     @Test fun aTorrentThatSendsNoVideoIsUnavailable() {
         val url = engine.open(torrent())
-        engine.firstBytes(url)
+        engine.bothEnds(url)
         assertEquals("bytes=0-65535", fake.requests.last().getHeader("Range"))
         fake.silent = "a"
-        assertThrows(TorrentUnavailable::class.java) { engine.firstBytes(url) }
+        assertThrows(TorrentUnavailable::class.java) { engine.bothEnds(url) }
+    }
+
+    /** #2780: the player reads the index at the end before it shows anything. */
+    @Test fun aTorrentThatSendsOnlyTheStartOfItsVideoIsUnavailable() {
+        val impatient = TorrentEngine(fake, OkHttpClient(), silentMs = 200)
+        val url = impatient.open(torrent())
+        fake.length = 1_000_000
+        impatient.bothEnds(url)
+        fun ranges() = fake.requests.mapNotNull { it.getHeader("Range") }
+        assertEquals(listOf("bytes=0-65535", "bytes=934464-999999"), ranges())
+        fake.endless = true
+        assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) }
+        // The start, once read, is not asked for again.
+        assertEquals(2, ranges().count { it == "bytes=0-65535" })
     }
 
     @Test fun aTorrentOnItsWayIsWaitedForLongerThanASilentOne() {
         val impatient = TorrentEngine(fake, OkHttpClient(), silentMs = 200)
         val url = impatient.open(torrent())
         fake.late = 2
-        impatient.firstBytes(url)
+        impatient.bothEnds(url)
         assertEquals(3, fake.paths().count { it == "GET /$hash/2" })
         fake.late = 2
         fake.stats = """{"peers":1,"downloadSpeed":0}"""
-        assertThrows(TorrentUnavailable::class.java) { impatient.firstBytes(url) }
+        assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) }
         assertEquals(4, fake.paths().count { it == "GET /$hash/2" })
     }
 

@@ -157,11 +157,12 @@ internal class StallWatch {
     private var since = 0L
     private var position = -1L
     private var buffered = -1L
-    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean): Boolean {
+    /** With [others] ready to take over, it gives up sooner. */
+    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false): Boolean {
         if (!waiting || at != position || end > buffered) since = now
         position = at
         buffered = end
-        if (now - since < 15_000L) return false
+        if (now - since < (if (others) 8_000L else 15_000L)) return false
         since = now
         return true
     }

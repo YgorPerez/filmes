@@ -105,6 +105,8 @@ open class ViewingActivity : Activity() {
     }
     /** The alternatives preparing side by side after a failure (#2588). */
     private var race: SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>? = null
+    /** The [resolution] the race answers to: another one started since, and its answers are late. */
+    private var raceRequest = 0
     /** Reads the frames of the seek-bar thumbnails (#1948) on this device. */
     internal open val frameReaders: FrameReaders = RetrieverReaders
     internal open val thumbnailWorker: java.util.concurrent.Executor by lazy {
@@ -1203,12 +1205,13 @@ open class ViewingActivity : Activity() {
         val source = playingSource ?: return
         val player = titleView?.player ?: return
         if (!stallWatch.stalled(android.os.SystemClock.elapsedRealtime(), player.currentPosition, player.bufferedPosition,
-            !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) return
+            !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING, race?.playing == true)) return
         remember()
         val at = player.currentPosition
         recovering = true
         active = source.next
         trace.media(stalled = true)
+        if (goOnWithOthers(source)) return
         if (source.manual || (remaining <= 0 && deviceTried > 0 && language.requested == null)) {
             savePosition()
             rememberFailure(source.data)
@@ -1241,6 +1244,30 @@ open class ViewingActivity : Activity() {
             recoveryActions()
         }
     }
+    /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
+    private fun goOnWithOthers(source: Source): Boolean {
+        val going = race?.takeIf { it.playing } ?: return false
+        outcomes.failed()
+        rememberFailure(source.data)
+        nextEpisode.clear()
+        showTransport()
+        stopSource()
+        source.torrent?.let(::closeTorrent)
+        fellBack = true
+        operation = "replacement"
+        raceRequest = ++resolution
+        loading.search(PlaybackRecovery.attemptNote(deviceTried + 2))
+        recoveryActions()
+        return going.lost(TorrentUnavailable("stopped"))
+    }
+
+    /** What the race still holds beside the source in play closes: that one plays by itself now. */
+    private fun settleRace(source: Source) {
+        race?.settle()
+        race = null
+        releaseTorrents(keep = source.torrent)
+    }
+
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
     /** The callbacks for a pair of choices on the loading screen. */
@@ -1608,9 +1635,10 @@ open class ViewingActivity : Activity() {
                 opened is JSONObject
             }
             // The first torrent may have nobody sharing it: the others are checked beside it (#2699).
-            // Her last file reopens by itself: it opened before.
-            if (manual || choice != null || fileId == body.optString("preferredFile")) open()
-            else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open)
+            // Her last file leads them: whoever shared it may be gone (#2780). One she picked opens by itself.
+            if (manual || choice != null || body.optBoolean("pickedFile")) open()
+            else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open,
+                first = body.optString("preferredFile").ifEmpty { null })
         }
     }
 
@@ -1737,7 +1765,7 @@ open class ViewingActivity : Activity() {
         opening: (okhttp3.Call?) -> Unit, withBytes: Boolean = false, done: (Result<JSONObject>) -> Boolean,
     ) = torrentWorker.execute {
         if (stale()) return@execute
-        val url = runCatching { engine.open(torrent, opening).also { if (withBytes && !stale()) engine.firstBytes(it, opening) } }
+        val url = runCatching { engine.open(torrent, opening).also { if (withBytes && !stale()) engine.bothEnds(it, opening) } }
         opening(null)
         if (!stale()) observe(engine, torrent, response.optString("fileId"), url.exceptionOrNull())
         main.post {
@@ -1838,13 +1866,15 @@ open class ViewingActivity : Activity() {
      * opened, or a failure of the provider as a whole, the resolver's own [step] goes on, and says
      * what it says; with fewer than two files, [alone] does.
      */
-    private fun raceFiles(id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step) {
+    private fun raceFiles(
+        id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step, first: String? = null,
+    ) {
         val excluded = failedFiles + blockedFiles + preparingFiles
-        val candidates = raceCandidates(data, failed, excluded, store.quality().limit(qualityLimit), language.requested)
+        val candidates = raceCandidates(data, failed, excluded, store.quality().limit(qualityLimit), language.requested, first)
         // A source still on screen keeps playing while the resolver's step looks for the next.
         if (candidates.size < 2 || ended || controls.prepared != null) return alone()
-        val request = ++resolution
-        fun current() = !ended && request == resolution
+        race?.cancel()
+        raceRequest = ++resolution
         nextEpisode.clear()
         showTransport()
         stopSource()
@@ -1859,6 +1889,7 @@ open class ViewingActivity : Activity() {
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
         var failures = 0
         lateinit var self: SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>
+        fun current() = !ended && race === self && raceRequest == resolution
         val timers = object : RaceTimers {
             override fun schedule(ms: Long, run: () -> Unit) = raceTimers.schedule(ms) { if (current()) run() else self.cancel() }
             override fun cancel(handle: Any) = raceTimers.cancel(handle)
@@ -1878,16 +1909,20 @@ open class ViewingActivity : Activity() {
                 failures++
             },
             waiting = { if (current() && controls.prepared == null) loading.note(READY_WAIT) },
-            tried = { if (wanted != null && current()) loading.note(note(it)) },
+            tried = { if (wanted != null && current() && !self.playing) loading.note(note(it)) },
             finished = { result ->
-                if (race === self) race = null
-                if (current()) {
+                val wantedStill = current()
+                // One that won stays: the others wait beside it.
+                if (race === self && result.isFailure) race = null
+                if (wantedStill) {
                     deviceTried += failures
                     if (wanted != null) languageTried += failures
+                    failures = 0
                     result.fold({ (_, ready) -> startAlternative(id, ready.first, ready.second, step) }, { step() })
                 }
             },
             check = SourceRace.Check({ it.has("torrent") }) { d, cancel, done -> checkTorrent(d, cancel, ::current, done) },
+            keepsOthers = true,
         )
         race = self
         self.start()
@@ -2132,7 +2167,7 @@ open class ViewingActivity : Activity() {
             val restore = rollback
             controls.prepared = null
             prepared = null
-            releaseTorrents(keep = restore?.torrent)
+            if (race?.playing != true) releaseTorrents(keep = restore?.torrent)
             report()
             // A relay that failed is the same file again, read directly.
             if (source.direct == null) outcomes.failed()
@@ -2145,6 +2180,7 @@ open class ViewingActivity : Activity() {
                     return@post
                 }
                 val direct = source.direct
+                if (direct == null && restore == null && goOnWithOthers(source)) return@post
                 if (direct == null) {
                     rememberFailure(source.data)
                     deviceTried++
@@ -2189,7 +2225,7 @@ open class ViewingActivity : Activity() {
             listen(source)
             readFile(source)
             played = playingResolution(source.data, source.next) ?: 0
-            releaseTorrents(keep = source.torrent)
+            if (race?.playing != true) releaseTorrents(keep = source.torrent)
             active = source.next
             sourceAction(failed = false)
             controls.prepared = current
@@ -2204,10 +2240,12 @@ open class ViewingActivity : Activity() {
             readThumbnails(identity, source.url, current.duration.toLong()) { controls.prepared === current }
             var credits = false
             var ticks = 0
+            val started = current.currentPosition
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
                     if (++ticks % OBSERVE_EVERY == 0) observePlaying(source)
+                    if (race?.playing == true && current.currentPosition - started >= SETTLED_MS) settleRace(source)
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) savePosition()
@@ -2572,6 +2610,8 @@ open class ViewingActivity : Activity() {
 
 /** How long a title plays before its thumbnails are read. */
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
+/** How much of a source plays before the others the race got ready close. */
+private const val SETTLED_MS = 20_000L
 
 /** The next steps of a failed play that leave the player for the app (#2171). */
 private val LEAVING = setOf("settings", "casa", "signin", "terms")
