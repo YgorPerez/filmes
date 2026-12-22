@@ -20,7 +20,7 @@ import {
   asksForAPessoa,
 } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
-import { GalleryScreen } from '#/ui/gallery'
+import { GalleryScreen, SlowRead } from '#/ui/gallery'
 import {
   ratingModeQuery,
   galleryQuery,
@@ -34,7 +34,7 @@ import { useKeptListPages } from '#/ui/social-queries'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { loginBack } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
-import { OpenPage, OpenPagePending } from '#/ui/open-page'
+import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { useVisitorSignIn } from '#/ui/visitor-sign-in'
 import { adminPushAlert } from '#/content/push-alert'
 import { readExplorePreview } from '#/content/explore-preview'
@@ -104,6 +104,7 @@ export const Route = createFileRoute('/explorar')({
   headers: ({ match }) => openPageHeaders(match.context.owner),
   component: ExploreRoute,
   pendingComponent: OpenPagePending,
+  errorComponent: OpenPageFailed,
 })
 
 async function ratingModeArrivals(
@@ -214,10 +215,33 @@ function CatalogRoute() {
   }
   const sessions =
     useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const list = useKeptListPages(galleryQuery(search, person))
-  if (list === null) return <PageSkeleton shape="grid" />
+  const { list, failed, slow, retry } = useKeptListPages(
+    galleryQuery(search, person),
+  )
+  // A read that failed or takes long says so, with Tentar de novo, never a
+  // skeleton for good (#2710).
+  if (list === null)
+    return failed ? (
+      <GalleryScreen
+        gallery={null}
+        search={search}
+        arrivals={arrivals}
+        onRetry={retry}
+      />
+    ) : (
+      <>
+        {slow && (
+          <div className="mx-auto w-full max-w-page px-4 pt-4 min-[900px]:max-w-wide">
+            <SlowRead onRetry={retry} />
+          </div>
+        )}
+        <PageSkeleton shape="grid" />
+      </>
+    )
   return (
     <GalleryScreen
+      slow={slow}
+      onRetry={retry}
       sheet={
         search.q
           ? {
