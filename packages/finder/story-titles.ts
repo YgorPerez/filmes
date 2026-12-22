@@ -300,6 +300,7 @@ export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
+  unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
 })
 
