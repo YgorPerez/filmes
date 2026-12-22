@@ -5,7 +5,6 @@ import {
   type KeyboardEvent,
   type Ref,
 } from 'react'
-import { useHydrated } from '@tanstack/react-router'
 import { Combobox } from './ds/combobox'
 import { FilmCover } from './ds/film-cover'
 import { FilmTitle } from './ds/film-cover'
@@ -355,8 +354,7 @@ export function CatalogCombobox<T>({
     options.filter((o) => o.item.film).map((o) => o.item.key),
   )
   return (
-    // Typed before the page hydrates, the text would be lost.
-    <div inert={!useHydrated()} className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-xs">
       <FieldName field={field} label={label} hint={hint} />
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />

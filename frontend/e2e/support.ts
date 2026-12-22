@@ -414,11 +414,11 @@ export async function callPresente(page: Page, name: string) {
   await chip.check()
 }
 
-/** Opens the combobox of "Chamar mais alguém" (a select before the
- * JavaScript) and takes `option` of its list. */
+/** Opens the combobox of "Chamar mais alguém" and takes `option` of its
+ * list. */
 export async function pickOther(page: Page, option: Locator) {
   const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.click()
   await page
     .getByRole('listbox', { name: 'Pessoas para chamar' })

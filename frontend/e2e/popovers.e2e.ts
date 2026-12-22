@@ -89,7 +89,6 @@ test(
     await toStep(page, 'quem')
     const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
     const list = page.getByRole('listbox', { name: 'Pessoas para chamar' })
-    await expect(field).toHaveJSProperty('tagName', 'INPUT')
     await reactHydrated(field)
 
     await press(field, isMobile)

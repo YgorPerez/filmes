@@ -94,7 +94,7 @@ import {
 } from '#/content/paths'
 import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
-import { ValidatedForm, PostAnswers } from './post-form'
+import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
 import { FilmPlayer, FilmWatchForm, PLAY_WIDTH } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
@@ -1237,7 +1237,7 @@ function RatingForm({
 const ROW_ACTION = buttonClass({
   variant: 'quiet',
   className:
-    'w-full min-h-14 flex-col gap-1 rounded-md border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken ' +
+    'w-full min-h-14 flex-col gap-1 rounded-md disabled:opacity-100 border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken ' +
     CHOSEN_PRESSED,
 })
 
@@ -1350,6 +1350,8 @@ function ActionRow({
   extra: string
 } & ReturnType<typeof useRowPanel>) {
   const { viewer } = page
+  // Vi and Mais open what only React shows: until then they take no tap (#984).
+  const waiting = !useHydrated()
   return (
     <div className="grid grid-cols-4 items-start gap-1">
       <WantAction viewer={viewer} action={action} login={login} />
@@ -1359,6 +1361,7 @@ function ActionRow({
         login={login}
         action={action}
         open={panel === 'seen'}
+        waiting={waiting}
         onToggle={() => toggle('seen')}
       />
       <ShareButton
@@ -1372,6 +1375,7 @@ function ActionRow({
         type="button"
         aria-expanded={panel === 'more'}
         aria-controls={extra}
+        disabled={waiting}
         className={rowAction(panel === 'more')}
         onClick={() => toggle('more')}
       >
@@ -1473,6 +1477,7 @@ function SeenToggle({
   login,
   action,
   open,
+  waiting,
   onToggle,
 }: {
   kind: Kind
@@ -1480,6 +1485,7 @@ function SeenToggle({
   login: string
   action: string
   open: boolean
+  waiting: boolean
   onToggle: () => void
 }) {
   if (!viewer)
@@ -1500,6 +1506,7 @@ function SeenToggle({
       aria-pressed={watched}
       aria-expanded={open}
       aria-controls={FILM_RATING_ID}
+      disabled={waiting}
       onClick={onToggle}
     >
       {face}

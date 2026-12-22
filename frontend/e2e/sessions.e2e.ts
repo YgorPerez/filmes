@@ -2449,7 +2449,7 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   // Teo is in no Casa of hers: he comes through the combobox, by name.
   await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
   const field = who.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.fill('te')
   await snap(page, info, 'sessoes-nova-quem-combobox')
   await who.getByRole('option', { name: 'Teo', exact: true }).click()
