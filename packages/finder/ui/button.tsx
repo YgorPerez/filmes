@@ -10,6 +10,7 @@ import { Platform, Pressable, View } from 'react-native'
 import { cn } from '@/cn'
 import { useLanding } from '../use-landing'
 import { choiceLook, type ChoiceVariant } from '../choice-look'
+import { focusOn } from '../question'
 import { startsFocus } from '../tv-focus'
 import { TextClassContext } from './text'
 
@@ -58,6 +59,7 @@ function Button({
   excluded,
   children,
   hasTVPreferredFocus,
+  onFocus,
   ref,
   ...props
 }: ButtonProps) {
@@ -78,6 +80,10 @@ function Button({
         {...props}
         hasTVPreferredFocus={startsFocus(Platform.isTV, hasTVPreferredFocus)}
         ref={landing}
+        onFocus={(event) => {
+          if (Platform.isTV) focusOn(landing.current)
+          onFocus?.(event)
+        }}
         className={cn(look.box, className)}
       >
         {look.face && <View className={look.face} />}

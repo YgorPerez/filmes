@@ -78,7 +78,6 @@ import {
   useState,
 } from 'react'
 import {
-  Alert,
   useColorScheme,
   AppState,
   Linking,
@@ -213,6 +212,9 @@ import {
   deadline,
   phoneRead,
 } from './page-cache'
+import { ask } from './question'
+import { Questions } from './questions'
+import { toast } from './toast'
 
 const device: {
   origin: string
@@ -276,10 +278,9 @@ function showViewing(
   watch: (body: string) => void,
 ) {
   if (!opened.keep) spend()
-  if (opened.notice) Alert.alert(opened.notice)
+  if (opened.notice) toast(opened.notice)
   if (opened.viewing) watch(JSON.stringify(opened.viewing))
-  else if (!opened.notice)
-    Alert.alert('Não foi possível encontrar esse episódio.')
+  else if (!opened.notice) toast('Não foi possível encontrar esse episódio.')
 }
 /** A Continuar no app she has not opened yet, kept on the phone (#2577). */
 const pendingLink = pendingLinks({
@@ -1124,14 +1125,11 @@ function ShowEpisodes({
                   }
                   if (undo || count <= 1) change()
                   else
-                    Alert.alert(
-                      'Vi até aqui',
-                      confirmEpisodes(progress.name, count),
-                      [
-                        { text: 'Cancelar', style: 'cancel' },
-                        { text: 'Confirmar', onPress: change },
-                      ],
-                    )
+                    ask({
+                      title: 'Vi até aqui',
+                      text: confirmEpisodes(progress.name, count),
+                      answers: [{ text: 'Confirmar', onPress: change }],
+                    })
                 }}
               >
                 <Text className={label}>
@@ -2080,7 +2078,7 @@ function Finder({ children }: { children: ReactNode }) {
         openTitle={titleFrom(screen)}
         openUrl={(url) =>
           void Linking.openURL(url).catch(() =>
-            Alert.alert('Não foi possível abrir o navegador.'),
+            toast('Não foi possível abrir o navegador.'),
           )
         }
       />
@@ -2280,7 +2278,7 @@ function Finder({ children }: { children: ReactNode }) {
           check={() => void pairing.current?.check()}
           openUrl={(url) =>
             void Linking.openURL(url).catch(() =>
-              Alert.alert('Não foi possível abrir o navegador.'),
+              toast('Não foi possível abrir o navegador.'),
             )
           }
           back={back}
@@ -3090,7 +3088,7 @@ function Finder({ children }: { children: ReactNode }) {
                                 },
                               }),
                             () =>
-                              Alert.alert(
+                              toast(
                                 'Não foi possível remover. Tente novamente.',
                               ),
                           )
@@ -3686,7 +3684,7 @@ function Finder({ children }: { children: ReactNode }) {
       // straight back here (#2788).
       void device
         .call('navegador', JSON.stringify({ path: placePath(place) }))
-        .catch(() => Alert.alert('Não foi possível abrir o navegador.'))
+        .catch(() => toast('Não foi possível abrir o navegador.'))
       return
     }
     const filters = place.page === 'explore' ? place.filters : undefined
@@ -3991,6 +3989,7 @@ function Finder({ children }: { children: ReactNode }) {
         )}
       <Routes value={routes}>{children}</Routes>
       {transient && !inShell && <Transient>{transient}</Transient>}
+      <Questions />
     </Palette>
   )
 }

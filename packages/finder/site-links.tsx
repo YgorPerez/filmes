@@ -1,8 +1,9 @@
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useEffect, useState } from 'react'
-import { Alert, Image, Text, View } from 'react-native'
+import { Image, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
+import { toast } from './toast'
 import { TASTE_PATH, SITE_PAGES, type SitePath } from './site-pages'
 
 /** "No site" in Você (#2173): Importar, the Casa's settings and Baixar meus dados open in the browser, signed in. */
@@ -20,7 +21,7 @@ export function SiteLinks({
       () => true,
     )
     setBusy(false)
-    if (failed) Alert.alert('Não foi possível abrir o site.')
+    if (failed) toast('Não foi possível abrir o site.')
   }
   return (
     <>

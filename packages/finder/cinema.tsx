@@ -6,6 +6,7 @@ import {
   useEffect,
   type ReactNode,
 } from 'react'
+import { cn } from './cn'
 import { useColors } from './palette'
 import { light, theme } from './theme'
 import {
@@ -75,7 +76,6 @@ export const alert = 'text-body-l text-brand-ink'
 export const codeStyle = 'text-display text-brand-ink'
 export const surface = color.sunken
 export const canvas = color.canvas
-export const actionColor = color.brand
 
 function asset(icon: string) {
   return { uri: 'asset:/' + icon + '.png' }
@@ -97,16 +97,7 @@ export function Brand({ onHome }: { onHome?: () => void }) {
       accessibilityLabel={homeLink.label}
       onPress={onHome}
       focusable
-      style={({ focused, pressed }) => ({
-        minHeight: 48,
-        alignSelf: 'flex-start',
-        justifyContent: 'center',
-        paddingHorizontal: 4,
-        borderWidth: 2,
-        borderColor: focused ? accent : 'transparent',
-        borderRadius: 8,
-        opacity: pressed ? 0.7 : 1,
-      })}
+      className="min-h-12 justify-center self-start rounded-sm border-2 border-transparent px-1 focus:border-brand-ink active:opacity-70"
     >
       {logo}
     </Pressable>
@@ -171,21 +162,12 @@ export function Navigation({
   const bar = (
     <Frame
       {...(vertical && here ? { destinations: [here] } : {})}
-      style={
+      className={
         vertical
-          ? {
-              gap: 6,
-              justifyContent: 'center',
-              paddingHorizontal: 8,
-              backgroundColor: canvas,
-            }
-          : {
-              flexDirection: 'row',
-              paddingTop: 5,
-              paddingBottom: 5 + bottom,
-              backgroundColor: color.raised,
-            }
+          ? 'justify-center gap-1.5 bg-canvas px-2'
+          : 'flex-row bg-raised pt-[5px]'
       }
+      style={vertical ? undefined : { paddingBottom: 5 + bottom }}
     >
       {items.map(({ name, go, icon, image, id }, index) => {
         const here = current === (id ?? icon)
@@ -215,50 +197,31 @@ export function Navigation({
               onLeave?.()
             }}
             onPress={go}
-            style={({ pressed }) => ({
-              flex: vertical ? undefined : 1,
-              minHeight: 52,
-              alignItems: 'center',
-              justifyContent: vertical ? 'flex-start' : 'center',
-              flexDirection: vertical ? 'row' : 'column',
-              gap: vertical ? 14 : 3,
-              paddingHorizontal: vertical ? 13 : 0,
-              borderRadius: theme.radius.sm,
-              backgroundColor:
-                focus || pressed
-                  ? actionColor
-                  : vertical && here
-                    ? surface
-                    : 'transparent',
-            })}
+            className={cn(
+              'min-h-[52px] items-center rounded-sm active:bg-brand',
+              vertical
+                ? 'flex-row gap-3.5 px-[13px]'
+                : 'flex-1 justify-center gap-[3px]',
+              vertical && here && 'bg-sunken',
+              focus && 'bg-brand',
+            )}
           >
             {here && !vertical && (
               <View
-                style={{
-                  position: 'absolute',
-                  top: -5,
-                  height: 3,
-                  width: 32,
-                  backgroundColor: accent,
-                }}
+                className="absolute top-[-5px] h-[3px] w-8"
+                style={{ backgroundColor: accent }}
               />
             )}
             {image ? (
-              <Image
-                source={{ uri: image }}
-                style={{ height: 24, width: 24, borderRadius: 12 }}
-              />
+              <Image source={{ uri: image }} className="size-6 rounded-full" />
             ) : (
-              <Image
-                source={asset(icon)}
-                tintColor={tint}
-                style={{ height: 24, width: 24 }}
-              />
+              <Image source={asset(icon)} tintColor={tint} className="size-6" />
             )}
             {(!vertical || labels || !current || active !== '') && (
               <Text
                 numberOfLines={1}
                 className={ink}
+                // Only the size: a text class would bring its line height.
                 style={{
                   color: tint,
                   fontSize: vertical
@@ -299,25 +262,19 @@ export function Artwork({
   const url = wide ? film.backdrop || film.poster : film.poster
   return (
     <View
-      style={{
-        aspectRatio: wide ? 16 / 9 : 2 / 3,
-        width: '100%',
-        backgroundColor: color.sunken,
-        // A wide one runs from edge to edge of the phone.
-        borderRadius: wide ? 0 : theme.radius.sm,
-        overflow: 'hidden',
-        justifyContent: 'flex-start',
-      }}
+      // A wide one runs from edge to edge of the phone.
+      className={
+        'w-full justify-start overflow-hidden ' +
+        (wide ? 'aspect-[16/9]' : 'aspect-[2/3] rounded-sm')
+      }
+      // The dark room's, in the light theme too.
+      style={{ backgroundColor: surface }}
     >
       <PosterArt
         src={url}
         title={film.title}
         image={(uri, onError) => (
-          <Image
-            source={{ uri }}
-            onError={onError}
-            style={{ width: '100%', height: '100%' }}
-          />
+          <Image source={{ uri }} onError={onError} className="size-full" />
         )}
         // Leave the corners free for the menu, episode and seen mark.
         lettering={(title) =>
@@ -354,26 +311,15 @@ export function Artwork({
 export function More() {
   return (
     <View
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: color.canvas,
-        flexDirection: 'row',
-        gap: 3,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      className="size-8 flex-row items-center justify-center gap-[3px] rounded-full"
+      // Over a poster: the dark room's, in the light theme too.
+      style={{ backgroundColor: canvas }}
     >
       {[0, 1, 2].map((dot) => (
         <View
           key={dot}
-          style={{
-            width: 4,
-            height: 4,
-            borderRadius: 2,
-            backgroundColor: color.fg,
-          }}
+          className="size-1 rounded-full"
+          style={{ backgroundColor: color.fg }}
         />
       ))}
     </View>
@@ -506,11 +452,7 @@ export function TitleCard({
   )
 }
 
-/** Where a poster starts on the TV, inside its card's ring: the preview, the
- * titles and the buttons line up with it. */
-const TV_EDGE = 6
-
-/** The TV's hero. `cue` says that OK plays the focused card, and from where;
+/** The TV's hero, its words in line with the posters inside their rings. `cue` says that OK plays the focused card, and from where;
  * it is not a control, and it hides while the focus is off the cards. */
 function Preview({
   film,
@@ -526,14 +468,9 @@ function Preview({
   const uri = failed ? null : film.backdrop || film.poster
   return (
     <View
-      style={{
-        // Short enough for the next row to peek below the focused one.
-        height: Math.max(160, height * 0.3),
-        overflow: 'hidden',
-        paddingVertical: 10,
-        paddingLeft: TV_EDGE,
-        justifyContent: 'flex-start',
-      }}
+      className="justify-start overflow-hidden py-2.5 pl-1.5"
+      // Short enough for the next row to peek below the focused one.
+      style={{ height: Math.max(160, height * 0.3) }}
     >
       {uri && (
         <Image
@@ -541,34 +478,25 @@ function Preview({
           key={uri}
           source={{ uri }}
           blurRadius={film.backdrop ? 0 : 5}
-          style={{
-            position: 'absolute',
-            right: 0,
-            height: '100%',
-            width: '60%',
-            opacity: film.backdrop ? 0.85 : 0.52,
-            borderRadius: theme.radius.sm,
-          }}
+          className={
+            'absolute right-0 h-full w-3/5 rounded-sm ' +
+            (film.backdrop ? 'opacity-85' : 'opacity-52')
+          }
         />
       )}
       {uri && (
         <Image
           source={asset('scrim')}
           resizeMode="stretch"
-          style={{
-            position: 'absolute',
-            left: '40%',
-            width: '27%',
-            height: '100%',
-          }}
+          className="absolute left-[40%] h-full w-[27%]"
         />
       )}
       {!uri && (
-        <View style={{ position: 'absolute', right: 4, top: 0 }}>
+        <View className="absolute top-0 right-1">
           <Brand />
         </View>
       )}
-      <View style={{ width: '49%', gap: 8 }}>
+      <View className="w-[49%] gap-2">
         <FilmIdentity
           heading="h1"
           film={{
@@ -936,19 +864,13 @@ export function Catalog({
     </View>
   )
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: canvas }}>
+    <View className="flex-1 flex-row bg-canvas">
       {tv && (
         <View
-          style={{
-            position: 'absolute',
-            zIndex: 3,
-            top: 0,
-            bottom: 0,
-            left: 0,
-            width: expanded || !start ? 240 : 68,
-            backgroundColor: canvas,
-            justifyContent: 'center',
-          }}
+          className={
+            'absolute inset-y-0 left-0 z-3 justify-center bg-canvas ' +
+            (expanded || !start ? 'w-60' : 'w-[68px]')
+          }
         >
           <Navigation
             vertical
@@ -963,12 +885,11 @@ export function Catalog({
         </View>
       )}
       <View
-        style={{
-          flex: 1,
-          marginLeft: tv ? (!start ? 254 : 78) : 0,
-          paddingRight: tv ? 28 : 0,
-          paddingTop: tv ? 22 : 0,
-        }}
+        className={cn(
+          'flex-1',
+          tv && 'pt-[22px] pr-7',
+          tv && (start ? 'ml-[78px]' : 'ml-[254px]'),
+        )}
       >
         {notice && (
           <View className={edge + ' items-start gap-2'}>{notice}</View>
@@ -1009,15 +930,15 @@ export function Catalog({
             scrolled(event)
             vertical.current = event.nativeEvent.contentOffset.y
           }}
-          style={{ flex: 1 }}
-          contentContainerStyle={{
-            paddingBottom: 28,
-            gap: 20,
-            // The phone's hero starts at the top edge, as at the sides;
-            // with no picture, its words keep the room above.
-            paddingTop:
-              !tv && hero && pictured(hero) && !dismissInvitation ? 0 : 12,
-          }}
+          className="flex-1"
+          // The phone's hero starts at the top edge, as at the sides;
+          // with no picture, its words keep the room above.
+          contentContainerClassName={
+            'gap-5 pb-7 ' +
+            (!tv && hero && pictured(hero) && !dismissInvitation
+              ? 'pt-0'
+              : 'pt-3')
+          }
         >
           {active && session && (
             <View
@@ -1073,7 +994,9 @@ export function Catalog({
               <Fragment key={row.key}>
                 <CinemaRow
                   title={row.title}
-                  frame={(content) => <View style={{ gap: 6 }}>{content}</View>}
+                  frame={(content) => (
+                    <View className="gap-1.5">{content}</View>
+                  )}
                   heading={(heading, actions) => (
                     <>
                       <View className={edge}>
@@ -1096,11 +1019,10 @@ export function Catalog({
                         )
                       }}
                       showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{
-                        // A card's ring and room take 6 of the phone's 16.
-                        paddingHorizontal: tv ? 0 : 10,
-                        gap: 6,
-                      }}
+                      // A card's ring and room take 6 of the phone's 16.
+                      contentContainerClassName={
+                        tv ? 'gap-1.5' : 'gap-1.5 px-2.5'
+                      }
                     >
                       {cards}
                     </ScrollView>
@@ -1159,24 +1081,14 @@ export function Catalog({
                               resume(item, row.key)
                             else select(item, row.key)
                           }}
-                          style={({ focused, pressed }) => ({
-                            width: shelfCardWidth(width, tv) + 12,
-                            // Every card of the TV's row is as tall as the
-                            // tallest, so each ⋯ under it is at one height.
-                            flexGrow: tv ? 1 : 0,
-                            padding: 3,
-                            borderRadius: 11,
-                            borderWidth: 3,
-                            borderColor:
-                              focused || (landing && !expanded)
-                                ? color.fg
-                                : 'transparent',
-                            backgroundColor: focused
-                              ? color.brandTint
-                              : 'transparent',
-                            opacity: pressed ? 0.74 : 1,
-                            gap: 5,
-                          })}
+                          // Every card of the TV's row is as tall as the
+                          // tallest, so each ⋯ under it is at one height.
+                          className={cn(
+                            'gap-[5px] rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
+                            tv && 'grow',
+                            landing && !expanded && 'border-fg',
+                          )}
+                          style={{ width: shelfCardWidth(width, tv) + 12 }}
                         >
                           <TitleCard
                             film={card}

@@ -350,7 +350,7 @@ export function DownloadAction({
       )}
       {!draft && message}
       {/* React Native Reusables' AlertDialog (#2748): the screen waits on
-       * it; Back and Cancelar cancel, the room behind does not. */}
+       * it; Cancelar, Back and a press on the room behind cancel. */}
       {draft && (
         <AlertDialog open onOpenChange={(open) => open || cancel()}>
           <AlertDialogContent

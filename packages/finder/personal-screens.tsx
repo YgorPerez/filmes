@@ -6,7 +6,7 @@ import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Text, View } from 'react-native'
+import { AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
 import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
@@ -36,6 +36,8 @@ import {
   ReactionsScreen,
   WatchCard,
 } from './social-screens'
+import { ask } from './question'
+import { toast } from './toast'
 
 type State =
   | { kind: 'locked' }
@@ -170,7 +172,7 @@ function RouteScreen({
           web={() =>
             void nav.account
               .openSite('/meu-gosto/importar')
-              .catch(() => Alert.alert('Não foi possível abrir o site.'))
+              .catch(() => toast('Não foi possível abrir o site.'))
           }
         />
       )
@@ -343,11 +345,10 @@ export function PersonalArea({
   }
   function signOut(person: string) {
     const edits = account.edits(person)
-    Alert.alert(
-      'Sair da sua Conta neste celular?',
-      'O acesso da Casa e os downloads continuam.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
+    ask({
+      title: 'Sair da sua Conta neste celular?',
+      text: 'O acesso da Casa e os downloads continuam.',
+      answers: [
         {
           text: 'Sair',
           onPress: () =>
@@ -367,7 +368,7 @@ export function PersonalArea({
             ).catch(storageFailed),
         },
       ],
-    )
+    })
   }
   const backButton = <BackLink label={initial && 'Você'} onPress={back} />
 

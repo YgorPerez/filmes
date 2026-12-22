@@ -9,6 +9,7 @@ import regular from '../../frontend/src/fonts/archivo-latin-500.ttf?url'
 import strong from '../../frontend/src/fonts/archivo-latin-650.ttf?url'
 import title from '../../frontend/src/fonts/archivo-condensed-latin-800.ttf?url'
 import { Palette } from './palette'
+import { Questions } from './questions'
 import type { Insets } from './viewport'
 import { ViewportRoot } from './viewport-root'
 
@@ -64,6 +65,7 @@ export function StoryFrame({
       <ViewportRoot insets={insets}>
         <Palette dark={!light} tabBar={!!insets}>
           {children}
+          <Questions />
         </Palette>
       </ViewportRoot>
     </View>

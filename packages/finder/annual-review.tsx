@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Alert, Image, Platform, Share, Text, View } from 'react-native'
+import { Image, Platform, Share, Text, View } from 'react-native'
 import { FinderDevice } from './device'
 import { Choice, primaryLabel } from './access'
 import { Artwork, body } from './cinema'
 import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { toast } from './toast'
 import { plural } from './personal-words'
 import {
   chosenLine,
@@ -82,7 +83,7 @@ function ShareReview({
         setQr(result.qr)
       } else await Share.share({ message: device.origin + path })
     } catch {
-      Alert.alert('Não foi possível compartilhar. Tente novamente.')
+      toast('Não foi possível compartilhar. Tente novamente.')
     }
   }
   return (

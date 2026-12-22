@@ -1,12 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import {
-  Keyboard,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native'
+import { Keyboard, Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { TitleCard } from './cinema'
 import { pageFrame } from './page-frame'
@@ -14,6 +7,7 @@ import { PageFrameContext } from './use-landing'
 import { cardInfo, cardLabel } from './home'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
+import { Button } from './ui/button'
 import { Input } from './ui/input'
 
 const deviceKey = 'device'
@@ -96,10 +90,10 @@ function FinderKeyboard({
           {rows.map((row) => (
             <View key={row[0]} className="flex-row gap-1.5">
               {row.map((key, index) => (
-                <Pressable
+                <Button
                   key={key}
+                  variant="quiet"
                   focusable
-                  accessibilityRole="button"
                   testID={
                     index === row.length - 1
                       ? 'keyboard/edge/' + key
@@ -112,10 +106,10 @@ function FinderKeyboard({
                       setEditing(true)
                     } else pressSearchKey(field, key)
                   }}
-                  className="h-11 flex-1 items-center justify-center rounded-md border-[3px] border-transparent bg-sunken focus:border-fg focus:bg-brand active:opacity-82"
+                  className="m-0 h-11 min-h-0 min-w-0 flex-1 items-center bg-sunken p-0 focus:bg-brand active:bg-brand active:opacity-82"
                 >
                   <Text className={label}>{labels[key] ?? key}</Text>
-                </Pressable>
+                </Button>
               ))}
             </View>
           ))}

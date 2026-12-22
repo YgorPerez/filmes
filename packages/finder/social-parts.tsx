@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
 import type { PersonalClient } from './personal'
@@ -13,6 +13,7 @@ import { TextField } from './text-field'
 import { cn } from './cn'
 import { ReadingRow } from './page-parts'
 import { Button } from './ui/button'
+import { toast } from './toast'
 
 // The pieces Você, Amigos and Listas share on the phone (#2155): where a tap goes, a card with its poster, the
 // text field, the loading and failing lines, and the act of an action with what the server says back.
@@ -314,7 +315,7 @@ export function FlagChoices({
       ...(text.trim() && { text: text.trim() }),
     })
     if (sent) {
-      Alert.alert('Denúncia enviada', 'Um admin vai olhar.')
+      toast('Denúncia enviada. Um admin vai olhar.')
       done()
     }
   }
