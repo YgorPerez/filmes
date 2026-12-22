@@ -10,6 +10,8 @@ import {
   type SocialActions,
 } from './social-views'
 import { TextField } from './text-field'
+import { cn } from './cn'
+import { ReadingRow } from './page-parts'
 import { Button } from './ui/button'
 
 // The pieces Você, Amigos and Listas share on the phone (#2155): where a tap goes, a card with its poster, the
@@ -88,6 +90,7 @@ export function EntryCard({
   children?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
+  const folded = Boolean(text) && spoiler && !shown
   const words = (
     <>
       <Text className={label}>{title}</Text>
@@ -96,8 +99,8 @@ export function EntryCard({
   )
   const rest = (
     <>
-      {text && (!spoiler || shown) && <Text className={body}>{text}</Text>}
-      {text && spoiler && !shown && (
+      {text && !folded && <Text className={body}>{text}</Text>}
+      {folded && (
         <Choice quiet onPress={() => setShown(true)}>
           <Text className={label}>Mostrar spoiler</Text>
         </Choice>
@@ -105,34 +108,50 @@ export function EntryCard({
       {children}
     </>
   )
-  return (
-    <View className={card}>
-      {open && cover ? (
-        // Touch only: the name is the one stop of the remote and the reader.
-        <Pressable focusable={false} accessible={false} onPress={open}>
-          {cover}
-        </Pressable>
-      ) : (
-        cover
-      )}
-      <View className="flex-1 gap-1">
-        {headline}
-        {open ? (
+  if (open)
+    return (
+      <View className={card}>
+        {cover && (
+          // Touch only: the name is the one stop of the remote and the reader.
+          <Pressable focusable={false} accessible={false} onPress={open}>
+            {cover}
+          </Pressable>
+        )}
+        <View className="flex-1 gap-1">
+          {headline}
           <Button
             size="card"
             focusable
             accessibilityLabel={title}
             className="m-[-6px] justify-start gap-1"
+            // The spoiler's button leaves with its press, and the remote
+            // needs a place to stand.
+            hasTVPreferredFocus={shown}
             onPress={open}
           >
             {words}
           </Button>
-        ) : (
-          words
-        )}
+          {rest}
+        </View>
+      </View>
+    )
+  const content = (
+    <>
+      {cover}
+      <View className="flex-1 gap-1">
+        {headline}
+        {words}
         {rest}
       </View>
-    </View>
+    </>
+  )
+  // With nothing to press in it, the TV's remote stops on the card itself.
+  return headline || children || folded ? (
+    <View className={card}>{content}</View>
+  ) : (
+    <ReadingRow preferred={shown} className={cn(card, 'p-[9px]')}>
+      {content}
+    </ReadingRow>
   )
 }
 

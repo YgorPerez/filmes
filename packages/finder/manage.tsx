@@ -277,7 +277,11 @@ export function Manage({
             justifyContent: 'space-between',
           }}
         >
-          <BackLink onPress={hooks.exit} />
+          <BackLink
+            label="Você"
+            preferred={checkingSession || Boolean(data)}
+            onPress={hooks.exit}
+          />
           {data && busy && (
             <Text accessibilityRole="progressbar" className={body}>
               Salvando…

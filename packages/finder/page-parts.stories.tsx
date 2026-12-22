@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
-import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import {
+  BackLink,
+  ListRow,
+  PageTitle,
+  ReadingRow,
+  SectionTitle,
+} from './page-parts'
 import { Field } from './social-parts'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -46,6 +52,9 @@ function Parts({ television }: { television: boolean }) {
           <Text className={label}>Séries</Text>
         </Choice>
       </View>
+      <ReadingRow television={television} className="mx-[-8px] px-[5px]">
+        <Text className={label}>Listas são públicas no seu Perfil.</Text>
+      </ReadingRow>
       <SectionTitle>Suas Listas</SectionTitle>
       <ListRow title="Para rever" detail="12 filmes" onPress={press} />
       <ListRow title="Sessão da tarde" detail="8 filmes" onPress={press} />
@@ -56,3 +65,15 @@ function Parts({ television }: { television: boolean }) {
 export const Phone = { ...phone, render: () => <Parts television={false} /> }
 
 export const TV = { ...tv, render: () => <Parts television /> }
+
+/** Words the remote stops on show the ring, as a button does (#2884). */
+export const TVReading = {
+  ...TV,
+  play: ({ canvas }: { canvas: { getByText: (t: string) => HTMLElement } }) => {
+    const row = canvas
+      .getByText('Listas são públicas no seu Perfil.')
+      .closest<HTMLElement>('[tabindex="0"]')
+    if (!row) throw new Error('The words are no stop of the remote')
+    row.focus()
+  },
+}

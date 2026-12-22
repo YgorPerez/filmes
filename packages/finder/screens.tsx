@@ -116,7 +116,7 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   /** Lays out the profiles and, with its title, who chooses; by default the
    * title goes above. */
   row?: (choices: ReactNode, title?: string) => ReactNode
-  mode: (title: string, toggle: () => void) => ReactNode
+  mode: (title: string, toggle: () => void, group: boolean) => ReactNode
   hint: (text: string) => ReactNode
   submit: (
     title: string,
@@ -178,9 +178,9 @@ export function ProfilePicker<T extends { person: string; name: string }>({
       {group &&
         hint(
           !chooser
-            ? 'Toque primeiro em quem escolhe o filme.'
+            ? 'Comece por quem escolhe o filme.'
             : group.length < 2
-              ? `${chooser.name} escolhe. Toque em quem vai assistir junto.`
+              ? `${chooser.name} escolhe. Inclua quem vai assistir junto.`
               : `${chooser.name} escolhe, e o filme começa de onde parou.`,
         )}
       {group &&
@@ -193,10 +193,14 @@ export function ProfilePicker<T extends { person: string; name: string }>({
           restored,
         )}
       {profiles.length > 1 &&
-        mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () => {
-          setRestored(false)
-          setIds(ids ? undefined : [])
-        })}
+        mode(
+          ids ? 'Assistir sozinho' : 'Assistir em grupo',
+          () => {
+            setRestored(false)
+            setIds(ids ? undefined : [])
+          },
+          !!ids,
+        )}
     </>
   )
 }

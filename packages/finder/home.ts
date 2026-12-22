@@ -263,6 +263,17 @@ export function restoreCard<T extends { id: string }>(
   )
 }
 
+/** The card she is on, as the rows have it now: a refreshed shelf brings its
+ * new place, and one that left the row is not shown (#2884). */
+export function shownCard<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  shown?: { id: string; row: string },
+) {
+  const row = rows.find(({ key }) => key === shown?.row)
+  const film = row?.films.find(({ id }) => id === shown?.id)
+  return row && film && { film, row: row.key }
+}
+
 /** Progress can appear on several shelves. Only Continue makes playback primary. */
 export function cardActions(
   film: CardProgress & { kind?: string | null },

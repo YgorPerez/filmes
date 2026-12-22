@@ -152,9 +152,12 @@ void test('her other pages go back to where they opened, else to Início', () =>
   assert.deepEqual(backStep({ kind: 'start' }, false), { step: 'system' })
 })
 
-void test('downloads and a failed page leave for her last shelves', () => {
-  for (const kind of ['error', 'downloads'])
-    assert.deepEqual(backStep({ kind }, false), { step: 'leave' })
+void test('a failed page leaves; Downloads goes back to her launch', () => {
+  assert.deepEqual(backStep({ kind: 'error' }, false), { step: 'leave' })
+  // Opened from the login, it closed the app (#2884).
+  assert.deepEqual(backStep({ kind: 'downloads' }, false), {
+    step: 'return-home',
+  })
   for (const kind of ['library', 'unlock'])
     assert.deepEqual(backStep({ kind }, false), { step: 'downloads' })
 })
@@ -168,7 +171,8 @@ void test('Back never returns to the login or the picker once she is in', () => 
   })
   assert.deepEqual(backStep({ kind: 'pair' }, false), {
     step: 'show',
-    to: login,
+    // The login opens on Entrar com QR, where she left it.
+    to: { ...login, from: 'pair' },
   })
   for (const kind of ['login', 'profiles', 'pair'])
     assert.deepEqual(backStep({ kind: 'you', back: { kind } }, true), {

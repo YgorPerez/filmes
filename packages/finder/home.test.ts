@@ -28,6 +28,7 @@ import {
   heroRow,
   focusRow,
   restoreCard,
+  shownCard,
   groupShelf,
   returnToShelf,
   homeRows,
@@ -822,4 +823,17 @@ void test('Lançamentos keeps the saved filters of each kind, and tapped off res
     assert.deepEqual(shelf.filters, { premio: 'Q179808' })
     assert.deepEqual(stored, { ...slots, kind: 'todos' })
   }
+})
+
+await test('the card she is on follows its refreshed shelf (#2884)', () => {
+  const row = (position: number, ids: string[]) => ({
+    key: 'continuar',
+    title: 'Continuar assistindo',
+    films: ids.map((id) => ({ id, title: id, position })),
+  })
+  const shown = { id: 'tt1', row: 'continuar' }
+  assert.equal(shownCard([row(100, ['tt1'])], shown)?.film.position, 100)
+  assert.equal(shownCard([row(900, ['tt2', 'tt1'])], shown)?.film.position, 900)
+  assert.equal(shownCard([row(900, ['tt2'])], shown), undefined)
+  assert.equal(shownCard([row(900, ['tt1'])]), undefined)
 })

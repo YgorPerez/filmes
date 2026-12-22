@@ -266,7 +266,7 @@ export type Downloads = {
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
-  | { kind: 'login'; refused?: boolean }
+  | { kind: 'login'; refused?: boolean; from?: 'pair' }
   | Pairing
   | {
       kind: 'profiles'

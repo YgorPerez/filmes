@@ -8,6 +8,7 @@
 import * as React from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { cn } from '@/cn'
+import { useLanding } from '../use-landing'
 import { choiceLook, type ChoiceVariant } from '../choice-look'
 import { startsFocus } from '../tv-focus'
 import { TextClassContext } from './text'
@@ -57,8 +58,10 @@ function Button({
   excluded,
   children,
   hasTVPreferredFocus,
+  ref,
   ...props
 }: ButtonProps) {
+  const landing = useLanding(!!hasTVPreferredFocus, ref)
   const look = buttonVariants({
     variant,
     size,
@@ -74,6 +77,7 @@ function Button({
         role={props.accessibilityRole ? undefined : 'button'}
         {...props}
         hasTVPreferredFocus={startsFocus(Platform.isTV, hasTVPreferredFocus)}
+        ref={landing}
         className={cn(look.box, className)}
       >
         {look.face && <View className={look.face} />}

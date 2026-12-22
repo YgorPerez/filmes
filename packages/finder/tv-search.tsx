@@ -9,6 +9,8 @@ import {
 } from 'react-native'
 import { Choice, label } from './access'
 import { TitleCard } from './cinema'
+import { pageFrame } from './page-frame'
+import { PageFrameContext } from './use-landing'
 import { cardInfo, cardLabel } from './home'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
@@ -168,40 +170,49 @@ export function TvSearch({
   const [restore, setRestore] = useState(
     () => films.find((film) => film.id === selected)?.id,
   )
+  const [frame] = useState(pageFrame)
+  const { attach, scrolled } = frame
   return (
     <View
       className="flex-1 flex-row gap-5 px-5 py-6"
       onFocus={() => setRestore(undefined)}
     >
       <FinderKeyboard field={field} restore={!!restore} />
-      <ScrollView className="flex-1" contentContainerClassName="gap-2">
-        {children}
-        {films.map((film, index) => (
-          <View key={film.id} className="flex-row items-center">
-            <View className="flex-1">
-              <Choice
-                testID={index === 0 ? 'search/first' : 'search/result'}
-                preferred={restore === film.id}
-                onPress={() => open(film)}
-                accessibilityLabel={cardLabel(film)}
-              >
-                <View className="flex-row items-center gap-3 self-stretch">
-                  <View className="w-[54px]">
-                    <TitleCard film={film} caption={false} />
+      <PageFrameContext value={frame}>
+        <ScrollView
+          ref={attach}
+          onScroll={scrolled}
+          className="m-[-3px] flex-1"
+          contentContainerClassName="gap-2 p-[3px]"
+        >
+          {children}
+          {films.map((film, index) => (
+            <View key={film.id} className="flex-row items-center">
+              <View className="flex-1">
+                <Choice
+                  testID={index === 0 ? 'search/first' : 'search/result'}
+                  preferred={restore === film.id}
+                  onPress={() => open(film)}
+                  accessibilityLabel={cardLabel(film)}
+                >
+                  <View className="flex-row items-center gap-3 self-stretch">
+                    <View className="w-[54px]">
+                      <TitleCard film={film} caption={false} />
+                    </View>
+                    <View className="flex-1 gap-1">
+                      <Text numberOfLines={2} className={label}>
+                        {film.title}
+                      </Text>
+                      <ResultFacts film={film} />
+                    </View>
                   </View>
-                  <View className="flex-1 gap-1">
-                    <Text numberOfLines={2} className={label}>
-                      {film.title}
-                    </Text>
-                    <ResultFacts film={film} />
-                  </View>
-                </View>
-              </Choice>
+                </Choice>
+              </View>
+              {menu(film)}
             </View>
-            {menu(film)}
-          </View>
-        ))}
-      </ScrollView>
+          ))}
+        </ScrollView>
+      </PageFrameContext>
     </View>
   )
 }

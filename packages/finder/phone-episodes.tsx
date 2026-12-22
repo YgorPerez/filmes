@@ -69,7 +69,12 @@ export function SeasonSelector({
       </View>
       {choosing && (
         <View className="gap-2">
-          <ScrollView horizontal ref={scroll} contentContainerClassName="gap-2">
+          <ScrollView
+            horizontal
+            ref={scroll}
+            className="m-[-3px]"
+            contentContainerClassName="gap-2 p-[3px]"
+          >
             {seasons.map((row) => (
               <View
                 key={row.number}

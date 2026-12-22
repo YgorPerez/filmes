@@ -3,22 +3,25 @@
 // Button and Text (ADR 0016). The site's are `screen-header.tsx`,
 // `panel.tsx` and `link-list.tsx`.
 import type { ReactNode, Ref } from 'react'
-import { View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { cn } from './cn'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
+import { useLanding } from './use-landing'
 
 /** The way back, first on the page, above its title: "‹ Você". `label` names
  * the page it goes to; without one it says Voltar. */
 export function BackLink({
   label = 'Voltar',
   onPress,
-  preferred = false,
+  preferred = true,
 }: {
   label?: string
   onPress: () => void
-  /** The TV's focus lands here when the page opens. */
+  /** The TV's focus lands here when the page opens, unless the page has a
+   * better place for it: one piece of a page is preferred, never two
+   * (#2884). */
   preferred?: boolean
 }) {
   return (
@@ -119,5 +122,50 @@ export function ListRow({
         </Text>
       </View>
     </Button>
+  )
+}
+
+/** Words the TV's remote stops on, so that she can scroll to them: the
+ * Button's ring and nothing to press (#2884). Off the TV it is a plain box
+ * of the same size. */
+export function ReadingRow({
+  children,
+  className,
+  preferred = false,
+  television = Platform.isTV,
+  accessible = true,
+  accessibilityLabel,
+}: {
+  children: ReactNode
+  className?: string
+  /** The TV's focus lands here once it shows. */
+  preferred?: boolean
+  television?: boolean
+  /** The phone's screen reader takes it as one stop. */
+  accessible?: boolean
+  accessibilityLabel?: string
+}) {
+  const landing = useLanding(television && preferred)
+  const look = cn('rounded-md border-[3px] border-transparent', className)
+  if (!television)
+    return (
+      <View
+        accessible={accessible}
+        accessibilityLabel={accessibilityLabel}
+        className={look}
+      >
+        {children}
+      </View>
+    )
+  return (
+    <Pressable
+      ref={landing}
+      focusable
+      accessibilityLabel={accessibilityLabel}
+      hasTVPreferredFocus={preferred}
+      className={cn(look, 'focus:border-fg')}
+    >
+      {children}
+    </Pressable>
   )
 }

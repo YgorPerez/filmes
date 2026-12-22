@@ -36,7 +36,6 @@ import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { SessionListed } from './personal'
 import type { ShelfData } from './client'
-import type { PageFrame } from './page-frame'
 import {
   restoreCard,
   cardActions,
@@ -46,8 +45,10 @@ import {
   homeFeature,
   homeRows,
   focusRow,
+  shownCard,
   START_TASTE,
 } from './home'
+import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
 import { EXPLORE_WORDS } from './explore-words'
 import { TITLE_PAGE } from './title-page'
@@ -797,7 +798,11 @@ export function Catalog({
   marks,
   menu,
   frame,
+  notice,
 }: {
+  /** What stands above the rows: when they were saved, and the way to newer
+   * ones. */
+  notice?: ReactNode
   offset: { x: number; y: number; index: number }
   saveOffset: (value: { x: number; y: number; index: number }) => void
   /** Her open Sessões: the last answer at once, then read again (#2711). */
@@ -858,6 +863,9 @@ export function Catalog({
   }, [shelf, chooser])
   const positions = useRef(new Map<string, number>())
   const vertical = useRef(offset.y)
+  const [own] = useState(pageFrame)
+  const page = frame ?? own
+  const { attach, scrolled } = page
   // Her Sessão de hoje comes from the last answer, so Início does not
   // move when the new one comes (#2711).
   const [personal, setPersonal] = useState(() =>
@@ -876,9 +884,9 @@ export function Catalog({
       current = false
     }
   }, [personalSessions])
-  const own = personalSessions ? personal : undefined
-  const session = shelf.session ?? own?.id
-  const feature = homeFeature(rows, shelf.session ? attendees : own?.active)
+  const hers = personalSessions ? personal : undefined
+  const session = shelf.session ?? hers?.id
+  const feature = homeFeature(rows, shelf.session ? attendees : hers?.active)
   const active = feature?.kind === 'session' ? feature : undefined
   const request = menu.find((item) => item.id === 'sessions')
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
@@ -888,14 +896,20 @@ export function Catalog({
     selected,
     selectedRow ? offset.index : 0,
   )
-  const [preview, show] = useState<{ film: Film; row: string }>()
+  const [shown, show] = useState<{ id: string; row: string }>()
+  const preview = shownCard(rows, shown)
   // OK plays or opens a card only while the focus is on one.
   const [offCards, leaveCards] = useState(false)
   const [expanded, expand] = useState(false)
-  const last = useRef<Pick<ViewNode, 'requestTVFocus'> | null>(null)
+  const last = useRef<ViewNode | null>(null)
   function restore() {
     last.current?.requestTVFocus()
   }
+  // The rows may have moved since she left this card.
+  const returned = tv && !!(selected ?? selectedRow)
+  useEffect(() => {
+    if (returned && last.current) page.bring(last.current)
+  }, [returned, page])
   useEffect(() => {
     if (!tv) return
     const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
@@ -904,7 +918,7 @@ export function Catalog({
       const row = rows[Number(index)]
       const item = row?.films.find((f) => f.id === id)
       if (!row || !item) return
-      show({ film: item, row: row.key })
+      show({ id: item.id, row: row.key })
       leaveCards(false)
     })
     return () => sub.remove()
@@ -956,6 +970,9 @@ export function Catalog({
           paddingTop: tv ? 22 : 0,
         }}
       >
+        {notice && (
+          <View className={edge + ' items-start gap-2'}>{notice}</View>
+        )}
         {tv && (!active || preview) && current && (
           <Preview
             key={current.film.id}
@@ -986,15 +1003,12 @@ export function Catalog({
           </View>
         )}
         <ScrollView
-          ref={frame?.attach}
-          contentOffset={{ x: 0, y: !tv && selectedRow ? offset.y : 0 }}
-          onScroll={
-            tv
-              ? undefined
-              : (event) => {
-                  vertical.current = event.nativeEvent.contentOffset.y
-                }
-          }
+          ref={attach}
+          contentOffset={{ x: 0, y: selectedRow ? offset.y : 0 }}
+          onScroll={(event) => {
+            scrolled(event)
+            vertical.current = event.nativeEvent.contentOffset.y
+          }}
           style={{ flex: 1 }}
           contentContainerStyle={{
             paddingBottom: 28,
@@ -1072,19 +1086,15 @@ export function Catalog({
                     <ScrollView
                       horizontal
                       contentOffset={{
-                        x: !tv && row === initial && selectedRow ? offset.x : 0,
+                        x: row === initial && selectedRow ? offset.x : 0,
                         y: 0,
                       }}
-                      onScroll={
-                        tv
-                          ? undefined
-                          : (event) => {
-                              positions.current.set(
-                                row.key,
-                                event.nativeEvent.contentOffset.x,
-                              )
-                            }
-                      }
+                      onScroll={(event) => {
+                        positions.current.set(
+                          row.key,
+                          event.nativeEvent.contentOffset.x,
+                        )
+                      }}
                       showsHorizontalScrollIndicator={false}
                       contentContainerStyle={{
                         // A card's ring and room take 6 of the phone's 16.
@@ -1120,7 +1130,11 @@ export function Catalog({
                         <Pressable
                           testID={'poster/' + index + '/' + item.id}
                           ref={(node) => {
-                            if (node && item === (preview?.film ?? start))
+                            if (
+                              node &&
+                              row.key === current?.row &&
+                              item.id === current.film.id
+                            )
                               last.current = node as ViewNode
                           }}
                           accessibilityRole="button"
@@ -1134,7 +1148,7 @@ export function Catalog({
                           hasTVPreferredFocus={landing}
                           onFocus={(event) => {
                             last.current = event.currentTarget as ViewNode
-                            show({ film: item, row: row.key })
+                            show({ id: item.id, row: row.key })
                             leaveCards(false)
                             expand(false)
                           }}

@@ -14,7 +14,8 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text as Words } from './ui/text'
-import { PageTitle, SectionTitle } from './page-parts'
+import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { RatingScale } from './rating-scale'
 import { TextField } from './text-field'
 import { ink, body, alert } from './cinema'
 import {
@@ -23,6 +24,7 @@ import {
   ScrollView,
   Text,
   View,
+  TVFocusGuideView,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
@@ -169,6 +171,7 @@ export function Credential({
   change,
   secret,
   television,
+  preferred = !secret && !value,
   submit,
 }: {
   limit?: number
@@ -177,6 +180,7 @@ export function Credential({
   change: (value: string) => void
   secret: boolean
   television: boolean
+  preferred?: boolean
   /** The keyboard's Enter sends the form, as a web form's last field does;
    * none, it moves to the next field. */
   submit?: () => void
@@ -185,7 +189,7 @@ export function Credential({
     <TextField
       label={title}
       television={television}
-      preferred={!secret && !value}
+      preferred={preferred}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
       autoCapitalize="none"
@@ -205,12 +209,15 @@ export function Login({
   signIn,
   refused,
   pair,
+  returned = false,
 }: {
   television: boolean
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
   pair: () => void
+  /** She came back from the pairing: the TV's focus is where she left. */
+  returned?: boolean
 }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -231,30 +238,35 @@ export function Login({
           Confira o identificador e a senha da Casa.
         </Text>
       )}
-      <HouseholdSignIn
-        setting={false}
-        field={(name, title) => (
-          <Credential
-            key={name}
-            television={television}
-            title={title}
-            secret={name === 'senha'}
-            value={name === 'senha' ? password : identifier}
-            change={name === 'senha' ? setPassword : setIdentifier}
-            submit={
-              name === 'senha' && identifier && password
-                ? () => signIn(identifier, password)
-                : undefined
-            }
-          />
-        )}
-        submit={(title) => (
-          <Choice primary onPress={() => signIn(identifier, password)}>
-            <Text className={primaryLabel}>{title}</Text>
-          </Choice>
-        )}
-      />
-      <Choice onPress={pair}>
+      {/* Left has nothing beside the fields: the TV would jump to the
+          narrower link under them (#2884). */}
+      <TVFocusGuideView trapFocusLeft style={{ gap: 16 }}>
+        <HouseholdSignIn
+          setting={false}
+          field={(name, title) => (
+            <Credential
+              key={name}
+              television={television}
+              title={title}
+              secret={name === 'senha'}
+              preferred={!returned && name !== 'senha' && !identifier}
+              value={name === 'senha' ? password : identifier}
+              change={name === 'senha' ? setPassword : setIdentifier}
+              submit={
+                name === 'senha' && identifier && password
+                  ? () => signIn(identifier, password)
+                  : undefined
+              }
+            />
+          )}
+          submit={(title) => (
+            <Choice primary onPress={() => signIn(identifier, password)}>
+              <Text className={primaryLabel}>{title}</Text>
+            </Choice>
+          )}
+        />
+      </TVFocusGuideView>
+      <Choice preferred={returned} onPress={pair}>
         <Text className={label}>
           {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
         </Text>
@@ -328,6 +340,18 @@ export function PinPrompt({
 }
 
 const CONTINUE = 'viewers/continue'
+
+/** Back closes the choice of a group, not the app (#2884). */
+function LeavesGroup({ leave }: { leave: () => void }) {
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave()
+      return true
+    })
+    return () => listener.remove()
+  }, [leave])
+  return null
+}
 
 export function Viewers({
   unlock,
@@ -480,8 +504,9 @@ export function Viewers({
           {text}
         </Text>
       )}
-      mode={(title, toggle) => (
+      mode={(title, toggle, group) => (
         <Choice quiet onPress={toggle}>
+          {group && <LeavesGroup leave={toggle} />}
           <Text className={label}>{title}</Text>
         </Choice>
       )}
@@ -543,13 +568,19 @@ function RatingSteps({
   }
   if (status === 'pending')
     return (
-      <Text className={label}>
-        Salvo neste aparelho. Sem conflito, o envio é automático quando houver
-        conexão.
-      </Text>
+      <ReadingRow preferred className="mx-[-8px] px-[5px]">
+        <Text className={label}>
+          Salvo neste aparelho. Sem conflito, o envio é automático quando houver
+          conexão.
+        </Text>
+      </ReadingRow>
     )
   if (status === 'saved')
-    return <Text className={label}>Assistida sincronizada.</Text>
+    return (
+      <ReadingRow preferred className="mx-[-8px] px-[5px]">
+        <Text className={label}>Assistida sincronizada.</Text>
+      </ReadingRow>
+    )
   if (status === 'idle')
     return (
       <Choice onPress={() => setStatus('editing')}>
@@ -566,18 +597,7 @@ function RatingSteps({
         scale={(title) => (
           <View style={{ gap: 8 }}>
             <Text className={label}>{title} (opcional)</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {Array.from({ length: 10 }, (_, i) => (
-                <Choice
-                  key={i}
-                  accessibilityLabel={'Nota ' + (i + 1)}
-                  preferred={i === 0}
-                  onPress={() => advance(i + 1)}
-                >
-                  <Text className={label}>{i + 1}</Text>
-                </Choice>
-              ))}
-            </View>
+            <RatingScale focus choose={advance} />
           </View>
         )}
         skip={(title) => (
@@ -610,20 +630,22 @@ function RatingSteps({
           <Text className={label}>Rever notas</Text>
         </Choice>
       )}
-      {status !== 'saving' && (
-        <Choice
-          primary
-          onPress={() => {
-            setStatus('saving')
-            void save(ratings).then(
-              (result) => setStatus(result ?? 'saved'),
-              () => setStatus('failed'),
-            )
-          }}
-        >
-          <Text className={primaryLabel}>Salvar</Text>
-        </Choice>
-      )}
+      {/* It stays while it saves: the TV's focus is on it (#2884). */}
+      <Choice
+        preferred
+        onPress={() => {
+          if (status === 'saving') return
+          setStatus('saving')
+          void save(ratings).then(
+            (result) => setStatus(result ?? 'saved'),
+            () => setStatus('failed'),
+          )
+        }}
+      >
+        <Text className={label}>
+          {status === 'saving' ? 'Salvando…' : 'Salvar'}
+        </Text>
+      </Choice>
     </>
   )
 }
