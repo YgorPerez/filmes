@@ -14,7 +14,7 @@ import {
 } from 'react-native'
 import { TellSession } from './tell-session'
 import { BillboardEditor } from './billboard-editor'
-import { Choice, label, link } from './access'
+import { Choice, label, link, primaryLabel } from './access'
 import { GroupDetails } from './title-sections'
 import {
   surface,
@@ -685,7 +685,7 @@ function RoomTitle({
           </Text>
         ))}
         {!details ? (
-          <Choice primary onPress={() => expand(true)}>
+          <Choice onPress={() => expand(true)}>
             <Text className={label}>Ver detalhes</Text>
           </Choice>
         ) : (
@@ -890,7 +890,7 @@ function Tonight({
             void confirm(tonight.film).finally(() => save(false))
           }}
         >
-          <Text className={label}>
+          <Text className={primaryLabel}>
             {saving ? 'Salvando…' : 'Confirmar: hoje é este'}
           </Text>
         </Choice>

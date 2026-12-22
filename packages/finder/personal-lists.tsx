@@ -3,7 +3,7 @@ import { listVersion, newList } from './edits'
 import { CreateList, ListEditor } from './list-editor'
 import { useCallback } from 'react'
 import { Alert, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, dangerLabel, label } from './access'
 import { body } from './cinema'
 import { listDetails, listSaveBody, listsWords } from './personal'
 import {
@@ -116,8 +116,8 @@ function OwnerList({
           reload()
         }}
       />
-      <Choice quiet onPress={remove}>
-        <Text className={label}>Excluir esta Lista</Text>
+      <Choice danger onPress={remove}>
+        <Text className={dangerLabel}>Excluir esta Lista</Text>
       </Choice>
     </>
   )

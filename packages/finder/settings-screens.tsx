@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
-import { Choice, Credential, label, ProfileAvatar } from './access'
+import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
 import {
   MAX_QUALITIES,
@@ -390,7 +390,7 @@ export function PinSettings({
       </Choice>
       {pin && (
         <Choice
-          quiet
+          danger
           onPress={() =>
             Alert.alert('Remover o PIN?', SETTINGS.withoutPin, [
               { text: 'Cancelar', style: 'cancel' },
@@ -401,7 +401,7 @@ export function PinSettings({
             ])
           }
         >
-          <Text className={label}>Remover PIN</Text>
+          <Text className={dangerLabel}>Remover PIN</Text>
         </Choice>
       )}
     </View>

@@ -1,0 +1,77 @@
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { choiceLook, type ChoiceVariant } from './choice-look.ts'
+
+// The web's buttons are the source of truth (DESIGN.md, The One Velvet
+// Rule; #2719): each native variant draws the same colours as its web
+// variant in `button-class.ts`.
+const web = readFileSync(
+  new URL('../../frontend/src/ui/ds/button-class.ts', import.meta.url),
+  'utf8',
+)
+
+/** The colour classes of a web variant at rest: no hover, disabled or
+ * width, only `bg-*`, `text-*` and `border-*` that name a colour. */
+function webColours(variant: ChoiceVariant) {
+  const line = web.match(new RegExp(`\\n\\s+${variant}:\\s*\\n?\\s*'([^']+)'`))
+  assert.ok(line, `web variant ${variant}`)
+  return line[1]!
+    .split(/\s+/)
+    .filter((word) => /^(bg|text|border)-[a-z]/.test(word))
+    .filter((word) => !/^text-control|^border-\(/.test(word))
+}
+
+const plain = { compact: false, quiet: false, card: false, primary: false }
+
+await test('each native variant draws the colours of the same web button', () => {
+  const looks: Record<ChoiceVariant, ReturnType<typeof choiceLook>> = {
+    primary: choiceLook({ ...plain, primary: true }),
+    secondary: choiceLook(plain),
+    danger: choiceLook({ ...plain, danger: true }),
+    quiet: choiceLook({ ...plain, quiet: true }),
+  }
+  for (const variant of ['primary', 'secondary', 'danger'] as const) {
+    const drawn = [
+      looks[variant].box,
+      looks[variant].face,
+      looks[variant].label,
+    ]
+      .join(' ')
+      .split(/\s+/)
+    for (const colour of webColours(variant))
+      assert.ok(drawn.includes(colour), `${variant} lacks ${colour}`)
+  }
+  assert.equal(looks.quiet.face, undefined)
+  assert.match(looks.quiet.box, /\bbg-transparent\b/)
+})
+
+await test('a secondary choice is an outline, never the grey fill', () => {
+  const look = choiceLook(plain)
+  assert.doesNotMatch(look.box, /\bbg-sunken\b/)
+  assert.match(look.face ?? '', /\bborder-line-strong\b/)
+})
+
+await test('the velvet stays filled without an outline, and danger is no fill', () => {
+  assert.doesNotMatch(
+    choiceLook({ ...plain, primary: true }).face ?? '',
+    /border/,
+  )
+  assert.doesNotMatch(
+    choiceLook({ ...plain, danger: true }).box,
+    /\bbg-error\b/,
+  )
+})
+
+await test('only focus draws the ring, in every variant', () => {
+  for (const kind of [
+    plain,
+    { ...plain, primary: true },
+    { ...plain, danger: true },
+    { ...plain, quiet: true },
+  ])
+    assert.match(
+      choiceLook(kind).box,
+      /\bborder-transparent\b.*\bfocus:border-fg\b/,
+    )
+})

@@ -1,7 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
-import { LoadFailed, NotFound, OutsideShell } from './ui/outside-shell'
+import { NotFound, OutsideShell } from './ui/outside-shell'
+import { LoadFailed } from './ui/lost-page'
 import { PageSkeleton } from './ui/page-skeleton'
 import { routeTree } from './routeTree.gen'
 

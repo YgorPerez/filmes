@@ -3,6 +3,7 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { Button, IconButton, BusyLabel } from './button'
 import { dark, light } from './theme-decorators'
 import { formButtonClass } from './button-class'
+import { PlayIcon } from './icons'
 import { Chip, TriChip } from './chip'
 import { useState } from 'react'
 import { nextTriState, type TriState } from './filter-state'
@@ -31,6 +32,30 @@ export const ButtonPrimary: ButtonStory = {
   play: async ({ args, canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button'))
     await expect(args.onClick).toHaveBeenCalled()
+  },
+}
+
+/** The play action (#2719): the filled play icon before the words, on the
+ * screen's one velvet. */
+export const ButtonPlay: ButtonStory = {
+  render: (args) => <buttonMeta.component {...args} />,
+  parameters: buttonMeta.parameters,
+  decorators: buttonMeta.decorators,
+  args: {
+    ...buttonMeta.args,
+    children: (
+      <>
+        <PlayIcon />
+        Continuar de 1:12:40
+      </>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button')
+    await expect(button).toHaveAccessibleName('Continuar de 1:12:40')
+    await expect(button.querySelector('svg')?.getAttribute('fill')).toBe(
+      'currentColor',
+    )
   },
 }
 
