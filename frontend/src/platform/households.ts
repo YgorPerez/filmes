@@ -73,6 +73,7 @@ import {
 } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -5436,7 +5437,12 @@ async function discoveryResults(
       : undefined,
   ])
   const films = groupTitles(rows, search.q)
-  return { ...results, films, suggestions, total: films.length }
+  // Todos and Anime have no Recomendação of their own: the films' (#2713).
+  const warnings =
+    kind === 'film' && search.tipo !== 'filme'
+      ? [...results.warnings, EXPLORE_WORDS.groupFilms]
+      : results.warnings
+  return { ...results, films, warnings, suggestions, total: films.length }
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(

@@ -20,7 +20,7 @@ import {
   filtersOn,
   type OtherFilter,
 } from './filter-query.ts'
-import { EXPLORE_WORDS } from './explore-words.ts'
+import { EXPLORE_WORDS, KIND_CHOICES } from './explore-words.ts'
 
 export {
   EXPLORE_WORDS,
@@ -465,7 +465,6 @@ export function shelfChoices(
   search: GallerySearch,
   topRated: number,
 ): ExploreChoice[] {
-  if (search.tipo === 'serie') return []
   const state = galleryListState(search)
   const top = search.maior_nota === 'sim'
   return [
@@ -484,15 +483,11 @@ export function shelfChoices(
   ]
 }
 
-/** Filmes and Séries: the query of each kind, the page's own on. */
+/** Todos, Filmes, Séries and Anime (#2713): the query of each kind, the
+ * page's own on. */
 const kindChoices = (search: GallerySearch): ExploreChoice[] =>
-  (
-    [
-      [EXPLORE_WORDS.films, undefined],
-      [EXPLORE_WORDS.shows, 'serie'],
-    ] as const
-  ).map(([label, tipo]) => ({
-    key: tipo ?? 'filme',
+  KIND_CHOICES.map(([label, tipo]) => ({
+    key: tipo ?? 'todos',
     label,
     on: search.tipo === tipo,
     next: gallerySearch({ ...search, tipo }),

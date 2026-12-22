@@ -450,6 +450,10 @@ export const GALLERY = {
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
   moreShows: 'Mais séries',
+  /** Under Todos and Anime, which mix films and séries (#2713). */
+  titles: 'Títulos',
+  moreTitles: 'Mais títulos',
+  titlesEmpty: 'Nenhum título com esses filtros',
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',

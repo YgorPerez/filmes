@@ -9,11 +9,14 @@ import {
   galleryHref,
   offersOf,
   sideOf,
+  browseKindOf,
 } from '@filmes/finder/filter-query'
 export {
   type GallerySearch,
   type ListState,
   type GalleryOffer,
+  type GalleryKind,
+  GALLERY_KINDS,
   GALLERY_PATH,
   GALLERY_SORTS,
   GALLERY_YEARS,
@@ -957,7 +960,7 @@ export function browseRequestOf(
   const search = person === null ? visitorSearch(asked) : asked
   const state = galleryListState(search)
   return {
-    ...(search.tipo === 'serie' && { kind: 'show' as const }),
+    kind: browseKindOf(search.tipo),
     ...(search.q !== undefined && { q: search.q }),
     ...browseLists(state),
     ...(state.awards !== undefined && {

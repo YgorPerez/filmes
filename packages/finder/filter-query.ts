@@ -216,8 +216,9 @@ const LIST_KEYS = [
  * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in
  * `-indicado` asks for its nominees (#658). */
 export type GallerySearch = ListFields & {
-  /** The Séries de TV (#531); films when absent. A page is of one kind. */
-  readonly tipo?: 'serie'
+  /** Films, Séries de TV (#531) or Anime (#2713); every kind when absent
+   * (Todos). */
+  readonly tipo?: GalleryKind
   /** The title search (#1478): the films one of whose titles has it, on
    * top of every other filter. */
   readonly q?: string
@@ -285,6 +286,24 @@ function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
     .flatMap((v) => v.split(','))
   return offerField(values)
 }
+
+/** Explorar's kinds besides Todos, the default (#2713), in the order the
+ * choice shows them after it. */
+export const GALLERY_KINDS = ['filme', 'serie', 'anime'] as const
+export type GalleryKind = (typeof GALLERY_KINDS)[number]
+
+/** The engine's kind of the browse for the query's: every kind when it
+ * names none. */
+export const browseKindOf = (
+  tipo: GalleryKind | undefined,
+): 'all' | 'film' | 'show' | 'anime' =>
+  tipo === undefined
+    ? 'all'
+    : tipo === 'filme'
+      ? 'film'
+      : tipo === 'serie'
+        ? 'show'
+        : 'anime'
 
 export const GALLERY_YEARS = ['este', 'passado'] as const
 type GalleryYear = (typeof GALLERY_YEARS)[number]
@@ -359,7 +378,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
   )
   const read: Record<string, unknown> = {
-    tipo: search.tipo === 'serie' ? 'serie' : undefined,
+    tipo: GALLERY_KINDS.find((kind) => kind === search.tipo),
     q: titleQuery(search.q),
     ...lists,
     nota: rating(search.nota),
