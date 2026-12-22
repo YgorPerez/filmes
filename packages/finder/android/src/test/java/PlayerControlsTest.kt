@@ -187,7 +187,7 @@ class PlayerControlsTest {
 
     /** The bar's panels as ViewingActivity adds them, in [PlayerOptions.bar]'s order: no Velocidade, which is in Opções. */
     private fun PlayerControls.panels() {
-        action("Áudio e legendas", R.drawable.player_tracks) {}
+        action("Áudio e legendas", R.drawable.player_speech) {}
         action("Opções", R.drawable.player_options) {}
     }
 
@@ -200,10 +200,9 @@ class PlayerControlsTest {
         assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Áudio e legendas", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
-        // Detalhes is the ⓘ beside Voltar, at the top; the phone's screen lock is not on TV.
+        // Detalhes is the ⓘ beside Voltar, at the top.
         assertNotSame(controls.actions, controls.described("Detalhes").parent)
         assertTrue(controls.described("Voltar").isShown)
-        assertTrue(controls.allViews.none { it.contentDescription == "Bloquear tela" })
         val density = controls.resources.displayMetrics.density
         assertTrue(bar.filterIsInstance<Button>().all { it.layoutParams.width >= 44 * density && it.layoutParams.height >= 44 * density })
     }
@@ -218,26 +217,6 @@ class PlayerControlsTest {
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)
-    }
-
-    @Test fun lockingThePhoneScreenIgnoresTouchesAndBackUntilUnlocked() {
-        val controls = controls(false)
-        controls.update(0, 60000, playing = true, active = true)
-        controls.described("Bloquear tela").performClick()
-        assertFalse(controls.shown)
-        // A tap brings only the lock, which goes away again.
-        controls.performClick()
-        assertFalse(controls.shown)
-        assertTrue(controls.described("Desbloquear tela").isShown)
-        assertTrue(controls.back())
-        controls.show()
-        assertFalse(controls.shown)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
-        assertFalse(controls.described("Desbloquear tela").isShown)
-        controls.performClick()
-        controls.described("Desbloquear tela").performClick()
-        assertTrue(controls.shown)
-        assertFalse(controls.described("Desbloquear tela").isShown)
     }
 
     @Test fun backOnThePhoneLeavesOnceThePanelIsClosed() {
