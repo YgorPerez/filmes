@@ -9,12 +9,12 @@
 // code. Left out on purpose: app-version.json, since a new version number alone
 // takes the same updates, and LICENSE and NOTICE, which no code reads.
 const { existsSync, readFileSync, readdirSync } = require('node:fs')
-const { join } = require('node:path')
+const path = require('node:path')
 const { DEFAULT_SOURCE_SKIPS, SourceSkips } = require('expo/fingerprint')
 
 const FONTS = '../../frontend/src/fonts'
 const DRAWING = '../../frontend/scripts/finder-assets.ts'
-const read = (path) => readFileSync(join(__dirname, path), 'utf8')
+const read = (file) => readFileSync(path.join(__dirname, file), 'utf8')
 
 /** The site's icons that finder-assets.ts draws into the APK, and not the rest
  * of icons.tsx, which changes with the site. The script takes the first icon
@@ -53,7 +53,7 @@ module.exports = {
     // What modules/finder-device/android/build.gradle reads from outside it.
     file('download-options.json'),
     file('player-timing.json'),
-    ...readdirSync(join(__dirname, FONTS))
+    ...readdirSync(path.join(__dirname, FONTS))
       .filter((name) => /^archivo-.*\.ttf$/.test(name))
       .sort()
       .map((name) => file(`${FONTS}/${name}`)),
@@ -66,7 +66,7 @@ module.exports = {
       reasons: ['native'],
     },
     // pnpm's patches, which keep a package's name and version.
-    ...(existsSync(join(__dirname, '../../patches'))
+    ...(existsSync(path.join(__dirname, '../../patches'))
       ? [dir('../../patches')]
       : []),
   ],
