@@ -351,7 +351,7 @@ type MyTastePageProps = {
 }
 
 export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
-  const { feito, erro, em, campo, editar, item, perfil, programa } = search
+  const { feito, erro, em, campo, item, perfil, programa } = search
   const { page, moderation, profile, programs, restore } = data
   return (
     <PersonScreen
@@ -377,7 +377,6 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
       refusal={erro}
       spot={em}
       problem={readProblemParam(campo)}
-      editing={editar}
       saved={item}
       programs={
         <>

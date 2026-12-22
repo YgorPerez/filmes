@@ -1428,16 +1428,13 @@ export function mergeRequestDraft(
     })
   }
   for (const person of (additions.people ?? '').split(',').filter(Boolean)) {
-    const name = `com~${person}`
     if (
       !controls.some(
         (control) =>
-          control.name === name &&
-          control.value === 'so' &&
-          control.checked !== false,
+          control.name === 'com' && control.value.split(',').includes(person),
       )
     )
-      controls.push({ name, value: 'so', checked: true })
+      controls.push({ name: 'com', value: person })
   }
   return { ...draft, controls }
 }

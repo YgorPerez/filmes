@@ -12,7 +12,15 @@ import {
   recordFeedback,
 } from '@filmes/engine'
 import { type Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, tab, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  reactHydrated,
+  tab,
+  snap,
+  test,
+} from './support'
 
 /** Opens a Session for `attendees`, as Bruno; gives its id. */
 const openSession = async (attendees: string[]) =>
@@ -135,6 +143,8 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   // form sends its id.
   const field = page.getByRole('combobox', { name: /^Título ou ID do IMDb/ })
   await page.getByLabel('Outro filme').check()
+  // The form is inert, and takes no key, until the page hydrates.
+  await reactHydrated(field)
   await field.fill('fronteira (2012)')
   await page.getByRole('option', { name: /^Fronteira II/ }).click()
   await expect(

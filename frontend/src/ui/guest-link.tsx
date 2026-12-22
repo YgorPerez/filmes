@@ -78,9 +78,7 @@ function capitalized(text: string): string {
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
-// brings it, which is also her first step once she joined (#1490). Plain
-// forms: they work before the JavaScript, but the mapped CSV and the
-// Sagas, which need it.
+// brings it, which is also her first step once she joined (#1490).
 
 /** Why the server refused her last name: a Presente's says whose. */
 const refusalText = (refusal: JoinRefusal, present?: string) =>
@@ -667,8 +665,7 @@ export function GuestMoreSources({
 
 // "Queremos ver" (#502): a pill per Casa that puts the film on its Lista da Casa or takes it off, pressed while the
 // film is on it. On a Cartaz card for the Dono (the Session's Casa, else each of hers), and on the Link da Sessão's
-// film sheet for a Presente of the Session's Casa. A plain POST that comes back to `back` before the JavaScript; with
-// it, the page stays where it is and the pill flips once the server took it. A failure goes to the Casa's page, which
+// film sheet for a Presente of the Session's Casa. The page stays where it is and the pill flips once the server took it. A failure goes to the Casa's page, which
 // says so.
 
 /** The id of the form a Cartaz card's pill posts by, for `film` and the
@@ -768,7 +765,7 @@ function Pill(props: PillProps) {
 }
 
 /** A Cartaz card's pill inside the reply form: its fields name the form
- * after it, and with the JavaScript the press posts that form by `fetch`. */
+ * after it, and the press posts that form by `fetch`. */
 function ReplyPill(props: PillProps) {
   const { list, film } = props
   const [on, setOn] = useState(() => list.films.includes(film))
@@ -802,7 +799,7 @@ function WantedToggle({
 }: {
   lists: readonly WantedList[]
   film: string
-  /** The page to come back to before the JavaScript. */
+  /** The page the post comes back to. */
   back: string
   link?: ListLink
   className?: string

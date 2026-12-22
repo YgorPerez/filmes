@@ -823,16 +823,6 @@ type MarksProps = {
   onChange: (marks: FilmMarks) => void
 }
 
-/** Whether the page runs its script: before it hydrates (and with no
- * JavaScript) the Já vi picker is a `<details>` (#1409). */
-const noStore = () => () => {}
-const useScripted = () =>
-  useSyncExternalStore(
-    noStore,
-    () => true,
-    () => false,
-  )
-
 /** Todos, then each Presente, in the Já vi sheet (#1409). */
 function SeenChoices({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
@@ -873,17 +863,15 @@ function SeenChoices({ film, people, marks, onChange }: MarksProps) {
 const SEEN_OPENER = buttonVariants({
   variant: 'option',
   className:
-    'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg [&::-webkit-details-marker]:hidden',
+    'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg',
 })
 
 /** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
  * option that opens the sheet with Todos first and then each Presente, so
- * the card's actions stay in one row. Its face says how many are marked.
- * Before the JavaScript, a `<details>` with the same options. */
+ * the card's actions stay in one row. Its face says how many are marked. */
 function SeenGroup(props: MarksProps) {
   const { film, people, marks, onChange } = props
   const { marks: copy } = BILLBOARD
-  const scripted = useScripted()
   const [open, setOpen] = useState(false)
   const alone = people.length === 1 ? people[0] : undefined
   if (alone) {
@@ -906,24 +894,6 @@ function SeenGroup(props: MarksProps) {
     )
   }
   const n = marks.seen.length
-  const face = (
-    <>
-      {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
-      <span>{copy.seenCount(n)}</span>
-      <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
-    </>
-  )
-  if (!scripted)
-    return (
-      <details>
-        <summary data-chosen={n > 0 || undefined} className={SEEN_OPENER}>
-          {face}
-        </summary>
-        <div className="pt-sm">
-          <SeenChoices {...props} />
-        </div>
-      </details>
-    )
   return (
     <>
       <button
@@ -934,7 +904,9 @@ function SeenGroup(props: MarksProps) {
         onClick={() => setOpen(true)}
         className={SEEN_OPENER}
       >
-        {face}
+        {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
+        <span>{copy.seenCount(n)}</span>
+        <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
       </button>
       {open && (
         <Sheet

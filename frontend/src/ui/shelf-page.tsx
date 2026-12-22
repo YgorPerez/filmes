@@ -186,7 +186,7 @@ const RELEASES = {
 // The Lançamentos' filter row (#1543): Gênero (TMDB's genres of the window's releases), Onde assistir (Cinema, or one
 // of the services of the Galeria's row), Nota prevista mínima, Na minha lista, Já vi as the toggle triplo, and
 // Ordenar (Data, Nota prevista). The same chips and menus as Explorar's Catálogo; every choice is a link to the page
-// with it, so the row works before the JavaScript, and with it (`go`) a tap stays on the page.
+// with it, and with `go` a tap stays on the page.
 
 type Go = (next: ReleasesSearch) => void
 

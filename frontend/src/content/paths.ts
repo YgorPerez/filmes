@@ -143,9 +143,7 @@ const FILM_ID = /^[\w-]{1,40}$/u
 
 /** `mudar`: the deck over every film of the screen, to change her Votos (#275). The router writes it back as `mudar=true`
  * and reads that as `true`, so both spellings hold, or the page loses it (pass 4 F1). `fora`: the films her sim went to
- * after they had left the screen, by id, comma-separated (pass 4 F3). `sim`, `nao`, `gostei`, `naogostei`, `nuncamais`:
- * before the JavaScript, each card's button asks for the deck again with her answers so far in the form's own fields
- * (#1038), and the deck opens on the next card; only the last card posts them. */
+ * after they had left the screen, by id, comma-separated (pass 4 F3). */
 export const voteSearch = (search: Record<string, unknown>) => ({
   feito: within(VOTE_NOTICES)(search.feito) ? search.feito : undefined,
   erro: within(VOTE_REFUSALS)(search.erro) ? search.erro : undefined,
@@ -157,22 +155,7 @@ export const voteSearch = (search: Record<string, unknown>) => ({
       ? true
       : undefined,
   fora: staleOf(search.fora),
-  sim: idsOf(search.sim),
-  nao: idsOf(search.nao),
-  gostei: idsOf(search.gostei),
-  naogostei: idsOf(search.naogostei),
-  nuncamais: idsOf(search.nuncamais),
 })
-
-/** The film ids of a field the query may repeat, at most a hundred, or undefined. */
-function idsOf(value: unknown): string[] | undefined {
-  const ids = (Array.isArray(value) ? value : [value])
-    .filter((id) => typeof id === 'string' || typeof id === 'number')
-    .map(String)
-    .filter((id) => FILM_ID.test(id))
-    .slice(0, 100)
-  return ids.length > 0 ? ids : undefined
-}
 
 /** The ids of `fora`, at most ten, or undefined. */
 function staleOf(value: unknown): string | undefined {
@@ -955,10 +938,6 @@ export const filmPath = (film: string) => `/filme/${encodeURIComponent(film)}`
 /** The id of the film page's Nota scale (#1280). */
 export const FILM_RATING_ID = 'sua-nota'
 
-/** A film's page, at its Nota scale: where a cover of Avaliar goes when the page runs without the script (#1280). */
-export const filmRatingPath = (film: string) =>
-  `${filmPath(film)}#${FILM_RATING_ID}`
-
 /** A film's page on TMDB, its credit when the Catálogo has no page. */
 export const tmdbFilmUrl = (tmdbId: number) =>
   `https://www.themoviedb.org/movie/${tmdbId}`
@@ -999,7 +978,7 @@ const SPOT_PARTS: Partial<Record<string, MyTastePart>> = {
   relatos: 'disse',
 }
 
-/** An item of O que você disse edited in place (`?editar=`, `?item=`): a Veto, a Declarado or a Relato of her file. */
+/** An item of O que você disse edited in place (`?item=`): a Veto, a Declarado or a Relato of her file. */
 const isSaidItem = (value: unknown) =>
   typeof value === 'string' && /^(vetos|declarados|relatos):/.test(value)
 
@@ -1033,7 +1012,7 @@ export function myTasteTab(search: Record<string, unknown>): MyTastePart {
   const named = myTasteTabParam(search.aba)
   if (named) return named
   if (typeof search.em === 'string') return SPOT_PARTS[search.em] ?? 'gosto'
-  if (isSaidItem(search.editar) || isSaidItem(search.item)) return 'disse'
+  if (isSaidItem(search.item)) return 'disse'
   if (search.erro === 'meus-dados') return 'dados'
   const answer = ANSWER_PARTS.find(([key]) => search[key] !== undefined)
   return answer?.[1] ?? 'gosto'

@@ -21,8 +21,6 @@ export {
   GALLERY_YEARS,
   GALLERY_OFFERS,
   SESSION_PARAMS,
-  TRI,
-  triName,
   listFieldsOf,
   listStateOf,
   galleryListState,

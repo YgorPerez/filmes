@@ -340,18 +340,6 @@ describe('paths', () => {
     // request, and the links of the page rebuild the query.
 
     describe('gallerySearch', () => {
-      it('reads the plain form’s three-way seats over the two fields (#1294)', () => {
-        expect(
-          gallerySearch({
-            genero: 'Drama,Comedy',
-            'genero~Drama': '',
-            'genero~Horror': 'sem',
-            'pais~Q155': 'so',
-            'decada~1995': 'so',
-          }),
-        ).toEqual({ genero: 'Comedy', 'sem-genero': 'Horror', pais: 'Q155' })
-      })
-
       it('reads every filter, as the URL or the router hands it', () => {
         expect(
           gallerySearch({
@@ -1202,9 +1190,9 @@ describe('paths', () => {
       })
 
       it('keeps an item’s fato_id and drops anything else', () => {
-        const search = personSearch({ editar: 'vetos:3f2a', item: 'a b' })
-        expect(search.editar).toBe('vetos:3f2a')
-        expect(search.item).toBeUndefined()
+        const search = personSearch({ item: 'vetos:3f2a' })
+        expect(search.item).toBe('vetos:3f2a')
+        expect(personSearch({ item: 'a b' }).item).toBeUndefined()
       })
     })
   }

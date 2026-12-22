@@ -7,7 +7,7 @@ import { formButtonClass, PRESSED_PILL } from './button-class'
 import { MarkText } from './option'
 
 // The segmented control as links (#992): two to four views of one page (Filmes · Séries, Data · Nota prevista), each
-// its own address, so the choice works before the JavaScript and a view is a link. It looks like `segmented.tsx`: the
+// its own address, so a view can be sent as a link. It looks like `segmented.tsx`: the
 // sunken track, the current one lifted and heavier, and says which is current with `aria-current`, not by tone alone.
 // `go` opens a view without loading the page again. With `scroll`, more views than the phone's width holds keep one
 // line and the track scrolls sideways, so they never wrap into a second row of buttons (#1044). With `route`, the

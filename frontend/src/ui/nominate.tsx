@@ -74,7 +74,7 @@ import { GROUP_PICK, PAIRWISE } from './request-summary'
 // The films of an Indicação's search (#1077), the same on the Cartaz's sheet and on the Link da Sessão: the
 // Catálogo's result row (#924), and on each film that would not enter, why ("Não entra: Veto de Iara a terror"), from
 // the engine's check, before anyone taps Indicar. The Indicar itself is the screen's: a button that posts in the
-// background, or the plain form before the JavaScript.
+// background.
 
 /** The Indicação's search field, on the sheet and on the link's page: the
  * label above, the lens and an example inside (#1458). */
@@ -251,10 +251,9 @@ function NominateResults({
   )
 }
 
-// The Indicação of the Link da Sessão (#506): a Presente searches the Catálogo and puts one film forward. A plain GET
-// search and a POST per film, so it works before the JavaScript. The films that would not enter say why before anyone
-// taps (#1077), in the same rows as the Cartaz's sheet (`nominate-results.tsx`); with the JavaScript, the search runs
-// as she types and a refusal answers on the page, without a reload.
+// The Indicação of the Link da Sessão (#506): a Presente searches the Catálogo and puts one film forward. The films that would not
+// enter say why before anyone taps (#1077), in the same rows as the Cartaz's sheet (`nominate-results.tsx`); the search
+// runs as she types and a refusal answers on the page, without a reload.
 
 /** The link the page posts with. */
 interface NominateLink {
@@ -319,7 +318,7 @@ type LiveNominateProps = {
   go: (href: string) => void
 }
 
-/** The search with the JavaScript (#1077): it runs as she types, the films
+/** The search (#1077): it runs as she types, the films
  * are marked with why they would not enter, and Indicar posts in the
  * background: a refusal stays on the page, the film that went in goes to
  * the film list. */
@@ -1124,8 +1123,7 @@ export function LinkSeenCheck({
 // the Catálogo search that runs as she types (the app's, #235), the films
 // marked with why they would not enter (#1077), and "Indicar" on each.
 // It posts as her, as the Galeria's poster menu does (#567); the engine's refusal stays in the sheet, and the film that
-// went in closes it with the reply (`onDone`). Before the JavaScript, the
-// menu's row leads to the link's Indicação page instead.
+// went in closes it with the reply (`onDone`).
 
 type NominateSheetProps = {
   session: string
@@ -1268,10 +1266,9 @@ function Choice({
 }
 
 /** `/participar/perguntas`: the groups to pick first, when she has them
- * (`GroupPickQuestion`, #415); then one pair at a time, as a plain form to
- * `/participar/perguntas/enviar` (it works before the JavaScript; with it,
- * the answer goes by `fetch` and the next pair comes without a reload,
- * #240). After each answer the focus goes to the question's count, which a
+ * (`GroupPickQuestion`, #415); then one pair at a time, posted to
+ * `/participar/perguntas/enviar`; the next pair comes without a reload
+ * (#240). After each answer the focus goes to the question's count, which a
  * screen reader hears; once she is done, to the thanks. `page` is null when
  * the engine could not ask; `failed` says the last answer was not kept. */
 export function PairwiseQuestion(props: PairwiseProps) {
