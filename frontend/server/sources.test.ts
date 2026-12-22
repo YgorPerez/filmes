@@ -1160,6 +1160,25 @@ test('A page that converts HEVC takes a German file in it, behind one it plays a
   expect(hevc && playsAsItIs(hevc, page.capabilities)).toBe(false)
 })
 
+test('A page that plays the converted version takes a German link in any codec ahead of English, behind one it plays as it is (#2879)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '1080p', title: 'Film HDR10 🇩🇪 x265 DTS 👤 60', file: 'dts.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: { video: ['H.264'], convertLinks: true },
+  }
+  expect(await ranking(streams, page)).toEqual([
+    'plain.mp4',
+    'dts.mkv',
+    'english.mp4',
+  ])
+})
+
 test('Beside the Motor, a link plays whatever its container, and a torrent only as the page opens it (#2763)', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },

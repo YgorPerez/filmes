@@ -39,6 +39,7 @@
     "./source-details": "./source-details.ts",
     "./playback-recovery": "./playback-recovery.ts",
     "./play-labels": "./play-labels.ts",
+    "./converted-file": "./converted-file.ts",
     "./embedded-audio": "./embedded-audio.ts",
     "./skip-markers": "./skip-markers.ts",
     "./client": "./client.ts",

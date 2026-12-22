@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { startOf } from './file-start'
+import type { Conversion } from '@filmes/finder/converted-file'
 import { switchNotice } from '@filmes/finder/play-labels'
 import {
   embeddedLabel,
@@ -18,7 +19,8 @@ import type {
   EmbeddedFile,
   EmbeddedPlayback,
   SwitchFailure,
-} from './embedded-audio-stream'
+} from './embedded-file'
+import { listTracks } from './open-file'
 
 const HLS = /\.m3u8($|[?#])/i
 
@@ -114,6 +116,7 @@ class EmbeddedSession {
     private readonly video: HTMLVideoElement | null,
     private readonly tell: (notice: string) => void,
     private readonly changed: (session: EmbeddedSession, state: State) => void,
+    private readonly converted?: Conversion,
   ) {}
 
   /** A session stopped says nothing: the page shows another one's state. */
@@ -141,9 +144,7 @@ class EmbeddedSession {
   request = () => {
     const { url } = this
     if (!url || this.file) return
-    const file = import('./embedded-audio-stream')
-      .then((stream) => stream.inspect(url))
-      .catch(() => undefined)
+    const file = listTracks(url, this.converted).catch(() => undefined)
     this.file = file
     void file.then((read) => {
       if (this.file !== file) return read?.dispose()
@@ -258,15 +259,20 @@ export function useEmbeddedAudio(
   tell: (notice: string) => void,
 ): EmbeddedAudio {
   const url = readable(source)
+  const { converted } = source
   const [shown, show] = useState<{ session?: EmbeddedSession; state: State }>({
     state: EMPTY,
   })
   const session = useMemo(
     () =>
-      new EmbeddedSession(url, video, tell, (from, state) =>
-        show({ session: from, state }),
+      new EmbeddedSession(
+        url,
+        video,
+        tell,
+        (from, state) => show({ session: from, state }),
+        converted,
       ),
-    [url, video, tell],
+    [url, video, tell, converted],
   )
   useEffect(() => {
     session.resume()

@@ -30,6 +30,12 @@ import {
   stallWatch,
   type RecoveryAction,
 } from './playback-recovery'
+import {
+  convertedQuality,
+  converterRests,
+  type Conversion,
+  type ConvertedFile,
+} from './converted-file'
 import { convertedPictures } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
 import { browserTimers, Exhausted, raceSources } from './source-race'
@@ -756,6 +762,8 @@ export type Source = {
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
    * is, or reads it in the page (#2764). */
   container?: 'remux' | 'direct'
+  /** Real-Debrid's converted version of the file (#2879). */
+  converted?: Conversion
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
@@ -932,6 +940,7 @@ async function post(
     | 'impressao'
     | 'aparencia'
     | 'continuar'
+    | 'conversao'
     | 'desfecho',
   data: object,
   trace?: ResolverTrace,
@@ -2925,12 +2934,39 @@ function browserCapabilities() {
     audio,
     // What the page reads and converts by itself (#2764, file-start.ts).
     repackage: ['mkv'],
+    // Real-Debrid converts what it links to (#2879).
+    convertLinks: !converterRests(),
     // The picture too, where it has the threads for it (#2878).
     convertVideo: convertedPictures().filter((codec) => !video.includes(codec)),
     convertAudio:
       typeof AudioEncoder === 'undefined'
         ? []
         : ['AC-3', 'E-AC-3'].filter((codec) => !audio.includes(codec)),
+  }
+}
+
+/** The converted version of a Real-Debrid download, asked for once; a failure
+ * is asked again. */
+function conversion(
+  props: FilmPlayerProps,
+  download: string,
+  { next, audio, sourceDetails }: Source,
+): Conversion {
+  const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
+  let asked: ReturnType<Conversion['ask']> | undefined
+  return {
+    oneLanguage: audio?.length === 1,
+    ask: async () => {
+      if (converterRests()) return undefined
+      asked ??= post(props, 'conversao', { download })
+        .then((answer) => answer.json() as Promise<ConvertedFile>)
+        .then((file) => ({ ...file, quality: convertedQuality(resolution) }))
+        .catch(() => {
+          asked = undefined
+          return undefined
+        })
+      return asked
+    },
   }
 }
 
@@ -3113,6 +3149,7 @@ function useLocalEngine(props: FilmPlayerProps) {
           remux?: boolean
           torrent?: BrowserTorrent
           beside?: Offered[]
+          download?: string
         }
       >(
         {
@@ -3138,7 +3175,14 @@ function useLocalEngine(props: FilmPlayerProps) {
           cap,
           recovery,
         )
-      return remuxed(chosen, recovery.signal)
+      const { download, ...link } = chosen
+      return remuxed(
+        {
+          ...link,
+          converted: download ? conversion(props, download, link) : undefined,
+        },
+        recovery.signal,
+      )
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
       const found = await engine.find()

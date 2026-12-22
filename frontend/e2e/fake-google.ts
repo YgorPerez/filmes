@@ -290,6 +290,9 @@ function serveClip(
  * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
  * them, out of step, on the front pair.
+ * converted-eng.mp4 and converted-ger.mp4 are what Real-Debrid's converter
+ * makes of a film (#2879): 40 s of H.264 and AAC, a fragment a second, with
+ * the English 440 Hz or the German 880 Hz tone. `piece` serves them.
  * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
  * German AAC. */
 const CLIPS = new Set([
@@ -306,10 +309,63 @@ const CLIPS = new Set([
   '/sustained.mkv',
 ])
 
+/** The converter's answer from second `t` on, as Real-Debrid gives it: its
+ * clock starts at 0 again, and it ends some seconds later in the middle of a
+ * fragment, with nothing to say so. */
+function piece(audio: string, t: number) {
+  const film = readFileSync(
+    new URL(`./converted-${audio.slice(0, 3)}.mp4`, import.meta.url),
+  )
+  const boxes: { name: string; bytes: Buffer }[] = []
+  for (let at = 0; at < film.length;) {
+    const size = film.readUInt32BE(at)
+    const bytes = Buffer.from(film.subarray(at, at + size))
+    boxes.push({ name: bytes.toString('latin1', 4, 8), bytes })
+    at += size
+  }
+  const header = boxes.filter((b) => b.name === 'ftyp' || b.name === 'moov')
+  const fragments = boxes
+    .filter((b) => b.name === 'moof' || b.name === 'mdat')
+    .slice(t * 2, t * 2 + 22)
+  const clocks = new Map<number, bigint>()
+  for (const { bytes } of fragments.filter((b) => b.name === 'moof'))
+    for (
+      let at = bytes.indexOf('tfdt'), track = 0;
+      at > 0;
+      at = bytes.indexOf('tfdt', at + 4), track++
+    ) {
+      const time = bytes.readBigUInt64BE(at + 8)
+      if (!clocks.has(track)) clocks.set(track, time)
+      bytes.writeBigUInt64BE(time - clocks.get(track)!, at + 8)
+    }
+  const whole = Buffer.concat([...header, ...fragments].map((b) => b.bytes))
+  return t * 2 + 22 < boxes.length - 2 ? whole.subarray(0, -500) : whole
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
   if (CLIPS.has(url.pathname))
     return serveClip(url.pathname, request.headers.range, response)
+  const converted = /^\/converted\/((?:eng|ger)1)\/none\/aac\/full\.mp4$/.exec(
+    url.pathname,
+  )
+  if (converted) {
+    response.writeHead(200, {
+      'content-type': 'video/mp4',
+      'access-control-allow-origin': '*',
+    })
+    return response.end(
+      piece(converted[1]!, Number(url.searchParams.get('t') ?? 0)),
+    )
+  }
+  // A Real-Debrid link: the page plays it and cannot read it (#2879).
+  if (url.pathname === '/no-cors/audio-tracks.mkv')
+    return serveClip(
+      '/audio-tracks.mkv',
+      request.headers.range,
+      response,
+      false,
+    )
   // The same clip from a site that lets the page play it but not read it.
   if (url.pathname === '/no-cors/dialogue.webm')
     return serveClip('/dialogue.webm', request.headers.range, response, false)

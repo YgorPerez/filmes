@@ -198,6 +198,9 @@ export type Capabilities = {
   /** Video codecs it converts to one it plays, up to 1080p and without HDR
    * (HEVC to H.264, #2878). */
   convertVideo?: readonly string[]
+  /** It plays Real-Debrid's converted version of a link, whatever the file
+   * (#2879). */
+  convertLinks?: boolean
   /** Audio codecs it decodes besides AAC and Opus (AC-3 on a desktop). */
   audio?: readonly string[]
   /** Video codecs it decodes; none said, any. */
@@ -221,6 +224,7 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     repackage: repackage as string[] | undefined,
     convertAudio: convertAudio as string[] | undefined,
     convertVideo: convertVideo as string[] | undefined,
+    convertLinks: value.convertLinks === true || undefined,
     audio: audio as string[] | undefined,
     video: video as string[] | undefined,
   }
@@ -341,7 +345,13 @@ function delivery(
   if (!debrid && (torrents !== true || browser)) return undefined
   if (!browser) return nativeDelivery(stream, capabilities)
   if (remux === true) return 'direct'
-  if (capabilities) return probedDelivery(stream, capabilities)
+  if (capabilities)
+    return (
+      probedDelivery(stream, capabilities) ??
+      (capabilities.convertLinks && route === 'debrid'
+        ? 'converted'
+        : undefined)
+    )
   return browserPlays(stream) ? 'direct' : undefined
 }
 
