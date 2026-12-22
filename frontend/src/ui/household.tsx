@@ -15,7 +15,10 @@ import { ServiceSiteLink } from './service-site-link'
 import { HouseholdAccessForm } from './household-access'
 import { PickField, SecretField } from './household-field'
 import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
-import { ServiceStatusBadge } from './household-service-status'
+import {
+  ServiceStatusBadge,
+  useServiceStatus,
+} from './household-service-status'
 import {
   type ReactNode,
   useEffect,
@@ -1328,11 +1331,13 @@ function ActionForm({
 
 /** A part of the page she sets once and seldom opens again (#2836), folded
  * under its title and a line of what it holds. A link to it, or to one of
- * its `anchors`, opens it, and so does the answer of its own form. */
+ * its `anchors`, opens it, and so do the answer of its own form and a
+ * service that refuses what is saved in it. */
 function QuietSection({
   id,
   anchors = [],
   answered,
+  refused = false,
   children,
   ...head
 }: {
@@ -1343,6 +1348,9 @@ function QuietSection({
   anchors?: readonly string[]
   /** What the page's last form heard back. */
   answered: string | undefined
+  /** The service refused the saved key or login: known only once the live
+   * status answers, after the page. */
+  refused?: boolean
   children: ReactNode
 }) {
   const [open] = useState(() => answered?.includes(id) === true)
@@ -1356,6 +1364,10 @@ function QuietSection({
     fold.open = true
     target.scrollIntoView()
   }, [linked, hash, id])
+  useEffect(() => {
+    const fold = document.getElementById(id)?.querySelector('details')
+    if (refused && fold) fold.open = true
+  }, [refused, id])
   return (
     <FoldSection id={id} open={open} {...head}>
       {children}
@@ -1794,6 +1806,10 @@ function SubtitleServices({
   household: HouseholdPage
   answered: string | undefined
 }) {
+  const { data: status } = useServiceStatus(
+    household,
+    deepl !== null || openSubtitles !== null,
+  )
   return (
     <>
       <QuietSection
@@ -1805,6 +1821,7 @@ function SubtitleServices({
             : page.deeplConfigured(shortDate(deepl.configuredOn))
         }
         answered={answered}
+        refused={status?.deepl?.state === 'refused'}
       >
         <HouseholdDeeplSection household={household} deepl={deepl} />
       </QuietSection>
@@ -1820,6 +1837,7 @@ function SubtitleServices({
               )
         }
         answered={answered}
+        refused={status?.opensubtitles?.state === 'refused'}
       >
         <HouseholdOpenSubtitlesSection
           household={household}

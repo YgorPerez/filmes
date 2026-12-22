@@ -1,4 +1,6 @@
+import { DEEPL_STATUS, OPEN_SUBTITLES } from '@filmes/finder/administration'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useQueryClient } from '@tanstack/react-query'
 import { expect, waitFor, within } from 'storybook/test'
 import { HouseholdScreen } from '../household'
 import {
@@ -78,5 +80,34 @@ export const RefusedKey: StoryObj<typeof HouseholdScreen> = {
   play: async ({ canvasElement }) => {
     await expect(isOpen(canvasElement, 'Tradução de legendas')).toBe(true)
     await expect(isOpen(canvasElement, 'Legendas do OpenSubtitles')).toBe(false)
+  },
+}
+
+/** The services refuse what the Casa saved: their sections open by
+ * themselves and say so. */
+export const RefusedServices: StoryObj<typeof HouseholdScreen> = {
+  args: { household: CONFIGURED_HOUSEHOLD },
+  decorators: [
+    function Refused(Story) {
+      useQueryClient().setQueryData(['casa', 'casa-do-bruno', 'servicos'], {
+        deepl: { state: 'refused' },
+        opensubtitles: { state: 'refused' },
+      })
+      return <Story />
+    },
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(DEEPL_STATUS.refused)).toBeVisible()
+    await expect(await canvas.findByText(OPEN_SUBTITLES.refused)).toBeVisible()
+    await expect(isOpen(canvasElement, 'Acesso compartilhado')).toBe(false)
+  },
+}
+
+/** The Acesso compartilhado was not saved: its section comes back open. */
+export const RefusedAccess: StoryObj<typeof HouseholdScreen> = {
+  args: { refusal: 'acesso' },
+  play: async ({ canvasElement }) => {
+    await expect(isOpen(canvasElement, 'Acesso compartilhado')).toBe(true)
   },
 }
