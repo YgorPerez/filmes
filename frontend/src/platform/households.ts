@@ -5,6 +5,7 @@ import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
   preferFile,
+  preferLastFile,
   playbackFile,
   remainingFiles,
   untried,
@@ -2438,6 +2439,7 @@ function sourceOptions(body: Record<string, unknown>) {
       /^[a-f0-9]{64}$/.test(body.preferredFile)
         ? body.preferredFile
         : undefined,
+    pickedFile: body.pickedFile === true,
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
     avoidAudio:
@@ -2574,7 +2576,7 @@ async function torrentPlayback(
   )
   if (!options.torrents && !eligible.length)
     return torrentList(choices, options, debrid)
-  preferFile(eligible, options.preferredFile, playbackFile)
+  preferLastFile(eligible, options)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
   return torrentAnswer(engine, request, body, {

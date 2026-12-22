@@ -139,6 +139,8 @@ type Selection = {
   hint?: string | null
   /** The title's original languages, when the server knows them (#2702). */
   original?: string[]
+  /** She chose this file, or its language, by hand (#2705). */
+  picked?: boolean
 }
 
 function subtitleTracks(text: TextTrackList) {
@@ -199,7 +201,7 @@ function playbackKey(props: FilmPlayerProps) {
 
 function previousPlay(
   props: FilmPlayerProps,
-): Pick<Selection, 'audio' | 'subtitles'> & { fileId?: string } {
+): Pick<Selection, 'audio' | 'subtitles' | 'picked'> & { fileId?: string } {
   try {
     const data = JSON.parse(
       browserStorage()?.getItem(playbackKey(props)) ?? '{}',
@@ -209,6 +211,7 @@ function previousPlay(
         typeof data.fileId === 'string' && /^[a-f0-9]{64}$/.test(data.fileId)
           ? data.fileId
           : undefined,
+      picked: data.picked === true,
       audio: typeof data.audio === 'string' ? data.audio : undefined,
       subtitles:
         data.subtitles === null || typeof data.subtitles === 'string'
@@ -227,11 +230,14 @@ function keepPlay(
 ) {
   if (!fileId || !/^[a-f0-9]{64}$/.test(fileId)) return
   try {
-    const { subtitles, hint } = selection
+    const { subtitles, hint, picked } = selection
     const tracks = (video as HTMLVideoElement & { audioTracks?: Tracks })
       .audioTracks
     const audio = spokenLanguage(tracks, hint) ?? undefined
-    browserStorage()?.setItem(key, JSON.stringify({ fileId, audio, subtitles }))
+    browserStorage()?.setItem(
+      key,
+      JSON.stringify({ fileId, audio, subtitles, picked: picked || undefined }),
+    )
   } catch {
     /* Playback also works without browser storage. */
   }
@@ -2329,7 +2335,10 @@ function useSource(
         ...(preference &&
           found.audio?.length &&
           !speaks(found.audio, preference) &&
-          found.fileId !== previousPlay(props).fileId && {
+          !(
+            previousPlay(props).picked &&
+            found.fileId === previousPlay(props).fileId
+          ) && {
             missed: missedNote(preference, onlyLanguage(found.audio)),
           }),
         ...(manual && { manual: true }),
@@ -2701,6 +2710,15 @@ function useLocalEngine(props: FilmPlayerProps) {
     }: RecoveryOptions,
   ) {
     signal.throwIfAborted()
+    // The resolver puts the files in her language ahead of a last file
+    // that lacks it, unless she picked it (#2705).
+    const last = manual ? {} : previousPlay(props)
+    const lastFile =
+      last.fileId &&
+      !failedFiles.includes(last.fileId) &&
+      !blocked.has(last.fileId)
+        ? last.fileId
+        : undefined
     function remember(failures?: Record<string, string>) {
       for (const [id, reason] of Object.entries(failures ?? {})) {
         if (failedFiles.includes(id)) continue
@@ -2717,10 +2735,8 @@ function useLocalEngine(props: FilmPlayerProps) {
         expectedFile,
         requestedAudio,
         avoidAudio,
-        preferredFile:
-          !manual && !avoidAudio && !failedFiles.length && !blocked.size
-            ? previousPlay(props).fileId
-            : undefined,
+        preferredFile: lastFile,
+        pickedFile: (lastFile && last.picked) || undefined,
         manual,
         failedFiles,
         step: true,
@@ -3151,6 +3167,9 @@ export function usePlayer(
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     selection.current.original = shown?.originalAudio
+    selection.current.picked =
+      shown?.manual ||
+      (initialTracks.picked && shown?.fileId === initialTracks.fileId)
     if (!video || !shown) return
     const stop = new AbortController()
     const ready = () => void lookUp(shown, stop.signal).catch(() => undefined)
@@ -3165,7 +3184,7 @@ export function usePlayer(
       stop.abort()
       remove?.()
     }
-  }, [shown, video])
+  }, [shown, video, initialTracks])
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void controls.play(0)
   })

@@ -1579,7 +1579,8 @@ open class ViewingActivity : Activity() {
                 opened is JSONObject
             }
             // The first torrent may have nobody sharing it: the others are checked beside it (#2699).
-            if (manual || choice != null) open()
+            // Her last file reopens by itself: it opened before.
+            if (manual || choice != null || fileId == body.optString("preferredFile")) open()
             else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open)
         }
     }
@@ -1606,9 +1607,15 @@ open class ViewingActivity : Activity() {
         if (failedFiles.isEmpty() && preparingFiles.isNotEmpty()) body.put("preparingOnly", true)
         body.put("blocked", JSONArray(blockedFiles))
         if (!manual) body.put("links", attemptedLinks)
-        // A reopened play goes straight to the file that played last, whatever its language (#2607).
-        if (!manual && language.picked == null && language.avoided == null && failedFiles.isEmpty() && blockedFiles.isEmpty())
-            store.lastFile(chooser, playedTitle(id))?.let { body.put("preferredFile", it) }
+        // A reopened play goes back to the file that played last (#2607). The resolver puts the files in
+        // her language ahead of one that lacks it, unless she picked it (#2705); the ones tried after
+        // the first are asked for in that language, until it runs out.
+        val untouched = failedFiles.isEmpty() && blockedFiles.isEmpty()
+        if (!manual && language.picked == null && (untouched || language.requested == null))
+            store.lastFile(chooser, playedTitle(id))?.takeIf { it.file !in excluded + blockedFiles }?.let {
+                body.put("preferredFile", it.file)
+                if (it.picked) body.put("pickedFile", true)
+            }
         language.write(body, asking = !manual && !body.has("preferredFile"))
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", store.quality().limit(qualityLimit))
@@ -2054,7 +2061,11 @@ open class ViewingActivity : Activity() {
             tellSource(source)
             prepared = source
             source.data.optString("fileId").takeIf { it.isNotBlank() && !source.local }
-                ?.let { store.saveLastFile(chooser, playedTitle(id), it) }
+                ?.let {
+                    val last = store.lastFile(chooser, playedTitle(id))
+                    val picked = source.manual || language.picked != null || last?.picked == true && last.file == it
+                    store.saveLastFile(chooser, playedTitle(id), it, picked)
+                }
             playerDownload?.successor(source.data.optJSONObject("nextEpisode"))
             listen(source)
             readFile(source)

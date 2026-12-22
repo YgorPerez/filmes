@@ -153,6 +153,22 @@ class AudioLanguagePickTest {
         assertEquals("pt-BR", viewing.asked.last().getString("requestedAudio"))
     }
 
+    @Test fun aFileInALanguageShePickedReopensAsHers() {
+        val first = open(false)
+        first.pick("Inglês", false)
+        first.reply(source(2, english, "en"))
+        ready()
+        first.finish()
+        repeat(2) {
+            val again = open(false)
+            assertEquals(english, again.asked.last().getString("preferredFile"))
+            assertTrue(again.asked.last().getBoolean("pickedFile"))
+            again.reply(source(2, english, "en"))
+            ready()
+            again.finish()
+        }
+    }
+
     @Test fun aPickBeforeTheFirstFrameWithNoFileInItPlaysAnotherLanguage() {
         val viewing = open(false)
         viewing.pick("Japonês", false)

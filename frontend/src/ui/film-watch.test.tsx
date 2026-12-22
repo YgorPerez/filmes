@@ -775,6 +775,59 @@ it('tries every file in the original language before another plays, and says so 
   )
 })
 
+it('reopens the last file as hers only when she picked it (#2705)', async () => {
+  const asked: Record<string, unknown>[] = []
+  const ids = ['a'.repeat(64), 'b'.repeat(64)]
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as {
+      from: number
+      preferredFile?: string
+    }
+    asked.push(body)
+    const n = body.preferredFile ? ids.indexOf(body.preferredFile) : body.from
+    return Response.json({
+      url: 'https://fixture.test/' + n,
+      next: n + 1,
+      fileId: ids[n],
+      sources: [1, 2],
+    })
+  })
+  const watch = async (
+    use?: (player: ReturnType<typeof usePlayer>) => void,
+  ) => {
+    const { result, unmount } = renderHook(() =>
+      usePlayer({ ...film, film: 'tt9000105' }, () => {}),
+    )
+    await act(() => result.current.play(0))
+    if (use) {
+      await act(async () => use(result.current))
+      await act(async () =>
+        result.current.replacement?.check(document.createElement('video')),
+      )
+    }
+    await act(async () => {
+      result.current.attach(document.createElement('video'))
+    })
+    await act(async () => result.current.recovered())
+    unmount()
+  }
+  await watch()
+  await watch((player) => void player.chooseSource(2))
+  await watch()
+  await watch()
+  const first = asked.filter((body) => !body.manual)
+  expect(first.map((b) => [b.preferredFile, b.pickedFile])).toEqual([
+    [undefined, undefined],
+    [ids[0], undefined],
+    [ids[1], true],
+    [ids[1], true],
+  ])
+})
+
 it('counts the files in her language and goes on in another when she asks (#2703)', async () => {
   const waiting = Promise.withResolvers<object>()
   let avoiding = false
