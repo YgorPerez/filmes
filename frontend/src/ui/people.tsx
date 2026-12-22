@@ -96,7 +96,7 @@ import { Panel, ScreenBackLink, Screen } from './ds/page-head'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
 import { guideSteps, isSkipped } from './session-actions'
-import { SegmentedLinks } from './ds/segmented'
+import { SegmentedLinks } from './ds/segmented-links'
 import type {
   Compatibility,
   CompatibilityFilm,

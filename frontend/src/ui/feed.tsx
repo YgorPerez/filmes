@@ -33,7 +33,7 @@ import {
   excerpt,
   SPOILER,
 } from './social-labels'
-import { SegmentedLinks } from './ds/segmented'
+import { SegmentedLinks } from './ds/segmented-links'
 import { LinkList } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'

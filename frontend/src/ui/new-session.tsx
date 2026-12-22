@@ -138,7 +138,8 @@ import {
   SliderRow,
 } from './adjust'
 import { type Learned, knownLabelIn, listGroups } from './gallery-query'
-import { useLearned, RatingElsewhere, SeenAndRating } from './list-filters'
+import { useLearned } from './list-filters'
+import { RatingElsewhere, SeenAndRating } from './seen-and-rating'
 import { chipMoods } from './household-settings'
 import { HouseholdChips, OnlyOurs } from './film-list'
 import { SessionFrame, SessionCover } from './session-frame'

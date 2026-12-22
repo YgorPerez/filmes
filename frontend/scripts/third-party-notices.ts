@@ -184,10 +184,13 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
 /** Packages that load on demand but are not optional media: direct play
  * (Video.js, hls.js), subtitles (JASSUB), the shelves' carousel (Embla),
  * the Session QR dialog and the phone's full-screen filters (Base UI's
- * Dialog, #2717). Their notices are #2600's. */
+ * Dialog, #2717), and every sheet and segmented control (Base UI's Dialog
+ * and RadioGroup, with Floating UI's helpers, #2747). Their notices are
+ * #2600's. */
 const NOT_OPTIONAL_MEDIA: ReadonlySet<string> = new Set([
   '@base-ui/react',
   '@base-ui/utils',
+  '@floating-ui/utils',
   '@videojs/core',
   '@videojs/google-cast',
   '@videojs/hlsjs-video',

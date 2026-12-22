@@ -14,7 +14,9 @@ import { FieldLabel } from './chip'
 import { FilePicker } from './file-picker'
 import { Hint } from './page-head'
 import { useState } from 'react'
-import { Segmented, SegmentedLinks } from './segmented'
+import { Segmented } from './segmented'
+import { SegmentedGroup } from './segmented-group'
+import { SegmentedLinks } from './segmented-links'
 
 import { HouseholdLoginForm } from '../login'
 
@@ -377,7 +379,7 @@ export const SegmentedFilmsOrShows: SegmentedStory = {
   parameters: segmentedMeta.parameters,
   decorators: segmentedMeta.decorators,
   play: async ({ canvasElement }) => {
-    const group = within(canvasElement).getByRole('radiogroup', {
+    const group = await within(canvasElement).findByRole('radiogroup', {
       name: 'Tipo',
     })
     await userEvent.click(within(group).getByRole('radio', { name: 'Séries' }))
@@ -407,8 +409,32 @@ export const SegmentedWithLabel: SegmentedStory = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Tipo')).toBeVisible()
     await expect(
-      canvas.getByRole('radiogroup', { name: 'Tipo' }),
+      await canvas.findByRole('radiogroup', { name: 'Tipo' }),
     ).toBeInTheDocument()
+  },
+}
+
+/** The track itself, the module `Segmented` loads when it first draws one
+ * (#2747): the same control, here without the wait. */
+export const SegmentedTrack: SegmentedStory = {
+  render: () => (
+    <SegmentedGroup
+      label="Tipo"
+      labelledBy={undefined}
+      value="film"
+      onChange={() => {}}
+      options={[
+        { value: 'film', label: 'Filmes' },
+        { value: 'show', label: 'Séries' },
+      ]}
+    />
+  ),
+  parameters: segmentedMeta.parameters,
+  decorators: segmentedMeta.decorators,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('radio', { name: 'Filmes' }),
+    ).toBeChecked()
   },
 }
 
