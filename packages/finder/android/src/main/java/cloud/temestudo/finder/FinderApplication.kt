@@ -135,5 +135,21 @@ class FinderApplication : Application(), ReactApplication {
         super.onCreate()
         DownloadStore(this).discardInterrupted()
         SoLoader.init(this, OpenSourceMergedSoMapping)
+        registerActivityLifecycleCallbacks(OnScreen { TorrentEngine.leave() })
     }
+}
+
+/** Tells once no activity of the app is on screen any more. */
+internal class OnScreen(private val left: () -> Unit) : Application.ActivityLifecycleCallbacks {
+    private var shown = 0
+    override fun onActivityStarted(activity: android.app.Activity) { shown++ }
+    override fun onActivityStopped(activity: android.app.Activity) {
+        // One recreated in place comes right back.
+        if (--shown == 0 && !activity.isChangingConfigurations) left()
+    }
+    override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) {}
+    override fun onActivityResumed(activity: android.app.Activity) {}
+    override fun onActivityPaused(activity: android.app.Activity) {}
+    override fun onActivitySaveInstanceState(activity: android.app.Activity, state: android.os.Bundle) {}
+    override fun onActivityDestroyed(activity: android.app.Activity) {}
 }

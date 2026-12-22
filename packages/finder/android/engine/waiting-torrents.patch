@@ -1,0 +1,209 @@
+--- a/internal/api/api.go
++++ b/internal/api/api.go
+@@ -679,6 +679,8 @@
+ 			s.handleCreate(w, r, ih)
+ 		case seg[1] == "remove":
+ 			s.handleRemove(w, r, ih)
++		case seg[1] == "known.json":
++			s.handleKnown(w, ih)
+ 		case seg[1] == "stats.json":
+ 			s.writeStats(w, ih, -1)
+ 		case len(seg) >= 3 && seg[2] == "stats.json":
+@@ -1159,6 +1161,7 @@
+ 		writeEngineErr(w, err)
+ 		return
+ 	}
++	addKnownPeers(eng, peerSearchSources(&body))
+ 	ctx, cancel := withTimeout(r, s.cfg.CreateMetadataWait)
+ 	defer cancel()
+ 	if err := eng.Ready(ctx); err != nil {
+--- a/internal/api/known.go
++++ b/internal/api/known.go
+@@ -0,0 +1,46 @@
++// Finder (#2802): GET /{infoHash}/known.json gives what the next play starts
++// from, and a create's "peer:<ip:port>" sources take the addresses back.
++
++package api
++
++import (
++	"encoding/hex"
++	"net/http"
++	"strings"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++type knownTorrent interface {
++	Known() (metaInfo []byte, peers []string)
++	AddKnownPeers(peers []string)
++}
++
++func (s *server) handleKnown(w http.ResponseWriter, ih string) {
++	eng, ok := s.em.GetEngine(ih)
++	known, can := eng.(knownTorrent)
++	if !ok || !can {
++		writeJSON(w, http.StatusOK, nil)
++		return
++	}
++	metaInfo, peers := known.Known()
++	if metaInfo == nil {
++		writeJSON(w, http.StatusOK, nil)
++		return
++	}
++	writeJSON(w, http.StatusOK, map[string]any{"metaInfo": hex.EncodeToString(metaInfo), "peers": peers})
++}
++
++func addKnownPeers(eng types.Engine, sources []string) {
++	known, ok := eng.(knownTorrent)
++	if !ok {
++		return
++	}
++	var peers []string
++	for _, src := range sources {
++		if addr, found := strings.CutPrefix(src, "peer:"); found {
++			peers = append(peers, addr)
++		}
++	}
++	known.AddKnownPeers(peers)
++}
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -93,6 +93,7 @@
+ 	lastDLSpeed      float64          // cached bytes/sec from last Stats(); used for readahead scaling
+ 	selected         map[int]struct{} // file indices marked for background download
+ 	primed           map[int]struct{} // file indices whose moov/header pieces are primed (once each)
++	shareMu          sync.Mutex       // orders shareWhileRead
+ 	lastAccess       time.Time        // last real use (EnsureEngine reuse, NewReader, reader Close, per-torrent Stats); global AllStats does not bump it; drives janitor LRU/idle
+ 	openReaders      int              // active NewReader handles; >0 pins the torrent against eviction
+ 	reading          map[int]int      // file idx -> open reader count; a file with readers is never demoted
+@@ -602,6 +603,7 @@
+ 		}
+ 		m.engines[ih] = e
+ 		m.mu.Unlock()
++		e.shareWhileRead()
+ 
+ 		// Spawn a one-shot goroutine that boosts container-metadata (moov-atom /
+ 		// codec-init) reads once the torrent info dict is available.
+@@ -1417,6 +1419,7 @@
+ 	}
+ 	e.reading[idx]++
+ 	e.mu.Unlock()
++	e.shareWhileRead()
+ 	e.ensureDownloading(idx) // fetch the file being played; demote abandoned ones
+ 	e.primeBoundary(idx)     // top-priority the header/moov so playback starts fast
+ 	e.warmMoov(idx)          // pre-read the tail so the moov downloads with the front
+@@ -1775,6 +1778,7 @@
+ 		var demote bool
+ 		p.e.mu.Lock()
+ 		p.e.openReaders--
++		defer p.e.shareWhileRead()
+ 		// The idle clock restarts when the stream is released, not when it was
+ 		// opened: otherwise a long playback (lastAccess = NewReader time, and
+ 		// nothing may have polled its stats) would look idle for hours the
+--- a/internal/engine/known.go
++++ b/internal/engine/known.go
+@@ -0,0 +1,85 @@
++// Finder (#2802): what one play learned of a torrent, for the next one to
++// start from, and a torrent that waits for it without sharing.
++
++package engine
++
++import (
++	"bytes"
++	"net/netip"
++
++	"github.com/anacrolix/torrent"
++)
++
++// maxKnownPeers bounds the addresses one torrent hands out or takes in.
++const maxKnownPeers = 50
++
++// Known returns the torrent's metainfo, with no announce URL, and the
++// addresses this engine dialled and is connected to. An incoming peer's
++// address is not one to dial.
++func (e *engine) Known() (metaInfo []byte, peers []string) {
++	if !e.hasInfo() {
++		return nil, nil
++	}
++	mi := e.t.Metainfo()
++	mi.Announce, mi.AnnounceList = "", nil
++	var buf bytes.Buffer
++	if err := mi.Write(&buf); err != nil {
++		return nil, nil
++	}
++	peers = []string{}
++	for _, c := range e.t.PeerConns() {
++		if len(peers) == maxKnownPeers {
++			break
++		}
++		if c.Discovery == torrent.PeerSourceIncoming || c.RemoteAddr == nil {
++			continue
++		}
++		if addr := c.RemoteAddr.String(); publicPeer(addr) {
++			peers = append(peers, addr)
++		}
++	}
++	return buf.Bytes(), peers
++}
++
++// AddKnownPeers dials the public addresses among peers.
++func (e *engine) AddKnownPeers(peers []string) {
++	var infos []torrent.PeerInfo
++	for _, addr := range peers {
++		if len(infos) == maxKnownPeers {
++			break
++		}
++		if publicPeer(addr) {
++			infos = append(infos, torrent.PeerInfo{Addr: torrent.StringAddr(addr), Source: torrent.PeerSourceDirect})
++		}
++	}
++	if len(infos) > 0 {
++		e.t.AddPeers(infos)
++	}
++}
++
++// publicPeer reports whether addr is an ip:port outside this device and its
++// network: a caller never makes the engine dial a local service.
++func publicPeer(addr string) bool {
++	ap, err := netip.ParseAddrPort(addr)
++	if err != nil || ap.Port() == 0 {
++		return false
++	}
++	ip := ap.Addr().Unmap()
++	return ip.IsGlobalUnicast() && !ip.IsPrivate()
++}
++
++// shareWhileRead lets peers download from this torrent only while a stream
++// reads it: one that waits for the next play keeps its connections and sends
++// nothing.
++func (e *engine) shareWhileRead() {
++	e.shareMu.Lock()
++	defer e.shareMu.Unlock()
++	e.mu.Lock()
++	reading := e.openReaders > 0
++	e.mu.Unlock()
++	if reading {
++		e.t.AllowDataUpload()
++	} else {
++		e.t.DisallowDataUpload()
++	}
++}
+--- a/internal/engine/known_test.go
++++ b/internal/engine/known_test.go
+@@ -0,0 +1,16 @@
++package engine
++
++import "testing"
++
++func TestPublicPeerRefusesLocalAddresses(t *testing.T) {
++	for addr, want := range map[string]bool{
++		"203.0.113.7:6881": true, "[2001:db8::1]:6881": true,
++		"127.0.0.1:80": false, "192.168.1.1:80": false, "10.0.0.1:80": false,
++		"169.254.169.254:80": false, "[::1]:80": false, "[::ffff:127.0.0.1]:80": false,
++		"localhost:80": false, "203.0.113.7:0": false, "203.0.113.7": false, "": false,
++	} {
++		if got := publicPeer(addr); got != want {
++			t.Errorf("publicPeer(%q) = %v, want %v", addr, got, want)
++		}
++	}
++}

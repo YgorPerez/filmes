@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by the app's engine/build.sh and the PC service's build.sh. Sets
 # `dir` to a copy of rivulet-engine's source, at the version and checksum
-# pin.env names, with shared-limits.patch applied (#2780), inside <work>.
+# pin.env names, with every .patch here applied (#2780, #2802), inside <work>.
 # Usage: . source.sh; engine_source <work>
 engine_here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$engine_here/pin.env"
@@ -15,5 +15,8 @@ engine_source() {
   dir=$1/rivulet-engine
   cp -R "$original" "$dir"
   chmod -R u+w "$dir"
-  patch -s -d "$dir" -p1 < "$engine_here/shared-limits.patch"
+  local change
+  for change in "$engine_here"/*.patch; do
+    patch -s -d "$dir" -p1 < "$change"
+  done
 }

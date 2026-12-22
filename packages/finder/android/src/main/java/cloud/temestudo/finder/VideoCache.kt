@@ -59,6 +59,7 @@ internal object VideoCache {
 
     @Synchronized fun clear(context: Context) {
         if (Fresco.hasBeenInitialized()) Fresco.getImagePipeline().clearCaches()
+        TorrentMemory.folder(context.cacheDir).deleteRecursively()
         release()
         SimpleCache.delete(File(context.cacheDir, "video"), StandaloneDatabaseProvider(context.applicationContext))
     }

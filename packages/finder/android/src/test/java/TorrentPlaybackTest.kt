@@ -172,6 +172,41 @@ class TorrentPlaybackTest {
         controller.pause().stop().destroy()
     }
 
+    private fun onWifi() {
+        val connectivity = phone.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork,
+            org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            })
+    }
+
+    @Test fun onWifiTheTorrentThatPlayedWaitsForTheNextPlay() {
+        onWifi()
+        val stops = fake.stops
+        phone.answer(torrent('a', 1))
+        playing('a')
+        video.view!!.player!!.seekTo(20_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        controller.pause().stop().destroy()
+        assertTrue(removed().isEmpty())
+        assertEquals(stops, fake.stops)
+        phone.torrentEngine.dropWaiting(keepPlayed = false)
+        assertEquals(listOf('a'), removed())
+        assertEquals(stops + 1, fake.stops)
+    }
+
+    @Test fun theNextEpisodeStartsFromTheTorrentTheLastOnePlayedFrom() {
+        intent.putExtra("viewing", """{"film":"tt9000200","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9000202","season":1,"number":2,"code":"T1E2","title":"Dois"}}""")
+        phone.store.saveShowTorrent("bruno", "tt9000200", "c".repeat(40))
+        fake.silent = "abdef"
+        answerSix()
+        // Asked for first, ahead of better ranked ones.
+        assertEquals("filec", phone.alternatives.first())
+        playing('c')
+        controller.pause().stop().destroy()
+    }
+
     private fun ready() {
         idle()
         video.view!!.player!!.settle()

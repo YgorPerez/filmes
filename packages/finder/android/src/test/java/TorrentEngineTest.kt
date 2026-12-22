@@ -47,6 +47,7 @@ class FakeEngine : EngineServer {
                     )
                     path.endsWith("/remove") -> MockResponse()
                     path.endsWith("/stats.json") -> MockResponse().setBody(stats)
+                    path.endsWith("/known.json") -> MockResponse().setBody("""{"metaInfo":"6465","peers":["203.0.113.7:6881"]}""")
                     path.startsWith("/proxy/stream") -> relay(request)
                     path.matches(Regex("/[0-9a-f]{40}/\\d+")) ->
                         if (late-- > 0) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
@@ -146,6 +147,97 @@ class TorrentEngineTest {
         engine.close(viewing)
         assertEquals(1, fake.stops)
         assertEquals(2, fake.paths().count { it.endsWith("remove") })
+    }
+
+    private val timers = mutableListOf<Pair<Long, () -> Unit>>()
+    private val folder = java.nio.file.Files.createTempDirectory("known").toFile()
+    private var today = 1_000_000_000_000L
+    private val memory = TorrentMemory(folder) { today }
+    private val waiting = TorrentEngine(fake, OkHttpClient(), memory = memory, later = { ms, run -> timers += ms to run })
+    private fun other(letter: Char) = JSONObject().put("infoHash", letter.toString().repeat(40)).put("fileIdx", 0)
+    private fun removed() = fake.paths().filter { it.endsWith("/remove") }.map { it.substringAfter("GET /").first() }
+
+    @Test fun aTorrentThatPlayedWaitsTenMinutesForTheNextPlay() {
+        waiting.open(torrent())
+        waiting.rest(hash)
+        assertEquals(0, fake.stops)
+        assertTrue(removed().isEmpty())
+        // The next play takes it, and the old wait no longer closes it.
+        waiting.open(torrent())
+        timers.single().second()
+        assertTrue(removed().isEmpty())
+        waiting.rest(hash)
+        val (ms, run) = timers.last()
+        assertEquals(600_000L, ms)
+        run()
+        assertEquals(listOf('a'), removed())
+        assertEquals(1, fake.starts)
+        assertEquals(1, fake.stops)
+    }
+
+    @Test fun onlyTheLastTorrentThatPlayedWaits() {
+        waiting.open(torrent())
+        waiting.open(other('b'))
+        waiting.rest(hash)
+        waiting.rest("b".repeat(40))
+        assertEquals(listOf('a'), removed())
+        waiting.dropWaiting(keepPlayed = false)
+        assertEquals(listOf('a', 'b'), removed())
+        assertEquals(1, fake.stops)
+    }
+
+    @Test fun aTorrentOpenedAheadIsThePlayersOnceItOpensIt() {
+        assertTrue(waiting.warm(torrent()))
+        assertTrue(waiting.warm(other('b')))
+        waiting.open(torrent())
+        waiting.dropWaiting(keepPlayed = true)
+        assertEquals(listOf('b'), removed())
+        assertEquals(0, fake.stops)
+        waiting.close(hash)
+        assertEquals(1, fake.stops)
+    }
+
+    @Test fun aTorrentOpenedAheadThatNobodySharesLeavesNothingOpen() {
+        fake.create = 504
+        assertFalse(waiting.warm(torrent()))
+        assertEquals(listOf('a'), removed())
+        assertEquals(1, fake.stops)
+        fake.failStart = true
+        assertFalse(waiting.warm(torrent()))
+    }
+
+    @Test fun aTorrentThatPlayedOpensFromWhatItsLastPlayKept() {
+        waiting.open(torrent())
+        waiting.remember(hash, 2)
+        waiting.close(hash)
+        synchronized(fake.requests) { fake.requests.clear() }
+        val url = waiting.open(torrent())
+        // Its list of files first, so nobody has to be found to read it; then who was sending.
+        assertEquals(listOf("POST /create", "POST /$hash/create", "GET /$hash/stats.json"), fake.paths())
+        assertEquals("6465", JSONObject(fake.requests[0].body.readUtf8()).getString("blob"))
+        assertTrue(fake.requests[1].body.readUtf8().contains("peer:203.0.113.7:6881"))
+        // The player's own cache has the ends of the file that played.
+        waiting.bothEnds(url)
+        assertEquals(3, fake.paths().size)
+        // A week later, or after it failed, it is a torrent like any other.
+        today += 8 * 24 * 3_600_000L
+        assertNull(memory.of(hash))
+        waiting.remember(hash, 2)
+        assertNotNull(memory.of(hash))
+        waiting.forget(hash)
+        assertNull(memory.of(hash))
+    }
+
+    @Test fun theMemoryKeepsTheNewestAndTheAddressesOfAMomentWithNobody() {
+        for (i in 0..24) {
+            today += 1_000
+            memory.save("%040x".format(i), "6465", listOf("203.0.113.$i:1"), 0)
+        }
+        assertNull(memory.of("%040x".format(4)))
+        val last = "%040x".format(24)
+        memory.save(last, "6465", emptyList(), 3)
+        assertEquals(listOf("203.0.113.24:1"), memory.of(last)!!.peers)
+        assertEquals(setOf(0, 3), memory.of(last)!!.played)
     }
 
     @Test fun aTorrentThatSendsNoVideoIsUnavailable() {
