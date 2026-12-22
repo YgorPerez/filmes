@@ -4682,20 +4682,34 @@ test('portrait browser bar resize preserves explicit fullscreen @layout', async 
   await expect.poll(() => inFullscreen(page)).toBe(true)
 })
 
+/** One file per language, best first, as the resolver lists them. */
+function filesIn(...tags: string[]) {
+  return tags.map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1).repeat(64),
+    audio: [tag],
+  }))
+}
+
+/** The film's page, and its button once a press works. */
+async function filmPage(page: Page) {
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  return start
+}
+
 test('a play counts the files in her language and offers another one while it looks @layout', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  const file = (n: number) => String(n).repeat(64)
-  const sourceDetails = ['de', 'de', 'de', 'en'].map((tag, i) => ({
-    next: i + 1,
-    fileId: file(i + 1),
-    audio: [tag],
-  }))
+  const sourceDetails = filesIn('de', 'de', 'de', 'en')
   const sources = sourceDetails.map((d) => d.next)
   const advance = {
     next: 1,
-    fileId: file(1),
+    fileId: sourceDetails[0].fileId,
     reason: 'no_source',
     remaining: 3,
   }
@@ -4720,11 +4734,7 @@ test('a play counts the files in her language and offers another one while it lo
     await held.promise
     await route.abort()
   })
-  await page.goto('/filme/tt9000101')
-  const start = page.getByRole('button', {
-    name: /Assistir filme|Continuar de/,
-  })
-  await reactHydrated(start)
+  const start = await filmPage(page)
   await start.click()
   const step = page
     .getByRole('status')
