@@ -180,15 +180,29 @@ test(
         reads.open()
       }
       await expect(page).toHaveURL(/\/explorar/)
-      await expect(
-        page.locator('details[name="explorar-filtros"] > summary').first(),
-      ).toBeVisible()
+      await expect(page.locator('[data-chip-row]')).toBeVisible()
     }
   },
 )
 
-/** A chip of Explorar's bar opens its menu, whose choice is a link. */
+/** A chip of Explorar's bar opens its menu, whose choice is a link. On
+ * the phone Gênero opens its facet's screen (#2717): the value goes in
+ * the draft and Ver N títulos applies it. */
 async function pick(page: Page, menu: string, choice: string) {
+  if (menu === 'Gênero' && (page.viewportSize()?.width ?? 0) < 900) {
+    const chip = page
+      .locator('[data-chip-row]')
+      .getByRole('button', { name: /^Gênero/ })
+    const facet = page.getByRole('dialog', { name: 'Gênero' })
+    await reactHydrated(chip)
+    await expect(async () => {
+      await chip.click()
+      await expect(facet).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await facet.getByRole('button', { name: new RegExp(`^${choice}`) }).click()
+    await facet.getByRole('button', { name: /^Ver|Contando/ }).click()
+    return
+  }
   const summary = page
     .locator('details[name="explorar-filtros"] > summary')
     .filter({ hasText: new RegExp(`^${menu}`) })
