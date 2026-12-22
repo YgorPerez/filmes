@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Home } from '../home'
-import { onScreen, STORY_OWNER } from './screen'
-import { SAMPLE_CARDS } from './title-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import { SAMPLE_CARDS } from './title-samples.fixture'
 
 // `/`, Início as a Dono reads it (#987): the recommendation, Pedir filme,
 // her Prateleiras and what lives under Hoje. Bruno is past the guide and

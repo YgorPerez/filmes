@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Login } from '../login'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/entrar`, the login (#1175): the Google button and the way to the
 // Finder's profiles, in its own bar.

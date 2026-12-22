@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { SiteFooter } from '../feed'
 import { BrandBar } from '../outside-shell'
 import { LinkHeader } from '../session-link'
-import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples'
+import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
 
 /** The frame `/participar` gives the guest's pages (`routes/participar.tsx`):
  * the light bar, the column with who she is on the link, and the footer. */

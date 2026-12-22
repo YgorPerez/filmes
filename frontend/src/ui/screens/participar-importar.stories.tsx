@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SagaPicker } from '../film-lookup'
 import { GuestImport, GuestMoreSources } from '../guest-link'
-import { GuestFrame } from './guest-frame'
-import { LINK_KEY, LINK_SESSION } from './guest-samples'
-import { onScreen } from './screen'
+import { GuestFrame } from './guest-frame.fixture'
+import { LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/participar/importar`, a guest's own taste on the link (#399, #1490):
 // her Letterboxd or Trakt, the other sources folded and the Sagas, right

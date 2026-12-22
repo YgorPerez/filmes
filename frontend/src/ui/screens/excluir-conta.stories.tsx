@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { AccountDeletionScreen } from '../my-data'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/meu-gosto/excluir-conta`, Excluir minha conta (#606): what goes with
 // Bruno (Lia, whom only he keeps), until when the backups have him, and his

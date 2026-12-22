@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RatingScreen } from '../ratings'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/meu-gosto/notas?filme=…`, Dar notas on one film: "Mudar" on Meu gosto
 // opens Cidade de Deus, which Bruno gave a 9, to rate again. Without a film

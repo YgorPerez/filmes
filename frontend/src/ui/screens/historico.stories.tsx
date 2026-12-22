@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { HistoryScreen } from '../history'
-import { onScreen } from './screen'
-import { HISTORY } from './social-samples'
+import { onScreen } from './screen.fixture'
+import { HISTORY } from './social-samples.fixture'
 
 // `/historico`, Bruno's Histórico (#1743): every watch, newest first, from
 // the app, his Letterboxd and a Sessão.

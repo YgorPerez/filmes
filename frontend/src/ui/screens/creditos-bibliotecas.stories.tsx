@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CreditsShell } from '../credits-shell'
 import { ThirdPartyNotices } from '../third-party-notices'
-import { onScreen, STORY_OWNER } from './screen'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/creditos/bibliotecas`, the optional media libraries' notices (#2591), in
 // the credits' shell.

@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PublicYearInReviewScreen } from '../stats'
 import { PublicShell } from '../shell'
-import { onScreen, STORY_OWNER } from './screen'
-import { POSTERS } from './social-samples'
-import { PUBLIC_REVIEW } from './stats-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import { POSTERS } from './social-samples.fixture'
+import { PUBLIC_REVIEW } from './stats-samples.fixture'
 
 // `/u/$handle/retrospectiva/$ano`, Olga's Retrospectiva of 2025 on her
 // Perfil (#627): her story of the year, without her Sessões.

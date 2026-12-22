@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
-import { onScreen } from './screen'
-import { SAMPLE_CARDS } from './title-samples'
+import { onScreen } from './screen.fixture'
+import { SAMPLE_CARDS } from './title-samples.fixture'
 
 // `/explorar`, Explorar's grid (#989) as a Dono reads it: the filters'
 // band, the services' row and the posters, with Já vi and Quero ver. The

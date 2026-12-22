@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FilmListScreen } from '../film-list'
 import { Reactions } from '../profile'
 import { PublicShell } from '../shell'
-import { onScreen, STORY_OWNER } from './screen'
-import { LIST, POSTERS, SAMPLE_REACTIONS } from './social-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import { LIST, POSTERS, SAMPLE_REACTIONS } from './social-samples.fixture'
 
 // `/u/$handle/lista/$id`, a public Lista of Olga's (#596): her films in
 // order, with her notes, and the Curtidas and comments under it.

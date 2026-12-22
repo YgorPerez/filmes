@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { WatchedScreen } from '../film-list'
 import { PublicShell } from '../shell'
-import { onScreen, STORY_OWNER } from './screen'
-import { POSTERS, SAMPLE_REACTIONS, WATCHED_MARK } from './social-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import {
+  POSTERS,
+  SAMPLE_REACTIONS,
+  WATCHED_MARK,
+} from './social-samples.fixture'
 
 // `/u/$handle/viu/$film`, a film of Olga's "Já viu" (#1677): her Nota, the
 // night of the Sessão, and the Curtidas and comments.

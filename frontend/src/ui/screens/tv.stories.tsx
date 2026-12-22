@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { TvPairingScreen } from '../household'
-import { HOUSEHOLDS } from './household-samples'
-import { onScreen } from './screen'
+import { HOUSEHOLDS } from './household-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/tv?codigo=…`, connecting the Finder TV (#2099): the code the TV shows,
 // and the Casa it will play for.

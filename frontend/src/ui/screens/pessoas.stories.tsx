@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PeopleList } from '../people'
-import { PEOPLE } from './people-samples'
-import { onScreen, STORY_OWNER } from './screen'
+import { PEOPLE } from './people-samples.fixture'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/pessoas`, the Pessoas the filmes knows (#273), as Bruno sees them, under
 // the Pessoas tab.

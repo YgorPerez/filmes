@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FeedList, FriendsLanding, FriendsTabs, ProfileSearch } from '../feed'
 import { WRITEUPS } from '../social-labels'
-import { onScreen } from './screen'
-import { SAMPLE_FEED, PROFILE_RESULTS, SUGGESTIONS } from './social-samples'
+import { onScreen } from './screen.fixture'
+import {
+  SAMPLE_FEED,
+  PROFILE_RESULTS,
+  SUGGESTIONS,
+} from './social-samples.fixture'
 
 // `/amigos`, Amigos on its Seguindo tab (#987, #1456): the Feed of whom
 // Bruno follows, with the search for a Perfil behind the header's icon.

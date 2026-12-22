@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PairwiseQuestion } from '../nominate'
-import { GuestFrame } from './guest-frame'
-import { LINK_KEY, LINK_SESSION } from './guest-samples'
-import { onScreen } from './screen'
+import { GuestFrame } from './guest-frame.fixture'
+import { LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/participar/perguntas`, the Perguntas par a par of the link (#181): which
 // of two films Iara would rather see, the second of three.

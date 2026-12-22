@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ClaimLanding } from '../login'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/reivindicar`, the page a Link de reivindicação opens (#521): Iara's name
 // and the Google sign-in that makes her account hers.

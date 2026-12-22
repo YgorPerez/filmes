@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { consentPath } from '#/content/paths'
 import { AccountDeletionScreen } from '../my-data'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/aceite/excluir-conta`, Excluir minha conta for a Conta that has not
 // given the sign-up step (#2534): the same page as Meu gosto's, outside the

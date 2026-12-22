@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { NominatePage } from '../nominate'
-import { GuestFrame } from './guest-frame'
-import { LINK_KEY, LINK_SESSION } from './guest-samples'
-import { onScreen } from './screen'
+import { GuestFrame } from './guest-frame.fixture'
+import { LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/participar/indicar`, the Indicação of the link (#506): Iara looks for a
 // film to put on tonight's list. Nothing is searched nor sent: the story's

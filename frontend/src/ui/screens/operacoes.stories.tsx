@@ -3,7 +3,7 @@ import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
 import { FlagsQueue, Operations } from '../operations'
 import { PlaybackSection } from '../operations-playback'
 import { ModerationStatus } from '../profile'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/operacoes`, Operações, which only an admin opens: the push of
 // filmes-dados up to date, the console with the schema, the evaluation and

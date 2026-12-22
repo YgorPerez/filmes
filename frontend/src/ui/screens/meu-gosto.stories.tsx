@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { myTasteSearch } from '#/content/owner'
 import { MyTastePage } from '../my-taste-page'
 import { TASTE } from './my-taste.fixture'
-import { onScreen, STORY_OWNER } from './screen'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/meu-gosto`, Meu gosto's Gosto tab (#926, #1419): Bruno's glance,
 // Favoritos, Notas and taste, under the Você tab.

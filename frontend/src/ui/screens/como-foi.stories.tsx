@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SiteFooter } from '../feed'
 import { QuickReaction } from '../operations'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/como-foi/$sessao/$pessoa`, Como foi (#581): Iara's Nota in one tap, from
 // the link the Lembrete brought, in the page's own column and footer.

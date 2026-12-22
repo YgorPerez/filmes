@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { NameScreen } from '../film-view'
-import { onScreen } from './screen'
-import { NAME_COVERS, NAME_PAGE } from './title-samples'
+import { onScreen } from './screen.fixture'
+import { NAME_COVERS, NAME_PAGE } from './title-samples.fixture'
 
 // `/nome/$id`, a director's, actor's or writer's page (#474): who she is,
 // from TMDB, and her films by role, with Bruno's Já vi on each.

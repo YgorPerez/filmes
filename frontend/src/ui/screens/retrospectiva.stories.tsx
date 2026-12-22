@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { GroupYearInReviewScreen } from '../stats'
-import { GROUP_REVIEW } from './people-stats-samples'
-import { onScreen } from './screen'
+import { GROUP_REVIEW } from './people-stats-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/estatisticas/retrospectiva/2025?p=bruno,iara`, the Retrospectiva of
 // Bruno and Iara's 2025 together (#625).

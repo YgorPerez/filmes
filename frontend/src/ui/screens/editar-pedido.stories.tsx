@@ -2,8 +2,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { MODEL } from '../billboard.fixture'
 import { SessionEditScreen } from '../new-session'
-import { onScreen } from './screen'
-import { MOODS, OPEN_SESSION, PEOPLE, POPULAR_TAGS } from './session-samples'
+import { onScreen } from './screen.fixture'
+import {
+  MOODS,
+  OPEN_SESSION,
+  PEOPLE,
+  POPULAR_TAGS,
+} from './session-samples.fixture'
 
 // `/sessoes/$sessao/pedido`, Editar o pedido (#933): tonight's request, with
 // Bruno and Iara as Presentes.

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Terms } from '../terms'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/termos`, the Termos de uso (#2533), in the light bar it has for anyone.
 

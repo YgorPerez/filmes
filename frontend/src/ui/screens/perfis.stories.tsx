@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { WebProfilePicker } from '@filmes/finder/web-discovery'
 import { Avatar } from '../ds/avatar'
 import { buttonClass, CHOSEN_PRESSED } from '../ds/button-class'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/perfis`, "Quem está assistindo?" of a Casa logged in on a shared
 // screen (#1950): each profile's face, Iara's under a PIN, and who picks

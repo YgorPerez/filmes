@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FilmListsScreen } from '../film-list'
-import { onScreen } from './screen'
-import { listsWith } from './title-samples'
+import { onScreen } from './screen.fixture'
+import { listsWith } from './title-samples.fixture'
 
 // `/filme/$id/listas` (#1174): the public Listas with the film, the
 // followed owners' first.

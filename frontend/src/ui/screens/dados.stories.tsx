@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { myTasteSearch } from '#/content/owner'
 import { MyTastePage } from '../my-taste-page'
 import { DATA } from './my-taste.fixture'
-import { onScreen, STORY_OWNER } from './screen'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/meu-gosto/dados`, Dados e apps (#1419): the connector, Seus dados with
 // its download and the restore.

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { QueueScreen } from '../film-list'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/meu-gosto/fila`, the resolution queue: a film of Bruno's Letterboxd the
 // Catálogo did not find, with TMDB's two suggestions to tell apart, and the

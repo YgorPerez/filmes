@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { YearInReviewScreen } from '../stats'
-import { BRUNO_REVIEW } from './people-stats-samples'
-import { onScreen, STORY_OWNER } from './screen'
+import { BRUNO_REVIEW } from './people-stats-samples.fixture'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/pessoas/bruno/retrospectiva/2025`, Bruno's Retrospectiva of 2025 (#624):
 // his year as a story, from his Estatísticas.

@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FeedScreen, ProfileSearch } from '../feed'
-import { onScreen } from './screen'
-import { SAMPLE_FEED, PROFILE_RESULTS, SUGGESTIONS } from './social-samples'
+import { onScreen } from './screen.fixture'
+import {
+  SAMPLE_FEED,
+  PROFILE_RESULTS,
+  SUGGESTIONS,
+} from './social-samples.fixture'
 
 // `/feed`, the Feed (#599): what the Pessoas Bruno follows left public, a
 // watch, a Lista and a Sessão, under the search for a Perfil.

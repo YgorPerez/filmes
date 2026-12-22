@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Credit } from '@filmes/engine'
 import { CreditsShell } from '../credits-shell'
 import { Credits } from '../login'
-import { onScreen, STORY_OWNER } from './screen'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/creditos`, the sources' credits (#292), as a Dono reads them in the app
 // shell. A few of the engine's sources, with their notices.

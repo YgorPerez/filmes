@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { NominateInvite } from '../nominate'
 import { LinkFilms } from '../session-link'
-import { GuestFrame } from './guest-frame'
-import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples'
-import { onScreen } from './screen'
+import { GuestFrame } from './guest-frame.fixture'
+import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/participar`, the Link da Sessão as Iara opens it: tonight's films,
 // Votar, and the invitation to indicate one, in the guest's own frame.

@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SessionList } from '../sessions'
-import { onScreen, STORY_OWNER } from './screen'
-import { OPEN_SESSION, STALE_SESSION, TOLD_SESSION } from './session-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import {
+  OPEN_SESSION,
+  STALE_SESSION,
+  TOLD_SESSION,
+} from './session-samples.fixture'
 
 // `/sessoes`, Bruno's Sessões: tonight's open one, one still to tell and one
 // told, under the Hoje tab.

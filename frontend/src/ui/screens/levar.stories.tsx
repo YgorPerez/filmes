@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PersonExportScreen } from '../imports'
 import { IMPORTS } from './imports.fixture'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/meu-gosto/levar`, Levar daqui (#1421): Bruno's data for each app,
 // with his Lista's Letterboxd CSV.

@@ -4,7 +4,7 @@ import {
   type Ref,
   useState,
 } from 'react'
-import { onDemand } from './on-demand'
+import { comboboxParts } from './combobox-loader'
 
 // A field that opens a list under it as she types (#2745, spec #2709): shadcn's Combobox over Base UI's, which walks
 // the options with the arrows, takes one with Enter or a tap and closes on Esc and a press outside; a second tap of
@@ -42,19 +42,15 @@ export type ComboboxProps<T> = {
     Readonly<Record<`data-${string}`, string | boolean | undefined>>
 }
 
-// Drawn at once when its module is in, and `preloadCombobox` brings it in
-// sooner (the stories load it before each one draws, #2723).
-const loaded = onDemand(
-  async () => (await import('./overlay-parts')).LoadedCombobox,
-)
-
-export const preloadCombobox = loaded.preload
-
 export function Combobox<T>(props: ComboboxProps<T>) {
   const { inputRef, inputProps, inputValue, onInputValueChange } = props
   const [focused, setFocused] = useState(false)
-  return loaded.draw(
-    true,
+  // Fixed as the field mounts: drawn at once when its module is in, else
+  // through the wait, and never switched between the two, which would
+  // draw the field anew and drop what it holds.
+  const [now] = useState(comboboxParts.isLoaded)
+  return comboboxParts.draw(
+    now,
     { ...(props as ComboboxProps<unknown>), focused },
     <input
       {...inputProps}

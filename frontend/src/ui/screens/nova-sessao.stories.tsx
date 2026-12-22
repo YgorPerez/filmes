@@ -2,8 +2,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { MODEL } from '../billboard.fixture'
 import { NewSession } from '../new-session'
-import { onScreen } from './screen'
-import { MOODS, PEOPLE, POPULAR_TAGS, STALE_SESSION } from './session-samples'
+import { onScreen } from './screen.fixture'
+import {
+  MOODS,
+  PEOPLE,
+  POPULAR_TAGS,
+  STALE_SESSION,
+} from './session-samples.fixture'
 
 // `/sessoes/nova`, Pedir filme (#1480): its first step, with an open Sessão
 // from before today asked about above it (#546).

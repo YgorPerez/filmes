@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { GroupYearInReviewScreen } from '../stats'
-import { HOUSEHOLD_REVIEW } from './people-stats-samples'
-import { onScreen } from './screen'
+import { HOUSEHOLD_REVIEW } from './people-stats-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/casas/casa-do-bruno/retrospectiva/2025`, the Casa do Bruno's
 // Retrospectiva of 2025 (#625), from the Casa's page.

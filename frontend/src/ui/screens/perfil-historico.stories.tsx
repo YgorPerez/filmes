@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { HistoryWatchScreen } from '../history-watch-page'
 import { PublicShell } from '../shell'
-import { onScreen, STORY_OWNER } from './screen'
-import { POSTERS, SAMPLE_REACTIONS, WATCH } from './social-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import { POSTERS, SAMPLE_REACTIONS, WATCH } from './social-samples.fixture'
 
 // `/u/$handle/historico/$id`, one watch of Olga's Histórico (#1744): her
 // Nota and what she wrote, with the Curtidas and comments under it.

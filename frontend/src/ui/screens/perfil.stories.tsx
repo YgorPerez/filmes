@@ -7,8 +7,13 @@ import {
   ProfileScreen,
 } from '../profile'
 import { PublicShell } from '../shell'
-import { onScreen, STORY_OWNER } from './screen'
-import { FAVORITES, HISTORY, LIST, SAMPLE_PROFILE } from './social-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import {
+  FAVORITES,
+  HISTORY,
+  LIST,
+  SAMPLE_PROFILE,
+} from './social-samples.fixture'
 
 // `/u/$handle`, Olga's Perfil as Bruno sees it (#594): her Favoritos,
 // Listas and Histórico, and Seguir, in Bruno's shell under Amigos.

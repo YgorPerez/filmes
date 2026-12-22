@@ -3,7 +3,7 @@ import { openFilters } from '@filmes/finder/filter-navigation'
 import { fn } from 'storybook/test'
 import { FilterPages } from '../ds/filter-pages'
 import { SAMPLE_GROUPS } from '../ds/theme-decorators'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // Explorar's filters on the web (spec #2709 D7, #2717): the facets' screen,
 // each with what it has on, and the count in the foot. The phone's and the

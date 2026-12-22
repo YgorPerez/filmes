@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { HouseholdList } from '../household'
-import { HOUSEHOLDS } from './household-samples'
-import { onScreen } from './screen'
+import { HOUSEHOLDS } from './household-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/casas`, the Casas Bruno is in (#487): the Casa do Bruno, with Iara and
 // Teo.

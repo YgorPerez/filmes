@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { YouLanding } from '../you-landing'
-import { onScreen, STORY_OWNER } from './screen'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/voce`, Você's landing (#987): Bruno's name, his record, his account and
 // Sair, under the Você tab.

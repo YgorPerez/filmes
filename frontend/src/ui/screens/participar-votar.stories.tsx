@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MODEL } from '../billboard.fixture'
 import { VoteScreen } from '../session-votes'
-import { GuestFrame } from './guest-frame'
-import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples'
-import { onScreen } from './screen'
+import { GuestFrame } from './guest-frame.fixture'
+import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/participar/votar`, the group swipe of the link (#182): Iara's round over
 // tonight's three films, past the tutorial.

@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MODEL } from '../billboard.fixture'
 import { SessionScreen } from '../sessions'
-import { onScreen } from './screen'
-import { OPEN_SESSION } from './session-samples'
+import { onScreen } from './screen.fixture'
+import { OPEN_SESSION } from './session-samples.fixture'
 
 // `/sessoes/$sessao`, a Sessão's Cartaz: Bruno and Iara's open one, with the
 // Cartaz the component tests read (`billboard.fixture.ts`), its posters left

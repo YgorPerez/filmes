@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MyListsScreen } from '../film-list'
-import { onScreen, STORY_OWNER } from './screen'
-import { MY_LISTS } from './social-samples'
+import { onScreen, STORY_OWNER } from './screen.fixture'
+import { MY_LISTS } from './social-samples.fixture'
 
 // `/listas`, Bruno's Listas (#596), a public one and a private one, and
 // "Nova lista".

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { TraktScreen } from '../login'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/trakt` (#295), as a Dono sees it in the app shell: her Trakt connected,
 // with the way back to Importar.

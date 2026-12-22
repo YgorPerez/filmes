@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { SiteFooter } from '../feed'
 import { GuestImport } from '../guest-link'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/como-foi/$sessao/$pessoa/gosto`, Como foi's Trazer gosto (#1356): the
 // guest who gave her Nota brings her Letterboxd or Trakt, after the night.

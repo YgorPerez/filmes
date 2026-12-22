@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PersonExportScreen } from '../imports'
-import { IARA_IMPORTS } from './people-samples'
-import { onScreen } from './screen'
+import { IARA_IMPORTS } from './people-samples.fixture'
+import { onScreen } from './screen.fixture'
 
 // `/pessoas/iara/levar`, Iara's Levar daqui (#1421): her Notas and Já
 // vistos as files for other apps.

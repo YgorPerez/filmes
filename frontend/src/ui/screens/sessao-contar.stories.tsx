@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { FeedbackScreen } from '../operations'
-import { onScreen } from './screen'
-import { OPEN_SESSION } from './session-samples'
+import { onScreen } from './screen.fixture'
+import { OPEN_SESSION } from './session-samples.fixture'
 
 // `/sessoes/$sessao/contar`, Contar como foi: tonight's Sessão of Bruno and
 // Iara, with what they picked on the Cartaz and Iara's Como foi link.

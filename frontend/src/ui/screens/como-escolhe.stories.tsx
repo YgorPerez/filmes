@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { ChoiceSettingsScreen } from '../my-taste-page'
-import { onScreen } from './screen'
+import { onScreen } from './screen.fixture'
 
 // `/meu-gosto/como-escolhe`, Como o app escolhe (#1000): Bruno's minimums,
 // elos and bonuses, two of them off the default.

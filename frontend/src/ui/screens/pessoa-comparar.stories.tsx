@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CompareScreen } from '../stats'
-import { BRUNO_IARA } from './people-stats-samples'
-import { onScreen, STORY_OWNER } from './screen'
+import { BRUNO_IARA } from './people-stats-samples.fixture'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/pessoas/bruno/comparar/iara`, Bruno's taste beside Iara's (#622), from a
 // row of his Compatibilidade.
