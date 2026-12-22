@@ -1,5 +1,5 @@
-import { SectionTitle } from './page-parts'
-import { useCallback, useState } from 'react'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import { useCallback, useEffect, useState } from 'react'
 import type { Option } from './discovery'
 import {
   requestGroups,
@@ -11,17 +11,12 @@ import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { askHint, sessionDay, type SessionAccess } from './session-access'
-import {
-  backChoice,
-  Busy,
-  Failed,
-  Field,
-  Heading,
-  useRead,
-} from './social-parts'
+import { joinNames, sessionLine } from './session-view'
+import type { SessionListed } from './personal'
+import { Busy, Failed, Field, useRead } from './social-parts'
 
-// The Sessões on the phone and the TV (#2172, map #2146): the open ones,
-// any of which opens, and Pedir filme, as the web's Sessões and its
+// The Sessões on the phone and the TV (#2172, map #2146): Pedir filme, the
+// open ones, any of which opens, and the way in with a Código, as the web's Sessões and its
 // Recomendar já or Ajustar pedido with the same draft.
 
 /** A profile she may pick as a Presente. */
@@ -44,11 +39,9 @@ export function SessionsScreen(props: SessionsScreenProps) {
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
     <ScrollView contentContainerClassName={tv ? 'p-7 gap-4' : 'p-[18px] gap-4'}>
-      {backChoice(back, 'Voltar às Prateleiras')}
-      <Heading>Sessões</Heading>
-      <Choice onPress={props.enter}>
-        <Text className={label}>Entrar com código de Sessão</Text>
-      </Choice>
+      <BackLink label="Voltar às Prateleiras" onPress={back} />
+      <PageTitle>Sessões</PageTitle>
+      <AskFilm {...props} />
       {list.value === 'busy' ? (
         <Busy />
       ) : list.value === 'failed' || list.value === 'missing' ? (
@@ -56,21 +49,68 @@ export function SessionsScreen(props: SessionsScreenProps) {
       ) : list.value.length === 0 ? (
         <Text className={body}>Nenhuma Sessão aberta.</Text>
       ) : (
-        list.value.map((session, index) => (
-          <Choice
-            key={session.id}
-            preferred={index === 0}
-            onPress={() => open(session.id)}
-          >
-            <Text className={label}>
-              {sessionDay(session)}
-              {session.told ? ' • Contada' : ''}
-            </Text>
-          </Choice>
-        ))
+        <Listed sessions={list.value} access={access} open={open} />
       )}
-      <AskFilm {...props} />
+      <Choice onPress={props.enter}>
+        <Text className={label}>Entrar com código de Sessão</Text>
+      </Choice>
     </ScrollView>
+  )
+}
+
+/** Who is in each open Sessão and its film, as each one is read. The list
+ * itself says who only for today's, and the film only by its id. */
+function useLines(sessions: SessionListed[], read: SessionAccess['read']) {
+  const [lines, setLines] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let current = true
+    for (const { id, told } of sessions)
+      if (!told)
+        read(id).then(
+          (view) => {
+            if (current && view)
+              setLines((before) => ({ ...before, [id]: sessionLine(view) }))
+          },
+          // The row still opens it by its day.
+          () => undefined,
+        )
+    return () => {
+      current = false
+    }
+  }, [sessions, read])
+  return lines
+}
+
+function Listed({
+  sessions,
+  access,
+  open,
+}: {
+  sessions: SessionListed[]
+  access: SessionAccess
+  open: (id: string) => void
+}) {
+  const lines = useLines(sessions, access.read)
+  const line = ({ id, told, active }: SessionListed) =>
+    told ? 'Contada' : lines[id] || joinNames(active ?? [])
+  return (
+    <View className="gap-2.5">
+      <SectionTitle>Abertas e recentes</SectionTitle>
+      {sessions.map((session) => {
+        const day = sessionDay(session)
+        const detail = line(session)
+        return (
+          <ListRow
+            key={session.id}
+            title={day}
+            // The line keeps its place while it is read.
+            detail={detail || '\u00a0'}
+            accessibilityLabel={detail ? `${day}, ${detail}` : day}
+            onPress={() => open(session.id)}
+          />
+        )
+      })}
+    </View>
   )
 }
 
@@ -92,6 +132,12 @@ function AskFilm({
   const [words, setWords] = useState('')
   const [asking, setAsking] = useState(false)
   const [failed, fail] = useState(false)
+  const summary = [
+    words,
+    ...Object.entries(picks).flatMap(([key, items]) =>
+      items.map((item) => item.summary ?? key + ' · ' + item.label),
+    ),
+  ].filter(Boolean)
   const hint = askHint(attendees, access.personal)
   const toggle = (person: string) => {
     if (picks.regra?.[0]?.value === 'de:' + person)
@@ -116,12 +162,14 @@ function AskFilm({
       <SectionTitle>Pedir filme</SectionTitle>
       <Text className={label}>Quem vai ver?</Text>
       <View className="flex-row flex-wrap gap-2">
-        {profiles.map((profile) => {
+        {profiles.map((profile, index) => {
           const selected = attendees.includes(profile.person)
           return (
             <Choice
               key={profile.person}
               selected={selected}
+              // The TV opens on the page's top, not on a Sessão below it.
+              preferred={index === 0}
               onPress={() => toggle(profile.person)}
             >
               <Text className={label}>
@@ -139,17 +187,11 @@ function AskFilm({
         change={setWords}
         limit={400}
       />
-      <Text className={body}>
-        {[
-          ...people.map((p) => p.label),
-          words,
-          ...Object.entries(picks).flatMap(([key, items]) =>
-            items.map((item) => item.summary ?? key + ' · ' + item.label),
-          ),
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </Text>
+      {summary.length > 0 && (
+        <Text className={body}>
+          {[...people.map((p) => p.label), ...summary].join(' · ')}
+        </Text>
+      )}
       <Choice onPress={() => edit(true)}>
         <Text className={label}>Ajustar pedido</Text>
       </Choice>
@@ -192,15 +234,11 @@ export function Guide(props: GuideProps) {
     <Modal onRequestClose={back}>
       <ScrollView
         key={selected?.key ?? 'menu'}
-        className="bg-sunken"
+        className="bg-canvas"
         contentContainerClassName="p-6 gap-3"
       >
-        <Choice preferred onPress={back}>
-          <Text className={label}>
-            {selected ? 'Voltar ao pedido' : 'Ver resumo'}
-          </Text>
-        </Choice>
-        <Heading>{selected?.title ?? 'Ajustar pedido'}</Heading>
+        <BackLink preferred label="Voltar ao pedido" onPress={back} />
+        <PageTitle>{selected?.title ?? 'Ajustar pedido'}</PageTitle>
         {selected ? (
           <GuideChoices {...props} group={selected} />
         ) : menu.value === 'busy' ? (
@@ -235,7 +273,7 @@ export function Guide(props: GuideProps) {
               )
             })
         )}
-        {backChoice(back)}
+        <BackLink onPress={back} />
       </ScrollView>
     </Modal>
   )
