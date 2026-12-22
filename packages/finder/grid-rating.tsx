@@ -7,6 +7,7 @@ import type { Film } from './screens'
 import type { SeenMark } from './title-card'
 import type { TitleActionDone, TitleYou } from './title-page'
 import { RatingScale } from './rating-scale'
+import { BarRoom } from './viewport-root'
 
 /** Seen, with no Nota and no date (#2841), as the site's Dar notas. */
 const NO_RATING = 'Vi sem nota'
@@ -216,51 +217,58 @@ export function GridRating({
   const rating = you?.rating
   return (
     <Modal transparent onRequestClose={cancel}>
-      <View className="flex-1 items-center justify-center bg-scrim p-4">
-        <View className="w-full max-w-[620px] rounded-md bg-canvas p-4">
-          <ScrollView className="m-[-3px]" contentContainerClassName="p-[3px]">
-            <View className="gap-3">
-              <Text className="text-title-m text-fg">
-                {film.title} {film.year && `(${film.year})`}
-              </Text>
-              <Text className={label}>
-                Avaliando como {profile.name}
-                {rating != null && ` · ${rating}/10`}
-              </Text>
-              {status === 'loading' && <Loading />}
-              {status === 'saving' && <Text className={label}>Salvando…</Text>}
-              {status === 'failed' && (
-                <>
-                  <Text className={label}>
-                    Não foi possível consultar a nota.
-                  </Text>
-                  <Choice preferred onPress={retry}>
-                    <Text className={label}>Tentar novamente</Text>
+      <BarRoom className="bg-scrim">
+        <View className="flex-1 items-center justify-center p-4">
+          <View className="w-full max-w-[620px] rounded-md bg-canvas p-4">
+            <ScrollView
+              className="m-[-3px]"
+              contentContainerClassName="p-[3px]"
+            >
+              <View className="gap-3">
+                <Text className="text-title-m text-fg">
+                  {film.title} {film.year && `(${film.year})`}
+                </Text>
+                <Text className={label}>
+                  Avaliando como {profile.name}
+                  {rating != null && ` · ${rating}/10`}
+                </Text>
+                {status === 'loading' && <Loading />}
+                {status === 'saving' && (
+                  <Text className={label}>Salvando…</Text>
+                )}
+                {status === 'failed' && (
+                  <>
+                    <Text className={label}>
+                      Não foi possível consultar a nota.
+                    </Text>
+                    <Choice preferred onPress={retry}>
+                      <Text className={label}>Tentar novamente</Text>
+                    </Choice>
+                  </>
+                )}
+                {status === 'ready' && (
+                  <>
+                    <Outcome failed={failed} answer={answer} ask={ask} />
+                    <RatingScale
+                      rating={rating}
+                      focus={failed === undefined && !answer?.undoMs}
+                      choose={(value) => void ask(value)}
+                    />
+                    <SeenChoices you={you} ask={ask} close={close} />
+                  </>
+                )}
+                {status !== 'saving' && (
+                  <Choice quiet onPress={cancel}>
+                    <Text className={label}>
+                      {answer ? 'Fechar' : 'Cancelar'}
+                    </Text>
                   </Choice>
-                </>
-              )}
-              {status === 'ready' && (
-                <>
-                  <Outcome failed={failed} answer={answer} ask={ask} />
-                  <RatingScale
-                    rating={rating}
-                    focus={failed === undefined && !answer?.undoMs}
-                    choose={(value) => void ask(value)}
-                  />
-                  <SeenChoices you={you} ask={ask} close={close} />
-                </>
-              )}
-              {status !== 'saving' && (
-                <Choice quiet onPress={cancel}>
-                  <Text className={label}>
-                    {answer ? 'Fechar' : 'Cancelar'}
-                  </Text>
-                </Choice>
-              )}
-            </View>
-          </ScrollView>
+                )}
+              </View>
+            </ScrollView>
+          </View>
         </View>
-      </View>
+      </BarRoom>
     </Modal>
   )
 }

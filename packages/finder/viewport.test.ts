@@ -2,6 +2,9 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   catalogLayout,
+  insideBars,
+  NO_INSETS,
+  pagePadding,
   pageWidth,
   sameSize,
   shelfCardWidth,
@@ -67,4 +70,24 @@ void test('a shelf card is as wide as the web shelf draws it', () => {
   assert.equal(shelfCardWidth(600, false), 144)
   assert.equal(shelfCardWidth(960, true), 120)
   assert.equal(shelfCardWidth(1920, true), 180)
+})
+
+void test('a page keeps clear of the system bars and the tab bar paints under the gesture bar (#2885)', () => {
+  const bars = { top: 40, right: 0, bottom: 24, left: 0 }
+  assert.deepEqual(insideBars({ ...portrait, scale: 2 }, bars), {
+    width: 411,
+    height: 827,
+    scale: 2,
+  })
+  const page = { paddingTop: 40, paddingRight: 0, paddingLeft: 0 }
+  assert.deepEqual(pagePadding(bars, false), { ...page, paddingBottom: 24 })
+  assert.deepEqual(pagePadding(bars, true), { ...page, paddingBottom: 0 })
+  // The TV and an older Android have none: nothing moves.
+  assert.deepEqual(insideBars(landscape, NO_INSETS), landscape)
+  assert.deepEqual(pagePadding(NO_INSETS, false), {
+    paddingTop: 0,
+    paddingRight: 0,
+    paddingBottom: 0,
+    paddingLeft: 0,
+  })
 })

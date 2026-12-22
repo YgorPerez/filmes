@@ -18,7 +18,7 @@ import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 import { LINK_HOST } from './app-links.ts'
-import { linkRoute } from './routes.ts'
+import { linkPlace } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
 // opened before Expo generated it.
@@ -63,7 +63,7 @@ await test('a finder:// link to a site page opens the app on its route (#2755)',
     'finder://downloads',
   ]) {
     assert.ok(opened(link), link)
-    assert.ok(linkRoute(link), link)
+    assert.ok(linkPlace(link), link)
   }
 })
 
@@ -195,7 +195,7 @@ const replace = (path: string, from: string, to: string) => (app: string) => {
 const ICONS = '../../frontend/src/ui/ds/icons.tsx'
 
 await test('the APK and the update of one commit have one runtime version, before and after a prebuild (#2867)', async () => {
-  const [clean, prebuilt] = await Promise.all([
+  const [clean, { manifest, ...prebuilt }] = await Promise.all([
     inCheckout(exported),
     inCheckout(async (app) => {
       await run(
@@ -205,12 +205,21 @@ await test('the APK and the update of one commit have one runtime version, befor
       )
       assert.ok(existsSync(join(app, 'android/app/build.gradle')))
       return {
+        manifest: readFileSync(
+          join(app, 'android/app/src/main/AndroidManifest.xml'),
+          'utf8',
+        ),
         apk: await built(app),
         update: (await exported(app)).runtimeVersion,
       }
     }),
   ])
   assert.match(clean.runtimeVersion, /^[0-9a-f]{40}$/)
+  // The font, the display's size and the theme re-lay the page out; a new
+  // activity would throw away what she had open (#2885).
+  const kept = /android:configChanges="([^"]*)"/.exec(manifest)?.[1].split('|')
+  for (const change of ['fontScale', 'density', 'uiMode', 'orientation'])
+    assert.ok(kept?.includes(change), change)
   assert.deepEqual(prebuilt, {
     apk: clean.runtimeVersion,
     update: clean.runtimeVersion,
@@ -302,7 +311,7 @@ await test("a link to the site's film, série, name, Sessão and Explorar opens 
   ]) {
     const link = `https://finder.temestudo.cloud${path}`
     assert.ok(verified(link), link)
-    assert.ok(linkRoute(link), link)
+    assert.ok(linkPlace(link), link)
   }
 })
 

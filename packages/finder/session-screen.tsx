@@ -57,6 +57,8 @@ import {
   type SharedVote,
   voteLines,
 } from './session-view'
+import { BarRoom } from './viewport-root'
+import { landFocus } from './tv-focus'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
 // model the web's Cartaz reads, drawn here. The TV is the room's shared
@@ -170,9 +172,10 @@ export function SessionScreen(props: SessionScreenProps) {
   return (
     <ScrollView
       scrollEnabled={!choosing}
-      contentContainerClassName={
-        choosing ? 'flex-1' : tv ? 'gap-4 p-7' : 'gap-4 p-4.5'
-      }
+      // The app's frame already gives the margin (#2885); this scroll
+      // takes it over, so the posters still reach the screen's edges.
+      className={choosing ? undefined : '-mx-5'}
+      contentContainerClassName={choosing ? 'flex-1' : 'gap-4 px-5'}
     >
       {!choosing &&
         (!view?.shared || billboard || !view.canVote || view.matches) && (
@@ -420,41 +423,45 @@ function SessionBody({
               <Text className={label}>?</Text>
             </Choice>
           </View>
-          <View className="min-h-12 flex-row flex-wrap items-center justify-between">
+          <View className="min-h-12 flex-row flex-wrap items-center">
             <Text className={body}>
               Filme {turn.at + 1} de {turn.films.length}
             </Text>
-            {!seen && turn.canPass && (
-              <Choice
-                quiet
-                compact
-                onPress={() => {
-                  const pass = () => void act(voter.person, 'pass', film.id)
-                  const question = sharedVoting.passQuestion(turn)
-                  if (!question) return pass()
-                  Alert.alert(
-                    question,
-                    undefined,
-                    [
-                      { text: sharedVoting.continueVoting, style: 'cancel' },
-                      { text: sharedVoting.passAnyway, onPress: pass },
-                    ],
-                    { cancelable: true },
-                  )
-                }}
-              >
-                <Text className={link}>{sharedVoting.pass}</Text>
-              </Choice>
-            )}
-            {!seen && turn.at > 0 && (
-              <Choice
-                compact
-                quiet
-                onPress={() => void act(voter.person, 'undo', film.id)}
-              >
-                <Text className={link}>Desfazer</Text>
-              </Choice>
-            )}
+            {/* At the right, the pass always last: Desfazer comes from the
+             * second film on and moves nothing (#2885). */}
+            <View className="ml-auto flex-row items-center">
+              {!seen && turn.at > 0 && (
+                <Choice
+                  compact
+                  quiet
+                  onPress={() => void act(voter.person, 'undo', film.id)}
+                >
+                  <Text className={link}>Desfazer</Text>
+                </Choice>
+              )}
+              {!seen && turn.canPass && (
+                <Choice
+                  quiet
+                  compact
+                  onPress={() => {
+                    const pass = () => void act(voter.person, 'pass', film.id)
+                    const question = sharedVoting.passQuestion(turn)
+                    if (!question) return pass()
+                    Alert.alert(
+                      question,
+                      undefined,
+                      [
+                        { text: sharedVoting.continueVoting, style: 'cancel' },
+                        { text: sharedVoting.passAnyway, onPress: pass },
+                      ],
+                      { cancelable: true },
+                    )
+                  }}
+                >
+                  <Text className={link}>{sharedVoting.pass}</Text>
+                </Choice>
+              )}
+            </View>
           </View>
         </View>
         {!seen &&
@@ -578,8 +585,8 @@ function SessionBody({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        className={tv ? '-mx-7' : '-mx-4.5'}
-        contentContainerClassName={tv ? 'px-[22px] pb-1' : 'px-3 pb-1'}
+        className="-mx-5"
+        contentContainerClassName="px-3.5 pb-1"
       >
         {view.cards.map((card, index) => (
           <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
@@ -591,7 +598,6 @@ function SessionBody({
                   ? card.id === originCard
                   : !choose && !view.shared && index === 0 && !view.tonight
               }
-              returning={!tv && card.id === originCard}
               open={open}
               group={view.members.length > 1}
               listed
@@ -612,7 +618,6 @@ function CartazTitle({
   card,
   tv,
   preferred,
-  returning,
   open,
   group,
   listed = false,
@@ -620,7 +625,6 @@ function CartazTitle({
   card: SessionCard
   tv: boolean
   preferred: boolean
-  returning?: boolean
   /** In the Sessão's own row: with Novo, who nominated it and what it broke
    * of the request, as tall as the row. */
   listed?: boolean
@@ -641,8 +645,7 @@ function CartazTitle({
   // Android accepts focus requests only after the modal window is gone.
   useEffect(() => {
     if (from || !restore.current) return
-    if (tv) restore.current.requestTVFocus()
-    else restore.current.focus()
+    landFocus(tv, restore.current)
     restore.current = null
   }, [from, tv])
   // In the row the poster takes what is left, so what comes under it stands
@@ -653,7 +656,6 @@ function CartazTitle({
       <Poster {...(listed && { className: 'grow' })}>
         <Choice
           ref={poster}
-          restore={returning}
           card
           preferred={preferred && !from}
           accessibilityLabel={[
@@ -719,37 +721,39 @@ function RoomTitle({
   const [details, expand] = useState(expanded)
   return (
     <Modal onRequestClose={close}>
-      <ScrollView
-        className="bg-canvas"
-        contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}
-      >
-        <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
-        <PageTitle>{card.title}</PageTitle>
-        <SectionTitle>{groupWhy}</SectionTitle>
-        {title.reasons.map((line) => (
-          <Text key={line} className={body}>
-            {line}
-          </Text>
-        ))}
-        {!details ? (
-          <Choice onPress={() => expand(true)}>
-            <Text className={label}>Ver detalhes</Text>
-          </Choice>
-        ) : (
-          <>
-            {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
-            <GroupDetails
-              page={{ id: card.id, about: title.about, watch: title.watch }}
-              television={tv}
-            />
-            <BackLink
-              preferred={false}
-              label="Voltar ao Cartaz"
-              onPress={close}
-            />
-          </>
-        )}
-      </ScrollView>
+      <BarRoom className="bg-canvas">
+        <ScrollView
+          className="bg-canvas"
+          contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}
+        >
+          <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
+          <PageTitle>{card.title}</PageTitle>
+          <SectionTitle>{groupWhy}</SectionTitle>
+          {title.reasons.map((line) => (
+            <Text key={line} className={body}>
+              {line}
+            </Text>
+          ))}
+          {!details ? (
+            <Choice onPress={() => expand(true)}>
+              <Text className={label}>Ver detalhes</Text>
+            </Choice>
+          ) : (
+            <>
+              {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
+              <GroupDetails
+                page={{ id: card.id, about: title.about, watch: title.watch }}
+                television={tv}
+              />
+              <BackLink
+                preferred={false}
+                label="Voltar ao Cartaz"
+                onPress={close}
+              />
+            </>
+          )}
+        </ScrollView>
+      </BarRoom>
     </Modal>
   )
 }

@@ -509,20 +509,22 @@ export function authorizedPages(
   }
 }
 
+/** A read that fails as a timeout when it says nothing for `ms`. */
+export function deadline<T>(read: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(Object.assign(new Error('Page timed out'), { code: 'timeout' })),
+      ms,
+    )
+  })
+  return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
+}
+
 /** Let the reader retry before the hard deadline. A late response cannot
  * replace the screen opened by a second tap. */
 export function phoneRead<T>(read: Promise<T>, slow: () => void) {
   const warning = setTimeout(slow, 3000)
-  let deadline: ReturnType<typeof setTimeout>
-  const timeout = new Promise<never>((_, reject) => {
-    deadline = setTimeout(
-      () =>
-        reject(Object.assign(new Error('Page timed out'), { code: 'timeout' })),
-      10000,
-    )
-  })
-  return Promise.race([read, timeout]).finally(() => {
-    clearTimeout(warning)
-    clearTimeout(deadline)
-  })
+  return deadline(read, 10000).finally(() => clearTimeout(warning))
 }

@@ -6,6 +6,7 @@
 // or in the middle (the TV and a dialog).
 import type { ReactNode } from 'react'
 import { Modal, View } from 'react-native'
+import { useInsets } from '../viewport-root'
 
 export type Side = 'center' | 'bottom'
 
@@ -16,6 +17,13 @@ export const ROOM = 'absolute inset-0 bg-background opacity-80'
 export const PANEL: Record<Side, string> = {
   bottom: 'max-h-[80%] w-full rounded-t-lg bg-popover',
   center: 'max-h-[90%] w-full max-w-xl rounded-lg bg-popover',
+}
+
+/** Under what the bottom panel says: the gesture bar's room, in its tone. */
+export function PanelRoom({ side }: { side: Side }) {
+  const { bottom } = useInsets()
+  if (side !== 'bottom' || !bottom) return null
+  return <View style={{ height: bottom }} />
 }
 
 export function SheetFrame({
@@ -30,6 +38,7 @@ export function SheetFrame({
   /** The room's press-catcher, then the panel. */
   children: ReactNode
 }) {
+  const { top, bottom } = useInsets()
   return (
     <Modal
       visible={open}
@@ -42,6 +51,11 @@ export function SheetFrame({
           side === 'bottom'
             ? 'flex-1 justify-end'
             : 'flex-1 items-center justify-center p-4'
+        }
+        style={
+          side === 'bottom'
+            ? { paddingTop: top }
+            : { paddingTop: 16 + top, paddingBottom: 16 + bottom }
         }
       >
         {children}

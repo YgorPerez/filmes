@@ -8,12 +8,14 @@ import {
   type RequestGroup,
 } from './request-guide'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Choice, label, primaryLabel } from './access'
+import { Choice, label } from './access'
 import { body } from './cinema'
 import { askHint, sessionDay, type SessionAccess } from './session-access'
 import { sessionLine } from './session-view'
 import type { SessionListed } from './personal'
 import { Busy, Failed, Field, useRead } from './social-parts'
+import { Text as Words } from './ui/text'
+import { BarRoom } from './viewport-root'
 
 // The Sessões on the phone and the TV (#2172, map #2146): Pedir filme, the
 // open ones, any of which opens, and the way in with a Código, as the web's Sessões and its
@@ -35,10 +37,10 @@ export type SessionsScreenProps = {
 }
 
 export function SessionsScreen(props: SessionsScreenProps) {
-  const { tv, access, back, open } = props
+  const { access, back, open } = props
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
-    <ScrollView contentContainerClassName={tv ? 'p-7 gap-4' : 'p-[18px] gap-4'}>
+    <ScrollView contentContainerClassName="gap-4">
       <BackLink preferred={false} label="Início" onPress={back} />
       <PageTitle>Sessões</PageTitle>
       <AskFilm {...props} />
@@ -172,10 +174,8 @@ function AskFilm({
         />
       )}
       {hint && <Text className={body}>{hint}</Text>}
-      <Choice primary onPress={ask}>
-        <Text className={primaryLabel}>
-          {asking ? 'Recomendando…' : 'Recomendar já'}
-        </Text>
+      <Choice primary disabled={!!hint || asking} onPress={ask}>
+        <Words>{asking ? 'Recomendando…' : 'Recomendar já'}</Words>
       </Choice>
       {failed && <Failed>Não deu para pedir o filme. Tente de novo.</Failed>}
     </View>
@@ -198,49 +198,53 @@ export function Guide(props: GuideProps) {
   const back = () => (selected ? select(null) : close())
   return (
     <Modal onRequestClose={back}>
-      <ScrollView
-        key={selected?.key ?? 'menu'}
-        className="bg-canvas"
-        contentContainerClassName="p-6 gap-3"
-      >
-        <BackLink preferred label="Voltar ao pedido" onPress={back} />
-        <PageTitle>{selected?.title ?? 'Ajustar pedido'}</PageTitle>
-        {selected ? (
-          <GuideChoices {...props} group={selected} />
-        ) : menu.value === 'busy' ? (
-          <Busy />
-        ) : typeof menu.value === 'string' ? (
-          <Choice onPress={menu.reload}>
-            <Text className={label}>
-              Não deu para ler as opções. Tentar de novo
-            </Text>
-          </Choice>
-        ) : (
-          requestGroups(menu.value, people)
-            .filter((g) => !props.editing || !['regra', 'tipo'].includes(g.key))
-            .map((g) => {
-              const values = [
-                ...(picks[g.key] ?? []),
-                ...(picks[g.exclude ?? ''] ?? []).map((item) => ({
-                  ...item,
-                  label: 'Sem ' + item.label,
-                })),
-              ]
-              return (
-                <Choice
-                  key={g.key}
-                  selected={values.length > 0}
-                  onPress={() => select(g)}
-                >
-                  <Text className={label}>
-                    {[g.title, ...values.map((v) => v.label)].join(' · ')}
-                  </Text>
-                </Choice>
+      <BarRoom className="bg-canvas">
+        <ScrollView
+          key={selected?.key ?? 'menu'}
+          className="bg-canvas"
+          contentContainerClassName="p-6 gap-3"
+        >
+          <BackLink preferred label="Voltar ao pedido" onPress={back} />
+          <PageTitle>{selected?.title ?? 'Ajustar pedido'}</PageTitle>
+          {selected ? (
+            <GuideChoices {...props} group={selected} />
+          ) : menu.value === 'busy' ? (
+            <Busy />
+          ) : typeof menu.value === 'string' ? (
+            <Choice onPress={menu.reload}>
+              <Text className={label}>
+                Não deu para ler as opções. Tentar de novo
+              </Text>
+            </Choice>
+          ) : (
+            requestGroups(menu.value, people)
+              .filter(
+                (g) => !props.editing || !['regra', 'tipo'].includes(g.key),
               )
-            })
-        )}
-        <BackLink preferred={false} onPress={back} />
-      </ScrollView>
+              .map((g) => {
+                const values = [
+                  ...(picks[g.key] ?? []),
+                  ...(picks[g.exclude ?? ''] ?? []).map((item) => ({
+                    ...item,
+                    label: 'Sem ' + item.label,
+                  })),
+                ]
+                return (
+                  <Choice
+                    key={g.key}
+                    selected={values.length > 0}
+                    onPress={() => select(g)}
+                  >
+                    <Text className={label}>
+                      {[g.title, ...values.map((v) => v.label)].join(' · ')}
+                    </Text>
+                  </Choice>
+                )
+              })
+          )}
+          <BackLink preferred={false} onPress={back} />
+        </ScrollView>
+      </BarRoom>
     </Modal>
   )
 }

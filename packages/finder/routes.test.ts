@@ -1,12 +1,16 @@
 import { strict as assert } from 'node:assert'
+import { readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import {
-  linkPlace,
-  linkRoute,
-  routeMove,
-  routeSeen,
-  screenPath,
-} from './routes.ts'
+import { linkPlace, routeMove, placePath, screenPath } from './routes.ts'
+import { galleryHref, type GallerySearch } from './filter-query.ts'
+import { listenLinks, redirectSystemPath } from './incoming-link.ts'
+
+const linkRoute = (link: string) => {
+  const place = linkPlace(link)
+  return place && placePath(place)
+}
+const site = 'https://finder.temestudo.cloud'
 
 const shelf = { kind: 'shelf' }
 
@@ -126,7 +130,7 @@ void test('a link to a site page, from the site or as finder://, opens that page
   })
   const pages = {
     '/': 'today',
-    '/explorar?ordem=nota': 'explore',
+    '/explorar': 'explore',
     '/buscar': 'search',
     '/sessoes': 'sessions',
     '/voce': 'you',
@@ -138,7 +142,6 @@ void test('a link to a site page, from the site or as finder://, opens that page
 })
 
 void test('a site sub-page App Links send to the app opens its app page, or the site', () => {
-  const site = 'https://finder.temestudo.cloud'
   // Pedir filme and Contar como foi are on the app's Sessões and Sessão.
   assert.deepEqual(linkPlace(site + '/sessoes/nova'), { page: 'sessions' })
   assert.deepEqual(linkPlace(site + '/sessoes/abc-1/contar'), {
@@ -242,10 +245,221 @@ void test('the login, the picker, the pairing and the downloads start over', () 
   })
 })
 
-void test('a path the router took itself is followed in her history', () => {
-  const stack = ['/', '/explorar', '/filme/tt9000601']
-  assert.deepEqual(routeSeen(stack, '/filme/tt9000601'), stack)
-  assert.deepEqual(routeSeen(stack, '/'), ['/'])
-  assert.deepEqual(routeSeen(stack, '/sessoes/abc'), [...stack, '/sessoes/abc'])
-  assert.deepEqual(routeSeen(stack, '/perfis'), ['/perfis'])
+void test('a link to Explorar opens it with the filters it asks for (#2868)', () => {
+  assert.deepEqual(linkPlace(site + '/explorar?genero=Horror&decada=1980'), {
+    page: 'explore',
+    filters: { genero: 'Horror', decada: '1980' },
+  })
+  // Each filter the site writes, its own way of writing them included: the
+  // router puts a text that reads as a number in quotes.
+  const search: GallerySearch = {
+    tipo: 'filme',
+    q: 'cães & gatos',
+    genero: 'Drama,Comedy',
+    'sem-genero': 'Horror',
+    servico: 8,
+    oferta: 'aluguel',
+    nota: 7.5,
+    votos: 1000,
+    classificacao: 12,
+    ano: 'este',
+    visto: 'nao',
+    lista: 'sim',
+    maior_nota: 'sim',
+    ordem: 'nota',
+  }
+  assert.deepEqual(linkPlace(site + galleryHref(search)), {
+    page: 'explore',
+    filters: Object.fromEntries(
+      Object.entries(search).map(([key, value]) => [key, String(value)]),
+    ),
+  })
+  assert.deepEqual(linkPlace('/explorar?q=%222001%22#capas'), {
+    page: 'explore',
+    filters: { q: '2001' },
+  })
+  assert.deepEqual(linkPlace('/explorar?genero=Drama&genero=Comedy'), {
+    page: 'explore',
+    filters: { genero: 'Drama,Comedy' },
+  })
+  // Nothing asked for, or the default order.
+  for (const query of ['', '?', '?ordem=votos', '?q='])
+    assert.deepEqual(linkPlace('/explorar' + query), { page: 'explore' })
+})
+
+void test('a link to Lançamentos, Chegou or a search opens it in the app (#2868)', () => {
+  for (const destaque of ['lancamentos', 'chegou'])
+    assert.deepEqual(linkPlace(site + '/explorar?destaque=' + destaque), {
+      page: 'explore',
+      filters: { destaque },
+    })
+  assert.deepEqual(linkPlace(site + '/buscar?q=matrix+reloaded'), {
+    page: 'explore',
+    filters: { q: 'matrix reloaded' },
+  })
+})
+
+void test('a query the app cannot show whole opens in the browser (#2868)', () => {
+  for (const path of [
+    '/explorar?avaliar=1',
+    '/explorar?genero=Drama&lista_id=0123456789',
+    '/explorar?destaque=lancamentos&onde=cinema',
+    '/explorar?destaque=outro',
+    '/explorar?genero=Drama&filtro-novo=1',
+    '/explorar?ordem=ordem-nova',
+    '/explorar?genero=%E0%A4%A',
+    '/buscar?q=matrix&genero=Drama',
+  ])
+    assert.deepEqual(linkPlace(site + path), { page: 'site', path }, path)
+})
+
+void test('a malformed link opens the app where it is (#2868)', () => {
+  for (const link of ['/filme/%E0%A4%A', site + '/sessoes/%', 'finder://%zz']) {
+    assert.equal(linkPlace(link), null, link)
+    assert.equal(redirectSystemPath({ path: link, initial: true }), '/')
+    assert.equal(redirectSystemPath({ path: link, initial: false }), null)
+  }
+})
+
+void test('a link that comes on Perfis, Entrar or Downloads reaches the app and leaves the router where it is (#2885)', () => {
+  // The router has no page for a link before she is in: rewriting its route
+  // there left the app blank.
+  const heard: string[] = []
+  const stop = listenLinks((place) => heard.push(placePath(place)))
+  for (const kind of ['profiles', 'login', 'downloads']) {
+    const here = screenPath({ kind }, false)
+    assert.ok(here, kind)
+    assert.equal(
+      redirectSystemPath({ path: site + '/filme/tt9000102', initial: false }),
+      null,
+      here,
+    )
+    // Once her shelves are here, the app opens the page over that one.
+    assert.equal(heard.pop(), '/filme/tt9000102')
+    assert.equal(routeMove([here], '/filme/tt9000102').move !== 'stay', true)
+  }
+  stop()
+})
+
+void test('the app hears each link, the one that launched it first (#2868)', () => {
+  const heard: unknown[] = []
+  const link = (path: string, initial = false) =>
+    redirectSystemPath({ path: site + path, initial })
+  assert.equal(link('/filme/tt9000102', true), '/')
+  const stop = listenLinks((place) => heard.push(place))
+  assert.equal(link('/explorar?genero=Drama'), null)
+  stop()
+  assert.deepEqual(heard, [
+    { page: 'title', id: 'tt9000102', show: false },
+    { page: 'explore', filters: { genero: 'Drama' } },
+  ])
+})
+
+// Expo Router's own modules: what it does with a link it takes itself.
+const load = createRequire(import.meta.url)
+const router = (module: string) =>
+  load(
+    load
+      .resolve('expo-router/package.json')
+      .replace('package.json', 'build/' + module),
+  )
+
+/** The keys and params of her stack after the router takes `path` over
+ * Início, film A and film B. */
+function routerTakes(path: string) {
+  const files = readdirSync(new URL('app', import.meta.url), {
+    recursive: true,
+  })
+    .map(String)
+    .filter((file) => file.endsWith('.tsx'))
+    .map((file) => './' + file)
+  const context = Object.assign(() => ({ default: () => null }), {
+    keys: () => files,
+  })
+  const root = router('getRoutesCore').getRoutes(context, {
+    skipGenerated: true,
+    ignoreEntryPoints: true,
+    importMode: 'sync',
+  })
+  type Node = { route: string; children: Node[] }
+  const names = (node: Node) => node.children.map((child) => child.route)
+  const shell = root.children.find((node: Node) => node.route === '(abas)')
+  const stack = (key: string, routeNames: string[], routes: object[]) => ({
+    stale: false,
+    type: 'stack',
+    key,
+    routeKeySeq: 9,
+    index: routes.length - 1,
+    routeNames,
+    preloadedRoutes: [],
+    routes,
+  })
+  const pages = stack('pages', names(shell), [
+    { key: 'inicio', name: 'index', params: {} },
+    { key: 'a', name: 'filme/[id]', params: { id: 'tt0000001' } },
+    { key: 'b', name: 'filme/[id]', params: { id: 'tt0000002' } },
+  ])
+  const outer = stack('outer', names(root), [
+    { key: 'shell', name: '(abas)', params: {}, state: pages },
+  ])
+  const { getStateForAction } = router(
+    'react-navigation/routers/StackRouter',
+  ).StackRouter({})
+  const entry = (routeNames: string[]) => ({
+    type: 'stack',
+    reduce: (state: object, action: object) =>
+      getStateForAction(state, action, { routeNames, routeGetIdList: {} }),
+  })
+  const registry = new Map([
+    ['outer', entry(names(root))],
+    ['pages', entry(names(shell))],
+  ])
+  const action = router(
+    'global-state/resolveNavigationDestination',
+  ).resolveNavigationDestination({
+    targetState: router('fork/getStateFromPath').getStateFromPath(
+      path,
+      router('getReactNavigationConfig').getReactNavigationConfig(root, true),
+      [],
+    ),
+    navigationState: outer,
+    routeNode: root,
+    registry,
+    // As Expo Router's useLinking sends a link.
+    action: { type: 'NAVIGATE', payload: { pop: true } },
+  })
+  assert.equal(action.target, 'pages')
+  return registry
+    .get('pages')!
+    .reduce(pages, action)
+    .state.routes.map(
+      ({ key, params }: { key: string; params: { id?: string } }) => [
+        key,
+        params.id,
+      ],
+    )
+}
+
+void test('a link to a film she came through goes back to it, which the router alone does not do (#2868)', () => {
+  // The router rewrites the route of film B to A, and the page drawn on it
+  // stays B's: the link seemed to do nothing.
+  assert.deepEqual(routerTakes('/filme/tt0000001'), [
+    ['inicio', undefined],
+    ['a', 'tt0000001'],
+    ['b', 'tt0000001'],
+  ])
+  // So the router never gets the link: the app opens the page, and its
+  // path goes back to the one she left.
+  const heard: string[] = []
+  const stop = listenLinks((place) => heard.push(placePath(place)))
+  assert.equal(
+    redirectSystemPath({ path: site + '/filme/tt0000001', initial: false }),
+    null,
+  )
+  stop()
+  assert.deepEqual(heard, ['/filme/tt0000001'])
+  assert.deepEqual(
+    routeMove(['/', '/filme/tt0000001', '/filme/tt0000002'], heard[0]!),
+    { move: 'pop', stack: ['/', '/filme/tt0000001'] },
+  )
 })

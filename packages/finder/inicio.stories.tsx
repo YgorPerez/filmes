@@ -3,7 +3,7 @@ import { Catalog } from './cinema'
 import type { ShelfData } from './client'
 import { deviceDestinations } from './navigation'
 import { ScreenFrame } from './story-screen'
-import { framed, phone, tv } from './story-rooms'
+import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
 import { ViewingChoices } from './viewing-choices'
 
@@ -69,6 +69,14 @@ function Inicio({
 }
 
 export const Phone = { ...phone, render: () => <Inicio television={false} /> }
+
+/** Under the phone's system bars (#2885): the page starts below the status
+ * bar, and the tab bar paints under the gesture bar. */
+export const PhoneInBars = {
+  ...phone,
+  decorators: [framedInBars],
+  render: () => <Inicio television={false} />,
+}
 
 export const TV = { ...tv, render: () => <Inicio television /> }
 

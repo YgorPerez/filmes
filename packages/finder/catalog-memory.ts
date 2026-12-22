@@ -47,12 +47,22 @@ function rememberCatalog(
   current: Filters,
   next: Filters,
 ) {
-  if (next.grupo || current.grupo) return memory
+  // A Destaque of its own (Lançamentos) is no filter of a kind (#2868).
+  if (next.grupo || current.grupo || next.destaque) return memory
+  // Out of one, only the kind changes: the slot keeps what it had, and the
+  // first filter she touches there writes it.
+  if (current.destaque) return { ...memory, kind: catalogKind(next) }
   const saved = choices(next)
   if (JSON.stringify(saved) === JSON.stringify(choices(current))) return memory
   const kind = catalogKind(next)
   return { ...memory, kind, [kind]: saved }
 }
+
+/** The filters a Destaque of its own leads to: its list, or, tapped off,
+ * the kind she was last on, as she left it (#2868). */
+export const highlightVisit = (memory: CatalogMemory, next: Filters) =>
+  next.destaque ? next : restoreCatalog(memory, next)
+
 /** Device storage is optional. An entry from a link already has filters. */
 export async function catalogPage(
   call: (action: string, data: Record<string, unknown>) => Promise<unknown>,

@@ -358,9 +358,9 @@ jobs:
           exit 1
 
       # The app in Chrome, with a stand-in for Google (`e2e/fake-google.ts`)
-      # and the engine's fixture (`playwright.config.ts`). Every spec, or
-      # only the plan's: `E2E_SPECS` starts only their servers
-      # (`e2e/servers.ts`). `E2E_BUILT` serves the build of the step above
+      # and the engine's fixture (`e2e/run.ts`). Every spec, or only the
+      # plan's: `E2E_SPECS` takes their exact names, where Playwright's own
+      # filter takes a part of one. `E2E_BUILT` serves the build of the step above
       # instead of building again.
       - name: E2E
         working-directory: frontend

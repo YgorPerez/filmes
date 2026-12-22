@@ -1,8 +1,8 @@
 import { Slot, Stack } from 'expo-router'
-import { createContext, use, useState, type ReactNode } from 'react'
+import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { RAIL_WIDTH } from './viewport'
-import { pageFrame, type PageFrame } from './page-frame'
+import { pageFrame, showFrame, type PageFrame } from './page-frame'
 
 /** What the app gives its routes (#2755): the page she sees and its path,
  * how a page is drawn, and the shell around her pages. */
@@ -47,6 +47,8 @@ export function RoutePage({ path }: { path: string }) {
   const current = routes?.path === path ? routes.screen : undefined
   const [kept, keep] = useState(current)
   if (current && current !== kept) keep(current)
+  const here = !!current
+  useEffect(() => (here ? showFrame(frame) : undefined), [here, frame])
   const shown = current ?? kept
   return shown ? routes?.framed(shown, frame) : null
 }

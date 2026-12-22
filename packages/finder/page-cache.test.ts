@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import { titleFacts } from './title-facts.ts'
 import {
+  deadline,
   devicePageStore,
   phoneRead,
   authorizedPages as authorized,
@@ -509,6 +510,14 @@ void test('phone expires week-old pages and never reuses provisional predictions
     n: 3,
     computing: false,
   })
+})
+
+void test('a launch that says nothing ends as a timeout (#2885)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  assert.equal(await deadline(Promise.resolve('home'), 60000), 'home')
+  const silent = deadline(new Promise(() => {}), 60000)
+  t.mock.timers.tick(60000)
+  await assert.rejects(silent, { code: 'timeout' })
 })
 
 void test('phone offers recovery at three seconds and stops at ten', async (t) => {

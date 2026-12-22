@@ -1,5 +1,6 @@
-import { catalogPage } from './catalog-memory.ts'
+import { catalogPage, highlightVisit } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
+import type { Filters } from './discovery.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
@@ -7,6 +8,9 @@ import {
   canExpand,
   catalogSearch,
   switchKind,
+  chipVisit,
+  galleryVisit,
+  type Search,
   titleFilters,
   galleryText,
   searchEntry,
@@ -33,9 +37,12 @@ import {
   youtubeId,
 } from './home.ts'
 
-void test('one tap on Explorar from Home opens a focused title field on the phone', () => {
-  const opening = { filters: {}, query: '', fromHome: true }
-  assert.equal(searchEntry(opening, false), 'focus')
+void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {
+  assert.equal(searchEntry({ filters: {}, query: '' }, false), 'field')
+  assert.equal(
+    searchEntry({ filters: {}, query: '', focusSearch: true }, false),
+    'focus',
+  )
 })
 
 void test('returning to an empty Explorar keeps the field without reopening the keyboard', () => {
@@ -104,7 +111,11 @@ void test('Home from a search result keeps the group and chooser but leaves both
   const home = returnToShelf(detail)
   assert.deepEqual(home, { ...session, film: undefined, search: undefined })
   assert.deepEqual(
-    returnToShelf({ ...detail, fromSession: { id: 'old' } }),
+    returnToShelf({
+      ...detail,
+      fromSession: { id: 'old' },
+      from: { kind: 'you' },
+    }),
     home,
   )
   assert.deepEqual(returnToShelf(home), home)
@@ -363,16 +374,22 @@ void test('estimates keep time for later steps and never report completion durin
   const times = [1000, 2000, 3000]
   assert.equal(
     estimateProgress(1, times, 1000),
-    'Etapa 2 de 3 · ≈33% · faltam ≈4 s',
+    'Etapa 2 de 3 · ≈33% · faltam\u00a0≈4\u00a0s',
   )
   assert.equal(
     estimateProgress(2, times, 20000),
-    'Etapa 3 de 3 · ≈85% · faltam ≈4 s',
+    'Etapa 3 de 3 · ≈97% · faltam\u00a0≈1\u00a0s',
   )
-  assert.equal(
-    estimateProgress(2, times, 6000, 1),
-    'Etapa 3 de 3 · ≈99% · faltam ≈1 s',
-  )
+})
+
+void test('a late read never says more is left than it said before (#2885)', () => {
+  let left = Infinity
+  for (let elapsed = 0; elapsed <= 60000; elapsed += 500) {
+    const said = estimateProgress(0, [3000, 2000], elapsed)
+    const now = Number(/≈(\d+)\u00a0s$/.exec(said)?.[1])
+    assert.ok(now <= left, `${said} after ≈${left} s`)
+    left = now
+  }
 })
 
 void test('Explore reopens by Casa and chooser with independent Todos and series filters', async () => {
@@ -572,7 +589,7 @@ void test('Finder keys edit the same query as the device keyboard and submit it'
 })
 
 void test('TV keyboard in Explore uses its authorized leader and keeps the gallery on Back', async () => {
-  const { keyboardGallery, galleryVisit } = await import('./title-search.ts')
+  const { keyboardGallery } = await import('./title-search.ts')
   const back = {
     query: '',
     filters: { tipo: 'filme', decada: '1990' },
@@ -744,6 +761,68 @@ void test('a kind chip opens that kind with its own filters, the group and the t
   assert.deepEqual(switchKind({ tipo: 'serie', q: 'vale' }, undefined, {}), {
     q: 'vale',
   })
+})
+
+void test('Lançamentos keeps the saved filters of each kind, and tapped off restores the kind she was on (#2868)', async () => {
+  const slots = {
+    todos: { genero: 'Comedy', ordem: 'nota' },
+    serie: { tipo: 'serie', decada: '1990' },
+    anime: { tipo: 'anime', visto: 'nao' },
+  }
+  for (const kind of ['todos', 'serie', 'anime'] as const) {
+    let stored: unknown = { ...slots, kind }
+    const call = async (
+      _action: string,
+      { memory }: Record<string, unknown>,
+    ) => {
+      if (memory) stored = memory
+      return stored
+    }
+    const visit = async (search: Search | undefined, filters: Filters) => {
+      const page = await catalogPage(
+        call,
+        'home',
+        'ana',
+        search,
+        filters,
+        search !== undefined,
+      )
+      return { ...galleryVisit(search, page.filters), memory: page.memory }
+    }
+    const open = await visit(undefined, {})
+    assert.deepEqual(open.filters, slots[kind])
+    const on = await visit(
+      open,
+      highlightVisit(open.memory, { destaque: 'lancamentos' }),
+    )
+    assert.deepEqual(on.filters, { destaque: 'lancamentos' })
+    assert.deepEqual(stored, { ...slots, kind })
+    const off = await visit(on, highlightVisit(on.memory, {}))
+    assert.deepEqual(off.filters, slots[kind])
+    assert.deepEqual(stored, { ...slots, kind })
+    // Todos from the row under it is Todos, not the kind she came from, and
+    // has its filters; the next kind keeps its own too.
+    const kept = { memory: on.memory, left: on.otherFilters }
+    const todos = await visit(on, chipVisit(on.filters, {}, kept))
+    assert.deepEqual(todos.filters, slots.todos)
+    assert.deepEqual(stored, { ...slots, kind: 'todos' })
+    const series = await visit(
+      todos,
+      chipVisit(
+        todos.filters,
+        { tipo: 'serie' },
+        { memory: todos.memory, left: todos.otherFilters },
+      ),
+    )
+    assert.deepEqual(series.filters, slots.serie)
+    // A shelf under it opens alone and writes over no kept filter.
+    const shelf = await visit(
+      on,
+      chipVisit(on.filters, { premio: 'Q179808' }, kept, 'Q179808'),
+    )
+    assert.deepEqual(shelf.filters, { premio: 'Q179808' })
+    assert.deepEqual(stored, { ...slots, kind: 'todos' })
+  }
 })
 
 await test('the card she is on follows its refreshed shelf (#2884)', () => {

@@ -6,6 +6,7 @@ import { nitro } from 'nitro/vite'
 import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
@@ -351,6 +352,7 @@ export default defineConfig({
     // The stories run in a Chrome (`vitest.stories.config.ts`).
     exclude: ['src/**/*.browser.test.tsx'],
     environment: 'node',
+    maxWorkers: localWorkers(1),
     // The DOM tests (`@vitest-environment happy-dom`) run with reduced
     // motion, so a Voto counts at once; a test that wants the animation
     // stubs `matchMedia`.
@@ -376,6 +378,9 @@ export default defineConfig({
     // The engine's fixture (English filmes-dados and config, the database
     // the engine builds), for the tests that run the real engine
     // (`useFixture`). Built once and cached, as in the engine's own tests.
-    globalSetup: ['../packages/engine/test/global-setup.ts'],
+    globalSetup: [
+      '../scripts/end-with-runner.ts',
+      '../packages/engine/test/global-setup.ts',
+    ],
   },
 })

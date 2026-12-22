@@ -28,6 +28,7 @@ export const Phone = {
         openUrl={press}
         back={press}
         accountChanged={press}
+        openTitle={press}
       />
     </ScreenFrame>
   ),
@@ -43,6 +44,7 @@ export const TV = {
         client={TV_CLIENT}
         person="ana"
         back={press}
+        openTitle={press}
       />
     </ScreenFrame>
   ),

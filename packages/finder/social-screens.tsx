@@ -24,6 +24,7 @@ import {
   useAct,
   useRead,
   type SocialNav,
+  type OpenTitle,
 } from './social-parts'
 import type {
   FavoriteView,
@@ -107,16 +108,20 @@ export function ProfileHeader({
 export function WatchCard({
   watch,
   nav,
+  openTitle: given,
 }: {
   watch: HistoryWatchView
   nav?: SocialNav
+  openTitle?: OpenTitle
 }) {
+  const openTitle = given ?? nav?.openTitle
   return (
     <EntryCard
       title={titled(watch)}
       details={watchDetails(watch)}
       text={watch.text}
       spoiler={watch.spoiler}
+      open={openTitle && (() => openTitle(watch.film))}
       cover={
         <Cover film={watch.film} title={watch.title} poster={watch.poster} />
       }
