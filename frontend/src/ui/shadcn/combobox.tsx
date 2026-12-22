@@ -28,12 +28,16 @@ function ComboboxContent({
         align="start"
         sideOffset={sideOffset}
         collisionPadding={8}
+        // Always under the field, as the list before it: flipped above, it
+        // covered the field's own label and what was already chosen. The
+        // page scrolls to a long list's end.
+        collisionAvoidance={{ side: 'none' }}
         className="isolate z-50"
       >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           className={cn(
-            'flex max-h-[min(var(--available-height),60vh,420px)] w-(--anchor-width) max-w-(--available-width) flex-col overflow-hidden rounded-md border border-line bg-raised font-ui text-fg outline-none',
+            'flex max-h-[min(60vh,420px)] w-(--anchor-width) max-w-(--available-width) flex-col overflow-hidden rounded-md border border-line bg-raised font-ui text-fg outline-none',
             String(className ?? ''),
           )}
           {...props}
