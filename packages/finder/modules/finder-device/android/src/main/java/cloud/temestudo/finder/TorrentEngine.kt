@@ -63,9 +63,14 @@ internal class TorrentEngine(
     private val http = client.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
     private val opened = mutableSetOf<String>()
     /** A torrent no player holds, connected for a play that may come. */
-    private class Waiting(val played: Boolean)
+    private class Waiting(val played: Boolean) {
+        /** Somebody shared it once. */
+        var ready = played
+    }
     private val waiting = LinkedHashMap<String, Waiting>()
     private var base: HttpUrl? = null
+    /** The app left the screen: nothing starts to wait until it comes back (#2709). */
+    @Volatile private var away = false
 
     /** The running engine, started for [key] (a torrent's hash, or a relay's). */
     private fun hold(key: String): HttpUrl = synchronized(this) {
@@ -104,9 +109,10 @@ internal class TorrentEngine(
     fun open(torrent: JSONObject, onCall: (okhttp3.Call) -> Unit = {}): String {
         val hash = torrent.getString("infoHash").lowercase()
         require(hash.matches(HASH))
+        val waited = synchronized(this) { waiting[hash]?.ready == true }
         val root = hold(hash)
         try {
-            return fileUrl(root, hash, fileOf(root, torrent, onCall))
+            return fileUrl(root, hash, fileOf(root, torrent, waited, onCall))
         } catch (error: Exception) {
             close(hash)
             throw if (error is EngineUnavailable) error else TorrentUnavailable(error.message ?: "create")
@@ -116,13 +122,20 @@ internal class TorrentEngine(
     private fun fileUrl(root: HttpUrl, hash: String, file: Int) =
         root.newBuilder().addPathSegment(hash).addPathSegment(file.toString()).build().toString()
 
-    /** The file of [torrent] to play, once somebody shares it. */
-    private fun fileOf(root: HttpUrl, torrent: JSONObject, onCall: (okhttp3.Call) -> Unit): Int {
+    /** The file of [torrent] to play, once somebody shares it; [waited] when it was ready and waiting for this play. */
+    private fun fileOf(root: HttpUrl, torrent: JSONObject, waited: Boolean, onCall: (okhttp3.Call) -> Unit): Int {
         val hash = torrent.getString("infoHash").lowercase()
         val index = if (torrent.isNull("fileIdx")) null else torrent.getInt("fileIdx")
-        val file = create(root, hash, index, torrent.optJSONArray("trackers"), onCall)
+        fun created() = create(root, hash, index, torrent.optJSONArray("trackers"), onCall)
+        val file = created()
         // A list of files kept from an earlier play says nothing of who shares it now.
-        if (memory?.of(hash) != null) awaitPeer(hash, onCall)
+        if (memory?.of(hash) == null) return file
+        // One that waited wants no byte, so the engine does not look again for the peers it lost: it starts over (#2709).
+        if (waited && observe(hash, onCall)?.peers == 0) {
+            synchronized(this) { discard(hash) }
+            created()
+        }
+        awaitPeer(hash, onCall)
         return file
     }
 
@@ -235,10 +248,12 @@ internal class TorrentEngine(
         memory?.forget(infoHash.lowercase())
     }
 
-    /** The player let go of a torrent that played: it waits for the next play, alone, for [REST_MS]. Blocks. */
+    /** The player let go of a torrent that played: it waits for the next play, alone, for [REST_MS]; with the
+     * app off the screen, it closes. Blocks. */
     fun rest(infoHash: String) {
         val hash = infoHash.lowercase()
         synchronized(this) {
+            if (away) return close(hash)
             if (!opened.remove(hash)) return
             waiting.filterValues { it.played }.keys.toList().forEach(::remove)
             await(hash, Waiting(played = true), REST_MS)
@@ -247,21 +262,25 @@ internal class TorrentEngine(
 
     /**
      * Opens [torrent] for a play that may come: its file's URL once somebody shares it, null when nobody
-     * does. One already open or waiting stays as it is. Blocks.
+     * does, or with the app off the screen. One already open or waiting stays as it is. Blocks.
      */
     fun warm(torrent: JSONObject, onCall: (okhttp3.Call) -> Unit = {}): String? {
         val hash = torrent.getString("infoHash").lowercase()
         val entry = Waiting(played = false)
+        var waited = false
         val root = synchronized(this) {
+            if (away) return null
+            waited = waiting[hash]?.ready == true
             val held = hash in opened || hash in waiting
             if (!held) await(hash, entry, WARM_MS)
             runCatching { running() }.getOrElse { waiting.remove(hash); return null }
         }
-        val url = runCatching { fileUrl(root, hash, fileOf(root, torrent, onCall)) }.getOrNull()
+        val url = runCatching { fileUrl(root, hash, fileOf(root, torrent, waited, onCall)) }.getOrNull()
         synchronized(this) {
             // A player that took it meanwhile finds out by itself; one nobody waits for any more closes.
             val dropped = waiting[hash] !== entry && hash !in opened && hash !in waiting
             if (dropped || (url == null && waiting[hash] === entry)) { remove(hash); stopIdle() }
+            else if (url != null) waiting[hash]?.ready = true
         }
         return url
     }
@@ -271,6 +290,13 @@ internal class TorrentEngine(
     fun dropWaiting(keepPlayed: Boolean, keep: Set<String> = emptySet()) = synchronized(this) {
         waiting.filter { (hash, entry) -> hash !in keep && !(keepPlayed && entry.played) }.keys.toList().forEach(::remove)
         stopIdle()
+    }
+
+    /** The app is on the screen again, or left it: what waits closes, unless it came right back. */
+    fun onScreen(shown: Boolean, worker: (() -> Unit) -> Unit = { it() }) {
+        // Not under the lock: the engine starts under it, and the app tells this on its main thread.
+        away = !shown
+        if (!shown) worker { synchronized(this) { if (away) dropWaiting(keepPlayed = false) } }
     }
 
     private fun await(hash: String, entry: Waiting, ms: Long) {
@@ -291,6 +317,10 @@ internal class TorrentEngine(
     // Under the lock, so a play that opens the same torrent comes after its removal.
     private fun remove(hash: String) {
         waiting.remove(hash)
+        discard(hash)
+    }
+
+    private fun discard(hash: String) {
         val url = (base ?: return).newBuilder().addPathSegment(hash).addPathSegment("remove").build()
         runCatching { http.newCall(Request.Builder().url(url).build()).execute().close() }
     }
@@ -321,10 +351,9 @@ internal class TorrentEngine(
         private const val WAITS = 3
         @Volatile private var shared: TorrentEngine? = null
 
-        /** The app left the screen, or the account left: nothing waits for a play. */
-        fun leave() {
-            val engine = shared ?: return
-            clock.execute { engine.dropWaiting(keepPlayed = false) }
+        /** The app is on the screen, or left it: nothing waits for a play while it is away. */
+        fun onScreen(shown: Boolean) {
+            shared?.onScreen(shown) { clock.execute(it) }
         }
 
         /** The process's one engine (a c-shared Go library cannot be loaded twice); none without it. */
