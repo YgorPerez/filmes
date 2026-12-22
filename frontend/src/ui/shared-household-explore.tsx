@@ -22,18 +22,12 @@ import {
 import { TitleSearch, titleFilters } from '@filmes/finder/title-search'
 import type { ExploreHeadProps } from '@filmes/finder/web-discovery'
 import { useQuery } from '@tanstack/react-query'
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { TriChip } from './ds/chip'
 import { IconButton } from './ds/button'
 import { Select, TextField } from './ds/field'
+import { useTypedEarly } from './ds/typed-early'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import { Segmented } from './ds/segmented'
 import {
@@ -360,11 +354,8 @@ function QuickChips({
  * address's, and an Enter that early does nothing (`method="dialog"`). */
 function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
   const [text, type] = useState(filters.q ?? '')
-  const box = useRef<HTMLFormElement>(null)
-  useLayoutEffect(() => {
-    const typed = box.current?.querySelector('input')?.value
-    if (typed !== undefined) type(typed)
-  }, [])
+  const input = useRef<HTMLInputElement>(null)
+  useTypedEarly(input, text, type)
   // A search is the Catálogo's: it leaves a Destaque of its own.
   const { destaque: _, ...own } = filters
   const send = (value: string) => go(titleFilters(own, value))
@@ -374,7 +365,6 @@ function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
   }
   return (
     <form
-      ref={box}
       role="search"
       method="dialog"
       className="flex min-w-0 flex-1 items-end gap-1"
@@ -387,6 +377,7 @@ function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
         <TitleSearch value={text} change={type} submit={send}>
           {(field) => (
             <TextField
+              ref={input}
               type="search"
               name="q"
               icon="search"
