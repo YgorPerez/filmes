@@ -653,7 +653,11 @@ export function Catalog({
 }: {
   offset: { x: number; y: number; index: number }
   saveOffset: (value: { x: number; y: number; index: number }) => void
-  personalSessions?: () => Promise<SessionListed[]>
+  /** Her open Sessões: the last answer at once, then read again (#2711). */
+  personalSessions?: {
+    last(): SessionListed[] | undefined
+    read(): Promise<SessionListed[]>
+  }
   attendees: string[]
   openSession: (id: string) => void
   chooser: string
@@ -704,11 +708,16 @@ export function Catalog({
   }, [shelf, chooser])
   const positions = useRef(new Map<string, number>())
   const vertical = useRef(offset.y)
-  const [personal, setPersonal] = useState<SessionListed>()
+  // Her Sessão em andamento comes from the last answer, so Início does not
+  // move when the new one comes (#2711).
+  const [personal, setPersonal] = useState(() =>
+    personalSessions?.last()?.find((s) => s.active),
+  )
   useEffect(() => {
     let current = true
     if (personalSessions)
-      void personalSessions()
+      void personalSessions
+        .read()
         .then((sessions) => {
           if (current) setPersonal(sessions.find((s) => s.active))
         })
