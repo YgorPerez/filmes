@@ -5,6 +5,7 @@ import {
   personCreate,
   personRate,
   recommendSession,
+  watchlistAdd,
 } from '@filmes/engine'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
@@ -78,9 +79,11 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
   const { call, read } = await casaSessions(useFixture())
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
   const { session } = (await opened.json()) as { session: string }
-  expect(await (await call('sessoes', {})).json()).toMatchObject({
-    sessions: [{ id: session }],
-  })
+  const [listed] = (
+    (await (await call('sessoes', {})).json()) as { sessions: object[] }
+  ).sessions
+  expect(listed).toMatchObject({ id: session, people: ['Bruno', 'Iara'] })
+  expect(listed).not.toHaveProperty('filmTitle')
   const view = await read({ session })
   expect(view).toMatchObject({
     id: session,
@@ -125,6 +128,15 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect((await call('hoje', { session, film })).status).toBe(200)
   const after = await read({ session, revision: before.revision })
   expect(after.tonight).toMatchObject({ film, confirmed: true })
+  expect(await (await call('sessoes', {})).json()).toMatchObject({
+    sessions: [
+      {
+        id: session,
+        people: ['Bruno', 'Iara'],
+        filmTitle: after.tonight!.title,
+      },
+    ],
+  })
   expect(after).not.toHaveProperty('invite')
   expect(after).not.toHaveProperty('canConfirm')
   expect(after).not.toHaveProperty('canShareVoting')
@@ -580,4 +592,23 @@ test('Editar pedido keeps the Casa roster and existing criteria while applying t
   expect(after.request).toContain('2h30')
   expect(after.cards).toHaveLength(1)
   expect((await call('sessao-editar', change)).status).toBe(400)
+})
+
+test("a group's row says the chooser's list, and only for one of the group (#2841)", async () => {
+  const { engine, call } = await casaSessions(useFixture())
+  const attendees = ['bruno', 'iara']
+  const open = async (extra: object) =>
+    (
+      (await (await call('sessao', { attendees, ...extra })).json()) as {
+        films: { id: string; watchlist?: string }[]
+      }
+    ).films
+  const film = (await open({}))[0]!.id
+  const added = watchlistAdd({ person: 'iara', film })
+  expect((await engine.run(added, { owner: 'iara' })).exitCode).toBe(0)
+  const lists = async (extra: object) =>
+    new Set((await open(extra)).map((card) => card.watchlist))
+  expect(await lists({ chooser: 'iara' })).toContain('filmes')
+  for (const extra of [{}, { chooser: 'bruno' }, { chooser: 'teo' }])
+    expect(await lists(extra)).toEqual(new Set([undefined]))
 })

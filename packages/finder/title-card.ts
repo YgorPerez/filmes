@@ -29,6 +29,9 @@ export type TitleCard = {
   /** Her Já vi; none for a title she has not seen, and never for a
    * visitor. */
   seen?: SeenMark
+  /** The list of hers it is on (#2841): `filmes` for her Lista do Finder,
+   * the service's name for one only an import has; never for a visitor. */
+  watchlist?: string
   /** Her Nota prevista, where the page computed one. */
   predicted?: CardPrediction
   /** How much of it she played, strictly between 0 and 1. */
@@ -54,6 +57,7 @@ export type CardProgress = {
   predicted?: CardPrediction | null
   imdbRating?: number | null
   seen?: SeenMark | null
+  watchlist?: string | null
   /** How much of it she played, 0 to 1, where no position came. */
   progress?: number
   year?: number | null

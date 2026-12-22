@@ -39,6 +39,8 @@ import {
   type SearchAnswer as SessionNominateSearchAnswer,
 } from './film-search'
 import { Alert, Notice } from './ds/notice'
+import { ScreenBackLink } from './ds/screen-back-link'
+import { PAGE_TITLE } from './ds/page-title'
 import {
   NOMINATE,
   SEEN_CHECK,
@@ -460,12 +462,12 @@ export function NominatePage({
     yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
-      <h1
-        id="indicar"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {NOMINATE.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={{ href: back, label: PAIRWISE.back }} />
+        <h1 id="indicar" className={PAGE_TITLE}>
+          {NOMINATE.title}
+        </h1>
+      </div>
       <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
@@ -479,15 +481,6 @@ export function NominatePage({
         send={send}
         go={go}
       />
-      <AppLink
-        href={back}
-        className={buttonVariants({
-          variant: 'option',
-          className: 'self-start',
-        })}
-      >
-        {NOMINATE.back}
-      </AppLink>
     </section>
   )
 }
@@ -1330,12 +1323,7 @@ function PairsDone({
 }) {
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1
-        id="pergunta"
-        ref={heading}
-        tabIndex={-1}
-        className="text-display font-stretch-condensed text-balance"
-      >
+      <h1 id="pergunta" ref={heading} tabIndex={-1} className={PAGE_TITLE}>
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
       {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
@@ -1451,12 +1439,12 @@ function PairQuestion({
     )
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1
-        id="pergunta"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {PAIRWISE.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={{ href: back, label: PAIRWISE.back }} />
+        <h1 id="pergunta" className={PAGE_TITLE}>
+          {PAIRWISE.title}
+        </h1>
+      </div>
       {page === null || pair === null ? (
         <Alert>{PAIRWISE.unavailable}</Alert>
       ) : (
@@ -1471,9 +1459,6 @@ function PairQuestion({
           <PairForm link={link} page={page} pair={pair} progress={progress} />
         </>
       )}
-      <AppLink href={back} className={buttonVariants({ variant: 'link' })}>
-        {PAIRWISE.back}
-      </AppLink>
     </section>
   )
 }

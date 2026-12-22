@@ -1,7 +1,8 @@
 import { Text } from 'react-native'
 import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { body } from './cinema'
 import { Disconnect } from './disconnect'
+import { BackLink, PageTitle } from './page-parts'
 import { SETTINGS } from './settings'
 import { QualitySettings } from './settings-screens'
 import { ScreenFrame } from './story-screen'
@@ -23,9 +24,8 @@ const press = () => undefined
 function Aparelho({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television} tab="you">
-      <Text accessibilityRole="header" className={heading}>
-        {SETTINGS.device.title}
-      </Text>
+      <BackLink label="Você" onPress={press} />
+      <PageTitle>{SETTINGS.device.title}</PageTitle>
       <Text className={body}>{SETTINGS.device.lead}</Text>
       <QualitySettings value={1080} choose={press} />
       <Choice onPress={press}>
@@ -37,9 +37,6 @@ function Aparelho({ television }: { television: boolean }) {
         disconnect={press}
         network={async () => ({ pending: false })}
       />
-      <Choice quiet onPress={press}>
-        <Text className={label}>Voltar</Text>
-      </Choice>
       <Choice quiet onPress={press}>
         <Text className={body}>Versões e atualizações</Text>
       </Choice>

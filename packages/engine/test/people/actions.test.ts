@@ -32,6 +32,7 @@ import {
   recordSeenBatch,
   seenCheck,
   importLetterboxd,
+  personSeenOf,
   personWatchlistOf,
   watchlistAdd,
   watchlistRemove,
@@ -234,6 +235,14 @@ describe('actions', () => {
       )
 
       expect(result).toEqual({ person: 'teo', added: 1 })
+      // Seen, with no Nota, and no day she watched it (#2841).
+      expect(
+        await fixture.ok(personSeenOf({ person: 'teo', films: ['tt9000702'] })),
+      ).toEqual({ tt9000702: 'seen' })
+      const { seen } = await fixture.ok(personView('teo'))
+      const added = seen.find((item) => item.film === 'tt9000702')
+      expect(added).toMatchObject({ rating: null })
+      expect(added?.watched ?? null).toBeNull()
     })
   })
 

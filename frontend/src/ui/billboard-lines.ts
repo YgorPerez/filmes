@@ -775,7 +775,7 @@ export const SESSIONS = {
 
   list: {
     title: 'Sessões',
-    create: 'Nova Sessão',
+    create: 'Pedir filme',
     filters: 'Filtrar Sessões',
     all: 'Todas',
     pending: 'Para contar',
@@ -788,17 +788,17 @@ export const SESSIONS = {
     pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
     feedback: 'Contar como foi',
-    /** "Viram <title>": the title set apart in italic (#1427). */
+    /** "Viram <title>". */
     saw: 'Viram',
     outside: 'Viram um filme fora do Catálogo',
     nothing: 'Não viram nada',
     /** A row's state (#272). */
     /** Her Sessions' Estatísticas (#623). */
     stats: 'Estatísticas',
-    toTell: 'para contar',
+    toTell: 'Para contar',
     /** Open on the day it was opened: nothing to tell yet (#936). */
-    open: 'aberta',
-    told: 'contada',
+    open: 'Aberta',
+    told: 'Contada',
     /** After the open Session's first three titles (#272). */
     more: (count: number) => ` e mais ${count}`,
     /** The row's caption: who watched, "Você" first (#1427). */

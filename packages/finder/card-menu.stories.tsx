@@ -15,13 +15,25 @@ export default { title: 'Screens/CardMenu', decorators: [framed] }
 const [film, , seen] = FILMS
 const press = () => undefined
 
+/** A title on her Lista do Finder, on a shelf that is not Da sua lista. */
+const listed = { ...film, watchlist: 'filmes' }
+const imported = { ...film, watchlist: 'Letterboxd' }
+
 /** Her page after Quero ver: the title is on her list. */
 const page: TitlePage = {
   ...FILM_PAGE,
   you: FILM_PAGE.you && { ...FILM_PAGE.you, actions: [{ kind: 'unwant' }] },
 }
+const unrated: TitlePage = {
+  ...page,
+  you: page.you && { ...page.you, rating: undefined, watched: false },
+}
 const client = {
-  ...titleClient(page),
+  ...titleClient(unrated),
+  seenTitle: async () => ({
+    notice: 'Salvo como visto.',
+    page: { ...unrated, you: unrated.you && { ...unrated.you, watched: true } },
+  }),
   titleAction: async () => ({ notice: 'Na sua lista para ver.', page }),
 }
 
@@ -94,6 +106,44 @@ async function rates(play: Play) {
     throw new Error('The scale did not open')
 }
 
+/** The scale also takes a Já vi without a Nota (#2841). */
+async function ratesNothing(play: Play) {
+  await rates(play)
+  const press = await waited('Vi sem nota')
+  await play.userEvent.click(press)
+  await play.userEvent.click(
+    play.canvas.getByLabelText('Opções: ' + film.title),
+  )
+  option('✓ Já vi')
+}
+
+/** A button of the scale, once her page has answered. */
+async function waited(text: string) {
+  for (let i = 0; i < 50; i++) {
+    const node = [...document.querySelectorAll('[role="button"]')].find(
+      (item) => item.textContent === text,
+    )
+    if (node instanceof HTMLElement) return node
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No ' + text)
+}
+
+/** On her list as the card says it, in any row (#2841). */
+async function listedAlready(play: Play) {
+  await open(play)
+  option('✓ Quero ver')
+}
+
+/** An import's list is changed at its service: the menu says so. */
+async function listedElsewhere(play: Play) {
+  await listedAlready(play)
+  await play.userEvent.click(option('✓ Quero ver'))
+  if (!document.body.textContent?.includes('tire no Letterboxd'))
+    throw new Error('The menu did not say where to take it off')
+  option('✓ Quero ver')
+}
+
 /** The menu, open: its trigger pressed as a person presses it. A press
  * is a discrete event, so React has drawn the menu when the click returns. */
 async function open({ canvas, userEvent }: Play) {
@@ -134,4 +184,28 @@ export const PhoneSeen = {
   render: () => <Card onTv={false} film={seen} />,
   play: ({ canvas, userEvent }: Play) =>
     userEvent.click(canvas.getByLabelText('Opções: ' + seen.title)),
+}
+
+export const PhoneListed = {
+  ...phone,
+  render: () => <Card onTv={false} film={listed} />,
+  play: listedAlready,
+}
+
+export const TVListed = {
+  ...tv,
+  render: () => <Card onTv film={listed} />,
+  play: listedAlready,
+}
+
+export const PhoneListedElsewhere = {
+  ...phone,
+  render: () => <Card onTv={false} film={imported} />,
+  play: listedElsewhere,
+}
+
+export const PhoneSeenWithoutRating = {
+  ...phone,
+  render: () => <Card onTv={false} />,
+  play: ratesNothing,
 }

@@ -7,7 +7,7 @@
 import {
   confirmTonight,
   castVotesNow,
-  listSessions,
+  listNamedSessions,
   openSessionOfToday,
   type Engine,
   type ErrorOutput,
@@ -42,15 +42,16 @@ const answer = <A>(outcome: Outcome<A>) =>
 /** How many recent Sessões the phone lists: the latest she sees. */
 const LISTED = 10
 
-/** `GET sessoes`: the open Sessões she sees, the latest first. */
+/** `GET sessoes`: the open Sessões she sees, the latest first, each with its
+ * Presentes and its confirmed film (#2822). */
 async function readSessions(_url: URL, engine: Engine, caller: SocialCaller) {
-  const listed = await engine.run(listSessions)
+  const listed = await engine.run(listNamedSessions)
   if (listed.exitCode !== 0) return refused(listed)
   const current = await engine.run(openSessionOfToday)
   const today = current.exitCode === 0 ? current.output : null
-  const people = today && (await sessionPeople(engine, caller.owner.person))
+  const named = today && (await sessionPeople(engine, caller.owner.person))
   const names = new Map(
-    people?.exitCode === 0 ? people.output.map((p) => [p.person, p.name]) : [],
+    named?.exitCode === 0 ? named.output.map((p) => [p.person, p.name]) : [],
   )
   const sessions = listed.output.sessions.filter((s) => s.open || s.chosen)
   const recent = [
@@ -58,7 +59,7 @@ async function readSessions(_url: URL, engine: Engine, caller: SocialCaller) {
       .filter((s) => s.open)
       .filter((s, index) => index < LISTED || s.id === today?.id),
     ...sessions.filter((s) => !s.open).slice(0, LISTED),
-  ].map(({ id, date, open, chosen, tonight }) => ({
+  ].map(({ id, date, open, chosen, tonight, people, filmTitle }) => ({
     id,
     date,
     ...(today?.id === id && {
@@ -66,6 +67,8 @@ async function readSessions(_url: URL, engine: Engine, caller: SocialCaller) {
     }),
     ...(!open && { told: true }),
     ...((chosen || tonight) && { film: chosen ?? tonight }),
+    ...(people && { people }),
+    ...(filmTitle && { filmTitle }),
   }))
   return reply({ sessions: recent })
 }

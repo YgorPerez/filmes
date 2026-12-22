@@ -39,3 +39,21 @@ export default {
 } satisfies Meta<typeof VoteScreen>
 
 export const Web: StoryObj<typeof VoteScreen> = {}
+
+/** A list that could not be redone: what became of her Votos, and the way
+ * back over the title. */
+export const Stuck: StoryObj<typeof VoteScreen> = {
+  args: {
+    search: {
+      sessao: LINK_SESSION,
+      chave: LINK_KEY,
+      presente: 'iara',
+      erro: 'regerar',
+    },
+  },
+}
+
+/** No list to vote on: the same way back, in the same place. */
+export const NoList: StoryObj<typeof VoteScreen> = {
+  args: { deck: null },
+}

@@ -299,6 +299,7 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   rateTitle: async () => ({ notice: '', page }),
+  seenTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
 })
 

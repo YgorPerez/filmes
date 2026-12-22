@@ -114,7 +114,7 @@ export const VOTES = {
    * follows is optional, so no "nothing else to do" before it (#1288). */
   after: 'A lista ainda pode mudar com os votos dos outros.',
   revote: 'Mudar votos',
-  list: 'Ver a lista',
+  list: 'Voltar aos filmes',
   /** Short enough to stay on one line of the pill at 390px, with "1 min"
    * kept whole (pass 4 F5). */
   questions: 'Responder perguntas (1\u00a0min)',
