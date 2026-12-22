@@ -3,8 +3,7 @@ Motor do filmes (filmes-motor), the PC service of https://github.com/YgorPerez/f
 
 rivulet-engine (MIT, license text in LICENSE-rivulet-engine.txt), at the
 version that packages/finder/android/engine/pin.env pins, built from the
-module whose checksum that file names, with shared-limits.patch, beside it,
-applied.
+module whose checksum that file names, with the .patch files beside it applied.
 Copyright (c) 2026 The rivulet-engine Authors
 https://github.com/rivulet-kodi/rivulet-engine
 Its Go dependencies keep their own licenses, among them anacrolix/torrent

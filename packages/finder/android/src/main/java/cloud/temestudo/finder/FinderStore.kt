@@ -26,6 +26,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         const val LAST_FILES = 12
         /** Ends a last file she chose by hand (#2705). */
         private const val PICKED = "+"
+        private const val SHOW_TORRENT = "torrent:"
         const val LAST_FILES_KEPT = 200
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
@@ -182,16 +183,27 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     /** A title's last file, and whether she chose it, or its language, by hand (#2705). */
     data class LastFile(val file: String, val picked: Boolean)
 
-    fun saveLastFile(person: String, title: String, file: String, picked: Boolean) = synchronized(DownloadStore.lock) {
+    fun saveLastFile(person: String, title: String, file: String, picked: Boolean) =
+        keepLast(person, title, if (picked) file + PICKED else file)
+
+    private fun keepLast(person: String, title: String, value: String) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
         val all = preferences.read(LAST_FILES)?.let(::JSONObject) ?: JSONObject()
         val hers = all.optJSONObject(person) ?: JSONObject()
         // The newest last: the oldest titles leave first.
         hers.remove(title)
-        hers.put(title, if (picked) file + PICKED else file)
+        hers.put(title, value)
         while (hers.length() > LAST_FILES_KEPT) hers.remove(hers.keys().next())
         preferences.write(LAST_FILES, all.put(person, hers).toString())
     }
+
+    /** The torrent [show] last played from for her (#2802): often a whole season, so its next Episode starts there. */
+    fun showTorrent(person: String, show: String): String? = synchronized(DownloadStore.lock) {
+        preferences.read(LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(SHOW_TORRENT + show)
+            ?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }
+    }
+
+    fun saveShowTorrent(person: String, show: String, hash: String) = keepLast(person, SHOW_TORRENT + show, hash)
 
     fun localPlan(person: String) = if (locked(person)) null
         else (playback(person) as? JSONObject)?.let(FinderPlaybackPlan::of)

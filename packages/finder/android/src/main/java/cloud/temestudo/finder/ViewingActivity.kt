@@ -92,6 +92,8 @@ open class ViewingActivity : Activity() {
     internal open val torrentWorker: java.util.concurrent.Executor = Executors.newCachedThreadPool()
     /** The torrents this viewing opened and has not closed. */
     private val heldTorrents = mutableSetOf<String>()
+    /** The torrent that played well: let go, it waits for the next play instead of closing (#2802). */
+    private var playedWell: String? = null
     /** What the source being opened holds in the engine: no other race or late answer closes it. */
     private var loadingTorrent: String? = null
     /** What this play saw of each torrent file it opened or tried (#2588), told to the resolver. */
@@ -1506,6 +1508,10 @@ open class ViewingActivity : Activity() {
     private fun rememberFailure(data: JSONObject) {
         val fileId = data.optString("fileId")
         if (fileId.isNotBlank()) failedFiles.add(fileId)
+        data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()?.takeIf { it == playedWell }?.let { hash ->
+            playedWell = null
+            torrentEngine?.forget(hash)
+        }
         val link = data.optString("linkId")
         if (link.isNotBlank() && (0 until attemptedLinks.length()).none { attemptedLinks.optString(it) == link })
             attemptedLinks.put(link)
@@ -1618,7 +1624,7 @@ open class ViewingActivity : Activity() {
                 }
                 operation = "replacement"
                 val step = { resolve(id, advance.getInt("next"), choice) }
-                if (choice == null) raceFiles(id, response, null, step, step) else step()
+                if (choice == null) raceFiles(id, response, null, step, step, first = fileOfShow(response)) else step()
                 return@requestSource
             }
             val torrent = response?.optJSONObject("torrent")
@@ -1654,7 +1660,7 @@ open class ViewingActivity : Activity() {
             // Her last file leads them: whoever shared it may be gone (#2780). One she picked opens by itself.
             if (manual || choice != null || body.optBoolean("pickedFile")) open()
             else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open,
-                first = body.optString("preferredFile").ifEmpty { null })
+                first = body.optString("preferredFile").ifEmpty { fileOfShow(response) })
         }
     }
 
@@ -1878,14 +1884,41 @@ open class ViewingActivity : Activity() {
         val closing = heldTorrents.filter { it != keep && it != loadingTorrent }
         if (closing.isEmpty()) return
         heldTorrents.removeAll(closing.toSet())
-        torrentWorker.execute { closing.forEach(engine::close) }
+        val waits = playedWell?.takeIf { onWifi() }
+        torrentWorker.execute { closing.forEach { if (it == waits) engine.rest(it) else engine.close(it) } }
     }
 
     /** Closes one torrent nobody waits for any more; the others a race holds stay open. */
     private fun closeTorrent(hash: String) {
         val engine = torrentEngine ?: return
         if (hash == prepared?.torrent || hash == loadingTorrent || !heldTorrents.remove(hash)) return
-        torrentWorker.execute { engine.close(hash) }
+        val waits = hash == playedWell && onWifi()
+        torrentWorker.execute { if (waits) engine.rest(hash) else engine.close(hash) }
+    }
+
+    /** [source] played for [SETTLED_MS]: its torrent is kept for the next play, and the others that waited close. */
+    private fun keepPlayed(source: Source) {
+        val engine = torrentEngine ?: return
+        val torrent = source.data.optJSONObject("torrent") ?: return
+        val hash = torrent.optString("infoHash").lowercase()
+        playedWell = hash
+        if (episode != null) store.saveShowTorrent(chooser, titleId, hash)
+        val index = source.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.toIntOrNull() ?: return
+        torrentWorker.execute {
+            engine.dropWaiting(keepPlayed = true)
+            engine.remember(hash, index)
+        }
+    }
+
+    /** The file among [response]'s in the torrent her last Episode of this show played from. */
+    private fun fileOfShow(response: JSONObject): String? {
+        if (episode == null) return null
+        val hash = store.showTorrent(chooser, titleId) ?: return null
+        val details = response.optJSONArray("sourceDetails") ?: return null
+        return (0 until details.length()).firstNotNullOfOrNull { i ->
+            details.optJSONObject(i)?.takeIf { it.optJSONObject("torrent")?.optString("infoHash").equals(hash, ignoreCase = true) }
+                ?.optString("fileId")?.takeIf { it.isNotBlank() }
+        }
     }
 
     private val raceTimers = object : RaceTimers {
@@ -2274,12 +2307,17 @@ open class ViewingActivity : Activity() {
             readThumbnails(identity, source.url, current.duration.toLong()) { controls.prepared === current }
             var credits = false
             var ticks = 0
+            var kept = false
             val started = current.currentPosition
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
                     if (++ticks % OBSERVE_EVERY == 0) observePlaying(source)
-                    if (race?.playing == true && current.currentPosition - started >= SETTLED_MS) settleRace(source)
+                    if (current.currentPosition - started >= SETTLED_MS) {
+                        if (race?.playing == true) settleRace(source)
+                        if (!kept) keepPlayed(source)
+                        kept = true
+                    }
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) savePosition()
