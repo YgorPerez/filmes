@@ -519,7 +519,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()
   await pickChip(page, 'Gênero', 'Drama')
-  await pickChip(page, 'Década', 'Anos 2010')
+  await pickChip(page, 'Década', 'anos 2010')
   const filters = await openFilters(page)
   await filters.getByLabel('Votos no IMDb').selectOption('1000')
   const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })

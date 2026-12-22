@@ -1,5 +1,3 @@
-import type { Filters } from './discovery.ts'
-import { discoveryGroups } from './filter-options.ts'
 import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'

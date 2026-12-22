@@ -1470,10 +1470,7 @@ test('Bruno returns from Casa title details to the same filtered result', async 
     page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
   ).toBeVisible()
   await snap(page, info, 'casa-title-bruno')
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: 'Explorar', exact: true })
-    .click()
+  await page.locator('a[data-back]').filter({ hasText: 'Explorar' }).click()
   await expect(card).toBeFocused()
   expect(new URL(page.url()).searchParams.get('explorar')).toBe(
     query.toString(),
