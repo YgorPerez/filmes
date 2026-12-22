@@ -56,47 +56,6 @@ class UpdateTest {
         assertSame(dialog, ShadowAlertDialog.getLatestAlertDialog())
     }
 
-    @Test fun onlySignedCompatibleBytesBootAndAnUnconfirmedStartRollsBack() {
-        val context = org.robolectric.RuntimeEnvironment.getApplication()
-        val keys = java.security.KeyPairGenerator.getInstance("RSA").generateKeyPair()
-        val code = BuildConfig.VERSION_CODE + 1
-        val bytes = "hello".toByteArray()
-        val digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-        fun release(version: Int): org.json.JSONObject {
-            val signed = java.security.Signature.getInstance("SHA256withRSA").run {
-                initSign(keys.private)
-                update("finder-v1:estavel:$version:runtime:$digest".toByteArray())
-                android.util.Base64.encodeToString(sign(), android.util.Base64.NO_WRAP)
-            }
-            return org.json.JSONObject("""{"code":$version,"estavel":{"runtime":"runtime","sha256":"$digest","signature":"$signed"}}""")
-        }
-        fun startup(runtime: String = "runtime") = BundleUpdates(context, runtime, keys.public)
-        val app = startup()
-        assertFalse(startup("changed").accepts(release(code), "estavel"))
-        assertFalse(app.accepts(release(code), "teste"))
-        assertFalse(app.accepts(release(code).put("code", code + 1), "estavel"))
-        assertFalse(app.stage(release(code), "estavel", "changed".byteInputStream()))
-        assertNull(startup().launch(true))
-        assertTrue(app.stage(release(code), "estavel", bytes.inputStream()))
-        assertTrue(app.prepared(release(code), "estavel"))
-        assertFalse(app.prepared(release(code), "teste"))
-        assertNull(startup().launch(false))
-        val trial = startup()
-        assertEquals("hello", trial.launch(true)?.readText())
-        trial.ready()
-        assertTrue(trial.stage(release(code + 1), "estavel", bytes.inputStream()))
-        val broken = startup()
-        assertNotNull(broken.launch(true))
-        assertEquals(code + 1, broken.version)
-        val restored = startup()
-        val fallback = requireNotNull(restored.launch(true))
-        assertEquals(code, restored.version)
-        assertFalse(restored.accepts(release(code + 1), "estavel"))
-        assertNull(startup("changed").launch(true))
-        fallback.writeText("tampered")
-        assertNull(startup().launch(true))
-    }
-
     @Test fun testChannelIsOptInAndSurvivesRestart() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         assertEquals("estavel", updateChannel(activity))

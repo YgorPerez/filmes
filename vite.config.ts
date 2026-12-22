@@ -141,6 +141,7 @@ export default defineConfig({
           '.github/scripts/test-ceiling.ts',
           'frontend/e2e/sustained-clip.ts',
           'frontend/playwright.config.ts',
+          'frontend/scripts/app-update.ts',
           'frontend/scripts/db-publish.ts',
           'frontend/scripts/ssh-key.ts',
           'frontend/scripts/vps.ts',

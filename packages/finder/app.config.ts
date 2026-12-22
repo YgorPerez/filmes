@@ -1,6 +1,7 @@
 // The Finder app for phone and TV (#2754): `expo prebuild` writes android/
 // from this, the plugins in plugins/ and the local modules in modules/.
 import type { ExpoConfig } from 'expo/config'
+import { existsSync } from 'node:fs'
 import version from './app-version.json' with { type: 'json' }
 
 const link = (host: string, path?: string) => ({
@@ -21,6 +22,26 @@ const ROUTED = [
   'amigos',
   'downloads',
 ]
+/** The certificate of the key the site signs updates with (#2757), which
+ * `frontend/scripts/updates-wizard.sh` writes; the key never comes here. */
+export const UPDATES_CERTIFICATE = './certs/updates.pem'
+
+/** Updates over the air from the site (#2757, map #2752), only signed ones:
+ * without the certificate the app takes no update at all, never an unsigned
+ * one. `FINDER_UPDATES_URL` points a local build at another server. */
+export function updatesFor(certificate: boolean): ExpoConfig['updates'] {
+  if (!certificate) return { enabled: false }
+  return {
+    enabled: true,
+    url:
+      process.env.FINDER_UPDATES_URL ??
+      'https://finder.temestudo.cloud/app/atualizacao',
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 0,
+    codeSigningCertificate: UPDATES_CERTIFICATE,
+    codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+  }
+}
 
 const config: ExpoConfig = {
   name: 'Finder',
@@ -28,6 +49,12 @@ const config: ExpoConfig = {
   version: version.name,
   platforms: ['android'],
   experiments: { reactCompiler: true },
+  // A native change makes another runtime version: the update CI publishes
+  // reaches only the APKs built from the same native code.
+  runtimeVersion: { policy: 'fingerprint' },
+  updates: updatesFor(
+    existsSync(new URL(UPDATES_CERTIFICATE, import.meta.url)),
+  ),
   android: {
     package: 'cloud.temestudo.finder',
     versionCode: version.code,
