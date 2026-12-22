@@ -1,3 +1,5 @@
+import { forgetLinks } from '@filmes/finder/kept-links'
+import { browserStorage } from '@filmes/finder/settings'
 import { Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
@@ -246,7 +248,11 @@ const settingsLinks = (admin: boolean, pushFailing: boolean) => [
 
 function Logout() {
   return (
-    <form method="post" action="/auth/logout">
+    <form
+      method="post"
+      action="/auth/logout"
+      onSubmit={() => forgetLinks(browserStorage())}
+    >
       <Button type="submit" variant="secondary" className="w-full">
         {you.logout}
       </Button>

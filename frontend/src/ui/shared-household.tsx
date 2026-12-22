@@ -1,3 +1,5 @@
+import { forgetLinks } from '@filmes/finder/kept-links'
+import { browserStorage } from '@filmes/finder/settings'
 import {
   createWebDiscovery,
   forgetLastViewers,
@@ -254,7 +256,12 @@ function Settings({
       ) : ajustes === 'casa' ? (
         <HouseholdSettings name={data.name} household={data.household} />
       ) : (
-        <DeviceSettings signOut={forgetLastViewers} />
+        <DeviceSettings
+          signOut={() => {
+            forgetLastViewers()
+            forgetLinks(browserStorage())
+          }}
+        />
       )}
     </div>
   )
