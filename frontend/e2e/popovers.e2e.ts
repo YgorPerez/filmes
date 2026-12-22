@@ -106,3 +106,28 @@ test(
     await expect(field).toBeVisible()
   },
 )
+
+test(
+  "a link chosen in a menu leaves no entry of the menu's behind it",
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    await loginAsBruno(page)
+    await page.goto('/sessoes')
+    await page.goto('/explorar')
+    const more = page.locator('summary', { hasText: 'Mais ações' }).first()
+    await reactHydrated(more)
+    await press(more, isMobile)
+    const open = page
+      .getByRole('link', { name: 'Abrir a página do filme' })
+      .first()
+    await press(open, isMobile)
+    await expect(page).not.toHaveURL(/\/explorar$/)
+
+    // One Back per page: the film, then Explorar, then Sessões.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/explorar$/)
+    await expect(more).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/sessoes$/)
+  },
+)

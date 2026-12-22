@@ -8,8 +8,8 @@ import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react'
 // Back is a history entry of the popovers' own: one, pushed while any is open, on the address the page already has.
 // It goes in past the router's patched `pushState` (the router's `popstate` would load the same page again), and the
 // `popstate` that leaves it is taken before the router's listener hears it. A popover closed any other way takes its
-// entry out again, unless a choice in it already navigated on top of it or is loading another document; that entry
-// then stays under the new page and is the old page again when Back gets to it.
+// entry out again, unless it is loading another document. A link chosen in a popover waits for that: the click is held,
+// the entry goes, and the same link is clicked again, so one Back from the new page returns to this one.
 
 /** The mark of the popovers' history entry. */
 const MARK = 'filmesPopover'
@@ -22,6 +22,8 @@ const opened: Open[] = []
 let pushed = false
 /** `popstate`s of our own `history.back()` still to come. */
 let ours = 0
+/** What waits for the last of them: the link a choice held. */
+let afterOurs: (() => void) | undefined
 /** A choice in a popover is loading another document: a `history.back()`
  * now would cancel it. */
 let leaving = false
@@ -54,6 +56,9 @@ const onPop = (event: PopStateEvent) => {
   event.stopImmediatePropagation()
   if (ours > 0) {
     ours--
+    const next = ours === 0 ? afterOurs : undefined
+    afterOurs = undefined
+    next?.()
     return
   }
   pushed = false
@@ -77,11 +82,51 @@ function push() {
  * current one. In the next task, so a choice's navigation lands first. */
 function settle() {
   if (opened.length > 0 || !pushed) return
+  if (leaving || !onOurEntry()) {
+    pushed = false
+    return
+  }
   pushed = false
-  if (leaving) return
+  ours++
+  window.history.back()
+}
+
+/** The popovers' entry is the current one. */
+const onOurEntry = () => {
   const state: unknown = window.history.state
-  if (state && typeof state === 'object' && MARK in state) {
+  return pushed && state !== null && typeof state === 'object' && MARK in state
+}
+
+/** A click with the main button and no key held: one that stays in the
+ * tab. */
+const plainClick = (event: MouseEvent) =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+
+/** A link that opens in this tab. */
+const sameTab = (link: HTMLAnchorElement) =>
+  (!link.target || link.target === '_self') && !link.hasAttribute('download')
+
+/** The link in `root` a click follows in this tab, if any. */
+function followed(root: HTMLElement, event: MouseEvent) {
+  const link =
+    event.target instanceof Element ? event.target.closest('a[href]') : null
+  if (!(link instanceof HTMLAnchorElement) || !root.contains(link)) return null
+  return plainClick(event) && sameTab(link) ? link : null
+}
+
+/** A click on a link in `root` that would navigate in this tab: held until
+ * the popovers' entry is gone, then clicked again. */
+function holdChoice(root: HTMLElement) {
+  return (event: MouseEvent) => {
+    const link = followed(root, event)
+    if (link === null || !onOurEntry()) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    pushed = false
     ours++
+    afterOurs = () => link.click()
     window.history.back()
   }
 }
@@ -104,13 +149,17 @@ function dismissWhileOpen(
     event.preventDefault()
     close(root.contains(doc.activeElement))
   }
+  // In the capture, before the link's own handlers and the router's.
+  const choice = holdChoice(root)
   doc.addEventListener('pointerdown', down)
   doc.addEventListener('keydown', key)
+  root.addEventListener('click', choice, { capture: true })
   opened.push(self)
   push()
   return () => {
     doc.removeEventListener('pointerdown', down)
     doc.removeEventListener('keydown', key)
+    root.removeEventListener('click', choice, { capture: true })
     const at = opened.indexOf(self)
     if (at >= 0) opened.splice(at, 1)
     setTimeout(settle, 0)
