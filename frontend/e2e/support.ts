@@ -592,6 +592,10 @@ export async function newCasa(
   )
 }
 
+/** Opens a section of the Casa's page that starts folded (#2836). */
+export const unfold = (section: Locator) =>
+  section.locator('summary').first().click()
+
 export async function expectTouchTarget(control: Locator) {
   const box = await control.boundingBox()
   expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)

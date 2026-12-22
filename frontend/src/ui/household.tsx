@@ -9,9 +9,11 @@ import {
   SERVICE_SITES,
   type DebridService,
   DEBRID_STATUS,
+  OPEN_SUBTITLES,
 } from '@filmes/finder/administration'
 import { ServiceSiteLink } from './service-site-link'
-import { HouseholdLoginForm } from './login'
+import { HouseholdAccessForm } from './household-access'
+import { PickField, SecretField } from './household-field'
 import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
 import { ServiceStatusBadge } from './household-service-status'
 import {
@@ -23,7 +25,12 @@ import {
   type RefObject,
   type ComponentProps,
 } from 'react'
-import { buttonClass, FIELD, formButtonClass } from './ds/button-class'
+import {
+  buttonClass,
+  FIELD,
+  FIELD_BOX,
+  formButtonClass,
+} from './ds/button-class'
 import {
   type CollectionNotice,
   type CollectionRefusal,
@@ -92,7 +99,8 @@ import {
 import type { HouseholdListSection, HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'
-import { FieldLabel } from './ds/chip'
+import { Select, TextField } from './ds/field'
+import { useLocation } from '@tanstack/react-router'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
 import { ShowListSection, type ShowFormTarget } from './stale-sessions'
@@ -116,6 +124,7 @@ import type { MyPrograms } from '#/platform/operations'
 import type { SessionPreset } from '#/platform/sessions'
 import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './billboard-lines'
 import { Checkbox } from './shadcn/checkbox'
+import { Label } from './shadcn/label'
 
 // A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation under it, whose button is the danger one.
 // A danger outline on every row of Quem está, the Coleção and Queremos ver read as alarm; the colour waits for the
@@ -404,17 +413,7 @@ function HouseholdDefaultsSection({
 }) {
   const summary = presetSummary(defaults, choices?.sliders)
   return (
-    <section
-      id="padroes"
-      aria-labelledby="padroes-titulo"
-      className="flex scroll-mt-2xl flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
-    >
-      <div className="flex flex-col gap-xs">
-        <h2 id="padroes-titulo" className="font-display text-title">
-          {copy.title}
-        </h2>
-        <p className="text-meta text-ink-2">{copy.lead}</p>
-      </div>
+    <Panel id="padroes" title={copy.title} lead={copy.lead}>
       {saved && <PlainNotice>{copy.saved}</PlainNotice>}
       {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
       <p className="font-medium text-pretty">{summary || copy.none}</p>
@@ -434,7 +433,7 @@ function HouseholdDefaultsSection({
           />
         </FoldRow>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -482,27 +481,15 @@ function HouseholdHistorySection({
   history,
   year,
 }: HouseholdHistorySectionProps) {
-  const heading = useId()
   const sessions =
     history?.sessions.filter(
       (s) => year === null || s.date.startsWith(year + '-'),
     ) ?? []
   return (
-    <section
-      aria-labelledby={heading}
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
-    >
-      <div className="flex flex-col gap-xs">
-        <h2 id={heading} className="font-display text-title">
-          <span id="ano-da-casa">{HISTORY.title}</span>
-        </h2>
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-          {HISTORY.lead}
-        </p>
-        {history && (
-          <HouseholdYears household={household} history={history} year={year} />
-        )}
-      </div>
+    <Panel id="ano-da-casa" title={HISTORY.title} lead={HISTORY.lead}>
+      {history && (
+        <HouseholdYears household={household} history={history} year={year} />
+      )}
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>
       ) : year !== null && sessions.length === 0 ? (
@@ -528,7 +515,7 @@ function HouseholdHistorySection({
           }}
         />
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -726,17 +713,8 @@ function HouseholdListPanel({
   /** What the search says beside a film members saw (#1104). */
   describe?: Describe
 }) {
-  const heading = useId()
   return (
-    <section
-      id="lista"
-      aria-labelledby={heading}
-      className="flex scroll-mt-10 flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
-    >
-      <h2 id={heading} className="font-display text-title">
-        {t.title}
-      </h2>
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{t.lead}</p>
+    <Panel id="lista" title={t.title} lead={t.lead}>
       {notice &&
         (notice === 'falha' || notice === 'filme' ? (
           <Alert>{t.notices[notice]}</Alert>
@@ -751,7 +729,7 @@ function HouseholdListPanel({
           <HouseholdListAddForm household={household} describe={describe} />
         </>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -832,21 +810,20 @@ function Others({ rest, picked, toggle }: OthersProps) {
   const shown = [...rest.filter((s) => kept.has(s.id)), ...matches]
   return (
     <div className="flex flex-col gap-sm border-t border-rule pt-lg">
-      <FieldLabel label={SERVICES.search} hint={SERVICES.searchHint}>
-        <input
-          type="search"
-          value={query}
-          disabled={!live}
-          placeholder={SERVICES.searchPlaceholder}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.preventDefault()
-          }}
-          autoComplete="off"
-          enterKeyHint="search"
-          className={`${FIELD} w-full`}
-        />
-      </FieldLabel>
+      <TextField
+        label={SERVICES.search}
+        hint={SERVICES.searchHint}
+        type="search"
+        value={query}
+        disabled={!live}
+        placeholder={SERVICES.searchPlaceholder}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.preventDefault()
+        }}
+        autoComplete="off"
+        enterKeyHint="search"
+      />
       {typed !== '' && found.length === 0 && (
         <p className="text-meta text-ink-2">{SERVICES.noMatch(query.trim())}</p>
       )}
@@ -990,49 +967,30 @@ function HouseholdDebridFields({
   const copy = HOUSEHOLDS.page
   // The link to the key page follows the service picked (#2131).
   const [service, setService] = useState(initial)
-  // The key is write-only: once a post ends, the field forgets it.
-  const key = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!busy && key.current) key.current.value = ''
-  }, [busy])
   return (
     <DebridFields
       select={(title, options) => (
-        <label className="flex flex-col gap-xs text-meta text-ink-2">
-          <span>{title}</span>
-          <select
-            name="servico-debrid"
-            required
-            defaultValue={initial}
-            className={FIELD}
-            onChange={(event) =>
-              setService(event.currentTarget.value as DebridService)
-            }
-          >
-            {options.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={title}
+          name="servico-debrid"
+          required
+          defaultValue={initial}
+          onChange={(event) =>
+            setService(event.currentTarget.value as DebridService)
+          }
+          options={options.map(([value, label]) => ({ value, label }))}
+        />
       )}
       secret={(title, limit, hint) => (
         <>
           <ServiceSiteLink site={SERVICE_SITES.debrid(service)} />
-          <label className="flex flex-col gap-xs text-meta text-ink-2">
-            <span>{title}</span>
-            <input
-              ref={key}
-              className={FIELD}
-              type="password"
-              name="chave"
-              required
-              maxLength={limit}
-              autoComplete="new-password"
-              placeholder={hint}
-            />
-          </label>
+          <SecretField
+            label={title}
+            busy={busy}
+            name="chave"
+            maxLength={limit}
+            placeholder={hint}
+          />
         </>
       )}
       submit={(title) => (
@@ -1169,11 +1127,8 @@ function HouseholdDebridSection({
 }) {
   const copy = HOUSEHOLDS.page
   return (
-    <Section id="debrid" title={copy.debrid}>
+    <Panel id="debrid" title={copy.debrid} lead={copy.debridLead}>
       <div className="flex flex-col gap-md">
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-          {copy.debridLead}
-        </p>
         {debrid !== null && (
           <DebridConfigured household={household} debrid={debrid} />
         )}
@@ -1212,7 +1167,7 @@ function HouseholdDebridSection({
           </ActionForm>
         )}
       </div>
-    </Section>
+    </Panel>
   )
 }
 
@@ -1272,7 +1227,7 @@ function HouseholdShows({
   if (shows.watching.length === 0 && shows.finished.length === 0 && !done)
     return null
   return (
-    <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl">
+    <div className="flex flex-col gap-sm rounded-md border border-line bg-raised p-4">
       <ShowListSection
         shows={shows}
         target={householdTarget(shows.household)}
@@ -1336,12 +1291,11 @@ function HouseholdStatsSection({
 // Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
 // assistindo (#526), Sessões (#492) and Estatísticas (#626). Serviços,
 // Coleção and Estatísticas fold (#938), but start open (#1044): folded,
-// each was a hidden third tap. Renomear and Excluir stay folded at the
-// bottom: Excluir's fold is its confirmation.
+// each was a hidden third tap. Acesso compartilhado, DeepL and OpenSubtitles
+// are set once, so they start folded (#2836, `QuietSection`). Renomear and
+// Excluir are in the head's ⋯: Excluir's fold is its confirmation.
 
 const page = HOUSEHOLDS.page
-
-const option = buttonClass({ variant: 'secondary', className: 'self-start' })
 
 /** A form of the page, with its `acao`: `children` see whether it posts. */
 function ActionForm({
@@ -1372,26 +1326,40 @@ function ActionForm({
   )
 }
 
-/** A section of the page: a card with its title. */
-function Section({
+/** A part of the page she sets once and seldom opens again (#2836), folded
+ * under its title and a line of what it holds. A link to it, or to one of
+ * its `anchors`, opens it, and so does the answer of its own form. */
+function QuietSection({
   id,
-  title,
+  anchors = [],
+  answered,
   children,
+  ...head
 }: {
   id: string
   title: string
+  summary?: string
+  /** Other addresses that live inside it. */
+  anchors?: readonly string[]
+  /** What the page's last form heard back. */
+  answered: string | undefined
   children: ReactNode
 }) {
+  const [open] = useState(() => answered?.includes(id) === true)
+  const hash = useLocation({ select: (location) => location.hash })
+  const linked = hash === id || anchors.includes(hash)
+  useEffect(() => {
+    if (!linked) return
+    const target = document.getElementById(hash)
+    const fold = document.getElementById(id)?.querySelector('details')
+    if (!target || !fold || fold.open) return
+    fold.open = true
+    target.scrollIntoView()
+  }, [linked, hash, id])
   return (
-    <section
-      aria-labelledby={id}
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
-    >
-      <h2 id={id} className="font-display text-title">
-        {title}
-      </h2>
+    <FoldSection id={id} open={open} {...head}>
       {children}
-    </section>
+    </FoldSection>
   )
 }
 
@@ -1510,11 +1478,11 @@ type MembersProps = {
 function Members({ household, self }: MembersProps) {
   const colors = personColors(household.members.map((m) => m.person))
   return (
-    <Section id="membros" title={page.members}>
-      <p className="text-meta text-ink-2">
-        Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém
-        o perfil e o histórico.
-      </p>
+    <Panel
+      id="membros"
+      title={page.members}
+      lead="Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém o perfil e o histórico."
+    >
       <ul className="flex flex-col">
         <MemberList
           members={household.members}
@@ -1535,13 +1503,12 @@ function Members({ household, self }: MembersProps) {
       ) : (
         <AddMember household={household} />
       )}
-    </Section>
+    </Panel>
   )
 }
 
 /** "Pôr na Casa": whom, among the Pessoas not in it. */
 function AddMember({ household }: { household: HouseholdPage }) {
-  const field = useId()
   return (
     <ActionForm
       slug={household.household}
@@ -1551,30 +1518,25 @@ function AddMember({ household }: { household: HouseholdPage }) {
     >
       {(busy) => (
         <>
-          <label htmlFor={field} className="flex flex-1 flex-col gap-xs">
-            <span className="font-display text-field-label">
-              {page.addLabel}
-            </span>
-            {/* No one by default (#938): the first was a guest a tap
-                on "Pôr na Casa" put in without a choice. */}
-            <select
-              id={field}
-              name="pessoa"
-              required
-              defaultValue=""
-              className={`${FIELD} w-full`}
-            >
-              <option value="" disabled>
-                {page.choose}
-              </option>
-              {household.others.map((p) => (
-                <option key={p.person} value={p.person}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" disabled={busy} className={option}>
+          <PickField
+            label={page.addLabel}
+            choose={page.choose}
+            name="pessoa"
+            className="min-w-0 flex-1"
+            options={household.others.map((p) => ({
+              value: p.person,
+              label: p.name,
+            }))}
+          />
+          {/* As tall as the select, on its line (#2836). */}
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonClass({
+              variant: 'secondary',
+              className: 'min-h-12',
+            })}
+          >
             <BusyLabel busy={busy} label={page.add} pending={page.adding} />
           </button>
         </>
@@ -1629,7 +1591,6 @@ function Manage({
   refusal?: HouseholdRefusal
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
-  const problem = useId()
   return (
     <RowMenu
       label={page.menu}
@@ -1651,26 +1612,15 @@ function Manage({
         >
           {(busy) => (
             <>
-              <FieldLabel
+              <TextField
                 label={page.renameField}
-                error={
-                  nameRefused
-                    ? { id: problem, text: HOUSEHOLDS.refusals[refusal] }
-                    : undefined
-                }
-              >
-                <input
-                  type="text"
-                  name="nome"
-                  required
-                  maxLength={60}
-                  defaultValue={household.name}
-                  autoComplete="off"
-                  aria-invalid={nameRefused || undefined}
-                  aria-describedby={nameRefused ? problem : undefined}
-                  className={`${FIELD} w-full`}
-                />
-              </FieldLabel>
+                error={nameRefused ? HOUSEHOLDS.refusals[refusal] : undefined}
+                name="nome"
+                required
+                maxLength={60}
+                defaultValue={household.name}
+                autoComplete="off"
+              />
               <RenameSubmit busy={busy} />
             </>
           )}
@@ -1795,14 +1745,88 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   )
 }
 
-/** Whether the Acesso compartilhado is on, and which (#2135); nothing
- * when it did not open. */
-function SharedAccessStatus({ access }: { access: HouseholdPage['access'] }) {
-  if (!access.opened) return null
+/** The Acesso compartilhado, folded, with whether it is on (#2135), and
+ * the way to connect a TV, which had a panel of its own (#2836). */
+function SharedAccess({
+  household,
+  answered,
+}: {
+  household: HouseholdPage
+  answered: string | undefined
+}) {
+  const { access, tvs } = household
   return (
-    <p className="text-meta text-ink-2">
-      {HOUSEHOLDS.page.access(access.status)}
-    </p>
+    <QuietSection
+      id="acesso"
+      title="Acesso compartilhado"
+      summary={access.opened ? page.access(access.status) : undefined}
+      anchors={TV_ANCHOR}
+      answered={answered}
+    >
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+        Para escolher um perfil e ver as Prateleiras, use um identificador de 4
+        a 48 letras sem acentos, números ou hífens e uma senha de pelo menos 4
+        caracteres. Salvar encerra os acessos compartilhados anteriores.
+      </p>
+      <HouseholdAccessForm household={household.household} />
+      <AppLink
+        // With no TV there is no Finder TV panel: its address is here.
+        id={tvs?.length === 0 ? 'tvs' : undefined}
+        href="/tv"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        Conectar uma TV
+      </AppLink>
+    </QuietSection>
+  )
+}
+
+const TV_ANCHOR = ['tvs']
+
+/** The two sources of subtitles a Casa may set up, folded. */
+function SubtitleServices({
+  household: { household, deepl, openSubtitles },
+  answered,
+}: {
+  household: HouseholdPage
+  answered: string | undefined
+}) {
+  return (
+    <>
+      <QuietSection
+        id="deepl"
+        title={page.deepl}
+        summary={
+          deepl === null
+            ? 'Sem chave do DeepL'
+            : page.deeplConfigured(shortDate(deepl.configuredOn))
+        }
+        answered={answered}
+      >
+        <HouseholdDeeplSection household={household} deepl={deepl} />
+      </QuietSection>
+      <QuietSection
+        id="opensubtitles"
+        title={OPEN_SUBTITLES.title}
+        summary={
+          openSubtitles === null
+            ? 'Sem conta ligada'
+            : OPEN_SUBTITLES.linked(
+                openSubtitles.username,
+                shortDate(openSubtitles.configuredOn),
+              )
+        }
+        answered={answered}
+      >
+        <HouseholdOpenSubtitlesSection
+          household={household}
+          account={openSubtitles}
+        />
+      </QuietSection>
+    </>
   )
 }
 
@@ -1810,22 +1834,16 @@ function HouseholdAdministration({
   household,
   self,
   defaults,
+  answered,
 }: Pick<HouseholdScreenProps, 'self' | 'defaults'> & {
   household: HouseholdPage
+  answered: string | undefined
 }) {
   return (
     <>
       <Members household={household} self={self} />
-      <Section id="acesso" title="Acesso compartilhado">
-        <p>
-          Para escolher um perfil e ver as Prateleiras, use um identificador de
-          4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
-          4 caracteres. Salvar encerra os acessos compartilhados anteriores.
-        </p>
-        <SharedAccessStatus access={household.access} />
-        <HouseholdLoginForm household={household.household} />
-      </Section>
-      {householdTvs(household, self)}
+      <SharedAccess household={household} answered={answered} />
+      <HouseholdTvs household={household} self={self} />
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -1842,14 +1860,7 @@ function HouseholdAdministration({
         household={household.household}
         debrid={household.debrid}
       />
-      <HouseholdDeeplSection
-        household={household.household}
-        deepl={household.deepl}
-      />
-      <HouseholdOpenSubtitlesSection
-        household={household.household}
-        account={household.openSubtitles}
-      />
+      <SubtitleServices household={household} answered={answered} />
     </>
   )
 }
@@ -1873,6 +1884,7 @@ function HouseholdSections({
         household={household}
         self={self}
         defaults={defaults}
+        answered={refusal ?? notice}
       />
       {collection && (
         <HouseholdCollectionSection
@@ -1982,9 +1994,7 @@ function WhoField({ people }: { people: HouseholdPerson[] }) {
   const copy = HOUSEHOLDS.new
   return (
     <fieldset className="flex flex-col">
-      <legend className="mb-xs font-display text-field-label">
-        {copy.who}
-      </legend>
+      <legend className="mb-1.5 text-control-s">{copy.who}</legend>
       {people.length === 0 ? (
         <p className="text-meta text-ink-2">{copy.nobody}</p>
       ) : (
@@ -2005,30 +2015,18 @@ function NameField({
   refusal?: HouseholdRefusal
 }) {
   const copy = HOUSEHOLDS.new
-  const problem = useId()
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
-    <FieldLabel
+    <TextField
       label={copy.name}
       hint={copy.nameHint}
-      error={
-        nameRefused
-          ? { id: problem, text: HOUSEHOLDS.refusals[refusal] }
-          : undefined
-      }
-    >
-      <input
-        type="text"
-        name="nome"
-        required
-        maxLength={60}
-        defaultValue={name}
-        autoComplete="off"
-        aria-invalid={nameRefused || undefined}
-        aria-describedby={nameRefused ? problem : undefined}
-        className={`${FIELD} w-full`}
-      />
-    </FieldLabel>
+      error={nameRefused ? HOUSEHOLDS.refusals[refusal] : undefined}
+      name="nome"
+      required
+      maxLength={60}
+      defaultValue={name}
+      autoComplete="off"
+    />
   )
 }
 
@@ -2372,11 +2370,18 @@ function deviceApprovals(household: HouseholdPage, self: string, id: string) {
   )
 }
 
-function householdTvs(household: HouseholdPage, self: string) {
+/** The Casa's devices; nothing while it has none. */
+function HouseholdTvs({
+  household,
+  self,
+}: {
+  household: HouseholdPage
+  self: string
+}) {
   const slug = household.household
-
+  if (household.tvs?.length === 0) return null
   return (
-    <Section id="tvs" title="Finder TV">
+    <Panel id="tvs" title="Finder TV">
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
@@ -2421,16 +2426,7 @@ function householdTvs(household: HouseholdPage, self: string) {
           )}
         />
       )}
-      <AppLink
-        href="/tv"
-        className={buttonClass({
-          variant: 'quiet',
-          className: 'self-start px-0',
-        })}
-      >
-        Conectar uma TV
-      </AppLink>
-    </Section>
+    </Panel>
   )
 }
 
@@ -2487,24 +2483,13 @@ export function TvPairingScreen({
 /** The only Casa comes preselected (#2099). */
 function HouseholdPicker({ households }: { households: HouseholdEntry[] }) {
   return (
-    <label className="flex flex-col gap-xs">
-      Casa
-      <select
-        className={FIELD}
-        name="casa"
-        required
-        defaultValue={households.length === 1 ? households[0].household : ''}
-      >
-        <option value="" disabled>
-          Escolha uma Casa
-        </option>
-        {households.map((h) => (
-          <option key={h.household} value={h.household}>
-            {h.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <PickField
+      label="Casa"
+      choose="Escolha uma Casa"
+      name="casa"
+      defaultValue={households.length === 1 ? households[0].household : ''}
+      options={households.map((h) => ({ value: h.household, label: h.name }))}
+    />
   )
 }
 
@@ -2517,6 +2502,7 @@ function TvPairingForm({
   households: HouseholdEntry[]
   code: string
 }) {
+  const field = useId()
   return (
     <ValidatedForm
       action="/tv"
@@ -2525,10 +2511,13 @@ function TvPairingForm({
     >
       {(busy) => (
         <>
-          <label className="flex flex-col gap-xs">
-            {phone ? 'Código do celular' : 'Código da TV'}
+          <div>
+            <Label htmlFor={field}>
+              {phone ? 'Código do celular' : 'Código da TV'}
+            </Label>
             <input
-              className={`${FIELD} uppercase tracking-widest`}
+              id={field}
+              className={`block min-h-12 w-full tracking-widest uppercase ${FIELD_BOX}`}
               name="codigo"
               autoComplete="one-time-code"
               autoCapitalize="characters"
@@ -2538,7 +2527,7 @@ function TvPairingForm({
               readOnly={phone && Boolean(code)}
               defaultValue={code}
             />
-          </label>
+          </div>
           <HouseholdPicker households={households} />
           {!phone && (
             <label className="flex min-h-touch cursor-pointer items-center gap-md">
