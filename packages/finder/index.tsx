@@ -177,6 +177,9 @@ import {
   shelfRecovery,
   freshScreen,
   predictionOrder,
+  pageOpening,
+  homeReturn,
+  keptAnswer,
   type Opening,
   type Tab,
 } from './loading'
@@ -267,6 +270,8 @@ const liveClient = finderClient((action, body) =>
 const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 const liveAccount = personalClient(network)
+/** Her open Sessões, kept for Início's Sessão em andamento (#2711). */
+const keptSessions = keptAnswer(liveAccount.sessions)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
 const siteQr = async (path: SitePath) =>
   (await network('site-qr', { path })) as { url: string; qr: string }
@@ -1199,8 +1204,9 @@ function useScreen() {
     },
     [navigation, setScreen],
   )
-  /** Leaves the page on its way for one she tapped in the shell. */
-  const interrupt = useCallback(() => void navigation.begin(), [navigation])
+  /** Leaves the page on its way for one she tapped in the shell; what she
+   * sees now stays current until she goes elsewhere. */
+  const interrupt = useCallback(() => navigation.begin(), [navigation])
   /** A kept page came newer (#2152): the page she is on reads it again,
    * without the skeleton. */
   const reread = useCallback(async () => {
@@ -1736,8 +1742,22 @@ function Finder() {
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
-    if (shelf.pending) void open(shelf.pending, { shelves: true, tab: 'today' })
-    else setScreen(shelf)
+    const saved = lastShelves.recall(
+      shelf.viewers.map((v) => v.person),
+      shelf.chooser.person,
+    )
+    const next = homeReturn(shelf, saved)
+    if ('open' in next) {
+      void open(next.open, { shelves: true, tab: 'today' })
+      return
+    }
+    setScreen(next.show)
+    // Her last shelves at once, the new ones in place when they come (#2711).
+    if (next.refresh)
+      void next
+        .refresh(interrupt())
+        .then((fresh) => setScreen((current) => freshScreen(current, fresh)))
+        .catch(() => undefined)
   }
   function goHome() {
     // Her Início is already on its way.
@@ -1887,14 +1907,12 @@ function Finder() {
     input: Search,
   ) => {
     setSnapshot(undefined)
-    const { pending, slow, finish: complete } = searchRequest(screen, input)
+    const { pending, slowed, finish: complete } = searchRequest(screen, input)
     setScreen(pending)
     const finish = (result: Search) =>
       setScreen((current) => complete(current, result))
     return (read: Promise<Search>) => {
-      const load = phoneRead(read, () =>
-        setScreen((current) => (current === pending ? slow : current)),
-      )
+      const load = phoneRead(read, () => setScreen(slowed))
       void load.then(finish, () => finish({ ...input, status: 'failed' }))
     }
   }
@@ -3149,7 +3167,7 @@ function Finder() {
                 personalSessions={
                   verifiedPerson === screen.chooser.person &&
                   screen.viewers.length === 1
-                    ? liveAccount.sessions
+                    ? keptSessions(screen.chooser.person)
                     : undefined
                 }
                 chooser={screen.chooser.name}
@@ -3162,7 +3180,7 @@ function Finder() {
                       access: await sessionAccess(screen),
                       back: screen,
                     }),
-                    { shape: 'list', tab: 'today' },
+                    pageOpening('session', 'list'),
                   )
                 }}
                 dismissInvitation={
@@ -3709,7 +3727,7 @@ function Finder() {
             access: await sessionAccess(shell),
             back: shell,
           }),
-          { shape: 'list', tab: 'today' },
+          pageOpening('sessions', 'list'),
         )
       },
       friends: () => {
