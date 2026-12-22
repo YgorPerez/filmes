@@ -825,7 +825,7 @@ function optionRows(
     picture: {
       label: picture.label,
       value: chosen(picture),
-      icon: <Icon name="film" size={20} />,
+      icon: <Icon name="picture" size={20} />,
       list: picture,
     },
     appearance,
@@ -1346,10 +1346,11 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
 
 /** At the top, the way back and Detalhes; what is playing is in the bar. */
 function TopBar({
-  details,
+  open,
   children,
 }: {
-  details?: () => void
+  /** Opens Detalhes, when there is something to tell. */
+  open?: BarActionsProps['open']
   children?: ReactNode
 }) {
   return (
@@ -1366,12 +1367,12 @@ function TopBar({
       >
         <Icon name="back" />
       </button>
-      {details && (
+      {open && (
         <button
           type="button"
           aria-haspopup="dialog"
           aria-label="Detalhes"
-          onClick={details}
+          onClick={(event) => open('details', event.currentTarget)}
           className={control}
         >
           <InlineIcon name="info" />
@@ -1801,7 +1802,7 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar details={details && (() => row.open('details'))}>
+        <TopBar open={details && row.open}>
           <SubtitleNudge delay={delay} />
         </TopBar>
         {!panel && <Center />}
@@ -2309,7 +2310,8 @@ function PlaybackControls({
         open={(kind, trigger) => {
           opener.current =
             trigger ?? (document.activeElement as HTMLElement | null)
-          setPanel(kind)
+          // Its own button closes it too, as a tap outside does.
+          setPanel((current) => (current === kind ? undefined : kind))
         }}
       />
       <OverPicture
