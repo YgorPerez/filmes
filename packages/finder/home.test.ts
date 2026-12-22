@@ -178,9 +178,9 @@ void test('a session without artwork leads with the attendees and an immediate a
   const rows = homeRows({ shelves, unfinished: [film('z')] })
   assert.deepEqual(homeFeature(rows, ['Iara', 'Teo']), {
     kind: 'session',
-    title: 'Sessão em andamento',
+    title: 'Sessão de hoje',
     attendees: 'Iara e Teo',
-    action: 'Continuar sessão',
+    action: 'Voltar para a Sessão',
   })
   assert.equal(homeFeature(rows)?.kind, 'recommendation')
   assert.equal(homeFeature([]), undefined)

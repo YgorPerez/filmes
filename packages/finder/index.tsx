@@ -270,7 +270,7 @@ const liveClient = finderClient((action, body) =>
 const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 const liveAccount = personalClient(network)
-/** Her open Sessões, kept for Início's Sessão em andamento (#2711). */
+/** Her open Sessões, kept for Início's Sessão de hoje (#2711). */
 const keptSessions = keptAnswer(liveAccount.sessions)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
 const siteQr = async (path: SitePath) =>
@@ -1609,13 +1609,14 @@ function Finder({ children }: { children: ReactNode }) {
   function downloads() {
     void open(client.downloads, { shape: 'list', tab: 'download' })
   }
-  function settings(from?: ShelfScreen) {
+  /** `focus`: the row she comes back from. */
+  function settings(from?: ShelfScreen, focus?: MenuRow) {
     const back = from ?? lastShelf.last()
     void open(
       async () => {
         const next = await home()
         return next.kind === 'profiles'
-          ? { kind: 'menu', home: next, back }
+          ? { kind: 'menu', home: next, back, focus }
           : next
       },
       { shape: 'list', tab: 'you' },
@@ -1706,9 +1707,9 @@ function Finder({ children }: { children: ReactNode }) {
     setScreen({ kind: 'accounts', id, profiles, menu })
   }
   // Leaving the site's settings returns to Você, not the picker (#2170).
-  function leaveAdministration() {
+  function leaveAdministration(row: MenuRow) {
     void network('administrar', { action: 'exit' }).catch(() => {})
-    settings()
+    settings(undefined, row)
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
@@ -2249,7 +2250,9 @@ function Finder({ children }: { children: ReactNode }) {
             setSavedThemes((saved) => ({ ...saved, [person]: value }))
           }
           serviceStatus={client.serviceStatus}
-          exit={leaveAdministration}
+          exit={() =>
+            leaveAdministration(screen.personal ? 'profile' : 'household')
+          }
           signedOut={(login) => {
             setPlayback(undefined)
             void open(async () => login)
@@ -2512,7 +2515,7 @@ function Finder({ children }: { children: ReactNode }) {
               key={id}
               id={id}
               name={deviceName}
-              refresh={() => settings(screen.menu.back)}
+              refresh={() => settings(screen.menu.back, 'device')}
             />
           )}
           <DeviceQuality />

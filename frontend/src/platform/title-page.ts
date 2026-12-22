@@ -25,6 +25,7 @@ import type {
   WatchOffers,
 } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
+import { FILM_ACTIONS } from '#/ui/film-declared'
 import {
   FILM_DETAILS,
   FILM_PAGE,
@@ -335,6 +336,12 @@ function youOf(
     })),
     actions: actionsOf(viewer),
     ...present({
+      seenElsewhere:
+        viewer.seenElsewhere.length > 0
+          ? FILM_ACTIONS.seenElsewhere(
+              viewer.seenElsewhere.map((from) => ownSourceText(from) ?? from),
+            )
+          : null,
       predicted: predicted && {
         value: predicted.value,
         confidence: predicted.confidence,

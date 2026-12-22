@@ -102,20 +102,10 @@
   --text-sticker--line-height: 1;
   --text-sticker--font-weight: 800;
   --text-sticker--letter-spacing: 0.06em;
-  --text-title: 19px;
-  --text-title--line-height: 1.2;
-  --text-title--font-weight: 700;
   /* A name on a row: a film in a compact list, a Pessoa, the Dono in the
    * avatar menu. The row sets its line height. */
   --text-row-title: 15px;
   --text-row-title--font-weight: 700;
-  /* The title of an app screen (`PageHead`). */
-  --text-page-title: 24px;
-  --text-page-title--line-height: 1.15;
-  --text-page-title--font-weight: 700;
-  --text-counter-title: 24px;
-  --text-counter-title--line-height: 1.2;
-  --text-counter-title--font-weight: 800;
   --text-step-title: 17px;
   --text-step-title--line-height: 1.25;
   --text-step-title--font-weight: 700;
