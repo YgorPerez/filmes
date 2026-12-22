@@ -13,7 +13,8 @@ import org.json.JSONObject
  * The best ready source starts; a worse one ready in the same language waits at most [GRACE_MS] for a
  * better one still on its way, and starts sooner if that one fails. What lost is cancelled, and a late
  * answer changes nothing. With [keepsOthers] the ones already preparing stay beside the winner until
- * [settle], and [lost] goes on with them when the winner stops (#2780). SourceRaceTest replays the web's timelines (packages/finder/source-race.ts).
+ * [settle], and [lost] goes on with them when the winner stops (#2780). SourceRaceTest replays the
+ * web's timelines (packages/finder/source-race.ts).
  *
  * Single-threaded: [start], [cancel], each `prepare` answer and each timer run on one thread (the
  * main looper in the player).
