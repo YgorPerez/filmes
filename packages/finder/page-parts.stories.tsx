@@ -52,7 +52,7 @@ function Parts({ television }: { television: boolean }) {
           <Text className={label}>Séries</Text>
         </Choice>
       </View>
-      <ReadingRow television={television}>
+      <ReadingRow television={television} className="mx-[-8px] px-[5px]">
         <Text className={label}>Listas são públicas no seu Perfil.</Text>
       </ReadingRow>
       <SectionTitle>Suas Listas</SectionTitle>

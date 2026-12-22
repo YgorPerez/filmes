@@ -619,7 +619,7 @@ function Why({ you, television }: { you: TitleYou; television: boolean }) {
         <ReadingRow
           key={line.text}
           television={television}
-          className="mx-[-3px] flex-row gap-2"
+          className="mx-[-8px] flex-row gap-2 px-[5px]"
         >
           <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
             {line.against ? '−' : '+'}

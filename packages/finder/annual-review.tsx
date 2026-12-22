@@ -15,7 +15,7 @@ import {
 /** A part of the story: a stop for the TV's remote, which scrolls the page
  * as it goes from one to the next. */
 const Part = ({ children }: { children: ReactNode }) => (
-  <ReadingRow accessible={false} className="m-[-3px] gap-3">
+  <ReadingRow accessible={false} className="mx-[-8px] my-[-3px] gap-3 px-[5px]">
     {children}
   </ReadingRow>
 )

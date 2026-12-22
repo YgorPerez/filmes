@@ -26,6 +26,7 @@ import {
   ScrollView,
   Text,
   View,
+  TVFocusGuideView,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
@@ -249,30 +250,34 @@ export function Login({
           Confira o identificador e a senha da Casa.
         </Text>
       )}
-      <HouseholdSignIn
-        setting={false}
-        field={(name, title) => (
-          <Credential
-            key={name}
-            television={television}
-            title={title}
-            secret={name === 'senha'}
-            preferred={!returned && name !== 'senha' && !identifier}
-            value={name === 'senha' ? password : identifier}
-            change={name === 'senha' ? setPassword : setIdentifier}
-            submit={
-              name === 'senha' && identifier && password
-                ? () => signIn(identifier, password)
-                : undefined
-            }
-          />
-        )}
-        submit={(title) => (
-          <Choice primary onPress={() => signIn(identifier, password)}>
-            <Text className={primaryLabel}>{title}</Text>
-          </Choice>
-        )}
-      />
+      {/* Left has nothing beside the fields: the TV would jump to the
+          narrower link under them (#2884). */}
+      <TVFocusGuideView trapFocusLeft style={{ gap: 16 }}>
+        <HouseholdSignIn
+          setting={false}
+          field={(name, title) => (
+            <Credential
+              key={name}
+              television={television}
+              title={title}
+              secret={name === 'senha'}
+              preferred={!returned && name !== 'senha' && !identifier}
+              value={name === 'senha' ? password : identifier}
+              change={name === 'senha' ? setPassword : setIdentifier}
+              submit={
+                name === 'senha' && identifier && password
+                  ? () => signIn(identifier, password)
+                  : undefined
+              }
+            />
+          )}
+          submit={(title) => (
+            <Choice primary onPress={() => signIn(identifier, password)}>
+              <Text className={primaryLabel}>{title}</Text>
+            </Choice>
+          )}
+        />
+      </TVFocusGuideView>
       <Choice preferred={returned} onPress={pair}>
         <Text className={label}>
           {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
@@ -575,7 +580,7 @@ function RatingSteps({
   }
   if (status === 'pending')
     return (
-      <ReadingRow preferred>
+      <ReadingRow preferred className="mx-[-8px] px-[5px]">
         <Text className={label}>
           Salvo neste aparelho. Sem conflito, o envio é automático quando houver
           conexão.
@@ -584,7 +589,7 @@ function RatingSteps({
     )
   if (status === 'saved')
     return (
-      <ReadingRow preferred>
+      <ReadingRow preferred className="mx-[-8px] px-[5px]">
         <Text className={label}>Assistida sincronizada.</Text>
       </ReadingRow>
     )
