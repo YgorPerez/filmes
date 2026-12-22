@@ -5,7 +5,7 @@
 // the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
 import type { ComponentProps } from 'react'
-import { Image as WebImage, View } from 'react-native'
+import { Image as WebImage, StyleSheet, View } from 'react-native'
 
 export * from 'react-native'
 
@@ -39,5 +39,15 @@ export function Image(props: ComponentProps<typeof WebImage>) {
     source !== null &&
     'uri' in source &&
     source.uri?.startsWith('asset:/')
-  return <WebImage {...props} source={packaged ? { uri: NOTHING } : source} />
+  // The app tints its icons by `style`, as React Native takes it, and
+  // react-native-web warns at that: it takes the tint as a prop.
+  const { tintColor, ...style } = StyleSheet.flatten(props.style) ?? {}
+  return (
+    <WebImage
+      {...props}
+      style={style}
+      tintColor={props.tintColor ?? tintColor}
+      source={packaged ? { uri: NOTHING } : source}
+    />
+  )
 }

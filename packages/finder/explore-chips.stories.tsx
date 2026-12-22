@@ -7,6 +7,7 @@ import { EXPLORE_WORDS } from './explore-words'
 import type { Filters } from './discovery'
 import { gallerySearch } from './filter-query'
 import { FILMS } from './story-films'
+import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { Input } from './ui/input'
 
@@ -14,9 +15,14 @@ import { Input } from './ui/input'
 // the cards, as `index.tsx` lays them out. The search with Filtros and the
 // quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
 // the Destaques, the quick filters, Ordenar and what is on. Lançamentos
-// shows the Destaque on, with no filter of the Galeria.
+// shows the Destaque on, with no filter of the Galeria. In her shell, on
+// the Explorar tab (#2723).
 
-export default { title: 'Screens/Explorar', decorators: [framed] }
+export default {
+  title: 'Screens/Explorar',
+  decorators: [framed],
+  parameters: { layout: 'fullscreen' },
+}
 
 const OPTIONS: ExploreOptions = {
   genres: [
@@ -56,7 +62,7 @@ function Explore({
   })
   const width = television ? 180 : 144
   return (
-    <View className="gap-3 p-4">
+    <ScreenFrame television={television} tab="explore" layout="wide">
       <View className="flex-row items-center gap-2">
         <View className="flex-1">
           <Input
@@ -90,7 +96,7 @@ function Explore({
           </View>
         ))}
       </View>
-    </View>
+    </ScreenFrame>
   )
 }
 

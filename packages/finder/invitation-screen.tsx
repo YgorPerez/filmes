@@ -132,7 +132,7 @@ export function InvitationScreen(props: Props) {
         <Text className={heading}>
           {view?.selected || 'Entrar pelo convite'}
         </Text>
-        {error && (
+        {!!error && (
           <Text className={alert} accessibilityRole="alert">
             {error}
           </Text>
@@ -155,7 +155,7 @@ export function InvitationScreen(props: Props) {
         )}
         {!!view?.step && button('Voltar aos meus filmes', () => go(''))}
         {!expired &&
-          (view || props.initial) &&
+          !!(view || props.initial) &&
           button('Continuar no navegador', browser)}
         {button('Sair do convite', close)}
       </ScrollView>

@@ -1,0 +1,487 @@
+// Ana's Você and Amigos for the screen stories (#2723): her Conta read
+// from memory through the real `personalClient`, and the TV client's reads
+// of the same Perfil, Gosto and Estatísticas, with no server.
+import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
+import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
+import type { finderClient, Profile, TasteItem, TvProfile } from './client'
+import { personalClient, type PersonalClient } from './personal'
+import type {
+  HouseholdStats,
+  PersonalReview,
+  PersonalStats,
+} from './personal-stats'
+import type { SitePath } from './site-pages'
+import type {
+  FeedView,
+  HistoryView,
+  HistoryWatchView,
+  ListJsonView,
+  ListView,
+  ProfileSearchView,
+  ProfileView,
+  WriteupsView,
+} from './social-views'
+
+/** The app's address in the stories: nothing is read from it. */
+export const ORIGIN = 'https://finder.temestudo.cloud'
+
+/** Ana, the profile the menu and her pages are of, with her initial and
+ * no Avatar, so nothing is fetched. */
+export const ANA: Pick<Profile, 'person' | 'name'> = {
+  person: 'ana',
+  name: 'Ana',
+}
+
+/** The Casa's profiles, as Perfil (accounts) lists them. */
+export const PROFILES: readonly Pick<Profile, 'person' | 'name'>[] = [
+  { person: 'iara', name: 'Iara' },
+  { person: 'teo', name: 'Teo' },
+  { person: 'vovo-lucia', name: 'Vó Lúcia' },
+]
+
+const watch = (
+  id: string,
+  title: string,
+  year: number,
+  day: string | null,
+  rating: number | null,
+  more: Partial<HistoryWatchView> = {},
+): HistoryWatchView => ({
+  id: 'fato-' + id,
+  film: id,
+  title,
+  year,
+  kind: 'film',
+  day,
+  source: { kind: 'app' },
+  rating,
+  text: null,
+  spoiler: false,
+  rewatch: false,
+  target: 'watch:' + id,
+  editable: true,
+  visibility: 'public',
+  poster: null,
+  ...more,
+})
+
+const HISTORY: HistoryView = {
+  series: [
+    {
+      show: 'tt9000701',
+      title: 'Vila Serena',
+      rating: 8,
+      derived: true,
+      seasons: [
+        {
+          season: 2,
+          episodes: [
+            {
+              episode: 'tt9000711',
+              code: 'T2:E4',
+              title: 'A feira',
+              source: 'Finder',
+              editable: true,
+              date: '2026-11-18',
+              rating: 8,
+            },
+            {
+              episode: 'tt9000712',
+              code: 'T2:E3',
+              title: 'O poço',
+              source: 'Finder',
+              editable: true,
+              date: '2026-11-17',
+              rating: null,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  items: [
+    watch('tt9000101', 'O Farol de Areia', 2012, '2026-11-19', 9, {
+      poster: farol,
+      text: 'A última cena no farol ainda está comigo.',
+    }),
+    watch('tt9000601', 'Milagres de Domingo', 2019, '2026-11-12', 7, {
+      poster: milagres,
+      source: { kind: 'session' },
+    }),
+    watch('tt9000301', 'Cais', 2008, '2026-10-30', 6, { rewatch: true }),
+    watch('tt9000401', 'Noite de Inverno', 1997, null, null, {
+      source: { kind: 'letterboxd' },
+      visibility: 'private',
+    }),
+  ],
+  total: 4,
+  next: null,
+}
+
+const LISTS: ListJsonView[] = [
+  {
+    id: 'a1b2c3d4e5',
+    owner: 'ana',
+    title: 'Para ver com a vó',
+    description: 'Filmes leves para um domingo à tarde.',
+    ranked: false,
+    visibility: 'public',
+    editedOn: '2026-11-10',
+    items: [
+      {
+        film: 'tt9000601',
+        title: 'Milagres de Domingo',
+        year: 2019,
+        note: 'Ela pediu este.',
+      },
+      { film: 'tt9000301', title: 'Cais', year: 2008, note: null },
+    ],
+  },
+  {
+    id: 'f6e5d4c3b2',
+    owner: 'ana',
+    title: 'Meus faróis',
+    description: null,
+    ranked: true,
+    visibility: 'private',
+    editedOn: '2026-09-02',
+    items: [
+      {
+        film: 'tt9000101',
+        title: 'O Farol de Areia',
+        year: 2012,
+        note: null,
+      },
+    ],
+  },
+]
+
+const PROFILE: ProfileView = {
+  profile: {
+    handle: 'ana',
+    name: 'Ana',
+    memberSince: '2026-03-14',
+    public: true,
+    showHistory: true,
+    counts: { lists: 2, followers: 3, following: 5, history: 42 },
+  },
+  lists: LISTS,
+  favorites: [
+    {
+      film: 'tt9000101',
+      title: 'O Farol de Areia',
+      year: 2012,
+      poster: farol,
+    },
+    {
+      film: 'tt9000601',
+      title: 'Milagres de Domingo',
+      year: 2019,
+      poster: milagres,
+    },
+  ],
+  follow: null,
+}
+
+const LIST: ListView = {
+  list: LISTS[0]!,
+  name: 'Ana',
+  covers: { tt9000601: milagres, tt9000301: null },
+  viewer: 'owner',
+}
+
+const IARA = { handle: 'iara', name: 'Iara' }
+const TEO = { handle: 'teo', name: 'Teo' }
+
+const FEED: FeedView = {
+  items: [
+    {
+      kind: 'watch',
+      at: '2026-11-19T22:10:00Z',
+      person: IARA,
+      watch: watch('tt9000101', 'O Farol de Areia', 2012, '2026-11-19', 8, {
+        text: 'Fotografia linda, final um pouco corrido.',
+      }),
+      poster: farol,
+      counts: { hearts: 2, comments: 1 },
+    },
+    {
+      kind: 'list',
+      at: '2026-11-17T18:00:00Z',
+      person: TEO,
+      list: {
+        id: 'c0ffee1234',
+        title: 'Terror para iniciantes',
+        description: 'Sem sustos baratos.',
+        ranked: true,
+        created: true,
+        films: 6,
+        preview: [{ film: 'tt9000301', title: 'Cais', year: 2008 }],
+      },
+      poster: null,
+    },
+    {
+      kind: 'session',
+      at: '2026-11-15T23:30:00Z',
+      person: IARA,
+      watch: watch('tt9000601', 'Milagres de Domingo', 2019, '2026-11-15', 7),
+      with: { named: [TEO], you: true, others: 1 },
+      poster: milagres,
+    },
+  ],
+  next: null,
+}
+
+const WRITEUPS: WriteupsView = {
+  items: [
+    {
+      kind: 'watch',
+      at: '2026-11-18T21:00:00Z',
+      person: TEO,
+      watch: watch('tt9000301', 'Cais', 2008, '2026-11-18', 9, {
+        text: 'O silêncio do porto diz mais que qualquer diálogo.',
+      }),
+      poster: null,
+      counts: { hearts: 5, comments: 0 },
+      popular: true,
+    },
+  ],
+  next: null,
+}
+
+const PEOPLE: ProfileSearchView = {
+  query: '',
+  results: [],
+  suggestions: [IARA, TEO],
+}
+
+const STATS: PersonalStats = {
+  name: 'Ana',
+  people: [
+    { slug: 'ana', name: 'Ana' },
+    { slug: 'iara', name: 'Iara' },
+  ],
+  selected: ['ana'],
+  households: [{ household: 'casa-moreira', name: 'Casa Moreira' }],
+  reviewYears: [2026, 2025],
+  year: null,
+  years: [2024, 2025, 2026],
+  totals: {
+    films: 128,
+    minutes: 128 * 108,
+    withoutDuration: 2,
+    directors: 97,
+    countries: 21,
+  },
+  ratings: {
+    count: 104,
+    mean: 7.2,
+    buckets: [1, 2, 3, 5, 9, 14, 22, 25, 15, 8],
+    showRatings: 6,
+  },
+  calendar: {
+    streak: { weeks: 9, start: '2026-08-03', end: '2026-10-05' },
+    busyDays: 11,
+    first: 112,
+    repeats: 16,
+    released: null,
+    bars: [
+      { key: '2024', viewings: 31 },
+      { key: '2025', viewings: 52 },
+      { key: '2026', viewings: 61 },
+    ],
+  },
+  decades: [
+    { decade: 1990, films: 14, mean: 7.4 },
+    { decade: 2000, films: 33, mean: 7.0 },
+    { decade: 2010, films: 52, mean: 7.3 },
+    { decade: 2020, films: 29, mean: 7.1 },
+  ],
+  rankings: {
+    genres: [
+      { label: 'Drama', films: 61, mean: 7.5 },
+      { label: 'Comédia', films: 28, mean: 6.9 },
+      { label: 'Suspense', films: 19, mean: 7.1 },
+    ],
+    countries: [
+      { label: 'Brasil', films: 34, mean: 7.6 },
+      { label: 'França', films: 17, mean: 7.4 },
+    ],
+    directors: [{ label: 'Kleber Mendonça Filho', films: 4, mean: 8.5 }],
+    cast: [{ label: 'Fernanda Montenegro', films: 5, mean: 8.2 }],
+  },
+  shows: {
+    shows: 4,
+    episodes: 57,
+    minutes: 57 * 45,
+    finished: 2,
+    mostWatched: [{ title: 'Vila Serena', episodes: 22 }],
+  },
+}
+
+const REVIEW: PersonalReview = {
+  year: 2026,
+  name: 'Ana',
+  sharePath: '/u/ana/retrospectiva/2026',
+  totals: { films: 61, minutes: 61 * 106, viewings: 68, withoutDuration: 1 },
+  shows: { shows: 3, episodes: 34, minutes: 34 * 44 },
+  first: { title: 'Cais', rating: 6 },
+  last: { title: 'O Farol de Areia', rating: 9 },
+  top: [
+    { title: 'O Farol de Areia', rating: 9 },
+    { title: 'Milagres de Domingo', rating: 8 },
+  ],
+  sessions: 14,
+  favouriteChoice: {
+    film: 'tt9000601',
+    title: 'Milagres de Domingo',
+    date: '2026-11-15',
+    session: 'sessao-1',
+  },
+}
+
+const HOUSEHOLD: HouseholdStats = {
+  household: 'casa-moreira',
+  name: 'Casa Moreira',
+  years: [2026, 2025],
+  year: null,
+  sessions: 23,
+  withFeedback: 17,
+  chosen: [],
+}
+
+type Fields = Record<string, string | undefined>
+
+/** What `/api/pessoal/*` answers each read, by its path. */
+const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
+  perfil: (query) => ({
+    ...PROFILE,
+    ...(query.como === 'seguidor' && { asFollower: 'open' }),
+  }),
+  historico: () => HISTORY,
+  listas: () => ({ person: 'ana', lists: LISTS }),
+  lista: () => LIST,
+  feed: () => FEED,
+  resenhas: () => WRITEUPS,
+  pessoas: () => PEOPLE,
+  estatisticas: (query) =>
+    query.retrospectiva
+      ? { ...REVIEW, year: Number(query.ano) }
+      : query.casa
+        ? { ...HOUSEHOLD, year: query.ano ? Number(query.ano) : null }
+        : { ...STATS, year: query.ano ? Number(query.ano) : null },
+}
+
+/** Her Conta on the phone, signed in as Ana: what the native side would
+ * hand over, from memory. */
+async function conta(
+  _action: 'conta',
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  switch (body.op) {
+    case 'estado':
+      return { signedIn: true }
+    case 'leitor':
+      return { person: 'ana' }
+    case 'edicoes':
+      return { rows: [], id: 'edicoes-ana' }
+    case 'ler': {
+      const read = READS[String(body.path)]
+      if (!read) throw new Error('No story read for ' + String(body.path))
+      return read((body.query ?? {}) as Fields)
+    }
+    default:
+      return { ok: true }
+  }
+}
+
+export const ACCOUNT: PersonalClient = personalClient(conta, ORIGIN)
+
+type FinderClient = ReturnType<typeof finderClient>
+
+const TASTE: TasteItem[] = [
+  {
+    target: 'tt9000101',
+    title: 'O Farol de Areia (2012)',
+    favorite: true,
+    rating: 9,
+  },
+  {
+    target: 'tt9000601',
+    title: 'Milagres de Domingo (2019)',
+    favorite: true,
+    rating: 8,
+  },
+  {
+    target: 'tt9000701',
+    title: 'Vila Serena (2021)',
+    favorite: false,
+    rating: 7.5,
+    derived: true,
+  },
+  {
+    target: 'tt9000301',
+    title: 'Cais (2008)',
+    favorite: false,
+    veto: 'Ana',
+  },
+]
+
+/** The TV client's reads of Ana's Perfil, Listas, Gosto, Estatísticas and
+ * Amigos: the same data, as the Casa's device asks for it. */
+export const TV_CLIENT: Pick<
+  FinderClient,
+  | 'removeEpisode'
+  | 'createList'
+  | 'saveList'
+  | 'search'
+  | 'sharedList'
+  | 'taste'
+> & {
+  socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
+  socialList: (
+    person: string,
+    id: string,
+    personal: boolean,
+  ) => Promise<ListView>
+  friends: (person: string) => PersonalClient
+} = {
+  removeEpisode: async () => undefined,
+  createList: async () => LISTS[0]!.id,
+  saveList: async () => undefined,
+  search: async () => [],
+  sharedList: async () => LIST,
+  taste: async (person) => (person === 'ana' ? TASTE : []),
+  socialProfile: async (_person, personal) => ({
+    profile: await ACCOUNT.profile(null, !personal),
+    history: await ACCOUNT.history(),
+  }),
+  socialList: async () => LIST,
+  friends: () => ACCOUNT,
+}
+
+/** The TV's Estatísticas reads, as `PersonalStatsArea` takes them. */
+export const TV_STATS = {
+  person: 'ana',
+  read: (_person: string, year: number | null, people?: string[]) =>
+    ACCOUNT.stats(year, people),
+  review: (_person: string, target: Parameters<PersonalClient['review']>[0]) =>
+    ACCOUNT.review(target),
+  householdStats: (_person: string, household: string, year: number | null) =>
+    ACCOUNT.householdStats(household, year),
+}
+
+/** A drawn stand-in for a QR the TV makes natively: the story has no
+ * encoder. */
+const cells = Array.from({ length: 81 }, (_, i) =>
+  (i * 7 + (i % 5)) % 3 === 0 || i % 9 === 0 || i < 9
+    ? `<rect x="${(i % 9) * 10}" y="${Math.floor(i / 9) * 10}" width="10" height="10"/>`
+    : '',
+).join('')
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 110 110"><rect x="-10" y="-10" width="110" height="110" fill="#fff"/>${cells}</svg>`
+export const QR = 'data:image/svg+xml;base64,' + btoa(svg)
+
+/** A QR the TV shows for a site page, read from memory. */
+export async function siteQr(path: SitePath) {
+  return { url: ORIGIN + path, qr: QR }
+}

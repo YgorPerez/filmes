@@ -31,7 +31,7 @@ export function TasteScreen({
 }: {
   person: string
   name: string
-  client: ReturnType<typeof finderClient>
+  client: Pick<ReturnType<typeof finderClient>, 'taste' | 'search'>
   back: () => void
 }) {
   const [items, setItems] = useState<TasteItem[]>()
