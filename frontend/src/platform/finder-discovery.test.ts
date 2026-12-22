@@ -7,10 +7,7 @@ import {
   childBirthYearSet,
   releases,
 } from '@filmes/engine'
-import {
-  RECORDINGS,
-  recordingsCopy,
-} from '../../../packages/engine/test/sources/support'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
