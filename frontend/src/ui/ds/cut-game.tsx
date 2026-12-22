@@ -148,8 +148,9 @@ export function CutGame({
 
   if (reduced) return null
   return (
-    <div className="flex w-full max-w-[16rem] flex-col items-center gap-3 pt-3 select-none">
-      <p aria-live="polite" className="text-body-m font-semibold">
+    <div className="flex w-full max-w-[16rem] flex-col items-center gap-3 pt-1 select-none @lg:pt-3">
+      {/* Two lines always: a shorter score must not move the ruler. */}
+      <p aria-live="polite" className="min-h-[2lh] text-body-m font-semibold">
         {text}
       </p>
       <CutRuler band={round.band} marker={marker} />
