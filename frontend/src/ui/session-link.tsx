@@ -7,6 +7,7 @@ import {
   useEffect,
   useRef,
   type FormEvent,
+  type RefObject,
   Fragment,
 } from 'react'
 import { Combobox } from './ds/combobox'
@@ -90,6 +91,37 @@ type ComboboxProps = {
 /** The list's last option, "Criar pessoa nova": nobody's. */
 const CREATE: AttendeeChoice = { person: '', name: '' }
 
+/** The field's name by id: the list hides the page around it from a screen
+ * reader while it shows. */
+function AttendeeLabel({ id }: { id: string }) {
+  return (
+    <label
+      id={`${id}-label`}
+      htmlFor={id}
+      className="font-display text-field-label"
+    >
+      {copy.label}{' '}
+      <span className="font-body font-normal text-ink-2">{copy.hint}</span>
+    </label>
+  )
+}
+
+/** An option: a name, or "Criar pessoa nova" with what was typed. */
+function AttendeeRow({
+  option,
+  typed,
+}: {
+  option: AttendeeChoice
+  typed: string
+}) {
+  if (option !== CREATE) return option.name
+  return (
+    <span className="font-display font-bold">
+      {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
+    </span>
+  )
+}
+
 function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
   const id = useId()
   const [typed, setTyped] = useState('')
@@ -104,16 +136,7 @@ function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
   }
   return (
     <div className="flex flex-col gap-xs">
-      {/* The field's name by id: the list hides the page around it from a
-          screen reader while it shows. */}
-      <label
-        id={`${id}-label`}
-        htmlFor={id}
-        className="font-display text-field-label"
-      >
-        {copy.label}{' '}
-        <span className="font-body font-normal text-ink-2">{copy.hint}</span>
-      </label>
+      <AttendeeLabel id={id} />
       {/* The search mark says the field looks people up (#1166). */}
       <span className="relative flex">
         <Icon
@@ -124,17 +147,7 @@ function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
           items={items}
           keyOf={(option) => option.person || 'criar'}
           textOf={(option) => (option === CREATE ? copy.create : option.name)}
-          renderItem={(option) =>
-            option !== CREATE ? (
-              option.name
-            ) : (
-              <span className="font-display font-bold">
-                {typed.trim() === ''
-                  ? copy.create
-                  : copy.createNamed(typed.trim())}
-              </span>
-            )
-          }
+          renderItem={(option) => <AttendeeRow option={option} typed={typed} />}
           open={open}
           onOpenChange={setOpen}
           inputValue={typed}
@@ -704,6 +717,31 @@ type AttendeeOptionsProps = {
   bare?: boolean
 }
 
+/** The chips of who comes, each a checkbox of the form. */
+function PersonChips({
+  chips,
+  people,
+  starts,
+  onChange,
+}: {
+  chips: RefObject<HTMLDivElement | null>
+  people: readonly SessionPerson[]
+  starts: (person: SessionPerson) => boolean
+  onChange: (event: FormEvent<HTMLDivElement>) => void
+}) {
+  return (
+    <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
+      {people.map((person) => (
+        <PersonChip
+          key={person.person}
+          person={person}
+          checked={starts(person)}
+        />
+      ))}
+    </div>
+  )
+}
+
 /** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
  * the Casa chosen (`chips`), who was already marked and whoever the
  * combobox gave; everyone else of `people` waits in the combobox.
@@ -731,15 +769,12 @@ export function AttendeeOptions({
   const body = (
     <>
       {household}
-      <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
-        {shown.map((person) => (
-          <PersonChip
-            key={person.person}
-            person={person}
-            checked={starts(person)}
-          />
-        ))}
-      </div>
+      <PersonChips
+        chips={chips}
+        people={shown}
+        starts={starts}
+        onChange={onChange}
+      />
       {rest.length > 0 && (
         <AttendeeCombobox
           options={rest}

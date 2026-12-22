@@ -282,6 +282,34 @@ function ClearButton({
   )
 }
 
+/** The label names the field alone: the list sits beside it, out of the
+ * label, so an option's text is not the field's name. */
+function FieldName({
+  field,
+  label,
+  hint,
+}: {
+  field: string
+  label: string
+  hint?: string
+}) {
+  return (
+    <label
+      id={`${field}-label`}
+      htmlFor={field}
+      className="font-display text-field-label"
+    >
+      {label}
+      {hint && (
+        <>
+          {' '}
+          <span className="font-body font-normal text-ink-2">{hint}</span>
+        </>
+      )}
+    </label>
+  )
+}
+
 export function CatalogCombobox<T>({
   label,
   hint,
@@ -327,21 +355,7 @@ export function CatalogCombobox<T>({
   )
   return (
     <div className="flex flex-col gap-xs">
-      {/* The label names the field alone: the list sits beside it, out of
-          the label, so an option's text is not the field's name. */}
-      <label
-        id={`${field}-label`}
-        htmlFor={field}
-        className="font-display text-field-label"
-      >
-        {label}
-        {hint && (
-          <>
-            {' '}
-            <span className="font-body font-normal text-ink-2">{hint}</span>
-          </>
-        )}
-      </label>
+      <FieldName field={field} label={label} hint={hint} />
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />
         <Combobox

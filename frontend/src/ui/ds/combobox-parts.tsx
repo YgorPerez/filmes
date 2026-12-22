@@ -53,6 +53,57 @@ function Options({
   )
 }
 
+/** What the field takes from Base UI: only what she types (Base UI also
+ * empties the field on its own), and the opening that is not the field's
+ * press, which the field answers itself. */
+const events = (
+  onInputValueChange: (text: string) => void,
+  onOpenChange: (open: boolean) => void,
+) => ({
+  onInputValueChange: (text: string, details: { reason: string }) => {
+    if (details.reason === 'input-change') onInputValueChange(text)
+  },
+  onOpenChange: (next: boolean, details: { reason: string }) => {
+    if (details.reason !== 'input-press') onOpenChange(next)
+  },
+})
+
+/** The field: the focus opens the list, a second tap closes it, and a key
+ * the screen took (its Enter) is not Base UI's. */
+function Field({
+  open,
+  onOpenChange,
+  inputRef,
+  inputProps,
+  focused,
+}: Pick<
+  ComboboxProps<unknown>,
+  'open' | 'onOpenChange' | 'inputRef' | 'inputProps'
+> & { focused: boolean }) {
+  // A second tap of the field closes what the first (or the focus) opened.
+  const wasOpen = useRef(false)
+  return (
+    <ComboboxInput
+      {...inputProps}
+      ref={inputRef}
+      // The plain field had the focus: it moves over.
+      autoFocus={focused}
+      autoComplete="off"
+      onFocus={() => onOpenChange(true)}
+      onPointerDown={() => (wasOpen.current = open)}
+      onClick={() => onOpenChange(!wasOpen.current)}
+      onKeyDown={(
+        event: KeyboardEvent<HTMLInputElement> & {
+          preventBaseUIHandler: () => void
+        },
+      ) => {
+        inputProps.onKeyDown?.(event)
+        if (event.defaultPrevented) event.preventBaseUIHandler()
+      }}
+    />
+  )
+}
+
 export function LoadedCombobox({
   items,
   keyOf,
@@ -72,8 +123,6 @@ export function LoadedCombobox({
   focused,
 }: ComboboxProps<unknown> & { focused: boolean }) {
   const popup = useRef<HTMLDivElement>(null)
-  // A second tap of the field closes what the first (or the focus) opened.
-  const wasOpen = useRef(false)
   // An element, not a ref: the portal waits for it.
   const [host, setHost] = useState<HTMLSpanElement | null>(null)
   useBackClose(open, () => onOpenChange(false), popup)
@@ -88,37 +137,19 @@ export function LoadedCombobox({
         if (item !== null) onPick(item)
       }}
       inputValue={inputValue}
-      onInputValueChange={(text, details) => {
-        // Only what she types: Base UI also empties the field on its own.
-        if (details.reason === 'input-change') onInputValueChange(text)
-      }}
+      {...events(onInputValueChange, onOpenChange)}
       open={open}
-      onOpenChange={(next, details) => {
-        if (details.reason !== 'input-press') onOpenChange(next)
-      }}
       onItemHighlighted={(item) => onHighlight?.(item)}
       autoHighlight={autoHighlight}
       highlightItemOnHover={false}
       openOnInputClick={false}
     >
-      <ComboboxInput
-        {...inputProps}
-        ref={inputRef}
-        // The plain field had the focus: it moves over.
-        autoFocus={focused}
-        autoComplete="off"
-        onFocus={() => onOpenChange(true)}
-        onPointerDown={() => (wasOpen.current = open)}
-        onClick={() => onOpenChange(!wasOpen.current)}
-        // A key the screen took (its Enter) is not Base UI's.
-        onKeyDown={(
-          event: KeyboardEvent<HTMLInputElement> & {
-            preventBaseUIHandler: () => void
-          },
-        ) => {
-          inputProps.onKeyDown?.(event)
-          if (event.defaultPrevented) event.preventBaseUIHandler()
-        }}
+      <Field
+        open={open}
+        onOpenChange={onOpenChange}
+        inputRef={inputRef}
+        inputProps={inputProps}
+        focused={focused}
       />
       <span ref={setHost} className="contents" />
       <Options
