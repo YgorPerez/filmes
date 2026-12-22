@@ -10,19 +10,8 @@ const releases = [
 ]
 const current = releases.length
 
-export function WebVersion() {
-  return (
-    <>
-      <h2 className="text-title-s">
-        Finder Web · Versão {current} ({import.meta.env.FINDER_BUILD})
-      </h2>
-      <details>
-        <summary className="cursor-pointer py-2">Histórico de versões</summary>
-        <History />
-      </details>
-    </>
-  )
-}
+/** "Finder Web · Versão 3 (k3j2h1)": the release and the build. */
+export const WEB_VERSION = `Finder Web · Versão ${current} (${import.meta.env.FINDER_BUILD ?? 'dev'})`
 
 function seen() {
   try {
@@ -49,7 +38,7 @@ function subscribe(refresh: () => void) {
   }
 }
 
-function History({ since = 0 }: { since?: number }) {
+export function History({ since = 0 }: { since?: number }) {
   return (
     <ul className="grid gap-sm text-body-m">
       {releases

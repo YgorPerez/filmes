@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LANGUAGES } from '@filmes/finder/settings'
-import { buttonClass, FIELD } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // Her subtitle languages in order (#2047, map #2041): the first is the
 // profile's `subtitleLanguage`, the rest its `subtitleFallbacks`. The order
@@ -96,18 +97,17 @@ export function SubtitleLanguages({
           <span className="font-display text-field-label">
             Adicionar idioma
           </span>
-          <select
+          <NativeSelect
             value=""
             onChange={(event) => set([...list, event.currentTarget.value])}
-            className={`${FIELD} w-full`}
           >
-            <option value="">Escolha um idioma</option>
+            <NativeSelectOption value="">Escolha um idioma</NativeSelectOption>
             {missing.map(([value, label]) => (
-              <option key={value} value={value}>
+              <NativeSelectOption key={value} value={value}>
                 {label}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       )}
     </div>

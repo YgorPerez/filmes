@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
 import { GroupStatsScreen } from '../stats'
 import { GROUP_STATS } from './people-stats-samples.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
@@ -18,4 +19,14 @@ export default {
   },
 } satisfies Meta<typeof GroupStatsScreen>
 
-export const Web: StoryObj<typeof GroupStatsScreen> = {}
+/** Compatibilidade is a row per pair, not a grid that says each twice
+ * (#2835). */
+export const Web: StoryObj<typeof GroupStatsScreen> = {
+  play: async ({ canvasElement }) => {
+    const pairs = within(
+      within(canvasElement).getByRole('region', { name: 'Compatibilidade' }),
+    ).getAllByRole('listitem')
+    await expect(pairs).toHaveLength(1)
+    await expect(pairs[0]).toHaveTextContent('Você e Iara72% · 2 filmes')
+  },
+}

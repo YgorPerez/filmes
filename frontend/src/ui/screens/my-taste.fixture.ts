@@ -1,6 +1,8 @@
 // Bruno's Meu gosto for the screen stories (#2723): his page, his
 // Moderação and what each part of Meu gosto loads besides, as the loader
 // gives them (`my-taste-queries.ts`), with films of the e2e's fixture.
+import farol from '../fixture-posters/tt9000101.svg?url'
+import milagres from '../fixture-posters/tt9000601.svg?url'
 import type { PersonPage } from '#/platform/people'
 import type { MyTasteData } from '../my-taste-queries'
 
@@ -37,8 +39,20 @@ const PAGE: PersonPage = {
   seen: [],
   openQuestions: [],
   favorites: [
-    { film: 'tt0317248', title: 'Cidade de Deus', year: 2002 },
-    { film: 'tt0140888', title: 'Central do Brasil', year: 1998 },
+    {
+      film: 'tt9000101',
+      title: 'O Farol de Areia',
+      year: 2012,
+      poster: farol,
+    },
+    {
+      film: 'tt9000601',
+      title: 'Milagres de Domingo',
+      year: 2019,
+      poster: milagres,
+    },
+    { film: 'tt0317248', title: 'Cidade de Deus', year: 2002, poster: null },
+    { film: 'tt0140888', title: 'Central do Brasil', year: 1998, poster: null },
   ],
   ratings: [
     {

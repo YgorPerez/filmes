@@ -20,7 +20,6 @@ export default {
     searchOpen: false,
     people: (
       <ProfileSearch
-        action="/amigos"
         tab="feed"
         query=""
         results={PROFILE_RESULTS}

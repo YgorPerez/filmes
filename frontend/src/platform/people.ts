@@ -1,3 +1,4 @@
+import { type ProfileFavorite, withPosters } from './favorites'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -1102,7 +1103,12 @@ export type TagGroupChoice = { key: string; label: string }
 
 /** What a Pessoa's page shows: `pessoa ver`, the tag groups for the Veto form, and who is looking (her own page has no
  * Relatos: what a Dono says of herself is a Declarado). */
-export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
+export type PersonPage = Omit<
+  PersonView,
+  'imports' | 'warning' | 'favorites'
+> & {
+  /** Her Favoritos, each with its poster (#2834). */
+  favorites: ProfileFavorite[]
   items?: import('@filmes/finder/client').TasteItem[]
   tagGroups: TagGroupChoice[]
   /** The logged-in Dono, as a page may show her: no email. */
@@ -1147,6 +1153,8 @@ export interface People {
   /** Her Notas on her scale against the ruler's minimum (#571). */
   progress(person: string): Promise<Outcome<RatingProgress>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
+  /** Her Favoritos with their posters. */
+  withPosters(favorites: PersonView['favorites']): Promise<ProfileFavorite[]>
   /** The Contas that keep her (#518): only she asks. */
   keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
@@ -1215,6 +1223,7 @@ export function peopleFromEngine(engine: Engine): People {
     taste: (person) => engine.run(tasteSummary({ person })),
     compatibility: (person, viewer) =>
       engine.run(personCompatibility({ person }), asViewer(viewer)),
+    withPosters: (favorites) => withPosters(engine, favorites),
     keepers: (person) => map(engine.run(personKeepers(person)), (k) => [...k]),
     progress: (person) => engine.run(ratingProgress({ person })),
 
@@ -1499,13 +1508,15 @@ export async function personPage(
     logEngineError(view)
     return null
   }
-  const [groups, sessions, taste, compatibility, progress] = await Promise.all([
-    people.tagGroups(),
-    people.sessions(person),
-    people.taste(person),
-    people.compatibility(person, owner.person),
-    people.progress(person),
-  ])
+  const [groups, sessions, taste, compatibility, progress, favorites] =
+    await Promise.all([
+      people.tagGroups(),
+      people.sessions(person),
+      people.taste(person),
+      people.compatibility(person, owner.person),
+      people.progress(person),
+      people.withPosters(view.output.favorites),
+    ])
   if (groups.exitCode !== 0) {
     logEngineError(groups)
     return null
@@ -1524,6 +1535,7 @@ export async function personPage(
       : undefined
   const read = {
     ...page,
+    favorites,
     ...(keepers && { keepers }),
     ...tasteView(view.output, groups.output).permitted(),
     tagGroups: groups.output,

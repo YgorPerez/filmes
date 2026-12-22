@@ -21,7 +21,6 @@ import { shortDate, TAB_LANDINGS } from './dates'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
-import { Skeleton, SkeletonText } from './ds/skeleton'
 import { Icon } from './ds/icons'
 import {
   PROFILE,
@@ -40,6 +39,7 @@ import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { Landing } from './landing'
 
 // The foot of a list that grows as it scrolls (#894): the button that asks for the next page by hand (by keyboard, or
@@ -220,7 +220,7 @@ export function LoadMoreFoot({
   )
 }
 
-// Finding Perfis to follow (#929, map #919; on the design system in #993): a GET form to `/feed` or `/amigos`
+// Finding Perfis to follow (#929, map #919; on the design system in #993): a GET form to `/amigos`
 // (`?pessoa=`, so it works before the JavaScript) that searches the public Perfis by name or handle, and, while her
 // Feed is empty, the Perfis of the Pessoas she shared a Sessão or a Casa with. The box is always open: it is the
 // first thing to do on an empty Feed, and one line on a full one. Each name opens the Perfil, where Seguir is. What
@@ -236,8 +236,6 @@ type ProfileSearchProps = {
   suggestions: readonly FollowSuggestion[]
   /** Whether to show the suggestions: only on the empty Feed. */
   suggest: boolean
-  /** Where the search goes: the Feed, or Amigos, which shows it (#1456). */
-  action?: string
   tab?: FriendsTab
 }
 
@@ -248,7 +246,6 @@ export function ProfileSearch({
   results,
   suggestions,
   suggest,
-  action = '/feed',
   tab,
 }: ProfileSearchProps) {
   const t = PROFILE_SEARCH
@@ -256,7 +253,7 @@ export function ProfileSearch({
     <section aria-label={t.title} className="flex flex-col gap-4">
       <form
         method="get"
-        action={action}
+        action="/amigos"
         role="search"
         aria-label={t.search}
         className="flex items-end gap-2"
@@ -425,16 +422,7 @@ export function SocialPage({
             head !== undefined && '-mt-3',
           )}
         >
-          {head === undefined && back && (
-            <AppLink
-              href={back.href}
-              data-back=""
-              className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-2 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink"
-            >
-              <Icon name="back" size={20} />
-              {back.label}
-            </AppLink>
-          )}
+          {head === undefined && back && <ScreenBackLink back={back} />}
           <PageTitle
             title={title}
             poster={poster}
@@ -474,7 +462,7 @@ export function SpoilerFold({
   )
 }
 
-// `/feed` (#599, map #459; redesigned for the phone in #993, map #985): what the Pessoas she follows watched and the Listas
+// The Feed (#599, map #459; redesigned for the phone in #993, map #985): what the Pessoas she follows watched and the Listas
 // they made or changed, newest first (`feed`, #598). Each row is the poster, who did what and when, the title, her Nota, the
 // start of her text (folded when it has a Spoiler), its Curtidas and comments, and the way to it: the poster, the title and
 // the button open the watch's own page, where she hearts and comments, or the Lista's (#1039). The list grows as it scrolls
@@ -497,28 +485,8 @@ const keyOf = (item: FeedCard) => {
   }
 }
 
-export function FeedScreen({
-  page,
-  more,
-  people,
-}: {
-  /** The people search (#929). */
-  people?: ReactNode
-  /** The pages read so far, as one: the cards and the last one's `next`. */
-  page: FeedScreenPage
-  /** The next page; none, the Feed holds what it has. */
-  more?: MorePages
-}) {
-  return (
-    <SocialPage title={FEED.title} lead={FEED.lead}>
-      {people}
-      <FeedList page={page} more={more} />
-    </SocialPage>
-  )
-}
-
 /** The Feed's cards, growing as they scroll, or the empty Feed: the
- * body of both the Feed and Amigos' Seguindo tab. */
+ * body of Amigos' Seguindo tab. */
 export function FeedList({
   page,
   more,
@@ -807,29 +775,6 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
         </p>
       )}
     </>
-  )
-}
-
-/** The Feed while it loads: its title, the search box and three rows in
- * the shape of a card, so nothing jumps when it lands. */
-export function FeedSkeleton() {
-  return (
-    <SocialPage title={FEED.title} lead={FEED.lead} busy>
-      <Skeleton shape="md" className="h-12 w-full" />
-      <div className="flex flex-col">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="flex gap-3 border-t border-line py-3.5">
-            <Skeleton shape="sm" className="aspect-[2/3] w-16 shrink-0" />
-            <div className="flex flex-1 flex-col gap-1">
-              <SkeletonText width="45%" className="text-caption" />
-              <SkeletonText width="70%" className="text-title-s" />
-              <SkeletonText width="90%" />
-              <SkeletonText width="60%" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </SocialPage>
   )
 }
 

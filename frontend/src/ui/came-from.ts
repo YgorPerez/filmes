@@ -205,7 +205,7 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
       '/nome',
     ],
   ],
-  ['friends', ['/amigos', '/feed', '/pessoas', '/u']],
+  ['friends', ['/amigos', '/pessoas', '/u']],
   [
     'you',
     [

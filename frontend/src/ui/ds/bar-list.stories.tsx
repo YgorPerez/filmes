@@ -17,7 +17,7 @@ export default { title: 'Design system/BarList' } satisfies Meta
 
 const barListMeta = {
   component: BarList,
-  parameters: { axe: true },
+  parameters: { axe: true, tapTargets: true },
   args: {
     caption: 'Diretores mais vistos',
     items: [

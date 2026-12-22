@@ -27,6 +27,11 @@ import { EmptyState, Notice, Alert } from './ds/notice'
 import { TextArea, TextField } from './ds/field'
 import { Poster } from './ds/poster'
 import { Screen } from './ds/page-head'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from './shadcn/collapsible'
 import { WATCH_HISTORY } from './social-labels'
 import { BusyLabel } from './ds/button'
 import { type MorePages, LoadMoreFoot, PagedList, SpoilerFold } from './feed'
@@ -39,7 +44,7 @@ import { RatingScale } from './rating-scale'
 // every source (`history`). Each watch is the poster, the title (to the film's page), the day (or that she does not
 // remember), where it came from, her Nota, the Reprise mark and what she wrote, folded when it has a Spoiler. `/historico`
 // is hers: a watch of the app (a Diário entry became one, #1744) has Editar, the form of its day, Nota, "já tinha visto", "o
-// que achou", spoiler and "só eu", and Apagar, which asks first, both in folds that work before the JavaScript; a watch her
+// que achou", spoiler and "só eu", and Apagar, which asks first, each in a fold, side by side; a watch her
 // connected Trakt gave (#1745) has the same two, with only its day and Nota, and says the change goes to Trakt too; a
 // Sessão's has Editar with only "só eu" (map #1740), never Apagar; another import's says where to change it. The Perfil
 // shows the same list, read-only, to whoever may see it. It grows as it scrolls, a page of the engine's cursor at a time.
@@ -348,11 +353,41 @@ function Names({
   )
 }
 
-const SUMMARY = buttonClass({
+const EDIT_TRIGGER = buttonClass({ variant: 'quiet', className: '-ml-2' })
+const REMOVE_TRIGGER = buttonClass({
   variant: 'quiet',
-  className:
-    '-ml-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden',
+  className: 'text-error',
 })
+
+/** Editar or Apagar: the triggers stay side by side, and the open form
+ * takes the whole width under them. */
+function Fold({
+  label,
+  danger = false,
+  children,
+}: {
+  label: string
+  danger?: boolean
+  children: ReactNode
+}) {
+  return (
+    <Collapsible className="contents">
+      <CollapsibleTrigger
+        render={
+          <button
+            type="button"
+            className={danger ? REMOVE_TRIGGER : EDIT_TRIGGER}
+          />
+        }
+      >
+        {label}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="order-last basis-full">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
 
 /** Editar: the watch's form, prefilled. */
 function EditFold({
@@ -365,13 +400,12 @@ function EditFold({
   const { edit } = WATCH_HISTORY
   const trakt = origin === 'trakt'
   return (
-    <details className="group w-full">
-      <summary className={SUMMARY}>{edit.open}</summary>
+    <Fold label={edit.open}>
       <ValidatedForm
         submit={historySubmit}
         action={HISTORY_SEND_PATH}
         label={edit.title(item.title)}
-        className="mt-2 flex flex-col gap-3"
+        className="flex flex-col gap-3"
       >
         {(busy) => (
           <>
@@ -406,7 +440,7 @@ function EditFold({
           </>
         )}
       </ValidatedForm>
-    </details>
+    </Fold>
   )
 }
 
@@ -471,13 +505,12 @@ function AppFields({ item }: { item: HistoryCard }) {
 function SessionFold({ item }: { item: HistoryCard }) {
   const { edit } = WATCH_HISTORY
   return (
-    <details className="group w-full">
-      <summary className={SUMMARY}>{edit.open}</summary>
+    <Fold label={edit.open}>
       <ValidatedForm
         submit={historySubmit}
         action={HISTORY_SEND_PATH}
         label={edit.title(item.title)}
-        className="mt-2 flex flex-col gap-3"
+        className="flex flex-col gap-3"
       >
         {(busy) => (
           <>
@@ -507,7 +540,7 @@ function SessionFold({ item }: { item: HistoryCard }) {
           </>
         )}
       </ValidatedForm>
-    </details>
+    </Fold>
   )
 }
 
@@ -521,13 +554,12 @@ function RemoveFold({
 }) {
   const { remove } = WATCH_HISTORY
   return (
-    <details className="w-full">
-      <summary className={SUMMARY}>{remove.open}</summary>
+    <Fold label={remove.open} danger>
       <ValidatedForm
         submit={historySubmit}
         action={HISTORY_SEND_PATH}
         label={remove.open}
-        className="mt-2 flex flex-col gap-2"
+        className="flex flex-col gap-2"
       >
         {(busy) => (
           <>
@@ -551,7 +583,7 @@ function RemoveFold({
           </>
         )}
       </ValidatedForm>
-    </details>
+    </Fold>
   )
 }
 

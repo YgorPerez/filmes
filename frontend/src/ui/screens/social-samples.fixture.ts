@@ -13,12 +13,8 @@ import type {
   PublicProfile,
   WatchedMarkPage,
 } from '@filmes/engine'
-import type {
-  FeedCard,
-  HistoryCard,
-  ProfileFavorite,
-  ReactionsData,
-} from '#/platform/lists'
+import type { ProfileFavorite } from '#/platform/favorites'
+import type { FeedCard, HistoryCard, ReactionsData } from '#/platform/lists'
 
 export const POSTERS: Readonly<Record<string, string | null>> = {
   tt9000101: farol,

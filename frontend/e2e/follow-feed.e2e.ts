@@ -144,7 +144,9 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
     page.getByRole('button', { name: 'Seguir', exact: true }),
   ).toBeVisible()
 
+  // The Feed's old address opens Amigos.
   await page.goto('/feed')
+  await expect(page).toHaveURL(/\/amigos$/)
   await expect(
     page.getByRole('heading', { name: 'Seu Feed está vazio' }),
   ).toBeVisible()

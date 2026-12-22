@@ -63,7 +63,7 @@ import {
   exportPath,
 } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/session-request'
-import { formButtonClass, buttonClass, FIELD } from './ds/button-class'
+import { buttonClass, FIELD } from './ds/button-class'
 import {
   PEOPLE,
   PERSON,
@@ -111,7 +111,8 @@ import type {
   PersonImports,
   SourceFilms,
 } from '@filmes/engine'
-import { FoldRow } from './ds/fold-row'
+import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
+import { FavoritePosters } from './favorite-posters'
 import { ratingFromFive } from './ds/nota'
 import { TargetField, type Target } from './film-lookup'
 import { useHydrated } from '@tanstack/react-router'
@@ -120,7 +121,7 @@ import type { ShowsView } from '#/platform/film-page'
 import { ShowProgress } from './stale-sessions'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
-import { YOU_BACK, shortDate, weekdayDate } from './dates'
+import { TAB_LANDINGS, YOU_BACK, shortDate, weekdayDate } from './dates'
 import { RatingScale } from './rating-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
@@ -186,34 +187,23 @@ const knownOf = ({ ratings, vetoes }: PersonEntry) => {
 /** A Pessoa on the list: a link to her page, with how much the filmes
  * knows of her. */
 function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
-  const { person, name, owner } = entry
   const aliases = aliasesOf(entry.aliases, mine)
+  const hint = [
+    mine ? PEOPLE.myTaste : null,
+    aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
+    entry.childAge === undefined ? null : PEOPLE.child(entry.childAge),
+    ...knownOf(entry),
+  ].filter((part) => part !== null)
   return (
-    <li>
-      <AppLink
-        href={personPath(person, mine)}
-        className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
-      >
-        <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
-          <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-            <span className="font-display text-row-title">{name}</span>
-            {owner && <OwnerTag />}
-          </span>
-          <Meta
-            parts={[
-              mine ? PEOPLE.myTaste : null,
-              aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
-              entry.childAge === undefined
-                ? null
-                : PEOPLE.child(entry.childAge),
-              ...knownOf(entry),
-            ]}
-          />
-        </span>
-        <span className="flex items-center px-xl">
-          <RowArrow />
-        </span>
-      </AppLink>
+    <li className="not-first:border-t not-first:border-line">
+      <LinkRow
+        item={{
+          href: personPath(entry.person, mine),
+          label: entry.name,
+          hint: hint.join(' · '),
+          aside: entry.owner && <OwnerTag />,
+        }}
+      />
     </li>
   )
 }
@@ -240,32 +230,22 @@ export function PeopleList({
   create?: CreateState
 }) {
   return (
-    // The column of a Pessoa's page (#273): from the list to one of them,
-    // the left edge stays; the list itself keeps a reading width in it.
-    <main className="mx-auto flex max-w-[720px] flex-col gap-3xl px-2xl py-3xl min-[900px]:max-w-[1040px] min-[900px]:*:max-w-[656px]">
-      <div className="flex flex-col gap-sm">
-        <h1 className="font-display text-page-title">{PEOPLE.title}</h1>
-        <p className="text-ink-2">{PEOPLE.lead}</p>
-      </div>
-      {/* The Casas are groups of Pessoas (#487): their way in is here, so
-          the bar keeps its four tabs. */}
-      <AppLink
-        href={HOUSEHOLDS_PATH}
-        className={formButtonClass({
-          variant: 'option',
-          className: 'self-start',
-        })}
-      >
-        {PEOPLE.households}
-      </AppLink>
+    <Screen
+      title={PEOPLE.title}
+      lead={PEOPLE.lead}
+      back={{ href: '/amigos', label: TAB_LANDINGS.friends.title }}
+    >
       {gone && <Alert>{PEOPLE.gone[gone]}</Alert>}
       {removed && <PlainNotice>{PEOPLE.removed}</PlainNotice>}
       {!people ? (
         <Alert>{PEOPLE.unavailable}</Alert>
       ) : people.length === 0 ? (
-        <p className="text-ink-2">{PEOPLE.empty}</p>
+        <p className="text-fg-2">{PEOPLE.empty}</p>
       ) : (
-        <ul className="flex flex-col gap-xs" aria-label={PEOPLE.title}>
+        <ul
+          className="overflow-hidden rounded-md border border-line bg-raised"
+          aria-label={PEOPLE.title}
+        >
           {selfFirst(people, self).map((entry) => (
             <PersonRow
               key={entry.person}
@@ -276,7 +256,12 @@ export function PeopleList({
         </ul>
       )}
       {people && <CreateForm state={create} admin={admin} />}
-    </main>
+      {/* The Casas are groups of Pessoas (#487): a row after them, not the
+          page's first action (#2834). */}
+      <LinkList
+        items={[{ href: HOUSEHOLDS_PATH, ...TAB_LANDINGS.you.households }]}
+      />
+    </Screen>
   )
 }
 
@@ -554,7 +539,14 @@ const MY_TASTE_TABS_COPY = {
 // with it, the router opens them (`data-route`, #1041). The one open is marked, `aria-current`. A segmented control
 // that scrolls sideways on the phone (#1044): wrapped in two rows, the tabs read as buttons.
 
-function MyTasteTabs({ current }: { current: MyTasteTab }) {
+function MyTasteTabs({
+  current,
+  said,
+}: {
+  current: MyTasteTab
+  /** How many Vetos, Declarados and Relatos she has: Você disse's. */
+  said: number
+}) {
   return (
     <SegmentedLinks
       label={MY_TASTE_TABS_COPY.label}
@@ -563,6 +555,7 @@ function MyTasteTabs({ current }: { current: MyTasteTab }) {
       options={MY_TASTE_TABS.map((tab) => ({
         href: myTastePath(tab),
         label: MY_TASTE_TABS_COPY.tabs[tab],
+        count: tab === 'disse' ? said : undefined,
         current: tab === current,
       }))}
     />
@@ -862,7 +855,7 @@ const TASTE_ANALYSIS = {
   more: (n: number) => `e mais ${films(n)}`,
 }
 
-// Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, numbered. "Editar Favoritos" folds the
+// Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
 // editor: each film moves up or down or leaves, and the Catálogo search adds one at the end while there is room. Each
 // change is a plain post of the whole new list (`acao=favoritos`, `filmes`), so it works before the JavaScript.
 
@@ -884,7 +877,7 @@ function FavoritesSlip({
   status,
 }: {
   slug: string
-  favorites: readonly Favorite[]
+  favorites: PersonPage['favorites']
   /** On her own page (Meu gosto), the lead speaks to her. */
   own: boolean
   /** The editor open from the start: a post of it came back here. */
@@ -903,11 +896,7 @@ function FavoritesSlip({
       {favorites.length === 0 ? (
         <p className="text-ink-2">{FAVORITES.empty}</p>
       ) : (
-        <ol className="flex list-decimal flex-col gap-xs pl-xl">
-          {favorites.map((f) => (
-            <li key={f.film}>{FAVORITES.titled(f.title, f.year)}</li>
-          ))}
-        </ol>
+        <FavoritePosters favorites={favorites} />
       )}
       <FoldRow summary={FAVORITES.edit} open={open}>
         <FavoritesEditor slug={slug} favorites={favorites} />
@@ -983,7 +972,7 @@ function FavoriteRow({
             films={moved(films, i, i - 1)}
             label={FAVORITES.up(f.title)}
           >
-            ↑
+            <Icon name="chevron" className="size-5 rotate-180" />
           </Change>
         )}
         {i < films.length - 1 && (
@@ -992,7 +981,7 @@ function FavoriteRow({
             films={moved(films, i, i + 1)}
             label={FAVORITES.down(f.title)}
           >
-            ↓
+            <Icon name="chevron" className="size-5" />
           </Change>
         )}
         <Change
@@ -1375,11 +1364,11 @@ export function PersonScreen({
       className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-4 pt-2 pb-10 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
     >
       {banner}
-      <ScreenBackLink
-        back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
-      />
       {shown === null ? (
-        <Alert>{PERSON.unavailable}</Alert>
+        <>
+          <ScreenBackLink back={backOf(own)} />
+          <Alert>{PERSON.unavailable}</Alert>
+        </>
       ) : (
         <PostedAt.Provider
           value={{ spot, notice, refusal, problem, name: shown.name, own }}
@@ -1388,7 +1377,7 @@ export function PersonScreen({
             <EditingItem initial={editing} saved={saved}>
               <PersonHeader slug={slug} page={shown} own={own} part={tab} />
               {own && (tab === 'gosto' || tab === 'disse') && (
-                <MyTasteTabs current={tab} />
+                <MyTasteTabs current={tab} said={saidCount(shown)} />
               )}
               <PersonColumns
                 slug={slug}
@@ -1425,6 +1414,10 @@ export function PersonScreen({
     </main>
   )
 }
+
+/** The way back: Você from her own page, the Pessoas from another's. */
+const backOf = (own: boolean) =>
+  own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }
 
 /** A child under 13 is not asked the taste questions (#1299): she does
  * not read them, and a Dono answering for her would only guess. */
@@ -1728,13 +1721,7 @@ function TraktStatus({ state }: { state: 'connected' | 'disconnected' }) {
 export function UnknownPerson() {
   const { unknown } = PERSON
   return (
-    // The Pessoa route is `wide`, so the bar is: the block takes its
-    // column too (#273).
-    <main className="mx-auto flex max-w-[720px] flex-col gap-xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
-      <div className="flex flex-col gap-xs">
-        <h1 className="font-display text-page-title">{unknown.title}</h1>
-        <p className="max-w-[60ch] text-ink-2">{unknown.lead}</p>
-      </div>
+    <Screen title={unknown.title} lead={unknown.lead}>
       <AppLink
         href="/pessoas"
         className={buttonClass({
@@ -1744,7 +1731,7 @@ export function UnknownPerson() {
       >
         {unknown.back}
       </AppLink>
-    </main>
+    </Screen>
   )
 }
 
@@ -1772,7 +1759,8 @@ function PersonHeader({
   const here = spot === undefined && !stale
   return (
     <>
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={backOf(own)} />
         {/* The sticker beside the h1, not in it: the heading is her name
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
@@ -2277,9 +2265,10 @@ function Glance({
 
 /** Meu gosto's fichas that hold something, as a row of links with how
  * many: the page is long, and the Dono comes for one of them. The Vetos,
- * Declarados and Relatos are in O que você disse (#1300). */
+ * Declarados and Relatos are in Você disse, which counts them on its tab
+ * (#1300, #2834). */
 function Contents({ page }: { page: PersonPage }) {
-  const entries = contentsOf(page)
+  const entries = tasteParts(page).filter(([id, , n]) => n > 0 && !SAID.has(id))
   if (entries.length === 0) return null
   return (
     <nav aria-label={PERSON.contents}>
@@ -2287,7 +2276,7 @@ function Contents({ page }: { page: PersonPage }) {
         {entries.map(([id, title, n]) => (
           <li key={id}>
             <AppLink
-              href={id === 'disse' ? myTastePath('disse') : `#${id}`}
+              href={`#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
@@ -2299,19 +2288,11 @@ function Contents({ page }: { page: PersonPage }) {
   )
 }
 
-/** Gosto's row of what holds something: the fichas of this tab, and
- * what she said (Vetos, Declarados, Relatos) as one "O que você disse",
- * the tab they are in (#1419). */
-function contentsOf(page: PersonPage) {
-  const parts = tasteParts(page).filter(([, , n]) => n > 0)
-  const said = parts
+/** What she said: the count on the tab Você disse (#2834). */
+const saidCount = (page: PersonPage) =>
+  tasteParts(page)
     .filter(([id]) => SAID.has(id))
     .reduce((sum, [, , n]) => sum + n, 0)
-  const here: (readonly [string, string, number])[] = parts.filter(
-    ([id]) => !SAID.has(id),
-  )
-  return said > 0 ? [...here, ['disse', PERSON.said, said] as const] : here
-}
 
 /** The fichas the Afinar fold holds. */
 const REFINE = new Set(['declarados', 'relatos', 'acesso'])

@@ -169,7 +169,6 @@ export const FOLLOW_LIST = {
 
 export const FEED = {
   title: 'Feed',
-  lead: 'O que as pessoas que você segue viram, de todo lugar, e as Listas delas.',
   empty: {
     title: 'Seu Feed está vazio',
     body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
