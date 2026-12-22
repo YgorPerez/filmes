@@ -197,7 +197,7 @@ _Evitar_: plataforma, assinatura, provedor
 O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
 
 **Acertar o corte** [cut game, `CutGame`]:
-Jogo opcional durante a abertura do vídeo. Um toque no celular ou OK na TV marca o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257).
+Jogo opcional durante a abertura do vídeo, no app e na web. Um toque no celular, OK na TV, ou um clique ou Espaço na web marca o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. Com as animações desligadas, o jogo não aparece (#2721).
 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
