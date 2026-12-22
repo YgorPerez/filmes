@@ -25,12 +25,26 @@ import {
 } from './gallery-query'
 import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
+import { FilterPages } from './ds/filter-pages'
+import {
+  back,
+  CLOSED_FILTERS,
+  openFilters,
+  type FilterNavigation,
+} from '@filmes/finder/filter-navigation'
+import { useBackLevels } from './ds/back-levels'
 
 // The list filters of the Galeria and of Nova Sessão on the design system's sheet (#989, map #985): the groups from
 // the engine's options, each value on or off in three states; a draft while the sheet is open, with the count of what
 // it leaves asked as she taps (`count`, a beat after the last tap); the band of what is on over the results, where a
 // tap takes a value out and the toast offers it back. The screen decides what applying does (an address, a form's
 // hidden fields).
+
+/** Where the filters are the two full screens, with `pages` (#2717). */
+const PHONE = '(width < 900px)'
+
+/** The history entries each level holds: Back pops one (#2717). */
+const LEVELS = { closed: 0, facets: 1, facet: 2 } as const
 
 /** How long "Tirei X. Desfazer" stays (#1043). */
 const TOAST_MS = 6000
@@ -114,15 +128,13 @@ export function useCount<T>(
 }
 
 /** The sheet's draft of `applied` while it is open: opening copies the
- * applied filters, closing drops the draft, applying hands it over. */
+ * applied filters, closing drops the draft. */
 function useFilterSheet<T>({
   applied,
   count,
-  onApply,
 }: {
   applied: T
   count: (draft: T) => Promise<number | null>
-  onApply: (next: T) => void
 }) {
   const [draft, setDraft] = useState<T | null>(null)
   const open = draft !== null
@@ -135,10 +147,6 @@ function useFilterSheet<T>({
     setDraft: (next: T) => setDraft(next),
     openSheet: () => setDraft(applied),
     close: () => setDraft(null),
-    apply: () => {
-      if (draft !== null) onApply(draft)
-      setDraft(null)
-    },
   }
 }
 
@@ -166,8 +174,16 @@ type ListFilterProps<T> = {
   others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
   /** The screen's own way to open the sheet, over the band (Explorar's
    * quick chips and Mais filtros, #1478): the band then has no Filtros
-   * button. `open` opens the sheet; `on`, how many filters are on. */
-  opener?: (open: () => void, on: number, band?: ReactNode) => ReactNode
+   * button. `open` opens the sheet, or on a phone with `pages` straight
+   * into a facet; `on`, how many filters are on. */
+  opener?: (
+    open: (facet?: string) => void,
+    on: number,
+    band?: ReactNode,
+  ) => ReactNode
+  /** On a phone, the two full screens of `FilterPages` (spec #2709 D7,
+   * #2717) over every group of `named`, in place of the sheet. */
+  pages?: boolean
   /** The chips of what is on go to the opener, at the end of its row
    * (Explorar's chip row, #2715), and not in a band of their own. */
   inline?: boolean
@@ -242,26 +258,85 @@ function Band<T>({
   )
 }
 
+/** Which of the phone's levels shows (#2717), each a history entry Back
+ * pops; none on a desktop or without `pages`. Applying waits for the
+ * entries to go, so one Back from the new address comes back here. */
+function useFilterLevels<T>(
+  sheet: ReturnType<typeof useFilterSheet<T>>,
+  pages: boolean,
+  onApply: (next: T) => void,
+) {
+  const [navigation, setNavigation] = useState<FilterNavigation>(CLOSED_FILTERS)
+  const navigate = (next: FilterNavigation) => {
+    setNavigation(next)
+    if (next.level === 'closed') sheet.close()
+  }
+  const leave = useBackLevels(LEVELS[navigation.level], () =>
+    navigate(back(navigation)),
+  )
+  return {
+    navigation: sheet.open ? navigation : CLOSED_FILTERS,
+    paged: navigation.level !== 'closed',
+    navigate,
+    open: (facet?: string) => {
+      if (pages && window.matchMedia(PHONE).matches)
+        setNavigation(openFilters(facet))
+      sheet.openSheet()
+    },
+    apply: () => {
+      const next = sheet.draft
+      navigate(CLOSED_FILTERS)
+      leave(() => onApply(next))
+    },
+  }
+}
+
+/** What the sheet and the phone's screens both take, over the draft. */
+function sharedProps<T>(
+  props: ListFilterProps<T>,
+  sheet: ReturnType<typeof useFilterSheet<T>>,
+  onApply: () => void,
+) {
+  return {
+    filters: props.listOf(sheet.draft) as FilterState,
+    onChange: (next: FilterState) =>
+      sheet.setDraft(props.withList(sheet.draft, next)),
+    resultCount: sheet.count,
+    noun: props.noun,
+    onApply,
+    onFound: props.onFound,
+    toggle: props.sheet?.toggle,
+    title: props.sheet?.title,
+    upTo: props.sheet?.upTo?.(sheet.draft),
+  }
+}
+
 /** The band over the results and the sheet, for the screen's own state
  * `T` (the Galeria's query, Nova Sessão's list state): `listOf` and
  * `withList` read and write its list filters, `extra` draws what else the
- * sheet edits. */
+ * sheet edits. On a phone with `pages`, the two full screens in place of
+ * the sheet. */
 export function ListFilterControls<T>(props: ListFilterProps<T>) {
-  const { applied, groups, listOf, withList, onApply, extra } = props
-  const sheet = useFilterSheet({ applied, count: props.count, onApply })
+  const { applied, groups, listOf, onApply, extra } = props
+  const sheet = useFilterSheet({ applied, count: props.count })
+  const levels = useFilterLevels(sheet, props.pages === true, onApply)
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
   const draftList = listOf(sheet.draft)
-  const open = () => {
+  const open = (facet?: string) => {
     setRemoved(null)
-    sheet.openSheet()
+    levels.open(facet)
   }
   const band = (
     <Band
       controls={props}
-      onOpen={open}
+      onOpen={() => open()}
       onRemoved={(label) => setRemoved({ label, before: applied })}
     />
   )
+  const shared = sharedProps(props, sheet, () => {
+    setRemoved(null)
+    levels.apply()
+  })
   return (
     <>
       {props.opener?.(
@@ -270,24 +345,22 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
         props.inline ? band : undefined,
       )}
       {!props.inline && band}
+      {props.pages && (
+        <FilterPages
+          {...shared}
+          navigation={levels.navigation}
+          onNavigate={levels.navigate}
+          groups={(props.named ?? groups)(draftList)}
+          extra={levels.paged && extra?.(sheet.draft, sheet.setDraft)}
+        />
+      )}
       <FilterSheet
-        open={sheet.open}
+        {...shared}
+        open={sheet.open && !levels.paged}
         onClose={sheet.close}
         groups={groups(draftList)}
-        filters={draftList as FilterState}
-        onChange={(next) => sheet.setDraft(withList(sheet.draft, next))}
-        resultCount={sheet.count}
-        noun={props.noun}
-        onApply={() => {
-          setRemoved(null)
-          sheet.apply()
-        }}
-        onFound={props.onFound}
-        extra={extra?.(sheet.draft, sheet.setDraft)}
-        toggle={props.sheet?.toggle}
-        title={props.sheet?.title}
+        extra={!levels.paged && extra?.(sheet.draft, sheet.setDraft)}
         size={props.sheet?.size}
-        upTo={props.sheet?.upTo?.(sheet.draft)}
       />
       <UndoToast
         removed={removed}
@@ -380,8 +453,8 @@ export const RatingElsewhere = ({ children }: { children: ReactNode }) => (
 )
 
 // The toggle triplo (#1543): a filter of three states right in the filter row, one tap each and no menu ("Tanto faz ·
-// Já vi · Não vi"). Each state is a link, so it works before the JavaScript and a state is an address; with `go`, a
-// tap stays on the page. The state on is lifted and heavier, on the velvet's tint when it is not the first ("Tanto
+// Já vi · Não vi"). Each state is a link, so a state is an address (a new tab opens it); with `go`, a tap stays on
+// the page. The state on is lifted and heavier, on the velvet's tint when it is not the first ("Tanto
 // faz", the filter off), and says so with `aria-current`, not by tone alone.
 
 export type TriToggleOption = {
@@ -401,7 +474,7 @@ export function TriToggle({
   label: string
   /** Three states, the first the filter off. */
   options: readonly TriToggleOption[]
-  /** With the JavaScript, goes to the state `key` in place. */
+  /** Goes to the state `key` in place. */
   go?: (key: string) => void
   /** Narrower states, for a row that keeps one line on a phone (#1646). */
   dense?: boolean

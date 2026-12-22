@@ -94,6 +94,24 @@ export function setState(
     : { ...groups, [group]: values }
 }
 
+/** One tap on a group's value: the seat map's next state, or, in a group
+ * that only includes, on and off. */
+export const tapValue = (
+  group: {
+    readonly id: string
+    readonly includeOnly?: boolean
+    readonly selection?: 'include' | 'exclude'
+  },
+  filters: FilterState,
+  value: string,
+) =>
+  cycle(
+    filters,
+    group.id,
+    value,
+    group.includeOnly ? 'include' : group.selection,
+  )
+
 /** One tap on a chip. */
 export function cycle(
   filters: FilterState,

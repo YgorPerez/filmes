@@ -224,6 +224,9 @@ type QuickMenuProps<S> = {
   /** A narrower chip that gives way to its row, its words cut short
    * rather than wrapping the row (the Grade de sementes's, #1646). */
   dense?: boolean
+  /** Under 900px the chip is a button that opens this in place of the
+   * menu: Gênero's full screen (spec #2709 D7, #2717). */
+  onPhone?: () => void
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
@@ -240,42 +243,104 @@ export function QuickMenu<S = GallerySearch>({
   hrefOf = galleryHref as (next: S) => string,
   end = false,
   dense = false,
+  onPhone,
 }: QuickMenuProps<S>) {
   const { ref: menuRef, close } = useDetailsMenu()
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
+  const text = shortWords ?? words ?? chipWords(name, on, single)
   return (
-    <details
-      ref={menuRef}
-      name={QUICK_MENUS}
-      className={cx('group min-[560px]:relative', dense && 'min-w-0')}
-    >
-      <QuickSummary
-        dense={dense}
-        active={on.length > 0}
-        label={shortWords ? words : undefined}
-        text={shortWords ?? words ?? chipWords(name, on, single)}
-      />
-      <div
+    <>
+      {onPhone && (
+        <PhoneChip
+          onOpen={onPhone}
+          look={chipLook(dense, on.length > 0)}
+          text={text}
+        />
+      )}
+      <details
+        ref={menuRef}
+        name={QUICK_MENUS}
         className={cx(
-          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
-          end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
+          'group min-[560px]:relative',
+          dense && 'min-w-0',
+          onPhone && 'max-[900px]:hidden',
         )}
       >
-        <QuickChoices
-          name={name}
-          choices={choices}
-          go={go}
-          hrefOf={hrefOf}
-          close={close}
+        <QuickSummary
+          dense={dense}
+          active={on.length > 0}
+          label={shortWords ? words : undefined}
+          text={text}
         />
-        {foot && (
-          <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
-        )}
-      </div>
-    </details>
+        <QuickPanel end={end} foot={foot}>
+          <QuickChoices
+            name={name}
+            choices={choices}
+            go={go}
+            hrefOf={hrefOf}
+            close={close}
+          />
+        </QuickPanel>
+      </details>
+    </>
   )
 }
+
+/** The menu under a chip, and its foot. */
+function QuickPanel({
+  end,
+  foot,
+  children,
+}: {
+  end: boolean
+  foot: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cx(
+        'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
+        end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
+      )}
+    >
+      {children}
+      {foot && <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>}
+    </div>
+  )
+}
+
+/** Under 900px, a chip that opens its facet's screen (#2717). */
+function PhoneChip({
+  onOpen,
+  look,
+  text,
+}: {
+  onOpen: () => void
+  look: string
+  text: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(look, 'min-[900px]:hidden')}
+    >
+      <span className="max-w-[24ch] truncate">{text}</span>
+      <Icon name="chevronRight" size={16} className="shrink-0" />
+    </button>
+  )
+}
+
+/** A quick chip's box: on the velvet's tint with its filter on. */
+const chipLook = (dense: boolean, active: boolean) =>
+  cx(
+    'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+    dense ? 'px-2' : 'px-3',
+    active
+      ? 'border-brand-ink bg-brand-tint text-brand-ink'
+      : 'border-line-strong bg-raised text-fg hover:border-fg',
+  )
 
 function QuickSummary({
   dense,
@@ -289,16 +354,7 @@ function QuickSummary({
   text: string
 }) {
   return (
-    <summary
-      aria-label={label}
-      className={cx(
-        'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
-        dense ? 'px-2' : 'px-3',
-        active
-          ? 'border-brand-ink bg-brand-tint text-brand-ink'
-          : 'border-line-strong bg-raised text-fg hover:border-fg',
-      )}
-    >
+    <summary aria-label={label} className={chipLook(dense, active)}>
       <span className="max-w-[24ch] truncate">{text}</span>
       <Icon
         name="chevronDown"
@@ -356,12 +412,20 @@ function QuickChoices<S>({
   )
 }
 
+/** A list group's chip choices, with "Tanto faz" first. */
+const listOf = (
+  options: GalleryView['options'],
+  search: GallerySearch,
+  group: 'genres' | 'decades',
+) => withAny(search, group, listChoices(options, search, group))
+
 function GalleryQuickFilters({
   options,
   search,
   go,
   hrefOf,
   marks = true,
+  openFacet,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -370,27 +434,22 @@ function GalleryQuickFilters({
   hrefOf?: HrefOf
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
+  /** On a phone, the filters' screen of a facet (#2717). */
+  openFacet: (facet: string) => void
 }) {
   return (
     <>
       <QuickMenu
         name={GALLERY.genre}
-        choices={withAny(
-          search,
-          'genres',
-          listChoices(options, search, 'genres'),
-        )}
+        choices={listOf(options, search, 'genres')}
         single={false}
         go={go}
         hrefOf={hrefOf}
+        onPhone={() => openFacet('genres')}
       />
       <QuickMenu
         name={GALLERY.decade}
-        choices={withAny(
-          search,
-          'decades',
-          listChoices(options, search, 'decades'),
-        )}
+        choices={listOf(options, search, 'decades')}
         single={false}
         go={go}
         hrefOf={hrefOf}
@@ -1599,7 +1658,7 @@ export function CatalogFilters({
               <>
                 {!sagas && <GalleryTitleSearch field={field} />}
                 {!sagas && (
-                  <FiltersButton on={filtersOn(search)} onOpen={open} />
+                  <FiltersButton on={filtersOn(search)} onOpen={() => open()} />
                 )}
                 <ModeOf search={search} rating={rating} />
               </>
@@ -1612,10 +1671,12 @@ export function CatalogFilters({
               options,
               marks: flags.marks,
               band,
+              openFacet: open,
             })}
           />
         )}
         sheet={QUICK_SHEET}
+        pages
         listOf={galleryListState}
         withList={withListState}
         count={count}
@@ -1667,10 +1728,12 @@ function catalogRow({
   options,
   marks,
   band,
+  openFacet,
 }: Pick<CatalogFiltersProps, 'search' | 'onSearch' | 'rating' | 'arrivals'> & {
   options: GalleryView['options']
   marks: boolean
   band: ReactNode
+  openFacet: (facet: string) => void
 }) {
   const sagas = rating?.lead.current === true
   const hrefOf = rating?.hrefOf ?? galleryHref
@@ -1703,6 +1766,7 @@ function catalogRow({
         go={onSearch}
         hrefOf={rating?.hrefOf}
         marks={marks}
+        openFacet={openFacet}
       />
     ),
     sort: !sagas && (
