@@ -36,20 +36,6 @@ export const FILTER_SHEET = {
       .join(' · '),
 }
 
-/** The filters as a plain form, before the script runs (#989). */
-export const FILTER_FIELDS = {
-  hint: 'O visto inclui, o círculo cortado exclui. Toque no nome para voltar a tanto faz.',
-  /** Each way's name for the screen reader: "Incluir Drama". */
-  includeOf: (label: string) => `Incluir ${label}`,
-  excludeOf: (label: string) => `Excluir ${label}`,
-  anyOf: (label: string) => `Tanto faz ${label}`,
-  /** Beside a folded group's title: how many values, and how many on. */
-  folded: (n: number, on: number) =>
-    on === 0
-      ? `${number(n)} opções`
-      : `${number(n)} opções · ${on === 1 ? '1 marcada' : `${number(on)} marcadas`}`,
-}
-
 // What a filter sheet holds (#986, map #985): for each list filter (genre, Clima, country...), the values the person
 // included and the ones she excluded. A value that is in neither is "nothing", the default. A tap moves a chip one
 // step along the seat map: free, mine (included), taken (excluded), free again.

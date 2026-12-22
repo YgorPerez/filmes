@@ -779,7 +779,7 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
 // The follow button of `/u/<handle>` (#599, map #459; on the design system in #993), for a logged-in Pessoa on
 // someone else's Perfil: "Seguir", the Perfil's one red button, the whole width under the thumb, while she does not
 // follow it; "Você segue Ana." and a secondary "Deixar de seguir" once she does. A plain form (`POST
-// /u/<handle>/seguir`), so it works before the JavaScript; the answer comes back with `?seguir=` and says what
+// /u/<handle>/seguir`); the answer comes back with `?seguir=` and says what
 // happened. Right after Seguir, that answer takes the place of "Você segue Ana.": one line, not two (#929).
 
 export function FollowButton({
@@ -1079,8 +1079,8 @@ export function ProfileModeration({
 }
 
 // Meu gosto's "Perfil público" (#594, map #459): her Perfil is open unless she closes it here, and "Ver meu Perfil" opens it
-// as anyone sees it. The switch is a button in a plain form (`POST /perfil/publico`), so it works before the JavaScript; it
-// comes back to the Conta tab with `?perfil=` and says what happened. With the JavaScript it posts by `fetch` and flips as
+// as anyone sees it. The switch is a button in a plain form (`POST /perfil/publico`); it
+// comes back to the Conta tab with `?perfil=` and says what happened. It posts by `fetch` and flips as
 // she taps, until the page's answer says how it stands (#1041). Under it, "Mostrar meu Histórico no Perfil" (#1743, map
 // #1740; the "Já viu" switch of #1681), the same kind of form to `/perfil/viu`: on, her Perfil and her followers' Feed show
 // her Histórico; off, no one else sees it, and the Perfil stays open with her Listas.

@@ -230,7 +230,7 @@ export const appArrivalsPage = (owner: string, before?: string) =>
   arrivalsPage(appEngine(), owner, before)
 
 // The Catálogo search of the screens that take IDs (#128): the Pessoa's page, "Parecido com" in Nova Sessão and "Outro
-// filme" in Feedback. A plain GET (`?buscar=`), so it works before the JavaScript. Server only. The app's search
+// filme" in Feedback. Server only. The app's search
 // (`appCatalogSearch`) is in `people.ts`, whose module already has the engine: `engine.ts` is at fallow's coupling limit.
 
 /** Why there is no result list: the query is too short for the engine, or the engine cannot run here. */

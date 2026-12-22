@@ -723,8 +723,6 @@ export const PERSON = {
   statementTarget: 'Sobre o quê',
   targetHint: 'opcional: um filme, uma pessoa, um gênero ou uma série',
   targetSearch: 'Busque pelo nome',
-  /** Before the JavaScript, the field takes the ID. */
-  idHint: 'tt… de um filme ou Q… de uma pessoa, gênero ou série',
   groupsLabel: 'ou um grupo',
   targetChip: (label: string, kind: string) => `${label} · ${kind}`,
   film: 'Filme',
@@ -735,10 +733,8 @@ export const PERSON = {
   source: 'Fonte',
   sourceHint: (fallback: string) => `opcional; sem ela, “${fallback}”`,
   ownSourceHint: 'opcional; sem ela, conta como dito por você',
-  filmHint: 'tt… do Catálogo',
   rating: 'Nota',
   noRating: 'sem Nota',
-  noGroup: 'nenhum',
 
   questions: {
     title: 'Perguntas abertas',

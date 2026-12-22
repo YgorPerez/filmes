@@ -1086,7 +1086,6 @@ export const SESSIONS = {
     triggersHint:
       'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
     similar: 'Parecido com',
-    similarHint: 'IDs do IMDb (tt…), separados por vírgula',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
     /** The "Já vi?" of the Sessão's Filtros (#1294). */
@@ -1266,7 +1265,6 @@ export const SURPRISE = {
   /** Accepting the drawn film (#935). */
   accept: 'Hoje é este',
   other: 'Outro',
-  drop: 'Deixa pra lá',
   done: 'Todos os filmes da lista já saíram no sorteio.',
   again: 'Sortear de novo',
   /** For the reader while the draw comes (#1041). */

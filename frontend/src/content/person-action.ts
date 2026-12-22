@@ -909,8 +909,7 @@ const factIdParam = (value: unknown) =>
     : undefined
 
 /** The query of a Pessoa's page and Meu gosto: what the last form did (`feito`, `erro`), where (`em`) and, refused, the
- * field it was (`campo`); before the JavaScript, the item open for editing (`editar`); after an edit, the item it saved
- * (`item`). */
+ * field it was (`campo`); after an edit, the item it saved (`item`). */
 export const personSearch = (search: Record<string, unknown>) => ({
   feito: isPersonNotice(search.feito) ? search.feito : undefined,
   erro: isPersonRefusal(search.erro) ? search.erro : undefined,
@@ -923,8 +922,6 @@ export const personSearch = (search: Record<string, unknown>) => ({
     readProblemParam(search.campo) === undefined
       ? undefined
       : (search.campo as string),
-  // The item open for editing before the JavaScript (#330): its fato_id.
-  editar: factIdParam(search.editar),
   // The item an edit just saved (#330): its fato_id, marked on the page.
   item: factIdParam(search.item),
 })

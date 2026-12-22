@@ -221,7 +221,7 @@ export function LoadMoreFoot({
 }
 
 // Finding Perfis to follow (#929, map #919; on the design system in #993): a GET form to `/amigos`
-// (`?pessoa=`, so it works before the JavaScript) that searches the public Perfis by name or handle, and, while her
+// (`?pessoa=`) that searches the public Perfis by name or handle, and, while her
 // Feed is empty, the Perfis of the Pessoas she shared a Sessão or a Casa with. The box is always open: it is the
 // first thing to do on an empty Feed, and one line on a full one. Each name opens the Perfil, where Seguir is. What
 // comes in already passed the Visibilidade: a closed Perfil, a Bloqueio and a Pessoa without a Conta never show.
