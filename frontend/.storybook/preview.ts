@@ -3,13 +3,14 @@ import type { Preview } from '@storybook/react-vite'
 // serves at `/fonts/fonts.css` (`src/platform/fonts.ts`).
 import '../src/styles.css'
 import './fonts.css'
+import { comboboxParts } from '../src/ui/ds/combobox-loader'
 import { segmentedTrack } from '../src/ui/ds/segmented-track'
 import { preloadSheet } from '../src/ui/ds/sheet'
 
 const preview: Preview = {
   // The modules a page loads on demand (#2747), in before each story
   // draws: the story shows the piece itself, never the wait for it.
-  loaders: [preloadSheet, segmentedTrack.preload],
+  loaders: [preloadSheet, segmentedTrack.preload, comboboxParts.preload],
   // Each story opens as a fresh page: what the app keeps in this browser
   // (every key starts with "filmes", as the Nova Sessão draft
   // `filmes-pedido:`) must not carry from the story before. Storybook's own

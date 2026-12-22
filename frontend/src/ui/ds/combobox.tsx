@@ -1,11 +1,10 @@
 import {
   type InputHTMLAttributes,
-  lazy,
   type ReactNode,
   type Ref,
-  Suspense,
   useState,
 } from 'react'
+import { comboboxParts } from './combobox-loader'
 
 // A field that opens a list under it as she types (#2745, spec #2709): shadcn's Combobox over Base UI's, which walks
 // the options with the arrows, takes one with Enter or a tap and closes on Esc and a press outside; a second tap of
@@ -43,28 +42,24 @@ export type ComboboxProps<T> = {
     Readonly<Record<`data-${string}`, string | boolean | undefined>>
 }
 
-const Loaded = lazy(async () => ({
-  default: (await import('./overlay-parts')).LoadedCombobox,
-}))
-
 export function Combobox<T>(props: ComboboxProps<T>) {
   const { inputRef, inputProps, inputValue, onInputValueChange } = props
   const [focused, setFocused] = useState(false)
-  return (
-    <Suspense
-      fallback={
-        <input
-          {...inputProps}
-          ref={inputRef}
-          autoComplete="off"
-          value={inputValue}
-          onChange={(event) => onInputValueChange(event.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-        />
-      }
-    >
-      <Loaded {...(props as ComboboxProps<unknown>)} focused={focused} />
-    </Suspense>
+  // Fixed as the field mounts: drawn at once when its module is in, else
+  // through the wait, and never switched between the two, which would
+  // draw the field anew and drop what it holds.
+  const [now] = useState(comboboxParts.isLoaded)
+  return comboboxParts.draw(
+    now,
+    { ...(props as ComboboxProps<unknown>), focused },
+    <input
+      {...inputProps}
+      ref={inputRef}
+      autoComplete="off"
+      value={inputValue}
+      onChange={(event) => onInputValueChange(event.target.value)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    />,
   )
 }
