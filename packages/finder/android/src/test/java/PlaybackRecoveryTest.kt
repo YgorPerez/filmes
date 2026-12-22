@@ -20,14 +20,23 @@ class PlaybackRecoveryTest {
         assertTrue(watch.stalled(8000, 20, 25, waiting = true, others = true))
     }
 
-    /** #2794: a torrent waits for one piece while the next ones come. */
-    @Test fun aSourceWhoseBytesStillArriveIsWaitedForUpToFortySeconds() {
+    /** #2819: what trickles in does not hold the film back when another source is ready. */
+    @Test fun withOthersReadyArrivingBytesBuyNoTime() {
         val watch = StallWatch()
-        assertFalse(watch.stalled(0, 20, 25, waiting = true, others = true))
-        assertFalse(watch.stalled(11_000, 20, 25, waiting = true, others = true, arrived = 10_000))
-        assertTrue(watch.stalled(18_000, 20, 25, waiting = true, others = true, arrived = 10_000))
-        assertFalse(watch.stalled(57_999, 20, 25, waiting = true, others = true, arrived = 57_000))
-        assertTrue(watch.stalled(58_000, 20, 25, waiting = true, others = true, arrived = 57_000))
+        assertFalse(watch.stalled(0, 20, 25, waiting = true, others = false, arrived = 0))
+        assertFalse(watch.stalled(20_000, 20, 25, waiting = true, others = false, arrived = 19_000))
+        assertTrue(watch.still(20_000) >= StallWatch.TROUBLE_MS)
+        assertTrue(watch.stalled(20_001, 20, 25, waiting = true, others = true, arrived = 20_000))
+    }
+
+    /** #2794: with nothing else to play, a torrent whose bytes still come is waited for. */
+    @Test fun aloneASourceWhoseBytesStillArriveIsWaitedForUpToFortySeconds() {
+        val watch = StallWatch()
+        assertFalse(watch.stalled(0, 20, 25, waiting = true))
+        assertFalse(watch.stalled(16_000, 20, 25, waiting = true, arrived = 10_000))
+        assertTrue(watch.stalled(25_000, 20, 25, waiting = true, arrived = 10_000))
+        assertFalse(watch.stalled(64_999, 20, 25, waiting = true, arrived = 64_000))
+        assertTrue(watch.stalled(65_000, 20, 25, waiting = true, arrived = 64_000))
     }
 
     @Test fun aGrowingBufferRestartsTheStallClock() {

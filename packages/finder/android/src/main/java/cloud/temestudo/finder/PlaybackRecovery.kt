@@ -157,22 +157,29 @@ internal class StallWatch {
     private var since = 0L
     private var position = -1L
     private var buffered = -1L
+    /** How long the video has not moved. */
+    fun still(now: Long) = now - since
+
     /**
-     * With [others] ready to take over, it gives up sooner. Bytes that [arrived], by the same clock, buy
-     * the source time: a torrent waits up to some ten seconds for one piece while the next ones come (#2794).
+     * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
+     * still trickles in (#2819). With none, bytes that [arrived], by the same clock, buy it time (#2794).
      */
     fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
         if (!waiting || at != position || end > buffered) since = now
         position = at
         buffered = end
-        val quiet = now - maxOf(since, arrived)
-        if (quiet < (if (others) 8_000L else 15_000L) && now - since < STUCK_MS) return false
+        val limit = if (others) READY_MS else STUCK_MS
+        if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
         since = now
         return true
     }
 
-    private companion object {
+    companion object {
+        /** A source in trouble this long has others looked for beside it. */
+        const val TROUBLE_MS = 3_000L
+        private const val READY_MS = 8_000L
+        private const val QUIET_MS = 15_000L
         /** The longest wait without the video moving, however much still arrives. */
-        const val STUCK_MS = 40_000L
+        private const val STUCK_MS = 40_000L
     }
 }

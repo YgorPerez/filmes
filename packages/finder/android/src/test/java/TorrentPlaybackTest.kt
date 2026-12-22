@@ -155,12 +155,23 @@ class TorrentPlaybackTest {
         assertEquals(listOf("filee", "filef"), phone.alternatives)
         assertEquals(1, phone.asked.size)
         playing('e')
-        // The other waits beside the one on screen until it has played a while (#2780).
-        assertTrue(removed().none { it in "ef" })
+        controller.pause().stop().destroy()
+    }
+
+    /** #2819: the film goes on from a source that was ready all along. */
+    @Test fun twoSourcesStayReadyForAsLongAsTheFilmPlaysAndTakeOverWhenItStops() {
+        answerSix()
+        playing('a')
         video.view!!.player!!.seekTo(20_000)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
-        assertEquals(listOf('f'), removed().filter { it in "ef" })
+        assertTrue(removed().none { it in "abc" })
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("lost", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        playing('b')
+        assertEquals(1, phone.asked.size)
+        assertEquals(listOf('a'), removed().filter { it in "abc" })
         controller.pause().stop().destroy()
+        assertTrue(removed().containsAll("abc".toList()))
     }
 
     @Test fun aTorrentThatOpensButSendsNoVideoLosesToOneThatDoes() {

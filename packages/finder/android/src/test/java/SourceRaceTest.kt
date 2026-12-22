@@ -120,11 +120,60 @@ class SourceRaceTest {
         assertFalse(race.lost(Exception("stopped")))
     }
 
-    @Test fun aWinnerThatPlaysWellClosesTheOthers() {
+    @Test fun aWinnerThatPlaysWellKeepsTheTwoBestBesideIt() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.fail("B")
+        sources.ready("A")
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        race.settle()
+        assertEquals(emptyList<String>(), sources.aborted)
+        sources.ready("D")
+        assertTrue(race.ready)
+        race.settle()
+        assertTrue(race.lost(Exception("stopped")))
+        assertEquals("url:D", play.winner)
+        assertNull(play.error)
+    }
+
+    @Test fun aWinnerInTroubleHasOthersLookedForWhileItMayComeBack() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        sources.fail("B")
+        sources.fail("C")
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        race.hurry()
+        assertEquals(listOf("A", "B", "C", "D", "E"), sources.started)
+        sources.ready("E")
+        // The one that plays keeps the screen until the player gives it up.
+        assertEquals("url:A", play.winner)
+        assertTrue(race.ready)
+        race.lost(Exception("stopped"))
+        assertEquals("url:E", play.winner)
+    }
+
+    @Test fun oneThatPlayedAndStoppedIsTriedOnceMoreAfterTheOthers() {
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val failed = mutableListOf<String>()
+        val (play, race) = race(sources, Clock(), failed = { c, _ -> failed += c.name }, keepsOthers = true)
+        sources.ready("A")
+        race.lost(Exception("stopped"), played = true)
+        sources.fail("B")
+        assertEquals(listOf("B"), failed)
+        assertEquals(listOf("A", "B", "A"), sources.started)
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        race.lost(Exception("stopped"), played = true)
+        assertEquals(listOf("B", "A"), failed)
+        assertTrue(play.error is RaceExhausted)
+    }
+
+    @Test fun leavingTheTitleClosesTheOnesBesideTheWinner() {
         val sources = Preparing(listOf(de("A"), de("B"), de("C")))
         val (play, race) = race(sources, Clock(), keepsOthers = true)
         sources.ready("A")
-        race.settle()
+        race.cancel()
         assertEquals(listOf("B", "C"), sources.aborted)
         assertFalse(race.lost(Exception("stopped")))
         sources.ready("B")
