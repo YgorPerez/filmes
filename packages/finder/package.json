@@ -12,6 +12,7 @@
     "./discovery": "./discovery.ts",
     "./explore-chrome": "./explore-chrome.ts",
     "./explore-words": "./explore-words.ts",
+    "./kind-choices": "./kind-choices.ts",
     "./title-search": "./title-search.ts",
     "./tv-title-search": "./tv-title-search.ts",
     "./service-ids": "./service-ids.ts",

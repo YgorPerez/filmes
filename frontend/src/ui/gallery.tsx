@@ -1,6 +1,6 @@
 import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
-import { KIND_CHOICES } from '@filmes/finder/explore-words'
+import { KIND_CHOICES } from '@filmes/finder/kind-choices'
 import { titlePath } from '#/content/paths'
 import {
   TitleSearch,
@@ -2226,10 +2226,7 @@ function CatalogSuggestions({
   items: NonNullable<GalleryView['suggestions']>
 }) {
   // Under Todos and Anime the page has both kinds: no other kind to see.
-  const shortcut =
-    search.tipo === 'filme' || search.tipo === 'serie'
-      ? otherKind(items, search.tipo === 'serie')
-      : undefined
+  const shortcut = otherKind(items, search.tipo)
   return (
     <section aria-label={suggestionHeading} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -2237,14 +2234,9 @@ function CatalogSuggestions({
         {shortcut && (
           <Button
             variant="quiet"
-            onClick={() =>
-              onSearch?.({
-                q: search.q,
-                tipo: search.tipo === 'serie' ? 'filme' : 'serie',
-              })
-            }
+            onClick={() => onSearch?.({ q: search.q, tipo: shortcut.tipo })}
           >
-            {shortcut}
+            {shortcut.label}
           </Button>
         )}
       </div>
@@ -2263,12 +2255,7 @@ function CatalogSuggestions({
         {filtersOn(search) > 0 && (
           <>
             <span className="text-body-m text-fg-2">
-              {galleryLimit(
-                items[0],
-                gallery.films,
-                search.tipo === 'serie' ||
-                  (search.tipo !== 'filme' && items[0].kind === 'show'),
-              )}
+              {galleryLimit(items[0], gallery.films, search.tipo)}
             </span>
             <Button
               variant="quiet"

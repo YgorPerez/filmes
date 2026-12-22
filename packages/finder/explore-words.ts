@@ -1,5 +1,5 @@
 import { SORT_LABELS } from './filter-options.ts'
-import type { GallerySearch } from './filter-query.ts'
+import { KIND_WORDS } from './kind-choices.ts'
 
 // The words of Explorar's chips (#2154), apart from their builder so a
 // page's entry chunk can say them without it. Client-safe.
@@ -61,11 +61,7 @@ export const EXPLORE_WORDS = {
   sorts: SORT_LABELS,
   /** Explorar's sheet of what the quick chips do not hold (#1478). */
   moreFilters: 'Mais filtros',
-  /** The kinds (#531, #2713): the switch at the top (#2182), Todos first. */
-  all: 'Todos',
-  films: 'Filmes',
-  shows: 'Séries',
-  anime: 'Anime',
+  ...KIND_WORDS,
   kinds: 'Tipo de título',
   /** A group runs the Recomendação of one kind (#2713): under Todos and
    * Anime, of films. */
@@ -73,12 +69,3 @@ export const EXPLORE_WORDS = {
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',
 } as const
-
-/** Explorar's kind choice (#2713), the same on the web, the phone and the
- * TV: each label with its `tipo`, Todos (none) first. */
-export const KIND_CHOICES = [
-  [EXPLORE_WORDS.all, undefined],
-  [EXPLORE_WORDS.films, 'filme'],
-  [EXPLORE_WORDS.shows, 'serie'],
-  [EXPLORE_WORDS.anime, 'anime'],
-] as const satisfies ReadonlyArray<readonly [string, GallerySearch['tipo']]>

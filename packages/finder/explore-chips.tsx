@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Image, ScrollView, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { muted } from './cinema'
@@ -240,21 +240,23 @@ function ExploreTop({
   // Cached responses from before the top row still have the quick chips.
   if (!chrome.kinds) return null
   const shelves = chrome.shelves.map((item) => choice(item, item.key))
+  // Todos, Filmes, Séries and Anime (#2714): the phone scrolls them
+  // sideways like the Destaques, the TV wraps them for the D-pad.
+  const row = (items: ReactNode[]) =>
+    television ? (
+      <View className="flex-row flex-wrap gap-2">{items}</View>
+    ) : (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View className="flex-row gap-2">{items}</View>
+      </ScrollView>
+    )
   return (
     <View className="gap-2">
-      <View accessibilityLabel={EXPLORE_WORDS.kinds} className="flex-row gap-2">
-        {chrome.kinds.map((item) => choice(item))}
+      <View accessibilityLabel={EXPLORE_WORDS.kinds}>
+        {row(chrome.kinds.map((item) => choice(item)))}
       </View>
       {shelves.length > 0 && (
-        <View accessibilityLabel={EXPLORE_WORDS.shelves}>
-          {television ? (
-            <View className="flex-row flex-wrap gap-2">{shelves}</View>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View className="flex-row gap-2">{shelves}</View>
-            </ScrollView>
-          )}
-        </View>
+        <View accessibilityLabel={EXPLORE_WORDS.shelves}>{row(shelves)}</View>
       )}
     </View>
   )
