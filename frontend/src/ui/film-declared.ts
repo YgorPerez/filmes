@@ -247,8 +247,6 @@ export const LIST_EDITOR = {
   add: {
     title: 'Pôr filmes',
     label: 'Filme para a Lista',
-    pick: 'Pôr na Lista',
-    pickLabel: (title: string) => `Pôr ${title} na Lista`,
   },
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',

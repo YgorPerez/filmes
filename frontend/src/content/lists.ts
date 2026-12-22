@@ -7,7 +7,6 @@ import {
   submit,
   segment,
   field,
-  searchAsked,
 } from './form-fields'
 import { requestContext, parameter } from '#/platform/form-post'
 
@@ -219,7 +218,6 @@ export type ListEdit = {
   ranked: boolean
   visibility: 'public' | 'private'
   items: { film: string; note: string }[]
-  query: string
 }
 
 function text(value: unknown) {
@@ -246,7 +244,6 @@ export function listEdit(data: ListEdit): ListEdit {
       film: text(film),
       note: text(note),
     })),
-    query: text(data.query),
   }
 }
 
@@ -262,7 +259,6 @@ export function editOf(
     ranked: form.get('numerada') === 'sim',
     visibility: form.get('visibilidade') === 'publica' ? 'public' : 'private',
     items: items.map(({ film, note }) => ({ film, note })),
-    query: searchAsked(form, 'buscar') ? (field(form, 'buscar') ?? '') : '',
   }
 }
 

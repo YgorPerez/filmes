@@ -2,6 +2,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react'
@@ -14,6 +15,7 @@ import {
 } from '../shadcn/combobox'
 import type { ComboboxProps } from './combobox'
 import { useBackClose } from './dismiss'
+import { useTypedEarly } from './typed-early'
 
 // What `combobox.tsx` loads: the field and its list on shadcn's Combobox over Base UI.
 
@@ -69,23 +71,34 @@ const events = (
 })
 
 /** The field: the focus opens the list, a second tap closes it, and a key
- * the screen took (its Enter) is not Base UI's. */
+ * the screen took (its Enter) is not Base UI's. What she typed before the
+ * page hydrated is typed text like any other. */
 function Field({
   open,
   onOpenChange,
   inputRef,
   inputProps,
+  inputValue,
+  onInputValueChange,
   focused,
 }: Pick<
   ComboboxProps<unknown>,
-  'open' | 'onOpenChange' | 'inputRef' | 'inputProps'
+  | 'open'
+  | 'onOpenChange'
+  | 'inputRef'
+  | 'inputProps'
+  | 'inputValue'
+  | 'onInputValueChange'
 > & { focused: boolean }) {
   // A second tap of the field closes what the first (or the focus) opened.
   const wasOpen = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
+  useImperativeHandle(inputRef, () => input.current!, [])
+  useTypedEarly(input, inputValue, onInputValueChange)
   return (
     <ComboboxInput
       {...inputProps}
-      ref={inputRef}
+      ref={input}
       // The plain field had the focus: it moves over.
       autoFocus={focused}
       autoComplete="off"
@@ -149,6 +162,8 @@ export function LoadedCombobox({
         onOpenChange={onOpenChange}
         inputRef={inputRef}
         inputProps={inputProps}
+        inputValue={inputValue}
+        onInputValueChange={onInputValueChange}
         focused={focused}
       />
       <span ref={setHost} className="contents" />

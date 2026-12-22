@@ -23,7 +23,6 @@ import {
 import { FilterBand } from './filter-sheet'
 import { FilterSheet } from './filter-sheet-panel'
 import { EMPTY_FILTERS, type FilterState } from './filter-state'
-import { FilterFields } from './filter-fields'
 import { Toast, ToastRegion } from './toast'
 
 export default { title: 'Design system/Sheet' } satisfies Meta
@@ -523,67 +522,6 @@ export const FilterBandActiveDark: FilterBandStory = {
   render: (args) => <filterBandMeta.component {...args} />,
   parameters: filterBandMeta.parameters,
   args: filterBandMeta.args,
-  decorators: [dark],
-}
-
-// The filter sheet's groups as a plain form, for the page with no script (#989, map #985): each value a three-way
-// radio drawn as the tri-chip (#1294).
-
-const filterFieldsMeta = {
-  title: 'Design system/Filter fields',
-  parameters: { axe: true, tapTargets: true },
-  component: FilterFields,
-  args: {
-    groups: SAMPLE_GROUPS,
-    filters: { genre: { Drama: 'include', Terror: 'exclude' } },
-    nameOf: (group: string) => `${group}~`,
-  },
-  decorators: [
-    light,
-    (FilterFieldsStory) => (
-      <form method="get" action="#">
-        <FilterFieldsStory />
-      </form>
-    ),
-  ],
-} satisfies Meta<typeof FilterFields>
-
-type FilterFieldsStory = StoryObj<typeof filterFieldsMeta>
-
-/** What is on comes checked; a value never touched sends nothing, and
- * the name brings a value back to "tanto faz". */
-export const FilterFieldsWithFilters: FilterFieldsStory = {
-  render: (args) => <filterFieldsMeta.component {...args} />,
-  parameters: filterFieldsMeta.parameters,
-  decorators: filterFieldsMeta.decorators,
-  args: filterFieldsMeta.args,
-  play: async ({ canvasElement }) => {
-    const form = canvasElement.querySelector('form')
-    if (form === null) throw new Error('no form')
-    const sent = new URLSearchParams(
-      [...new FormData(form)].map(([k, v]) => [
-        k,
-        typeof v === 'string' ? v : v.name,
-      ]),
-    ).toString()
-    await expect(sent).toBe('genre%7EDrama=so&genre%7ETerror=sem')
-    const page = within(canvasElement)
-    await expect(
-      page.getByRole('radio', { name: 'Excluir Terror' }),
-    ).toBeChecked()
-    // The name is the way back to "tanto faz": its label takes the tap.
-    const any = page.getByRole('radio', { name: 'Tanto faz Terror' })
-    const label = any.closest('label')
-    if (label === null) throw new Error('no label')
-    await userEvent.click(label)
-    await expect(any).toBeChecked()
-  },
-}
-
-export const FilterFieldsWithFiltersDark: FilterFieldsStory = {
-  render: (args) => <filterFieldsMeta.component {...args} />,
-  parameters: filterFieldsMeta.parameters,
-  args: filterFieldsMeta.args,
   decorators: [dark],
 }
 

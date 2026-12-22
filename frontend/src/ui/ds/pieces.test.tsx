@@ -10,7 +10,6 @@ import {
   FilmHeader,
   FilmHeaderSkeleton,
   FilmRow,
-  FilmRowSkeleton,
   EvidenceText,
 } from './film-header'
 import { Poster } from './poster'
@@ -104,7 +103,6 @@ describe('pieces', () => {
       cleanup()
       render(<FilmRow title="Central do Brasil" end={<Button>Já vi</Button>} />)
       expect(screen.queryByRole('link')).toBeNull()
-      render(<FilmRowSkeleton reason />)
     })
 
     it('draws a poster from its image, or the title without one', () => {

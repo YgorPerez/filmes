@@ -110,7 +110,7 @@ export function Choice({
    * asChild`, #2748). */
   onPress?: () => void
   ref?: Ref<ViewNode>
-  // The tag Android TV focus reports in FinderFocus (MainActivity).
+  // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
   children: ReactNode
   accessibilityLabel?: string

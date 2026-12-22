@@ -1063,7 +1063,6 @@ type VoteCardsProps = {
   draft: string | null
   /** What the last post did, said over the cards (`CardStep`). */
   status: ReactNode
-  answered: ReadonlyMap<string, Vote>
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
   tutorial: TutorialProp
@@ -1138,38 +1137,13 @@ function useMatchSend(
   }, [count])
 }
 
-/** Her answers the deck's address came with (#1038), from the first card
- * on, up to the first card without one. */
-function answeredSoFar(
-  films: readonly Film[],
-  answered: ReadonlyMap<string, Vote>,
-): Vote[] {
-  const votes: Vote[] = []
-  for (const film of films) {
-    const vote = answered.get(film.id)
-    if (!vote) break
-    votes.push(vote)
-  }
-  return votes
-}
-
 /** The deck's state: her votes, her reveria and the step she is on. */
-function useDeck(
-  deck: VoteDeck,
-  revote: boolean,
-  draft: string | null,
-  answered: ReadonlyMap<string, Vote>,
-) {
+function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   const parts = deckParts(deck, revote)
   // The cards follow the screen (#1511): `setFilms`.
   const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
-  const voting = useVotes(
-    films,
-    answered.size > 0 ? answeredSoFar(films, answered) : parts.kept,
-    draft,
-    rewatch,
-  )
+  const voting = useVotes(films, parts.kept, draft, rewatch)
   const step: Step = voting.film ? 'cards' : 'recap'
   return { films, setFilms, voting, step, rewatch }
 }
@@ -1184,11 +1158,10 @@ function VoteCards(props: VoteCardsProps) {
     header,
     exit,
     draft,
-    answered,
     follow,
     live,
   } = props
-  const state = useDeck(deck, revote, draft, answered)
+  const state = useDeck(deck, revote, draft)
   const { films, setFilms, voting, step, rewatch } = state
   const { votes, film } = voting
   const form = useRef<HTMLFormElement>(null)
@@ -1833,19 +1806,6 @@ const votedOf = (deck: VoteDeck | null) =>
     .flatMap((f) => (f.mine ? [`${f.id}:${String(f.mine)}`] : []))
     .join(',')
 
-/** Her answers so far in the deck's query, by film (#1038). */
-function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
-  return new Map(
-    (
-      Object.keys(SESSION_VOTES_FIELD) as (keyof typeof SESSION_VOTES_FIELD)[]
-    ).flatMap((vote) =>
-      (search[SESSION_VOTES_FIELD[vote]] ?? []).map(
-        (film) => [film, vote] as const,
-      ),
-    ),
-  )
-}
-
 type VoteScreenProps = {
   deck: VoteDeck | null
   search: VoteSearch
@@ -2008,7 +1968,6 @@ export function VoteScreen({
               voter={voter}
               draft={draftOf(link, mudar)}
               status={status}
-              answered={answeredOf(search)}
               tutorial={{
                 due: cards.tutorial === true && !tutorial.kept,
                 done: tutorial.done,

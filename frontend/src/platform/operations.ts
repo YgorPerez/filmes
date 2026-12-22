@@ -75,7 +75,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { OperationsRefusal } from '#/content/operations'
 import type {
-  FeedbackDraft,
   SessionRequestForm,
   SessionRequestEditForm,
 } from '#/content/session-request'
@@ -1218,9 +1217,6 @@ export type Note = {
   readonly form?: Partial<SessionRequestForm>
   /** What filled them, for the line on the step she stays on (#1504). */
   readonly filled?: FormFilled
-  /** The Feedback form's reactions and comments as the Catálogo search
-   * left them. */
-  readonly feedback?: FeedbackDraft
 }
 
 /** How long a note lasts, and how many the process keeps at most. */
@@ -1239,7 +1235,6 @@ export class Notes {
       note.warnings.length === 0 &&
       !note.addition &&
       !note.form &&
-      !note.feedback &&
       !note.reading
     )
       return undefined

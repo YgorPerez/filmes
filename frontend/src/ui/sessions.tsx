@@ -100,47 +100,24 @@ import { sessionNoteQuery } from './my-taste-queries'
 // that opens the Link da Sessão as a QR code, full screen, so the Presentes in the TV room join from their phones, with the
 // six-character code (#646) and Compartilhar for whoever is not in the room. The code is drawn in the page
 // (`session-qr-dialog.tsx`), from the link alone, so nothing leaves it.
-//
-// Before the JavaScript (#1090), the dialog cannot open: "Chamar" is a link to the Link da Sessão itself, to open or
-// long-press and copy.
 
 /** The dialog and its QR encoder, loaded on the first "Chamar". */
 const QrDialog = lazy(async () => ({
   default: (await import('./session-qr-dialog')).QrDialog,
 }))
 
-/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row (`className`, #1533). With the JavaScript it opens the
- * dialog through `onOpen`; before it, it is the Link da Sessão itself. */
-function CallTrigger({
-  url,
-  onOpen,
-  className = buttonVariants({ variant: 'link', className: 'px-xs' }),
-}: {
-  url: string
-  onOpen: () => void
-  className?: string
-}) {
-  const hydrated = useHydrated()
-  const label = (
-    <>
-      <InlineIcon name="invite" />
-      {SESSION_QR.call}
-    </>
-  )
-  if (!hydrated)
-    return (
-      <AppLink href={url} className={className}>
-        {label}
-      </AppLink>
-    )
+/** "Chamar" (#1509), a row of the Session's ⋯ (#1533), which opens the
+ * dialog through `onOpen`. */
+function CallTrigger({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
       aria-haspopup="dialog"
-      className={className}
+      className={MENU_ROW}
       onClick={onOpen}
     >
-      {label}
+      <InlineIcon name="invite" />
+      {SESSION_QR.call}
     </button>
   )
 }
@@ -175,20 +152,13 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
   const heading = useId()
   const description = useId()
   const { onSubmit, busy, failed } = useMutationSubmit()
-  // The dialog opens only with the JavaScript: until the page hydrates the
-  // button waits disabled, or a tap would be lost (#984).
-  const live = useHydrated()
   return (
     <>
       <button
         type="button"
         // Destructive: danger's red, last in the menu (#934).
-        className={cx(
-          MENU_ROW,
-          'text-error disabled:cursor-default disabled:opacity-60',
-        )}
+        className={cx(MENU_ROW, 'text-error')}
         onClick={() => dialog.current?.showModal()}
-        disabled={!live}
       >
         {/* The bin of every Excluir (#1231), not a ×, which closes (#1298). */}
         <Icon name="trash" size={20} className="shrink-0" />
@@ -305,8 +275,7 @@ function DrawingSkeleton() {
  * its section (its Motivo), null in "Outras escolhas". */
 type SurpriseLook = { poster: string | null; reason: string | null }
 
-/** A link of the draw that, with the JavaScript, changes only the
- * address: the page draws in place, without reloading (#935). */
+/** A link of the draw that changes only the address: the page draws in place, without reloading (#935). */
 function InPlace({
   href,
   className,
@@ -337,49 +306,20 @@ type DrawnProps = {
   surprise: Surprise
   look: SurpriseLook | null
   confirm: Confirm
-  heading: string
-  /** In the sheet, whose header row says "Surpresa" next to the X (#1423): no heading of its own. */
-  inSheet: boolean
-}
-
-/** "Surpresa" over the draw on the page, before the JavaScript; in the sheet, its header says it. */
-function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
-  if (hidden) return null
-  return (
-    <h2 id={id} className="text-caption text-fg-2">
-      {SURPRISE.heading}
-    </h2>
-  )
 }
 
 /** The draw itself: the poster, the title, its Motivo, how the draw weighs, "Hoje é este" (Hoje é este's Confirmar) with
- * "Outro" beside it (#1457); once "Outro" drew them all, "Sortear de novo". On the page, "Deixa pra lá" too; in the sheet,
- * its X is that way out, with Esc, so the two never stand side by side (#1457). */
+ * "Outro" beside it (#1457); once "Outro" drew them all, "Sortear de novo". The sheet's X is the way out, with Esc (#1457). */
 function Drawn({
   page,
   surprise: { draw, after, drawing = false },
   look,
   confirm,
-  heading,
-  inSheet,
 }: DrawnProps) {
-  const drop = inSheet ? null : (
-    <InPlace href={page} className="underline">
-      {SURPRISE.drop}
-    </InPlace>
-  )
-  if (drawing && draw === null)
-    return (
-      <>
-        <DrawnHeading id={heading} hidden={inSheet} />
-        <DrawingSkeleton />
-        {drop && <p>{drop}</p>}
-      </>
-    )
+  if (drawing && draw === null) return <DrawingSkeleton />
   if (draw === null)
     return (
       <>
-        <DrawnHeading id={heading} hidden={inSheet} />
         <p className="text-fg-2">{SURPRISE.done}</p>
         <p className="flex flex-wrap items-center gap-sm">
           <InPlace
@@ -388,13 +328,11 @@ function Drawn({
           >
             {SURPRISE.again}
           </InPlace>
-          {drop}
         </p>
       </>
     )
   return (
     <>
-      <DrawnHeading id={heading} hidden={inSheet} />
       <DrawnFilm draw={draw} look={look} drawing={drawing} />
       <ConfirmForm
         confirm={confirm}
@@ -412,7 +350,6 @@ function Drawn({
           )
         }
       />
-      {drop && <p>{drop}</p>}
     </>
   )
 }
@@ -448,7 +385,7 @@ function DrawnFilm({
   )
 }
 
-/** The drawn film in a sheet over the Cartaz once the JavaScript is in (#935), the design system's (#1342), "Surpresa" in
+/** The drawn film in a sheet over the Cartaz (#935), the design system's (#1342), "Surpresa" in
  * its header row next to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa pra lá", which the sheet no
  * longer repeats as a link (#1457). */
 function SurpriseSheet({
@@ -474,8 +411,8 @@ function SurpriseSheet({
 
 /** Surpreenda-me (#652), for a Dono among the Presentes: the link that draws a film from the Session's list; drawn, the film
  * with its poster and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with `filme`), "Outro" (the address carries
- * every film drawn so far, so none repeats) and "Deixa pra lá", which records nothing. With the JavaScript the draw opens in
- * a sheet without reloading the page (#935); before it, in place on the page. `page` is the Session's page. */
+ * every film drawn so far, so none repeats) and the X, which records nothing. The draw opens in a
+ * sheet without reloading the page (#935). `page` is the Session's page. */
 function SessionSurprise({
   page,
   surprise,
@@ -488,8 +425,6 @@ function SessionSurprise({
   look?: SurpriseLook | null
   confirm: Confirm
 }) {
-  const heading = useId()
-  const hydrated = useHydrated()
   if (surprise === null)
     return (
       // A link, below Votar and Sugerir in weight (#934).
@@ -502,24 +437,10 @@ function SessionSurprise({
         </InPlace>
       </p>
     )
-  const drawn = (
-    <Drawn
-      page={page}
-      surprise={surprise}
-      look={look}
-      confirm={confirm}
-      heading={heading}
-      inSheet={hydrated}
-    />
-  )
-  if (hydrated) return <SurpriseSheet page={page}>{drawn}</SurpriseSheet>
   return (
-    <section
-      aria-labelledby={heading}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
-    >
-      {drawn}
-    </section>
+    <SurpriseSheet page={page}>
+      <Drawn page={page} surprise={surprise} look={look} confirm={confirm} />
+    </SurpriseSheet>
   )
 }
 
@@ -1023,7 +944,7 @@ const NominateSheet = lazy(async () => ({
   default: (await import('./nominate')).NominateSheet,
 }))
 
-/** A row that, with the JavaScript, opens a layer of the head's instead
+/** A row that opens a layer of the head's instead
  * of its page: the menu gives way to it (#935, #1533). */
 function LayerRow({
   href,
@@ -1036,12 +957,10 @@ function LayerRow({
   onOpen: () => void
   children: ReactNode
 }) {
-  const hydrated = useHydrated()
   return (
     <AppLink
       href={href}
       onClick={(event) => {
-        if (!hydrated) return
         event.preventDefault()
         onOpen()
       }}
@@ -1053,7 +972,7 @@ function LayerRow({
   )
 }
 
-/** Surpreenda-me (#652), in the ⋯ since #1533: with the JavaScript the
+/** Surpreenda-me (#652), in the ⋯ since #1533: the
  * draw opens in its sheet without reloading the page (#935). */
 function SurpriseRow({ page, onClose }: { page: string; onClose: () => void }) {
   const router = useRouter({ warn: false })
@@ -1134,11 +1053,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
     <ul className="flex flex-col">
       {invitable(page) && page.sessionLink && (
         <li>
-          <CallTrigger
-            url={page.sessionLink}
-            onOpen={onCall}
-            className={MENU_ROW}
-          />
+          <CallTrigger onOpen={onCall} />
         </li>
       )}
       {s.open && (

@@ -17,7 +17,6 @@ export default {
     list,
     covers: POSTERS,
     fractions: { tt9000601: 0.4 },
-    search: null,
   },
 } satisfies Meta<typeof FilmListEditor>
 

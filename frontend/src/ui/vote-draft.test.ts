@@ -16,7 +16,6 @@ import {
   parseDraft,
   undoLast,
   withRating,
-  withSkipped,
   withoutRating,
 } from './import-status'
 import {
@@ -266,7 +265,8 @@ describe('rating-draft', () => {
 
   describe('the draft’s steps', () => {
     it('takes back the last Nota, then the last Não vi, then nothing', () => {
-      const rated = withRating(withSkipped(EMPTY, 'tt2'), CAIS, 9)
+      const skipped = { ...EMPTY, skipped: ['tt2'], history: ['tt2'] }
+      const rated = withRating(skipped, CAIS, 9)
       expect(rated.history).toEqual(['tt2', CAIS.id])
       const back = undoLast(rated)
       expect(back.ratings).toEqual({})
@@ -307,7 +307,7 @@ describe('rating-draft', () => {
         controls: [
           { name: 'pedido', value: 'uma comédia' },
           { name: 'parecido', value: 'tt1,tt2' },
-          { name: 'com~iara', value: 'so', checked: true },
+          { name: 'com', value: 'iara' },
         ],
         step: draft.step,
       })

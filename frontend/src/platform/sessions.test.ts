@@ -370,30 +370,6 @@ describe('sessions', () => {
     })
   })
 
-  describe('parseSessionRequest, the plain form’s three-way seats (#1294)', () => {
-    it('reads a filter’s seat over its two fields, and the Programa’s Clima seats', () => {
-      const parsed = parse([
-        ['genero~Drama', 'sem'],
-        ['genero~Comedy', 'so'],
-        ['so-climas~leve', 'so'],
-        ['so-climas~tenso', ''],
-        ['climas~sombrio', 'so'],
-        ['climas~assustador', 'sem'],
-      ])
-      expect(parsed).toMatchObject({
-        ok: {
-          moods: expect.arrayContaining(['sombrio', 'leve']),
-          onlyMoods: ['leve'],
-          noMoods: ['assustador'],
-          filters: {
-            include: { genres: ['Comedy'] },
-            exclude: { genres: ['Drama'] },
-          },
-        },
-      })
-    })
-  })
-
   describe('parseSessionRequest, the Com field (#650)', () => {
     it('takes the people chosen, by QID, once each', () => {
       expect(parse([['com', 'Q9000001, Q9000002,Q9000001']])).toEqual({
@@ -879,121 +855,6 @@ describe('sessions', () => {
       expect(
         (await act(ler([['pedido', 'eu']], 'https://evil.example'))).status,
       ).toBe(403)
-    })
-  })
-
-  /** The Catálogo search of New Session posted with `fields`, as Bruno. */
-  const search = (fields: [string, string][], notes = new Notes()) =>
-    sessionRequestAction(
-      post([...fields, ['buscar-catalogo', 'sim']]),
-      BRUNO,
-      fake().sessions,
-      notes,
-      ORIGIN,
-    )
-
-  describe('the Catálogo search in sessionRequestAction', () => {
-    it('comes back with the search and the form as the Dono left it, opening nothing', async () => {
-      const notes = new Notes()
-      const { sessions, open } = fake()
-      const response = await sessionRequestAction(
-        post([
-          ...BASIC,
-          ['climas', 'leve'],
-          ['pedido', 'eu e a Iara'],
-          ['parecido', 'tt9000101'],
-          ['buscar', ' farol '],
-          ['buscar-catalogo', 'sim'],
-        ]),
-        BRUNO,
-        sessions,
-        notes,
-        ORIGIN,
-      )
-      expect(open).not.toHaveBeenCalled()
-      const location = new URL(response.to ?? '', ORIGIN)
-      expect(location.pathname).toBe('/sessoes/nova')
-      expect(location.searchParams.get('buscar')).toBe('farol')
-      const draft = newSessionDraft(
-        location.searchParams.get('nota') ?? undefined,
-        notes,
-      )
-      expect(draft).toEqual({
-        fields: {
-          attendees: ['bruno', 'iara'],
-          rule: 'default',
-          moods: ['leve'],
-          request: 'eu e a Iara',
-          similar: ['tt9000101'],
-        },
-        reading: null,
-      })
-    })
-  })
-
-  describe('the Catálogo search in sessionRequestAction, with Enter', () => {
-    it('keeps what “Ler” said about the sentence', async () => {
-      const notes = new Notes()
-      const reading = {
-        understood: ['Presente: Iara'],
-        notUnderstood: [],
-        ambiguities: [],
-      }
-      const before = notes.remember({
-        warnings: [],
-        addition: null,
-        form: { attendees: ['iara'] },
-        reading,
-      })
-      const response = await search([...BASIC, ['nota', before ?? '']], notes)
-      const token = new URL(response.to ?? '', ORIGIN).searchParams.get('nota')
-      expect(newSessionDraft(token ?? undefined, notes)?.reading).toEqual(
-        reading,
-      )
-    })
-
-    it('Enter with a search not run yet searches instead of opening', async () => {
-      const { sessions, open } = fake()
-      const response = await sessionRequestAction(
-        post([
-          ...BASIC,
-          ['buscar', 'farol'],
-          ['buscado', ''],
-          ['tecla', 'enter'],
-        ]),
-        BRUNO,
-        sessions,
-        new Notes(),
-        ORIGIN,
-      )
-      const location = new URL(response.to ?? '', ORIGIN)
-      expect(location.pathname).toBe('/sessoes/nova')
-      expect(location.searchParams.get('buscar')).toBe('farol')
-      expect(open).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('the Catálogo search in sessionRequestAction, run or empty', () => {
-    it('Enter with the search already run opens the Session', async () => {
-      const { sessions, open } = fake()
-      await sessionRequestAction(
-        post([
-          ...BASIC,
-          ['buscar', 'farol'],
-          ['buscado', 'farol'],
-          ['tecla', 'enter'],
-        ]),
-        BRUNO,
-        sessions,
-        new Notes(),
-        ORIGIN,
-      )
-      expect(open).toHaveBeenCalled()
-    })
-
-    it('with nothing typed, comes back to the form with no search', async () => {
-      const location = new URL((await search(BASIC)).to ?? '', ORIGIN)
-      expect(location.searchParams.has('buscar')).toBe(false)
     })
   })
 
@@ -3184,7 +3045,6 @@ describe('lists', () => {
     ranked: false,
     visibility: 'private',
     items: [],
-    query: '',
     ...changes,
   })
 
@@ -4306,59 +4166,6 @@ describe('feedback', () => {
       expect(response.to).toBe(location)
       expect(log.mock.calls.length > 0).toBe(code === 'missing_database')
       log.mockRestore()
-    })
-  })
-
-  /** The feedback form posted with `fields`, as Bruno, on a fake. */
-  const search = (fields: Record<string, string>, notes = new Notes()) => {
-    const { feedback, record } = feedbackFake()
-    const response = feedbackAction(
-      feedbackPost(fields),
-      FEEDBACK_SESSION.id,
-      FEEDBACK_OWNER,
-      feedback,
-      notes,
-      ORIGIN,
-    )
-    return { response, record }
-  }
-  const searched = (location: string | undefined) =>
-    new URL(location ?? '', ORIGIN)
-
-  describe('the Catálogo search in feedbackAction, with Enter', () => {
-    it('Enter with a title not searched yet searches instead of recording', async () => {
-      const { response, record } = search({
-        filme: 'outro',
-        busca: 'fronteira',
-        buscado: '',
-        tecla: 'enter',
-        'reacao.bruno': 'nota:8',
-      })
-      const location = searched((await response).to)
-      expect(location.searchParams.get('buscar')).toBe('fronteira')
-      expect(record).not.toHaveBeenCalled()
-    })
-
-    it('Enter with the title already searched, or a click on the button, records', async () => {
-      const enter = search({
-        filme: 'outro',
-        busca: 'Café Amargo',
-        buscado: 'Café Amargo',
-        tecla: 'enter',
-        'reacao.bruno': 'nota:8',
-      })
-      expect((await enter.response).to).toBe(
-        '/sessoes/2026-11-20-quim?feito=contada',
-      )
-      const click = search({
-        filme: 'outro',
-        busca: 'Café Amargo',
-        buscado: '',
-        'reacao.bruno': 'nota:8',
-      })
-      expect((await click.response).to).toBe(
-        '/sessoes/2026-11-20-quim?feito=contada',
-      )
     })
   })
 

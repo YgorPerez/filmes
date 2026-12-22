@@ -350,14 +350,9 @@ export async function applyListEdit(
   poster: Owner,
   engine: Engine,
 ) {
-  const { query, ...list } = data
-  const editor = listEditorPath(list.id)
-  const outcome = await runListSave(engine, poster, list)
+  const editor = listEditorPath(data.id)
+  const outcome = await runListSave(engine, poster, data)
   if (outcome.exitCode !== 0) return refused(editor, refusalOf(outcome))
-  if (query)
-    return destination(
-      `${editor}?buscar=${encodeURIComponent(query)}#adicionar`,
-    )
   return destination(`${editor}?feito=salva`)
 }
 
