@@ -1,9 +1,8 @@
 import { type MouseEvent, type ReactNode } from 'react'
 import { cx } from './cx'
-import { AppLink } from './button'
+import { FormButton, AppLink } from './button'
 import { fadeOf, useHiddenEdges } from './hidden-edges'
 import { InlineIcon } from './icons'
-import { formButtonClass, PRESSED_PILL } from './button-class'
 import { MarkText } from './option'
 
 // The segmented control as links (#992): two to four views of one page (Filmes · Séries, Data · Nota prevista), each
@@ -115,18 +114,15 @@ export function PressedPill({
   children: string
 }) {
   return (
-    <button
+    <FormButton
       type="button"
       aria-pressed={pressed}
       onClick={() => onChange(!pressed)}
-      className={formButtonClass({
-        variant: 'option',
-        className: `gap-sm ${PRESSED_PILL}`,
-      })}
+      variant="toggle"
     >
       {pressed && <InlineIcon name="check" className="size-4 shrink-0" />}
       <MarkText>{children}</MarkText>
-    </button>
+    </FormButton>
   )
 }
 

@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { Checkbox } from './shadcn/checkbox'
 import {
   type CsvKindField,
   type CsvColumn,
@@ -14,7 +16,6 @@ import {
 import type { PreviewRow } from '@filmes/engine'
 import { guestImportSubmit, importActionSubmit } from '#/content/operations'
 import { useId, useState, type ReactNode } from 'react'
-import { FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { FilmTitle } from './ds/film-cover'
@@ -1075,25 +1076,18 @@ function UserForm({
       {(busy) => (
         <>
           <FieldLabel label={TRAKT_SYNC.user} hint={TRAKT_SYNC.userHint}>
-            <input
+            <Input
               type="text"
               name="usuario"
               required
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              className={FIELD}
             />
           </FieldLabel>
           {!own && (
             <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
-              <input
-                type="checkbox"
-                name="consentimento"
-                value="sim"
-                required
-                className="mt-0.5 size-5 shrink-0 accent-ink"
-              />
+              <Checkbox name="consentimento" value="sim" required />
               <span>{TRAKT_SYNC.consent(name)}</span>
             </label>
           )}

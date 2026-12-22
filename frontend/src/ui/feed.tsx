@@ -1,4 +1,4 @@
-import { AppLink, BusyLabel } from './ds/button'
+import { Button, FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   type ReactNode,
   useEffect,
@@ -18,7 +18,7 @@ import type {
   WriteupsScreenPage,
 } from '#/platform/lists'
 import { shortDate, TAB_LANDINGS } from './dates'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Icon } from './ds/icons'
@@ -76,20 +76,20 @@ function MoreButton({
           {words.failed}
         </p>
       )}
-      <button
+      <FormButton
         type="button"
         aria-disabled={more.loading}
         onClick={() => {
           if (!more.loading) onMore()
         }}
-        className={formButtonClass({ variant: 'option' })}
+        variant="option"
       >
         <BusyLabel
           busy={more.loading}
           label={failed ? words.retry : words.more}
           pending={words.loading}
         />
-      </button>
+      </FormButton>
     </div>
   )
 }
@@ -271,15 +271,9 @@ export function ProfileSearch({
             autoComplete="off"
           />
         </div>
-        <button
-          type="submit"
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'min-h-12',
-          })}
-        >
+        <Button type="submit" variant="secondary" className="min-h-12">
           {t.submit}
-        </button>
+        </Button>
       </form>
       {query !== '' && <Results query={query} results={results} />}
       {suggest && <Suggestions suggestions={suggestions} />}

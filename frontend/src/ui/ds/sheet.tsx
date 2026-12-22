@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { SheetSize } from '../shadcn/sheet'
-import { onDemand } from './on-demand'
+import { onDemand, useOnceOpen } from './on-demand'
 
 // The sheet (#986, #1342): the one layer the design system has, the one every screen's sheet is. On the phone it
 // rises from the bottom, never taller than 85% of the screen, with a handle on top: `auto` as tall as its content (a
@@ -57,34 +57,7 @@ const dialog = onDemand(async () => (await import('./sheet-dialog')).default)
 export const preloadSheet = dialog.preload
 
 export function Sheet(props: SheetProps) {
-  // Fixed when it first opens: at once, or after its module arrives.
-  const [drawn, setDrawn] = useState(() => drawing(props.open))
-  if (drawn === null && props.open) setDrawn(drawing(true))
-  usePreloadOnPress(drawn === null)
+  const drawn = useOnceOpen(dialog, props.open)
   if (drawn === null) return null
   return dialog.draw(drawn === 'now', props, null)
-}
-
-const drawing = (open: boolean) =>
-  open ? (dialog.isLoaded() ? 'now' : 'loading') : null
-
-/** Starts loading the open sheet at the first press of a button, the
- * intent that comes before a sheet opens. */
-function usePreloadOnPress(waiting: boolean) {
-  useEffect(() => {
-    if (!waiting) return
-    const press = (event: Event) => {
-      if (!(event.target instanceof Element)) return
-      if (event.target.closest('button, [role="button"]') === null) return
-      void dialog.preload()
-      stop()
-    }
-    const stop = () => {
-      document.removeEventListener('pointerdown', press, true)
-      document.removeEventListener('keydown', press, true)
-    }
-    document.addEventListener('pointerdown', press, true)
-    document.addEventListener('keydown', press, true)
-    return stop
-  }, [waiting])
 }

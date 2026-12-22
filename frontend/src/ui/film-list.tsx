@@ -1,3 +1,4 @@
+import { Checkbox } from './shadcn/checkbox'
 import { saveEdit } from '#/content/edits'
 import { listVersion, newList } from '@filmes/finder/edits'
 import { editOf, cloneList } from '#/content/lists'
@@ -48,8 +49,8 @@ import {
 } from './ds/icons'
 import { useBeforeUnload, usePostedFeedback } from './mutation-submit'
 import { Option, OptionHint, MarkText } from './ds/option'
-import { AppLink, Button, BusyLabel } from './ds/button'
-import { buttonClass, CHOICE_PILL } from './ds/button-class'
+import { AppLink, Button, BusyLabel, FormButton } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import {
   FILM_LIST,
@@ -585,8 +586,6 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
   )
 }
 
-const ARROW = buttonClass({ variant: 'secondary', className: 'w-11 px-0' })
-
 /** A film of the Lista: its place when numbered, a small poster, the
  * title, her note, and the arrows and "Tirar". An empty note is a "+ comentário" button until she opens it (#1044): five empty
  * boxes were 1 000 px of nothing. On a phone the row is three lines (the
@@ -665,17 +664,15 @@ function Row({
         </h3>
       </div>
       {folded ? (
-        <button
+        <Button
           type="button"
           aria-label={films.addNoteLabel(name)}
           onClick={() => setNoting(true)}
-          className={buttonClass({
-            variant: 'quiet',
-            className: '-ml-2 self-start sm:ml-0 sm:self-center',
-          })}
+          variant="quiet"
+          className="-ml-2 self-start sm:ml-0 sm:self-center"
         >
           {films.addNote}
-        </button>
+        </Button>
       ) : (
         <div ref={noteBox} className="sm:order-last sm:basis-full">
           <TextArea
@@ -690,35 +687,37 @@ function Row({
         </div>
       )}
       <div className="flex flex-wrap gap-2 sm:shrink-0">
-        <button
+        <Button
           type="button"
           id={buttonId(item.film, 'up')}
           disabled={index === 0}
           aria-label={films.up(name)}
           onClick={() => onMove(-1)}
-          className={ARROW}
+          variant="secondary"
+          size="square"
         >
           <Icon name="chevronDown" className="rotate-180" />
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           id={buttonId(item.film, 'down')}
           disabled={index === count - 1}
           aria-label={films.down(name)}
           onClick={() => onMove(1)}
-          className={ARROW}
+          variant="secondary"
+          size="square"
         >
           <Icon name="chevronDown" />
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           id={buttonId(item.film, 'remove')}
           aria-label={films.remove(name)}
           onClick={onRemove}
-          className={buttonClass({ variant: 'secondary' })}
+          variant="secondary"
         >
           {films.removeText}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -911,9 +910,9 @@ function ListActions({
       submit={() => cloneList({ data: { id } })}
       className="flex flex-col items-start gap-1.5 font-ui"
     >
-      <button type="submit" className={buttonClass({ variant: 'secondary' })}>
+      <Button type="submit" variant="secondary">
         {FILM_LIST.clone}
-      </button>
+      </Button>
       <span className="text-caption text-fg-2">{FILM_LIST.cloneLead}</span>
     </MutationForm>
   )
@@ -1862,17 +1861,17 @@ function HouseholdPill({
   busy: boolean
 }) {
   return (
-    <button
+    <FormButton
       type="submit"
       name="usar-casa"
       value={household.household}
       disabled={busy}
       aria-pressed={pressed}
-      className={CHOICE_PILL}
+      variant="pill"
     >
       {pressed && <OnlyOursIcon name="check" className="size-4 shrink-0" />}
       <MarkText>{household.name}</MarkText>
-    </button>
+    </FormButton>
   )
 }
 
@@ -1913,15 +1912,15 @@ export function HouseholdChips({
           />
         ))}
         {current && (
-          <button
+          <FormButton
             type="submit"
             name="usar-casa"
             value=""
             disabled={busy}
-            className={CHOICE_PILL}
+            variant="pill"
           >
             <MarkText>{copy.clear}</MarkText>
-          </button>
+          </FormButton>
         )}
       </div>
       {/* Chosen, the pressed pill says so; the line is only for what the
@@ -1977,12 +1976,10 @@ function Service({
   return (
     <li className="flex">
       <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
-        <input
-          type="checkbox"
+        <Checkbox
           name="servico"
-          value={service.id}
+          value={String(service.id)}
           defaultChecked={checked}
-          className="size-5 shrink-0 accent-ink"
         />
         <ServiceLogo
           name={onlyOursNameOf(service)}

@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { Button } from './ds/button'
 import { ownerQuery } from '#/content/owner'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
@@ -11,7 +13,6 @@ import {
 } from '#/content/paths'
 import { AvatarGallery } from './ds/avatar-gallery'
 import { Alert, PlainNotice } from './ds/notice'
-import { buttonClass } from './ds/button-class'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { SelectField } from './person-parts'
@@ -123,9 +124,9 @@ function PreferencesForm({
           {status === 'failed' ? (
             <div role="alert" className="flex flex-wrap items-center gap-2">
               Não foi possível salvar. Confira a conexão.
-              <button type="button" onClick={changed} className={buttonClass()}>
+              <Button type="button" onClick={changed}>
                 Tentar novamente
-              </button>
+              </Button>
             </div>
           ) : (
             <p role="status">
@@ -415,8 +416,8 @@ function PinSettings({
         <input type="hidden" name="pessoa" value={profile.person} />
         <label className="flex flex-col gap-2">
           Novo PIN
-          <input
-            className="min-h-touch w-36 rounded-md border border-line bg-surface px-3"
+          <Input
+            className="w-36"
             type="password"
             inputMode="numeric"
             autoComplete="new-password"
@@ -426,19 +427,19 @@ function PinSettings({
             maxLength={4}
           />
         </label>
-        <button className={buttonClass({ variant: 'secondary' })} type="submit">
+        <Button variant="secondary" type="submit">
           Salvar PIN
-        </button>
+        </Button>
         {profile.protected && (
-          <button
-            className={buttonClass({ variant: 'quiet' })}
+          <Button
+            variant="quiet"
             type="submit"
             formNoValidate
             name="remover"
             value="sim"
           >
             Remover PIN
-          </button>
+          </Button>
         )}
       </form>
     </Panel>

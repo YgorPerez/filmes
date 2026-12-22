@@ -5,7 +5,7 @@ import {
   type TrailerDevice,
 } from '@filmes/finder/home'
 import { useState, useSyncExternalStore } from 'react'
-import { AppLink } from './button'
+import { Button, AppLink } from './button'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
@@ -42,9 +42,6 @@ const FRAMES = {
 } as const
 
 type Frame = keyof typeof FRAMES
-
-export const HERO_FOCUS =
-  'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg'
 
 /** The device, read after hydration: the server renders no trailer. */
 function readDevice(): TrailerDevice {
@@ -161,24 +158,22 @@ export function HeroActions({
         data-home-row={-1}
         className={buttonClass({
           variant: primary ? 'primary' : 'secondary',
-          className: HERO_FOCUS,
+          size: 'hero',
         })}
       >
         <PlayIcon />
         {heroAction(film).label}
       </AppLink>
       {ask && (
-        <button
+        <Button
           type="button"
           data-home-row={-1}
           onClick={ask}
-          className={buttonClass({
-            variant: 'secondary',
-            className: HERO_FOCUS,
-          })}
+          variant="secondary"
+          size="hero"
         >
           Ver trailer
-        </button>
+        </Button>
       )}
     </div>
   )

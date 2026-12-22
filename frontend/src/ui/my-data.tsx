@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { SessionButton } from './session-button'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { deleteAccount } from '#/content/people'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
@@ -10,7 +12,7 @@ import {
   myTastePath,
 } from '#/content/paths'
 import { longDate, YOU_BACK, shortDate } from './dates'
-import { buttonClass, FIELD } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
 import { Screen } from './ds/page-head'
@@ -42,7 +44,6 @@ import {
   type PushLink,
 } from './my-taste-queries'
 import { openStorage } from './billboard-marks'
-import { buttonVariants } from './session-actions'
 import { useBlocker } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
 import { Checkbox } from './shadcn/checkbox'
@@ -186,25 +187,21 @@ export function AccountDeletionScreen({
                     : { id: errorId, text: ACCOUNT_DELETION.errors[error] }
                 }
               >
-                <input
+                <Input
                   name="confirmar"
                   required
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  className={FIELD}
                   aria-invalid={error === 'handle'}
                   aria-describedby={error === undefined ? undefined : errorId}
                 />
               </FieldLabel>
               <div className="flex flex-wrap gap-sm">
-                <button
-                  type="submit"
-                  className={buttonClass({ variant: 'danger' })}
-                >
+                <Button type="submit" variant="danger">
                   <Icon name="trash" size={20} />
                   {ACCOUNT_DELETION.submit}
-                </button>
+                </Button>
                 <AppLink
                   href={cancel}
                   className={buttonClass({ variant: 'secondary' })}
@@ -321,17 +318,13 @@ function Preview({ token, report }: PreviewProps) {
 
           <div className="flex flex-wrap items-center gap-xs">
             {added.length > 0 && (
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ variant: 'secondary' })}
-              >
+              <Button type="submit" disabled={busy} variant="secondary">
                 <BusyLabel
                   busy={busy}
                   label={copy.confirm}
                   pending={copy.restoring}
                 />
-              </button>
+              </Button>
             )}
             <AppLink
               href={myTastePath('dados', 'meus-dados')}
@@ -385,20 +378,18 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
             copy={copy.file.copy}
             error={refusal && copy.refusals[refusal]}
           />
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'self-start',
-            })}
+            variant="secondary"
+            className="self-start"
           >
             <BusyLabel
               busy={busy}
               label={copy.preview}
               pending={copy.reading}
             />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -589,15 +580,15 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
             {COPY.since(shortDate(device.createdOn))}
           </span>
         </p>
-        <button
+        <Button
           type="button"
           disabled={busy}
           aria-label={COPY.removeLabel(device.device)}
           onClick={() => onRemove(device.endpoint)}
-          className={buttonClass({ variant: 'quiet' })}
+          variant="quiet"
         >
           {COPY.remove}
-        </button>
+        </Button>
       </div>
       <fieldset className="flex flex-wrap gap-x-xl gap-y-sm">
         <legend className="sr-only">{COPY.kindsLabel(device.device)}</legend>
@@ -751,26 +742,26 @@ function PushOfferPanel({
           </p>
           {failure && <Alert>{PUSH_OFFER.failure[failure]}</Alert>}
           <div className="flex flex-wrap items-center gap-md">
-            <button
+            <SessionButton
               type="button"
               disabled={state === 'busy'}
               onClick={onYes}
-              className={buttonVariants({ variant: 'option' })}
+              variant="option"
             >
               <BusyLabel
                 busy={state === 'busy'}
                 label={PUSH_OFFER.yes}
                 pending={PUSH_OFFER.busy}
               />
-            </button>
-            <button
+            </SessionButton>
+            <SessionButton
               type="button"
               disabled={state === 'busy'}
               onClick={onLater}
-              className={buttonVariants({ variant: 'link' })}
+              variant="link"
             >
               {PUSH_OFFER.later}
-            </button>
+            </SessionButton>
           </div>
         </>
       )}

@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
@@ -1026,10 +1027,9 @@ function VlcOptions({
             Áudio em {spokenLabel([options.language])} não confirmado. Talvez
             você precise escolher a faixa no VLC.
           </p>
-          <select
+          <NativeSelect
             ref={picker}
             aria-label="Fonte para o VLC"
-            className="min-h-11 w-full min-w-0 bg-raised"
             disabled={checking}
             value={selected}
             onChange={(e) => {
@@ -1038,11 +1038,11 @@ function VlcOptions({
             }}
           >
             {options.files.map((d, i) => (
-              <option key={d.fileId} value={i}>
+              <NativeSelectOption key={d.fileId} value={i}>
                 {sourceLabel(d)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           <VlcGuidance resume={confirmed} />
           <span role="status">{status}</span>
           <button

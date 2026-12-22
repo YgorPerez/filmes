@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import {
   useEffect,
   useId,
@@ -51,7 +52,7 @@ import { controlValues } from './session-actions'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
-import { formButtonClass, FIELD } from './ds/button-class'
+import { formButtonClass } from './ds/button-class'
 
 // The list filters of Pedir filme and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
 // of its own (the Climas' Só de and Nada de in Clima, the people in Parecido, the services in Onde assistir, the
@@ -1221,7 +1222,7 @@ export function TagPicker({
           ))}
         </ul>
       )}
-      <input
+      <Input
         id={field}
         type="search"
         value={query}
@@ -1234,7 +1235,6 @@ export function TagPicker({
         }}
         autoComplete="off"
         enterKeyHint="search"
-        className={`${FIELD} w-full`}
       />
       <p id={hint} className="text-meta text-ink-2">
         {searching ? TAG_PICKER.searching : said}

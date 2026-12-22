@@ -1,7 +1,7 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { cx } from './cx'
 import { ShadcnSheet, SheetContent, SheetFooter } from '../shadcn/sheet'
-import { useDragClose, useModal } from './sheet-behaviour'
+import { useDragClose, usePlacedModal } from './sheet-behaviour'
 import { SheetHeader } from './sheet-header'
 import type { SheetProps } from './sheet'
 
@@ -33,20 +33,14 @@ export default function SheetDialog({
   initialFocus,
   ...panel
 }: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const describing = useId()
-  // The dialog comes a render after the sheet (`shadcn/sheet.tsx`).
-  const [placed, setPlaced] = useState(false)
-  useModal(ref, open && placed, initialFocus)
+  const { ref, place } = usePlacedModal(open, initialFocus)
   const drag = useDragClose(ref, onClose)
   return (
     <ShadcnSheet open={open} onClose={onClose}>
       <SheetContent
-        ref={(dialog) => {
-          ref.current = dialog
-          setPlaced(dialog !== null)
-        }}
+        ref={place}
         onCancel={onClose}
         // Focusable from the script, never by Tab.
         tabIndex={-1}

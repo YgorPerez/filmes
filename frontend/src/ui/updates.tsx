@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { syncingEdits, hasPendingEdits } from '#/content/edits'
 import { submitting } from './mutation-submit'
-import { buttonClass } from './ds/button-class'
+import { Button } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 import { WEB_VERSION, History, News } from './releases'
 
@@ -122,18 +122,15 @@ export function Updates() {
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <p className="text-caption text-fg-2">{WEB_VERSION}</p>
-        <button
+        <Button
           type="button"
           disabled={busy}
-          className={
-            waiting
-              ? buttonClass({ variant: 'secondary' })
-              : buttonClass({ variant: 'quiet', className: '-mx-2' })
-          }
+          variant={waiting ? 'secondary' : 'quiet'}
+          className={waiting ? undefined : '-mx-2'}
           onClick={update}
         >
           {waiting ? 'Atualizar agora' : 'Verificar atualizações'}
-        </button>
+        </Button>
       </div>
       <p role="status">{message}</p>
     </section>

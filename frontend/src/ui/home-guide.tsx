@@ -1,3 +1,4 @@
+import { SessionButton } from './session-button'
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import { useEffect, useState, type ReactNode, Suspense, lazy } from 'react'
@@ -61,18 +62,18 @@ function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
       action="/inicio/pular"
     >
       {(skipping) => (
-        <button
+        <SessionButton
           type="submit"
           aria-label={skipping ? undefined : guide.skipLabel(name)}
           disabled={skipping}
-          className={buttonVariants({ variant: 'link', className: 'px-sm' })}
+          variant="skip"
         >
           <BusyLabel
             busy={skipping}
             label={guide.skip}
             pending={guide.skipping}
           />
-        </button>
+        </SessionButton>
       )}
     </ValidatedForm>
   )
@@ -114,11 +115,12 @@ export function CopyAddress({
   }
   return (
     <>
-      <button
+      <SessionButton
         type="button"
         onClick={copy}
         disabled={!live}
-        className={buttonVariants({ variant: 'option', className: 'shrink-0' })}
+        variant="option"
+        className="shrink-0"
       >
         <InlineIcon
           name={state === 'copied' ? 'check' : 'copy'}
@@ -148,7 +150,7 @@ export function CopyAddress({
             {HOME.guide.copied}
           </span>
         </span>
-      </button>
+      </SessionButton>
       {/* Where to paste goes to the screen reader; the button already says
           Copiado. Only the refusal takes a line (#1238). */}
       <span

@@ -5,6 +5,7 @@ import {
   formButtonClass,
   type ButtonSize,
   type ButtonVariant,
+  type SeatState,
 } from '../ds/button-class'
 import { cn } from './utils'
 
@@ -25,12 +26,14 @@ function ShadcnButton({
   className,
   variant,
   size,
+  selected,
+  excluded,
   type = 'button',
   ...props
 }: ComponentProps<'button'> & {
   variant?: ButtonVariant
   size?: ButtonSize | 'icon'
-}) {
+} & SeatState) {
   return (
     <button
       data-slot="button"
@@ -38,7 +41,7 @@ function ShadcnButton({
       className={
         size === 'icon'
           ? cn(ICON, className)
-          : buttonClass({ variant, size, className })
+          : buttonClass({ variant, size, selected, excluded, className })
       }
       {...props}
     />

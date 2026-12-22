@@ -1,3 +1,5 @@
+import { Checkbox } from './shadcn/checkbox'
+import { SessionButton } from './session-button'
 import { SESSION_PARAMS, fieldsOf, listStateOf } from '#/content/gallery-search'
 import {
   type SessionRequestForm,
@@ -29,6 +31,7 @@ import {
 } from '#/content/session-request'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -38,6 +41,7 @@ import {
   useEffectEvent,
   useId,
   type FormEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { useHydrated, MutationForm, ValidatedForm } from './post-form'
@@ -93,7 +97,7 @@ import {
   GROUP_PICK,
   withListsOf,
 } from './request-summary'
-import { controlValues, buttonVariants } from './session-actions'
+import { controlValues } from './session-actions'
 import { PROGRAMS, SESSIONS, spoken, SESSION_EDIT } from './billboard-lines'
 import { Option, MarkText, OptionHint } from './ds/option'
 import {
@@ -104,7 +108,7 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
-import { AppLink, BusyLabel } from './ds/button'
+import { Button, AppLink, BusyLabel, FormButton } from './ds/button'
 import {
   sessionRequestSubmit,
   sessionPrepareSubmit,
@@ -162,7 +166,6 @@ import { ScreenBackLink } from './ds/screen-back-link'
 import { TriChip } from './ds/chip'
 import { Segmented } from './ds/segmented'
 import { useRouter } from '@tanstack/react-router'
-import { buttonClass, CHOICE_PILL } from './ds/button-class'
 import { cx } from './ds/cx'
 import { FoldRow } from './ds/fold-row'
 import { flushSync } from 'react-dom'
@@ -630,17 +633,13 @@ function StepNav({
   return (
     <div className="flex flex-wrap items-center justify-end gap-sm">
       {now}
-      <button
-        type="button"
-        onClick={flow.next}
-        className={buttonClass({ variant: 'primary' })}
-      >
+      <Button type="button" onClick={flow.next} variant="primary">
         {flow.screen === STEPS[STEPS.length - 1]
           ? REQUEST_STEPS.toSummary
           : flow.screen === 'quem'
             ? 'Ajustar pedido'
             : REQUEST_STEPS.next}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -688,15 +687,15 @@ function TimeChip({
   children: string
 }) {
   return (
-    <button
+    <FormButton
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={CHOICE_PILL}
+      variant="pill"
     >
       {pressed && <InlineIcon name="check" className="size-4 shrink-0" />}
       <MarkText>{children}</MarkText>
-    </button>
+    </FormButton>
   )
 }
 
@@ -2066,34 +2065,78 @@ function linesOf(
     : null
 }
 
+/** Saves the draft of `form` at step `at`. With no edit (`edited` is null) a
+ * stored draft only moves to that step. */
+function saveDraft(
+  owner: NewSessionFormProps['owner'],
+  form: HTMLFormElement | null,
+  edited: number | null,
+  at: StepScreenId,
+) {
+  if (!owner) return
+  if (edited === null) {
+    const stored = parseRequestDraft(storedRequestDraft(owner))
+    if (stored) {
+      if (stored.step !== at) saveRequestDraft(owner, { ...stored, step: at })
+      return
+    }
+  } else if (edited !== requestDraftClears()) return
+  if (form) saveRequestDraft(owner, { controls: controlsOf(form), step: at })
+}
+
+/** Runs `leave` as the page is hidden or left, and as the component goes. */
+function useOnLeave(leave: () => void) {
+  const run = useEffectEvent(leave)
+  // A layout effect: as the form goes away, its cleanup runs while the
+  // controls still give their values to the form's data.
+  useLayoutEffect(() => {
+    const onLeave = () => run()
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') run()
+    }
+    window.addEventListener('pagehide', onLeave)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('pagehide', onLeave)
+      document.removeEventListener('visibilitychange', onHidden)
+      run()
+    }
+  }, [])
+}
+
+const formText = (form: HTMLFormElement) => JSON.stringify(controlsOf(form))
+
 /** Keeps the Pedir filme draft (#1690). Reading the whole form is the slow
  * part, so it is not read on every keystroke: an edit marks the draft, read
  * when the step changes, the form goes away (the page left in the app) or
- * the page is hidden or left in the browser. A step change with no edit
- * only moves the step of the saved draft. */
+ * the page is hidden or left in the browser. A tap may be an edit too (a
+ * list filter, a film, a tag are buttons, with no `input` to hear): the form
+ * as it was before the first one says whether it changed (#2870). A step
+ * change with no edit only moves the step of the saved draft. */
 function useDraftSaver(props: NewSessionFormProps) {
   const { owner, initialized, restoring, flow } = props
   const form = useRef<HTMLFormElement | null>(null)
   // The clears count when she last edited, or null with no edit to save.
   const pending = useRef<number | null>(null)
-  const save = useEffectEvent((step?: StepScreenId) => {
-    const edited = pending.current
+  const tap = useRef<{ clears: number; before: string } | null>(null)
+  const takeEdit = () => {
+    const { current } = tap
+    const edited =
+      pending.current ??
+      (current && form.current && formText(form.current) !== current.before
+        ? current.clears
+        : null)
     pending.current = null
-    if (!owner) return
-    const at = step ?? flow.screen
-    if (edited === null) {
-      const stored = parseRequestDraft(storedRequestDraft(owner))
-      if (stored) {
-        if (stored.step !== at) saveRequestDraft(owner, { ...stored, step: at })
-        return
-      }
-    } else if (edited !== requestDraftClears()) return
-    if (form.current)
-      saveRequestDraft(owner, { controls: controlsOf(form.current), step: at })
+    tap.current = null
+    return edited
+  }
+  useOnLeave(() => {
+    const edited = takeEdit()
+    if (edited !== null) saveDraft(owner, form.current, edited, flow.screen)
   })
-  const flush = useEffectEvent(() => {
-    if (pending.current !== null) save()
-  })
+  const moved = useEffectEvent((at: StepScreenId) =>
+    saveDraft(owner, form.current, takeEdit(), at),
+  )
   const step = flow.screen
   useEffect(() => {
     if (!owner || !initialized.current || restoring.current) return
@@ -2101,26 +2144,22 @@ function useDraftSaver(props: NewSessionFormProps) {
       form.current = document.querySelector<HTMLFormElement>(
         'form[action="/sessoes/nova/enviar"]',
       )
-    save(step)
+    moved(step)
   }, [step, initialized, owner, restoring])
-  useEffect(() => {
-    const onLeave = () => flush()
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') flush()
-    }
-    window.addEventListener('pagehide', onLeave)
-    document.addEventListener('visibilitychange', onHidden)
-    return () => {
-      window.removeEventListener('pagehide', onLeave)
-      document.removeEventListener('visibilitychange', onHidden)
-      flush()
-    }
-  }, [])
   return {
     edited: (event: FormEvent<HTMLFormElement>) => {
       if (!owner || !initialized.current || restoring.current) return
       form.current = event.currentTarget
       pending.current = requestDraftClears()
+    },
+    tapped: (event: MouseEvent<HTMLFormElement>) => {
+      if (!owner || !initialized.current || restoring.current) return
+      if (pending.current !== null || tap.current !== null) return
+      form.current = event.currentTarget
+      tap.current = {
+        clears: requestDraftClears(),
+        before: formText(event.currentTarget),
+      }
     },
   }
 }
@@ -2165,6 +2204,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       }}
       onChange={heard.listen}
       onInput={saver.edited}
+      onClickCapture={saver.tapped}
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
     >
@@ -2223,17 +2263,13 @@ function useRefusedStep(
 function RecommendNow({ busy }: { busy: string | null }) {
   const disabled = busy !== null
   return (
-    <button
-      type="submit"
-      disabled={disabled}
-      className={buttonVariants({ variant: 'option' })}
-    >
+    <SessionButton type="submit" disabled={disabled} variant="option">
       <BusyLabel
         busy={disabled && busy !== 'ler' && busy !== 'continuar'}
         label={REQUEST_STEPS.now}
         pending={SESSIONS.form.submitting}
       />
-    </button>
+    </SessionButton>
   )
 }
 
@@ -2721,38 +2757,34 @@ function BarButtons({
   return (
     <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
       {today && (
-        <button
+        <SessionButton
           type="button"
           onClick={choice.another}
           disabled={disabled}
-          className={buttonVariants({ variant: 'option' })}
+          variant="option"
         >
           {form.another}
-        </button>
+        </SessionButton>
       )}
       {today && (
-        <button
+        <SessionButton
           type="submit"
           name="continuar"
           value={today.id}
           disabled={disabled}
-          className={buttonVariants({ variant: 'primary' })}
+          variant="primary"
         >
           {form.continueToday}
-        </button>
+        </SessionButton>
       )}
       {today ? null : (
-        <button
-          type="submit"
-          disabled={disabled}
-          className={buttonVariants({ variant: 'primary' })}
-        >
+        <SessionButton type="submit" disabled={disabled} variant="primary">
           <BusyLabel
             busy={disabled && busy !== 'ler' && busy !== 'continuar'}
             label={form.submit}
             pending={form.submitting}
           />
-        </button>
+        </SessionButton>
       )}
     </div>
   )
@@ -2984,21 +3016,21 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
         key={preset.name}
         className="flex w-full min-w-0 flex-col items-start gap-2xs min-[560px]:w-auto min-[560px]:max-w-72"
       >
-        <button
+        <FormButton
           type="submit"
           name="programa"
           value={preset.name}
           disabled={busy !== null}
           aria-pressed={marked}
           aria-describedby={`${id}-${index}`}
-          className={CHOICE_PILL}
+          variant="pill"
         >
           {marked && <InlineIcon name="check" className="size-4 shrink-0" />}
           <MarkText>{preset.name}</MarkText>
           {preset.own && (
             <span className="text-caption font-normal">{PROGRAMS.own}</span>
           )}
-        </button>
+        </FormButton>
         <p
           id={`${id}-${index}`}
           className="w-full px-sm text-caption text-pretty text-fg-2"
@@ -3149,13 +3181,12 @@ function GroupCard({
   return (
     <label className="flex min-w-0 cursor-pointer flex-col gap-xs rounded-md border border-line bg-raised p-sm has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-disabled:cursor-default has-disabled:opacity-60">
       <span className="flex items-start gap-xs">
-        <input
-          type="checkbox"
+        <Checkbox
           name="grupo"
-          value={group.id}
+          value={String(group.id)}
+          checked={checked}
           disabled={full && !checked}
-          onChange={(e) => onToggle(e.target.checked)}
-          className="mt-[2px] size-5 shrink-0 accent-brand"
+          onCheckedChange={onToggle}
         />
         <span className="text-control-s font-bold text-balance text-fg">
           {group.name}
@@ -3207,24 +3238,23 @@ function GroupPickBar({
         {GROUP_PICK.picked(picked, max)}
         <span className="sr-only">{GROUP_PICK.pickedSr}</span>
       </p>
-      <button
+      <SessionButton
         type="submit"
         name="acao"
         value="nenhum"
         disabled={busy}
-        className={buttonVariants({ variant: 'option' })}
+        variant="option"
       >
         {GROUP_PICK.none}
-      </button>
-      <button
+      </SessionButton>
+      <SessionButton
         type="submit"
         name="acao"
         value="escolher"
         disabled={busy || waits}
-        className={buttonVariants()}
       >
         {GROUP_PICK.send}
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -3589,16 +3619,14 @@ function changedLine(asked: readonly string[], base: readonly string[]) {
  * Continuar on a step (Pedir filme's Recomendar já, #1481). */
 function Save({ redoing, step }: { redoing: boolean; step: boolean }) {
   return (
-    <button
+    <SessionButton
       type="submit"
       disabled={redoing}
-      className={buttonVariants({
-        variant: step ? 'option' : 'primary',
-        className: step ? undefined : 'ml-auto shrink-0',
-      })}
+      variant={step ? 'option' : 'primary'}
+      className={step ? undefined : 'ml-auto shrink-0'}
     >
       {SESSION_EDIT.submit}
-    </button>
+    </SessionButton>
   )
 }
 
