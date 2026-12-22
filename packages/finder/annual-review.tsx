@@ -1,14 +1,68 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Alert, Image, Platform, Share, Text, View } from 'react-native'
 import { FinderDevice } from './device'
-import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { Choice, primaryLabel } from './access'
+import { Artwork, body } from './cinema'
+import { PageTitle, SectionTitle } from './page-parts'
+import { plural } from './personal-words'
 import {
   chosenLine,
   chosenTitle,
   type Review,
   type HouseholdStats,
 } from './personal-stats'
+
+/** A part of the story: a stop for the TV's remote, which scrolls the page
+ * as it goes from one to the next. */
+const Part = ({ children }: { children: ReactNode }) => (
+  <View focusable={Platform.isTV} className="gap-3">
+    {children}
+  </View>
+)
+
+/** The numbers that lead: each one large, over what it counts. */
+function Figures({ items }: { items: readonly (readonly [number, string])[] }) {
+  return (
+    <View className="flex-row flex-wrap gap-x-8 gap-y-3">
+      {items.map(([value, words]) => (
+        <View key={words} accessible>
+          <Text className="text-display-wide text-fg">
+            {value.toLocaleString('pt-BR')}
+          </Text>
+          <Text className={body}>{words}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+const word = (n: number, one: string, many: string) => (n === 1 ? one : many)
+
+/** The year's highest Notas, each cover over its title and Nota. */
+function TopRatings({ top }: { top: PersonalReviewStory['top'] }) {
+  return (
+    <Part>
+      <SectionTitle>As maiores Notas</SectionTitle>
+      <View className="flex-row flex-wrap gap-3">
+        {top.map((film, index) => {
+          const title = film.title ?? 'Fora do catálogo'
+          return (
+            <View key={String(index)} accessible className="w-26 gap-1">
+              <Artwork
+                lettering
+                film={{ id: String(index), title, poster: film.poster ?? null }}
+              />
+              <Text className="text-control-s text-fg" numberOfLines={2}>
+                {title}
+              </Text>
+              <Text className="text-caption text-fg-2">Nota {film.rating}</Text>
+            </View>
+          )
+        })}
+      </View>
+    </Part>
+  )
+}
 
 function ShareReview({
   path,
@@ -38,8 +92,8 @@ function ShareReview({
           ? 'Só quem tem acesso à Casa pode abrir o link.'
           : 'Quem abrir o link verá apenas o que seu Perfil permite.'}
       </Text>
-      <Choice onPress={() => void share()}>
-        <Text className={label}>
+      <Choice primary onPress={() => void share()}>
+        <Text className={primaryLabel}>
           {Platform.isTV ? 'Compartilhar por QR' : 'Compartilhar link'}
         </Text>
       </Choice>
@@ -69,10 +123,12 @@ export function HouseholdTotals({
     )
   return (
     <>
-      <Text className={label}>
-        {stats.sessions} {stats.sessions === 1 ? 'Sessão' : 'Sessões'} ·{' '}
-        {stats.withFeedback} com Feedback
-      </Text>
+      <Figures
+        items={[
+          [stats.sessions, word(stats.sessions, 'Sessão', 'Sessões')],
+          [stats.withFeedback, 'com Feedback'],
+        ]}
+      />
       {stats.chosen.length > 0 && (
         <Text className={body}>
           Filmes escolhidos: {chosenLine(stats.chosen)}
@@ -85,37 +141,31 @@ export function HouseholdTotals({
 export function ReviewStory({ review }: { review: Review }) {
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        {review.name} · Retrospectiva de {review.year}
-      </Text>
+      <PageTitle>Retrospectiva de {review.year}</PageTitle>
+      <Text className={body}>{review.name}</Text>
       {'soon' in review ? (
         <Text className={body}>
           A Retrospectiva abre em 1º de dezembro de {review.year}.
         </Text>
       ) : (
         <>
-          <View
-            focusable={Platform.isTV}
-            className="gap-2.5 p-3.5 bg-sunken rounded-xl"
-          >
-            {'totals' in review ? (
-              <PersonalStory review={review} />
-            ) : (
-              <>
-                <HouseholdTotals stats={review} />
-                {review.mostLiked && (
-                  <Text className={body}>
-                    O favorito da Casa: {chosenTitle(review.mostLiked)}
-                  </Text>
-                )}
-                {review.mostDivided && (
-                  <Text className={body}>
-                    O que mais dividiu a Casa: {chosenTitle(review.mostDivided)}
-                  </Text>
-                )}
-              </>
-            )}
-          </View>
+          {'totals' in review ? (
+            <PersonalStory review={review} />
+          ) : (
+            <Part>
+              <HouseholdTotals stats={review} />
+              {review.mostLiked && (
+                <Text className={body}>
+                  O favorito da Casa: {chosenTitle(review.mostLiked)}
+                </Text>
+              )}
+              {review.mostDivided && (
+                <Text className={body}>
+                  O que mais dividiu a Casa: {chosenTitle(review.mostDivided)}
+                </Text>
+              )}
+            </Part>
+          )}
           {review.sharePath && (
             <ShareReview
               path={review.sharePath}
@@ -128,51 +178,71 @@ export function ReviewStory({ review }: { review: Review }) {
   )
 }
 
-function PersonalStory({
-  review,
-}: {
-  review: Extract<Review, { totals: unknown }>
-}) {
+type PersonalReviewStory = Extract<Review, { totals: unknown }>
+
+function PersonalStory({ review }: { review: PersonalReviewStory }) {
   const { totals, shows, first, last, top, sessions, favouriteChoice, year } =
     review
   if (!totals.films && !shows.episodes)
     return (
       <Text className={body}>Nenhum filme ou episódio visto em {year}.</Text>
     )
+  const hours = Math.round(totals.minutes / 60)
+  const showHours = Math.round(shows.minutes / 60)
   return (
     <>
-      <Text className={label}>
-        Filmes: {totals.films} · Assistidas: {totals.viewings} ·{' '}
-        {Math.round(totals.minutes / 60)} h
-      </Text>
-      {shows.episodes > 0 && (
+      <Part>
+        <Figures
+          items={
+            totals.films > 0
+              ? [
+                  [totals.films, word(totals.films, 'filme', 'filmes')],
+                  [hours, word(hours, 'hora de filme', 'horas de filme')],
+                ]
+              : [
+                  [
+                    shows.episodes,
+                    word(shows.episodes, 'episódio', 'episódios'),
+                  ],
+                  [
+                    showHours,
+                    word(showHours, 'hora de série', 'horas de série'),
+                  ],
+                ]
+          }
+        />
+        {shows.episodes > 0 && (
+          <Text className={body}>
+            {[
+              plural(shows.shows, 'série', 'séries'),
+              plural(shows.episodes, 'episódio', 'episódios'),
+              plural(showHours, 'hora', 'horas'),
+            ].join(' · ')}
+          </Text>
+        )}
+      </Part>
+      {top.length > 0 && <TopRatings top={top} />}
+      <Part>
+        <SectionTitle>O ano</SectionTitle>
         <Text className={body}>
-          Séries: {shows.shows} · Episódios: {shows.episodes} ·{' '}
-          {Math.round(shows.minutes / 60)} h
+          Assistidas: {totals.viewings} · Sessões: {sessions}
         </Text>
-      )}
-      {first && (
-        <Text className={body}>
-          O primeiro do ano: {first.title ?? 'Fora do catálogo'}
-        </Text>
-      )}
-      {last && (
-        <Text className={body}>
-          O último do ano: {last.title ?? 'Fora do catálogo'}
-        </Text>
-      )}
-      {top.length > 0 && <Text className={label}>As maiores Notas</Text>}
-      {top.map((film, i) => (
-        <Text key={String(i)} className={body}>
-          {film.title ?? 'Fora do catálogo'} · {film.rating}/10
-        </Text>
-      ))}
-      <Text className={body}>Sessões: {sessions}</Text>
-      {favouriteChoice && (
-        <Text className={body}>
-          Filme escolhido favorito: {chosenTitle(favouriteChoice)}
-        </Text>
-      )}
+        {first && (
+          <Text className={body}>
+            O primeiro do ano: {first.title ?? 'Fora do catálogo'}
+          </Text>
+        )}
+        {last && (
+          <Text className={body}>
+            O último do ano: {last.title ?? 'Fora do catálogo'}
+          </Text>
+        )}
+        {favouriteChoice && (
+          <Text className={body}>
+            Filme escolhido favorito: {chosenTitle(favouriteChoice)}
+          </Text>
+        )}
+      </Part>
     </>
   )
 }

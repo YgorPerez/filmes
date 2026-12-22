@@ -70,7 +70,7 @@ function Pieces() {
             <Text className="text-title-m text-fg">A</Text>
           </AvatarFallback>
         </Avatar>
-        <Badge variant="mark">
+        <Badge variant="secondary">
           <Words>Infantil</Words>
         </Badge>
       </View>

@@ -199,7 +199,7 @@ export function TitleSections({
 }: {
   group: boolean
   title: string
-  /** The host's downloads and its Registrar que assisti, each in an
+  /** The host's downloads and its Registrar que vi, each in an
    * `ActionCell`, before the page's own actions. */
   downloads?: ReactNode
   registration: ReactNode

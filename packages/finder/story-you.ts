@@ -193,6 +193,19 @@ const LIST: ListView = {
 const IARA = { handle: 'iara', name: 'Iara' }
 const TEO = { handle: 'teo', name: 'Teo' }
 
+/** Iara's Perfil as Ana sees it: not followed yet, one public Lista. */
+const FRIEND: ProfileView = {
+  profile: {
+    ...IARA,
+    memberSince: '2026-05-02',
+    public: true,
+    counts: { lists: 1, followers: 8, following: 4, history: 19 },
+  },
+  lists: [{ ...LISTS[0]!, owner: 'iara', title: 'Domingo com chuva' }],
+  favorites: PROFILE.favorites,
+  follow: { following: false },
+}
+
 const FEED: FeedView = {
   items: [
     {
@@ -328,8 +341,9 @@ const REVIEW: PersonalReview = {
   first: { title: 'Cais', rating: 6 },
   last: { title: 'O Farol de Areia', rating: 9 },
   top: [
-    { title: 'O Farol de Areia', rating: 9 },
-    { title: 'Milagres de Domingo', rating: 8 },
+    { title: 'O Farol de Areia', rating: 9, poster: farol },
+    { title: 'Milagres de Domingo', rating: 8, poster: milagres },
+    { title: 'Cais', rating: 6, poster: null },
   ],
   sessions: 14,
   favouriteChoice: {
@@ -355,7 +369,7 @@ type Fields = Record<string, string | undefined>
 /** What `/api/pessoal/*` answers each read, by its path. */
 const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
   perfil: (query) => ({
-    ...PROFILE,
+    ...(query.de === 'iara' ? FRIEND : PROFILE),
     ...(query.como === 'seguidor' && { asFollower: 'open' }),
   }),
   historico: () => HISTORY,
