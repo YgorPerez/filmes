@@ -4435,6 +4435,40 @@ test('reopening a film prefers the file that played after recovery @layout', asy
   await addSubtitles(true)
 })
 
+test('a film reopened after a reload plays from its link while the resolver is still asked', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const open = async () => {
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    return startFilm(page, button)
+  }
+  const src = await (await open()).getAttribute('src')
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/tv/resolver', async (route) => {
+    await held
+    await route.continue()
+  })
+  const asked = page.waitForRequest('**/api/tv/resolver')
+  const again = await open()
+  await asked
+  await expect(again).toHaveAttribute('src', src!)
+  const time = () => again.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(time).toBeGreaterThan(0)
+  const before = await time()
+  const confirmed = page.waitForResponse('**/api/tv/resolver')
+  answer()
+  await confirmed
+  await expect.poll(time).toBeGreaterThan(before)
+  await expect(again).toHaveAttribute('src', src!)
+})
+
 // Pausing in the mobile audio tests must leave Bruno's next episode
 // unchanged for the desktop project, which shares the same fixture.
 async function isolateEpisodePosition(page: Page) {

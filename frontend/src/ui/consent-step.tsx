@@ -1,3 +1,5 @@
+import { forgetLinks } from '@filmes/finder/kept-links'
+import { browserStorage } from '@filmes/finder/settings'
 import type { ConsentStep as Step } from '@filmes/engine'
 import type { ConsentStepPage } from '#/content/consent'
 import { CONSENT_DELETION_PAGE, MY_DATA_ZIP } from '#/content/paths'
@@ -222,7 +224,11 @@ function DataRights() {
           Excluir minha conta
         </a>
       </div>
-      <form method="post" action="/auth/logout">
+      <form
+        method="post"
+        action="/auth/logout"
+        onSubmit={() => forgetLinks(browserStorage())}
+      >
         <button type="submit" className={buttonClass({ variant: 'quiet' })}>
           Sair
         </button>
