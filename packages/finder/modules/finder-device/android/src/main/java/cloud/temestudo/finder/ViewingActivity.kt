@@ -2069,10 +2069,7 @@ open class ViewingActivity : Activity() {
         }
         val version = resolution
         fun stale() = ended || version != resolution
-        openInEngine(engine, response, torrent, ::stale, { call ->
-            opening = call
-            if (call != null && stale()) call.cancel()
-        }) { opened -> done(opened.getOrElse { it }) }
+        openInEngine(engine, response, torrent, ::stale, { opening = it }) { opened -> done(opened.getOrElse { it }) }
     }
 
     /**
@@ -2085,7 +2082,12 @@ open class ViewingActivity : Activity() {
         opening: (okhttp3.Call?) -> Unit, withBytes: Boolean = false, done: (Result<JSONObject>) -> Boolean,
     ) = torrentWorker.execute {
         if (stale()) return@execute
-        val url = runCatching { engine.open(torrent, opening).also { if (withBytes && !stale()) engine.bothEnds(it, playedShare, opening) } }
+        // The wait for a peer asks again and again: a player that closed ends it at the next one (#2709).
+        fun asked(call: okhttp3.Call) {
+            opening(call)
+            if (stale()) call.cancel()
+        }
+        val url = runCatching { engine.open(torrent, ::asked).also { if (withBytes && !stale()) engine.bothEnds(it, playedShare, ::asked) } }
         opening(null)
         if (!stale()) observe(engine, torrent, response.optString("fileId"), url.exceptionOrNull())
         main.post {
