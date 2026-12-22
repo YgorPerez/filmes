@@ -1,3 +1,5 @@
+import { forgetLinks } from '@filmes/finder/kept-links'
+import { browserStorage } from '@filmes/finder/settings'
 import { Checkbox } from './shadcn/checkbox'
 import type { ConsentStep as Step } from '@filmes/engine'
 import type { ConsentStepPage } from '#/content/consent'
@@ -216,7 +218,11 @@ function DataRights() {
           Excluir minha conta
         </a>
       </div>
-      <form method="post" action="/auth/logout">
+      <form
+        method="post"
+        action="/auth/logout"
+        onSubmit={() => forgetLinks(browserStorage())}
+      >
         <Button type="submit" variant="quiet">
           Sair
         </Button>

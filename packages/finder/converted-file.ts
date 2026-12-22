@@ -26,6 +26,8 @@ export type ConvertedFile = {
 
 /** How a source reaches its converted version. */
 export type Conversion = {
+  /** Real-Debrid's name for the download. */
+  download: string
   /** Asks the server for it, once; undefined when there is none. */
   ask: () => Promise<ConvertedFile | undefined>
   /** The addons name one language: the browser's first track is likely the
