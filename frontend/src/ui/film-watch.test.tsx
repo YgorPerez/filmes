@@ -823,6 +823,50 @@ async function fellBack(connection?: string) {
   return { asked, connected, ids, player }
 }
 
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0'
+
+/** The two German files step aside for `reason`, and the English one plays. */
+async function steppedAside(agent: string, reason: string) {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent)
+  germanFiles((_, failed) => {
+    const next = [1, 2, 3].find((n) => !failed.includes(String(n)))
+    if (!next) return opened(4, 'en')
+    const { advance } = stepped(next)
+    return { advance: { ...advance, reason } }
+  })
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  expect(result.current.source?.fileId).toBe('4')
+  return result
+}
+
+it('while another language plays, offers hers in the app on a phone, until she closes it (#2765)', async () => {
+  const result = await steppedAside(ANDROID, 'no_source')
+  expect(result.current.languageElsewhere?.language).toBe('de')
+  expect(result.current.preferredInApp?.language).toBe('de')
+  act(() => result.current.languageElsewhere?.close())
+  expect(result.current.languageElsewhere).toBeUndefined()
+  // The page below the player still has the way to the app.
+  expect(result.current.preferredInApp?.language).toBe('de')
+})
+
+it('offers the Motor for her language on a computer without it (#2765)', async () => {
+  const result = await steppedAside(WINDOWS, 'no_source')
+  expect(result.current.preferredInApp).toBeUndefined()
+  expect(result.current.languageElsewhere).toMatchObject({
+    language: 'de',
+    motor: expect.stringMatching(/\.msi$/) as string,
+  })
+})
+
+it('offers nothing for files Real-Debrid blocked (#2765)', async () => {
+  const result = await steppedAside(ANDROID, 'file_restricted')
+  expect(result.current.languageElsewhere).toBeUndefined()
+  expect(result.current.preferredInApp).toBeUndefined()
+})
+
 it('looks for her language once when she asks, and switches only when she accepts (#2704)', async () => {
   const { asked, ids, player } = await fellBack()
   expect(player().languageOffer).toMatchObject({
