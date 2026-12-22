@@ -1385,6 +1385,64 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   expect(await device.json()).not.toHaveProperty('remux')
 })
 
+test("A browser gets the converted version of a Real-Debrid link, for whoever may play it, without the account's key (#2879)", async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'converted-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const url =
+    'https://1.stream.real-debrid.com/t/X/{audio}/{subtitles}/{audioCodec}/{quality}.{format}'
+  let media: object = {}
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    asked.push(new URL(input).pathname)
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    return Response.json(media)
+  })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    download: 'ABCDEFGH12345',
+  }
+  media = {
+    modelUrl: url,
+    duration: 2941.5,
+    details: {
+      video: { und1: { codec: 'h264' } },
+      audio: {
+        eng1: { lang_iso: 'eng', codec: 'aac', channels: 2 },
+        ger1: { lang_iso: 'ger', codec: 'eac3', channels: 5.1 },
+      },
+    },
+  }
+  const found = await post('conversao', request)
+  expect(await found.json()).toEqual({
+    url,
+    duration: 2941.5,
+    video: 'h264',
+    audio: [
+      { track: 'eng1', language: 'eng', codec: 'aac', channels: 2 },
+      { track: 'ger1', language: 'ger', codec: 'eac3', channels: 5.1 },
+    ],
+  })
+  expect(asked).toEqual(['/rest/1.0/streaming/mediaInfos/ABCDEFGH12345'])
+  // A file it does not convert, or an address that is not its own.
+  media = { ...media, modelUrl: 'https://other.example/{audio}/x.{format}' }
+  expect((await post('conversao', request)).status).toBe(404)
+  // Never a path of the caller's making, nor for someone else.
+  const before = asked.length
+  for (const download of ['../user', undefined])
+    expect((await post('conversao', { ...request, download })).status).toBe(400)
+  expect(
+    (await post('conversao', { ...request, attendees: ['iara'] })).status,
+  ).not.toBe(200)
+  expect(asked).toHaveLength(before)
+})
+
 /** 20 plays per provider and route on phones on mobile data: files played
  * through the device's own peers 19 times, through the debrid 8. */
 function peersPlayBetter() {

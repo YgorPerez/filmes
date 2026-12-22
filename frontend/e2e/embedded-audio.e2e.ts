@@ -21,12 +21,16 @@ async function playFile(
     language,
     position = 0,
     remux = false,
+    converted,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
     position?: number
     /** The server says a browser may not open it (#2764). */
     remux?: boolean
+    /** A Real-Debrid link with a converted version, and the languages the
+     * addons name (#2879). */
+    converted?: string[]
   } = {},
 ) {
   await page.route('**/api/tv/posicao', (route) => {
@@ -47,9 +51,23 @@ async function playFile(
         remux,
         originalAudio: language && [language],
         sourceDetails: undefined,
+        ...(converted && { download: 'E2EDOWNLOAD1', audio: converted }),
       },
     })
   })
+  await page.route('**/api/tv/conversao', (route) =>
+    route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+        duration: 40,
+        video: 'h264',
+        audio: [
+          { track: 'eng1', language: 'eng', codec: 'aac', channels: 1 },
+          { track: 'ger1', language: 'ger', codec: 'aac', channels: 1 },
+        ],
+      },
+    }),
+  )
   await page.goto('/filme/tt9000101')
   const start = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
@@ -518,6 +536,37 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
   await expectMoving(video)
 })
 
+test('an HEVC file the browser cannot decode plays converted by the page, with its sound, seeks and the other track (#2878)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hevc-tracks.mkv', {
+    language: 'de',
+    position: 5000,
+    remux: true,
+  })
+  test.skip(
+    await page.evaluate(() =>
+      MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.90"'),
+    ),
+    'This Chrome decodes HEVC.',
+  )
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 15))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  const english = (await audioGroup(page)).getByRole('radio', {
+    name: /^Faixa 2 · Inglês/,
+  })
+  await english.click()
+  await expect(english).toBeChecked()
+  await expectTone(page, ENGLISH)
+  await expectMoving(video)
+})
+
 test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({
   page,
 }) => {
@@ -560,4 +609,103 @@ test('a file that plays as it is loads no converter', async ({ page }) => {
   await loginAsBruno(page)
   await playFile(page, 'audio-tracks.mkv')
   expect(loads).toEqual([])
+})
+
+// A Real-Debrid link plays in the page but sends no CORS header, so its other
+// tracks came from nowhere but the Motor. Its converted version is readable,
+// in pieces of some seconds (#2879).
+
+/** The seconds asked of the converter, by track. */
+function piecesAsked(page: Page) {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const piece = /converted\/(\w+)\/.*t=(\d+)/.exec(request.url())
+    if (piece) asked.push(`${piece[1]} ${piece[2]}`)
+  })
+  return asked
+}
+
+test('a Real-Debrid link starts in German from its second track, goes on past the end of a piece and seeks (#2879)', async ({
+  page,
+}) => {
+  const asked = piecesAsked(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'de',
+    position: 5000,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  // One request for the start, the next from where that piece ended.
+  await expect.poll(() => asked.length).toBeGreaterThan(1)
+  expect(asked[0]).toBe('ger1 5')
+  expect(asked.filter((piece) => piece === 'ger1 5')).toHaveLength(1)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 14.5))
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(17)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  // Back before the start: another piece.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 1))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  // The film ends by itself.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 38))
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.ended), {
+      timeout: 15_000,
+    })
+    .toBe(true)
+})
+
+test('a link the addons name in one language plays at once, and the menu switches it to German (#2879)', async ({
+  page,
+}) => {
+  const asked = piecesAsked(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'en',
+    remux: true,
+    converted: ['en'],
+  })
+  await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
+  expect(asked).toEqual([])
+  await pauseAt(video, 8, true)
+  const audio = await audioGroup(page)
+  const german = audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ })
+  await german.click()
+  await expect(german).toBeChecked()
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => position(video)).toEqual({ paused: true, time: 8 })
+  await page.keyboard.press('Escape')
+  await listen(video)
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
+test('while the converter is out, the link plays as the browser plays it, and the converter is left alone (#2879)', async ({
+  page,
+}) => {
+  const asked = piecesAsked(page)
+  await loginAsBruno(page)
+  await page.route('**/converted/**', (route) =>
+    route.fulfill({
+      status: 503,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { error: 'transcoding_error' },
+    }),
+  )
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'de',
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
+  expect(asked).toHaveLength(1)
 })

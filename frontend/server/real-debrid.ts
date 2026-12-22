@@ -116,6 +116,62 @@ async function call(
     throw new ProviderFailure(reason(error), operation + '/' + category, status)
   }
 }
+const text = (value: unknown) =>
+  typeof value === 'string' && value.length <= 40 ? value : undefined
+
+/** The audio tracks Real-Debrid read in a file, by the name its converter
+ * takes for each (`ger1`), in the file's order. */
+function convertedTracks(audio: unknown) {
+  if (!record(audio)) return []
+  return Object.entries(audio).flatMap(([track, about]) =>
+    record(about) && /^[a-z]{3}\d{1,2}$/.test(track)
+      ? [
+          {
+            track,
+            language: text(about.lang_iso) ?? 'und',
+            codec: text(about.codec),
+            channels:
+              typeof about.channels === 'number' ? about.channels : undefined,
+          },
+        ]
+      : [],
+  )
+}
+
+/** Real-Debrid's converted version of a download (#2879): H.264 and AAC in
+ * pieces of MP4, with the audio track the page names, and with CORS, which
+ * its plain links lack. Undefined when it converts nothing of the file. */
+export async function convertedFile(
+  key: string,
+  download: string,
+  signal: AbortSignal,
+) {
+  const { data } = await call(
+    key,
+    signal,
+    'link',
+    'streaming/mediaInfos/' + download,
+  )
+  const { modelUrl, duration, details } = data
+  if (
+    typeof modelUrl !== 'string' ||
+    !/^https:\/\/[\w.-]+\.real-debrid\.com\/[^?#]*\{audio\}[^?#]*\{format\}$/.test(
+      modelUrl,
+    ) ||
+    modelUrl.includes(key) ||
+    typeof duration !== 'number' ||
+    !(duration > 0) ||
+    !record(details)
+  )
+    return undefined
+  const audio = convertedTracks(details.audio)
+  const video = record(details.video)
+    ? Object.values(details.video).find(record)
+    : undefined
+  if (!audio.length) return undefined
+  return { url: modelUrl, duration, video: text(video?.codec), audio }
+}
+
 export async function validateAccount(key: string) {
   try {
     const { data: account } = await call(
@@ -236,6 +292,10 @@ function fileRow(v: unknown): v is FileRow {
     typeof v.selected === 'number'
   )
 }
+/** Real-Debrid's name for a download: letters and digits. */
+export const downloadId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Z0-9]{8,32}$/i.test(value)
+
 async function unrestricted(
   key: string,
   signal: AbortSignal,
@@ -258,7 +318,13 @@ async function unrestricted(
     link,
     remote: '0',
   })
-  return { url: result.download, linkId: id }
+  const { id: download } = result
+  return {
+    url: result.download,
+    linkId: id,
+    /** The download as `convertedFile` asks for it (#2879). */
+    download: downloadId(download) ? download : undefined,
+  }
 }
 function availableFiles(data: Record<string, unknown>) {
   if (!Array.isArray(data.files) || !data.files.length) return
@@ -596,8 +662,8 @@ async function firstOpening(
     if (selected.route === 'torrent')
       return { independent: selected, skipped, rejected }
     try {
-      const { url, linkId } = await readLink(selected, key, signal, attempted)
-      return { selected, url, linkId, skipped, rejected }
+      const opened = await readLink(selected, key, signal, attempted)
+      return { ...opened, selected, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
       const after = afterFailure(error, failure, selected, options)
@@ -774,6 +840,7 @@ export async function resolveAddon(
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
       linkId: options.step ? opened.linkId : undefined,
+      download: opened.download,
       fileId: options.failedFiles && playbackFile(selected),
       next: selected.next,
       /** Sources before it that did not open (#2092). */
