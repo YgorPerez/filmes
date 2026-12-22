@@ -75,7 +75,12 @@ function SheetContent({
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   return (
     <div ref={setHost} data-slot="sheet-host" className="contents">
-      <SheetPrimitive.Portal keepMounted container={host}>
+      <SheetPrimitive.Portal
+        keepMounted
+        container={host}
+        // No box of its own: a closed sheet takes no gap in a flex column.
+        className="contents"
+      >
         <SheetPrimitive.Popup
           // The `<dialog>` is the popup: Base UI's ref and props go on it.
           ref={ref as unknown as Ref<HTMLDivElement>}
