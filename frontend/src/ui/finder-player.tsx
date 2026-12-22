@@ -2150,30 +2150,6 @@ function useVideo(player: PlayerControls, source: Source) {
   return { video, ref }
 }
 
-/** True while the film plays: the page around the frame goes dark, as a
- * room's lights do (`data-dim`, finder-player.css), and a pause or leaving
- * the film brings it back (#2052). */
-function usePlaying(video: HTMLVideoElement | null) {
-  const subscribe = useCallback(
-    (changed: () => void) => watchPlaying(video, changed),
-    [video],
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => Boolean(video && !video.paused && !video.ended),
-    () => false,
-  )
-}
-
-/** The media events behind usePlaying; returns their cleanup. */
-function watchPlaying(video: HTMLVideoElement | null, changed: () => void) {
-  const events = ['play', 'pause', 'ended', 'emptied']
-  for (const name of events) video?.addEventListener(name, changed)
-  return () => {
-    for (const name of events) video?.removeEventListener(name, changed)
-  }
-}
-
 /** The loading step until the first frame; after it, a stall is the
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
@@ -2419,7 +2395,6 @@ function Skin(props: Props & StyledChoice) {
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const step = useLoading(video)
-  const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   useEffect(() => {
@@ -2432,7 +2407,6 @@ function Skin(props: Props & StyledChoice) {
           ref={setFrame}
           hidden={preview}
           data-player={preview ? undefined : true}
-          data-dim={playing || undefined}
           data-theme="dark"
           className={frameClass}
         >
