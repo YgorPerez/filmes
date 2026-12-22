@@ -257,8 +257,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 // The one-use link never crosses the bridge: the browser gets it here. Without one, the plain page,
                 // where she signs in with Google.
                 val path = input.getString("path")
-                openBrowser(account.siteLink(path) ?: "$ORIGIN$path")
-                promise.resolve("{}")
+                if (openBrowser(account.siteLink(path) ?: "$ORIGIN$path")) promise.resolve("{}")
+                else promise.reject("missing", "No browser")
             }
             "ler" -> {
                 val query = input.optJSONObject("query")
@@ -301,9 +301,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
-    private fun openBrowser(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        reactApplicationContext.startActivity(intent)
+    /** The site's `url` in a browser, never in this app (#2788): the site's verified App Links would hand a page
+     * of theirs straight back to it, over and over. The default browser, or the first one there is; false when
+     * there is none, as on many TVs. */
+    private fun openBrowser(url: String): Boolean {
+        val packages = reactApplicationContext.packageManager
+        val own = reactApplicationContext.packageName
+        val probe = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://")).addCategory(Intent.CATEGORY_BROWSABLE)
+        val default = packages.resolveActivity(probe, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName?.takeIf { it != own && it != "android" }
+        val browser = default ?: packages.queryIntentActivities(probe, 0)
+            .map { it.activityInfo.packageName }.firstOrNull { it != own } ?: return false
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { reactApplicationContext.startActivity(intent) }.isSuccess
     }
 
     /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix or a person's (#2170). */
@@ -414,6 +425,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 continuation.edit().apply { if (held.isEmpty()) remove("held") else putString("held", held) }.apply()
                 promise.resolve("{}")
             }
+            return
+        }
+        if (action == "navegador") {
+            // A page of the site the app has none for (#2788).
+            val path = JSONObject(requireNotNull(body)).getString("path")
+            if (path.startsWith("/") && !path.startsWith("//") && openBrowser("$ORIGIN$path")) promise.resolve("{}")
+            else promise.reject("missing", "No browser")
             return
         }
         if (action == "pagina") {

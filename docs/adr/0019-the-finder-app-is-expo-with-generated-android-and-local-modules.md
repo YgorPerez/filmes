@@ -19,7 +19,7 @@ Expo Router, App Links and `expo-updates` expect an Expo app. Generating `androi
 ## Consequences
 
 - A native change is a change under `modules/`, `plugins/` or `app.config.ts`, never under `android/`. Run `pnpm --filter @filmes/finder prebuild` after pulling one.
-- An emulator build passes `-PfinderEmulator -PreactNativeArchitectures=x86_64`; `-PfinderNoEngine` and `-PfinderFixture` mean what they meant.
+- An emulator build passes `-PfinderEmulator`, which builds every native library for x86_64 alone (#2788); `-PfinderNoEngine` and `-PfinderFixture` mean what they meant.
 - The Kotlin tests run in the module: `./gradlew :finder-device:testDebugUnitTest` from `android/`.
 - Updates over the air are `expo-updates` with the `fingerprint` runtime policy, served and signed by the site (#2757, `docs/agents/operations.md`); the hand-written `BundleUpdates` is gone, and the channels (`distribution/`) carry only APKs.
 - The debug APK is now signed with the machine's `~/.android/debug.keystore` when it exists, as before, else with the one Expo generates.

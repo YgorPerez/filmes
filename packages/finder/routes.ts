@@ -78,8 +78,9 @@ export type Place =
         | 'downloads'
     }
   | { page: 'title'; id: string; show: boolean }
-  | { page: 'name'; id: string }
   | { page: 'session'; id: string }
+  /** A site page the app has none for: the browser opens it (#2788). */
+  | { page: 'site'; path: string }
 
 const SITES = new Set(['finder.temestudo.cloud', 'cinema.temestudo.cloud'])
 
@@ -115,13 +116,29 @@ export function linkPlace(link: string): Place | null {
     .split('/')
     .filter(Boolean)
     .map(decodeURIComponent)
-  if (rest.length) return null
+  if (rest.length > 1) return null
+  const [sub] = rest
   if (second === undefined) return PAGES[first] ?? null
-  if ((first === 'filme' || first === 'serie') && /^tt\d{7,10}$/.test(second))
-    return { page: 'title', id: second, show: first === 'serie' }
+  if (first === 'filme' || first === 'serie') {
+    if (!/^tt\d{7,10}$/.test(second)) return null
+    const prefix = '/' + first + '/' + second
+    // The lists a title is in live only on the site.
+    if (sub === 'listas') return { page: 'site', path: prefix + '/listas' }
+    return sub === undefined
+      ? { page: 'title', id: second, show: first === 'serie' }
+      : null
+  }
   if (!/^[\w-]+$/.test(second)) return null
-  if (first === 'nome') return { page: 'name', id: second }
-  if (first === 'sessoes') return { page: 'session', id: second }
+  if (first === 'nome')
+    return sub === undefined ? { page: 'site', path: '/nome/' + second } : null
+  if (first !== 'sessoes') return null
+  // Pedir filme is on the app's Sessões.
+  if (second === 'nova') return sub === undefined ? { page: 'sessions' } : null
+  // Contar como foi is on the app's Sessão; Editar o pedido only on the site.
+  if (sub === undefined || sub === 'contar')
+    return { page: 'session', id: second }
+  if (sub === 'pedido')
+    return { page: 'site', path: '/sessoes/' + second + '/pedido' }
   return null
 }
 
@@ -134,8 +151,8 @@ export function placePath(place: Place) {
   switch (place.page) {
     case 'title':
       return (place.show ? '/serie/' : '/filme/') + place.id
-    case 'name':
-      return '/nome/' + encodeURIComponent(place.id)
+    case 'site':
+      return place.path
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
     default:
