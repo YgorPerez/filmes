@@ -145,7 +145,7 @@ export function FoldSection({
 }
 
 // The ⋯ of a list's row (#1368): the row keeps one action in sight and the rest wait here, so a list of twenty rows
-// does not repeat twenty buttons. A `<details>`, so it opens without the JavaScript; with it, a tap outside or Esc
+// does not repeat twenty buttons. A `<details>`, so it opens before the JavaScript; with it, a tap outside or Esc
 // closes it (`closeOnOutside`). The panel opens under the ⋯, from its right edge; the rows are `MENU_ROW` links or
 // buttons. `relative z-10`: it sits over a row whose title stretches over it. A screen's head uses it too (the Casa's
 // Renomear and Excluir, #1461), with a wider panel that holds a form.

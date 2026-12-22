@@ -46,9 +46,8 @@ export const Route = createFileRoute('/')({
     ...nameSearch(search),
   }),
   // The shelves are not awaited: the counter renders first, and they
-  // stream in when the engine has ranked them (#654). A browser without
-  // the script never takes them streamed, so `?prateleiras=agora` (the
-  // skeleton's <noscript> link) waits for them (#1280).
+  // stream in when the engine has ranked them (#654). The retry after
+  // none came, `?prateleiras=agora`, waits for them (#1280).
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()

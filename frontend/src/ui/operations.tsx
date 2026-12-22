@@ -2040,8 +2040,7 @@ function Result({ replay }: { replay: ReplayAnswer }) {
 
 /** The replay of the Sessions (#553), which runs in the admin worker
  * (#1032): a button that starts it (it writes nothing), the run while it
- * goes (the page asks again on its own; without JavaScript, a reload
- * shows it) and, after, the averages and each Session. */
+ * goes (the page asks again on its own) and, after, the averages and each Session. */
 function ReplaySection({
   initial,
   read,

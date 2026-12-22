@@ -152,23 +152,4 @@ test.describe('the Cartaz head at 390px (#1090)', () => {
     await iara.click()
     await expect(page).toHaveURL(/\/pessoas\/iara$/u)
   })
-
-  test.describe('without the JavaScript', () => {
-    test.use({ javaScriptEnabled: false })
-
-    test('Chamar, in the ⋯, opens the Link da Sessão', async ({
-      page,
-    }, info) => {
-      test.skip(info.project.name !== 'desktop', 'one project is enough')
-      const id = await openSession()
-      await loginAsBruno(page)
-      await page.goto(`/sessoes/${id}`)
-      await page.locator('summary[aria-label="Mais ações da Sessão"]').click()
-      const call = page.getByRole('link', { name: 'Chamar', exact: true })
-      await expect(call).toHaveAttribute('href', /\/participar/u)
-      await snap(page, info, 'head-390-nojs')
-      await call.click()
-      await expect(page).toHaveURL(/\/participar/u)
-    })
-  })
 })

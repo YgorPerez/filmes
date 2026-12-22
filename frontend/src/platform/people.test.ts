@@ -345,14 +345,14 @@ describe('people', () => {
         people,
         ORIGIN,
       )
-      // The field it lacks, for the page to mark without the JavaScript.
+      // The field it lacks, for the page to mark after a plain post.
       expect(response.to).toBe(
         '/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos',
       )
       expect(acted).toEqual([])
     })
 
-    it('names the field a form without the JavaScript lacked', async () => {
+    it('names the field a plain form post lacked', async () => {
       const { people, acted } = fakePeople()
       const response = await personAction(
         post({ acao: 'vetar', texto: 'x', alvo: '', grupo: '' }),
