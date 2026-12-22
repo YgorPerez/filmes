@@ -231,6 +231,9 @@ type OutsideShellProps = {
   palette?: 'light' | 'dark'
   /** The Finder's home (#1953): the bar spans the screen, over the hero. */
   wide?: boolean
+  /** The bar's column: the page's 720px, or the signed-in shell's for the
+   * screens they share. */
+  column?: string
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
   aside?: ReactNode
@@ -248,6 +251,7 @@ export function OutsideShell({
   dark = false,
   palette,
   wide = false,
+  column = 'max-w-page',
   aside,
   children,
 }: OutsideShellProps) {
@@ -273,7 +277,10 @@ export function OutsideShell({
           className={
             wide
               ? 'flex min-h-16 items-center justify-between px-4 sm:px-8 lg:px-12'
-              : 'mx-auto flex min-h-14 max-w-page items-center justify-between px-4'
+              : cx(
+                  'mx-auto flex min-h-14 items-center justify-between px-4',
+                  column,
+                )
           }
         >
           <Brand />
