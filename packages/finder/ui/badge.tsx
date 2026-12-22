@@ -1,7 +1,8 @@
 // React Native Reusables' Badge (#2748), added by `pnpm --filter
 // @filmes/finder ui:add badge`, in Sala de cinema: the overline type on a
 // small radius, `mark` the amber of a child's Infantil (#1957), `secondary`
-// the sunken tone. A `Text` inside takes the badge's words.
+// the sunken tone, `seen` a title card's Já vi (#2771), raised on a line as
+// the web's FinderCard stamps it. A `Text` inside takes the badge's words.
 import { cva, type VariantProps } from 'class-variance-authority'
 import { View, type ViewProps } from 'react-native'
 import { cn } from '@/cn'
@@ -14,6 +15,7 @@ const badgeVariants = cva(
       variant: {
         mark: 'bg-mark',
         secondary: 'bg-muted',
+        seen: 'border border-line bg-raised',
       },
     },
     defaultVariants: { variant: 'mark' },
@@ -25,6 +27,7 @@ const badgeTextVariants = cva('text-overline', {
     variant: {
       mark: 'text-on-mark',
       secondary: 'text-foreground',
+      seen: 'text-fg tabular-nums',
     },
   },
   defaultVariants: { variant: 'mark' },

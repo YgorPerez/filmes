@@ -14,6 +14,7 @@ import {
 } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
+import { shelfCardWidth } from './viewport'
 import { Separator } from './ui/separator'
 import {
   DropdownMenu,
@@ -38,7 +39,9 @@ import {
   focusRow,
   START_TASTE,
 } from './home'
-import { seenRating, type SeenMark } from './title-card'
+import { seenRating } from './title-card'
+import { Badge } from './ui/badge'
+import { Text as BadgeText } from './ui/text'
 import { heroAction, titleFacts } from './title-facts'
 import { PlayLabel } from './play-action'
 
@@ -302,7 +305,7 @@ export function Artwork({
             <View className="flex-1 justify-center px-2.5">
               <Text
                 accessible={false}
-                className={`${ink} text-[15px] font-bold`}
+                className="text-poster-title text-fg"
                 numberOfLines={3}
                 maxFontSizeMultiplier={1.2}
               >
@@ -357,98 +360,124 @@ export function More() {
   )
 }
 
-/** What she saw of a title, along the bottom edge of its poster. */
+/** What she saw of a title, along the bottom edge of its poster: the
+ * web's PlaybackBar, a `line` track under the velvet. */
 function ProgressBar({ percent }: { percent: number }) {
   return (
-    <View
-      style={{
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: 4,
-        backgroundColor: color.canvas,
-      }}
-    >
+    <View className="absolute inset-x-0 bottom-0 h-1 bg-line">
       <View
-        style={{
-          width: (percent + '%') as `${number}%`,
-          height: 4,
-          backgroundColor: color.brand,
-        }}
+        className="h-full bg-brand"
+        style={{ width: (Math.min(99, percent) + '%') as `${number}%` }}
       />
     </View>
   )
 }
 
-/** Her Já vi on a poster (#2151), as Explorar on the web stamps it: a
- * check, and her Nota when she gave one. The card's label says it. */
-function SeenSeal({ mark }: { mark: SeenMark }) {
-  return (
-    <Text
-      importantForAccessibility="no"
-      accessibilityElementsHidden
-      maxFontSizeMultiplier={1.2}
-      className={`${ink} absolute top-[6px] left-[6px] overflow-hidden rounded-xs bg-canvas px-[6px] text-[13px] tabular-nums`}
-    >
-      {mark === 'seen' ? '✓' : '✓ ' + seenRating(mark)}
-    </Text>
-  )
-}
+/** A Lançamento's caption (#1971): its date where the year goes and the
+ * original title under the title. */
+type ReleaseCaption = { date: string; originalTitle?: string | null }
 
-/** The Finder's one title card (#1973): the poster, a thin progress bar
- * along its bottom edge when she started it, the episode tag of a series,
- * the title and the year with the previsto. */
-export function TitleCard({
+/** The facts under a card's title, as the web's FinderCard sets them
+ * (#2771): the year and length, the previsto in amber with its
+ * confidence, the IMDb rating. A larger font drops them in the order the
+ * web's narrower card does. */
+function CardFacts({
   film,
-  tv = false,
-  caption = true,
+  release,
+  fontScale,
 }: {
   film: Film
-  tv?: boolean
+  release?: ReleaseCaption
+  fontScale: number
+}) {
+  const { when, prediction, confidence, imdb } = cardInfo(film)
+  const first = release ? release.date : fontScale < 1.2 && when
+  const shown = (prediction || first || imdb) && (
+    <View className="flex-row flex-wrap gap-x-1.5">
+      {!!first && <Text className={facts}>{first}</Text>}
+      {!!prediction && (
+        <Text className={`${facts} font-strong text-mark-ink`}>
+          {prediction}
+          {fontScale < 1.4 && ' · ' + confidence}
+        </Text>
+      )}
+      {!!imdb && (!prediction || fontScale < 1.75) && (
+        <Text className={facts}>{imdb}</Text>
+      )}
+    </View>
+  )
+  return shown || null
+}
+
+const facts = 'text-caption leading-[17px] text-fg-2 tabular-nums'
+
+/** The Finder's one title card (#1973), as the web's FinderCard draws it
+ * (#2718, #2771): the poster with the md radius, a thin bar along its
+ * bottom edge for what she saw, the episode tag of a series and her Já vi
+ * (#2151) in its lower corner, an optional seal in the upper one, then the
+ * title and the facts. */
+export function TitleCard({
+  film,
+  caption = true,
+  release,
+  seal,
+}: {
+  film: Film
   caption?: boolean
+  release?: ReleaseCaption
+  /** Over the poster's upper corner: the one thing the card must not
+   * lose (Escolha do app, Novo). */
+  seal?: string
 }) {
   const { fontScale } = useWindowDimensions()
-  const { detail, percent } = cardInfo(film, fontScale)
+  const { percent } = cardInfo(film)
   return (
-    <>
+    <View className="gap-1.5">
       <Artwork film={film} lettering={caption}>
-        {film.episode && (
-          <Text
-            className={ink}
-            style={{
-              position: 'absolute',
-              bottom: 10,
-              left: 6,
-              paddingHorizontal: 6,
-              borderRadius: theme.radius.xs,
-              overflow: 'hidden',
-              backgroundColor: color.canvas,
-              fontVariant: ['tabular-nums'],
-            }}
+        {percent > 0 && <ProgressBar percent={percent} />}
+        {!!seal && (
+          <Badge
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            className="absolute top-1.5 left-1.5 rounded-xs px-1.5"
           >
-            {film.episode.code}
-          </Text>
+            <BadgeText maxFontSizeMultiplier={1.2}>{seal}</BadgeText>
+          </Badge>
         )}
-        {film.seen != null && <SeenSeal mark={film.seen} />}
-        {(percent > 0 || film.episode) && <ProgressBar percent={percent} />}
+        <View
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          className="absolute bottom-1.5 left-1.5 items-start gap-1"
+        >
+          {film.episode && (
+            <Text
+              maxFontSizeMultiplier={1.2}
+              className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
+            >
+              {film.episode.code}
+            </Text>
+          )}
+          {film.seen != null && (
+            <Badge variant="seen" className="rounded-xs px-1.5">
+              <BadgeText maxFontSizeMultiplier={1.2}>
+                {film.seen === 'seen' ? '✓' : '✓ ' + seenRating(film.seen)}
+              </BadgeText>
+            </Badge>
+          )}
+        </View>
       </Artwork>
       {caption && (
-        <Text
-          numberOfLines={fontScale >= 1.2 ? undefined : 2}
-          ellipsizeMode="tail"
-          className={ink}
-          style={{ fontSize: tv ? 17 : 16 }}
-        >
-          {film.title}
-        </Text>
+        <>
+          <Text className="text-title-s text-fg">{film.title}</Text>
+          {!!release?.originalTitle && (
+            <Text numberOfLines={2} className="text-caption text-fg-2">
+              {release.originalTitle}
+            </Text>
+          )}
+          <CardFacts film={film} release={release} fontScale={fontScale} />
+        </>
       )}
-      {caption && !!detail && (
-        <Text className={muted} style={{ fontSize: tv ? 14 : 12.5 }}>
-          {detail}
-        </Text>
-      )}
-    </>
+    </View>
   )
 }
 
@@ -976,9 +1005,7 @@ export function Catalog({
                           else select(item, row.key)
                         }}
                         style={({ focused, pressed }) => ({
-                          width: tv
-                            ? Math.min(width * 0.125, 180)
-                            : (width < 640 ? 112 : 144) + 12,
+                          width: shelfCardWidth(width, tv) + 12,
                           padding: 3,
                           borderRadius: 11,
                           borderWidth: 3,
@@ -998,7 +1025,7 @@ export function Catalog({
                           gap: 5,
                         })}
                       >
-                        <TitleCard film={item} tv={tv} />
+                        <TitleCard film={item} />
                       </Pressable>
                       <CardMenu
                         film={item}

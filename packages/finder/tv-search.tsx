@@ -151,7 +151,7 @@ export function TvSearch({
               >
                 <View className="flex-row items-center gap-3">
                   <View className="w-[54px]">
-                    <TitleCard film={film} tv caption={false} />
+                    <TitleCard film={film} caption={false} />
                   </View>
                   <View className="flex-1 gap-1">
                     <Text numberOfLines={2} className={label}>

@@ -2803,7 +2803,6 @@ function Finder({ children }: { children: ReactNode }) {
               >
                 <TitleCard
                   film={withProgress(film, shelf.unfinished ?? [])}
-                  tv={device.television}
                   caption={false}
                 />
               </View>
@@ -3526,7 +3525,6 @@ function Finder({ children }: { children: ReactNode }) {
                 >
                   <TitleCard
                     film={withProgress(item, shelf.unfinished ?? [])}
-                    tv={device.television}
                   />
                   {!filters && (
                     <Text className={body}>{titleDetail(item)}</Text>

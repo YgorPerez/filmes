@@ -1,6 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { catalogLayout, sameSize, viewportSize } from './viewport.ts'
+import {
+  catalogLayout,
+  sameSize,
+  shelfCardWidth,
+  viewportSize,
+} from './viewport.ts'
 
 const portrait = { width: 411, height: 891 }
 const landscape = { width: 891, height: 411 }
@@ -44,4 +49,12 @@ void test('a repeated layout of the same size is not a change', () => {
   assert.equal(sameSize(null, portrait), false)
   assert.equal(sameSize(portrait, { ...portrait }), true)
   assert.equal(sameSize(portrait, landscape), false)
+})
+
+void test('a shelf card is as wide as the web shelf draws it', () => {
+  assert.equal(shelfCardWidth(412, false), 116)
+  assert.equal(shelfCardWidth(599, false), 116)
+  assert.equal(shelfCardWidth(600, false), 144)
+  assert.equal(shelfCardWidth(960, true), 120)
+  assert.equal(shelfCardWidth(1920, true), 180)
 })
