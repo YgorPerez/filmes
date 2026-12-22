@@ -289,22 +289,41 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
         size={props.sheet?.size}
         upTo={props.sheet?.upTo?.(sheet.draft)}
       />
-      <ToastRegion>
-        {removed && (
-          <Toast
-            key={removed.label}
-            message={removed.label}
-            action={LIST_FILTERS.undo}
-            onAction={() => {
-              onApply(removed.before)
-              setRemoved(null)
-            }}
-            onClose={() => setRemoved(null)}
-            closeAfter={TOAST_MS}
-          />
-        )}
-      </ToastRegion>
+      <UndoToast
+        removed={removed}
+        onUndo={(before) => onApply(before)}
+        onClose={() => setRemoved(null)}
+      />
     </>
+  )
+}
+
+/** The toast of the value a chip took out, with Desfazer. */
+function UndoToast<T>({
+  removed,
+  onUndo,
+  onClose,
+}: {
+  removed: Removed<T> | null
+  onUndo: (before: T) => void
+  onClose: () => void
+}) {
+  return (
+    <ToastRegion>
+      {removed && (
+        <Toast
+          key={removed.label}
+          message={removed.label}
+          action={LIST_FILTERS.undo}
+          onAction={() => {
+            onUndo(removed.before)
+            onClose()
+          }}
+          onClose={onClose}
+          closeAfter={TOAST_MS}
+        />
+      )}
+    </ToastRegion>
   )
 }
 

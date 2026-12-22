@@ -210,16 +210,20 @@ export function ShelfChips<S>({
   hrefOf: (next: S) => string
   go?: (next: S) => void
 }) {
-  return choices.map((choice) => (
-    <ChipLink
-      key={choice.key}
-      href={choice.href ?? hrefOf(choice.next)}
-      on={choice.on}
-      go={go && (() => go(choice.next))}
-    >
-      {choice.label}
-    </ChipLink>
-  ))
+  return (
+    <>
+      {choices.map((choice) => (
+        <ChipLink
+          key={choice.key}
+          href={choice.href ?? hrefOf(choice.next)}
+          on={choice.on}
+          go={go && (() => go(choice.next))}
+        >
+          {choice.label}
+        </ChipLink>
+      ))}
+    </>
+  )
 }
 
 /** "Filtros" with how many filters are on: opens the sheet. */
