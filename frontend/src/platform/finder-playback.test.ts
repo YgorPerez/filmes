@@ -1468,6 +1468,61 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
   expect(await child.json()).toEqual({ error: 'age_rating' })
 })
 
+test('a browser that checks files gets the next torrents to try beside the chosen one, seven at most (#2738)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'beside-torrents'
+  await saveDebrid(engine, 'real-debrid', key)
+  const tracker = 'tracker:wss://tracker.webtorrent.dev/'
+  const torrent = (digit: string, sources = [tracker]) => ({
+    name: 'Torrentio 720p',
+    infoHash: digit.repeat(40),
+    fileIdx: 0,
+    sources,
+  })
+  stubRealDebrid(key, undefined, [
+    ...'0123456789'.split('').map((digit) => torrent(digit)),
+    // Its peers do not reach a browser.
+    torrent('d', []),
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    sources: true,
+    webTorrents: true,
+    failedFiles: [] as string[],
+    step: true,
+    check: true,
+  }
+  type Found = {
+    next: number
+    fileId: string
+    torrent: { infoHash: string; signal: string }
+    beside?: Omit<Found, 'beside'>[]
+  }
+  const resolve = async (body: object) =>
+    (await (await post('resolver', { ...request, ...body })).json()) as Found
+  const found = await resolve({})
+  const beside = found.beside ?? []
+  expect(beside).toHaveLength(7)
+  const hashes = [found, ...beside].map((f) => f.torrent.infoHash)
+  expect(new Set(hashes).size).toBe(8)
+  expect(hashes).not.toContain('d'.repeat(40))
+  const ranks = [found, ...beside].map((f) => f.next)
+  expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+  expect(beside.every((f) => f.torrent.signal)).toBe(true)
+  // One that failed is not tried again, and the next batch goes on.
+  const failed = [found, ...beside].map((f) => f.fileId)
+  const last = await resolve({ failedFiles: failed })
+  expect(last.beside).toHaveLength(1)
+  expect(failed).not.toContain(last.beside?.[0].fileId)
+  // A file she chose comes alone, and so it does to an older page.
+  expect(await resolve({ manual: true })).not.toHaveProperty('beside')
+  expect(await resolve({ check: undefined })).not.toHaveProperty('beside')
+})
+
 test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'web-torrents'
