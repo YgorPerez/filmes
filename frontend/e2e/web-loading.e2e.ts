@@ -204,17 +204,18 @@ async function pick(page: Page, menu: string, choice: string) {
     return
   }
   const summary = page
-    .locator('details[name="explorar-filtros"] > summary')
-    .filter({ hasText: new RegExp(`^${menu}`) })
+    .locator('button[aria-haspopup="menu"]')
+    .filter({ visible: true, hasText: new RegExp(`^${menu}`) })
   const link = page
-    .getByRole('list', { name: menu })
-    .getByRole('link', { name: choice, exact: true })
+    .getByRole('menu', { name: menu })
+    .getByRole('menuitem', { name: choice, exact: true })
   await reactHydrated(summary)
   await expect(async () => {
     if (!(await link.isVisible())) await summary.click()
     await expect(link).toBeVisible({ timeout: 1000 })
   }).toPass()
   await link.click()
+  await expect(page.getByRole('menu', { name: menu })).toBeHidden()
 }
 
 /** A read of the grid for the filter `value`. */

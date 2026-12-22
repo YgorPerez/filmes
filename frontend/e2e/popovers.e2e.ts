@@ -1,8 +1,9 @@
 // Every popover closes the same four ways (#2712, spec #2709): a second tap on
 // what opened it, a tap outside it, Esc, and Back, which closes it before it
-// leaves the page. Explorar's chip menus stand for the `<details>` menus (the
-// poster's ⋯, a row's ⋯, the Cartaz's "?" and the avatar menu share their
-// behaviour, `ds/dismiss.ts`); "Chamar mais alguém" stands for the comboboxes.
+// leaves the page. Explorar's chip menus stand for the shadcn menus and
+// popovers (the poster's ⋯, a row's ⋯, the Cartaz's "?" and the avatar menu
+// share their behaviour, `ds/popover.tsx`, and the Back of `ds/dismiss.ts`);
+// "Chamar mais alguém" stands for the comboboxes.
 
 import { type Locator, type Page } from '@playwright/test'
 import { expect, loginAsBruno, reactHydrated, test, toStep } from './support'
@@ -15,9 +16,9 @@ const press = (target: Locator, isMobile: boolean) =>
  * full screen, #2717). */
 function decadeMenu(page: Page) {
   const chip = page
-    .locator('details[name="explorar-filtros"] > summary')
-    .filter({ hasText: /^Década/ })
-  const menu = page.getByRole('list', { name: 'Década' })
+    .getByRole('button', { name: /^Década/ })
+    .filter({ visible: true })
+  const menu = page.getByRole('menu', { name: 'Década' })
   return { chip, menu }
 }
 
@@ -73,7 +74,7 @@ test("Esc closes an Explorar chip's menu and gives the focus back to the chip", 
   await reactHydrated(chip)
   await chip.click()
   await expect(menu).toBeVisible()
-  await menu.getByRole('link').first().focus()
+  await menu.getByRole('menuitem').first().focus()
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
   await expect(chip).toBeFocused()
@@ -99,7 +100,11 @@ test(
     await press(field, isMobile)
     await expect(list).toBeVisible()
     await press(
-      page.getByRole('heading', { name: 'Quem vai assistir?' }),
+      // The open list hides the page from a screen reader (Base UI).
+      page.getByRole('heading', {
+        name: 'Quem vai assistir?',
+        includeHidden: true,
+      }),
       isMobile,
     )
     await expect(list).toBeHidden()
@@ -136,5 +141,26 @@ test(
     await expect(more).toBeVisible()
     await page.goBack()
     await expect(page).toHaveURL(/\/sessoes$/)
+  },
+)
+
+test(
+  'a choice that moves the page by code leaves no entry of the menu behind it',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar')
+    const { chip, menu } = decadeMenu(page)
+    await reactHydrated(chip)
+    const entries = () => page.evaluate(() => window.history.length)
+    const before = await entries()
+    await press(chip, isMobile)
+    await press(menu.getByRole('menuitem').nth(1), isMobile)
+    await expect(menu).toBeHidden()
+    await expect(page).toHaveURL(/\/explorar\?/)
+
+    // The choice's address is the one entry it adds: the menu's went
+    // first. (Back to a bare Explorar would bring the saved filters back.)
+    await expect.poll(entries).toBe(before + 1)
   },
 )

@@ -954,7 +954,6 @@ export const SESSIONS = {
       hint: 'Quem você segue e as Pessoas de que você cuida.',
       placeholder: 'Buscar pelo nome',
       list: 'Pessoas para chamar',
-      choose: 'Escolha',
       none: 'Ninguém com esse nome.',
       create: 'Criar pessoa nova',
       createNamed: (name: string) => `Criar pessoa nova: ${name}`,

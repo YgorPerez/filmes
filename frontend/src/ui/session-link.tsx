@@ -2,15 +2,15 @@ import { personalLinkHint } from '@filmes/finder/invitation'
 import {
   useId,
   useState,
-  type KeyboardEvent,
   type FormEventHandler,
   type ReactNode,
   useEffect,
   useRef,
   type FormEvent,
+  type RefObject,
   Fragment,
 } from 'react'
-import { useDismiss, useToggleField } from './ds/dismiss'
+import { Combobox } from './ds/combobox'
 import { FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
@@ -54,8 +54,7 @@ import { hasVoted } from './request-summary'
 // 1.2, list autocomplete) searched by name, with "Criar pessoa nova" as its
 // last option. The arrows walk the list, Enter takes the option walked to
 // (the first, with none walked to) and never sends the form around the
-// field, Esc closes it. Before the JavaScript, `AttendeeSelect` is the same
-// list in a select the form posts as one more Presente.
+// field, Esc closes it (`ds/combobox.tsx`, #2745).
 
 const copy = SESSIONS.form.others
 
@@ -81,17 +80,6 @@ const matching = (options: readonly AttendeeChoice[], typed: string) => {
     : options.filter((option) => named(option.name, wanted))
 }
 
-/** Where the arrows move `active` among `count` options; -1 is none. */
-const step = (active: number, count: number, key: string) =>
-  key === 'ArrowDown'
-    ? (active + 1) % count
-    : active <= 0
-      ? count - 1
-      : active - 1
-
-const OPTION =
-  'flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 aria-selected:bg-surface-2'
-
 type ComboboxProps = {
   options: readonly AttendeeChoice[]
   onPick: (person: string) => void
@@ -100,193 +88,97 @@ type ComboboxProps = {
   onCreate?: (typed: string) => void
 }
 
-/** The combobox's state: what was typed, the options it finds, the one
- * the arrows walked to and what the keys do. */
-function useAttendeeList({ options, onPick, onCreate }: ComboboxProps) {
+/** The list's last option, "Criar pessoa nova": nobody's. */
+const CREATE: AttendeeChoice = { person: '', name: '' }
+
+/** The field's name by id: the list hides the page around it from a screen
+ * reader while it shows. */
+function AttendeeLabel({ id }: { id: string }) {
+  return (
+    <label
+      id={`${id}-label`}
+      htmlFor={id}
+      className="font-display text-field-label"
+    >
+      {copy.label}{' '}
+      <span className="font-body font-normal text-ink-2">{copy.hint}</span>
+    </label>
+  )
+}
+
+/** An option: a name, or "Criar pessoa nova" with what was typed. */
+function AttendeeRow({
+  option,
+  typed,
+}: {
+  option: AttendeeChoice
+  typed: string
+}) {
+  if (option !== CREATE) return option.name
+  return (
+    <span className="font-display font-bold">
+      {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
+    </span>
+  )
+}
+
+function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
+  const id = useId()
   const [typed, setTyped] = useState('')
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(-1)
   const found = matching(options, typed)
-  const count = found.length + (onCreate ? 1 : 0)
-
-  const close = () => {
-    setOpen(false)
-    setActive(-1)
-  }
-  const type = (text: string) => {
-    setTyped(text)
-    setOpen(true)
-    setActive(-1)
-  }
-  const take = (index: number) => {
-    const option = found[index]
-    if (option) onPick(option.person)
-    else if (onCreate && index === found.length) onCreate(typed.trim())
-    else return
+  const items = onCreate ? [...found, CREATE] : found
+  const take = (option: AttendeeChoice) => {
+    if (option === CREATE) onCreate?.(typed.trim())
+    else onPick(option.person)
     setTyped('')
-    close()
+    setOpen(false)
   }
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Escape') return close()
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      setOpen(true)
-      if (count > 0) setActive((now) => step(now, count, event.key))
-      return
-    }
-    if (event.key !== 'Enter') return
-    // Enter is the list's, never the form's.
-    event.preventDefault()
-    if (open) take(active === -1 ? 0 : active)
-    else setOpen(true)
-  }
-  const show = () => setOpen(true)
-  return { typed, open, active, found, close, type, take, onKeyDown, show }
-}
-
-type AttendeeList = ReturnType<typeof useAttendeeList>
-
-const optionId = (id: string, index: number) => `${id}-option-${index}`
-
-/** An option of the list: a tap, or Enter on it, takes it. */
-function ListOption({
-  id,
-  selected,
-  onTake,
-  className = OPTION,
-  children,
-}: {
-  id: string
-  selected: boolean
-  onTake: () => void
-  className?: string
-  children: string
-}) {
   return (
-    <li
-      id={id}
-      role="option"
-      tabIndex={-1}
-      aria-selected={selected}
-      onClick={onTake}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') onTake()
-      }}
-      className={className}
-    >
-      {children}
-    </li>
-  )
-}
-
-/** The list under the field: the Pessoas found, then "Criar pessoa nova". */
-function Options({
-  id,
-  list,
-  create,
-}: {
-  id: string
-  list: AttendeeList
-  create: boolean
-}) {
-  const { typed, open, active, found, take } = list
-  return (
-    <ul
-      id={`${id}-list`}
-      role="listbox"
-      aria-label={copy.list}
-      hidden={!open}
-      // The mouse down keeps the focus in the field, so the tap lands
-      // before the list closes.
-      onMouseDown={(event) => event.preventDefault()}
-      className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(50vh,320px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
-    >
-      {found.length === 0 && (
-        <li role="presentation" className="px-lg py-sm text-meta text-ink-2">
-          {copy.none}
-        </li>
-      )}
-      {found.map((option, index) => (
-        <ListOption
-          key={option.person}
-          id={optionId(id, index)}
-          selected={index === active}
-          onTake={() => take(index)}
-        >
-          {option.name}
-        </ListOption>
-      ))}
-      {create && (
-        <ListOption
-          id={optionId(id, found.length)}
-          selected={active === found.length}
-          onTake={() => take(found.length)}
-          className={`${OPTION} font-display font-bold`}
-        >
-          {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
-        </ListOption>
-      )}
-    </ul>
-  )
-}
-
-function AttendeeCombobox(props: ComboboxProps) {
-  const id = useId()
-  const list = useAttendeeList(props)
-  const { open, active } = list
-  const root = useRef<HTMLDivElement>(null)
-  useDismiss(root, open, list.close)
-  const toggle = useToggleField(open, list.show, list.close)
-  return (
-    <div ref={root} className="relative">
-      <FieldLabel label={copy.label} hint={copy.hint}>
-        {/* The search mark says the field looks people up (#1166). */}
-        <span className="relative flex">
-          <Icon
-            name="search"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-2"
-          />
-          <input
-            type="text"
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={`${id}-list`}
-            aria-autocomplete="list"
-            aria-activedescendant={
-              open && active !== -1 ? optionId(id, active) : undefined
-            }
-            autoComplete="off"
-            placeholder={copy.placeholder}
-            value={list.typed}
-            onChange={(event) => list.type(event.target.value)}
-            onFocus={list.show}
-            {...toggle}
-            onBlur={list.close}
-            onKeyDown={list.onKeyDown}
-            className={`${FIELD} w-full pl-10`}
-          />
-        </span>
-      </FieldLabel>
-      <Options id={id} list={list} create={Boolean(props.onCreate)} />
+    <div className="flex flex-col gap-xs">
+      <AttendeeLabel id={id} />
+      {/* The search mark says the field looks people up (#1166). */}
+      <span className="relative flex">
+        <Icon
+          name="search"
+          className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-4 -translate-y-1/2 text-fg-2"
+        />
+        <Combobox
+          items={items}
+          keyOf={(option) => option.person || 'criar'}
+          textOf={(option) => (option === CREATE ? copy.create : option.name)}
+          renderItem={(option) => <AttendeeRow option={option} typed={typed} />}
+          open={open}
+          onOpenChange={setOpen}
+          inputValue={typed}
+          onInputValueChange={(text) => {
+            setTyped(text)
+            setOpen(true)
+          }}
+          onPick={take}
+          listLabel={copy.list}
+          autoHighlight
+          note={
+            found.length === 0 && (
+              <p className="px-lg py-sm text-meta text-fg-2">{copy.none}</p>
+            )
+          }
+          inputProps={{
+            id,
+            'aria-labelledby': `${id}-label`,
+            type: 'text',
+            placeholder: copy.placeholder,
+            // Enter is the list's, never the form's.
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter' || open) return
+              event.preventDefault()
+              setOpen(true)
+            },
+            className: `${FIELD} w-full pl-10`,
+          }}
+        />
+      </span>
     </div>
-  )
-}
-
-/** The same list before the JavaScript: a select the form posts as one
- * more of `presentes`; "Escolha" posts nobody. */
-function AttendeeSelect({ options }: { options: readonly AttendeeChoice[] }) {
-  if (options.length === 0) return null
-  return (
-    <FieldLabel label={copy.label} hint={copy.hint}>
-      <select name="presentes" defaultValue="" className={FIELD}>
-        <option value="">{copy.choose}</option>
-        {options.map((option) => (
-          <option key={option.person} value={option.person}>
-            {option.name}
-          </option>
-        ))}
-      </select>
-    </FieldLabel>
   )
 }
 
@@ -825,10 +717,35 @@ type AttendeeOptionsProps = {
   bare?: boolean
 }
 
+/** The chips of who comes, each a checkbox of the form. */
+function PersonChips({
+  chips,
+  people,
+  starts,
+  onChange,
+}: {
+  chips: RefObject<HTMLDivElement | null>
+  people: readonly SessionPerson[]
+  starts: (person: SessionPerson) => boolean
+  onChange: (event: FormEvent<HTMLDivElement>) => void
+}) {
+  return (
+    <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
+      {people.map((person) => (
+        <PersonChip
+          key={person.person}
+          person={person}
+          checked={starts(person)}
+        />
+      ))}
+    </div>
+  )
+}
+
 /** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
  * the Casa chosen (`chips`), who was already marked and whoever the
- * combobox gave; everyone else of `people` waits in the combobox, a select
- * before the JavaScript. `household` is the Casa's row, at the top. */
+ * combobox gave; everyone else of `people` waits in the combobox.
+ * `household` is the Casa's row, at the top. */
 export function AttendeeOptions({
   people,
   selected,
@@ -852,25 +769,18 @@ export function AttendeeOptions({
   const body = (
     <>
       {household}
-      <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
-        {shown.map((person) => (
-          <PersonChip
-            key={person.person}
-            person={person}
-            checked={starts(person)}
-          />
-        ))}
-      </div>
-      {live ? (
-        rest.length > 0 && (
-          <AttendeeCombobox
-            options={rest}
-            onPick={pick}
-            onCreate={add && ((typed) => setCreating(typed))}
-          />
-        )
-      ) : (
-        <AttendeeSelect options={rest} />
+      <PersonChips
+        chips={chips}
+        people={shown}
+        starts={starts}
+        onChange={onChange}
+      />
+      {rest.length > 0 && (
+        <AttendeeCombobox
+          options={rest}
+          onPick={pick}
+          onCreate={add && ((typed) => setCreating(typed))}
+        />
       )}
       {asksName && (
         <AddPerson

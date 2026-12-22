@@ -181,7 +181,11 @@ export const RowMenuOpen: RowMenuStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByLabelText('Mais sobre O Farol de Areia'))
-    await expect(canvas.getByRole('link', { name: 'Editar' })).toBeVisible()
+    const edit = await within(canvasElement.ownerDocument.body).findByRole(
+      'link',
+      { name: 'Editar' },
+    )
+    await waitFor(() => expect(edit).toBeVisible())
   },
 }
 

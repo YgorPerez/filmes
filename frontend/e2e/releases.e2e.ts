@@ -86,11 +86,11 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
 
   // The order is in the Ordenar button of the filter row (#1543).
   const order = page
-    .locator('details > summary')
+    .locator('button[aria-haspopup="menu"]')
     .filter({ hasText: 'Ordenar: Popularidade' })
   const byPredicted = page
-    .getByRole('list', { name: 'Ordenar' })
-    .getByRole('link', { name: 'Nota prevista' })
+    .getByRole('menu', { name: 'Ordenar' })
+    .getByRole('menuitem', { name: 'Nota prevista' })
   await reactHydrated(order)
   await expect(async () => {
     if (!(await byPredicted.isVisible())) await order.click()

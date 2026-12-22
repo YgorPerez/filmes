@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { homeRows } from '@filmes/finder/home'
 import {
   FINDER_MENU_ITEM,
@@ -247,12 +247,15 @@ export const BarActions: StoryObj<typeof FinderBarActions> = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    const perfil = page.getByRole('link', { name: 'Perfil', hidden: true })
-    await expect(perfil).not.toBeVisible()
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(body.queryByRole('link', { name: 'Perfil' })).toBeNull()
     await userEvent.click(page.getByLabelText('Menu do perfil'))
-    await expect(perfil).toBeVisible()
+    const perfil = await body.findByRole('link', { name: 'Perfil' })
+    await waitFor(() => expect(perfil).toBeVisible())
     await userEvent.keyboard('{Escape}')
-    await expect(perfil).not.toBeVisible()
+    await waitFor(() =>
+      expect(body.queryByRole('link', { name: 'Perfil' })).toBeNull(),
+    )
   },
 }
 
@@ -272,7 +275,8 @@ export const CardActions: Story = {
       more.focus()
       const top = more.getBoundingClientRect().top
       await userEvent.keyboard('{Enter}')
-      const actions = within(await page.findByRole('dialog', { name: title }))
+      const body = within(canvasElement.ownerDocument.body)
+      const actions = within(await body.findByRole('dialog', { name: title }))
       const details = actions.getByRole('link', { name: 'Ver detalhes' })
       await expect((details as HTMLAnchorElement).href).not.toContain(
         'continuar=sim',
@@ -284,8 +288,9 @@ export const CardActions: Story = {
           }) as HTMLAnchorElement
         ).href,
       ).toBe((details as HTMLAnchorElement).href + '&continuar=sim')
-      await userEvent.click(actions.getByRole('button', { name: 'Fechar' }))
-      await expect(more).toHaveFocus()
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(more).toHaveFocus())
+      await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
       await expect(more.getBoundingClientRect().top).toBe(top)
     }
   },
