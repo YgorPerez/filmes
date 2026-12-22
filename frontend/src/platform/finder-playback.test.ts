@@ -4,6 +4,7 @@ import { downloadReceiver, type Download } from '@filmes/finder/client'
 import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
+import { PUBLIC_TRACKERS } from '../../server/live-seeds'
 import { forgetAddonAnswers } from '../../server/sources'
 import { playbackFile, preferLastFile } from '../../server/playback-file'
 import {
@@ -911,7 +912,7 @@ test.each([
       torrent: {
         infoHash: 'a'.repeat(40),
         fileIdx: 1,
-        trackers: [addonTracker],
+        trackers: PUBLIC_TRACKERS,
       },
       next: 1,
       audio: ['en'],
@@ -1427,7 +1428,7 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
   const played = await native.text()
   expect(played).not.toContain(key)
   expect(JSON.parse(played)).toMatchObject({
-    torrent: { infoHash: 'a'.repeat(40), trackers: [addonTracker] },
+    torrent: { infoHash: 'a'.repeat(40), trackers: PUBLIC_TRACKERS },
     next: 1,
     remaining: 0,
   })
@@ -1573,7 +1574,7 @@ test('a browser that plays torrents gets only one its WebRTC peers can reach, an
     from: 1,
   })
   expect(await native.json()).toMatchObject({
-    torrent: { infoHash: 'b'.repeat(40), trackers: [] },
+    torrent: { infoHash: 'b'.repeat(40), trackers: PUBLIC_TRACKERS },
   })
   // Once its peers did not answer, the browser hands the title off.
   for (const refused of [
@@ -1742,7 +1743,7 @@ test('a device that checks torrents side by side learns each one it plays by its
   expect(await listed({ check: true })).toEqual({
     infoHash: hash,
     fileIdx: 4,
-    trackers: ['udp://tracker.test:1337/announce'],
+    trackers: ['udp://tracker.test:1337/announce', ...PUBLIC_TRACKERS],
   })
   expect(await listed({})).toBeUndefined()
   // A browser reaches few peers: it is told nothing to check here.
@@ -1907,8 +1908,7 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
         magnet:
           'magnet:?xt=urn:btih:' +
           'a'.repeat(40) +
-          '&tr=' +
-          encodeURIComponent(addonTracker),
+          PUBLIC_TRACKERS.map((t) => '&tr=' + encodeURIComponent(t)).join(''),
         resolution: 1080,
         audio: ['en'],
       },
@@ -1918,7 +1918,11 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   const engineReply = await post('resolver', { ...request, torrents: true })
   expect(engineReply.status).toBe(200)
   expect(await engineReply.json()).toEqual({
-    torrent: { infoHash: 'a'.repeat(40), fileIdx: 1, trackers: [addonTracker] },
+    torrent: {
+      infoHash: 'a'.repeat(40),
+      fileIdx: 1,
+      trackers: PUBLIC_TRACKERS,
+    },
     next: 1,
     audio: ['en'],
   })
