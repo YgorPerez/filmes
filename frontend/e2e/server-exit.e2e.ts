@@ -3,9 +3,8 @@
 import { once } from 'node:events'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo } from 'node:net'
-import { appEnv } from '../playwright.config'
 import { expect, test } from './server-test'
-import { serverOf } from './servers'
+import { appEnv } from './servers'
 
 /** The deploy's `docker stop` waits 30 s; the server promises 7. */
 const EXITS_WITHIN_MS = 10_000
@@ -13,6 +12,9 @@ const EXITS_WITHIN_MS = 10_000
 /** A thread that never ends, as a database worker in a long job. */
 const BUSY_WORKER =
   'data:text/javascript,import{Worker}from"node:worker_threads";new(Worker)("for(;;);",{eval:true})'
+
+/** A run that is killed takes these servers along too (`run.ts`). */
+const GUARD = ['--import', './e2e/end-with-parent.ts']
 
 const started: ChildProcess[] = []
 test.afterEach(() => {
@@ -29,22 +31,20 @@ async function freePort() {
 }
 
 async function start(...nodeOptions: string[]) {
-  const file = test.info().file
   const port = await freePort()
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const entry of appEnv(serverOf(file), 'server-exit.e2e.ts')) {
-    const at = entry.indexOf('=')
-    env[entry.slice(0, at)] = entry.slice(at + 1)
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...appEnv('server-exit.e2e.ts'),
+    PORT: String(port),
   }
-  env.PORT = String(port)
   // With either, the server skips the graceful stop production has.
   delete env.CI
   delete env.TEST
-  const server = spawn(
-    process.execPath,
-    [...nodeOptions, '.output/server/index.mjs'],
-    { env, stdio: ['ignore', 'pipe', 'pipe'] },
-  )
+  const args = [...GUARD, ...nodeOptions, '.output/server/index.mjs']
+  const server = spawn(process.execPath, args, {
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
   started.push(server)
   server.stdout.resume()
   server.stderr.resume()
@@ -110,4 +110,34 @@ test('it exits with a WebSocket open', async () => {
 test('it exits with a worker thread at work', async () => {
   const { server } = await start('--import', BUSY_WORKER)
   expect(await exitCode(server, 'SIGTERM')).toBe(0)
+})
+
+test('what the run starts ends when the run is killed', async () => {
+  // Between the test and the child, a process that is killed as a run is.
+  const run = spawn(
+    process.execPath,
+    [
+      '-e',
+      `const child = require('node:child_process').spawn(
+        process.execPath,
+        [...${JSON.stringify(GUARD)}, '-e', 'setInterval(() => {}, 1000)'],
+        { stdio: ['pipe', 'ignore', 'inherit'] },
+      )
+      process.stdout.write(String(child.pid))`,
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  )
+  started.push(run)
+  const [line] = await once(run.stdout, 'data')
+  const child = Number(String(line))
+  const alive = () => {
+    try {
+      return process.kill(child, 0)
+    } catch {
+      return false
+    }
+  }
+  expect(alive()).toBe(true)
+  run.kill('SIGKILL')
+  await expect.poll(alive).toBe(false)
 })

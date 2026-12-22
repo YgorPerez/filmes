@@ -43,7 +43,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
-scripts/                   gancho de push (verify-push.ts, install-hooks.ts) e plano do CI (affected.ts)
+scripts/                   gancho de push (verify-push.ts, install-hooks.ts), plano do CI (affected.ts) e o que toda execução local de teste usa (local-workers.ts, end-with-runner.ts)
 ```
 
 Os módulos (etapas de carga, sinais, Restrições, leitores, seções de Estatísticas, ferramentas MCP e réguas do Painel) ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item.
@@ -83,6 +83,8 @@ pnpm storybook    # o Storybook na porta 6006
 Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.
 
 O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend/e2e/fake-google.ts`) e as Pessoas da fixture; o CI roda em três jobs, `e2e 1/3` a `e2e 3/3` (o `--shard` do Playwright, cada um com o build dele; num PR de ticket com poucos specs, só o `e2e 1/1`). O projeto `mobile` roda só os testes com a tag `@layout` (`test('…', { tag: '@layout' }, …)`): os que dependem do layout do celular (as abas embaixo, uma folha, uma barra presa, o swipe, uma captura a 390). `E2E_ALL_MOBILE=1` roda o celular em todo teste. Um teste sem a tag que grava num dado que os dois projetos dividem continua com o `test.skip` de um projeto só, sempre o `desktop`. Decisão do Dono de 2026-12-09 (#1193, mapa #1189).
+
+O servidor de cada arquivo de e2e sobe com o primeiro teste dele e fica no máximo um por worker (`frontend/e2e/run.ts`); as portas são escolhidas na hora. Fora do CI, o e2e, as histórias e o Vitest tiram o número de workers dos núcleos e da memória livres no começo (`scripts/local-workers.ts`). Nada sobrevive à execução, nem com SIGKILL: um processo que um teste ou um script sobe recebe `--import` do `frontend/e2e/end-with-parent.ts` e um stdin em `pipe`, e a execução cai com o comando que a chamou (`scripts/end-with-runner.ts`). Decisão do Dono de 2026-12-22 (#2886).
 
 Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.github/workflows/pr.yml`) depende do alvo:
 
@@ -128,7 +130,7 @@ O `db:publish --build` consulta o schema pelo SQLite da imagem no ar, incluindo 
 
 Rode `node scripts/verify-migrations.ts origin/spec/1831-deploy`, trocando o último argumento pelo ramo de destino do PR. Como o CI, ele monta a fixture com o motor da base comum, migra uma cópia e compara o schema e os dados de cada tabela com uma reconstrução do checkout atual. Use só a fixture. Na VPS, o deploy usa o backup online do SQLite (inclui o WAL), migra a cópia e só troca após o novo app passar em `/saude` e o Nginx aceitar a configuração. Se a migração falhar, o banco anterior continua no ar. O rollback usa o banco compatível entre o atual e o anterior, sem migrar de volta. Sem caminho de migração e sem alterar o registro de migrações, o CI avisa e o deploy recusa a troca. Nesse caso, depois do merge, rode `git -C <filmes-dados> pull` e `pnpm db:publish --build` a partir daquele commit para publicar imagem e banco juntos (#258).
 
-Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vitest e, no app, o `frontend/playwright.config.ts` mostra as variáveis que sobem o app sobre ela.
+Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vitest e, no app, o `frontend/e2e/servers.ts` mostra as variáveis que sobem o app sobre ela.
 
 As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE`; sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
 

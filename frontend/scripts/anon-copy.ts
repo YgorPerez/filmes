@@ -46,6 +46,7 @@ import {
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
   allDocuments,
@@ -455,15 +456,23 @@ function serve(
     })
     if (built.status !== 0) throw new Error('pnpm build failed.')
   }
+  // Each ends with this script, even one that is killed (#2886).
+  const start = (script: string, env: NodeJS.ProcessEnv) =>
+    spawn(
+      process.execPath,
+      [
+        '--import',
+        pathToFileURL(join(REPO, 'frontend', 'e2e', 'end-with-parent.ts')).href,
+        script,
+      ],
+      { env, stdio: ['pipe', 'inherit', 'inherit'] },
+    )
   const children: ChildProcess[] = [
-    spawn(process.execPath, [join(REPO, 'frontend', 'e2e', 'fake-google.ts')], {
-      env: { ...process.env, PORT: String(port + 1) },
-      stdio: 'inherit',
+    start(join(REPO, 'frontend', 'e2e', 'fake-google.ts'), {
+      ...process.env,
+      PORT: String(port + 1),
     }),
-    spawn(process.execPath, [server], {
-      env: appEnv(process.env, out, port),
-      stdio: 'inherit',
-    }),
+    start(server, appEnv(process.env, out, port)),
   ]
   const stop = () => {
     for (const child of children) child.kill()

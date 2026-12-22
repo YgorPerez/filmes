@@ -1,7 +1,7 @@
 // "Excluir minha conta" (#606): from Meu gosto to the confirmation page,
 // a wrong handle that deletes nothing, then hers, which logs her out; her
 // next login with the same Google starts a new, empty Conta. This file's
-// server keeps the Pessoas in users.sqlite (`playwright.config.ts`).
+// server keeps the Pessoas in users.sqlite (`servers.ts`).
 
 import { expect, loginAs, reactHydrated, snap, test } from './support'
 

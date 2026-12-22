@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from 'vite-plus'
+import { localWorkers } from '../../scripts/local-workers.ts'
 
 // The test files a plan leaves out (`scripts/affected.ts`: the slow tests,
 // when the diff touches neither the evaluation nor the load), with paths
@@ -60,13 +61,13 @@ export default defineConfig({
     ],
     // The engine workers each run SQLite and a full Effect runtime. Leave
     // CPU for each worker's I/O and garbage collection on shared runners.
-    maxWorkers: 2,
+    maxWorkers: localWorkers(1, 2),
     testTimeout: 30_000,
     // Only explicit assertions belong in the engine tests (#1748).
     update: 'none',
     // Builds the fixture database with the engine's rebuild, once (see the
     // file).
-    globalSetup: ['test/global-setup.ts'],
+    globalSetup: ['../../scripts/end-with-runner.ts', 'test/global-setup.ts'],
     // The fixture is built from these, outside the import graph: with
     // `--changed` (the push hook), a change to one of them reruns every test.
     forceRerunTriggers: [
