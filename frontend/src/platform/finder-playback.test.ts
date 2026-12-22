@@ -1657,6 +1657,50 @@ test('without Real-Debrid, the torrents handed off to a browser name the languag
   ).toBeUndefined()
 })
 
+test('a device that checks torrents side by side learns each one it plays by its own peers, and an older one does not (#2699)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const hash = 'b'.repeat(40)
+  stubRealDebrid('check-torrents', undefined, [
+    {
+      name: 'Torrentio 720p',
+      title: 'Film.2021.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+      infoHash: hash,
+      fileIdx: 4,
+      sources: ['tracker:udp://tracker.test:1337/announce'],
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const listed = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { torrent?: object }[]
+    }
+    return sourceDetails[1]?.torrent
+  }
+  expect(await listed({ check: true })).toEqual({
+    infoHash: hash,
+    fileIdx: 4,
+    trackers: ['udp://tracker.test:1337/announce'],
+  })
+  expect(await listed({})).toBeUndefined()
+  // A browser reaches few peers: it is told nothing to check here.
+  expect(
+    await listed({
+      check: true,
+      torrents: undefined,
+      webTorrents: true,
+      browser: true,
+      refresh: true,
+    }),
+  ).toBeUndefined()
+})
+
 test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
   const { post } = personalPlayback(useFixture())
   const original = {

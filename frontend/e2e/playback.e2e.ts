@@ -5329,12 +5329,12 @@ test('a file of this device or an authorized link replaces the video only once i
 })
 
 for (const better of ['late', 'within'] as const)
-  test(`after a broken file, two alternatives prepare at once and the better one ${better === 'late' ? 'gets five seconds' : 'wins within five seconds'} (#2575)`, async ({
+  test(`after a broken file, three alternatives prepare at once and the better one ${better === 'late' ? 'gets five seconds' : 'wins within five seconds'} (#2575)`, async ({
     page,
   }) => {
     await page.clock.install()
     await loginAsBruno(page)
-    const files = ['a', 'b', 'c', 'd']
+    const files = ['a', 'b', 'c', 'd', 'e']
     const prepared: string[] = []
     const held = Promise.withResolvers<void>()
     await page.route('**/api/tv/resolver', async (route) => {
@@ -5349,7 +5349,7 @@ for (const better of ['late', 'within'] as const)
           json: {
             fileId,
             next: files.indexOf(fileId) + 1,
-            sources: [1, 2, 3, 4],
+            sources: [1, 2, 3, 4, 5],
             sourceDetails: files.map((id, i) => ({
               next: i + 1,
               fileId: id,
@@ -5373,8 +5373,8 @@ for (const better of ['late', 'within'] as const)
     const now = await page.evaluate(() => Date.now())
     await page.clock.pauseAt(now + 100)
     await video.dispatchEvent('error')
-    // The next two prepare side by side; the third waits its turn.
-    await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c'])
+    // The next three prepare side by side; the fourth waits its turn.
+    await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c', 'd'])
     await expect(page.getByText(/Uma fonte já está pronta/)).toBeVisible()
     await page.clock.runFor(4_900)
     await expect(video).toHaveAttribute('src', /file=a/)
@@ -5389,7 +5389,7 @@ for (const better of ['late', 'within'] as const)
       held.resolve()
       await expect(video).toHaveAttribute('src', /file=b/)
     }
-    expect(prepared.toSorted()).toEqual(['b', 'c'])
+    expect(prepared.toSorted()).toEqual(['b', 'c', 'd'])
   })
 
 /** The resolver answers Brazuca's file, then Torrentio's once the first

@@ -24,6 +24,8 @@ class FakeEngine : EngineServer {
     var failStart = false
     var files = 3
     var create = 200
+    /** Torrents nobody shares, by the letter their hash repeats. */
+    var dead = ""
     var stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
 
     init {
@@ -32,7 +34,7 @@ class FakeEngine : EngineServer {
                 synchronized(requests) { requests += request }
                 val path = request.path!!
                 return when {
-                    path.endsWith("/create") -> MockResponse().setResponseCode(create).setBody(
+                    path.endsWith("/create") -> MockResponse().setResponseCode(if (path[1] in dead) 504 else create).setBody(
                         JSONObject().put("files", JSONArray(List(files) { JSONObject().put("name", "f$it.mkv") }))
                             .put("guessedFileIdx", 1).toString()
                     )

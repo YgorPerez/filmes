@@ -1,5 +1,5 @@
 // After a source fails, the play prepares the next alternatives side by side
-// (#2575, map #2567): up to two at once, best first, a failed one replaced by
+// (#2575, map #2567): up to three at once, best first, a failed one replaced by
 // the next. The best ready source starts; a worse one ready in the same
 // language waits at most GRACE_MS for a better one still preparing, and
 // starts sooner if that one fails. What lost is cancelled, and a late answer
@@ -7,8 +7,8 @@
 
 /** How long a ready source waits for a better one in its language. */
 export const GRACE_MS = 5_000
-/** Alternatives prepared at once. */
-export const PREPARED_AT_ONCE = 2
+/** Alternatives prepared at once (#2699). */
+export const PREPARED_AT_ONCE = 3
 
 export type Timers = {
   setTimeout: (run: () => void, ms: number) => unknown
