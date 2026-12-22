@@ -1,9 +1,8 @@
-import { Text, View } from 'react-native'
-import { Choice, label, link, Ratings } from './access'
-import { TitleCard } from './cinema'
-import { DownloadAction, DownloadDestination } from './downloads'
+import { Text } from 'react-native'
+import { Choice, label, Ratings } from './access'
+import { DownloadAction } from './downloads'
+import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
-import { FilmIdentity } from './screens'
 import { phoneDestination } from './send-to-phone'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -18,20 +17,18 @@ import {
   titleClient,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
-import { titleFacts } from './title-facts'
-import { TitleSections } from './title-sections'
+import { ActionCell, TitleHeader, TitleSections } from './title-sections'
 import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
 // `/filme/$id`), in the order of the `shelf` view's `if (film)` in
-// `index.tsx`: the poster beside the title and its facts, then the page's
-// sections (title-sections.tsx) as the server built them. The phone plays
-// and downloads under the header, registers the assistida among the
-// sections and reads the synopsis there; the TV puts the synopsis and
-// Assistir nesta TV in the header and offers Baixar no celular and the
-// Notas of who watched.
+// `index.tsx`: the header with the IMDb's note and the previsto, the
+// actions two to a row, then the tabs and the page's sections
+// (title-sections.tsx) as the server built them. The phone plays under the
+// header and reads the synopsis after the actions; the TV puts the synopsis
+// and Assistir nesta TV in the header and offers Baixar no celular.
 
 export default {
   title: 'Screens/Filme',
@@ -62,77 +59,35 @@ function Filme({ television }: { television: boolean }) {
     pageWidth(width, television),
     television,
   )
-  const viewers = [ANA]
-  const ratings = <Ratings viewers={viewers} save={done} />
   return (
     <ScreenFrame television={television} tab="today" layout="film">
-      {!television && (
-        <Choice quiet onPress={press}>
-          <Text className={link}>Voltar ao catálogo</Text>
-        </Choice>
-      )}
-      <View style={{ flexDirection: 'row', gap: 16 }}>
-        <View style={{ width: posterWidth }}>
-          <TitleCard film={FILM} caption={false} />
-        </View>
-        <FilmIdentity
-          heading="h1"
-          film={{
-            ...FILM,
-            facts: [titleFacts(FILM), FILM.genres?.join(', ')]
-              .filter(Boolean)
-              .join(' · '),
-          }}
-        >
-          {television && (
-            <>
-              <Text
-                numberOfLines={4}
-                className="my-2 max-w-[540px] font-regular text-body-l text-fg leading-[24px]"
-              >
-                {FILM.synopsis}
-              </Text>
-              <Choice primary preferred onPress={press}>
-                <PlayLabel>Assistir nesta TV</PlayLabel>
-              </Choice>
-            </>
-          )}
-        </FilmIdentity>
-      </View>
-      <DownloadDestination
-        client={downloads}
-        viewer={ANA.name}
-        television={television}
-      />
-      <View className="gap-2">
-        <View className="flex-row flex-wrap gap-2">
-          {!television && (
-            <Choice primary onPress={press}>
-              <PlayLabel>Assistir</PlayLabel>
-            </Choice>
-          )}
-          <DownloadAction
-            client={downloads}
-            mode="single"
-            title={television ? 'Baixar nesta TV' : 'Baixar'}
-            description={FILM.title + ' · ' + ANA.name}
-            save={done}
-          />
-        </View>
-      </View>
-      {!television && <SuppliedChoice />}
-      {television && sendToPhone(FILM.id)}
-      {television && ratings}
-      {!television && (
-        <Text numberOfLines={6} className="text-body-l text-fg">
-          {FILM.synopsis}
-        </Text>
-      )}
-      <ViewingChoices person={ANA.person} request={noChoices} />
+      {!television && <BackLink label="Catálogo" onPress={press} />}
       <TitleSections
         title={FILM.title}
         group={false}
-        registration={!television && ratings}
+        downloads={
+          <>
+            <ActionCell>
+              <DownloadAction
+                client={downloads}
+                mode="single"
+                title={television ? 'Baixar nesta TV' : 'Baixar'}
+                description={FILM.title + ' · ' + ANA.name}
+                save={done}
+              />
+            </ActionCell>
+            {television && <ActionCell>{sendToPhone(FILM.id)}</ActionCell>}
+          </>
+        }
+        registration={
+          <Ratings
+            viewers={[ANA]}
+            save={done}
+            frame={(content, open) => (
+              <ActionCell open={open}>{content}</ActionCell>
+            )}
+          />
+        }
         account={account}
         name={ANA.name}
         listen={listen}
@@ -142,7 +97,34 @@ function Filme({ television }: { television: boolean }) {
         television={television}
         open={press}
       >
-        {(_, actions) => actions}
+        {(page, actions, tabs) => (
+          <>
+            <TitleHeader
+              film={FILM}
+              page={page}
+              posterWidth={posterWidth}
+              television={television}
+              play={
+                <Choice primary preferred onPress={press}>
+                  <PlayLabel>
+                    {television ? 'Assistir nesta TV' : 'Assistir'}
+                  </PlayLabel>
+                </Choice>
+              }
+            />
+            {actions}
+            {!television && (
+              <>
+                <SuppliedChoice />
+                <Text numberOfLines={6} className="text-body-l text-fg">
+                  {FILM.synopsis}
+                </Text>
+              </>
+            )}
+            <ViewingChoices person={ANA.person} request={noChoices} />
+            {tabs}
+          </>
+        )}
       </TitleSections>
     </ScreenFrame>
   )
