@@ -1,6 +1,7 @@
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
 import { PRIVACY_POLICY, TERMS_PATH } from '#/content/terms'
 import { AppLink } from './ds/button'
+import type { ScreenBack } from './ds/screen-back-link'
 import {
   LEGAL_LINK as LINK,
   LegalList as List,
@@ -372,12 +373,14 @@ function Changes() {
 }
 
 /** The page: the title, the version and the sections. */
-export function PrivacyPolicy() {
+/** `back`: the way back to Você, for a Dono (#2837). */
+export function PrivacyPolicy({ back }: { back?: ScreenBack | undefined }) {
   return (
     <LegalPage
       title="Política de privacidade"
       lead="O que o Finder guarda sobre você e sobre as pessoas com quem você assiste, por quanto tempo, com quem compartilha e como pedir uma cópia ou a exclusão."
       version={PRIVACY_POLICY}
+      back={back}
     >
       <Controller />
       <DataWeKeep />

@@ -58,7 +58,7 @@ export function AgeRating({ rating }: { rating: ClassIndRating }) {
     <span
       role="img"
       aria-label={ageRatingLabel(rating)}
-      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-cover font-display text-title leading-none tabular-nums ${FACES[rating]}`}
+      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-cover font-display text-title-m leading-none tabular-nums ${FACES[rating]}`}
     >
       <span aria-hidden="true">{rating}</span>
     </span>

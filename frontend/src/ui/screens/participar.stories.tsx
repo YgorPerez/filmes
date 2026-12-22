@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { NominateInvite } from '../nominate'
-import { LinkFilms } from '../session-link'
+import {
+  JoinCodeForm,
+  LinkFilms,
+  LinkPicker,
+  LinkUnavailable,
+} from '../session-link'
 import { GuestFrame } from './guest-frame.fixture'
 import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
 import { onScreen } from './screen.fixture'
@@ -35,3 +40,31 @@ export default {
 } satisfies Meta<typeof LinkFilms>
 
 export const Web: StoryObj<typeof LinkFilms> = {}
+
+/** The link before she says who she is. */
+export const WhoAreYou: StoryObj = {
+  render: () => (
+    <GuestFrame picked={false}>
+      <LinkPicker view={LINK} hrefFor={() => `/participar?${QUERY}`} />
+    </GuestFrame>
+  ),
+}
+
+/** `/participar` with no link: the code from under the Cartaz's QR. */
+export const Code: StoryObj = {
+  render: () => (
+    <GuestFrame picked={false}>
+      <JoinCodeForm page />
+    </GuestFrame>
+  ),
+}
+
+/** The link of a Session that closed. */
+export const Closed: StoryObj = {
+  render: () => (
+    <GuestFrame picked={false}>
+      <LinkUnavailable closed={{ chosen: 'Central do Brasil' }} />
+      <JoinCodeForm />
+    </GuestFrame>
+  ),
+}

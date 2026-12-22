@@ -38,6 +38,7 @@ import type { SessionItem, SessionPerson } from '#/platform/sessions'
 import { SessionFrame, SessionDate, Avatars } from './session-frame'
 import { Option } from './ds/option'
 import { Alert } from './ds/notice'
+import { PAGE_TITLE } from './ds/page-title'
 import { PEOPLE } from './account-labels'
 import { Section, ActionTextField } from './person-parts'
 import { weekdayDate } from './dates'
@@ -552,10 +553,7 @@ export function JoinCodeForm({
   const Title = page ? 'h1' : 'h2'
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-sm">
-      <Title
-        id={heading}
-        className={`${page ? 'text-display font-stretch-condensed' : 'text-title-s'}`}
-      >
+      <Title id={heading} className={page ? PAGE_TITLE : 'text-title-s'}>
         {JOIN_CODE.title}
       </Title>
       <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
@@ -960,7 +958,7 @@ export function SessionAttendees({
   const { redoing, onSubmit } = useRedoing()
   return (
     <SessionFrame back={copy.back} backTo={path}>
-      <h1 className="text-display font-stretch-condensed">{copy.title}</h1>
+      <h1 className={PAGE_TITLE}>{copy.title}</h1>
       {people === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
@@ -1036,7 +1034,7 @@ export function LinkUnavailable({
   const { unavailable } = PARTICIPATION
   return (
     <div className="flex flex-col gap-sm">
-      <h1 className="text-display font-stretch-condensed text-balance">
+      <h1 className={PAGE_TITLE}>
         {closed === 'deleted'
           ? unavailable.deleted
           : closed
@@ -1078,9 +1076,7 @@ export function LinkPicker({
         {PARTICIPATION.invited(view.owner)}
         <SessionDate date={view.date} />
       </p>
-      <h1 className="text-display font-stretch-condensed text-balance">
-        {PARTICIPATION.pick}
-      </h1>
+      <h1 className={PAGE_TITLE}>{PARTICIPATION.pick}</h1>
       {unknown && (
         <p className="text-fg" role="status">
           {PARTICIPATION.unknownPerson}
@@ -1454,10 +1450,7 @@ function LinkFilmsHead({
         items={[weekdayDate(view.date), ...joinDurations(view.shelf)]}
       />
       <div className="flex flex-col gap-xs">
-        <h1
-          id="filmes-da-sessao"
-          className="text-display font-stretch-condensed text-balance"
-        >
+        <h1 id="filmes-da-sessao" className={PAGE_TITLE}>
           {done ? VOTES.sent : PARTICIPATION.films}
         </h1>
         {view.films.length > 0 && (
