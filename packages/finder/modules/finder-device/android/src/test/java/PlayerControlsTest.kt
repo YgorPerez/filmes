@@ -71,6 +71,21 @@ class PlayerControlsTest {
         assertFalse(controls.texts().contains("Você está assistindo"))
     }
 
+    @Test fun atTheEndTheControlsStayWithPlayAndNoPauseScreenShows() {
+        val controls = controls(true)
+        controls.describe(mare, null)
+        controls.update(59000, 60000, playing = true, active = true)
+        controls.show()
+        controls.update(60000, 60000, playing = false, active = true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        assertTrue(controls.shown)
+        assertFalse(controls.texts().contains("Você está assistindo"))
+        // Watching again hides them as before.
+        controls.update(0, 60000, playing = true, active = true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertFalse(controls.shown)
+    }
+
     @Test fun tvControlsStayForFiveSecondsAfterTheLastRemoteInput() {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)

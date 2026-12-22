@@ -145,7 +145,7 @@ export function ReadingRow({
   accessible?: boolean
   accessibilityLabel?: string
 }) {
-  const landing = useLanding(television && preferred)
+  const [node, land] = useLanding(television && preferred)
   const look = cn('rounded-md border-[3px] border-transparent', className)
   if (!television)
     return (
@@ -159,7 +159,8 @@ export function ReadingRow({
     )
   return (
     <Pressable
-      ref={landing}
+      ref={node}
+      onFocus={land}
       focusable
       accessibilityLabel={accessibilityLabel}
       hasTVPreferredFocus={preferred}

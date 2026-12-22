@@ -63,7 +63,7 @@ function Button({
   ref,
   ...props
 }: ButtonProps) {
-  const landing = useLanding(!!hasTVPreferredFocus, ref)
+  const [node, land] = useLanding(!!hasTVPreferredFocus, ref)
   const look = buttonVariants({
     variant,
     size,
@@ -79,9 +79,10 @@ function Button({
         role={props.accessibilityRole ? undefined : 'button'}
         {...props}
         hasTVPreferredFocus={startsFocus(Platform.isTV, hasTVPreferredFocus)}
-        ref={landing}
+        ref={node}
         onFocus={(event) => {
-          if (Platform.isTV) focusOn(landing.current)
+          if (Platform.isTV) focusOn(node.current)
+          land()
           onFocus?.(event)
         }}
         className={cn(look.box, className)}

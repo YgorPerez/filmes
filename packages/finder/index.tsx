@@ -14,7 +14,7 @@ import {
   useSegments,
 } from 'expo-router'
 import { pageFrame, toTop, type PageFrame } from './page-frame'
-import { PageFrameContext } from './use-landing'
+import { focusRoom, PageFrameContext } from './use-landing'
 import { Routes, Transient, type FinderRoutes } from './route-page'
 import {
   type ThemePreference,
@@ -866,17 +866,27 @@ function ShowEpisodes({
     attendees.includes(chooser.person) ? viewer : undefined,
     attendees.includes(chooser.person) ? interrupted : undefined,
   )
+  // Heard while the page is open: the server answers after the kept rows show.
+  useEffect(
+    () =>
+      pages.listen((event) => {
+        if (
+          !('key' in event) ||
+          event.key !== pageKey('episodios', { person, show })
+        )
+          return
+        if (event.kind === 'saved' && device.television)
+          setSavedAt(event.savedAt)
+        if (event.kind === 'current' || event.kind === 'fresh')
+          setSavedAt(undefined)
+        if (event.kind === 'fresh')
+          void client.seasons(person, show).then(setSeasons, () => undefined)
+      }),
+    [person, show],
+  )
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
-    const stop = pages.listen((event) => {
-      if (
-        device.television &&
-        event.kind === 'saved' &&
-        event.key === pageKey('episodios', { person, show })
-      )
-        setSavedAt(event.savedAt)
-    })
     void client.seasons(person, show).then(
       (rows) => {
         if (active) setSeasons(rows)
@@ -887,7 +897,6 @@ function ShowEpisodes({
     )
     return () => {
       active = false
-      stop()
     }
   }, [person, show, seasons])
   const selectedSeason = seasonFor(seasons ?? [], current, {
@@ -1402,6 +1411,8 @@ function Finder({ children }: { children: ReactNode }) {
           setSnapshot((last) =>
             last?.key === event.key ? { ...last, changed: true } : last,
           )
+        if (event.kind === 'current')
+          setSnapshot((last) => (last?.key === event.key ? undefined : last))
         if (event.kind === 'refused' || event.kind === 'profiles')
           setSnapshot(undefined)
       }),
@@ -2785,15 +2796,34 @@ function Finder({ children }: { children: ReactNode }) {
       const sendToPhone = phoneDestination(
         household,
         primary.person,
-        button,
+        (words, run, landing) => (
+          <Choice preferred={landing} onPress={run}>
+            <Text className={label}>{words}</Text>
+          </Choice>
+        ),
         network,
+        (content, open) => <ActionCell open={open}>{content}</ActionCell>,
+      )
+      // A season's stands beside its button, and under it once it opens.
+      const sendSeason = phoneDestination(
+        household,
+        primary.person,
+        (words, run, landing) => (
+          <Choice preferred={landing} onPress={run}>
+            <Text className={label}>{words}</Text>
+          </Choice>
+        ),
+        network,
+        (content, open) => (
+          <View className={open ? 'w-full gap-2' : undefined}>{content}</View>
+        ),
       )
       // On an episode's row, words alone: its picture plays it.
       const sendEpisode = phoneDestination(
         household,
         primary.person,
-        (words, run) => (
-          <Choice quiet onPress={run}>
+        (words, run, landing) => (
+          <Choice quiet preferred={landing} onPress={run}>
             <Text className={label}>{words}</Text>
           </Choice>
         ),
@@ -2848,9 +2878,7 @@ function Finder({ children }: { children: ReactNode }) {
                         }
                       />
                     </ActionCell>
-                    {device.television && (
-                      <ActionCell>{sendToPhone(film.id)}</ActionCell>
-                    )}
+                    {device.television && sendToPhone(film.id)}
                   </>
                 )
               }
@@ -2935,7 +2963,7 @@ function Finder({ children }: { children: ReactNode }) {
                         paired={
                           device.television && plays
                             ? (season, id) =>
-                                (id ? sendEpisode : sendToPhone)(
+                                (id ? sendEpisode : sendSeason)(
                                   film.id,
                                   season,
                                   id,
@@ -3864,6 +3892,7 @@ function Finder({ children }: { children: ReactNode }) {
         ref={frame.attach}
         onScroll={frame.scrolled}
         key={device.television ? page : screen.kind}
+        fadingEdgeLength={focusRoom}
         className="bg-canvas"
         contentContainerStyle={{
           paddingHorizontal: compact
@@ -4066,6 +4095,10 @@ function useKeptPages(reread: () => Promise<void>, refused: () => void) {
             previous.map((row) =>
               row.key === event.key ? { ...row, changed: true } : row,
             ),
+          )
+        if (event.kind === 'current')
+          setShelves((previous) =>
+            previous.filter((row) => row.key !== event.key),
           )
       }
       if (event.kind === 'online') setOffline(undefined)

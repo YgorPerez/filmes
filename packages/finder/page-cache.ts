@@ -27,6 +27,8 @@ export type PageEvent =
   /** A newer copy of a page came: read the page again. */
   | { kind: 'fresh'; key: string }
   | { kind: 'saved'; key: string; savedAt: string }
+  /** The server answered with the page she already sees. */
+  | { kind: 'current'; key: string }
   /** The server did not answer: what she sees was saved on `savedAt`. */
   | { kind: 'offline'; savedAt: string }
   | { kind: 'online' }
@@ -170,7 +172,7 @@ export function savedPages(
       const page = await request(action, body)
       const changed = JSON.stringify(page) !== JSON.stringify(saved.page)
       const kept = await keep(key, page, revision)
-      if (kept && changed) emit({ kind: 'fresh', key })
+      if (kept) emit({ kind: changed ? 'fresh' : 'current', key })
     } catch (error) {
       if (['missing', 'refused'].includes(String(codeOf(error)))) {
         await forget(key)

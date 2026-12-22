@@ -76,7 +76,7 @@ function Filme({ television }: { television: boolean }) {
                 save={done}
               />
             </ActionCell>
-            {television && <ActionCell>{sendToPhone(FILM.id)}</ActionCell>}
+            {television && sendToPhone(FILM.id)}
           </>
         }
         registration={

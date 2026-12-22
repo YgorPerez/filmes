@@ -9,11 +9,17 @@ type Measured = {
 
 type Span = { y: number; height: number }
 
+/** What stays clear between a focused piece and the page's edge. */
+export const EDGE = 24
+
 /** Where a page at `offset` scrolls for `item` to stand in the middle of
- * `view`; none while the whole of it shows. Both are in the window. */
+ * `view`; none while the whole of it shows, clear of the edges. Both are in
+ * the window. */
 export function bringOffset(offset: number, view: Span, item: Span) {
   const top = item.y - view.y
-  if (top >= 0 && top + item.height <= view.height) return
+  // Nothing is above a page's top: a piece there needs no room over it.
+  const over = Math.min(EDGE, offset)
+  if (top >= over && top + item.height + EDGE <= view.height) return
   return Math.max(0, offset + top - (view.height - item.height) / 2)
 }
 

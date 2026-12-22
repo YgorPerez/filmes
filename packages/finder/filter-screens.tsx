@@ -20,7 +20,7 @@ import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
 import { pageFrame } from './page-frame'
-import { PageFrameContext } from './use-landing'
+import { focusRoom, PageFrameContext } from './use-landing'
 import { Text as Words } from './ui/text'
 import { Separator } from './ui/separator'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
@@ -82,6 +82,7 @@ export function FilterScreen(props: FilterScreenProps) {
         key={facet ?? ''}
         ref={attach}
         onScroll={scrolled}
+        fadingEdgeLength={focusRoom}
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{

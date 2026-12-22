@@ -251,6 +251,7 @@ export function TitleSections({
       )
         return
       if (event.kind === 'saved') setSavedAt(event.savedAt)
+      if (event.kind === 'current') setSavedAt(undefined)
       if (event.kind === 'fresh') {
         setSavedAt(undefined)
         retry((n) => n + 1)

@@ -200,6 +200,11 @@ export function TvSocial({
             ? 'Esta Pessoa ainda não tem Perfil no Finder.'
             : 'Não deu para abrir o Perfil. Tente de novo.'}
         </Failed>
+        {value === 'failed' && (
+          <Choice onPress={reload}>
+            <Text className={label}>Tentar novamente</Text>
+          </Choice>
+        )}
       </>
     )
   return (

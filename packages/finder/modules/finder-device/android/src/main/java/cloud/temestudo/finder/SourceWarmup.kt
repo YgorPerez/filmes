@@ -8,11 +8,11 @@ import org.json.JSONObject
 /**
  * The search for sources before the tap on Assistir (#2803): the resolver's list for the title on screen,
  * then the torrents the play would try first, connected and waiting in the engine. The play starts from
- * them. It asks Real-Debrid for no file, and a refusal of the resolver ends it in silence: the play says why.
+ * them; leaving the page before the list comes stops the search too ([stop], #2709). It asks Real-Debrid for no file, and a refusal of the resolver ends it in silence: the play says why.
  */
 internal class SourceWarmup(
     private val engine: TorrentEngine, private val store: FinderStore, private val worker: Executor,
-    private val context: () -> JSONObject, private val ask: (JSONObject) -> JSONObject?,
+    private val context: () -> JSONObject, private val stop: () -> Unit = {}, private val ask: (JSONObject) -> JSONObject?,
 ) {
     private var current: RaceCancel? = null
 
@@ -44,6 +44,7 @@ internal class SourceWarmup(
         fun wanted() = !cancel.cancelled && synchronized(this) { current === cancel }
         val chooser = viewing.optString("chooser", viewing.getJSONArray("attendees").getString(0))
         val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"))
+        cancel.onCancel(stop)
         val list = ask(body(viewing, chooser, language)) ?: return
         language.learn(list.optJSONArray("originalAudio"), list.optJSONArray("sourceDetails"))
         val torrents = torrents(viewing, chooser, language, list)

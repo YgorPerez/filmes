@@ -91,7 +91,7 @@ void test('a newer copy from the server replaces the kept one and says so', asyn
   ])
 })
 
-void test('the same copy again is not news', async () => {
+void test('the same copy again is not news, and she sees it is current', async () => {
   const store = memoryStore()
   store.pages.set('perfis:{}', kept({ profiles: [] }))
   const pages = savedPages(async () => ({ profiles: [] }), store)
@@ -101,7 +101,7 @@ void test('the same copy again is not news', async () => {
   })
   await pages.request('perfis')
   await settle()
-  assert.deepEqual(events, [])
+  assert.deepEqual(events, [{ kind: 'current', key: 'perfis:{}' }])
 })
 
 void test('offline, she keeps the saved page and learns when it was saved', async () => {

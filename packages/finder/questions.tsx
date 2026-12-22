@@ -64,7 +64,9 @@ export function QuestionDialog({
           )
         })}
         <Choice quiet preferred onPress={close}>
-          <Text className={label}>{question.cancel ?? 'Cancelar'}</Text>
+          <Text className={label + ' text-center'}>
+            {question.cancel ?? 'Cancelar'}
+          </Text>
         </Choice>
       </AlertDialogContent>
     </AlertDialog>
