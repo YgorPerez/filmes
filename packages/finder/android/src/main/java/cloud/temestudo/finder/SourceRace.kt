@@ -35,6 +35,8 @@ internal class SourceRace<C, T>(
     private val check: Check<C>? = null,
     /** Told how many files were tried without opening, each time one more was. */
     private val tried: (Int) -> Unit = {},
+    private val checkedAtOnce: Int = CHECKED_AT_ONCE,
+    private val preparedAtOnce: Int = PREPARED_AT_ONCE,
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -140,14 +142,14 @@ internal class SourceRace<C, T>(
     /** The next file to prepare in one of the two queues, when it has room. */
     private fun nextToPrepare(afterCheck: Boolean): Int? {
         val queue = states.indices.filter { checked(it) == afterCheck }
-        if (queue.count { states[it] is State.Preparing || states[it] is State.Ready } >= PREPARED_AT_ONCE) return null
+        if (queue.count { states[it] is State.Preparing || states[it] is State.Ready } >= preparedAtOnce) return null
         return queue.firstOrNull { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
     }
 
     private fun nextToCheck(): Int? {
-        if (states.count { it is State.Checking } >= CHECKED_AT_ONCE) return null
+        if (states.count { it is State.Checking } >= checkedAtOnce) return null
         // Enough answered already: more would only hold connections.
-        if (states.count { it is State.Checked } >= PREPARED_AT_ONCE) return null
+        if (states.count { it is State.Checked } >= preparedAtOnce) return null
         return states.indices.firstOrNull { states[it] == State.Idle && checked(it) }
     }
 

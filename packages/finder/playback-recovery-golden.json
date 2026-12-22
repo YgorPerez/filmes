@@ -6,7 +6,16 @@
     "last": "Procurando em alemão, 15 de 15",
     "missed": "Nenhuma fonte abriu em alemão. Tocando em inglês.",
     "missedUnnamed": "Nenhuma fonte abriu em alemão. Tocando em outro idioma.",
-    "other": "Assistir em outro idioma"
+    "other": "Assistir em outro idioma",
+    "offer": {
+      "ask": { "action": "Tentar em alemão" },
+      "searching": { "note": "Procurando em alemão" },
+      "none": { "note": "Nenhuma fonte nova em alemão." },
+      "ready": {
+        "note": "Encontramos uma fonte em alemão.",
+        "action": "Trocar para alemão"
+      }
+    }
   },
   "resolverTimeoutMs": 60000,
   "labels": {

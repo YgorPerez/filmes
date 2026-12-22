@@ -36,6 +36,24 @@ export const missedNote = (code: string, playing?: string) =>
 
 export const OTHER_LANGUAGE = 'Assistir em outro idioma'
 
+/** While another language plays (#2704): what is said of the wanted one, and
+ * the button for it. */
+export const languageOfferLabels = (code: string) => {
+  const name = inSentence(code)
+  return {
+    ask: { action: `Tentar em ${name}` },
+    searching: { note: `Procurando em ${name}` },
+    none: { note: `Nenhuma fonte nova em ${name}.` },
+    ready: {
+      note: `Encontramos uma fonte em ${name}.`,
+      action: `Trocar para ${name}`,
+    },
+  } satisfies Record<string, { note?: string; action?: string }> as Record<
+    'ask' | 'searching' | 'none' | 'ready',
+    { note?: string; action?: string }
+  >
+}
+
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */
 export const RESOLVER_TIMEOUT_MS = 60_000
