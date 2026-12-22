@@ -2172,7 +2172,11 @@ open class ViewingActivity : Activity() {
         val engine = torrentEngine ?: return
         val hash = source.data.optJSONObject("torrent")?.optString("infoHash")?.takeIf { it.isNotBlank() } ?: return
         val file = source.data.optString("fileId").takeIf { it.isNotBlank() } ?: return
-        torrentWorker.execute { engine.observe(hash)?.let { observations.record(file, it) } }
+        torrentWorker.execute {
+            val seen = engine.observe(hash) ?: return@execute
+            observations.record(file, seen)
+            VideoCache.checked(source.url, seen.bad)
+        }
     }
 
     private fun parseSource(response: JSONObject): Source {
