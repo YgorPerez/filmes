@@ -2,8 +2,11 @@
 // (#2150, ADR 0016): both palettes, as the
 // TypeScript values the native code reads (`theme.gen.ts`) and as the
 // uniwind theme that gives the phone and the TV the site's Tailwind classes
-// (`uniwind-theme.gen.css`). theme-resources.ts writes both.
+// (`uniwind-theme.gen.css`). theme-resources.ts writes both. The same
+// file names the tokens by shadcn's variables (`SHADCN`), once for the web's
+// shadcn and the app's React Native Reusables (#2748).
 
+import { SHADCN, SHADCN_RADIUS } from './shadcn-tokens.ts'
 import { font, familyFor } from './theme.ts'
 
 type TextStyle = {
@@ -71,11 +74,37 @@ export function tokensModule(tokens: Tokens) {
   ].join('\n')
 }
 
+/** shadcn's colours in one palette, as `--color-<name>` values. */
+export function shadcnColors(palette: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(SHADCN).map(([name, token]) => [
+      `--color-${name}`,
+      palette[token]!,
+    ]),
+  )
+}
+
+/** The web's shadcn theme: each shadcn colour a reference to its token,
+ * so it follows the site's light and dark rooms. */
+export function shadcnWebTheme() {
+  return [
+    `/* ${GENERATED} */`,
+    '@theme inline {',
+    ...Object.entries(SHADCN).map(
+      ([name, token]) => `  --color-${name}: var(--color-${token});`,
+    ),
+    `  --radius: var(--radius-${SHADCN_RADIUS});`,
+    '}',
+    '',
+  ].join('\n')
+}
+
 const px = (n: number) => `${Number(n.toFixed(2))}px`
 
 /** `uniwind-theme.gen.css`: the site's colors, radii and type scale as
  * Tailwind classes on React Native (`bg-sunken`, `rounded-md`,
- * `text-body-l`). Each `text-*` also carries the font file of its weight,
+ * `text-body-l`), and shadcn's colours for the React Native Reusables
+ * (`bg-primary`, `border-input`). Each `text-*` also carries the font file of its weight,
  * since a native text takes one family name and no variable weight. */
 export function uniwindTheme(tokens: Tokens) {
   const lines = [`/* ${GENERATED} */`, '@theme {', '  --color-*: initial;']
@@ -85,6 +114,9 @@ export function uniwindTheme(tokens: Tokens) {
     lines.push(`  --font-${role}: '${file}';`)
   for (const [name, value] of Object.entries(tokens.radius))
     lines.push(`  --radius-${name}: ${px(value)};`)
+  for (const [name, value] of Object.entries(shadcnColors(tokens.color)))
+    lines.push(`  ${name}: ${value};`)
+  lines.push(`  --radius: ${px(tokens.radius[SHADCN_RADIUS]!)};`)
   lines.push('}')
   for (const [name, t] of Object.entries(tokens.text)) {
     lines.push(

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { NativeModules, Text, TextInput, View } from 'react-native'
-import { Choice, label, link as linkText } from './access'
+import { NativeModules, Text, View } from 'react-native'
+import { Choice, link as linkText } from './access'
 import { alert, body } from './cinema'
 import { suppliedReport, type SuppliedCheck } from './supplied-media'
-import { theme } from './theme'
+import { Input } from './ui/input'
+import { Text as Words } from './ui/text'
 
 // Usar arquivo ou link próprio on the phone's title page (#2581, spec #2567),
 // as the web's (#2569): a video file of this phone, through the system's
@@ -47,26 +48,24 @@ export function SuppliedChoice() {
   if (!open)
     return (
       <Choice quiet expanded={false} onPress={() => setOpen(true)}>
-        <Text className={linkText}>{LABEL}</Text>
+        <Words className={linkText}>{LABEL}</Words>
       </Choice>
     )
   return (
     <View accessibilityLabel={LABEL} className="gap-2">
       <Choice quiet expanded onPress={() => setOpen(false)}>
-        <Text className={linkText}>{LABEL}</Text>
+        <Words className={linkText}>{LABEL}</Words>
       </Choice>
       <Text className={body}>
         Um arquivo deste aparelho ou um link https que você pode acessar. Ele
         toca só aqui: o Finder não guarda nem envia o arquivo ou o link.
       </Text>
       <Choice onPress={() => void play(null)}>
-        <Text className={label}>Escolher arquivo deste aparelho</Text>
+        <Words>Escolher arquivo deste aparelho</Words>
       </Choice>
-      <TextInput
+      <Input
         accessibilityLabel="Link HTTPS do vídeo"
         placeholder="https://"
-        placeholderTextColorClassName="accent-fg-2"
-        selectionColorClassName="accent-brand-ink"
         keyboardType="url"
         autoCapitalize="none"
         autoCorrect={false}
@@ -76,17 +75,9 @@ export function SuppliedChoice() {
         onChangeText={setText}
         returnKeyType="go"
         onSubmitEditing={() => submit()}
-        className={label + ' bg-sunken border-line-strong'}
-        style={{
-          minHeight: 52,
-          padding: 12,
-          borderWidth: 1,
-          borderRadius: theme.radius.md,
-          alignSelf: 'stretch',
-        }}
       />
       <Choice onPress={() => submit()}>
-        <Text className={label}>Abrir link</Text>
+        <Words>Abrir link</Words>
       </Choice>
       {said && (
         <Text
