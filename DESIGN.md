@@ -415,7 +415,7 @@ Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha c
 
 ### Esqueletos: `skeleton.tsx`
 
-O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`PosterCardSkeleton`, `FilmRowSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto da capa, `shape="sm"`, o do card, `md`), em sunken, pulsando devagar. Nenhum spinner.
+O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`PosterCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto da capa, `shape="sm"`, o do card, `md`), em sunken, pulsando devagar. Nenhum spinner.
 
 ### Nota na página: `notice.tsx`
 

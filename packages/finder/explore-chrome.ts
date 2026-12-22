@@ -572,23 +572,3 @@ export const EXPLORE_ROW = [
   'active',
 ] as const
 export type ExploreRowPart = (typeof EXPLORE_ROW)[number]
-
-/** One item of the chip row: its part and its own key. */
-export type ExploreRowItem = {
-  readonly part: ExploreRowPart
-  readonly key: string
-}
-
-/** The chip row of the chrome, one item per chip, in `EXPLORE_ROW`'s
- * order. */
-export function exploreRow(chrome: ExploreChrome): ExploreRowItem[] {
-  const keys: Record<ExploreRowPart, readonly string[]> = {
-    kinds: chrome.kinds.map((c) => c.key),
-    highlights: chrome.highlights.map((c) => c.key),
-    shelves: chrome.shelves.map((c) => c.key),
-    quick: chrome.quick.map((c) => c.id),
-    sort: chrome.sort ? ['ordem'] : [],
-    active: chrome.active.map((c) => c.key),
-  }
-  return EXPLORE_ROW.flatMap((part) => keys[part].map((key) => ({ part, key })))
-}

@@ -49,8 +49,6 @@ export const LIST_FILTERS = {
   removed: (label: string) => `Tirei ${label}.`,
   removedExcluded: (label: string) => `Tirei sem ${label}.`,
   undo: 'Desfazer',
-  /** The plain form's disclosure, before the script runs. */
-  summary: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
   /** The Clima group in Nova Sessão's and Editar o pedido's sheet: the
    * page's Clima chips pull the order, these keep or take out (#1040).
    * Only "Só de" and "Nada de" here (#1294), never the page's meaning. */

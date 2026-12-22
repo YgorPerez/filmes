@@ -302,10 +302,9 @@ function OwnerBox({ checked }: { checked: boolean | undefined }) {
   )
 }
 
-/** "Acrescentar Pessoa": a plain POST, so it works before the JavaScript.
- * Open, with what was typed and why not, when the server refused it. With
- * the JavaScript (#235), it posts by `fetch`: a refusal shows in place,
- * over what was typed, and the new Pessoa's page opens without reloading. */
+/** "Acrescentar Pessoa": it posts by `fetch` (#235). A refusal shows in
+ * place, over what was typed, and the new Pessoa's page opens without
+ * reloading. */
 function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
   const { create } = PEOPLE
   const typed = state?.typed ?? {}
@@ -354,8 +353,8 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           />
         </div>
         <OwnerBox checked={typed.owner} />
-        {/* A Dono's e-mail, only once "É Dono" is marked: CSS, so it
-            works before the JavaScript (#273). */}
+        {/* A Dono's e-mail, only once "É Dono" is marked: CSS
+            alone (#273). */}
         <div className="hidden flex-col gap-xl group-has-checked/new:flex">
           <ActionTextField
             name="email"
@@ -390,7 +389,7 @@ function NameForm({
   slug: string
   name: string
   back?: 'inicio'
-  /** The field the server refused, before the JavaScript. */
+  /** The field the server refused. */
   problem?: FieldProblem | null
 }) {
   return (
@@ -857,7 +856,7 @@ const TASTE_ANALYSIS = {
 
 // Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
 // editor: each film moves up or down or leaves, and the Catálogo search adds one at the end while there is room. Each
-// change is a plain post of the whole new list (`acao=favoritos`, `filmes`), so it works before the JavaScript.
+// change posts the whole new list (`acao=favoritos`, `filmes`).
 
 type Favorite = Pick<FavoriteJson, 'film' | 'title' | 'year'>
 
@@ -1299,8 +1298,6 @@ type PersonScreenProps = {
   /** On Meu gosto, "Avisos neste aparelho" (#582): her browsers, null
    * when the engine could not read them. */
   push?: PushSettingsView | null
-  /** Before the JavaScript, the item open for editing (`?editar=`). */
-  editing?: string
   /** The item an edit just saved (`?item=`), marked in its place. */
   saved?: string
   /** Her shows in progress and finished (#520); null when the engine
@@ -1325,11 +1322,10 @@ type PersonScreenProps = {
  * (#273); then her Sessões and Notas on the left, and on the right what
  * the Dono acts on: the open questions, the Vetos, and "Afinar" folded
  * (Declarados, Relatos, Como o app escolhe, Acesso). Meu gosto opens with its
- * glance and the setup guide's leftovers (`start`). Every form is a plain
- * POST that comes back to the ficha that posted it (`spot`, `#<spot>`),
- * which says what happened (`notice`, `refusal`, the refused field in
- * `problem`); with the JavaScript, it goes by `fetch` and reloads the
- * page in place (`ActionForm`). `page` is null when the engine cannot run
+ * glance and the setup guide's leftovers (`start`). Every form
+ * posts by `fetch` and reloads the page in place (`ActionForm`); the ficha
+ * that posted it (`spot`, `#<spot>`) says what happened (`notice`,
+ * `refusal`, the refused field in `problem`). `page` is null when the engine cannot run
  * on this server. */
 export function PersonScreen({
   slug,
@@ -1345,7 +1341,6 @@ export function PersonScreen({
   profile,
   myData,
   push,
-  editing,
   saved,
   shows = null,
   showDone,
@@ -1374,7 +1369,7 @@ export function PersonScreen({
           value={{ spot, notice, refusal, problem, name: shown.name, own }}
         >
           <ActionForms name={shown.name}>
-            <EditingItem initial={editing} saved={saved}>
+            <EditingItem saved={saved}>
               <PersonHeader slug={slug} page={shown} own={own} part={tab} />
               {own && (tab === 'gosto' || tab === 'disse') && (
                 <MyTasteTabs current={tab} said={saidCount(shown)} />
@@ -3076,18 +3071,13 @@ const Editing = createContext<{
 })
 
 function EditingItem({
-  initial,
   saved,
   children,
 }: {
-  initial?: string
   saved?: string
   children: ReactNode
 }) {
-  const [state, setState] = useState<EditState>({
-    ...CLOSED,
-    open: initial ?? null,
-  })
+  const [state, setState] = useState<EditState>(CLOSED)
   const close = () => setState((was) => ({ ...CLOSED, closed: was.open }))
   const hold = (was: EditState) => ({
     ...was,
@@ -3222,9 +3212,9 @@ const firstField = (item: HTMLElement | null) =>
 
 const LINK = buttonClass({ variant: 'quiet' })
 
-/** "Editar": opens the item's form. Before the JavaScript, a link the
- * server opens it for (`?editar=`). A small text button, as "Tirar"
- * beside it (#1456). */
+/** "Editar": opens the item's form. A small text button, as "Tirar"
+ * beside it (#1456). It is in no form, which would hold an early tap: it
+ * waits disabled until the page hydrates (#984). */
 function EditOpen({ id, label }: { id: string; label: string }) {
   const hydrated = useHydrated()
   const editing = useContext(Editing)
@@ -3233,20 +3223,11 @@ function EditOpen({ id, label }: { id: string; label: string }) {
   useEffect(() => {
     if (back) button.current?.focus()
   }, [back])
-  if (!hydrated)
-    return (
-      <AppLink
-        href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`}
-        aria-label={PERSON.edit.label(label)}
-        className={ROW_ACTION}
-      >
-        {PERSON.edit.open}
-      </AppLink>
-    )
   return (
     <button
       ref={button}
       type="button"
+      disabled={!hydrated}
       aria-label={PERSON.edit.label(label)}
       onClick={() => editing.open(id)}
       className={ROW_ACTION}
@@ -3311,7 +3292,7 @@ function EditForm({
         >
           {children}
         </div>
-        <EditButtons id={id} close={editing.close} />
+        <EditButtons close={editing.close} />
       </ActionForm>
     </li>
   )
@@ -3332,21 +3313,14 @@ const editKeys = (leave: () => void) => (event: KeyboardEvent<HTMLElement>) => {
   leave()
 }
 
-/** Salvar, and Cancelar: a button once hydrated, a link before. */
-function EditButtons({ id, close }: { id: string; close: () => void }) {
-  const hydrated = useHydrated()
+/** Salvar, and Cancelar. */
+function EditButtons({ close }: { close: () => void }) {
   return (
     <span className="flex flex-wrap items-center gap-lg">
       <Submit variant="commit">{PERSON.save}</Submit>
-      {hydrated ? (
-        <button type="button" onClick={close} className={LINK}>
-          {PERSON.edit.cancel}
-        </button>
-      ) : (
-        <AppLink href={`?#${itemAnchor(id)}`} className={LINK}>
-          {PERSON.edit.cancel}
-        </AppLink>
-      )}
+      <button type="button" onClick={close} className={LINK}>
+        {PERSON.edit.cancel}
+      </button>
     </span>
   )
 }
@@ -3494,9 +3468,8 @@ export type ImportDoneView = {
  * files, then the sources; right after an import, the sources fold under
  * "Importar mais" (#1421). Levar daqui is linked once, at the foot. A
  * refusal shows under the
- * form that was sent (`refusedIn`), with its field marked. Every form is
- * a plain POST (the upload multipart) that comes back here; with the
- * JavaScript, by `fetch`, without a reload (#240). `page` is `'unknown'`
+ * form that was sent (`refusedIn`), with its field marked. Every form
+ * posts by `fetch` (the upload multipart), without a reload (#240). `page` is `'unknown'`
  * when no Pessoa has the slug, null when the engine cannot run on this
  * server. */
 export function PersonImportsScreen({
@@ -3780,7 +3753,7 @@ const actionOf = (slug: string, form?: FormName) =>
   `/importar/${encodeURIComponent(slug)}/acao${form ? `?de=${form}` : ''}`
 
 /** A form of this page: a POST, multipart when it sends a file, by `fetch`
- * once the JavaScript is in (#240). `form` names it in the action, so a
+ * (#240). `form` names it in the action, so a
  * refusal comes back to it. `children` see whether its post is running. */
 function ImportForm({
   values,

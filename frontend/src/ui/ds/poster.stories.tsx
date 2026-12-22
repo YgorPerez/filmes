@@ -1,12 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within, waitFor, userEvent } from 'storybook/test'
+import { expect, within, waitFor } from 'storybook/test'
 import { Poster } from './poster'
 import { CARD_LINK, FinderCard, ShelfRowSkeleton } from './finder-card'
 import { dark, light, SAMPLE_FILMS } from './theme-decorators'
 import { PosterCover, TapeCase } from './film-cover'
 import { TmdbImage } from './tmdb-image'
 import { ShelfItem, ShelfRow } from './shelf-row'
-import { ExplorePreview } from './explore-preview'
 
 export default { title: 'Design system/Poster' } satisfies Meta
 
@@ -249,156 +248,6 @@ export const ShelfRowFocusShowsTheCard: ShelfRowStory = {
       await expect(card.left).toBeGreaterThanOrEqual(Math.floor(inRow.left))
       await expect(card.right).toBeLessThanOrEqual(Math.ceil(inRow.right))
     })
-  },
-}
-
-// The design system at work on a sketch of Explorar, for the owner's approval (#986). Open on the phone viewport, in
-// both themes.
-
-const explorePreviewMeta = {
-  title: 'Design system/Preview: Explorar',
-  component: ExplorePreview,
-  parameters: { layout: 'fullscreen', axe: true, tapTargets: true },
-} satisfies Meta<typeof ExplorePreview>
-
-type ExplorePreviewStory = StoryObj<typeof explorePreviewMeta>
-
-/** Filter, see the count move, apply, take one out and undo. */
-export const ExplorePreviewLight: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="light">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await userEvent.click(page.getAllByRole('button', { name: /^Filtros/ })[0]!)
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Filtros' }),
-    )
-    await userEvent.click(sheet.getByRole('button', { name: /^Brasil/ }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Ver 4 filmes' }))
-    await expect(page.getByText('4 filmes')).toBeVisible()
-    await expect(page.getByText('Escolha do app')).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Tirar Brasil' }))
-    await expect(page.getByText('15 filmes')).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Desfazer' }))
-    await expect(page.getByText('4 filmes')).toBeVisible()
-    // The notice closed by hand takes the undo with it.
-    await userEvent.click(page.getByRole('button', { name: 'Tirar Brasil' }))
-    await userEvent.click(page.getByRole('button', { name: 'Fechar aviso' }))
-    await expect(page.queryByRole('button', { name: 'Desfazer' })).toBeNull()
-  },
-}
-
-/** Films or shows: the switch keeps the pick. */
-export const ExplorePreviewDark: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="dark">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(page.getByText('15 filmes')).toBeVisible()
-    await userEvent.click(page.getByRole('radio', { name: 'Séries' }))
-    await expect(page.getByRole('radio', { name: 'Séries' })).toBeChecked()
-  },
-}
-
-/** The sheet closed without "Ver": the draft goes, the band stays. */
-export const ExplorePreviewClosedWithoutVer: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: { initialFilters: { genre: { Drama: 'include' } } },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="light">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await userEvent.click(page.getByRole('button', { name: /^Filtros · 1/ }))
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Filtros' }),
-    )
-    await userEvent.click(sheet.getByRole('button', { name: /^Brasil/ }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
-    await expect(page.getByText('10 filmes')).toBeVisible()
-  },
-}
-
-export const ExplorePreviewLoading: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: { loading: true },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="dark">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText('Carregando filmes'),
-    ).toBeInTheDocument()
-    await expect(
-      canvasElement.querySelector('[aria-busy="true"]'),
-    ).not.toBeNull()
-  },
-}
-
-export const ExplorePreviewSheetOpen: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: {
-    initialSheet: true,
-    initialFilters: { genre: { Drama: 'include', Terror: 'exclude' } },
-  },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="dark">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-}
-
-export const ExplorePreviewEmpty: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: {
-    initialFilters: {
-      genre: { Terror: 'include', Animação: 'include' },
-      country: { Brasil: 'include' },
-    },
-  },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="light">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  // The empty state clears the filters.
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(
-      page.getByRole('heading', { name: 'Nenhum filme com esses filtros' }),
-    ).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Limpar filtros' }))
-    await expect(page.getByText('15 filmes')).toBeVisible()
   },
 }
 

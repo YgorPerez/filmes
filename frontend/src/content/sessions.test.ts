@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
-  feedbackDraftFor,
   withCorrection,
   draftFor,
   listedSessions,
@@ -73,49 +72,33 @@ import { moderationActionInput, reactionsInput } from '#/content/lists'
 import { FLAG_REASONS as ENGINE_REASONS } from '@filmes/engine'
 
 describe('sessions', () => {
-  // The Feedback form's loader: a page without `?nota=` has no draft.
-
-  it('a Feedback form without a note has no draft', async () => {
-    expect(await feedbackDraftFor(undefined)).toBeNull()
-  })
-
-  it('without a correction, the open page and what the search kept', () => {
-    expect(withCorrection('open', null, null, undefined)).toEqual({
+  it('without a correction, the open page and nothing filled', () => {
+    expect(withCorrection('open', null)).toEqual({
       page: 'open',
       draft: null,
-      noted: false,
       correcting: false,
     })
-    expect(withCorrection('unknown', { a: 1 }, 'unknown', undefined)).toEqual({
+    expect(withCorrection('unknown', 'unknown')).toEqual({
       page: 'unknown',
-      draft: { a: 1 },
-      noted: true,
+      draft: null,
       correcting: false,
     })
   })
 
   it('a correction gives its page, what was told and the film told (#344)', () => {
     const told = { page: 'told', film: 'tt1', draft: { bruno: 'nota:9' } }
-    expect(withCorrection('unknown', null, told, undefined)).toEqual({
+    expect(withCorrection('unknown', told)).toEqual({
       page: 'told',
       draft: { bruno: 'nota:9' },
-      noted: false,
       correcting: true,
       film: 'tt1',
       nothing: false,
     })
-    // What the search kept, and the film it picked, win.
-    expect(
-      withCorrection('unknown', { bruno: 'nota:3' }, told, 'tt2'),
-    ).toMatchObject({
-      draft: { bruno: 'nota:3' },
-      noted: true,
-      film: 'tt2',
-    })
     // "Não vimos nada" told comes marked.
-    expect(
-      withCorrection('unknown', null, { ...told, film: null }, undefined),
-    ).toMatchObject({ film: undefined, nothing: true })
+    expect(withCorrection('unknown', { ...told, film: null })).toMatchObject({
+      film: undefined,
+      nothing: true,
+    })
   })
 
   it('a Feedback only Como foi wrote fills the form without correcting it (#1074)', () => {
@@ -125,10 +108,9 @@ describe('sessions', () => {
       draft: { iara: { reaction: 'nota:8' } },
       partial: true as const,
     }
-    expect(withCorrection('unknown', null, told, undefined)).toEqual({
+    expect(withCorrection('unknown', told)).toEqual({
       page: 'told',
       draft: { iara: { reaction: 'nota:8' } },
-      noted: false,
       correcting: false,
       merging: true,
       film: 'tt1',
@@ -424,8 +406,8 @@ describe('sessions', () => {
     it('comes back to the tab of the form that posted', () => {
       expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('disse')
       expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('disse')
-      expect(myTasteTab({ editar: 'declarados:abc123' })).toBe('disse')
-      expect(myTasteTab({ editar: 'vetos:abc123' })).toBe('disse')
+      expect(myTasteTab({ item: 'declarados:abc123' })).toBe('disse')
+      expect(myTasteTab({ item: 'vetos:abc123' })).toBe('disse')
       expect(myTasteTab({ em: 'vistos', feito: 'gravado' })).toBe('gosto')
       expect(myTasteTab({ em: 'nome', erro: 'nome-usado' })).toBe('conta')
       expect(myTasteTab({ em: 'cuidam' })).toBe('conta')
@@ -920,7 +902,6 @@ describe('csv-map', () => {
       const form = new FormData()
       form.set('titulo', ' Mar ')
       form.set('buscar', 'farol')
-      form.set('tecla', 'enter')
       const items = [
         { film: 'tt1', note: '' },
         { film: 'tt2', note: 'Rever' },
@@ -933,7 +914,6 @@ describe('csv-map', () => {
         ranked: false,
         visibility: 'private',
         items,
-        query: 'farol',
       })
       expect(() =>
         listEdit(

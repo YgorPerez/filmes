@@ -32,12 +32,8 @@ import {
   type ListRefusal,
   listEditorPath,
 } from '#/content/session-request'
-import type {
-  SearchAnswer,
-  OnlyOursChoice,
-  ServiceChoice,
-} from '#/platform/people'
-import { useHydrated, PostAnswers, ValidatedForm } from './post-form'
+import type { OnlyOursChoice, ServiceChoice } from '#/platform/people'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { TextArea, TextField, Choices } from './ds/field'
 import { Notice, EmptyState } from './ds/notice'
 import { Screen } from './ds/page-head'
@@ -53,7 +49,7 @@ import {
 import { useBeforeUnload, usePostedFeedback } from './mutation-submit'
 import { Option, OptionHint, MarkText } from './ds/option'
 import { AppLink, Button, BusyLabel } from './ds/button'
-import { buttonClass, CHOICE_PILL, FIELD } from './ds/button-class'
+import { buttonClass, CHOICE_PILL } from './ds/button-class'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import {
   FILM_LIST,
@@ -72,7 +68,6 @@ import {
   titlePath,
   importsPath,
   MY_TASTE,
-  QUEUE_PATH,
 } from '#/content/paths'
 import { field } from '#/content/form-fields'
 import { LinkList } from './ds/fold-row'
@@ -112,14 +107,13 @@ import { asHeld } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the description, numbered or not, public or
-// private, and the films in her order, each with her note. With the JavaScript, the order changes in place: a film is
+// private, and the films in her order, each with her note. The order changes in place: a film is
 // dragged by its handle with a finger or the mouse (pointer events: touch never fires the HTML5 drag and drop, #925),
 // or moved by its arrows, which the keyboard reaches and which keep the focus on the film moved; "Tirar" takes it
 // out, and the Catálogo search puts a film at the end; a line read aloud says each change, and nothing is saved until
 // "Salvar".
 //
-// A Lista holds up to 500 films, so with the JavaScript only the rows near
-// the screen are on the page (#896, map #887). Nothing the form sends lives
+// A Lista holds up to 500 films, so only the rows near the screen are on the page (#896, map #887). Nothing the form sends lives
 // in a row: the mutation takes each film and its note from editor state,
 // including rows that have scrolled out of view. A drag near the top or the bottom of the window scrolls it,
 // and the rows that come into view take the drop. While there are changes
@@ -227,8 +221,6 @@ type EditorProps = {
   /** Each film's poster, or null (#1044); a film put in by the search has
    * none until the page loads again. */
   covers?: Readonly<Record<string, string | null>>
-  /** The Catálogo search the page came back with (`?buscar=`). */
-  search: SearchAnswer | null
   done?: ListDone
   refusal?: ListRefusal
   /** Whether there are changes not saved, for the route's leave question
@@ -251,13 +243,11 @@ function Editor({
   initial,
   covers = {},
   fractions = {},
-  search,
   done,
   refusal,
   onUnsaved,
 }: Omit<EditorProps, 'list'> & { initial: FilmListJson }) {
   const text = LIST_EDITOR
-  const live = useHydrated()
   const list = initial
   const [items, setItems] = useState(() => itemsOf(initial))
   const [ranked, setRanked] = useState(initial.ranked)
@@ -397,9 +387,8 @@ function Editor({
             markDirty()
         }}
       >
-        {/* Enter in a field: the form's first button, which saves, or
-            searches when the search field holds new text. */}
-        <button type="submit" name="tecla" value="enter" hidden>
+        {/* Enter in a field: the form's first button, which saves. */}
+        <button type="submit" hidden>
           {text.save}
         </button>
 
@@ -413,9 +402,8 @@ function Editor({
             <SessionFilmLookup
               name={SEARCH_FIELD}
               label={text.add.label}
-              answer={search}
+              answer={null}
               onPick={add}
-              pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
             />
           </Panel>
         </div>
@@ -424,7 +412,7 @@ function Editor({
             id="filmes-titulo"
             title={text.films.title}
             aside={items.length > 0 ? FILM_LIST.films(items.length) : undefined}
-            lead={live && items.length > 1 ? text.films.lead : undefined}
+            lead={items.length > 1 ? text.films.lead : undefined}
           >
             {items.length === 0 ? (
               <p className="text-body-m text-fg-2">{text.films.empty}</p>
@@ -445,7 +433,6 @@ function Editor({
                     index={index}
                     count={items.length}
                     ranked={ranked}
-                    live={live}
                     dragging={dragged === item.film}
                     onNote={(note) =>
                       change(
@@ -601,8 +588,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
 const ARROW = buttonClass({ variant: 'secondary', className: 'w-11 px-0' })
 
 /** A film of the Lista: its place when numbered, a small poster, the
- * title, her note, and the arrows and "Tirar". With the JavaScript, an
- * empty note is a "+ comentário" button until she opens it (#1044): five empty
+ * title, her note, and the arrows and "Tirar". An empty note is a "+ comentário" button until she opens it (#1044): five empty
  * boxes were 1 000 px of nothing. On a phone the row is three lines (the
  * title, the note, the buttons); from `sm` up it is one (#1107), the
  * handle, the place and the title on the left and "+ comentário" and the
@@ -615,7 +601,6 @@ function Row({
   index,
   count,
   ranked,
-  live,
   dragging,
   onNote,
   onMove,
@@ -628,7 +613,6 @@ function Row({
   index: number
   count: number
   ranked: boolean
-  live: boolean
   dragging: boolean
   onNote: (note: string) => void
   onMove: (by: -1 | 1) => void
@@ -643,7 +627,7 @@ function Row({
   useEffect(() => {
     if (noting) noteBox.current?.querySelector('textarea')?.focus()
   }, [noting])
-  const folded = live && !noting && item.note === ''
+  const folded = !noting && item.note === ''
   const grab = (e: PointerEvent) => {
     // The main button of a mouse; a finger or a pen always.
     if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -656,16 +640,14 @@ function Row({
       className={`flex flex-col gap-2 border-t border-line py-4 first:border-t-0 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2 ${dragging ? 'bg-sunken' : ''}`}
     >
       <div className="flex items-start gap-2 sm:min-w-0 sm:flex-1 sm:items-center">
-        {live && (
-          <span
-            aria-hidden="true"
-            data-drag-handle=""
-            onPointerDown={grab}
-            className="grid min-h-11 min-w-11 cursor-grab touch-none place-items-center text-fg-2 select-none"
-          >
-            <InlineIcon name="grip" className="size-[18px]" />
-          </span>
-        )}
+        <span
+          aria-hidden="true"
+          data-drag-handle=""
+          onPointerDown={grab}
+          className="grid min-h-11 min-w-11 cursor-grab touch-none place-items-center text-fg-2 select-none"
+        >
+          <InlineIcon name="grip" className="size-[18px]" />
+        </span>
         {/* At 40px a title set on the box would clip ("O Far de"): without
             a cover, the box stays plain, and the heading names the film. */}
         <Poster
@@ -744,7 +726,7 @@ function Row({
 
 // A Lista (#596, map #459; on the design system in #993, map #985) as anyone sees it, at `/u/<handle>/lista/<id>`,
 // under the way back to her Perfil: the posters in her order, with the place when she numbered it and her note under
-// each film. Another logged-in Pessoa may copy it ("Copiar para mim", a plain form); she gets "Editar esta Lista"
+// each film. Another logged-in Pessoa may copy it ("Copiar para mim"); she gets "Editar esta Lista"
 // instead. Its Curtidas and comments (#602) come last, in the `reactions` slot. For whoever is logged in, each poster
 // and title opens the film's page (#1039); a visitor has none to open, `/filme` being behind the login. What the
 // engine gives is already what the viewer may see (the Visibilidade).
@@ -954,7 +936,7 @@ export function FilmListSkeleton() {
   )
 }
 
-// `/listas` (#596): her Listas, each a link to its editor, and "Nova lista", a plain form with the title that opens
+// `/listas` (#596): her Listas, each a link to its editor, and "Nova lista", a form with the title that opens
 // the new one, private, in the editor. `lists` is null when the engine cannot run here.
 
 export function MyListsScreen({
@@ -1034,7 +1016,7 @@ function Lists({ lists }: { lists: readonly FilmListJson[] | null }) {
 
 // `/filme/<id>/listas` and `/serie/<id>/listas` (#1174, map #1173): every public Lista with the title that she may
 // see, the ones of whom she follows first, 50 a page, each a row to the Lista's page. The way back goes to the
-// title's page. The pages are links, so they work before the JavaScript.
+// title's page. The pages are links.
 
 const PAGE_LINK =
   'inline-flex min-h-11 items-center text-control-s text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
@@ -1302,15 +1284,11 @@ export type QueueDoneView = {
   title?: string
 }
 
-/** The Catálogo search one film's card asked for (`?buscar=&para=`). */
-export type QueueSearchView = { item: string; answer: SearchAnswer }
-
 /** Whose import sent the Dono here (`de`), carried by every form of the
  * page so it comes back to the same back pill (#274). */
 const FromContext = createContext<string | undefined>(undefined)
 
-/** A form of the queue: a POST to `/fila/acao`, by `fetch` once the
- * JavaScript is in (#240). `children` see whether its post is running. */
+/** A form of the queue, to `/fila/acao` (#240). `children` see whether its post is running. */
 function QueueForm({
   values,
   action,
@@ -1352,14 +1330,12 @@ export function QueueScreen({
   queue,
   done,
   refusal,
-  search,
   from,
   viewer,
 }: {
   queue: QueuePage | null
   done?: QueueDoneView
   refusal?: QueueRefusal
-  search?: QueueSearchView
   from?: string
   /** The logged-in Pessoa's slug: her taste is "seu gosto" (#932). */
   viewer?: string
@@ -1387,7 +1363,7 @@ export function QueueScreen({
           {!queue ? (
             <Alert>{QUEUE.unavailable}</Alert>
           ) : (
-            <Waiting queue={queue} search={search} viewer={viewer} />
+            <Waiting queue={queue} viewer={viewer} />
           )}
         </Screen>
       </PostAnswers>
@@ -1396,15 +1372,7 @@ export function QueueScreen({
 }
 
 /** The films that wait, each a card, and TMDB's attribution. */
-function Waiting({
-  queue,
-  search,
-  viewer,
-}: {
-  queue: QueuePage
-  search?: QueueSearchView
-  viewer?: string
-}) {
+function Waiting({ queue, viewer }: { queue: QueuePage; viewer?: string }) {
   return (
     <>
       {queue.items.length === 0 ? (
@@ -1418,7 +1386,6 @@ function Waiting({
                 item={item}
                 names={queue.names}
                 viewer={viewer}
-                search={search?.item === item.id ? search.answer : null}
                 first={item.id === firstSuggested(queue)}
               />
             ))}
@@ -1551,13 +1518,12 @@ type CardProps = {
   item: QueueEntry
   names: Record<string, string>
   viewer?: string
-  search: SearchAnswer | null
   /** The first card with suggestions: its first one is the one orange
    * button (#274). */
   first: boolean
 }
 
-function Card({ item, names, viewer, search, first }: CardProps) {
+function Card({ item, names, viewer, first }: CardProps) {
   const title = QUEUE.item(item.name, item.year)
   const headingId = `fila-${item.id}`
   const lost = item.candidates.length === 0
@@ -1591,11 +1557,8 @@ function Card({ item, names, viewer, search, first }: CardProps) {
         {/* One fold for the other ways: the Catálogo, then the link
             (#274). Without a suggestion it is the only way, so it opens
             and asks the question (#1292). */}
-        <Fold
-          summary={lost ? QUEUE.which : QUEUE.search}
-          open={lost || search !== null}
-        >
-          <FindInCatalog item={item} title={title} search={search} />
+        <Fold summary={lost ? QUEUE.which : QUEUE.search} open={lost}>
+          <FindInCatalog item={item} title={title} />
           <div className="flex flex-col gap-sm border-t border-rule pt-lg">
             <p className="font-display text-field-label">{QUEUE.link}</p>
             <Confirm id={item.id} title={title} />
@@ -1736,62 +1699,9 @@ function Suggestion({
   )
 }
 
-/** The Catálogo search for this film: a GET to the queue with the film it
- * is for (`para`), each result confirmed with one tap. */
-function FindInCatalog({
-  item,
-  title,
-  search,
-}: {
-  item: QueueEntry
-  title: string
-  search: SearchAnswer | null
-}) {
-  const live = useHydrated()
-  if (live) return <LiveFind item={item} title={title} search={search} />
-  return (
-    <div className="flex flex-col gap-lg">
-      <form
-        method="get"
-        action={QUEUE_PATH}
-        role="search"
-        aria-label={QUEUE.searchLabel(title)}
-        className="flex flex-wrap items-end gap-sm"
-      >
-        <label className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs">
-          <span className="font-display text-field-label">
-            {QUEUE.searchField}{' '}
-            <span className="font-body font-normal text-ink-2">
-              {QUEUE.searchHint}
-            </span>
-          </span>
-          <input
-            type="search"
-            name="buscar"
-            defaultValue={search?.query ?? item.name}
-            required
-            autoComplete="off"
-            className={`${FIELD} w-full`}
-          />
-        </label>
-        <Submit>{QUEUE.searchSubmit}</Submit>
-      </form>
-      {search && <Found item={item} answer={search} />}
-    </div>
-  )
-}
-
-/** The search with the JavaScript: the Catálogo combobox (#924), then
- * the film picked with its "É este". */
-function LiveFind({
-  item,
-  title,
-  search,
-}: {
-  item: QueueEntry
-  title: string
-  search: SearchAnswer | null
-}) {
+/** The Catálogo search for this film: the combobox (#924), then the film
+ * picked with its "É este". */
+function FindInCatalog({ item, title }: { item: QueueEntry; title: string }) {
   const [picked, setPicked] = useState<FilmMatch | null>(null)
   return (
     <search
@@ -1801,65 +1711,28 @@ function LiveFind({
       <CatalogCombobox
         label={QUEUE.searchField}
         hint={QUEUE.searchHint}
-        initial={search}
-        initialQuery={search?.query ?? item.name}
+        initialQuery={item.name}
         search={searchFilms}
         optionsOf={filmOptions}
         onPick={setPicked}
       />
       {picked && (
         <ul className="flex flex-col">
-          <FoundFilm item={item} film={picked} poster={null} />
+          <FoundFilm item={item} film={picked} />
         </ul>
       )}
     </search>
   )
 }
 
-function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
-  const films = 'found' in answer ? answer.found.films : []
-  const covers = useSearchCovers(films.map((f) => f.id))
-  if ('refused' in answer) return <Alert>{QUEUE.refusals.indisponivel}</Alert>
-  if (films.length === 0)
-    return <p className="text-meta text-ink-2">{QUEUE.none}</p>
-  return (
-    <div className="flex flex-col gap-xs">
-      <p role="status" className="text-meta text-ink-2">
-        {QUEUE.found(answer.query)}
-      </p>
-      <ul className="flex flex-col">
-        {films.map((film) => (
-          <FoundFilm
-            key={film.id}
-            item={item}
-            film={film}
-            poster={covers[film.id] ?? null}
-          />
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 /** A film found, with "É este". */
-function FoundFilm({
-  item,
-  film,
-  poster,
-}: {
-  item: QueueEntry
-  film: FilmMatch
-  poster: string | null
-}) {
-  const covers = useSearchCovers(poster === null ? [film.id] : [])
+function FoundFilm({ item, film }: { item: QueueEntry; film: FilmMatch }) {
+  const covers = useSearchCovers([film.id])
   const label = QUEUE.item(foundTitle(film).title, film.year)
   const directors = film.directors.join(', ')
   return (
     <li className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t">
-      <SearchResultRow
-        item={filmItem(film)}
-        poster={poster ?? covers[film.id] ?? null}
-      />
+      <SearchResultRow item={filmItem(film)} poster={covers[film.id] ?? null} />
       <QueueForm
         values={{ filme: film.id }}
         action="confirmar"
@@ -2068,7 +1941,7 @@ export function HouseholdChips({
 // they are what the Session asks for: Nova Sessão leaves them to the engine, which takes the Casa's when the Session
 // opens; the edit form sends them (`servico`, hidden). With no such Casa, a picker of the most common services of
 // Brazil, for this Session only. What hangs on Só o que temos (the line or the picker, and the step's other services
-// and offer types) shows only with it, by CSS, so it works before the JavaScript.
+// and offer types) shows only with it.
 
 /** How many of TMDB's list the picker shows: the most common. */
 const COMMON_SERVICES = 12
@@ -2195,7 +2068,6 @@ export function OnlyOurs({
 }) {
   const { household } = choice
   const box = useRef<HTMLDivElement>(null)
-  const live = useHydrated()
   const [chosen, setChosen] = useState<Choice>(
     asked !== undefined || open ? ONLY_OURS_ON : 'nao',
   )
@@ -2209,7 +2081,7 @@ export function OnlyOurs({
     onAny?.()
   }
   return (
-    <div ref={box} className="group/ours flex flex-col gap-lg">
+    <div ref={box} className="flex flex-col gap-lg">
       <Segmented
         label={ONLY_OURS.where}
         name="so-o-que-temos"
@@ -2226,8 +2098,8 @@ export function OnlyOurs({
             ? household?.services.map((s) => String(s.id))
             : undefined,
         })}
-        hidden={live && chosen !== ONLY_OURS_ON}
-        className="hidden flex-col gap-lg group-has-[[name=so-o-que-temos][value=sim]:checked]/ours:flex"
+        hidden={chosen !== ONLY_OURS_ON}
+        className="flex flex-col gap-lg"
       >
         <p className="text-body-m text-pretty text-fg-2">{ONLY_OURS.lead}</p>
         {household ? (

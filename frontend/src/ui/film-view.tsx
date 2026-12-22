@@ -94,7 +94,7 @@ import {
 } from '#/content/paths'
 import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
-import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
+import { ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
 import { FilmPlayer, FilmWatchForm, PLAY_WIDTH } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
@@ -332,7 +332,7 @@ const FRIENDS_WATCHED = {
 // of whom she follows first, each a row to the Lista's page, with the way to all of them when there are more; and the
 // Pessoas who have the film among their Favoritos, under the tabs Amigos (whom she follows) and Todos, each a link to her
 // Perfil. The engine already left out what she may not see. A part with nothing does not show. The tabs are two radios and
-// CSS, so they work before the JavaScript, like the rest of the film page.
+// CSS.
 
 type FilmSocialKind = 'film' | 'show'
 
@@ -895,7 +895,7 @@ export function ShareButton({
 // misto, #1542), vetoes the film after a Nota from 1 to 3 or takes the Veto out, opens a new Sessão of films like it,
 // or the film on IMDb and Letterboxd. A Série de TV's page (#529) has the same actions in a series' words, without
 // Letterboxd, which has no TV (#930). Each form posts to `/filme/<id>/acao`, which runs the `pessoa` action the
-// engine already has and comes back to the page; with the JavaScript it posts by `fetch` (`ValidatedForm`), and the
+// engine already has and comes back to the page (`ValidatedForm`), and the
 // Galeria's sheet keeps the answer in place (#990).
 //
 // The critique (#970): the first button fits where she is with the film (`leadOf`): on one she saw, "Registrar que vi"; on
@@ -913,8 +913,7 @@ export function ShareButton({
 //
 // One ask at a time (#1592): after a low Nota the page asked why, what she thinks and Nunca mais at once, under "Registrar
 // que vi" still the velvet. Now "Quer dizer por quê?" comes alone, and "Nunca mais quer ver?" only once she answered it or
-// said "Agora não"; a rated film has no velvet first button, "Registrar que vi" is one of the compact ones. Without the
-// JavaScript nothing can be dismissed, so the page shows both, as before.
+// said "Agora não"; a rated film has no velvet first button, "Registrar que vi" is one of the compact ones.
 //
 // Back to the vote (#1648): opened from a vote's card, the velvet is "Voltar à votação", not "Nova Sessão parecida
 // com este", which would pull her out of the vote; what would have been first joins the row.
@@ -969,8 +968,7 @@ function FilmActionStatus({
 }
 
 /** "Desfazer" after a Não vi (#2029): it goes away when the server's hold does (`until`, which the redirect carries), never
- * later than `UNSEE_UNDO_MS` from now (a clock ahead of the server's); without the script it stays, and a late one is
- * refused (`expirou`). */
+ * later than `UNSEE_UNDO_MS` from now (a clock ahead of the server's). */
 function UnseeUndo({ action, until }: { action: string; until?: number }) {
   const [open, setOpen] = useState(true)
   useEffect(() => {
@@ -1256,7 +1254,12 @@ function useRowPanel(notice: FilmNotice | undefined) {
   )
   useEffect(() => {
     function openRating() {
-      if (window.location.hash === WATCH_HREF) setPanel('seen')
+      if (window.location.hash !== WATCH_HREF) return
+      setPanel('seen')
+      // The browser looked for the anchor while the panel was still hidden.
+      requestAnimationFrame(() =>
+        document.getElementById(FILM_RATING_ID)?.scrollIntoView(),
+      )
     }
     openRating()
     window.addEventListener('hashchange', openRating)
@@ -1288,7 +1291,6 @@ function FilmPageActions({
 }) {
   const { viewer, id, kind } = page
   const action = filmActionPath(id)
-  const hydrated = useHydrated()
   const { panel, toggle } = useRowPanel(notice)
   const extra = useId()
   const login = signInPath(titlePath(id, kind))
@@ -1316,7 +1318,7 @@ function FilmPageActions({
         viewer={viewer}
         action={action}
         login={login}
-        hidden={hydrated && panel !== 'more'}
+        hidden={panel !== 'more'}
       />
       {viewer && (
         <SeenPanel
@@ -1324,7 +1326,7 @@ function FilmPageActions({
           viewer={viewer}
           action={action}
           notice={notice}
-          hidden={hydrated && panel !== 'seen' && !unseeable(viewer, kind)}
+          hidden={panel !== 'seen' && !unseeable(viewer, kind)}
         />
       )}
     </section>
@@ -1741,7 +1743,6 @@ function FilmWhy({
   rating: number
   notice?: FilmNotice
 }) {
-  const live = useHydrated()
   const declared = declaredOf(viewer)
   const vetoPending =
     rating <= VETO_OFFER_MAX && !viewer.vetoes.some((v) => v.onFilm)
@@ -1751,8 +1752,7 @@ function FilmWhy({
     declared,
     vetoPending,
   )
-  // Before the JavaScript, "Agora não" does nothing: both stay.
-  const showVeto = vetoPending && (declared !== null || skipped || !live)
+  const showVeto = vetoPending && (declared !== null || skipped)
   const side = sideOfRating(rating)
   return (
     <>
@@ -1766,7 +1766,7 @@ function FilmWhy({
               action={action}
               kind={kind}
               side={side}
-              onSkip={live && vetoPending ? skipWhy : undefined}
+              onSkip={vetoPending ? skipWhy : undefined}
             />
           </div>
         )
@@ -2298,8 +2298,6 @@ function Offers({ group }: { group: ProviderGroup }) {
 //    the Listas it is in and whose Favoritos (#1174),
 //    what she thinks in words, the film series, the prizes and lists, the
 //    critics, the Ficha técnica (#570), and the film elsewhere.
-//
-// Nothing here needs the JavaScript: every action is a form that posts and comes back to the page (#473), every link a link.
 
 type FilmViewProps = {
   page: FilmPage
@@ -2788,8 +2786,7 @@ const lineKey = (line: FilmPageViewer['lines'][number]) =>
   `${line.text}:${line.source ?? ''}`
 
 /** "Por que": her Nota prevista with how many back it, and every Evidência line, grouped by elo (#1591): the
- * lines through no elo first, then "Elenco · 2" and the others, each folding its rest in a `<details>` that opens without
- * JavaScript (#1086): every line is still there, as "Página do filme" (#472) asks. */
+ * lines through no elo first, then "Elenco · 2" and the others, each folding its rest in a `<details>` (#1086): every line is still there, as "Página do filme" (#472) asks. */
 function WhyLines({
   viewer,
   breakdown,
@@ -2974,7 +2971,7 @@ function FilmViewSkeleton({ paged = false }: { paged?: boolean }) {
 // that goes elsewhere (the Diário, a new Sessão) goes there. The film's own page, read ahead when "Abrir página" came
 // into view (`client-links.ts`), is read again after each answer, so it opens with what the sheet just did (#1039). A
 // name in it leads to `/nome/<QID>`, and Back opens the sheet again on the same film (#1534, `film-sheet-back.ts`).
-// Before the JavaScript the poster is a link to the page.
+// Until the page hydrates, a tap on the poster follows its link to the page.
 
 type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
 

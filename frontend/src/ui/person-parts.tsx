@@ -27,7 +27,6 @@ import {
   refusalOn,
   useRefusalInPlace,
 } from './mutation-submit'
-import { useHydrated } from './post-form'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
@@ -245,11 +244,9 @@ type ActionFormProps = {
 }
 
 /** A form that posts one action to the Pessoa's route
- * (`platform/people.ts`). A plain POST: it works before the JavaScript.
- * With it (#235), it posts by `fetch`: a refusal shows here, over what was
+ * (`platform/people.ts`, #235): a refusal shows here, over what was
  * typed; what went through reloads the page through the router. Its
- * submits say `busy` while the post runs. With the JavaScript, a field the
- * action would refuse (`formProblem`) keeps the post: the field is marked,
+ * submits say `busy` while the post runs. A field the action would refuse (`formProblem`) keeps the post: the field is marked,
  * says why under it and takes the focus (#268); typing clears it. */
 export function ActionForm({
   values,
@@ -334,9 +331,8 @@ type RemoveFormProps = {
   quiet?: boolean
 }
 
-/** "Tirar": takes one item out of her file. With the JavaScript, it asks
- * first, in place (#330): beside "Editar", a slip of the thumb would lose
- * the item. Before it, the post goes at once. */
+/** "Tirar": takes one item out of her file. It asks first, in place
+ * (#330): beside "Editar", a slip of the thumb would lose the item. */
 export function RemoveForm({
   slug,
   what,
@@ -346,7 +342,6 @@ export function RemoveForm({
   mayAsk = () => true,
   quiet = false,
 }: RemoveFormProps) {
-  const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
     <ActionForm
@@ -356,13 +351,12 @@ export function RemoveForm({
       className="flex shrink-0 flex-wrap gap-xs"
       busy={PERSON.removing}
     >
-      {live && asking && (
+      {asking && (
         <p className="basis-full text-meta text-ink-2">
           {PERSON.removeWarning}
         </p>
       )}
       <RemoveButton
-        live={live}
         asking={asking}
         quiet={quiet}
         label={label}
@@ -372,7 +366,7 @@ export function RemoveForm({
           if (mayAsk()) toggle(true)
         }}
       />
-      {live && asking && (
+      {asking && (
         <Button type="button" variant="link" onClick={keep}>
           {PERSON.removeKeep}
         </Button>
@@ -382,7 +376,6 @@ export function RemoveForm({
 }
 
 function RemoveButton({
-  live,
   asking,
   quiet,
   label,
@@ -390,7 +383,6 @@ function RemoveButton({
   confirmRef,
   onAsk,
 }: {
-  live: boolean
   asking: boolean
   quiet: boolean
   label: string
@@ -398,31 +390,23 @@ function RemoveButton({
   confirmRef: Ref<HTMLButtonElement>
   onAsk: () => void
 }) {
-  return live && !asking ? (
+  return !asking ? (
     <AskButton
       ref={askRef}
       quiet={quiet}
       label={PERSON.removeLabel(label)}
       onClick={onAsk}
     />
-  ) : !live && quiet ? (
-    <button
-      type="submit"
-      className={ROW_ACTION}
-      aria-label={PERSON.removeLabel(label)}
-    >
-      {PERSON.remove}
-    </button>
   ) : (
     <Submit
       ref={confirmRef}
       // The decisive step, in the commit look: no new colour, and not
       // the look of a marked option (#347).
-      variant={live ? 'commit' : 'option'}
+      variant="commit"
       className=""
-      aria-label={live ? PERSON.removeSure(label) : PERSON.removeLabel(label)}
+      aria-label={PERSON.removeSure(label)}
     >
-      {live ? PERSON.removeSureShort : PERSON.remove}
+      {PERSON.removeSureShort}
     </Submit>
   )
 }

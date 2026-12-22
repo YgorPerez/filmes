@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   exploreChrome,
-  exploreRow,
+  EXPLORE_ROW,
   highlightChoices,
   type ExploreOptions,
 } from './explore-chrome.ts'
@@ -230,32 +230,44 @@ void test('Mais filtros exposes Excluir for Prêmio without replacing the other 
   })
 })
 
+/** The chips of the row, as `part:key`, in the order every client draws. */
+function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
+  const keys = {
+    kinds: chrome.kinds.map((c) => c.key),
+    highlights: chrome.highlights.map((c) => c.key),
+    shelves: chrome.shelves.map((c) => c.key),
+    quick: chrome.quick.map((c) => c.id),
+    sort: chrome.sort ? ['ordem'] : [],
+    active: chrome.active.map((c) => c.key),
+  }
+  return EXPLORE_ROW.flatMap((part) =>
+    keys[part].map((key) => `${part}:${key}`),
+  )
+}
+
 void test('the chip row reads kind, Destaques, quick filters, Ordenar and what is on, in that order', () => {
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     arrivals: true,
   })
-  assert.deepEqual(
-    exploreRow(chrome).map((item) => `${item.part}:${item.key}`),
-    [
-      'kinds:todos',
-      'kinds:filme',
-      'kinds:serie',
-      'kinds:anime',
-      'highlights:lancamentos',
-      'highlights:chegou',
-      'shelves:Q179808',
-      'shelves:Q1204187',
-      'shelves:Q102427',
-      'shelves:maior_nota',
-      'quick:genres',
-      'quick:decades',
-      'quick:rating',
-      'quick:services',
-      'quick:seen',
-      'sort:ordem',
-      'active:genres:Drama',
-    ],
-  )
+  assert.deepEqual(chipRow(chrome), [
+    'kinds:todos',
+    'kinds:filme',
+    'kinds:serie',
+    'kinds:anime',
+    'highlights:lancamentos',
+    'highlights:chegou',
+    'shelves:Q179808',
+    'shelves:Q1204187',
+    'shelves:Q102427',
+    'shelves:maior_nota',
+    'quick:genres',
+    'quick:decades',
+    'quick:rating',
+    'quick:services',
+    'quick:seen',
+    'sort:ordem',
+    'active:genres:Drama',
+  ])
 })
 
 void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serviços', () => {
@@ -280,20 +292,17 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     highlight: 'lancamentos',
   })
-  assert.deepEqual(
-    exploreRow(chrome).map((item) => `${item.part}:${item.key}`),
-    [
-      'kinds:todos',
-      'kinds:filme',
-      'kinds:serie',
-      'kinds:anime',
-      'highlights:lancamentos',
-      'shelves:Q179808',
-      'shelves:Q1204187',
-      'shelves:Q102427',
-      'shelves:maior_nota',
-    ],
-  )
+  assert.deepEqual(chipRow(chrome), [
+    'kinds:todos',
+    'kinds:filme',
+    'kinds:serie',
+    'kinds:anime',
+    'highlights:lancamentos',
+    'shelves:Q179808',
+    'shelves:Q1204187',
+    'shelves:Q102427',
+    'shelves:maior_nota',
+  ])
   assert.ok(chrome.kinds.every((choice) => !choice.on))
   assert.deepEqual(chrome.kinds[1]?.next, { tipo: 'filme' })
   assert.deepEqual(
