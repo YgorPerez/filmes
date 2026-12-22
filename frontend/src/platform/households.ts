@@ -2394,6 +2394,7 @@ async function torrentAnswer(
       options,
       body.title === true ? title : undefined,
     ),
+    beside: besideTorrents(selected, choices, request, body),
     ...audioExtras(
       extras,
       request,
@@ -2600,18 +2601,68 @@ function torrentDetails(
           fileIdx: selected.index,
           trackers: selected.trackers ?? [],
         }
-      : {
-          infoHash: selected.hash,
-          fileIdx: selected.index,
-          webTrackers: selected.webTrackers ?? [],
-          webSeeds: selected.webSeeds ?? [],
-          // The page joins the Finder's own tracker with it (#2574).
-          signal: processSignaling().grant(selected.hash),
-        },
+      : browserTorrent(selected),
     next: selected.next,
     audio: selected.audio,
     title,
   }
+}
+
+const browserTorrent = (c: Pick<Stream, 'hash'> & Partial<Stream>) => ({
+  infoHash: c.hash,
+  fileIdx: c.index,
+  webTrackers: c.webTrackers ?? [],
+  webSeeds: c.webSeeds ?? [],
+  // The page joins the Finder's own tracker with it (#2574).
+  signal: processSignaling().grant(c.hash),
+})
+
+/** How many torrents a browser tries at once, the chosen one included
+ * (#2738). Each opens some fifteen WebRTC connections: a page four to six
+ * times slower than a desktop stays fluid with eight and stutters with
+ * twelve. */
+const BROWSER_TORRENTS = 8
+
+/** The torrents a browser tries beside the chosen one (#2738), best first,
+ * for one nobody shares not to hold back the others. Never one ranked behind
+ * a link that plays at once. */
+function besideTorrents(
+  selected: Stream & { next: number },
+  choices: Choice[],
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+) {
+  if (body.check !== true || body.webTorrents !== true || body.manual === true)
+    return undefined
+  const options = sourceOptions(body)
+  const later = choices.filter(
+    (c) => c.next > selected.next && !refusedFile(c, options),
+  )
+  const link = later.findIndex((c) => c.route !== 'torrent')
+  const torrents = later
+    .slice(0, link < 0 ? undefined : link)
+    .filter((c): c is Stream & Choice => Boolean(c.hash))
+    .filter((c) => webReachable(c) && compatibleTorrent(c, request, options))
+  // One torrent holds several files: it is opened once.
+  const first = new Map([[selected.hash, selected]])
+  for (const c of torrents) if (!first.has(c.hash)) first.set(c.hash, c)
+  const beside = [...first.values()].slice(1, BROWSER_TORRENTS)
+  if (beside.length)
+    return beside.map((c) => ({
+      next: c.next,
+      fileId: playbackFile(c),
+      torrent: browserTorrent(c),
+    }))
+}
+
+/** A file that failed for the device, or that it may not play. */
+function refusedFile(
+  { hash, index }: Choice,
+  { failedFiles, blocked }: ReturnType<typeof sourceOptions>,
+) {
+  if (!hash) return false
+  const file = playbackFile({ hash, index })
+  return failedFiles?.has(file) || blocked?.has(file)
 }
 
 /** A torrent a browser's WebRTC peers reach: one its listing names a
