@@ -193,5 +193,9 @@ export const RemoveFails: Story = {
       await within(canvasElement).findByRole('alert'),
     ).toHaveTextContent('Não foi possível remover. Tente novamente.')
     await expect(within(row).getAllByRole('link')).toHaveLength(2)
+    // The menu is gone before axe looks: its focus guards leave with it.
+    await waitFor(() =>
+      expect(within(row.ownerDocument.body).queryByRole('dialog')).toBeNull(),
+    )
   },
 }
