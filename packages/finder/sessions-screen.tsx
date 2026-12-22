@@ -7,7 +7,7 @@ import {
   type RequestGroup,
 } from './request-guide'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice, label, onBrandLabel } from './access'
 import { body } from './cinema'
 import { askHint, sessionDay, type SessionAccess } from './session-access'
 import {
@@ -164,7 +164,7 @@ function AskFilm({
       )}
       {hint && <Text className={body}>{hint}</Text>}
       <Choice primary onPress={ask}>
-        <Text className={label}>
+        <Text className={onBrandLabel}>
           {asking ? 'Recomendando…' : 'Recomendar já'}
         </Text>
       </Choice>

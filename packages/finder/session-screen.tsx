@@ -14,7 +14,7 @@ import {
 } from 'react-native'
 import { TellSession } from './tell-session'
 import { BillboardEditor } from './billboard-editor'
-import { Choice, label, link } from './access'
+import { Choice, label, onBrandLabel, link } from './access'
 import { GroupDetails } from './title-sections'
 import {
   surface,
@@ -514,14 +514,12 @@ function SessionBody({
       {missing !== '' && <Text className={body}>{missing}</Text>}
       {billboard && view.shared && view.canVote && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className="text-title-s text-on-brand">
-            {sharedVoting.resume}
-          </Text>
+          <Text className={onBrandLabel}>{sharedVoting.resume}</Text>
         </Choice>
       )}
       {choose && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
-          <Text className="text-title-s text-on-brand">Votar</Text>
+          <Text className={onBrandLabel}>Votar</Text>
         </Choice>
       )}
       {view.editor && (
@@ -686,7 +684,7 @@ function RoomTitle({
         ))}
         {!details ? (
           <Choice primary onPress={() => expand(true)}>
-            <Text className={label}>Ver detalhes</Text>
+            <Text className={onBrandLabel}>Ver detalhes</Text>
           </Choice>
         ) : (
           <>
@@ -890,7 +888,7 @@ function Tonight({
             void confirm(tonight.film).finally(() => save(false))
           }}
         >
-          <Text className={label}>
+          <Text className={onBrandLabel}>
             {saving ? 'Salvando…' : 'Confirmar: hoje é este'}
           </Text>
         </Choice>

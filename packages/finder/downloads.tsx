@@ -12,7 +12,7 @@ import type {
   finderClient,
 } from './client'
 
-import { Choice, label } from './access'
+import { Choice, label, onBrandLabel } from './access'
 import { heading, body, accent, alert } from './cinema'
 
 function qualityLabel(quality: number) {
@@ -308,7 +308,7 @@ export function DownloadAction({
                 )}
                 {message}
                 <Choice primary onPress={() => void run()}>
-                  <Text className="text-title-s text-on-brand">
+                  <Text className={onBrandLabel}>
                     {mode === 'edit'
                       ? 'Salvar'
                       : mode === 'season'
