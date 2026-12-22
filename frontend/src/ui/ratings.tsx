@@ -78,7 +78,8 @@ import {
   type Draft,
 } from './import-status'
 import { Chip } from './ds/chip'
-import { Screen, PageHeader, ScreenBackLink } from './ds/page-head'
+import { Screen, PageHeader } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
 import {
   Alert,
