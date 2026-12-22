@@ -1,7 +1,8 @@
 import { Image, Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { body, codeStyle, heading } from './cinema'
+import { Choice, primaryLabel } from './access'
+import { body, codeStyle } from './cinema'
 import type { Pairing } from './client'
+import { BackLink, PageTitle } from './page-parts'
 
 // Parear (#2099, #2723): the device joins a Casa through the site. The TV
 // fits on one screen: the QR, which takes the focus, beside the address and
@@ -24,9 +25,12 @@ export function PairScreen({
   if (television)
     return (
       <>
-        <Text accessibilityRole="header" className={heading}>
-          Conectar à Casa
-        </Text>
+        <BackLink
+          label="Voltar à entrada"
+          preferred={!pairing.qr}
+          onPress={back}
+        />
+        <PageTitle>Conectar à Casa</PageTitle>
         <View style={{ flexDirection: 'row', gap: 32 }}>
           {pairing.qr && (
             <Choice
@@ -54,31 +58,24 @@ export function PairScreen({
             <Text className={body}>
               A TV continua sozinha quando você confirmar.
             </Text>
-            <Choice preferred={!pairing.qr} onPress={back}>
-              <Text className={label}>Voltar à entrada</Text>
-            </Choice>
           </View>
         </View>
       </>
     )
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        Conectar à Casa
-      </Text>
+      <BackLink label="Voltar à entrada" onPress={back} />
+      <PageTitle>Conectar à Casa</PageTitle>
       <Text className={body}>
         Entre no navegador, confira o código e escolha sua Casa. O Finder
         continua sozinho quando você confirmar.
       </Text>
-      <Choice onPress={() => openUrl(pairing.url)}>
-        <Text className={label}>Entrar com Google</Text>
+      <Choice primary onPress={() => openUrl(pairing.url)}>
+        <Text className={primaryLabel}>Entrar com Google</Text>
       </Choice>
       <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
         {pairing.code}
       </Text>
-      <Choice onPress={back}>
-        <Text className={label}>Voltar à entrada</Text>
-      </Choice>
     </>
   )
 }

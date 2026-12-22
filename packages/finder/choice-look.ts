@@ -20,8 +20,9 @@ export type ChoiceKind = {
   danger?: boolean
   disabled?: boolean
   /** A row of a list (`ListRow`) or a field the TV's remote opens
-   * (`TextField`): their words start at the left. */
-  shape?: 'row' | 'field'
+   * (`TextField`): their words start at the left. A `seat` is a filter's
+   * chip, rounder on top than at the foot (DESIGN.md). */
+  shape?: 'row' | 'field' | 'seat'
 }
 
 /** The words of a choice in its variant: on the velvet, in the error colour,
@@ -70,9 +71,22 @@ function roomOf(kind: ChoiceKind) {
   if (kind.card) return 'min-h-[50px] min-w-12 max-w-full p-[3px]'
   if (kind.shape === 'row') return 'm-[-3px] min-h-[62px] px-3.5 py-2.5'
   if (kind.shape === 'field') return 'm-[-3px] min-h-[58px] px-[13px] py-3'
+  if (kind.shape === 'seat')
+    return 'm-[-3px] min-h-[50px] min-w-[50px] items-center px-3 py-1'
   if (kind.quiet)
     return 'my-[-3px] ml-[-9px] min-h-[50px] min-w-[50px] px-1.5 py-2.5'
   return 'm-[-3px] min-h-[50px] min-w-[50px] items-center px-3.5 py-2.5'
+}
+
+/** The corners of the box and of the face, 3px inside it. */
+function cornersOf(kind: ChoiceKind) {
+  if (kind.shape === 'seat')
+    return {
+      box: 'rounded-t-[15px] rounded-b-sm',
+      face: 'rounded-t-md rounded-b-[5px]',
+    }
+  if (kind.compact) return { box: 'rounded-full', face: 'rounded-full' }
+  return { box: 'rounded-md', face: 'rounded-[9px]' }
 }
 
 /** The classes of a choice: its box, the face drawn inside the focus ring
@@ -84,17 +98,16 @@ export function choiceLook(kind: ChoiceKind): {
 } {
   const variant = choiceVariant(kind)
   const face = faceOf(kind, variant)
+  const corners = cornersOf(kind)
   return {
     box: [
       'justify-center gap-2 border-[3px] border-transparent bg-transparent',
-      kind.compact ? 'rounded-full' : 'rounded-md',
+      corners.box,
       roomOf(kind),
       kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
       face ? 'active:opacity-82' : 'focus:bg-lifted active:bg-lifted',
     ].join(' '),
-    face:
-      face &&
-      `${FACE} ${kind.compact ? 'rounded-full' : 'rounded-[9px]'} ${face}`,
+    face: face && `${FACE} ${corners.face} ${face}`,
     label: kind.disabled ? 'text-title-s text-fg-2' : CHOICE_LABEL[variant],
   }
 }
