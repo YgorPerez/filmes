@@ -5414,15 +5414,8 @@ async function discovery(
     [person, ...group],
     discoverySearch(filters),
   )
-  if (filters.destaque === 'lancamentos' && group.length === 0)
-    return releaseDiscovery(engine, person, search, others)
-  if (filters.destaque === 'chegou' && group.length === 0)
-    return arrivalDiscovery(
-      engine,
-      person,
-      discoveryCursor(filters.cursor),
-      others,
-    )
+  const listed = group.length === 0 && destaqueDiscovery(filters.destaque)
+  if (listed) return listed(engine, person, { filters, search, others })
   const results = await discoveryResults(engine, person, filters, search, {
     group,
     household: casa.household,
@@ -5451,14 +5444,25 @@ async function discovery(
   }
 }
 
+type DestaqueAsk = {
+  filters: Record<string, unknown>
+  search: GallerySearch
+  others: readonly { person: string; name: string }[]
+}
+
+/** The list of a Destaque of its own, when the filters name one. */
+function destaqueDiscovery(destaque: unknown) {
+  if (destaque === 'lancamentos') return releaseDiscovery
+  return destaque === 'chegou' ? arrivalDiscovery : null
+}
+
 /** Lançamentos as Explorar's Destaque on the phone and the TV (#2716):
  * the web's release list, its Catálogo films as her cards, only what her
  * age allows (#1957), under the Destaque's chip row. */
 async function releaseDiscovery(
   engine: Engine,
   person: string,
-  search: GallerySearch,
-  others: readonly { person: string; name: string }[],
+  { search, others }: DestaqueAsk,
 ) {
   const rating = search.classificacao
   const [listed, options, arrivals] = await Promise.all([
@@ -5502,56 +5506,64 @@ async function withServices(engine: Engine, person: string) {
   )
 }
 
+const NO_ARRIVALS = { items: [], next: null, withServices: 0 }
+
+/** A page of what arrived in her Casas; null when the engine cannot say.
+ * Only a Dono has Casas: for another Pessoa nothing arrived. */
+async function arrivalsPage(engine: Engine, person: string, before?: string) {
+  const listed = await engine.run(
+    householdArrivals({ ...(before && { before }) }),
+    { owner: person },
+  )
+  if (listed.exitCode === 0) return listed.output
+  return listed.output.error.code === 'invalid_usage' ? NO_ARRIVALS : null
+}
+
+/** The films as her cards, each once (one may arrive in two of her Casas),
+ * only what her age allows. */
+async function allowedCards(
+  engine: Engine,
+  person: string,
+  films: readonly string[],
+) {
+  const ids = [...new Set(films)].map((id) => ({ id }))
+  const allowed = await engine.run(forChildren([person], ids))
+  if (allowed.exitCode !== 0) return null
+  const cards = await withTitleCards(engine, person, allowed.output)
+  return groupTitles(cards, undefined)
+}
+
 /** Chegou as Explorar's Destaque on the phone and the TV (#2868): the
- * films of the web's list, the newest arrival first, as her cards, only
- * what her age allows, under the Destaque's chip row. */
+ * films of the web's list, the newest arrival first, under the Destaque's
+ * chip row. */
 async function arrivalDiscovery(
   engine: Engine,
   person: string,
-  before: string | undefined,
-  others: readonly { person: string; name: string }[],
+  { filters, others }: DestaqueAsk,
 ) {
-  const [listed, options] = await Promise.all([
-    engine.run(householdArrivals({ ...(before && { before }) }), {
-      owner: person,
-    }),
+  const before = discoveryCursor(filters.cursor)
+  const [page, options] = await Promise.all([
+    arrivalsPage(engine, person, before),
     discoveryMenu(engine, person),
   ])
-  if (!options) return null
-  // Only a Dono has Casas: for another Pessoa nothing arrived.
-  const nobody =
-    listed.exitCode !== 0 && listed.output.error.code === 'invalid_usage'
-  if (listed.exitCode !== 0 && !nobody) return null
-  const {
-    items,
-    next,
-    withServices: serviced,
-  } = listed.exitCode === 0
-    ? listed.output
-    : { items: [], next: null, withServices: 0 }
-  // One film may arrive in two of her Casas.
-  const ids = [...new Set(items.map((item) => item.film))]
-  const allowed = await engine.run(
-    forChildren(
-      [person],
-      ids.map((id) => ({ id })),
-    ),
+  if (!page || !options) return null
+  const films = await allowedCards(
+    engine,
+    person,
+    page.items.map((item) => item.film),
   )
-  if (allowed.exitCode !== 0) return null
-  const films = groupTitles(
-    await withTitleCards(engine, person, allowed.output),
-    undefined,
-  )
+  if (!films) return null
+  const partial = before !== undefined || page.next !== null
   return {
     films,
     // A page of the list, not all of it.
-    total: before || next ? null : films.length,
-    warnings: films.length || next ? [] : [EXPLORE_WORDS.noArrivals],
-    next,
+    total: partial ? null : films.length,
+    warnings: films.length || partial ? [] : [EXPLORE_WORDS.noArrivals],
+    next: page.next,
     groups: discoveryGroups(options, others),
     chrome: exploreChrome({}, options, {
       highlight: 'chegou',
-      arrivals: serviced > 0,
+      arrivals: page.withServices > 0,
     }),
   }
 }
