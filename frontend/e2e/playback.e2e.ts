@@ -643,7 +643,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   // Acertar o corte (#2721) plays under the step, which stays the status.
   const game = page.getByText(/^Acertar o corte · Toque ou Espaço/)
   await expect(game).toBeVisible()
-  await snap(page, info, 'loading', step.locator('../..'))
+  await snap(page, info, 'loading', page.locator('[data-cut-area]'))
   await game.click()
   await expect(
     page.getByText(/^(Acertou|Errou)! · Sequência \d+ · Recorde \d+$/),
@@ -1093,6 +1093,87 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(true)
   await expectSidePanel(page, info, frame)
+})
+
+const DETAILS_OR_AUDIO = /^(Detalhes|Áudio e legendas)$/
+
+/** Opens Opções and taps `target` outside it: the panel closes, the focus
+ * is back on Opções, and the paused film hears nothing of the tap. */
+async function expectOnlyCloses(
+  page: Page,
+  video: Locator,
+  target: Locator,
+  position?: { x: number; y: number },
+) {
+  const opener = page
+    .getByRole('group', { name: 'Controles' })
+    .getByRole('button', { name: 'Opções' })
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await opener.click()
+  const panel = page.getByRole('dialog', { name: 'Opções' })
+  await expect(panel).toBeVisible()
+  const [before, url] = [await time(), page.url()]
+  const box = (await target.boundingBox())!
+  const x = box.x + (position?.x ?? box.width / 2)
+  const y = box.y + (position?.y ?? box.height / 2)
+  if (test.info().project.name === 'mobile') await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+  await expect(panel).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  await expect(
+    page.getByRole('dialog', { name: DETAILS_OR_AUDIO }),
+  ).toHaveCount(0)
+  await expect(video).toHaveJSProperty('paused', true)
+  expect(await time()).toBe(before)
+  expect(await inFullscreen(page)).toBe(false)
+  expect(page.url()).toBe(url)
+}
+
+test('a tap outside a side panel only closes it and gives the focus back (#2891) @layout', async ({
+  page,
+  isMobile,
+}) => {
+  await loginAsBruno(page)
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  // The two projects share Bruno's saved positions: a film each.
+  await page.goto(isMobile ? '/filme/tt9000106' : '/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const picture = video.locator('..')
+  const row = page.getByRole('group', { name: 'Controles' })
+  const corner = { x: 40, y: 100 }
+  await expectOnlyCloses(page, video, picture, corner)
+  // Sideways, the panel is at the picture's side, over the bar's buttons.
+  if (isMobile) {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectOnlyCloses(page, video, picture, corner)
+  }
+  await expectOnlyCloses(page, video, page.getByRole('slider').first())
+  const controls = isMobile
+    ? [
+        page.getByRole('button', { name: 'Voltar', exact: true }),
+        page.getByRole('button', { name: 'Detalhes', exact: true }),
+      ]
+    : ['Áudio e legendas', 'Tela cheia', 'Opções'].map((name) =>
+        row.getByRole('button', { name }),
+      )
+  for (const control of controls) await expectOnlyCloses(page, video, control)
+  // Out of the picture too: a link of the page does not open.
+  if (!isMobile)
+    await expectOnlyCloses(
+      page,
+      video,
+      page.getByRole('link', { name: 'Explorar' }).first(),
+    )
+  // With the panel closed, the same tap acts again.
+  await row.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Áudio e legendas' }),
+  ).toBeVisible()
 })
 
 const inFullscreen = (page: Page) =>
@@ -4276,7 +4357,7 @@ for (const cancel of [false, true]) {
       const video = page.getByLabel('Reprodução do filme')
       if (cancel) {
         await expect(page.getByText(/tentativa 2/)).toBeVisible()
-        const frame = page.getByText(/tentativa 2/).locator('../..')
+        const frame = page.locator('[data-cut-area]')
         await snap(page, info, 'cancel-resolver', frame)
         if (info.project.name === 'mobile') {
           await page.setViewportSize({ width: 844, height: 390 })
@@ -4936,7 +5017,7 @@ test('a play counts the files in her language and offers another one while it lo
     hasText: 'Procurando em 3 fontes em alemão ao mesmo tempo · 1 descartada',
   })
   await expect(step).toBeVisible()
-  await snap(page, info, 'language', step.locator('../..'))
+  await snap(page, info, 'language', page.locator('[data-cut-area]'))
   const other = page.getByRole('button', { name: 'Assistir em outro idioma' })
   const asked = page.waitForRequest(
     (request) =>

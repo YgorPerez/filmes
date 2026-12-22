@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { CaptionsOnIcon } from '@videojs/react/icons'
 import {
   APPEARANCE_CHOICES,
   SUBTITLE_PRESETS,
@@ -9,7 +8,7 @@ import {
 } from '@filmes/finder/subtitle-appearance'
 import { Choices, type PanelGroup } from './finder-player-panel'
 import type { MenuRow } from './finder-player-menu'
-import { InlineIcon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
 
 // Opções › Aparência da legenda (#2045, map #2041): the presets, then Personalizar with each option; every choice
 // changes the cue over the picture at once (a sample line stands in while none shows) and is saved on the account. The
@@ -119,7 +118,7 @@ export function appearanceRow(
   return {
     label: 'Aparência da legenda',
     value: presetOf(appearance)?.label ?? 'Personalizada',
-    icon: <CaptionsOnIcon />,
+    icon: <Icon name="textSize" size={20} />,
     page: (
       <AppearancePage
         appearance={appearance}

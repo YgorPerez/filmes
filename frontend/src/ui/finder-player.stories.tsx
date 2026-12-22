@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import FinderPlayer from './finder-player'
 import {
   FilmFacts,
@@ -11,6 +13,7 @@ import {
   type PanelGroup,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
+import { Icon } from './ds/icons'
 import { dark } from './ds/theme-decorators'
 import { SkipButton } from './finder-skip'
 import type { usePlayer } from '@filmes/finder/web-player'
@@ -122,6 +125,47 @@ export const Loading: StoryObj<typeof meta> = {
     ),
   ],
   render: () => <LoadingScreen title="Vila Serena" step="Carregando 42%" />,
+}
+
+const STEPS = [
+  'Procurando fonte',
+  'Procurando em 6 fontes em alemão ao mesmo tempo · 1 descartada',
+  'Preparando vídeo',
+]
+
+function Steps() {
+  const [at, setAt] = useState(0)
+  return (
+    <>
+      <div className="relative aspect-video w-full overflow-hidden rounded-md @container">
+        <LoadingScreen title="Vila Serena" step={STEPS[at % STEPS.length]!} />
+      </div>
+      <button type="button" className="min-h-11" onClick={() => setAt(at + 1)}>
+        Próximo passo
+      </button>
+    </>
+  )
+}
+
+/** Acertar o corte stays put while the step above it changes, wraps to a
+ * second line, and the score takes the place of the prompt (#2892). */
+export const LoadingSteps: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => <Steps />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByRole('progressbar')
+    const ruler = canvasElement.querySelector('[data-cut-marker]')!
+    const top = ruler.getBoundingClientRect().top
+    for (const step of STEPS.slice(1)) {
+      await userEvent.click(canvas.getByText('Próximo passo'))
+      await expect(canvas.getByText(step, { exact: false })).toBeVisible()
+      await expect(ruler.getBoundingClientRect().top).toBeCloseTo(top, 0)
+    }
+    await userEvent.click(canvas.getByText('Vila Serena'))
+    await expect(canvas.getByText(/Sequência/)).toBeVisible()
+    await expect(ruler.getBoundingClientRect().top).toBeCloseTo(top, 0)
+  },
 }
 
 const choose = () => undefined
@@ -253,8 +297,31 @@ export const UnreadableAudio: StoryObj<typeof meta> = {
 /** Opções (#2043): each row shows its value and opens its list; Janela
  * flutuante acts at once. */
 const optionRows: MenuRow[] = [
-  { label: 'Fonte', value: 'Fonte 1', list: source },
+  {
+    label: 'Fonte',
+    value: 'Fonte 1',
+    icon: <Icon name="list" size={20} />,
+    list: source,
+  },
   { label: 'Velocidade', value: 'Normal', list: speed },
+  {
+    label: 'Qualidade',
+    value: 'Melhor disponível',
+    icon: <Icon name="film" size={20} />,
+    list: speed,
+  },
+  {
+    label: 'Imagem',
+    value: 'Ajustar',
+    icon: <Icon name="picture" size={20} />,
+    list: speed,
+  },
+  {
+    label: 'Aparência da legenda',
+    value: 'Padrão',
+    icon: <Icon name="textSize" size={20} />,
+    list: speed,
+  },
   {
     label: 'Janela flutuante',
     render: ({ className, children }) => (
