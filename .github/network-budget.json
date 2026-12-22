@@ -1,6 +1,6 @@
 {
-  "readme": "Per-route E2E network ceilings measured by frontend/e2e/perf-budget.e2e.ts against the built fixture app. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
-  "reason": "Raised on ticket #2713 (spec #2709, 2026-12-22): Explorar's first page under Todos mixes films and Séries de TV, each title with its kind, so the /explorar read grew from 13478 to 13888 bytes. Raised on ticket #2717 (spec #2709, 2026-12-22): nav:/amigos JS +3457 bytes, the phone filters' level state and Back handling in list-filters.tsx, which shares a chunk with the social screens; the full-screen pages themselves load on demand. Lowered on ticket #2747's second part (spec #2709, 2026-12-22): the sheet's Base UI Dialog and the segmented control's RadioGroup load on demand, so nav:/amigos JS goes from 241806 to 158558 bytes in 2 requests; cold:/ JS 689083 to 682063. CSS +742 bytes for the Checkbox and Switch.",
+  "readme": "Per-route E2E network ceilings measured by frontend/e2e/perf-budget.e2e.ts against the built fixture app: `ceiling` on the desktop project, `phoneCeiling` on the mobile one, whose Início also offers the Finder for Android. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
+  "reason": "Raised on ticket #2713 (spec #2709, 2026-12-22): Explorar's first page under Todos mixes films and Séries de TV, each title with its kind, so the /explorar read grew from 13478 to 13888 bytes. Raised on ticket #2717 (spec #2709, 2026-12-22): nav:/amigos JS +3457 bytes, the phone filters' level state and Back handling in list-filters.tsx, which shares a chunk with the social screens; the full-screen pages themselves load on demand. Lowered on ticket #2747's second part (spec #2709, 2026-12-22): the sheet's Base UI Dialog and the segmented control's RadioGroup load on demand, so nav:/amigos JS goes from 241806 to 158558 bytes in 2 requests; cold:/ JS 689083 to 682063. CSS +742 bytes for the Checkbox and Switch. Phone ceilings added on ticket #2864 (2026-12-22): its Início loads the install offer (install-sheet, finder-apk and the APK's HEAD, 3 requests and 17 kB of JS), and Amigos then has finder-apk already.",
   "ceiling": {
     "cold:/entrar": {
       "requests": 4,
@@ -26,6 +26,36 @@
     "nav:/explorar": {
       "requests": 3,
       "jsBytes": 58764,
+      "cssBytes": 0,
+      "apiBytes": 13888,
+      "serverFns": 1
+    }
+  },
+  "phoneCeiling": {
+    "cold:/entrar": {
+      "requests": 4,
+      "jsBytes": 0,
+      "cssBytes": 115661,
+      "apiBytes": 0,
+      "serverFns": 0
+    },
+    "cold:/": {
+      "requests": 13,
+      "jsBytes": 703243,
+      "cssBytes": 115661,
+      "apiBytes": 0,
+      "serverFns": 0
+    },
+    "nav:/amigos": {
+      "requests": 2,
+      "jsBytes": 150057,
+      "cssBytes": 0,
+      "apiBytes": 362,
+      "serverFns": 1
+    },
+    "nav:/explorar": {
+      "requests": 2,
+      "jsBytes": 57725,
       "cssBytes": 0,
       "apiBytes": 13888,
       "serverFns": 1
