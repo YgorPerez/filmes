@@ -5,6 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import java.io.File
 import java.io.IOException
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -22,7 +28,7 @@ internal class FakeFrames(var failing: Boolean = false) : FrameReaders {
     val times = mutableListOf<Long>()
     var closed = 0
 
-    override fun open(url: String): FrameReader {
+    override fun open(url: String, stopped: () -> Boolean): FrameReader {
         opened += url
         return object : FrameReader {
             override fun frame(atMs: Long, width: Int): Bitmap? {
@@ -107,15 +113,62 @@ class SeekThumbnailsTest {
         assertEquals(2, folder.root.listFiles()!!.count { it.isDirectory })
     }
 
-    @Test fun theDevicesRetrieverReadsALinkAndScalesItsFrame() {
-        val link = "https://28.download.real-debrid.com/d/X/Film.mkv"
+    @Test fun theDevicesRetrieverReadsADownloadAndScalesItsFrame() {
+        val file = "/downloads/film.mp4"
         val frame = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
-        ShadowMediaMetadataRetriever.addScaledFrame(DataSource.toDataSource(link, emptyMap()), 35_000_000L,
+        ShadowMediaMetadataRetriever.addScaledFrame(DataSource.toDataSource(file), 35_000_000L,
             320, 180, Bitmap.createScaledBitmap(frame, 320, 180, false))
-        RetrieverReaders.open(link).use { reader ->
+        RetrieverReaders.open(file) { false }.use { reader ->
             val read = reader.frame(35_000, 320)!!
             assertEquals(320, read.width)
             assertEquals(180, read.height)
+        }
+    }
+
+    /** #2709: Android killed the app in the background, its retriever still waiting for bytes nobody would send. */
+    @Test fun onceStoppedOrOutOfReachTheFileEndsForTheRetriever() {
+        val film = ByteArray(300_000) { (it % 251).toByte() }
+        var gone = false
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (gone) return MockResponse().setResponseCode(502)
+                    val (start, end) = request.getHeader("Range")!!.removePrefix("bytes=").split("-").map(String::toInt)
+                    val part = film.copyOfRange(start, minOf(end + 1, film.size))
+                    return MockResponse().setResponseCode(206).setBody(Buffer().write(part))
+                        .setHeader("Content-Range", "bytes $start-${start + part.size - 1}/${film.size}")
+                }
+            }
+            val url = server.url("/film.mkv").toString()
+            var stopped = false
+            fun RangeSource.read(at: Int, size: Int = 1_000) = ByteArray(size).let { it.copyOf(maxOf(0, readAt(at.toLong(), it, 0, size))) }
+            val source = RangeSource(url, OkHttpClient()) { stopped }
+            assertEquals(300_000L, source.size)
+            assertArrayEquals(film.copyOfRange(5, 1_005), source.read(5))
+            assertArrayEquals(film.copyOfRange(299_900, 300_000), source.read(299_900))
+            assertEquals(-1, source.readAt(300_000, ByteArray(10), 0, 10))
+            // The first and the last block, each once.
+            assertEquals(2, server.requestCount)
+            stopped = true
+            assertEquals(-1, source.readAt(5, ByteArray(10), 0, 10))
+            assertEquals(-1, source.readAt(140_000, ByteArray(10), 0, 10))
+            assertEquals(2, server.requestCount)
+
+            val lost = RangeSource(url, OkHttpClient()) { false }
+            lost.read(0)
+            gone = true
+            repeat(3) { assertEquals(-1, lost.readAt(140_000, ByteArray(10), 0, 10)) }
+            assertEquals(4, server.requestCount)
+        }
+    }
+
+    @Test fun aReplayIsReadFromTheEngineOnceItOpened() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(206).setBody("film").setHeader("Content-Range", "bytes 0-3/4"))
+            EngineAddress("a".repeat(40), 2).use { address ->
+                address.give(server.url("/film").toString())
+                assertEquals(4L, RangeSource(address.url, OkHttpClient()) { false }.size)
+            }
         }
     }
 
