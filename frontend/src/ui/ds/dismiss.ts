@@ -8,8 +8,8 @@ import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react'
 // Back is a history entry of the popovers' own: one, pushed while any is open, on the address the page already has.
 // It goes in past the router's patched `pushState` (the router's `popstate` would load the same page again), and the
 // `popstate` that leaves it is taken before the router's listener hears it. A popover closed any other way takes its
-// entry out again, unless a choice in it already navigated on top of it; that entry then stays under the new page and
-// is the old page again when Back gets to it.
+// entry out again, unless a choice in it already navigated on top of it or is loading another document; that entry
+// then stays under the new page and is the old page again when Back gets to it.
 
 /** The mark of the popovers' history entry. */
 const MARK = 'filmesPopover'
@@ -22,7 +22,32 @@ const opened: Open[] = []
 let pushed = false
 /** `popstate`s of our own `history.back()` still to come. */
 let ours = 0
+/** A choice in a popover is loading another document: a `history.back()`
+ * now would cancel it. */
+let leaving = false
 let listening = false
+
+function listen() {
+  // At the window, a capture listener runs before the router's.
+  window.addEventListener('popstate', onPop, { capture: true })
+  window.addEventListener('beforeunload', () => (leaving = true))
+  window.addEventListener('pageshow', () => (leaving = false))
+  // Where the Navigation API is, it says so as the link is followed.
+  const navigation = (
+    window as {
+      navigation?: EventTarget
+    }
+  ).navigation
+  navigation?.addEventListener('navigate', (event) => {
+    const destination = (
+      event as Event & {
+        destination?: { sameDocument?: boolean }
+      }
+    ).destination
+    if (destination?.sameDocument === false) leaving = true
+  })
+  listening = true
+}
 
 const onPop = (event: PopStateEvent) => {
   if (!pushed && ours === 0) return
@@ -36,11 +61,7 @@ const onPop = (event: PopStateEvent) => {
 }
 
 function push() {
-  if (!listening) {
-    // At the window, a capture listener runs before the router's.
-    window.addEventListener('popstate', onPop, { capture: true })
-    listening = true
-  }
+  if (!listening) listen()
   if (pushed) return
   const state: unknown = window.history.state
   History.prototype.pushState.call(
@@ -57,6 +78,7 @@ function push() {
 function settle() {
   if (opened.length > 0 || !pushed) return
   pushed = false
+  if (leaving) return
   const state: unknown = window.history.state
   if (state && typeof state === 'object' && MARK in state) {
     ours++
