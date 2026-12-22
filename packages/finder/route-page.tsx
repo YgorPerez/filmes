@@ -1,6 +1,7 @@
 import { Slot, Stack } from 'expo-router'
 import { createContext, use, useState, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
+import { RAIL_WIDTH } from './viewport'
 import { pageFrame, type PageFrame } from './page-frame'
 
 /** What the app gives its routes (#2755): the page she sees and its path,
@@ -76,7 +77,7 @@ export function ShellLayout() {
       )}
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {chrome?.rail && (
-          <View style={{ width: 240, justifyContent: 'center' }}>
+          <View style={{ width: RAIL_WIDTH, justifyContent: 'center' }}>
             {chrome.rail}
           </View>
         )}

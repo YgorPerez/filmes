@@ -37,7 +37,7 @@ const choice = (text: string) => (
 
 function Voce({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} tab="you" center>
+    <ScreenFrame television={television} tab="you">
       <SettingsMenu
         name={ANA.name}
         avatar={<ProfileAvatar profile={ANA} size={72} origin={ORIGIN} />}

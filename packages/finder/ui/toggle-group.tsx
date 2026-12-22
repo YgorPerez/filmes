@@ -1,7 +1,7 @@
 // React Native Reusables' ToggleGroup (#2748), added by `pnpm --filter
 // @filmes/finder ui:add toggle-group`: one choice of a few (`single`, a
 // radio group to the reader) or several (`multiple`), each drawn as the
-// site's buttons (choice-look.ts), the chosen one filled (#2101). The group
+// site's buttons (choice-look.ts), the chosen one in the velvet outline. The group
 // wraps, so the TV's D-pad reaches each item.
 import {
   Item as ToggleGroupItemPrimitive,
@@ -49,13 +49,14 @@ function ToggleGroupItem({
     quiet: false,
     card: false,
     primary: false,
+    disabled: !!props.disabled,
     selected: toggleGroupUtils.getIsSelected(value, props.value),
   })
   return (
     <TextClassContext.Provider value={look.label}>
       <ToggleGroupItemPrimitive
         focusable
-        className={cn(props.disabled && 'opacity-50', look.box, className)}
+        className={cn(look.box, className)}
         {...props}
       >
         {look.face && <View className={look.face} />}

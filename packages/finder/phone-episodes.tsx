@@ -43,7 +43,7 @@ export function SeasonSelector({
             restore={choosing === false}
             onPress={() => open(!choosing)}
           >
-            <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-row items-center justify-between gap-2 self-stretch">
               <Text className="shrink text-title-s text-fg">
                 Temporada {chosen.number}
               </Text>
@@ -140,7 +140,13 @@ export function PhoneEpisode({
         accessibilityLabel={episodePlayLabel(item, { watched, position, next })}
         onPress={play}
       >
-        <View className={stack ? 'gap-3' : 'flex-row items-center gap-3'}>
+        <View
+          className={
+            stack
+              ? 'gap-3 self-stretch'
+              : 'flex-row items-center gap-3 self-stretch'
+          }
+        >
           {uri ? (
             <Image
               accessible={false}

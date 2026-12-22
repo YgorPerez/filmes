@@ -19,7 +19,7 @@ const press = () => undefined
 export const Phone = {
   ...phone,
   render: () => (
-    <ScreenFrame television={false} tab="friends" center>
+    <ScreenFrame television={false} tab="friends">
       <PersonalArea
         viewer="ana"
         friendsOnly
@@ -35,7 +35,7 @@ export const Phone = {
 export const TV = {
   ...tv,
   render: () => (
-    <ScreenFrame television tab="you" center>
+    <ScreenFrame television tab="you">
       <PairedFriends client={TV_CLIENT} person="ana" back={press} />
     </ScreenFrame>
   ),

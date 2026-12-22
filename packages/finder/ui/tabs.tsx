@@ -1,6 +1,6 @@
 // React Native Reusables' Tabs (#2748), added by `pnpm --filter
 // @filmes/finder ui:add tabs`: a tab list whose triggers are the site's
-// buttons (choice-look.ts), the open one filled (#2101). The screen draws
+// buttons (choice-look.ts), the open one in the velvet outline. The screen draws
 // the open tab's panel after it, keyed by the tab, so a tab starts afresh.
 import {
   List as TabsListPrimitive,
@@ -42,13 +42,14 @@ function TabsTrigger({
     quiet: false,
     card: false,
     primary: false,
+    disabled: !!props.disabled,
     selected: value === props.value,
   })
   return (
     <TextClassContext.Provider value={look.label}>
       <TabsTriggerPrimitive
         focusable
-        className={cn(props.disabled && 'opacity-50', look.box, className)}
+        className={cn(look.box, className)}
         {...props}
       >
         {look.face && <View className={look.face} />}

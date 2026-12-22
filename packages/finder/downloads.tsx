@@ -374,13 +374,7 @@ function Options({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
+      <View className="min-h-11 flex-row items-center justify-between">
         <Text className={label} style={{ flexShrink: 1 }}>
           Permitir dados móveis
         </Text>

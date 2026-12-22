@@ -12,15 +12,16 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
+import { PageTitle, SectionTitle } from './page-parts'
+import { TextField } from './text-field'
 import { theme } from './theme'
-import { ink, body, heading, alert } from './cinema'
+import { ink, body, alert } from './cinema'
 import {
   BackHandler,
   DeviceEventEmitter,
   Modal,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
@@ -93,6 +94,7 @@ export function Choice({
   card = false,
   primary = false,
   danger = false,
+  disabled,
   preferred = false,
   restore = false,
   width,
@@ -116,6 +118,9 @@ export function Choice({
   primary?: boolean
   /** The error outline, for what cannot be undone (Excluir, Bloquear). */
   danger?: boolean
+  /** Off: neutral, out of reach. Its words take the Button's colour, so
+   * they are a `Text` of ui/text.tsx without a class. */
+  disabled?: boolean
   preferred?: boolean
   restore?: boolean
   width?: number
@@ -135,9 +140,12 @@ export function Choice({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
       accessibilityState={
-        checked === undefined ? { selected, expanded } : { checked }
+        checked === undefined
+          ? { selected, expanded, disabled }
+          : { checked, disabled }
       }
       hasTVPreferredFocus={preferred}
+      disabled={disabled}
       onPress={onPress}
       testID={testID}
       variant={choiceVariant({ compact, quiet, card, primary, danger })}
@@ -176,24 +184,13 @@ export function Credential({
    * none, it moves to the next field. */
   submit?: () => void
 }) {
-  const [editing, setEditing] = useState(false)
-  if (television && !editing)
-    return (
-      <Choice preferred={!secret && !value} onPress={() => setEditing(true)}>
-        <Text className={label}>
-          {value ? (secret ? '••••••••' : value) : title}
-        </Text>
-      </Choice>
-    )
   return (
-    <TextInput
-      accessibilityLabel={title}
-      placeholder={title}
-      placeholderTextColorClassName="accent-fg-2"
-      autoFocus={television}
+    <TextField
+      label={title}
+      television={television}
+      preferred={!secret && !value}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
-      selectionColorClassName="accent-brand-ink"
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={limit ?? (secret ? 128 : 48)}
@@ -201,15 +198,6 @@ export function Credential({
       onChangeText={change}
       returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit}
-      onBlur={() => setEditing(false)}
-      className={label + ' bg-sunken border-line-strong'}
-      style={{
-        minHeight: 52,
-        padding: 12,
-        borderWidth: 1,
-        borderRadius: theme.radius.md,
-        alignSelf: 'stretch',
-      }}
     />
   )
 }
@@ -235,9 +223,7 @@ export function Login({
   }, [editing, identifier, password])
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        Acesso da Casa
-      </Text>
+      <PageTitle>Acesso da Casa</PageTitle>
       <Text className={body}>
         {television
           ? 'Use a senha da Casa ou leia o QR com o celular.'
@@ -309,9 +295,7 @@ export function PinPrompt({
   }, [backToPicker, cancel, status])
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        PIN de {profile.name}
-      </Text>
+      <PageTitle>PIN de {profile.name}</PageTitle>
       {status === 'failed' && (
         <Text accessibilityRole="alert" className={alert}>
           Confira o PIN ou tente de novo em um minuto.
@@ -668,9 +652,7 @@ export function WatchTogether({
                 />
               ) : (
                 <>
-                  <Text accessibilityRole="header" className={heading}>
-                    Assistir junto
-                  </Text>
+                  <SectionTitle>Assistir junto</SectionTitle>
                   <Text className={label}>Quem escolhe</Text>
                   {draft.map((profile) => (
                     <Choice

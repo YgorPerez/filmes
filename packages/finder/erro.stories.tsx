@@ -1,6 +1,7 @@
 import { Text } from 'react-native'
-import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { Choice, label, primaryLabel } from './access'
+import { body } from './cinema'
+import { PageTitle } from './page-parts'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 
@@ -19,15 +20,13 @@ const press = () => undefined
 
 function Erro({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} tab="today" center>
-      <Text accessibilityRole="alert" className={heading}>
-        Não foi possível abrir as prateleiras
-      </Text>
+    <ScreenFrame television={television} tab="today">
+      <PageTitle alert>Não foi possível abrir as prateleiras</PageTitle>
       <Text className={body}>
         Tente de novo ou volte para escolher outro perfil.
       </Text>
       <Choice primary preferred onPress={press}>
-        <Text className={label}>Tentar novamente</Text>
+        <Text className={primaryLabel}>Tentar novamente</Text>
       </Choice>
       <Choice onPress={press}>
         <Text className={label}>Voltar ao Início</Text>

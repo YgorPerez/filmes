@@ -17,7 +17,7 @@ const press = () => undefined
 
 function Perfil({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} tab="you" center>
+    <ScreenFrame television={television} tab="you">
       <TvSocial
         origin={ORIGIN}
         section="preview"

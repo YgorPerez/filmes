@@ -16,7 +16,7 @@ export default {
 export const TV = {
   ...tv,
   render: () => (
-    <ScreenFrame television center>
+    <ScreenFrame television>
       <SiteQrScreen qr={siteQr} back={() => undefined} />
     </ScreenFrame>
   ),

@@ -1,4 +1,5 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
+import { PageTitle } from './page-parts'
 import './global.css'
 import { PhoneInbox } from './phone-inbox'
 import { Disconnect } from './disconnect'
@@ -85,7 +86,6 @@ import {
   BackHandler,
   DeviceEventEmitter,
   Image,
-  Platform,
   ScrollView,
   Text,
   ToastAndroid,
@@ -94,7 +94,7 @@ import {
 import type { ViewNode } from './native-refs'
 import { FinderDevice } from './device'
 import { EXIT_HINT, exitGuard } from './last-viewers'
-import { catalogLayout } from './viewport'
+import { catalogLayout, pageWidth } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Input } from './ui/input'
 import { SearchField } from './search-field'
@@ -1383,9 +1383,18 @@ function Finder({ children }: { children: ReactNode }) {
     refresh,
   )
   const { width } = useViewport()
+  // Her header and tabs stay on every page of the shell, a page on its way
+  // included (#2148); the TV keeps its rail while a page opens.
+  const tab = shelfShell && screenTab(screen)
+  // The phone's bar and the TV's rail stay on every page (#2170).
+  const { tabs, rail } = shellChrome({
+    tab,
+    television: device.television,
+    catalog: page === 'shelf',
+  })
   const { gutter, cardWidth, posterWidth, narrowPadding } = catalogLayout(
-    width,
-    Platform.isTV,
+    pageWidth(width, rail),
+    device.television,
   )
   /** A phone remembers only the chooser. Its group lives in the open shell. */
   const openViewers = useCallback(
@@ -2039,11 +2048,11 @@ function Finder({ children }: { children: ReactNode }) {
     error: (screen) => {
       return (
         <>
-          <Text accessibilityRole="alert" className={heading}>
+          <PageTitle alert>
             {screen.retry
               ? 'Não foi possível abrir as prateleiras'
               : 'Não foi possível abrir o Finder'}
-          </Text>
+          </PageTitle>
           <Text className={body}>
             {screen.retry
               ? screen.timeout
@@ -2060,7 +2069,7 @@ function Finder({ children }: { children: ReactNode }) {
                 : returnHome()
             }
           >
-            <Text className={label}>Tentar novamente</Text>
+            <Text className={primaryLabel}>Tentar novamente</Text>
           </Choice>
           {lastShelf.last()
             ? button('Voltar ao Início', returnHome)
@@ -3487,10 +3496,6 @@ function Finder({ children }: { children: ReactNode }) {
       )
     },
   }
-  // Her header and tabs stay on every page of the shell, a page on its way
-  // included (#2148); the TV keeps its rail while a page opens.
-  const tab = shelfShell && screenTab(screen)
-  const catalog = page === 'shelf'
   const [savedThemes, setSavedThemes] = useState<
     Record<string, ThemePreference>
   >({})
@@ -3510,12 +3515,6 @@ function Finder({ children }: { children: ReactNode }) {
   const preference =
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
-  // The phone's bar and the TV's rail stay on every page (#2170).
-  const { tabs, rail } = shellChrome({
-    tab,
-    television: device.television,
-    catalog,
-  })
   /** What each tab opens (#2755); the router follows to its path. */
   function tabActions(shell: ShelfScreen) {
     return {
@@ -3752,11 +3751,11 @@ function Finder({ children }: { children: ReactNode }) {
               ? narrowPadding(device.television ? 940 : 680)
               : gutter,
           flexGrow: 1,
-          justifyContent:
-            compact &&
-            !['profiles', 'library', 'administration', 'start'].includes(layout)
-              ? 'center'
-              : 'flex-start',
+          // Only the pages before her shell stand in the middle; the others
+          // start at the top, so their titles never jump between them.
+          justifyContent: ['login', 'pair'].includes(layout)
+            ? 'center'
+            : 'flex-start',
           paddingVertical: device.television ? 30 : 24,
           gap: 18,
         }}

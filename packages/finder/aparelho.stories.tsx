@@ -22,7 +22,7 @@ const press = () => undefined
 
 function Aparelho({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} tab="you" center>
+    <ScreenFrame television={television} tab="you">
       <Text accessibilityRole="header" className={heading}>
         {SETTINGS.device.title}
       </Text>

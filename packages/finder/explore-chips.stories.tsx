@@ -10,6 +10,8 @@ import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { Input } from './ui/input'
+import { catalogLayout, pageWidth } from './viewport'
+import { useViewport } from './viewport-root'
 
 // Explorar on the phone and the TV (#2716, spec #2709 D5): two rows over
 // the cards, as `index.tsx` lays them out. The search with Filtros and the
@@ -60,7 +62,8 @@ function Explore({
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
     ...(highlight && { highlight }),
   })
-  const width = television ? 180 : 144
+  const { width } = useViewport()
+  const { cardWidth } = catalogLayout(pageWidth(width, television), television)
   return (
     <ScreenFrame television={television} tab="explore" layout="wide">
       <View className="flex-row items-center gap-2">
@@ -91,7 +94,7 @@ function Explore({
       />
       <View className="flex-row flex-wrap gap-3">
         {FILMS.map((film) => (
-          <View key={film.id} style={{ width }}>
+          <View key={film.id} style={{ width: cardWidth }}>
             <TitleCard film={film} />
           </View>
         ))}

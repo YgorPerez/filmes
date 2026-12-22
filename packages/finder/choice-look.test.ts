@@ -76,6 +76,41 @@ await test('only focus draws the ring, in every variant', () => {
     )
 })
 
+await test('a selected choice is the velvet outline over the light velvet', () => {
+  for (const extra of [
+    {},
+    { compact: true },
+    { quiet: true },
+    { card: true },
+  ]) {
+    const look = choiceLook({ ...plain, ...extra, selected: true })
+    assert.match(look.face ?? '', /\bborder-brand\b.*\bbg-brand-tint\b/)
+    assert.match(look.box, /\bbg-transparent\b/)
+  }
+})
+
+await test('a disabled choice is neutral, never a faded velvet', () => {
+  for (const extra of [{}, { primary: true }, { danger: true }]) {
+    const look = choiceLook({ ...plain, ...extra, disabled: true })
+    assert.match(look.face ?? '', /\bbg-sunken\b/)
+    assert.doesNotMatch(look.face ?? '', /brand|error/)
+    assert.match(look.label, /\btext-fg-2\b/)
+  }
+})
+
+await test('a choice in a row keeps its height whatever its state', () => {
+  const height = (kind: object) =>
+    choiceLook({ ...plain, ...kind }).box.match(/min-h-\[\d+px\]/)?.[0]
+  for (const compact of [false, true])
+    for (const extra of [
+      { selected: true },
+      { excluded: true },
+      { primary: true },
+      { disabled: true },
+    ])
+      assert.equal(height({ compact, ...extra }), height({ compact }))
+})
+
 await test('the Reusables Button keeps every class of a choice through cn', async () => {
   // ui/button.tsx joins the look with `cn` (#2748): tailwind-merge must not
   // drop a class of the site's scale it does not know.
@@ -89,6 +124,10 @@ await test('the Reusables Button keeps every class of a choice through cn', asyn
       { card: true },
       { selected: true },
       { excluded: true },
+      { disabled: true },
+      { disabled: true, selected: true },
+      { shape: 'row' as const },
+      { shape: 'field' as const },
     ]) {
       const look = choiceLook({ ...plain, compact, ...extra })
       for (const part of [look.box, look.face ?? '', look.label])

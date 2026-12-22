@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   catalogLayout,
+  pageWidth,
   sameSize,
   shelfCardWidth,
   viewportSize,
@@ -43,6 +44,15 @@ void test('the TV keeps five columns and its wider gutter', () => {
   assert.equal(tv.columns, 5)
   assert.equal(tv.gutter, 48)
   assert.equal(tv.narrowPadding(680), 300)
+})
+
+void test('a TV page beside the rail lays out in the width it has', () => {
+  const page = catalogLayout(pageWidth(960, true), true)
+  assert.equal(page.columns, 4)
+  // Four cards and their gaps fill the column, and a form is wider than 440.
+  assert.equal(4 * page.cardWidth + 3 * 12, 720 - 2 * page.gutter)
+  assert.equal(720 - 2 * page.narrowPadding(680), 624)
+  assert.equal(catalogLayout(pageWidth(960, false), true).columns, 5)
 })
 
 void test('a repeated layout of the same size is not a change', () => {
