@@ -251,6 +251,9 @@ importers:
       '@filmes/mcp-server':
         specifier: workspace:*
         version: link:../packages/mcp-server
+      '@hevcjs/mediabunny-plugin':
+        specifier: 0.2.0
+        version: 0.2.0(mediabunny@1.66.8)
       '@jsquash/jpeg':
         specifier: 1.6.0
         version: 1.6.0
@@ -1451,6 +1454,14 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@hevcjs/core@1.9.3':
+    resolution: {integrity: sha512-50kadH4E+JK8b5kCdgPmzLfwJmE2xLP47eTCFvA92FzdvOIoHLB50gwgcm5OxnTrwe1PgYBEXZdXgwacG7JUKQ==}
+
+  '@hevcjs/mediabunny-plugin@0.2.0':
+    resolution: {integrity: sha512-UqB7neKZeuQHjFyXLQjuWYLq0S0y+2oAxNJ3yVzupWZ9lagw2OSjJgNeCOyWibAxdhlaD8F4srpwToEQmKVAow==}
+    peerDependencies:
+      mediabunny: ^1.62.0
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -5646,6 +5657,10 @@ packages:
   module-details-from-path@1.0.4:
     resolution: {integrity: sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w==}
 
+  mp4box@2.6.0:
+    resolution: {integrity: sha512-qsq+0GXcZfbrDpG6CrSsooha4R9+lMBnYGaaIjKgD/7dSddyERe9Q2FaGceXFvGfRLuAJkFrbI6MOZZInAVpGQ==}
+    engines: {node: '>=20.8.1'}
+
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
     engines: {node: '>=10'}
@@ -7944,6 +7959,15 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@hevcjs/core@1.9.3':
+    dependencies:
+      mp4box: 2.6.0
+
+  '@hevcjs/mediabunny-plugin@0.2.0(mediabunny@1.66.8)':
+    dependencies:
+      '@hevcjs/core': 1.9.3
+      mediabunny: 1.66.8
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -12155,6 +12179,8 @@ snapshots:
   mkdirp@1.0.4: {}
 
   module-details-from-path@1.0.4: {}
+
+  mp4box@2.6.0: {}
 
   mrmime@2.0.1: {}
 
