@@ -118,21 +118,28 @@ internal class TorrentEngine(
     }
 
     /**
-     * Waits for the first bytes of [url], an open torrent's file: a peer that gave the metadata may
-     * send nothing more. One still sending nothing after [SILENT_MS] is given up; one on its way has
-     * [WAITS] times that. The bytes stay in the engine's cache, where the player reads them. Blocks.
+     * Waits for both ends of [url], an open torrent's file: a peer that gave the metadata may send
+     * nothing more, and the player reads the index at the end before it shows anything (#2780). One
+     * still sending nothing after [SILENT_MS] is given up; one on its way has [WAITS] times that. The
+     * bytes stay in the engine's cache, where the player reads them. Blocks.
      */
-    fun firstBytes(url: String, onCall: (okhttp3.Call) -> Unit = {}) {
+    fun bothEnds(url: String, onCall: (okhttp3.Call) -> Unit = {}) {
         val hash = url.toHttpUrlOrNull()!!.pathSegments.first()
-        val request = Request.Builder().url(url).header("Range", "bytes=0-${FIRST_BYTES - 1}").build()
         val waiting = http.newBuilder().callTimeout(silentMs, TimeUnit.MILLISECONDS).build()
+        /** Reads the start of [range]; the file's length, or null when the engine does not say. */
+        fun read(range: String): Long? {
+            val request = Request.Builder().url(url).header("Range", "bytes=$range").build()
+            return waiting.newCall(request).also(onCall).execute().use { reply ->
+                if (!reply.isSuccessful || !reply.body!!.source().request(1)) throw TorrentUnavailable("bytes ${reply.code}")
+                reply.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+            }
+        }
+        var length: Long? = null
         for (wait in 1..WAITS) {
-            val call = waiting.newCall(request).also(onCall)
             try {
-                call.execute().use { reply ->
-                    if (reply.isSuccessful && reply.body!!.source().request(1)) return
-                    throw TorrentUnavailable("bytes ${reply.code}")
-                }
+                val size = length ?: read("0-${END_BYTES - 1}")?.also { length = it } ?: return
+                if (size > END_BYTES) read("${size - END_BYTES}-${size - 1}")
+                return
             } catch (error: java.io.InterruptedIOException) {
                 if (wait == WAITS || (observe(hash)?.throughput ?: 0) == 0L) throw TorrentUnavailable("no bytes")
             } catch (error: IOException) {
@@ -174,7 +181,7 @@ internal class TorrentEngine(
 
     companion object {
         private const val RELAY = "relay-"
-        private const val FIRST_BYTES = 65_536
+        private const val END_BYTES = 65_536
         /** A peer lets a new one in within some 10 seconds. */
         private const val SILENT_MS = 12_000L
         /** Waits of [SILENT_MS] for a torrent on its way: a piece of 16 MB is read only once whole. */

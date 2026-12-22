@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -62,10 +63,11 @@ class SourceRaceTest {
         fatal: (Throwable) -> Boolean = { false },
         failed: (Candidate, Throwable) -> Unit = { _, _ -> },
         waiting: (Candidate) -> Unit = {},
+        keepsOthers: Boolean = false,
     ): Pair<Play, SourceRace<Candidate, String>> {
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock,
-            fatal, failed, waiting, play.finished)
+            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers)
         race.start()
         return play to race
     }
@@ -82,6 +84,52 @@ class SourceRaceTest {
         assertEquals(0L, play.at)
         // The ones still preparing are cancelled.
         assertEquals(listOf("C", "D"), sources.aborted)
+    }
+
+    @Test fun aWinnerThatStopsIsReplacedAtOnceByTheOneReadyBesideIt() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val lost = mutableListOf<String>()
+        val (play, race) = race(sources, Clock(), failed = { c, _ -> lost += c.name }, keepsOthers = true)
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        assertTrue(race.playing)
+        assertTrue(sources.aborted.isEmpty())
+        // Ready beside the winner: nothing changes, and no other file starts.
+        sources.ready("C")
+        assertEquals("url:A", play.winner)
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        assertTrue(race.lost(Exception("stopped")))
+        assertEquals("url:C", play.winner)
+        assertEquals(listOf("A"), sources.aborted)
+        assertEquals(listOf("A"), lost)
+    }
+
+    @Test fun withNoneReadyBesideItTheRaceGoesOnAfterAWinnerThatStops() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        sources.fail("B")
+        race.lost(Exception("stopped"))
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        assertEquals("url:A", play.winner)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        race.lost(Exception("stopped"))
+        sources.fail("D")
+        assertTrue(play.error is RaceExhausted)
+        assertFalse(race.lost(Exception("stopped")))
+    }
+
+    @Test fun aWinnerThatPlaysWellClosesTheOthers() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        race.settle()
+        assertEquals(listOf("B", "C"), sources.aborted)
+        assertFalse(race.lost(Exception("stopped")))
+        sources.ready("B")
+        assertEquals("url:A", play.winner)
+        assertNull(play.error)
     }
 
     @Test fun theBetterSourceReadyFirstStartsAtOnce() {

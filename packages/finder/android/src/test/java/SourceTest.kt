@@ -1584,7 +1584,7 @@ class SourceTest {
     @org.robolectric.annotation.Implements(StallWatch::class)
     class Stalled {
         @org.robolectric.annotation.Implementation
-        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean) = true
+        fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean) = true
     }
 
     @org.robolectric.annotation.Implements(FinderRequests::class)
@@ -1674,10 +1674,16 @@ class SourceTest {
         ready()
         assertEquals("https://fixture.test/5", player.url)
         assertEquals(13000L, player.currentPosition)
-        // The better file's late answer changes nothing.
+        // The better file's late answer changes nothing while this one plays.
         phone.alternatives[1].second(answer(3))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("https://fixture.test/5", player.url)
+        assertEquals(1, phone.resolutions)
+        // This one stops: the other, ready beside it, takes over at the same point (#2780).
+        error()
+        ready()
+        assertEquals("https://fixture.test/3", player.url)
+        assertEquals(13000L, player.currentPosition)
         assertEquals(1, phone.resolutions)
     }
 

@@ -153,7 +153,10 @@ class TorrentPlaybackTest {
         assertEquals(listOf("filee", "filef"), phone.alternatives)
         assertEquals(1, phone.asked.size)
         playing('e')
-        // The one that lost closes, and the one on screen stays.
+        // The other waits beside the one on screen until it has played a while (#2780).
+        assertTrue(removed().none { it in "ef" })
+        video.view!!.player!!.seekTo(20_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         assertEquals(listOf('f'), removed().filter { it in "ef" })
         controller.pause().stop().destroy()
     }

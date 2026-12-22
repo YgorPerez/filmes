@@ -1,0 +1,15 @@
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -355,6 +355,12 @@
+ 	est, half, high := peerBudget(cfg.PeersPerTorrent)
+ 	cc.EstablishedConnsPerTorrent = est
+ 	cc.HalfOpenConnsPerTorrent = half
++	// Finder (#2780): these limits are shared by every open torrent. At their
++	// defaults (10 dials a second, 100 half-open, 25 DHT packets in a burst),
++	// the dozen torrents a play checks at once starve each other.
++	cc.DialRateLimiter = rate.NewLimiter(200, 200)
++	cc.TotalHalfOpenConns = 400
++	cc.ConfigureAnacrolixDhtServer = func(c *dht.ServerConfig) { c.SendLimiter = rate.NewLimiter(1000, 1000) }
+ 	cc.TorrentPeersHighWater = high
+ 
+ 	// Honor the documented contract: 0 = OS-assigned (random) port. anacrolix's
