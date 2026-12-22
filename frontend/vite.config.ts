@@ -238,6 +238,16 @@ export default defineConfig({
                   test: /\/ui\/film-declared\.ts$/,
                   priority: 7,
                 },
+                // What Base UI's sheets (the Dialog, in the Friends screen) and the
+                // popovers, menus and comboboxes that load on demand (#2745) share:
+                // a chunk of its own, so a first popover on Início never fetches
+                // the Friends screen, and the Friends screen none of the popovers.
+                {
+                  name: 'floating',
+                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes))/,
+                  minShareCount: 2,
+                  priority: 7,
+                },
                 {
                   name: 'catalog-picker',
                   test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,

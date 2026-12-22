@@ -21,7 +21,7 @@ import { CardMenu } from './card-menu'
 import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
-import { closeOnOutside } from './dismiss'
+import { Popover } from './popover'
 import { Icon, PlayIcon } from './icons'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
@@ -344,21 +344,23 @@ export function FinderBarActions({
   children: ReactNode
 }) {
   return (
-    <details ref={closeOnOutside} className="relative">
-      <summary
-        aria-label="Menu do perfil"
-        className={cx(
-          'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken [&::-webkit-details-marker]:hidden',
-          FOCUS,
-        )}
-      >
-        <MenuFace viewers={viewers} />
-        <Icon name="chevronDown" size={16} className="text-fg-2" />
-      </summary>
-      <div className="absolute top-full right-0 z-20 mt-2 flex w-64 flex-col rounded-lg border border-line bg-raised p-2 text-fg">
-        {children}
-      </div>
-    </details>
+    <Popover
+      label="Menu do perfil"
+      align="end"
+      triggerClassName={cx(
+        'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken',
+        FOCUS,
+      )}
+      trigger={
+        <>
+          <MenuFace viewers={viewers} />
+          <Icon name="chevronDown" size={16} className="text-fg-2" />
+        </>
+      }
+      popupClassName="w-64 p-2"
+    >
+      {children}
+    </Popover>
   )
 }
 

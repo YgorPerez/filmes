@@ -67,7 +67,7 @@ import {
 import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { useDetailsMenu } from './ds/dismiss'
+import { Menu, MenuLink } from './ds/popover'
 import {
   SeenAndRating,
   ListFilterControls,
@@ -185,19 +185,15 @@ function GalleryOfferFilters({
 }
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
-// small menu under it, and Já vi, the toggle triplo right in the row (#1543: Tanto faz · Já vi · Não vi, one tap, no
-// menu). Every choice is a link to the Galeria with it (a list value turned on or off, a minimum, a mark); a tap
-// (`go`) stays on the page and closes the menu. A chip with its
-// filter on is on the velvet's tint and says what is on. One menu opens at a time (the `<details>` share a `name`); a
-// tap outside or Esc closes it. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
+// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, the toggle triplo right in the row (#1543:
+// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value turned on
+// or off, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
+// velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
 // without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
 // each one.
 
 /** The address of a choice: the Galeria's, or the rating mode's. */
 type HrefOf = (next: GallerySearch) => string
-
-/** The `name` the chips' menus share, so one opens at a time. */
-const QUICK_MENUS = 'explorar-filtros'
 
 export type Choice<S = GallerySearch> = ExploreChoice<S>
 
@@ -239,7 +235,6 @@ export function QuickMenu<S = GallerySearch>({
   dense = false,
   onPhone,
 }: QuickMenuProps<S>) {
-  const { ref: menuRef, close } = useDetailsMenu()
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
   const text = shortWords ?? words ?? chipWords(name, on, single)
@@ -252,55 +247,33 @@ export function QuickMenu<S = GallerySearch>({
           text={text}
         />
       )}
-      <details
-        ref={menuRef}
-        name={QUICK_MENUS}
-        className={cx(
-          'group min-[560px]:relative',
+      <Menu
+        label={shortWords ? words : undefined}
+        title={name}
+        align={end ? 'end' : 'start'}
+        triggerClassName={cx(
+          'group',
+          chipLook(dense, on.length > 0),
           dense && 'min-w-0',
           onPhone && 'max-[900px]:hidden',
         )}
+        trigger={
+          <>
+            <span className="max-w-[24ch] truncate">{text}</span>
+            <Icon
+              name="chevronDown"
+              size={16}
+              className="shrink-0 transition-transform duration-(--duration-state) group-data-popup-open:rotate-180"
+            />
+          </>
+        }
       >
-        <QuickSummary
-          dense={dense}
-          active={on.length > 0}
-          label={shortWords ? words : undefined}
-          text={text}
-        />
-        <QuickPanel end={end} foot={foot}>
-          <QuickChoices
-            name={name}
-            choices={choices}
-            go={go}
-            hrefOf={hrefOf}
-            close={close}
-          />
-        </QuickPanel>
-      </details>
+        <QuickChoices choices={choices} go={go} hrefOf={hrefOf} />
+        {foot && (
+          <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
+        )}
+      </Menu>
     </>
-  )
-}
-
-/** The menu under a chip, and its foot. */
-function QuickPanel({
-  end,
-  foot,
-  children,
-}: {
-  end: boolean
-  foot: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <div
-      className={cx(
-        'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
-        end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
-      )}
-    >
-      {children}
-      {foot && <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>}
-    </div>
   )
 }
 
@@ -336,73 +309,42 @@ const chipLook = (dense: boolean, active: boolean) =>
       : 'border-line-strong bg-raised text-fg hover:border-fg',
   )
 
-function QuickSummary({
-  dense,
-  active,
-  label,
-  text,
-}: {
-  dense: boolean
-  active: boolean
-  label?: string
-  text: string
-}) {
-  return (
-    <summary aria-label={label} className={chipLook(dense, active)}>
-      <span className="max-w-[24ch] truncate">{text}</span>
-      <Icon
-        name="chevronDown"
-        size={16}
-        className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180"
-      />
-    </summary>
-  )
-}
-
 function QuickChoices<S>({
-  name,
   choices,
   go,
   hrefOf,
-  close,
-}: Pick<QuickMenuProps<S>, 'name' | 'choices' | 'go'> & {
+}: Pick<QuickMenuProps<S>, 'choices' | 'go'> & {
   hrefOf: (next: S) => string
-  close: () => void
 }) {
   return (
-    <ul aria-label={name} className="flex flex-col">
+    <>
       {choices.map((choice) => (
-        <li key={choice.key}>
-          <AppLink
-            href={hrefOf(choice.next)}
-            aria-current={choice.on ? 'true' : undefined}
-            onClick={
-              go &&
-              ((event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey) return
-                event.preventDefault()
-                close()
-                go(choice.next)
-              })
-            }
-            className={cx(
-              'flex min-h-11 items-center gap-2 rounded-sm px-3 text-control-s no-underline hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
-              choice.on ? 'font-bold text-brand-ink' : 'text-fg',
-            )}
-          >
-            {choice.logo && (
-              <ServiceLogo
-                name={choice.logo.name}
-                logo={choice.logo.logo}
-                className="size-6"
-              />
-            )}
-            <span className="flex-1">{choice.label}</span>
-            {choice.on && <Icon name="check" size={16} />}
-          </AppLink>
-        </li>
+        <MenuLink
+          key={choice.key}
+          href={hrefOf(choice.next)}
+          current={choice.on}
+          onClick={
+            go &&
+            ((event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return
+              event.preventDefault()
+              go(choice.next)
+            })
+          }
+          className={choice.on ? 'font-bold text-brand-ink' : undefined}
+        >
+          {choice.logo && (
+            <ServiceLogo
+              name={choice.logo.name}
+              logo={choice.logo.logo}
+              className="size-6"
+            />
+          )}
+          <span className="flex-1">{choice.label}</span>
+          {choice.on && <Icon name="check" size={16} />}
+        </MenuLink>
       ))}
-    </ul>
+    </>
   )
 }
 

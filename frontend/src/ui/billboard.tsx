@@ -92,7 +92,7 @@ import {
 } from '#/content/form-fields'
 import { Notice } from './ds/notice'
 import { focusInToast } from './mutation-submit'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
+import { Popover } from './ds/popover'
 import { Toast, ToastRegion } from './ds/toast'
 import {
   AgainstMark,
@@ -2068,28 +2068,20 @@ function Warnings({ warnings }: { warnings: readonly string[] }) {
 // the app's one mark, `StrengthMark` of `ds/evidence-line.tsx` (#1216).
 
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
- * the page's head, and the key is for who asks. A tap outside or Esc
- * closes it, and so does opening another of the head's popovers
- * (`ds/dismiss.ts`). On a phone it spans the window less its gutters,
- * under the "?": it never falls off the screen (#966). */
+ * the page's head, and the key is for who asks. A panel under the "?"
+ * (`ds/popover.tsx`, #2745) that never falls off the screen (#966). */
 function Legend() {
   const kind = useTitleKind()
   return (
-    <details
-      ref={closeOnOutside}
-      name={HEAD_POPOVERS}
-      className="group/legend relative self-end"
+    <Popover
+      label={BILLBOARD.legend}
+      align="end"
+      triggerClassName="grid size-touch cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
+      trigger="?"
+      popupClassName="w-max max-w-[320px]"
     >
-      <summary
-        aria-label={BILLBOARD.legend}
-        className="grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-control-m text-fg [&::-webkit-details-marker]:hidden"
-      >
-        ?
-      </summary>
-      <div className="fixed inset-x-2xl z-20 mt-xs rounded-md border border-line bg-raised p-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:w-max sm:max-w-[320px]">
-        <LegendKey kind={kind} />
-      </div>
-    </details>
+      <LegendKey kind={kind} />
+    </Popover>
   )
 }
 

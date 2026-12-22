@@ -124,7 +124,8 @@ export const Nothing: Story = {
 /** The ⋯ of `title`'s card and its choice, which lives in the ⋯'s own menu. */
 const menuOf = (row: HTMLElement, title: string) => {
   const more = within(row).getByLabelText('Opções: ' + title)
-  const menu = () => within(row).getByRole('dialog')
+  // The panel opens in a portal on the page's body (Base UI, #2745).
+  const menu = () => within(row.ownerDocument.body).getByRole('dialog')
   return {
     more,
     menu,
@@ -170,11 +171,11 @@ export const KeyboardMenu: Story = {
       within(menu()).getByRole('link', { name: 'Ver detalhes' }),
     ).toHaveAttribute('href', '/serie/tt9050701')
     remove().focus()
-    await userEvent.click(
-      within(menu()).getByRole('button', { name: 'Fechar' }),
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(more).toHaveFocus())
+    await waitFor(() =>
+      expect(within(row.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     )
-    await expect(more).toHaveFocus()
-    await expect(within(row).queryByRole('dialog')).toBeNull()
   },
 }
 

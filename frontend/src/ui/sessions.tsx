@@ -68,7 +68,6 @@ import {
 } from './billboard'
 import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
 import { forgetMarks, openStorage, panelWords } from './billboard-marks'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
 import { usePageBody } from './page-pending'
 import { RowArrow } from './ds/avatar'
 import { Slip } from './ds/page-head'
@@ -977,28 +976,12 @@ type MenuProps = {
   onNominate: () => void
 }
 
-/** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so with the JavaScript it is
- * a sheet (the drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are links. */
+/** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so it is a sheet (the
+ * drawer, `ds/sheet.tsx`). */
 function SessionMenu(props: MenuProps) {
-  const hydrated = useHydrated()
   const face = <span aria-hidden="true">⋯</span>
   const button =
-    'grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg [&::-webkit-details-marker]:hidden'
-  if (!hydrated)
-    return (
-      <details
-        ref={closeOnOutside}
-        name={HEAD_POPOVERS}
-        className="relative shrink-0"
-      >
-        <summary aria-label={SESSIONS.session.menu} className={button}>
-          {face}
-        </summary>
-        <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
-          <MenuRows {...props} />
-        </div>
-      </details>
-    )
+    'grid size-touch cursor-pointer place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg'
   return (
     <>
       <button
