@@ -750,7 +750,8 @@ export async function resolveAddon(
       compatible,
       cached,
     })
-    if ('advance' in opened) return { advance: opened.advance }
+    if ('advance' in opened)
+      return { advance: opened.advance, choices: allowed }
     const { remaining, choices, rejectedFiles } = whatIsLeft(
       opened.rejected,
       options,

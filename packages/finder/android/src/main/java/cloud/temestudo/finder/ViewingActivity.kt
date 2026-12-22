@@ -1190,7 +1190,7 @@ open class ViewingActivity : Activity() {
             deviceTried++
             rememberFailure(source.data)
             operation = "replacement"
-            replaceFailed(titleId, source.data, source.next) { resolve(titleId, source.next) }
+            raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
             recoveryActions()
         } else {
             rememberFailure(source.data)
@@ -1521,7 +1521,9 @@ open class ViewingActivity : Activity() {
                     return@requestSource
                 }
                 operation = "replacement"
-                return@requestSource resolve(id, advance.getInt("next"), choice)
+                val step = { resolve(id, advance.getInt("next"), choice) }
+                if (choice == null) raceFiles(id, response, null, step, step) else step()
+                return@requestSource
             }
             val torrent = response?.optJSONObject("torrent")
             if (response == null || !response.has("url") && torrent == null) {
@@ -1534,7 +1536,7 @@ open class ViewingActivity : Activity() {
             countCandidate(response)
             stalls = 0
             if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
-            openTorrent(response, torrent) { opened ->
+            fun open() = openTorrent(response, torrent) { opened ->
                 if (!current()) return@openTorrent false
                 when (opened) {
                     is JSONObject -> prepare(opened, body, ::current, ::accept)
@@ -1544,13 +1546,16 @@ open class ViewingActivity : Activity() {
                         rememberFailure(response)
                         deviceTried++
                         val next = response.getInt("next")
-                        if (remaining > 0 && !manual && choice == null) replaceFailed(id, response, next) { resolve(id, next) }
+                        if (remaining > 0 && !manual && choice == null) raceFiles(id, response, next, { resolve(id, next) })
                         else if (remaining > 0 && !manual) resolve(id, next, choice)
                         else if (!ranOut()) accept(JSONObject().put("error", "no_source"))
                     }
                 }
                 opened is JSONObject
             }
+            // The first torrent may have nobody sharing it: the others are checked beside it (#2699).
+            if (manual || choice != null) open()
+            else raceFiles(id, response, null, { resolve(id, response.getInt("next")) }, ::open)
         }
     }
 
@@ -1573,7 +1578,7 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", store.quality().limit(qualityLimit))
         if (choice != null) body.put("resolution", choice)
-        if (torrentEngine != null) body.put("torrents", true)
+        if (torrentEngine != null) body.put("torrents", true).put("check", true)
         body.put("capabilities", capabilities)
         body.put("context", playbackContext())
         observations.json()?.let { body.put("observed", it) }
@@ -1665,7 +1670,7 @@ open class ViewingActivity : Activity() {
         main.post {
             if (url.isSuccess) heldTorrents += torrent.getString("infoHash").lowercase()
             val wanted = done(url.map { JSONObject(response.toString()).put("url", it) })
-            if (!wanted && url.isSuccess) releaseTorrents(keep = prepared?.torrent)
+            if (!wanted && url.isSuccess) closeTorrent(torrent.getString("infoHash").lowercase())
         }
     }
 
@@ -1703,7 +1708,7 @@ open class ViewingActivity : Activity() {
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
-                if (current()) done(opened, video) else if (relay != null) releaseTorrents(keep = prepared?.torrent)
+                if (current()) done(opened, video) else if (relay != null) closeTorrent(relay.second)
             }
             if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
         }
@@ -1742,22 +1747,29 @@ open class ViewingActivity : Activity() {
         torrentWorker.execute { closing.forEach(engine::close) }
     }
 
+    /** Closes one torrent nobody waits for any more; the others a race holds stay open. */
+    private fun closeTorrent(hash: String) {
+        val engine = torrentEngine ?: return
+        if (hash == prepared?.torrent || hash == loadingTorrent || !heldTorrents.remove(hash)) return
+        torrentWorker.execute { engine.close(hash) }
+    }
+
     private val raceTimers = object : RaceTimers {
         override fun schedule(ms: Long, run: () -> Unit): Any = Runnable(run).also { main.postDelayed(it, ms) }
         override fun cancel(handle: Any) = main.removeCallbacks(handle as Runnable)
     }
 
     /**
-     * A file that played or was tried failed (#2588, the web's #2575): the next files prepare side by
-     * side, two at once, and the best ready one plays; a worse one in the same language waits at most
-     * five seconds for a better one. With fewer than two left, or none that opened, or a failure of
-     * the provider as a whole, the resolver's own [step] goes on as before, and says what it says.
+     * The files of [data] get ready side by side ([SourceRace], the web's #2575): from the first one
+     * on (#2699), or after the number [failed] (#2588). The best ready one plays. With none that
+     * opened, or a failure of the provider as a whole, the resolver's own [step] goes on, and says
+     * what it says; with fewer than two files, [alone] does.
      */
-    private fun replaceFailed(id: String, data: JSONObject, failed: Int, step: () -> Unit) {
+    private fun raceFiles(id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step) {
         val excluded = failedFiles + blockedFiles + preparingFiles
         val candidates = raceCandidates(data, failed, excluded, store.quality().limit(qualityLimit), language.requested)
         // A source still on screen keeps playing while the resolver's step looks for the next.
-        if (candidates.size < 2 || ended || controls.prepared != null) return step()
+        if (candidates.size < 2 || ended || controls.prepared != null) return alone()
         val request = ++resolution
         fun current() = !ended && request == resolution
         nextEpisode.clear()
@@ -1778,11 +1790,12 @@ open class ViewingActivity : Activity() {
             prepare = { d, cancel, done -> prepareAlternative(id, d, cancel, { current() && !cancel.cancelled }, done) },
             sameLanguage = { a, b -> speaks(a) == speaks(b) },
             timers = timers,
-            fatal = { it !is TorrentUnavailable && (it as? AlternativeFailure)?.code !in FILE_FAILURES },
+            fatal = { it !is TorrentUnavailable && it !is NobodyAnswered && (it as? AlternativeFailure)?.code !in FILE_FAILURES },
             failed = { d, error ->
                 val file = d.getString("fileId")
                 failedFiles.add(file)
                 if ((error as? AlternativeFailure)?.code == "file_restricted") blockedFiles.add(file)
+                if (error is NobodyAnswered) observations.record(file, TorrentObservation.NO_PEERS)
                 failures++
             },
             waiting = { if (current() && controls.prepared == null) loading.search(READY_WAIT) },
@@ -1793,9 +1806,25 @@ open class ViewingActivity : Activity() {
                     result.fold({ (_, ready) -> startAlternative(id, ready.first, ready.second, step) }, { step() })
                 }
             },
+            check = SourceRace.Check({ it.has("torrent") }) { d, cancel, done -> checkTorrent(d, cancel, ::current, done) },
         )
         race = self
         self.start()
+    }
+
+    /** Whether anyone shares a candidate's torrent (#2699): the engine reads its file list, and holds it for [prepareAlternative]. */
+    private fun checkTorrent(detail: JSONObject, cancel: RaceCancel, current: () -> Boolean, done: (Result<Unit>) -> Unit) {
+        val engine = torrentEngine ?: return done(Result.failure(EngineUnavailable()))
+        val torrent = detail.getJSONObject("torrent")
+        fun wanted() = current() && !cancel.cancelled
+        openInEngine(engine, detail, torrent, cancel::cancelled, { call -> call?.let { cancel.onCancel(it::cancel) } }) { opened ->
+            val going = wanted()
+            if (going) {
+                if (opened.isSuccess) cancel.onCancel { closeTorrent(torrent.getString("infoHash").lowercase()) }
+                done(opened.map { })
+            }
+            going
+        }
     }
 
     /** Gets one candidate ready: the resolver names its file, the engine opens it, the subtitles are read. */
@@ -1971,7 +2000,7 @@ open class ViewingActivity : Activity() {
                 } else if (restore == null) {
                     fellBack = true
                     operation = "replacement"
-                    replaceFailed(id, source.data, next) { resolve(id, next) }
+                    raceFiles(id, source.data, next, { resolve(id, next) })
                 } else {
                     unavailable()
                     stopSource()

@@ -44,6 +44,14 @@ class TorrentPlaybackTest {
             asked += JSONObject(body.toString())
             answer = done
         }
+        /** What the race asks for, by file: answered at once with its torrent, as the resolver does. */
+        val alternatives = mutableListOf<String>()
+        var torrents = emptyMap<String, JSONObject>()
+        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            val file = body.getString("expectedFile")
+            alternatives += file
+            done(torrents.getValue(file))
+        }
     }
 
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
@@ -54,6 +62,7 @@ class TorrentPlaybackTest {
 
     @After fun reset() {
         fake.create = 200
+        fake.dead = ""
         synchronized(fake.requests) { fake.requests.clear() }
     }
 
@@ -116,6 +125,29 @@ class TorrentPlaybackTest {
         playing('c')
         assertEquals(3, phone.asked.size)
         assertEquals("""["file1","file2"]""", phone.asked.last().getJSONArray("failedFiles").toString())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun aFirstTorrentNobodySharesDoesNotHoldBackTheOthersCheckedBesideIt() {
+        val letters = "abcdef"
+        val details = JSONArray(letters.mapIndexed { i, c ->
+            JSONObject().put("next", i + 1).put("fileId", "file$c").put("torrent", torrent(c, i + 1).getJSONObject("torrent"))
+        })
+        fun answer(c: Char) = torrent(c, letters.indexOf(c) + 1).put("fileId", "file$c").put("remaining", 5)
+            .put("sources", JSONArray((1..6).toList())).put("sourceDetails", details)
+        assertTrue(phone.asked.single().getBoolean("check"))
+        phone.torrents = letters.associate { "file$it" to answer(it) }
+        fake.dead = "abcd"
+        phone.answer(answer('a'))
+        idle()
+        // Every file was checked from the start; only those someone shares were asked of the resolver.
+        val checked = fake.paths().filter { it.endsWith("/create") }.map { it.split("/")[1].first() }
+        assertEquals(letters.toList(), checked.distinct().sorted())
+        assertEquals(listOf("filee", "filef"), phone.alternatives)
+        assertEquals(1, phone.asked.size)
+        playing('e')
+        // The one that lost closes, and the one on screen stays.
+        assertEquals(listOf('f'), removed().filter { it in "ef" })
         controller.pause().stop().destroy()
     }
 

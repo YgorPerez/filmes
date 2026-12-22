@@ -291,7 +291,8 @@ test('A browser with the remux on its computer ranks an MKV like an MP4, and the
     direct instanceof Response ||
     relayed instanceof Response ||
     !direct.choices ||
-    !relayed.choices
+    !relayed.choices ||
+    direct.next === undefined
   )
     throw new Error('no source')
   const named = new Map(direct.choices.map((c) => [c.next, c.filename]))
