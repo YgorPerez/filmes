@@ -1,7 +1,8 @@
 // `react-native` in the Storybook (#2722, ADR 0008): `frontend/.storybook/vite.config.ts`
 // sends every finder import of it here, and this file's own import of it to
 // uniwind's web components over react-native-web. What follows is what the
-// web lacks: the TV's focus guide and the APK's `asset:/` images, which
+// web lacks: the TV's focus guide, Android's Back, the native node handle and
+// the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
 import type { ComponentProps } from 'react'
 import { Image as WebImage, View } from 'react-native'
@@ -11,6 +12,20 @@ export * from 'react-native'
 /** The TV's focus guide: on the web, focus moves by itself. */
 export function TVFocusGuideView(props: ComponentProps<typeof View>) {
   return <View {...props} />
+}
+
+/** No native node on the web: React Native Reusables' primitives (#2748)
+ * ask for one to move the screen reader's focus, which the browser moves
+ * by itself. react-native-web's own throws. */
+export function findNodeHandle() {
+  return null
+}
+
+/** Android's Back, which a browser does not have: the primitives' Dialog
+ * listens to it, and react-native-web's warns. Esc closes the Modal. */
+export const BackHandler = {
+  addEventListener: () => ({ remove: () => undefined }),
+  exitApp: () => undefined,
 }
 
 /** A transparent pixel in place of an `asset:/` image. */

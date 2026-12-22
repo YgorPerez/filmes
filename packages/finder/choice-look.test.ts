@@ -75,3 +75,23 @@ await test('only focus draws the ring, in every variant', () => {
       /\bborder-transparent\b.*\bfocus:border-fg\b/,
     )
 })
+
+await test('the Reusables Button keeps every class of a choice through cn', async () => {
+  // ui/button.tsx joins the look with `cn` (#2748): tailwind-merge must not
+  // drop a class of the site's scale it does not know.
+  const { cn } = await import('./cn.ts')
+  for (const compact of [false, true])
+    for (const extra of [
+      {},
+      { primary: true },
+      { danger: true },
+      { quiet: true },
+      { card: true },
+      { selected: true },
+      { excluded: true },
+    ]) {
+      const look = choiceLook({ ...plain, compact, ...extra })
+      for (const part of [look.box, look.face ?? '', look.label])
+        assert.equal(cn(part), part.replace(/\s+/g, ' ').trim())
+    }
+})

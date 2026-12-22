@@ -78,7 +78,6 @@ import {
   type Draft,
 } from './import-status'
 import { Chip } from './ds/chip'
-import { ExploreTabs } from './explore-tabs'
 import { Screen, PageHeader, ScreenBackLink } from './ds/page-head'
 import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
 import {
@@ -101,7 +100,6 @@ import {
   CatalogFilters,
   ResultsHeader,
   Warnings,
-  ModeSwitch,
   FOOT,
   GALLERY_SIZES,
 } from './gallery'
@@ -1812,36 +1810,20 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** Explorar's header in the rating mode (#1977): the Catálogo and
- * Lançamentos tabs with the mode switch (#1803) at their right when she
- * rates for herself, the way back only for a page she really came from
- * (Meu gosto) or the Pessoa she rates for, and the mode's lead. */
+/** Dar notas' header (#1977): the way back only for a page she really
+ * came from (Meu gosto) or the Pessoa she rates for, and the mode's lead.
+ * The search row under it holds the link back to Explorar (#2715). */
 function RatingHeader({
   view,
   search,
-  arrivals = false,
-}: Pick<RatingPageProps, 'view' | 'search' | 'arrivals'>) {
+}: Pick<RatingPageProps, 'view' | 'search'>) {
   const back = useBack(ratingBack(view))
   const toExplore =
     back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
   return (
     <>
       {!toExplore && <ScreenBackLink back={back} />}
-      <ExploreTabs
-        current="catalog"
-        arrivals={arrivals}
-        aside={
-          view.self && (
-            <ModeSwitch
-              current="rate"
-              explore={exploreModeHref(search)}
-              rate={ratingModeHref(search)}
-            />
-          )
-        }
-      />
-      {/* The mode's lead, now that the header is Explorar's (#1977), and
-          on a keyboard its keys. */}
+      {/* The mode's lead, and on a keyboard its keys. */}
       <p className="text-caption text-fg-2">
         {search.sagas === 'sim'
           ? GALLERY_RATING.sagasLead
@@ -1905,6 +1887,7 @@ function RatingFilters({
           todos: '1',
           ...(search.pessoa && { pessoa: search.pessoa }),
         },
+        ...(view.self && { explore: exploreModeHref(search) }),
         lead: {
           label: GALLERY_RATING.sagas,
           href: ratingModeHref(nav.sagaSearch),
@@ -1929,7 +1912,7 @@ function RatingPage(props: RatingPageProps) {
   const nav = ratingNav(search, props.onSearch)
   return (
     <Column>
-      <RatingHeader arrivals={props.arrivals} view={view} search={search} />
+      <RatingHeader view={view} search={search} />
       <Whose view={view} drafting={drafting} />
       <BringLine view={view} />
       {view.askAge && <AgeAsk view={view} />}
@@ -1939,12 +1922,7 @@ function RatingPage(props: RatingPageProps) {
         sagas
       ) : (
         <div className="flex flex-col gap-4">
-          <ResultsHeader
-            gallery={gallery}
-            search={nav.filters}
-            go={nav.go}
-            hrefOf={nav.hrefOf}
-          />
+          <ResultsHeader gallery={gallery} search={nav.filters} />
           <Warnings warnings={gallery.warnings ?? []} />
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}

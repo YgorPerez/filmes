@@ -28,7 +28,7 @@ import { GalleryPoster, QuickMenu, type Choice } from './gallery'
 import { TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
-import { ExploreTabs } from './explore-tabs'
+import { ExploreHeader, HighlightChips, KindChips } from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
@@ -135,9 +135,8 @@ export function UnknownShelf() {
 
 const RELEASES = {
   search: 'Buscar pelo título em português ou original',
+  placeholder: 'Buscar nos lançamentos',
   noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
-  title: 'Lançamentos',
-  lead: 'Nos cinemas do Brasil e estreando nos próximos três meses.',
   sections: { now: 'Nos cinemas', coming: 'Chegando' },
   empty: {
     now: 'Nada nos cinemas agora.',
@@ -258,19 +257,22 @@ function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
   )
 }
 
+/** The Lançamentos' quick filters in Explorar's chip row (#2715): Gênero
+ * and, for a Dono, the filters about her. A visitor (#2062) has the
+ * genres alone. */
 function ReleasesFilters({
   page,
   search,
   go,
+  visitor,
 }: {
   page: Pick<ReleasesPage, 'genres' | 'services'>
   search: ReleasesSearch
   go?: Go
+  visitor: boolean
 }) {
-  // A visitor (#2062) has the genres and the order alone.
-  const visitor = useVisitorSignIn() !== null
   return (
-    <div className="relative flex flex-wrap items-start gap-2 py-2">
+    <>
       <QuickMenu
         name={RELEASES.filters.genre}
         single={false}
@@ -283,12 +285,7 @@ function ReleasesFilters({
         hrefOf={releasesHref}
       />
       {!visitor && <OwnerFilters page={page} search={search} go={go} />}
-      <ReleasesOrder
-        search={search}
-        go={go}
-        orders={visitor ? VISITOR_ORDERS : ORDERS}
-      />
-    </div>
+    </>
   )
 }
 
@@ -554,12 +551,14 @@ function ReleasesBody({
   page,
   search,
   go,
+  query,
 }: {
   page: ReleasesPage
   search: ReleasesSearch
   go?: (next: ReleasesSearch) => void
+  /** The title search of the header's box. */
+  query: string
 }) {
-  const [query, setQuery] = useState('')
   if (page.items.length === 0 && page.warnings.length > 0)
     return (
       <div role="alert">
@@ -570,14 +569,6 @@ function ReleasesBody({
     )
   return (
     <>
-      <TextField
-        type="search"
-        label={RELEASES.search}
-        icon="search"
-        value={query}
-        onChange={(event) => setQuery(event.currentTarget.value)}
-      />
-      <ReleasesFilters page={page} search={search} go={go} />
       {page.outside !== undefined && page.outside > 0 && (
         <p role="status" className="text-caption text-fg-2">
           {RELEASES.outside(page.outside)}
@@ -627,6 +618,10 @@ function FilteredEmpty({
   )
 }
 
+/** The Lançamentos as a Destaque of Explorar (#2715): under its header,
+ * the box searching their titles, the kinds leading to the Galeria, the
+ * Destaques with Lançamentos on, their filters and Ordenar; then Nos
+ * cinemas and Chegando. */
 export function Releases({
   page,
   search = {},
@@ -636,19 +631,53 @@ export function Releases({
   page: ReleasesPage | null
   /** The order and the filters of the address (#1543). */
   search?: ReleasesSearch
-  /** With the JavaScript, goes to the page of `next` in place. */
+  /** Goes to the page of `next` in place. */
   onSearch?: (next: ReleasesSearch) => void
-  /** Explorar's Chegou tab: one of her Casas has Serviços (#1478). */
+  /** One of her Casas has Serviços: Chegou is a Destaque (#1419). */
   arrivals?: boolean
 }) {
+  const [query, setQuery] = useState('')
+  // A visitor (#2062) has the genres and the order alone.
+  const visitor = useVisitorSignIn() !== null
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <ExploreTabs current="releases" arrivals={arrivals} />
-        <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
-          {RELEASES.lead}
-        </p>
-      </div>
+    <>
+      <ExploreHeader
+        search={
+          <search className="min-w-0 flex-1">
+            <TextField
+              type="search"
+              label={RELEASES.search}
+              hideLabel
+              placeholder={RELEASES.placeholder}
+              icon="search"
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </search>
+        }
+        row={{
+          kinds: <KindChips none />,
+          highlights: (
+            <HighlightChips current="lancamentos" arrivals={arrivals} />
+          ),
+          quick: page && (
+            <ReleasesFilters
+              page={page}
+              search={search}
+              go={onSearch}
+              visitor={visitor}
+            />
+          ),
+          sort: (
+            <ReleasesOrder
+              search={search}
+              go={onSearch}
+              orders={visitor ? VISITOR_ORDERS : ORDERS}
+            />
+          ),
+        }}
+      />
       {page === null ? (
         <div role="alert">
           <EmptyState icon="alert" title={RELEASES.failed}>
@@ -656,9 +685,9 @@ export function Releases({
           </EmptyState>
         </div>
       ) : (
-        <ReleasesBody page={page} search={search} go={onSearch} />
+        <ReleasesBody page={page} search={search} go={onSearch} query={query} />
       )}
-    </div>
+    </>
   )
 }
 

@@ -1,38 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { ArrivalsScreen, ArrivalsSkeleton } from '#/ui/arrivals'
-import { useListPages } from '#/ui/social-queries'
-import { arrivalsQuery } from '#/ui/social-queries'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-// The Chegou page (#1176, map #1173): what arrived on the Serviços of the
-// Dono's Casas, by day, a page at a time in an infinite query (#895).
+// Chegou is a Destaque of Explorar (#2715, spec #2709): an old `/chegou`
+// link opens Explorar with it.
 export const Route = createFileRoute('/_owner/chegou')({
-  loader: async ({ context }) => {
-    const query = arrivalsQuery()
-    const list = await context.queryClient.ensureInfiniteQueryData(query)
-    if (list.pages[0] === null) {
-      // The engine cannot run here: the page that failed to open, and
-      // nothing kept for the next visit.
-      context.queryClient.removeQueries({ queryKey: query.queryKey })
-      throw new Error('arrivals unavailable')
-    }
+  beforeLoad: () => {
+    throw redirect({
+      to: '/explorar',
+      search: { destaque: 'chegou' },
+      statusCode: 301,
+    })
   },
-  pendingComponent: ArrivalsSkeleton,
-  component: ArrivalsRoute,
 })
-
-function ArrivalsRoute() {
-  const list = useListPages(arrivalsQuery())
-  const read = list.pages.filter((page) => page !== null)
-  const first = read[0]
-  return (
-    <ArrivalsScreen
-      page={{
-        items: read.flatMap((p) => p.items),
-        next: read.at(-1)?.next ?? null,
-        households: first?.households ?? 0,
-        withServices: first?.withServices ?? 0,
-      }}
-      more={list}
-    />
-  )
-}

@@ -14,7 +14,14 @@ import {
 } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
-import { Overlay } from './overlay'
+import { Separator } from './ui/separator'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
 
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
@@ -141,7 +148,7 @@ export function Navigation({
         items.findIndex((i) => (i.id ?? i.icon) === current),
       )
     ]
-  return (
+  const bar = (
     <Frame
       {...(vertical && here ? { destinations: [here] } : {})}
       style={
@@ -156,8 +163,6 @@ export function Navigation({
               flexDirection: 'row',
               paddingVertical: 5,
               backgroundColor: color.raised,
-              borderTopWidth: 1,
-              borderColor: color.line,
             }
       }
     >
@@ -246,6 +251,15 @@ export function Navigation({
         )
       })}
     </Frame>
+  )
+  // The phone's bar sits under a rule: React Native Reusables' Separator
+  // (#2748), in `line`.
+  if (vertical) return bar
+  return (
+    <View>
+      <Separator />
+      {bar}
+    </View>
   )
 }
 
@@ -569,59 +583,56 @@ export function CardMenu({
   select: () => void
   resume: () => void
 }) {
-  const [open, setOpen] = useState(false)
   const trigger = useRef<ViewNode>(null)
   const actions = cardActions(film, row)
-  function close() {
-    setOpen(false)
+  /** Back on the ⋯ when the menu closes, as the D-pad and the reader left it. */
+  function restore() {
     if (tv) trigger.current?.requestTVFocus()
     else trigger.current?.focus()
   }
   function option(label: string, choose?: () => void, first = false) {
     return (
-      <Pressable
-        accessibilityRole="button"
-        focusable
-        hasTVPreferredFocus={tv && first}
-        className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-sunken px-4 focus:border-fg active:bg-brand"
-        onPress={() => {
-          if (choose) {
-            setOpen(false)
-            choose()
-          } else close()
-        }}
-      >
-        <Text className="text-title-s text-fg">{label}</Text>
-      </Pressable>
+      <DropdownMenuItem asChild onPress={choose}>
+        <Pressable
+          accessibilityRole="button"
+          focusable
+          hasTVPreferredFocus={tv && first}
+          className="min-h-12 justify-center rounded-md border-[3px] border-transparent bg-sunken px-4 focus:border-fg active:bg-brand"
+        >
+          <Text className="text-title-s text-fg">{label}</Text>
+        </Pressable>
+      </DropdownMenuItem>
     )
   }
+  // The menu is React Native Reusables' DropdownMenu (#2748): the ⋯ opens
+  // and closes it, and an option, a press outside or Back closes it.
   return (
-    <>
-      <Pressable
-        ref={trigger}
-        focusable
-        accessibilityRole="button"
-        accessibilityLabel={'Opções: ' + film.title}
-        className={
-          tv
-            ? 'min-h-12 min-w-12 items-center justify-center rounded-md border-[3px] border-transparent focus:border-fg'
-            : 'absolute right-1 top-1 size-12 items-center justify-center rounded-full border-[3px] border-transparent focus:border-fg'
-        }
-        onPress={() => setOpen(true)}
-      >
-        <More />
-      </Pressable>
-      {open && (
-        <Overlay tv={tv} close={close}>
-          <Text accessibilityRole="header" className={heading}>
-            {film.title}
-          </Text>
-          {option(actions.details, select, true)}
-          {actions.play && option(actions.play, resume)}
-          {option('Fechar')}
-        </Overlay>
-      )}
-    </>
+    <DropdownMenu
+      className={tv ? undefined : 'absolute right-1 top-1'}
+      onOpenChange={(open) => open || restore()}
+    >
+      <DropdownMenuTrigger asChild>
+        <Pressable
+          ref={trigger}
+          focusable
+          accessibilityRole="button"
+          accessibilityLabel={'Opções: ' + film.title}
+          className={
+            tv
+              ? 'min-h-12 min-w-12 items-center justify-center rounded-md border-[3px] border-transparent focus:border-fg'
+              : 'size-12 items-center justify-center rounded-full border-[3px] border-transparent focus:border-fg'
+          }
+        >
+          <More />
+        </Pressable>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={tv ? 'center' : 'bottom'}>
+        <DropdownMenuLabel>{film.title}</DropdownMenuLabel>
+        {option(actions.details, select, true)}
+        {actions.play && option(actions.play, resume)}
+        {option('Fechar')}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

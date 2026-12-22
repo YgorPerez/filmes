@@ -7,15 +7,17 @@ import {
   type Ref,
 } from 'react'
 import { useColors } from './palette'
-import { CHOICE_LABEL, choiceLook } from './choice-look'
+import { CHOICE_LABEL, choiceVariant } from './choice-look'
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Text as Words } from './ui/text'
 import { theme } from './theme'
 import { ink, body, heading, alert } from './cinema'
 import {
   BackHandler,
   DeviceEventEmitter,
-  Image,
   Modal,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -45,52 +47,35 @@ export function ProfileAvatar({
   size: number
   origin: string
 }) {
-  const round = { width: size, height: size, borderRadius: size / 2 }
   const image = avatarImage(profile.avatar?.id, 'png', origin)
-  if (image)
-    return (
-      <Image
-        accessible={false}
-        source={{ uri: image }}
-        style={{ ...round, alignSelf: 'center' }}
-      />
-    )
+  // React Native Reusables' Avatar (#2748): the image, else her initial.
   return (
-    <Text
+    <Avatar
+      alt={profile.name}
       accessible={false}
-      className={ink}
-      style={{
-        ...round,
-        alignSelf: 'center',
-        textAlign: 'center',
-        fontSize: size / 2,
-        lineHeight: size,
-        backgroundColor: theme.color.lifted,
-      }}
+      className="self-center"
+      style={{ width: size, height: size }}
     >
-      {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
-    </Text>
+      {image && <AvatarImage source={{ uri: image }} />}
+      <AvatarFallback>
+        <Text
+          className={ink + ' text-center'}
+          style={{ fontSize: size / 2, lineHeight: size }}
+        >
+          {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
+        </Text>
+      </AvatarFallback>
+    </Avatar>
   )
 }
 
-/** "Infantil" under a child's name on the picker (#1957). */
+/** "Infantil" under a child's name on the picker (#1957): React Native
+ * Reusables' Badge (#2748) in the amber. */
 function ChildBadge() {
   return (
-    <Text
-      accessible={false}
-      style={{
-        ...theme.text.overline,
-        alignSelf: 'center',
-        paddingHorizontal: theme.radius.sm,
-        paddingVertical: 2,
-        borderRadius: theme.radius.sm,
-        overflow: 'hidden',
-        color: theme.color.onMark,
-        backgroundColor: theme.color.mark,
-      }}
-    >
-      {CHILD_BADGE}
-    </Text>
+    <Badge accessible={false} variant="mark">
+      <Words>{CHILD_BADGE}</Words>
+    </Badge>
   )
 }
 
@@ -113,7 +98,9 @@ export function Choice({
   width,
   testID,
 }: {
-  onPress: () => void
+  /** Optional when a primitive's trigger gives it (`DropdownMenuTrigger
+   * asChild`, #2748). */
+  onPress?: () => void
   ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (MainActivity).
   testID?: string
@@ -141,17 +128,8 @@ export function Choice({
     },
     [ref],
   )
-  const look = choiceLook({
-    compact,
-    excluded,
-    selected,
-    quiet,
-    card,
-    primary,
-    danger,
-  })
   return (
-    <Pressable
+    <Button
       ref={restore ? focus : ref}
       focusable
       accessibilityLabel={accessibilityLabel}
@@ -162,12 +140,14 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       testID={testID}
-      className={look.box}
+      variant={choiceVariant({ compact, quiet, card, primary, danger })}
+      size={compact ? 'chip' : card ? 'card' : 'default'}
+      selected={selected}
+      excluded={excluded}
       style={{ width }}
     >
-      {look.face && <View className={look.face} />}
       {children}
-    </Pressable>
+    </Button>
   )
 }
 export const label = CHOICE_LABEL.secondary

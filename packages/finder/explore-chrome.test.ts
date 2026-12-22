@@ -3,7 +3,12 @@ import { discoveryGroups } from './filter-options.ts'
 import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { exploreChrome, type ExploreOptions } from './explore-chrome.ts'
+import {
+  exploreChrome,
+  exploreRow,
+  highlightChoices,
+  type ExploreOptions,
+} from './explore-chrome.ts'
 
 // Explorar's chrome (#2154): the sort, the quick chips, the service logos and
 // the removable chips the web, the phone and the TV draw from one query.
@@ -223,6 +228,52 @@ void test('Mais filtros exposes Excluir for Prêmio without replacing the other 
     ordem: 'ano',
     'sem-premio': 'Q102427',
   })
+})
+
+void test('the chip row reads kind, Destaques, quick filters, Ordenar and what is on, in that order', () => {
+  const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
+    arrivals: true,
+  })
+  assert.deepEqual(
+    exploreRow(chrome).map((item) => `${item.part}:${item.key}`),
+    [
+      'kinds:todos',
+      'kinds:filme',
+      'kinds:serie',
+      'kinds:anime',
+      'highlights:lancamentos',
+      'highlights:chegou',
+      'shelves:Q179808',
+      'shelves:Q1204187',
+      'shelves:Q102427',
+      'shelves:maior_nota',
+      'quick:genres',
+      'quick:decades',
+      'quick:rating',
+      'quick:services',
+      'quick:seen',
+      'sort:ordem',
+      'active:genres:Drama',
+    ],
+  )
+})
+
+void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serviços', () => {
+  const without = exploreChrome({}, options)
+  assert.deepEqual(
+    without.highlights.map((c) => [c.label, c.on, c.next]),
+    [['Lançamentos', false, { destaque: 'lancamentos' }]],
+  )
+  const picked = highlightChoices('chegou', { arrivals: false })
+  // The Destaque on shows Chegou even with no Serviço now, and a second
+  // tap goes back to the plain Explorar.
+  assert.deepEqual(
+    picked.map((c) => [c.label, c.on, c.next]),
+    [
+      ['Lançamentos', false, { destaque: 'lancamentos' }],
+      ['Chegou', true, {}],
+    ],
+  )
 })
 
 void test('Mais filtros offers the four kinds with Todos as none, each with its own filters (#2714)', () => {

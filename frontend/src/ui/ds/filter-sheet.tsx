@@ -456,6 +456,7 @@ export function FilterBand({
   others = [],
   onRemoveOther,
   button = true,
+  inline = false,
 }: {
   filters: FilterState
   /** The value's name, as the sheet shows it. */
@@ -472,12 +473,21 @@ export function FilterBand({
    * its own way (Explorar's Mais filtros, #1478), and the band is only
    * what is on, nothing when nothing is. */
   button?: boolean
+  /** Its chips are items of the row it is in (Explorar's chip row,
+   * #2715), with no box of their own. */
+  inline?: boolean
 }) {
   const on = count ?? activeCount(filters)
   const values = activeFilters(filters)
   if (!button && values.length === 0 && others.length === 0) return null
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-2 font-ui [scrollbar-width:none]">
+    <div
+      className={
+        inline
+          ? 'contents font-ui'
+          : '-mx-4 flex gap-2 overflow-x-auto px-4 py-2 font-ui [scrollbar-width:none]'
+      }
+    >
       {button && (
         <button
           type="button"

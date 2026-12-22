@@ -397,7 +397,7 @@ test("a bot sees the Lançamentos' card of what is in cinemas", async ({
   expect(meta.get('robots')).toBeUndefined()
   expect(meta.get('og:title')).toBe('Nos cinemas agora')
   expect(meta.get('og:description')).toBeTruthy()
-  expect(meta.get('og:url')).toBe(`${baseURL}/lancamentos`)
+  expect(meta.get('og:url')).toBe(`${baseURL}/explorar?destaque=lancamentos`)
   expect(meta.get('og:image:type')).toBe('image/jpeg')
   expect(meta.get('og:image:alt')).toBe(
     `Nos cinemas agora: ${meta.get('og:description')}`,

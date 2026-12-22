@@ -36,7 +36,6 @@ import {
   heading,
   body,
   codeStyle,
-  surface,
   canvas,
 } from './cinema'
 import { phoneDestination } from './send-to-phone'
@@ -80,7 +79,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  TextInput,
   Text,
   ToastAndroid,
   View,
@@ -91,6 +89,7 @@ import { EXIT_HINT, exitGuard } from './last-viewers'
 import { registerRootComponent } from 'expo'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
+import { Input } from './ui/input'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
 import {
   Choice,
@@ -134,17 +133,11 @@ import {
   switchKind,
   galleryVisit,
   keyboardGallery,
-  galleryLimit,
-  clearGallery,
-  otherKind,
-  suggestionHeading,
-  galleryHeading,
-  suggestionDetail,
+  titleDetail,
   TitleSearch,
   type Search,
   type TitleSearchField,
 } from './title-search'
-import { filtersOn, gallerySearch } from './filter-query'
 import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
   playbackChooser,
@@ -571,26 +564,16 @@ function SearchField({
       </Choice>
     )
   return (
-    <TextInput
+    <Input
       autoFocus={device.television || start}
       onBlur={() => setEditing(false)}
       accessibilityLabel={field.label}
       placeholder={field.placeholder}
-      placeholderTextColor={theme.color.fg2}
       maxLength={120}
       returnKeyType="search"
       value={field.value}
       onChangeText={field.change}
       onSubmitEditing={(event) => field.search(event.nativeEvent.text)}
-      className={label}
-      style={{
-        padding: 12,
-        minHeight: 52,
-        borderRadius: 12,
-        borderColor: theme.color.lineStrong,
-        borderWidth: 1,
-        backgroundColor: surface,
-      }}
     />
   )
 }
@@ -766,16 +749,9 @@ function PhoneRemote({
                 button={action}
                 message={(text) => <Text className={label}>{text}</Text>}
                 search={(query, update) => (
-                  <TextInput
-                    className={label}
-                    style={{
-                      minHeight: 52,
-                      padding: 12,
-                      backgroundColor: surface,
-                      borderRadius: 12,
-                    }}
+                  <Input
+                    className="border-0"
                     accessibilityLabel="Buscar filme ou episódio"
-                    placeholderTextColor={theme.color.fg2}
                     placeholder="Buscar filme ou episódio"
                     value={query}
                     onChangeText={update}
@@ -2731,14 +2707,8 @@ function Finder() {
           explore(titleFilters(applied, query))
         }
         const unfinished = search ? [] : (shelf.unfinished ?? [])
-        const suggestionSelected =
-          column === undefined &&
-          !!selected &&
-          search?.results?.suggestions?.some((item) => item.id === selected)
-        const first = suggestionSelected
-          ? undefined
-          : (unfinished[0] ??
-            restoreCard(films, selected, selected ? column : 0))
+        const first =
+          unfinished[0] ?? restoreCard(films, selected, selected ? column : 0)
         const view = (
           id?: string,
           episode?: Episode,
@@ -3259,8 +3229,6 @@ function Finder() {
             search: { ...search, rating: { person: rater.person, film } },
           })
         }
-        const suggestions = search.results?.suggestions
-        const shortcut = suggestions && otherKind(suggestions, filters?.tipo)
         const type = (query: string) => {
           discoverFilms(screen, galleryText(applied, query), false, false, {
             text: query,
@@ -3351,11 +3319,6 @@ function Finder() {
                   {gallery &&
                     button(gallery.label, () => explore(gallery.filters))}
                   {messages}
-                  {!!films.length && (
-                    <Text accessibilityRole="header" className={heading}>
-                      {suggestionHeading}
-                    </Text>
-                  )}
                 </TvSearch>
               )}
             </TitleSearch>
@@ -3408,12 +3371,7 @@ function Finder() {
                       <SearchField field={field} start={entry === 'focus'} />
                     </View>
                     <Choice
-                      preferred={
-                        !highlight &&
-                        !suggestionSelected &&
-                        !films.length &&
-                        !!field.value
-                      }
+                      preferred={!highlight && !films.length && !!field.value}
                       primary
                       onPress={() => field.search()}
                     >
@@ -3426,71 +3384,6 @@ function Finder() {
                   </View>
                 )}
               </TitleSearch>
-            )}
-            {filters && !!suggestions?.length && (
-              <>
-                <Text accessibilityRole="header" className={heading}>
-                  {suggestionHeading}
-                </Text>
-                <ScrollView horizontal keyboardShouldPersistTaps="handled">
-                  {suggestions.map((item) => (
-                    <View key={item.id}>
-                      <Choice
-                        accessibilityLabel={cardLabel(
-                          withProgress(item, shelf.unfinished ?? []),
-                        )}
-                        card
-                        width={cardWidth}
-                        preferred={
-                          device.television &&
-                          suggestionSelected &&
-                          selected === item.id
-                        }
-                        restore={
-                          !device.television &&
-                          suggestionSelected &&
-                          selected === item.id
-                        }
-                        onPress={() => openResult(item)}
-                      >
-                        <TitleCard
-                          film={item}
-                          tv={device.television}
-                          caption={false}
-                        />
-                        <Text className={label}>{item.title}</Text>
-                        <Text className={body}>{suggestionDetail(item)}</Text>
-                      </Choice>
-                      {resultMenu(item)}
-                    </View>
-                  ))}
-                </ScrollView>
-                {shortcut &&
-                  button(shortcut.label, () =>
-                    explore(
-                      switchKind(filters, shortcut.tipo, {
-                        memory: search.memory,
-                        left: search.otherFilters,
-                      }),
-                    ),
-                  )}
-                <Text className={heading}>{galleryHeading(filters.tipo)}</Text>
-                {filtersOn(gallerySearch(filters)) > 0 && (
-                  <>
-                    <Text className={body}>
-                      {galleryLimit(suggestions[0], films, filters.tipo)}
-                    </Text>
-                    {button('Limpar filtros', () =>
-                      explore(clearGallery(filters)),
-                    )}
-                  </>
-                )}
-              </>
-            )}
-            {!filters && films.length > 0 && (
-              <Text accessibilityRole="header" className={heading}>
-                {suggestionHeading}
-              </Text>
             )}
             {search.filters && (
               <>
@@ -3531,8 +3424,6 @@ function Finder() {
                                 results: search.results && {
                                   ...search.results,
                                   films: search.results.films.map(update),
-                                  suggestions:
-                                    search.results.suggestions?.map(update),
                                 },
                               },
                             },
@@ -3577,9 +3468,7 @@ function Finder() {
                         })
                       }
                       television={device.television}
-                      preferred={
-                        !highlight && !suggestionSelected && !films.length
-                      }
+                      preferred={!highlight && !films.length}
                     />
                   </>
                 ) : (
@@ -3646,7 +3535,7 @@ function Finder() {
                       tv={device.television}
                     />
                     {!filters && (
-                      <Text className={body}>{suggestionDetail(item)}</Text>
+                      <Text className={body}>{titleDetail(item)}</Text>
                     )}
                   </Choice>
                   {resultMenu(item)}

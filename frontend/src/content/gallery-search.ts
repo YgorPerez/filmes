@@ -39,7 +39,6 @@ import {
 } from '@filmes/finder/filter-fields'
 export {
   LIST_GROUPS,
-  GALLERY_PARAMS,
   GALLERY_AGE_RATINGS,
   ORIGIN_GROUPS,
 } from '@filmes/finder/filter-fields'
