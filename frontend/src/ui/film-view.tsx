@@ -46,6 +46,7 @@ import {
   FIELD,
   buttonClass,
   CHOSEN_CHECKED,
+  CHOSEN_PRESSED,
   PAGE_ACTION,
   formButtonClass,
 } from './ds/button-class'
@@ -95,7 +96,7 @@ import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
-import { FilmPlayer, FilmWatchForm } from './film-watch'
+import { FilmPlayer, FilmWatchForm, PLAY_WIDTH } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
   QueryClientContext,
@@ -1001,9 +1002,12 @@ function UnseeUndo({ action, until }: { action: string; until?: number }) {
   )
 }
 
-/** She saw the film, and every Já visto of it is hers to delete: Vi is a toggle, and a tap is Não vi (#2029). */
-const unseeable = (viewer: FilmPageViewer) =>
-  !!(viewer.seen || viewer.rating) && viewer.seenElsewhere.length === 0
+/** She saw the film, and every Já visto of it is hers to delete: Vi is a toggle, and a tap is Não vi (#2029). A show's
+ * are its episodes', so there Vi only opens and closes the panel. */
+const unseeable = (viewer: FilmPageViewer, kind: Kind) =>
+  kind === 'film' &&
+  !!(viewer.seen || viewer.rating) &&
+  viewer.seenElsewhere.length === 0
 
 /** The new Sessão with the film as its Parecido (of shows, for a show). */
 const similarPath = (film: string, kind: Kind) =>
@@ -1235,7 +1239,8 @@ function RatingForm({
 const ROW_ACTION = buttonClass({
   variant: 'quiet',
   className:
-    'w-full min-h-14 flex-col gap-1 px-0 text-caption text-fg hover:bg-sunken aria-pressed:bg-brand-tint aria-pressed:font-bold',
+    'w-full min-h-14 flex-col gap-1 rounded-md border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken ' +
+    CHOSEN_PRESSED,
 })
 
 // An open panel's button is sunken: a class set here, not an `aria-expanded:` variant, keeps the CSS budget.
@@ -1268,7 +1273,7 @@ function useRowPanel(notice: FilmNotice | undefined) {
   return { panel, toggle }
 }
 
-/** The film page's actions (#1975): Quero ver, Vi with her Nota, Compartilhar and Mais in one row. Opening Vi or Mais
+/** The actions of a title's page, a film's (#1975) or a show's (#2829): Quero ver, Vi with her Nota, Compartilhar and Mais in one row. Opening Vi or Mais
  * writes nothing: only a form sent from the panel records a watch. A link to the Nota (`#sua-nota`) opens Vi. */
 function FilmPageActions({
   page,
@@ -1276,18 +1281,20 @@ function FilmPageActions({
   notice,
   refusal,
   undoUntil,
+  mediaSlot,
 }: Pick<FilmViewProps, 'page' | 'notice' | 'refusal' | 'undoUntil'> & {
   address: string
+  mediaSlot: MediaSlot
 }) {
-  const { viewer, id } = page
+  const { viewer, id, kind } = page
   const action = filmActionPath(id)
   const hydrated = useHydrated()
   const { panel, toggle } = useRowPanel(notice)
   const extra = useId()
-  const login = signInPath(titlePath(id, 'film'))
+  const login = signInPath(titlePath(id, kind))
   return (
     <section
-      aria-label={FILM_ACTIONS.title.film}
+      aria-label={FILM_ACTIONS.title[kind]}
       data-edit-title={page.title}
       data-edit-person={viewer?.person}
       data-edit-version={(viewer && filmVersion(viewer)) || undefined}
@@ -1305,11 +1312,14 @@ function FilmPageActions({
       <FilmActionStatus
         notice={notice}
         refusal={refusal}
+        kind={kind}
         action={action}
         undoUntil={undoUntil}
       />
       <MorePanel
         id={extra}
+        mediaSlot={mediaSlot}
+        kind={kind}
         film={id}
         viewer={viewer}
         action={action}
@@ -1318,10 +1328,11 @@ function FilmPageActions({
       />
       {viewer && (
         <SeenPanel
+          kind={kind}
           viewer={viewer}
           action={action}
           notice={notice}
-          hidden={hydrated && panel !== 'seen' && !unseeable(viewer)}
+          hidden={hydrated && panel !== 'seen' && !unseeable(viewer, kind)}
         />
       )}
     </section>
@@ -1349,6 +1360,7 @@ function ActionRow({
     <div className="grid grid-cols-4 items-start gap-1">
       <WantAction viewer={viewer} action={action} login={login} />
       <SeenToggle
+        kind={page.kind}
         viewer={viewer}
         login={login}
         action={action}
@@ -1376,9 +1388,14 @@ function ActionRow({
   )
 }
 
-/** Under Mais: Parecidos and the Vetos on the film. */
+/** Where a film's player puts Usar arquivo ou link próprio and Baixar no celular: under Mais, whose element it is. */
+type MediaSlot = (slot: HTMLElement | null) => void
+
+/** Under Mais: Parecidos, the Vetos on the title and, for a film that plays, her own media and the download. */
 function MorePanel({
   id,
+  mediaSlot,
+  kind,
   film,
   viewer,
   action,
@@ -1386,6 +1403,8 @@ function MorePanel({
   hidden,
 }: {
   id: string
+  mediaSlot: MediaSlot
+  kind: Kind
   film: string
   viewer: FilmPageViewer | null
   action: string
@@ -1395,15 +1414,19 @@ function MorePanel({
   return (
     <div id={id} hidden={hidden} className="flex flex-wrap gap-2">
       <AppLink
-        href={viewer ? similarPath(film, 'film') : login}
+        href={viewer ? similarPath(film, kind) : login}
         className={TAP_FACE}
       >
-        {FILM_ACTIONS.similar.film}
+        {FILM_ACTIONS.similar[kind]}
       </AppLink>
       {viewer &&
         vetoTaps(viewer).map((tap) => (
           <TapAction key={tap.key} tap={tap} action={action} />
         ))}
+      <div
+        ref={mediaSlot}
+        className="flex w-full flex-col items-start gap-2 empty:hidden"
+      />
     </div>
   )
 }
@@ -1451,12 +1474,14 @@ function WantAction({
  * (#2029), and the panel stays open. A Já visto an import or a Sessão gave keeps it the panel's button, which says where it
  * came from. */
 function SeenToggle({
+  kind,
   viewer,
   login,
   action,
   open,
   onToggle,
 }: {
+  kind: Kind
   viewer: FilmPageViewer | null
   login: string
   action: string
@@ -1472,7 +1497,8 @@ function SeenToggle({
     )
   const watched = !!(viewer.seen || viewer.rating)
   const face = <SeenFace viewer={viewer} watched={watched} />
-  if (unseeable(viewer)) return <UnseeButton action={action} face={face} />
+  if (unseeable(viewer, kind))
+    return <UnseeButton action={action} face={face} />
   return (
     <button
       type="button"
@@ -1547,13 +1573,15 @@ function SeenElsewhere({ sources }: { sources: readonly string[] }) {
   )
 }
 
-/** Under Vi: Já vi when the app does not know she saw it, the scale, and the diary of a new watch. */
+/** Under Vi: a film's Já vi when the app does not know she saw it, the scale, and the diary of a new watch. */
 function SeenPanel({
+  kind,
   viewer,
   action,
   notice,
   hidden,
 }: {
+  kind: Kind
   viewer: FilmPageViewer
   action: string
   notice?: FilmNotice
@@ -1567,9 +1595,12 @@ function SeenPanel({
       className="flex scroll-mt-4 flex-col gap-3"
     >
       <SeenElsewhere sources={viewer.seenElsewhere} />
-      {!(viewer.seen || rating) && <TapAction action={action} tap={SEEN_TAP} />}
+      {kind === 'film' && !(viewer.seen || rating) && (
+        <TapAction action={action} tap={SEEN_TAP} />
+      )}
       <RatingForm action={action} rating={rating} />
-      <details>
+      {/* A show's watches are its episodes', beside the seasons. */}
+      <details hidden={kind === 'show' && !rating?.watch}>
         <summary
           className={buttonClass({ variant: 'secondary', className: 'w-full' })}
         >
@@ -1587,7 +1618,7 @@ function SeenPanel({
       {rating && (
         <FilmWhy
           action={action}
-          kind="film"
+          kind={kind}
           viewer={viewer}
           rating={rating.value}
           notice={notice}
@@ -1616,11 +1647,13 @@ type FilmActionsProps = {
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
  * Nota, and the Veto comes with a low one; but the sheet of a cover marks an unseen film Já vi in one tap, as its seal
  * does (#2458). */
-/** The first action's look: the player beside it has the screen's one velvet
- * (#2719), so then it is the outline. */
-function leadLook(viewer: FilmPageViewer) {
+/** The first action's look: the play action beside it, a film's or a show's,
+ * has the screen's one velvet (#2719), so then it is the outline. */
+function leadLook({ playbackPosition, episodePlayback }: FilmPageViewer) {
+  const plays =
+    playbackPosition || Object.keys(episodePlayback?.households ?? {}).length
   return buttonClass({
-    variant: viewer.playbackPosition ? 'secondary' : 'primary',
+    variant: plays ? 'secondary' : 'primary',
     className: 'w-full',
   })
 }
@@ -2064,12 +2097,11 @@ function FilmLinks({
   )
 }
 
-// What the film's page has that the Galeria's sheet does not (#1175): under the title, the shortcuts to its sections
-// and the share button; and, for whoever opens it without a Conta, the way in where her own part would be: each action
+// What the film's page has that the Galeria's sheet does not (#1175): the shortcuts to its sections
+// as links, after her actions; and, for whoever opens it without a Conta, the way in where her own part would be: each action
 // is a link to `/entrar`, which comes back to the page.
 
-const SHORTCUT =
-  'inline-flex min-h-11 items-center rounded-sm px-2 text-control-s text-brand-ink no-underline underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+const SHORTCUT = buttonClass({ variant: 'secondary', className: 'px-3.5' })
 
 function focusSection(button: HTMLButtonElement, section: FilmSection) {
   const target = button
@@ -2082,60 +2114,39 @@ function focusSection(button: HTMLButtonElement, section: FilmSection) {
   else target.scrollIntoView()
 }
 
-/** Under the title: a shortcut to each section the page has, and Compartilhar with the page's address (the system's sheet,
- * or the copy where the browser has none). */
+/** After her actions (#2829): a shortcut to each section the page has, with the look of the app's tabs. They lead down the
+ * page and hide none of it. */
 function FilmShortcuts({
   sections,
-  url,
-  title,
+  linked,
 }: {
   sections: readonly FilmSection[]
-  /** The page's whole address. */
-  url?: string
-  /** The film's title, which the share sheet says. */
-  title: string
+  /** On the title's own page, each is a link to the section's address. */
+  linked: boolean
 }) {
+  if (sections.length === 0) return null
   return (
-    <div className="-mt-4 flex flex-wrap items-start gap-x-2 gap-y-1">
-      {sections.length > 0 && (
-        <nav aria-label={FILM_PAGE.shortcuts}>
-          <ul className="-ml-2 flex flex-wrap">
-            {sections.map((section) => (
-              <li key={section}>
-                {url ? (
-                  <AppLink
-                    href={`#${SECTION_IDS[section]}`}
-                    className={SHORTCUT}
-                  >
-                    {FILM_PAGE.sections[section]}
-                  </AppLink>
-                ) : (
-                  <button
-                    type="button"
-                    className={SHORTCUT}
-                    onClick={(event) =>
-                      focusSection(event.currentTarget, section)
-                    }
-                  >
-                    {FILM_PAGE.sections[section]}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      {url && (
-        <div className="ml-auto">
-          <ShareButton
-            url={url}
-            title={title}
-            text={title}
-            className={buttonClass({ variant: 'secondary' })}
-          />
-        </div>
-      )}
-    </div>
+    <nav aria-label={FILM_PAGE.shortcuts}>
+      <ul className="flex flex-wrap gap-2">
+        {sections.map((section) => (
+          <li key={section}>
+            {linked ? (
+              <AppLink href={`#${SECTION_IDS[section]}`} className={SHORTCUT}>
+                {FILM_PAGE.sections[section]}
+              </AppLink>
+            ) : (
+              <button
+                type="button"
+                className={SHORTCUT}
+                onClick={(event) => focusSection(event.currentTarget, section)}
+              >
+                {FILM_PAGE.sections[section]}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }
 
@@ -2296,8 +2307,8 @@ type FilmViewProps = {
   done?: ShowDone
   /** The title's heading: `h1` on the page, `h2` in the sheet. */
   heading?: 'h1' | 'h2'
-  /** The page's whole address (#1175): with it, the shortcuts to the
-   * sections and the share button under the title. The sheet has none. */
+  /** The page's whole address (#1175): with it, her
+   * actions are the page's row, with Compartilhar. The sheet has none. */
   address?: string
   /** Nobody is logged in (#1175): the way in where her part would be. */
   visitor?: boolean
@@ -2408,38 +2419,74 @@ function playerDetails(
 /** In place of Assistir, when none of her Casas may play (#2610). */
 const PLAYBACK_OFF = 'A reprodução não está liberada nas suas Casas.'
 
-/** Assistir, or why none of her Casas plays the film. */
-function FilmWatch({ page, paged }: { page: FilmPage; paged: boolean }) {
-  return page.viewer?.playbackOff && page.kind === 'film' ? (
-    <p className="text-meta text-ink-2">{PLAYBACK_OFF}</p>
-  ) : (
-    <FilmPlayback page={page} paged={paged} />
-  )
+type FilmWatchProps = {
+  page: FilmPage
+  /** The title's own page (an address to share), where Assistir takes the column's width. */
+  paged: boolean
+  /** Mais, where the page's player puts what is not Assistir. */
+  extras?: HTMLElement | null
 }
 
-/** `paged` is a film's own page (an address to share), where Assistir takes the column's width. */
-function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
-  const { viewer } = page
-  if (!viewer?.playbackPosition)
-    return page.kind === 'film' ? (
+/** Assistir, or why none of her Casas plays the film. */
+function FilmWatch(props: FilmWatchProps) {
+  const { page, paged } = props
+  if (page.kind === 'show') return null
+  if (page.viewer?.playbackOff)
+    return <p className="text-body-m text-fg-2">{PLAYBACK_OFF}</p>
+  if (page.viewer === null)
+    return (
+      // In the sheet, Entrar has the velvet where her part would be.
+      <AppLink
+        href={signInPath(titlePath(page.id, 'film'))}
+        className={buttonClass({
+          variant: paged ? 'primary' : 'secondary',
+          className: PLAY_WIDTH,
+        })}
+      >
+        <PlayIcon />
+        Assistir
+      </AppLink>
+    )
+  return <FilmPlayback {...props} viewer={page.viewer} />
+}
+
+function FilmPlayback({
+  page,
+  paged,
+  extras,
+  viewer,
+}: FilmWatchProps & { viewer: FilmPageViewer }) {
+  if (!viewer.playbackPosition)
+    return (
       <details>
-        <summary className="cursor-pointer font-semibold text-brand">
+        <summary
+          className={buttonClass({
+            variant: 'secondary',
+            className: `list-none ${PLAY_WIDTH}`,
+          })}
+        >
+          <PlayIcon />
           Assistir
         </summary>
-        <p className="mt-sm">
-          {viewer
-            ? 'Nenhuma fonte de reprodução ativa. Verifique o serviço de debrid na sua Casa.'
-            : 'Entre para assistir pelo Finder.'}
-        </p>
-        <AppLink href={viewer ? '/casas' : '/entrar'}>
-          {viewer ? 'Abrir Casas' : 'Entrar'}
-        </AppLink>
+        <div className="flex flex-col items-start gap-3 pt-3">
+          <p className="text-body-m">
+            Nenhuma fonte de reprodução ativa. Verifique o serviço de debrid na
+            sua Casa.
+          </p>
+          <AppLink
+            href="/casas"
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            Abrir Casas
+          </AppLink>
+        </div>
       </details>
-    ) : null
+    )
   return (
     <FilmPlayer
       key={page.id}
       fullWidth={paged}
+      extras={paged ? extras : undefined}
       resumeNow={
         paged &&
         typeof window !== 'undefined' &&
@@ -2451,11 +2498,6 @@ function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
       {...viewer.playbackPosition}
     />
   )
-}
-
-/** The page's address goes to a show's shortcuts or to a film's row of actions. */
-function addressOf(page: FilmPage, address: string | undefined) {
-  return page.kind === 'film' ? { film: address } : { show: address }
 }
 
 function usePageShowControls(page: FilmPage, view: TitlePage | null) {
@@ -2484,8 +2526,9 @@ function FilmView({
   session,
   ...own
 }: FilmViewProps) {
-  const pageAddress = addressOf(page, address)
   const show = usePageShowControls(page, view)
+  const [extras, mediaSlot] = useState<HTMLElement | null>(null)
+  const paged = address !== undefined
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
@@ -2495,18 +2538,21 @@ function FilmView({
         badge={<FactsAgeRating details={page.details} />}
       />
       {show.controls}
-      {(pageAddress.show || !address || page.viewer) && (
-        <FilmShortcuts
-          sections={sectionsOf(page)}
-          url={pageAddress.show}
-          title={page.title}
-        />
-      )}
-      <FilmWatch page={page} paged={pageAddress.film !== undefined} />
+      <FilmWatch page={page} paged={paged} extras={extras} />
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
-          <OwnPart {...own} address={pageAddress.film} page={page} />
+          <OwnPart
+            {...own}
+            address={address}
+            page={page}
+            mediaSlot={mediaSlot}
+            shortcuts={
+              (page.kind === 'show' || !paged || page.viewer) && (
+                <FilmShortcuts sections={sectionsOf(page)} linked={paged} />
+              )
+            }
+          />
           <FilmViewWatch providers={view?.watch ?? null} />
         </div>
         <div className={READ}>
@@ -2573,7 +2619,9 @@ function OwnPart({
   visitor = false,
   vote = null,
   coverSheet = false,
-}: Pick<
+  mediaSlot,
+  shortcuts,
+}: { mediaSlot: MediaSlot; shortcuts: ReactNode } & Pick<
   FilmViewProps,
   | 'page'
   | 'notice'
@@ -2595,17 +2643,31 @@ function OwnPart({
         undoUntil={undoUntil}
         vote={vote}
         coverSheet={coverSheet}
+        mediaSlot={mediaSlot}
+        shortcuts={shortcuts}
       />
     )
-  if (visitor && address)
-    return (
-      <section aria-label={FILM_PAGE.you}>
-        <FilmPageActions key={page.id} page={page} address={address} />
-      </section>
-    )
-  if (visitor)
-    return <FilmSignIn back={titlePath(page.id, page.kind)} kind={page.kind} />
-  return <FilmActionStatus notice={notice} refusal={refusal} kind={page.kind} />
+  return (
+    <>
+      {visitor && address ? (
+        <section
+          aria-label={page.kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
+        >
+          <FilmPageActions
+            key={page.id}
+            page={page}
+            address={address}
+            mediaSlot={mediaSlot}
+          />
+        </section>
+      ) : visitor ? (
+        <FilmSignIn back={titlePath(page.id, page.kind)} kind={page.kind} />
+      ) : (
+        <FilmActionStatus notice={notice} refusal={refusal} kind={page.kind} />
+      )}
+      {shortcuts}
+    </>
+  )
 }
 
 /** Her part: what she does most with the film, then what the app knows she did with it. */
@@ -2618,7 +2680,11 @@ function ViewerPart({
   undoUntil,
   vote,
   coverSheet,
+  mediaSlot,
+  shortcuts,
 }: {
+  mediaSlot: MediaSlot
+  shortcuts: ReactNode
   address?: string
   page: FilmPage
   viewer: FilmPageViewer
@@ -2638,14 +2704,18 @@ function ViewerPart({
       className="flex flex-col gap-5"
     >
       {address ? (
-        <FilmPageActions
-          key={page.id}
-          page={page}
-          address={address}
-          notice={notice}
-          refusal={refusal}
-          undoUntil={undoUntil}
-        />
+        <>
+          <FilmPageActions
+            key={page.id}
+            page={page}
+            address={address}
+            mediaSlot={mediaSlot}
+            notice={notice}
+            refusal={refusal}
+            undoUntil={undoUntil}
+          />
+          {shortcuts}
+        </>
       ) : (
         <FilmActions
           title={page.title}
@@ -2656,11 +2726,14 @@ function ViewerPart({
           vote={vote}
           coverSheet={coverSheet}
           status={
-            <FilmActionStatus
-              notice={notice}
-              refusal={refusal}
-              kind={page.kind}
-            />
+            <>
+              <FilmActionStatus
+                notice={notice}
+                refusal={refusal}
+                kind={page.kind}
+              />
+              {shortcuts}
+            </>
           }
         />
       )}
@@ -2861,9 +2934,9 @@ function Lines({
   )
 }
 
-/** The page while it loads (#990): its head, the first button, the one-tap actions' rows, the Nota's ten cells and a
- * section, in their sizes, so nothing jumps when the film lands. */
-function FilmViewSkeleton() {
+/** The page while it loads (#990): its head, the first button, her actions (the page's row, or the sheet's
+ * buttons and the Nota's ten cells) and a section, in their sizes, so nothing jumps when the film lands. */
+function FilmViewSkeleton({ paged = false }: { paged?: boolean }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-8 font-ui">
       <p className="sr-only" role="status">
@@ -2871,15 +2944,25 @@ function FilmViewSkeleton() {
       </p>
       <FilmHeaderSkeleton />
       <div aria-hidden="true" className="@container flex flex-col gap-3">
-        <Skeleton shape="md" className="h-11" />
-        <Skeleton shape="md" className="h-11" />
-        <Skeleton shape="md" className="h-11" />
-        <SkeletonText width="5rem" className="mt-2 text-title-s" />
-        <div className="grid grid-cols-5 gap-1.5 @min-[32rem]:grid-cols-10">
-          {Array.from({ length: 10 }, (_, n) => (
-            <Skeleton shape="md" key={n} className="h-11" />
-          ))}
-        </div>
+        <Skeleton shape="md" className={paged ? 'h-11 min-[560px]:max-w-88' : 'h-11'} />
+        {paged ? (
+          <div className="grid grid-cols-4 gap-1">
+            {Array.from({ length: 4 }, (_, n) => (
+              <Skeleton shape="md" key={n} className="h-14" />
+            ))}
+          </div>
+        ) : (
+          <>
+            <Skeleton shape="md" className="h-11" />
+            <Skeleton shape="md" className="h-11" />
+            <SkeletonText width="5rem" className="mt-2 text-title-s" />
+            <div className="grid grid-cols-5 gap-1.5 @min-[32rem]:grid-cols-10">
+              {Array.from({ length: 10 }, (_, n) => (
+                <Skeleton shape="md" key={n} className="h-11" />
+              ))}
+            </div>
+          </>
+        )}
       </div>
       <div aria-hidden="true">
         <SkeletonText width="40%" className="text-title-m" />
@@ -3661,7 +3744,7 @@ export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
   return (
     <main className={MAIN}>
       {!visitor && <ScreenBackLink back={BACK_TO_EXPLORE} />}
-      <FilmViewSkeleton />
+      <FilmViewSkeleton paged />
     </main>
   )
 }
