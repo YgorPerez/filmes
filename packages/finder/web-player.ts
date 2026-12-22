@@ -753,7 +753,7 @@ export type Source = {
   needsEmbedded?: boolean
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
-   * is. */
+   * is, or reads it in the page (#2764). */
   container?: 'remux' | 'direct'
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
@@ -2714,6 +2714,17 @@ function useSource(
   }
 }
 
+/** A torrent this computer plays, by the Motor or by the page itself. */
+const ownPlay = (
+  { remux, ...source }: Source & { remux?: boolean },
+  url: string,
+): Source => ({
+  ...source,
+  url,
+  local: true,
+  container: remux ? 'direct' : undefined,
+})
+
 /** What a page beside the Motor asks for (#2763): torrents, ranked by what
  * the page opens, and the links the Motor remuxes for it. */
 const besideMotor = ({ remux }: LocalService) => ({
@@ -2855,7 +2866,18 @@ function browserCapabilities() {
   const can = DECODED.filter(([, type]) => probe.canPlayType(type) !== '')
   const of = (kind: 'video' | 'audio') =>
     can.filter((d) => d[2] === kind).map(([name]) => name)
-  return { video: of('video'), audio: of('audio') }
+  const audio = of('audio')
+  if (typeof MediaSource === 'undefined') return { video: of('video'), audio }
+  return {
+    video: of('video'),
+    audio,
+    // What the page reads and converts by itself (#2764, file-start.ts).
+    repackage: ['mkv'],
+    convertAudio:
+      typeof AudioEncoder === 'undefined'
+        ? []
+        : ['AC-3', 'E-AC-3'].filter((codec) => !audio.includes(codec)),
+  }
 }
 
 /** The source to play from `from` on: from the server, as the browser plays
@@ -3113,7 +3135,7 @@ function useLocalEngine(props: FilmPlayerProps) {
         { torrent: chosen.torrent },
         recovery.signal,
       )
-      return { ...chosen, url, local: true }
+      return ownPlay(chosen, url)
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable) || recovery.manual) throw error
@@ -3202,7 +3224,7 @@ function useLocalEngine(props: FilmPlayerProps) {
               },
             )
       // Its address is this page's: never handed to another player.
-      return { ...source, url, local: true }
+      return ownPlay(source, url)
     } catch (error) {
       recovery.signal.throwIfAborted()
       if (!(error instanceof TorrentUnavailable)) throw error
@@ -3553,6 +3575,16 @@ export function usePlayer(
     },
     [profile, save, key, fileId, initialTracks],
   )
+  const original = shown?.originalAudio?.join()
+  /** Where a file the page reads itself starts, and in which languages
+   * (#2764). */
+  const fileStart = useCallback(() => {
+    const audio = selection.current.audio ?? profile.preferredAudioLanguage
+    return {
+      time: position.current,
+      languages: audio === 'original' ? (original?.split(',') ?? []) : [audio],
+    }
+  }, [position, profile, original])
   /** Abrir no Finder for the profile's language while another stands in for
    * it in this browser (#2578), on an Android phone: the app gets her place
    * with that language, never the one playing here. */
@@ -3612,6 +3644,7 @@ export function usePlayer(
     track,
     save: pause,
     attach,
+    fileStart,
     subtitleDelay,
     subtitleSync,
   }

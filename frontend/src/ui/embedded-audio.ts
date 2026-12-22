@@ -7,6 +7,7 @@
 // back the position, the pause and the subtitle on `loadedmetadata`.
 
 import { useEffect, useMemo, useState } from 'react'
+import { startOf } from './file-start'
 import { switchNotice } from '@filmes/finder/play-labels'
 import {
   embeddedLabel,
@@ -70,6 +71,13 @@ function readable(source: Source) {
   }
 }
 
+/** The track the file plays on `video` before any switch: the page's own
+ * start of it (#2764), or the browser's. */
+const home = (
+  video: HTMLVideoElement | null,
+  tracks: readonly EmbeddedTrack[],
+) => startOf(video)?.track ?? direct(tracks)
+
 /** What the browser plays of an MKV: its first track, unless it cannot
  * play it (Dolby in Brave), when no track plays until one is chosen. */
 const direct = (tracks: readonly EmbeddedTrack[]) =>
@@ -121,7 +129,10 @@ class EmbeddedSession {
     const { video } = this
     if (!video) return
     const { playing, tracks } = this.state
-    if (playing === undefined || playing === direct(tracks))
+    if (
+      playing === undefined ||
+      (playing === direct(tracks) && !startOf(video))
+    )
       delete video.dataset.audioTrack
     else video.dataset.audioTrack = String(playing)
   }
@@ -135,7 +146,11 @@ class EmbeddedSession {
     this.file = file
     void file.then((read) => {
       if (this.file !== file) return read?.dispose()
-      if (read) this.set({ tracks: read.tracks, playing: direct(read.tracks) })
+      if (read)
+        this.set({
+          tracks: read.tracks,
+          playing: home(this.video, read.tracks),
+        })
     })
   }
 
@@ -157,8 +172,10 @@ class EmbeddedSession {
     this.playback = undefined
     this.stopGuard?.()
     this.stopGuard = undefined
-    if (this.original) video.src = this.original
-    this.set({ playing: direct(this.state.tracks) })
+    const start = startOf(video)
+    if (start) start.resume(video.currentTime)
+    else if (this.original) video.src = this.original
+    this.set({ playing: home(video, this.state.tracks) })
   }
 
   choose = (id: number) => {
@@ -194,12 +211,13 @@ class EmbeddedSession {
   ) {
     const file = await reading
     if (!file) throw new Error('Unreadable file')
-    if (id === direct(this.state.tracks)) return this.restore(video)
+    if (id === home(video, this.state.tracks)) return this.restore(video)
     const time = video.currentTime
     await trial(file, id, time)
     // Stopped meanwhile: the element is no longer ours.
     if (this.file !== reading) return
     // The element on screen leaves the file that played from here on.
+    startOf(video)?.pause()
     this.playback?.stop()
     this.playback = undefined
     this.stopGuard?.()

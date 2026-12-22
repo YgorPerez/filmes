@@ -19,7 +19,12 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
-import { browserOpens, capabilitiesOf, observedOf } from '../../server/sources'
+import {
+  browserOpens,
+  capabilitiesOf,
+  observedOf,
+  playsAsItIs,
+} from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -2606,6 +2611,12 @@ function torrentDetails(
           trackers: selected.trackers ?? [],
         }
       : browserTorrent(selected),
+    // A page reads what the browser does not open (#2764).
+    remux:
+      (options.browser || options.motor) &&
+      !playsAsItIs(selected, options.capabilities)
+        ? true
+        : undefined,
     next: selected.next,
     audio: selected.audio,
     title,
