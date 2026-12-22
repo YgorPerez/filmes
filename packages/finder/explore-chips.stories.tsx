@@ -36,6 +36,12 @@ const OPTIONS: ExploreOptions = {
 
 const press = () => undefined
 
+/** The facet the last chip opened, for the play below. */
+let opened: string | undefined
+const openFacet = (key: string) => {
+  opened = key
+}
+
 function Explore({
   filters,
   television,
@@ -74,6 +80,7 @@ function Explore({
         filters={filters}
         apply={press}
         open={press}
+        facet={openFacet}
         television={television}
       />
       <View className="flex-row flex-wrap gap-3">
@@ -108,4 +115,30 @@ export const PhoneReleases = {
 export const TVReleases = {
   ...tv,
   render: () => <Explore filters={RELEASES} television />,
+}
+
+type Play = {
+  canvas: { getByText: (text: RegExp) => HTMLElement }
+  userEvent: { click: (element: HTMLElement) => Promise<void> }
+}
+
+/** Gênero opens its facet's full screen (#2770), no menu over the row. */
+async function genreChip({ canvas, userEvent }: Play) {
+  opened = undefined
+  await userEvent.click(canvas.getByText(/^Gênero.*›$/))
+  if (opened !== 'genero') throw new Error('Gênero did not open its facet')
+  if (document.body.textContent?.includes('Comédia'))
+    throw new Error('A menu opened over the row')
+}
+
+export const PhoneGenreChip = {
+  ...phone,
+  render: () => <Explore filters={FILTERED} television={false} />,
+  play: genreChip,
+}
+
+export const TVGenreChip = {
+  ...tv,
+  render: () => <Explore filters={FILTERED} television />,
+  play: genreChip,
 }

@@ -21,6 +21,9 @@ export type Search = {
   /** The filters open (#2770): the facets, or `facet` over them. */
   editing?: boolean
   facet?: string
+  /** The facet opened straight from its chip in Explorar's row (#2770):
+   * Back goes to Explorar. */
+  straight?: boolean
   /** What she chose on the filters' screens, before Ver N títulos. */
   draft?: FilterDraft
   focusSearch?: boolean
@@ -207,6 +210,7 @@ export function galleryVisit(
             ...search,
             editing: false,
             facet: undefined,
+            straight: undefined,
             draft: undefined,
             back: undefined,
           }

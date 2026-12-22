@@ -3304,13 +3304,15 @@ function Finder({ children }: { children: ReactNode }) {
           </TitleSearch>
         )
       }
-      const editFilters = () =>
+      /** Filtros, or a chip of the row straight into its facet (#2770). */
+      const editFilters = (facet?: string) =>
         setScreen({
           ...screen,
           search: {
             ...search,
             editing: true,
-            facet: undefined,
+            facet,
+            straight: facet !== undefined || undefined,
             draft: undefined,
           },
         })
@@ -3386,7 +3388,7 @@ function Finder({ children }: { children: ReactNode }) {
                 filters={filters}
                 television={device.television}
                 preferred={!search.results?.chrome && !films.length}
-                onPress={editFilters}
+                onPress={() => editFilters()}
               />
             )}
             {filters && rater && !search.status && !filters.destaque && (
@@ -3442,6 +3444,7 @@ function Finder({ children }: { children: ReactNode }) {
                 <ExploreChips
                   chrome={search.results.chrome}
                   filters={search.filters}
+                  facet={editFilters}
                   highlight={highlight}
                   apply={(next, key) =>
                     discoverFilms(

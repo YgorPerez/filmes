@@ -1,11 +1,5 @@
 import { Fragment, type ReactNode, useRef, useState } from 'react'
-import {
-  Image,
-  ScrollView,
-  Text,
-  View,
-  type ScrollViewInstance,
-} from 'react-native'
+import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { Choice, label, link } from './access'
 import { muted } from './cinema'
 import {
@@ -15,25 +9,21 @@ import {
   type ExploreChrome,
   type ExploreRowPart,
   type HighlightTarget,
+  type QuickChipId,
 } from './explore-chrome'
+import { GALLERY_PARAMS } from './filter-fields'
 import { filtersOn, gallerySearch, type GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 // Explorar's chip row on the phone and the TV (#2154, map #2146; #2716,
 // spec #2709 D5): the same row the web draws, in `EXPLORE_ROW`'s order,
 // from the chrome the server sends with the cards: the kind, the
 // Destaques (Lançamentos, then the shelves), the quick filters, Ordenar
-// and the chips of what is on. A chip opens its menu over the screen (a
-// `DropdownMenu`, #2748: its chip again, a press outside it or Back
-// closes it, #2712); a choice or a removable chip applies its query at
+// and the chips of what is on. A facet chip (Gênero, Década, Nota mínima,
+// Onde assistir, Já vi, Ordenar) opens that facet's full screen, as
+// Filtros opens the facets (#2770, spec #2709 D7), and Back from it comes
+// back here; a kind, a Destaque or a removable chip applies its query at
 // once. The phone scrolls the row sideways; the TV wraps it, so the D-pad
 // reaches every chip. Filtros sits beside the search (`FiltersChip`).
 
@@ -46,13 +36,23 @@ export function filtersOf(next: GallerySearch, current: Filters): Filters {
   return current.grupo ? { ...fields, grupo: current.grupo } : fields
 }
 
-type Menu = 'sort' | ExploreChrome['quick'][number]['id']
+/** The facet each chip of the row opens (#2770): its key among the
+ * filters' groups (`discoveryGroups`). */
+const FACET_OF: Readonly<Record<QuickChipId | 'sort', string>> = {
+  genres: GALLERY_PARAMS.genres.include,
+  decades: GALLERY_PARAMS.decades.include,
+  services: GALLERY_PARAMS.services.include,
+  rating: 'nota',
+  seen: 'visto',
+  sort: 'ordem',
+}
 
 export function ExploreChips({
   chrome,
   filters,
   apply,
   open,
+  facet,
   television,
   preferred = false,
   highlight,
@@ -63,14 +63,14 @@ export function ExploreChips({
   apply: (next: Filters, highlight?: string) => void
   /** Opens a Destaque of its own (Lançamentos), or the plain Explorar. */
   open: (next: Filters) => void
+  /** Opens a facet's full screen (#2770). */
+  facet: (key: string) => void
   television: boolean
   /** The D-pad starts on the first chip (no result to start on). */
   preferred?: boolean
 }) {
-  const [menu, setMenu] = useState<Menu>()
   const [said, setSaid] = useState('')
   const go = (next: GallerySearch, key?: string) => {
-    setMenu(undefined)
     apply(filtersOf(next, filters), key)
   }
   const scroller = useRef<ScrollViewInstance>(null)
@@ -100,53 +100,23 @@ export function ExploreChips({
       </Choice>
     </View>
   )
-  const menus = [
+  // A facet chip opens its facet's full screen (#2770), the values there.
+  const facets = [
     ...chrome.quick,
     ...(chrome.sort
-      ? [
-          {
-            id: 'sort' as const,
-            text: chrome.sort.text,
-            on: false,
-            choices: chrome.sort.choices,
-            foot: undefined,
-          },
-        ]
+      ? [{ id: 'sort' as const, text: chrome.sort.text, on: false }]
       : []),
   ].map((chip) => (
-    <DropdownMenu
+    <Choice
       key={chip.id}
-      onOpenChange={(opened) =>
-        setMenu((now) => (opened ? chip.id : now === chip.id ? undefined : now))
-      }
+      compact={!television}
+      preferred={preferred && chip.id === chrome.quick[0]?.id}
+      selected={chip.on}
+      onPress={() => facet(FACET_OF[chip.id])}
+      accessibilityLabel={chip.text}
     >
-      <DropdownMenuTrigger asChild>
-        <Choice
-          compact={!television}
-          preferred={preferred && chip.id === chrome.quick[0]?.id}
-          selected={chip.on || menu === chip.id}
-          accessibilityLabel={chip.text + (menu === chip.id ? ', aberto' : '')}
-        >
-          <Text className={chip.on ? link : label}>
-            {chip.text} {menu === chip.id ? '▴' : '▾'}
-          </Text>
-        </Choice>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side={television ? 'center' : 'bottom'}>
-        <DropdownMenuLabel>{chip.text}</DropdownMenuLabel>
-        <View className="flex-row flex-wrap gap-2">
-          {chip.choices.map((item, i) => (
-            <MenuChoice
-              key={item.key}
-              choice={item}
-              go={go}
-              preferred={i === 0}
-            />
-          ))}
-        </View>
-        {chip.foot && <Text className={muted}>{chip.foot}</Text>}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <Text className={chip.on ? link : label}>{chip.text} ›</Text>
+    </Choice>
   ))
   const parts: Record<ExploreRowPart, ReactNode> = {
     // Cached responses from before the top row have no kinds.
@@ -159,8 +129,8 @@ export function ExploreChips({
     shelves: chrome.shelves.map((item) =>
       choice(item, () => go(item.next, item.key)),
     ),
-    quick: menus.filter((_, i) => i < chrome.quick.length),
-    sort: menus.filter((_, i) => i >= chrome.quick.length),
+    quick: facets.filter((_, i) => i < chrome.quick.length),
+    sort: facets.filter((_, i) => i >= chrome.quick.length),
     active: chrome.active.map((chip) => (
       <Choice
         key={chip.key}
@@ -260,43 +230,6 @@ export function FiltersChip({
         {on > 0 ? ' · ' + on : ''}
       </Text>
     </Choice>
-  )
-}
-
-/** One choice of an open menu: a service with its logo before its name. */
-function MenuChoice({
-  choice,
-  go,
-  preferred,
-}: {
-  choice: ExploreChoice
-  go: (next: GallerySearch) => void
-  /** The D-pad starts here when the menu opens. */
-  preferred: boolean
-}) {
-  const logo = choice.logo?.logo
-  return (
-    <DropdownMenuItem asChild onPress={() => go(choice.next)}>
-      <Choice
-        preferred={preferred}
-        selected={choice.on}
-        accessibilityLabel={choice.label + (choice.on ? ', ligado' : '')}
-      >
-        <View className="flex-row items-center gap-2">
-          {logo && (
-            <Image
-              accessible={false}
-              source={{ uri: logo }}
-              style={{ width: 28, height: 28, borderRadius: 6 }}
-            />
-          )}
-          <Text className={choice.on ? link : label}>
-            {choice.on ? '✓ ' : ''}
-            {choice.label}
-          </Text>
-        </View>
-      </Choice>
-    </DropdownMenuItem>
   )
 }
 

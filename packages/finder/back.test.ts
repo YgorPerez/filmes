@@ -43,6 +43,30 @@ void test('a facet goes back to the facets, keeping what she chose (#2770)', () 
   )
 })
 
+void test('a facet a chip of Explorar opened goes back to Explorar (#2770)', () => {
+  const search = {
+    query: '',
+    filters: {},
+    editing: true,
+    facet: 'genero',
+    straight: true,
+    draft: { filters: { genero: 'drama' }, found: [] },
+  }
+  assert.deepEqual(backStep({ ...home, search }, true), {
+    step: 'show',
+    to: {
+      ...home,
+      search: {
+        ...search,
+        editing: false,
+        facet: undefined,
+        straight: undefined,
+        draft: undefined,
+      },
+    },
+  })
+})
+
 void test('Explorar closes the filters, then the rating, then the search', () => {
   const results = { query: '', filters: { genero: 'drama' } }
   const draft = { filters: { genero: 'drama,horror' }, found: [] }
@@ -56,6 +80,7 @@ void test('Explorar closes the filters, then the rating, then the search', () =>
           ...results,
           editing: false,
           facet: undefined,
+          straight: undefined,
           draft: undefined,
         },
       },

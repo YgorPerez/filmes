@@ -12,6 +12,8 @@ type Search = {
   editing?: boolean
   /** The facet open over the facets (#2770). */
   facet?: string
+  /** The facet opened straight from its chip in Explorar's row. */
+  straight?: boolean
   draft?: unknown
   rating?: unknown
   back?: unknown
@@ -112,8 +114,11 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
   const { search } = screen
   // The filters' two screens (#2770, spec #2709 D7): one level up, from a
   // facet to the facets, from the facets out, leaving what she chose there.
+  // A facet a chip of Explorar's row opened goes back to Explorar.
   if (search?.editing) {
-    const level = filterBack(filterLevel(search))
+    const level = search.straight
+      ? ({ level: 'closed' } as const)
+      : filterBack(filterLevel(search))
     return {
       step: 'show',
       to: {
@@ -121,7 +126,13 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
         search:
           level.level === 'facets'
             ? { ...search, facet: undefined }
-            : { ...search, editing: false, facet: undefined, draft: undefined },
+            : {
+                ...search,
+                editing: false,
+                facet: undefined,
+                straight: undefined,
+                draft: undefined,
+              },
       },
     }
   }
