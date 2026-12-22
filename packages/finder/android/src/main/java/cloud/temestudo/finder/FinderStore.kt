@@ -24,6 +24,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         const val LOCAL_APPEARANCE = 7
         const val DELIVERY_ACCESS = 11
         const val LAST_FILES = 12
+        /** Ends a last file she chose by hand (#2705). */
+        private const val PICKED = "+"
         const val LAST_FILES_KEPT = 200
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
@@ -172,18 +174,21 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     /** The file a title last played from for her (#2607): a reopened play goes straight to it. */
-    fun lastFile(person: String, title: String): String? = synchronized(DownloadStore.lock) {
-        preferences.read(LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title)
-            ?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+    fun lastFile(person: String, title: String): LastFile? = synchronized(DownloadStore.lock) {
+        val saved = preferences.read(LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title).orEmpty()
+        saved.removeSuffix(PICKED).takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { LastFile(it, saved.endsWith(PICKED)) }
     }
 
-    fun saveLastFile(person: String, title: String, file: String) = synchronized(DownloadStore.lock) {
+    /** A title's last file, and whether she chose it, or its language, by hand (#2705). */
+    data class LastFile(val file: String, val picked: Boolean)
+
+    fun saveLastFile(person: String, title: String, file: String, picked: Boolean) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
         val all = preferences.read(LAST_FILES)?.let(::JSONObject) ?: JSONObject()
         val hers = all.optJSONObject(person) ?: JSONObject()
         // The newest last: the oldest titles leave first.
         hers.remove(title)
-        hers.put(title, file)
+        hers.put(title, if (picked) file + PICKED else file)
         while (hers.length() > LAST_FILES_KEPT) hers.remove(hers.keys().next())
         preferences.write(LAST_FILES, all.put(person, hers).toString())
     }

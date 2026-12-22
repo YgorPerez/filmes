@@ -241,6 +241,8 @@ class LanguageOrderTest {
         val again = open()
         val reopened = again.asked.last()
         assertEquals(english, reopened.getString("preferredFile"))
+        // Nobody picked it: the resolver looks for her language ahead of it (#2705).
+        assertFalse(reopened.has("pickedFile"))
         assertFalse(reopened.has("requestedAudio"))
         again.reply(source(2, english, "en"))
         ready()
@@ -248,6 +250,23 @@ class LanguageOrderTest {
         // Once it fails, the profile's language comes first again.
         assertFalse(again.asked.last().has("preferredFile"))
         assertEquals("de", again.asked.last().getString("requestedAudio"))
+    }
+
+    @Test fun theLastFileComesBackOnceHerLanguageRanOut() {
+        val first = open()
+        first.reply(source(2, english, "en"))
+        ready()
+        first.finish()
+        val again = open()
+        // The resolver put the German file ahead, and it does not open.
+        again.reply(source(1, german, "de"))
+        error()
+        assertEquals("de", again.asked.last().getString("requestedAudio"))
+        assertFalse(again.asked.last().has("preferredFile"))
+        again.reply(JSONObject().put("error", "no_source"))
+        again.reply(JSONObject().put("sourceDetails", listed(german to "de", english to "en")))
+        assertFalse(again.asked.last().has("requestedAudio"))
+        assertEquals(english, again.asked.last().getString("preferredFile"))
     }
 
     @Test fun everyTagOfALanguageIsTheSameLanguage() {

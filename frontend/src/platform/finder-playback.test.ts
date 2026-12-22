@@ -5,6 +5,7 @@ import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
+import { playbackFile, preferLastFile } from '../../server/playback-file'
 import {
   aggregates,
   forgetPlaybackAggregates,
@@ -2224,6 +2225,34 @@ test('Finder rejects unauthorized or malformed live speech and leaves inconclusi
       })
     ).status,
   ).toBe(401)
+})
+
+test('Finder playback: a last file without her language waits behind the ones with it, unless she picked it (#2705)', () => {
+  const file = (n: number, ...audio: string[]) => ({
+    hash: String(n).repeat(40),
+    index: 0,
+    audio,
+  })
+  const files = [file(1, 'de'), file(2, 'deu', 'en'), file(3, 'es'), file(4)]
+  const order = (last: number, asked: object = {}) => {
+    const list = [...files, file(5, 'en')]
+    preferLastFile(list, {
+      language: ['de'],
+      preferredFile: playbackFile(list[last - 1]),
+      ...asked,
+    })
+    return list.map((f) => Number(f.hash[0]))
+  }
+  expect(order(5)).toEqual([1, 2, 5, 3, 4])
+  expect(order(5, { pickedFile: true })).toEqual([5, 1, 2, 3, 4])
+  expect(order(2)).toEqual([2, 1, 3, 4, 5])
+  // A file that says nothing of its audio may have it.
+  expect(order(4)).toEqual([4, 1, 2, 3, 5])
+  // Nobody knows the original language: straight back, as before.
+  expect(order(5, { language: 'original' })).toEqual([5, 1, 2, 3, 4])
+  // "Assistir em outro idioma": back to it only when it is another language.
+  expect(order(5, { avoidAudio: 'de' })).toEqual([5, 1, 2, 3, 4])
+  expect(order(1, { avoidAudio: 'de' })).toEqual([1, 2, 3, 4, 5])
 })
 
 test('Finder playback: recovery skips refreshed duplicates even when the remaining file moves before the cursor', async () => {
