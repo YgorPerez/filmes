@@ -834,27 +834,32 @@ function FailureMessage({
 
 type Installer = { label: string; href: string }
 
-/** The downloads of the Motor do filmes for this computer (#1938). */
+/** The downloads of the Motor do filmes for this computer (#1938), folded
+ * and last: nothing that needs no install is left by then (#2880). */
 function MotorInstallers({ installers }: { installers: readonly Installer[] }) {
   if (installers.length === 0) return null
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
+    <details>
+      <summary className={buttonClass({ variant: 'quiet' })}>
+        Tocar com um programa neste computador
+      </summary>
+      <div className="flex flex-wrap items-center gap-2 pt-2">
         {installers.map(({ label, href }, i) => (
           <AppLink
             key={label}
             href={href}
-            className={buttonClass({ variant: i ? 'quiet' : 'primary' })}
+            className={buttonClass({ variant: i ? 'quiet' : 'secondary' })}
           >
             {label}
           </AppLink>
         ))}
       </div>
-      <p className="text-caption text-fg-2">
-        O Motor fica ao lado do relógio e abre quando você entra no computador.
-        Se o navegador perguntar, permita o acesso aos apps deste aparelho.
+      <p className="pt-2 text-caption text-fg-2">
+        Com o Motor do filmes instalado neste computador, ele toca aqui. O Motor
+        fica ao lado do relógio e abre quando você entra no computador. Se o
+        navegador perguntar, permita o acesso aos apps deste aparelho.
       </p>
-    </>
+    </details>
   )
 }
 
@@ -877,16 +882,13 @@ function TorrentSources({
   return (
     <div id="player" className="flex w-full flex-col gap-2">
       {message && <p role="alert">{message}</p>}
-      <MotorInstallers installers={installers} />
       <div className="flex flex-wrap items-center gap-2">
         {links.map(({ label, href }) => (
           <AppLink
             key={label}
             href={href}
             rel="noreferrer"
-            className={buttonClass({
-              variant: installers.length ? 'secondary' : 'primary',
-            })}
+            className={buttonClass({ variant: 'primary' })}
           >
             {label}
           </AppLink>
@@ -909,6 +911,7 @@ function TorrentSources({
           ))}
         </ol>
       </details>
+      <MotorInstallers installers={installers} />
     </div>
   )
 }
@@ -970,9 +973,9 @@ function TorrentRow({
 /** A link to another player that gets the file itself: VLC. */
 const external = ({ label }: { label: string }) => label !== 'Abrir no Finder'
 
-/** The browser's options ran out: first the way that works on this device
- * (#2762), the Finder app on a phone (#2577) or the Motor on a computer
- * without it. VLC comes after them, folded, with the authorized file. */
+/** The browser's options ran out: first the Finder app on a phone
+ * (#2577, #2762). VLC with the authorized file and, last, the Motor on a
+ * computer without it (#2880) come after, folded. */
 function PlayerHandoff({
   links,
   resume,
@@ -986,16 +989,15 @@ function PlayerHandoff({
 }) {
   const app = links.find((link) => !external(link))
   const players = links.filter(external)
-  const better = Boolean(app) || installers.length > 0
   return (
     <div id="player" className="flex flex-col gap-2">
       {players.length > 0 && (
         <p role="alert">
           Não foi possível reproduzir neste navegador.
-          {better && ' ' + wayOut(app ? 'app' : 'motor', resume)}
+          {app && ' ' + appWayOut(resume)}
         </p>
       )}
-      {app ? (
+      {app && (
         <div className="flex flex-wrap gap-2">
           <OpenInFinder
             href={app.href}
@@ -1004,10 +1006,13 @@ function PlayerHandoff({
             primary
           />
         </div>
-      ) : (
-        <MotorInstallers installers={installers} />
       )}
-      <OtherPlayers players={players} resume={resume} folded={better} />
+      <OtherPlayers
+        players={players}
+        resume={resume}
+        folded={Boolean(app) || installers.length > 0}
+      />
+      {!app && <MotorInstallers installers={installers} />}
     </div>
   )
 }
@@ -1051,10 +1056,8 @@ function OtherPlayers({
   )
 }
 
-/** What the way out does, with the place it keeps. */
-function wayOut(way: 'app' | 'motor', resume?: PlaybackResume) {
-  if (way === 'motor')
-    return 'Com o Motor do filmes instalado neste computador, ele toca aqui.'
+/** What the app does, with the place it keeps. */
+function appWayOut(resume?: PlaybackResume) {
   return resume?.position
     ? `O app do Finder continua de ${clockText(resume.position)}.`
     : 'O app do Finder toca este título.'
