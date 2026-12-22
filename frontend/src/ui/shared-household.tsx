@@ -138,10 +138,7 @@ function Casa({
       {selected ? (
         <div
           data-theme="dark"
-          className={cx(
-            'flex flex-col bg-canvas text-fg scheme-dark',
-            filme ? 'gap-6' : 'gap-4',
-          )}
+          className={`flex flex-col bg-canvas text-fg scheme-dark ${filme ? 'gap-6' : 'gap-4'}`}
         >
           <GridRating value={{ chooser: activeViewer(selected), ask }}>
             <Browser
