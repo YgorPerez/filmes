@@ -2402,7 +2402,7 @@ function Skin(props: Props & StyledChoice) {
                 embedded={embedded}
               />
               <SwitchNotice text={notice.text} />
-              {!step && !player.recovering && (
+              {!step && !player.recovering && !notice.text && (
                 <LanguageOffer offer={player.languageOffer} />
               )}
               <Shortcuts />
@@ -2451,23 +2451,29 @@ function useSwitchNotice(source: Source, loading: boolean) {
   return { text: loading ? null : text, tell: setText }
 }
 
-/** Over the picture, bottom left: the language she wanted, while another
- * plays (#2704). */
+/** Over the picture, bottom left, or beside Voltar on a small player: the
+ * language she wanted, while another plays (#2704). */
 function LanguageOffer({ offer }: { offer: PlayerControls['languageOffer'] }) {
   if (!offer) return null
   const { status, language, accept, decline } = offer
   const { note, action } = languageOfferLabels(language)[status]
   return (
-    <div className="absolute bottom-24 left-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded-md bg-canvas/90 px-3 py-2 text-fg @lg:bottom-28">
+    <div className="absolute top-1 right-2 z-30 flex items-center rounded-md bg-canvas/90 text-fg @lg:top-auto @lg:right-auto @lg:bottom-28 @lg:left-4 @lg:gap-2 @lg:px-3 @lg:py-2">
       {note && (
-        <p role="status" className="text-body-m">
+        <p
+          role="status"
+          className={
+            (action ? 'sr-only @lg:not-sr-only' : 'px-3') +
+            ' text-control-m @lg:text-body-m'
+          }
+        >
           {note}
         </p>
       )}
       {action && (
         <button
           type="button"
-          className={tap + ' min-h-11 px-4'}
+          className={tap + ' min-h-11 px-3 text-control-m @lg:px-4'}
           onClick={accept}
         >
           {action}
@@ -2475,7 +2481,7 @@ function LanguageOffer({ offer }: { offer: PlayerControls['languageOffer'] }) {
       )}
       <button
         type="button"
-        className={tap + ' min-h-11 px-4'}
+        className={tap + ' min-h-11 px-3 text-control-m @lg:px-4'}
         onClick={decline}
       >
         {status === 'searching' ? 'Cancelar' : 'Agora não'}
