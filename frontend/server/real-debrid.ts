@@ -317,16 +317,21 @@ export function compatibleTorrent(
     expectedFile,
   }: SourceOptions,
 ) {
+  // A file named by its id is that file wherever this request ranks it: what
+  // the device saw since the list it chose from moves the positions (#2696).
+  const chosen = expectedFile
+    ? playbackFile(source) === expectedFile &&
+      !failedFiles?.has(playbackFile(source))
+    : (!manual || source.next === media.from + 1) &&
+      untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
-    (!manual || source.next === media.from + 1) &&
-    (!expectedFile || playbackFile(source) === expectedFile) &&
+    chosen &&
     (!requestedAudio ||
       source.audio.some(
         (tag) => languageBase(tag) === languageBase(requestedAudio),
       )) &&
     (!resolution || source.resolution === resolution) &&
-    (!media.quality || media.quality === source.resolution) &&
-    untried(source.next, media.from, failedFiles, playbackFile(source))
+    (!media.quality || media.quality === source.resolution)
   )
 }
 
