@@ -1,7 +1,7 @@
 import { formButtonClass } from './ds/button-class'
 import { OFFLINE, type SLOW } from './account-labels'
 import { TAB_HREFS } from './came-from'
-import { TabBar } from './ds/segmented'
+import { TabBar } from './ds/tab-bar'
 import { SkipLink, SkipTarget } from './outside-shell'
 
 // The page the service worker shows when a navigation finds no network (#576): the app's tabs, the lead and

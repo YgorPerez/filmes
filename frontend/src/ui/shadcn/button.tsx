@@ -1,5 +1,5 @@
-import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import type { VariantProps } from 'class-variance-authority'
+import type { ComponentProps } from 'react'
 import {
   buttonClass,
   formButtonClass,
@@ -9,7 +9,9 @@ import {
 import { cn } from './utils'
 
 // shadcn's Button (#2747), from the CLI (`pnpm --filter frontend shadcn add
-// button`), on Base UI's Button. Its variants are the room's
+// button`), the plain `<button>` of shadcn's classic Button: Base UI's adds
+// only what no button here uses (a focusable disabled state, `render`), and
+// about 30 KB to the shell every page loads. Its variants are the room's
 // (`ds/button-class.ts`, DESIGN.md, Botões): `primary` is the screen's one
 // velvet, `secondary`, `quiet` and `danger` the rest, each 44px tall at
 // least. `FormButton` takes the form controls' variants (`option`,
@@ -25,13 +27,12 @@ function ShadcnButton({
   size,
   type = 'button',
   ...props
-}: ButtonPrimitive.Props & {
-  className?: string
+}: ComponentProps<'button'> & {
   variant?: ButtonVariant
   size?: ButtonSize | 'icon'
 }) {
   return (
-    <ButtonPrimitive
+    <button
       data-slot="button"
       type={type}
       className={
@@ -49,11 +50,9 @@ function FormButton({
   variant,
   type = 'button',
   ...props
-}: ButtonPrimitive.Props & {
-  className?: string
-} & VariantProps<typeof formButtonClass>) {
+}: ComponentProps<'button'> & VariantProps<typeof formButtonClass>) {
   return (
-    <ButtonPrimitive
+    <button
       data-slot="button"
       type={type}
       className={formButtonClass({ variant, className })}

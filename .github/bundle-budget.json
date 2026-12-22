@@ -1,9 +1,9 @@
 {
   "readme": "Bundle-size ceilings for frontend/.output/public/assets/ (scripts/bundle-budget.ts); CSS is measured gzipped only. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
-  "reason": "Measured on spec/2531 merged with master after spec #2567 (2026-12-21): master's player libraries (mediabunny-ac3, embedded-audio-stream, webtorrent) and the /creditos/bibliotecas notices page, plus spec #2531's /privacidade, /termos and /aceite pages (~35 kB raw JS, 3 chunks, ~0.8 kB CSS gzip). The entry chunk did not grow.",
+  "reason": "Measured on ticket #2747 (2026-12-22) over spec/2709-consistency, which already sat at the 3% margin (+172 kB raw): the shadcn Sheet and RadioGroup bring Base UI (Dialog with its floating focus and portal code, RadioGroup with its composite list), about 64 kB raw and 21 kB gzip. The entry chunk shrank: the tab bar left the segmented control, so the shell no longer carries the radio group.",
   "ceiling": {
-    "totalJsRaw": 5772913,
-    "totalJsGzip": 1754518,
+    "totalJsRaw": 6008973,
+    "totalJsGzip": 1825235,
     "totalCssGzip": 25825,
     "entryJsRaw": 163483,
     "entryJsGzip": 50738,

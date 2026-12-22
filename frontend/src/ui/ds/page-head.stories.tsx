@@ -5,7 +5,7 @@ import { dark, light } from './theme-decorators'
 import { buttonClass } from './button-class'
 import { LinkList } from './fold-row'
 import { Columns } from './stat-tile'
-import { TabBar } from './segmented'
+import { TabBar } from './tab-bar'
 
 export default { title: 'Design system/PageHead' } satisfies Meta
 
