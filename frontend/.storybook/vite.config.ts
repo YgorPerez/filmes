@@ -24,6 +24,10 @@ const REACT_NATIVE = resolve(FINDER, 'story-react-native.tsx')
 
 const COMPONENTS = resolve(UNIWIND, 'dist/module/components/web/index.js')
 
+/** `./device` for a finder story: the stand-in, since the Expo module the
+ * app reads (#2754) does not exist in the browser. */
+const DEVICE = resolve(FINDER, 'story-device.ts')
+
 /** Where `react-native` goes: uniwind's components wrap react-native-web's,
  * the stand-in takes uniwind's components, and every other module the
  * stand-in. */
@@ -38,6 +42,17 @@ const reactNative: Plugin = {
         skipSelf: true,
       })
     return importer === REACT_NATIVE ? COMPONENTS : REACT_NATIVE
+  },
+}
+
+/** A finder screen's `./device` goes to its stand-in. */
+const finderDevice: Plugin = {
+  name: 'finder-device',
+  enforce: 'pre',
+  resolveId(source, importer = '') {
+    return source === './device' && dirname(importer) === FINDER
+      ? DEVICE
+      : undefined
   },
 }
 
@@ -151,6 +166,7 @@ export default defineConfig({
   },
   plugins: [
     reactNative,
+    finderDevice,
     rnPrimitives,
     finderTheme(),
     tailwindcss(),

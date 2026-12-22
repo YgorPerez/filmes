@@ -18,7 +18,7 @@ import (
 )
 
 // EngineVersion is the rivulet-engine version beside the service, the one
-// pinned in packages/finder/android/engine/pin.env (build.sh sets it).
+// pinned in packages/finder/modules/finder-device/android/engine/pin.env (build.sh sets it).
 var EngineVersion = "dev"
 
 // Engine keeps rivulet-engine running on a random loopback port, restarting

@@ -1,0 +1,333 @@
+package cloud.temestudo.finder
+
+import cloud.temestudo.finder.device.BuildConfig
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import java.io.IOException
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+
+private class UnsupportedVideo : IOException()
+
+internal fun locallyPlayable(file: java.io.File): Boolean = runCatching {
+    val extractor = android.media.MediaExtractor()
+    try {
+        extractor.setDataSource(file.absolutePath)
+        val codecs = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        val tracks = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+        fun supported(kind: String, optional: Boolean = false): Boolean {
+            val matching = tracks.filter { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith(kind) == true }
+            return (optional && matching.isEmpty()) || matching.any { codecs.findDecoderForFormat(it) != null }
+        }
+        extractor.drmInitData == null && supported("video/") && supported("audio/", optional = true)
+    } finally {
+        extractor.release()
+    }
+}.getOrDefault(false)
+
+class PhoneDownloads(
+    context: Context,
+    private val device: FinderStore,
+    private val playable: (java.io.File) -> Boolean,
+    private val emit: (JSONObject) -> Unit,
+    private val connect: (Boolean) -> OkHttpClient? = { cellular ->
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        manager.activeNetwork?.let { it.downloadClient(manager.getNetworkCapabilities(it), cellular) }
+    },
+    executor: Executor? = null
+) {
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<(JSONObject) -> Unit>()
+
+    private fun notifyDownload(event: JSONObject) {
+        emit(event)
+        listeners.forEach { it(event) }
+    }
+
+    internal fun observe(listener: (JSONObject) -> Unit): AutoCloseable {
+        listeners.add(listener)
+        return AutoCloseable { listeners.remove(listener) }
+    }
+
+    private val store = DownloadStore(context)
+    private val rates = context.getSharedPreferences("download-rates", Context.MODE_PRIVATE)
+    private val ownedWorker = if (executor == null) Executors.newSingleThreadExecutor() else null
+    private val worker = executor ?: requireNotNull(ownedWorker)
+    private val lock = DownloadStore.lock
+    private var selected: JSONObject? = null
+    private var active: OkHttpClient? = null
+    private var generation = 0
+    private var pausedToken: String? = null
+    private var progress: JSONObject? = null
+
+    fun list(body: String?): String = synchronized(lock) {
+        val pending = store.jobs()
+        if (body == null) {
+            val profiles = store.profiles() + pending.associate { it.getString("person") to it.getString("name") }
+            JSONArray(profiles.map { (person, name) -> JSONObject().put("person", person).put("name", name).put("locked", device.locked(person)) }).toString()
+        } else {
+            val person = JSONObject(body).getString("person")
+            checkNotNull(library(person, pending)).toString()
+        }
+    }
+
+    private fun library(person: String, pending: List<JSONObject>): JSONArray? {
+        val paused = pausedToken != null && pausedToken == device.deviceToken()
+        val ready = device.libraryIfUnlocked(person)?.map { it.json() } ?: return null
+        val rows = pending.filter { it.getString("person") == person }.map { job ->
+            if (paused && job.optString("progress") == "queued") Download(job).json().put("progress", "failed")
+            else progress?.takeIf { same(it, job) } ?: job
+        }
+        return JSONArray((ready + rows).distinctBy { it.getString("id") }
+            .sortedWith(compareBy({ it.optString("show") }, { it.optInt("season") }, { it.optInt("number") })))
+    }
+
+    /** Deliver the initial state under the same lock as subsequent transfer events. */
+    internal fun current(person: String, update: (JSONArray) -> Unit) = synchronized(lock) {
+        library(person, store.jobs())?.let(update)
+    }
+
+    private fun refresh(jobs: List<JSONObject>) {
+        for (person in jobs.map { it.getString("person") }.distinct()) {
+            val films = library(person, jobs) ?: continue
+            notifyDownload(JSONObject().put("person", person).put("films", films))
+        }
+    }
+
+    private fun same(a: JSONObject, b: JSONObject) =
+        a.getString("id") == b.getString("id") && a.getString("person") == b.getString("person")
+
+    private val settings = context.getSharedPreferences("download-preferences", Context.MODE_PRIVATE)
+
+    fun preferences(): JSONObject? = settings.getString("options", null)?.let { JSONObject(it) }
+
+    fun configure(options: JSONObject) = synchronized(lock) {
+        val quality = options.getInt("quality")
+        require(quality in BuildConfig.DOWNLOAD_QUALITIES)
+        val cellular = options.optBoolean("cellular")
+        val restrict = !cellular && preferences()?.getBoolean("cellular") != false
+        val saved = JSONObject().put("quality", quality).put("cellular", cellular)
+        check(settings.edit().putString("options", saved.toString()).commit())
+        // Invalidate even a worker that is still choosing its network.
+        if (restrict) cancel()
+        resume()
+    }
+
+    fun enqueue(data: JSONObject, token: String) = synchronized(lock) {
+        check(device.deviceToken() == token)
+        val jobs = store.jobs()
+        val person = data.getString("person")
+        check(device.member(person))
+        val ids = device.library(person).mapTo(mutableSetOf()) { it.id }
+        val existing = jobs.filter { it.getString("person") == person }.associateBy { it.getString("id") }
+        val options = preferences() ?: data
+        val show = if (data.has("show")) data.getString("show") else null
+        val episodes = if (show == null) JSONArray().put(data) else data.getJSONArray("episodes")
+        for (i in 0 until episodes.length()) {
+            val item = episodes.getJSONObject(i)
+            val id = item.getString("id")
+            if (!ids.add(id)) continue
+            val previous = existing[id]
+            if (previous != null) {
+                if (previous.optString("progress") == "queued") continue
+                jobs.remove(previous)
+            }
+            val film = Download(person, data.getString("name"), id, item.getString("title"),
+                options.getInt("quality"), show, item.optInt("season"), item.optInt("number"), item.optString("successorCode"))
+            jobs.add(film.json().put("household", data.getString("household"))
+                .put("cellular", options.optBoolean("cellular")).put("progress", "queued"))
+        }
+        store.saveJobs(jobs)
+        schedule(token)
+    }
+
+    fun discard(person: String, id: String, saved: Boolean) = synchronized(lock) {
+        check(!device.locked(person))
+        val jobs = store.jobs()
+        // A late cancel must never delete a copy that already finished.
+        check((store.file(person, id) != null) == saved)
+        val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
+        if (job != null) {
+            jobs.remove(job)
+            store.saveJobs(jobs)
+            if (selected?.let { same(it, job) } == true) {
+                cancel()
+                device.deviceToken()?.let { schedule(it) }
+            }
+        }
+        if (saved) store.remove(person, id)
+        current(person) { notifyDownload(JSONObject().put("person", person).put("films", it)) }
+    }
+
+    fun retry(person: String, id: String, token: String) = synchronized(lock) {
+        check(device.deviceToken() == token)
+        check(device.member(person) && !device.locked(person))
+        val jobs = store.jobs()
+        val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
+            ?: return@synchronized
+        job.put("progress", "queued")
+        store.saveJobs(jobs)
+        schedule(token)
+    }
+
+    fun resume() = synchronized(lock) {
+        val token = device.deviceToken() ?: return@synchronized
+        val jobs = store.jobs()
+        val waiting = jobs.filter { it.optString("progress") in listOf("wifi", "offline") }
+        if (waiting.isNotEmpty()) {
+            waiting.forEach { it.put("progress", "queued") }
+            store.saveJobs(jobs)
+            refresh(jobs)
+        }
+        if (jobs.any { it.optString("progress") == "queued" }) schedule(token)
+    }
+
+    private fun schedule(token: String) {
+        if (pausedToken == token) {
+            pausedToken = null
+            refresh(store.jobs())
+        }
+        val version = generation
+        worker.execute {
+            while (true) {
+                val job = synchronized(lock) {
+                    if (generation != version || device.deviceToken() != token) return@execute
+                    store.jobs().firstOrNull { it.optString("progress") == "queued" }
+                        ?.also { selected = it } ?: return@execute
+                }
+                val film = Download(job)
+                val failure = try {
+                    // Publication may have succeeded just before the process stopped.
+                    if (store.file(film.person, film.id) != null) null
+                    else {
+                        val cellular = preferences()?.getBoolean("cellular") ?: job.getBoolean("cellular")
+                        val client = connect(cellular)
+                        if (client == null) {
+                            if (cellular) "offline" else "wifi"
+                        } else {
+                            synchronized(lock) {
+                                if (generation != version || device.deviceToken() != token) return@execute
+                                active = client
+                            }
+                            save(client, token, job.put("cellular", cellular), film)
+                            null
+                        }
+                    }
+                } catch (_: UnsupportedVideo) {
+                    "unsupported"
+                } catch (error: DownloadCapacity) {
+                    "space:" + error.message
+                } catch (_: Exception) { "failed" }
+                synchronized(lock) {
+                    if (generation != version) return@execute
+                    selected = null
+                    active = null
+                    progress = null
+                    val current = device.deviceToken()
+                    if (current != token) {
+                        if (current == null) notifyDownload(JSONObject().put("revoked", true))
+                        return@execute
+                    }
+                    val jobs = store.jobs()
+                    val entry = jobs.firstOrNull { same(it, job) } ?: return@synchronized
+                    if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
+                    val event = film.json().put("progress", failure)
+                    try {
+                        store.saveJobs(jobs)
+                    } catch (_: IOException) {
+                        // Stop duplicate scheduled workers until an explicit retry can persist the queue.
+                        generation++
+                        pausedToken = token
+                        refresh(store.jobs())
+                        return@execute
+                    }
+                    if (!device.locked(film.person)) notifyDownload(event)
+                }
+            }
+        }
+    }
+
+    fun cancel() = synchronized(lock) {
+        generation++
+        pausedToken = null
+        selected = null
+        active?.dispatcher?.cancelAll()
+        active = null
+        progress = null
+    }
+
+    fun close() {
+        cancel()
+        ownedWorker?.shutdownNow()
+    }
+
+    private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download) {
+        device.beginDownload(token, film).use { pending ->
+            transfer(client, token, data, film, pending)
+            if (!pending.playable(playable)) throw UnsupportedVideo()
+            report(client, film, "Etapa 3 de 3 · Salvando · ≈99% · falta ≈1 s")
+            synchronized(lock) {
+                check(active === client)
+                pending.publish()
+                report(client, film, "100%")
+            }
+        }
+    }
+
+    private fun report(client: OkHttpClient, film: Download, label: String) = synchronized(lock) {
+        check(active === client)
+        val event = film.json().put("progress", label)
+        progress = event
+        if (!device.locked(film.person)) notifyDownload(event)
+    }
+
+    private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
+                         film: Download, pending: DownloadStore.Pending) {
+        var started = 0L
+        var estimated = 0L
+        var last = -1L
+        var key = ""
+        var bytes = 0L
+        fun connected(length: Long, source: String) {
+            key = source + if (data.optBoolean("cellular")) ".mobile" else ".wifi"
+            // Seed with fixture throughput, then retain only aggregate bytes per second.
+            bytes = length
+            estimated = (length * 1000 / rates.getLong(key, 7_813_449L)).coerceAtLeast(1000)
+            started = android.os.SystemClock.elapsedRealtime()
+            report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · ${storageSize(length)} · faltam ≈${estimated / 1000 + 1} s")
+        }
+        FinderRequests(client, device).transfer(token, data.getString("household"), film, pending, ::connected) { value ->
+            if (value != last && value in 1..99) {
+                last = value
+                val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                val projected = elapsed * 100 / value
+                val weight = value.coerceAtMost(10)
+                val duration = (estimated * (10 - weight) + projected * weight) / 10
+                val seconds = duration * (100 - value) / 100_000 + 1
+                val percent = 1 + value * 98 / 100
+                report(client, film, "Etapa 2 de 3 · Baixando · ≈$percent% · ${storageSize(bytes)} · faltam ≈$seconds s")
+            }
+        }
+        val elapsed = android.os.SystemClock.elapsedRealtime() - started
+        if (elapsed >= 100 && bytes > 0) {
+            val measured = (bytes * 1000 / elapsed).coerceAtLeast(1)
+            val previous = rates.getLong(key, measured)
+            rates.edit().putLong(key, (previous * 7 + measured * 3) / 10).apply()
+        }
+    }
+}
+
+// Bind both requests to this network so a Wi-Fi loss cannot switch to cellular.
+internal fun Network.downloadClient(caps: NetworkCapabilities?, cellular: Boolean): OkHttpClient? {
+    if (!cellular && caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true &&
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) != true) return null
+    return OkHttpClient.Builder().followRedirects(false).socketFactory(socketFactory)
+        .dns(object : okhttp3.Dns {
+            override fun lookup(hostname: String) = getAllByName(hostname).toList()
+        }).build()
+}

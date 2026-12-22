@@ -11,7 +11,7 @@ import title from '../../frontend/src/fonts/archivo-condensed-latin-800.ttf?url'
 import { Palette } from './palette'
 import { ViewportRoot } from './viewport-root'
 
-// The APK's names for the faces (`android/build.gradle`, ADR 0016).
+// The APK's names for the faces (`modules/finder-device/android/build.gradle`, ADR 0016).
 const FACES = {
   'archivo-regular': regular,
   'archivo-strong': strong,

@@ -13,6 +13,6 @@ writeFileSync(at('uniwind-theme.gen.css'), uniwindTheme(tokens))
 // process sees the file just written.
 const { themeResources } = await import('./theme.ts')
 writeFileSync(
-  at('android/src/main/res/values/finder_theme.xml'),
+  at('modules/finder-device/android/src/main/res/values/finder_theme.xml'),
   themeResources(),
 )

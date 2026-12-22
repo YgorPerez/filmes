@@ -1,7 +1,8 @@
 import { fileResult, type TransferKind, type TransferStage } from './transfer'
 import { button } from './file-button'
 import { useState, useEffect } from 'react'
-import { NativeModules, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { FinderDevice } from './device'
 import { label } from './access'
 import { body } from './cinema'
 import { Details, type Report as ZipReport } from './account-zip'
@@ -16,7 +17,7 @@ const device: {
     format: string,
     operation: string,
   ): Promise<string>
-} = NativeModules.FinderDevice
+} = FinderDevice
 
 const actions: Record<TransferKind, string> = {
   import: 'Importar histórico e listas',

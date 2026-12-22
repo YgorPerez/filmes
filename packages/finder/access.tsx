@@ -23,6 +23,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import {
@@ -100,7 +101,7 @@ export function Choice({
   /** Optional when a primitive's trigger gives it (`DropdownMenuTrigger
    * asChild`, #2748). */
   onPress?: () => void
-  ref?: Ref<View>
+  ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (MainActivity).
   testID?: string
   children: ReactNode
@@ -120,7 +121,7 @@ export function Choice({
   width?: number
 }) {
   const focus = useCallback(
-    (node: View | null) => {
+    (node: ViewNode | null) => {
       node?.focus()
       if (typeof ref === 'function') return ref(node)
       if (ref) ref.current = node

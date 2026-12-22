@@ -2,6 +2,7 @@
   "name": "@filmes/finder",
   "private": true,
   "type": "module",
+  "main": "index.tsx",
   "exports": {
     "./cut-game": "./cut-game.ts",
     "./playback-terms-copy": "./playback-terms-copy.ts",
@@ -61,13 +62,15 @@
   },
   "scripts": {
     "doctor": "react-doctor --no-score --blocking warning",
-    "test": "node --test edits.test.ts episode-marks.test.ts avatars.test.ts explore-chrome.test.ts client.test.ts handoff.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts embedded-audio.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts loading.test.ts page-cache.test.ts session-view.test.ts invitation.test.ts session-access.test.ts title-page.test.ts supplied-media.test.ts source-race.test.ts playback-outcome.test.ts choice-look.test.ts cut-game.test.ts",
+    "test": "node --test app-config.test.ts edits.test.ts episode-marks.test.ts avatars.test.ts explore-chrome.test.ts client.test.ts handoff.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts embedded-audio.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts loading.test.ts page-cache.test.ts session-view.test.ts invitation.test.ts session-access.test.ts title-page.test.ts supplied-media.test.ts source-race.test.ts playback-outcome.test.ts choice-look.test.ts cut-game.test.ts",
     "typecheck": "tsc --noEmit",
-    "ui:add": "node node_modules/@react-native-reusables/cli/bin.cjs add --styling-library uniwind",
-    "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
+    "apk": "pnpm run prebuild && cd android && ./gradlew assembleDebug :finder-device:testDebugUnitTest",
+    "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android --no-install",
+    "ui:add": "node node_modules/@react-native-reusables/cli/bin.cjs add --styling-library uniwind"
   },
   "dependencies": {
     "@babel/runtime": "^7.28.0",
+    "@react-native-tvos/config-tv": "^0.1.7",
     "@rn-primitives/alert-dialog": "^1.5.2",
     "@rn-primitives/avatar": "^1.5.2",
     "@rn-primitives/checkbox": "^1.5.2",
@@ -82,10 +85,10 @@
     "@rn-primitives/toggle-group": "^1.5.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "native-react": "npm:react@19.1.0",
+    "expo": "~58.1.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-native": "npm:react-native-tvos@0.81.5-2",
+    "react-native": "npm:react-native-tvos@0.88.2-0",
     "react-native-web": "0.21.2",
     "tailwind-merge": "3.7.1",
     "tailwindcss": "^4.3.5",
@@ -95,11 +98,9 @@
   "devDependencies": {
     "@babel/core": "^7.28.0",
     "@react-native-reusables/cli": "0.7.1",
-    "@react-native/babel-preset": "0.81.5",
-    "@react-native/metro-config": "0.81.5",
     "@types/react": "^19.3.0",
     "babel-plugin-react-compiler": "^1.0.0",
-    "metro": "0.83.3",
+    "babel-preset-expo": "~58.0.26",
     "react-doctor": "^0.9.17",
     "typescript": "catalog:"
   }

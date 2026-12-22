@@ -39,7 +39,7 @@ const color = byCamelName(tokens.color) as Record<ColorName, string>
 
 /** The native files of the one family: the web's variable Archivo, cut at
  * the weights the scale uses (500, 650, and 800 condensed for titles, as on
- * the web), named by role in the APK (android/build.gradle). */
+ * the web), named by role in the APK (modules/finder-device/android/build.gradle). */
 export const font = {
   regular: 'archivo-regular',
   strong: 'archivo-strong',

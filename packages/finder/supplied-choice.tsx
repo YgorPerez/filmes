@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { NativeModules, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { FinderDevice } from './device'
 import { Choice, link as linkText } from './access'
 import { alert, body } from './cinema'
 import { suppliedReport, type SuppliedCheck } from './supplied-media'
@@ -19,7 +20,7 @@ const device: {
    * (the app checks it: React Native's URL does not parse), or null when she
    * closed the picker. */
   playSupplied(link: string | null): Promise<string | null>
-} = NativeModules.FinderDevice
+} = FinderDevice
 
 const INVALID = 'invalid'
 const LABEL = 'Usar arquivo ou link próprio'
