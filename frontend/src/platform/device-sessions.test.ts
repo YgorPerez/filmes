@@ -79,9 +79,11 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
   const { call, read } = await casaSessions(useFixture())
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
   const { session } = (await opened.json()) as { session: string }
-  expect(await (await call('sessoes', {})).json()).toMatchObject({
-    sessions: [{ id: session }],
-  })
+  const [listed] = (
+    (await (await call('sessoes', {})).json()) as { sessions: object[] }
+  ).sessions
+  expect(listed).toMatchObject({ id: session, people: ['Bruno', 'Iara'] })
+  expect(listed).not.toHaveProperty('filmTitle')
   const view = await read({ session })
   expect(view).toMatchObject({
     id: session,
@@ -126,6 +128,15 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect((await call('hoje', { session, film })).status).toBe(200)
   const after = await read({ session, revision: before.revision })
   expect(after.tonight).toMatchObject({ film, confirmed: true })
+  expect(await (await call('sessoes', {})).json()).toMatchObject({
+    sessions: [
+      {
+        id: session,
+        people: ['Bruno', 'Iara'],
+        filmTitle: after.tonight!.title,
+      },
+    ],
+  })
   expect(after).not.toHaveProperty('invite')
   expect(after).not.toHaveProperty('canConfirm')
   expect(after).not.toHaveProperty('canShareVoting')

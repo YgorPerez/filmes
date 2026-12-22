@@ -1,4 +1,4 @@
-import { personalClient } from './personal.ts'
+import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
   householdStatsOf,
@@ -858,9 +858,7 @@ export function finderClient(request: Request) {
     async sessions(this: void) {
       const { sessions } = (await request('sessoes', {
         includeTold: true,
-      })) as {
-        sessions: { id: string; date: string; told?: boolean; film?: string }[]
-      }
+      })) as { sessions: SessionListed[] }
       return sessions
     },
     /** The Sessão as its view model; null while it is still `revision`.
