@@ -1,5 +1,10 @@
 import { Fragment, type ReactNode, useRef, useState } from 'react'
-import { ScrollView, View, type ScrollViewInstance } from 'react-native'
+import {
+  ScrollView,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from 'react-native'
 import { muted } from './cinema'
 import {
   EXPLORE_ROW,
@@ -56,6 +61,7 @@ function Seat({
   selected,
   excluded,
   preferred = false,
+  onLayout,
   onPress,
 }: {
   children: ReactNode
@@ -64,11 +70,13 @@ function Seat({
   selected: boolean
   excluded?: boolean
   preferred?: boolean
+  onLayout?: (event: LayoutChangeEvent) => void
   onPress: () => void
 }) {
   return (
     <Button
       size="seat"
+      onLayout={onLayout}
       focusable
       selected={selected}
       excluded={excluded}
@@ -103,7 +111,7 @@ export function ExploreChips({
   /** Opens a facet's full screen (#2770). */
   facet: (key: string) => void
   television: boolean
-  /** The D-pad starts on the first chip (no result to start on). */
+  /** The D-pad starts on the row (no result to start on). */
   preferred?: boolean
 }) {
   const [said, setSaid] = useState('')
@@ -111,23 +119,28 @@ export function ExploreChips({
     apply(filtersOf(next, filters), key)
   }
   const scroller = useRef<ScrollViewInstance>(null)
-  // The row starts at a Destaque that is on, so it shows. Not where the TV's
-  // focus starts on another chip, which scrolls the row to itself.
-  const reveals = !television || !preferred
+  // The row starts at a Destaque that is on, so it shows. With no result to
+  // start on, the TV's focus starts there too, or on the first facet: a chip
+  // out of the row's sight would take the focus unseen (#2807).
+  const on = [...(chrome.highlights ?? []), ...chrome.shelves].find(
+    (item) => item.on,
+  )
+  const start =
+    highlight ?? (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
   const reveal = (x: number) =>
     scroller.current?.scrollTo({ x: Math.max(0, x - 16), animated: false })
   const choice = (item: ExploreChoice<unknown>, press: () => void) => (
     <View
       key={item.key}
       onLayout={
-        item.on && reveals
+        item.on || (television && item.key === start)
           ? (event) => reveal(event.nativeEvent.layout.x)
           : undefined
       }
     >
       <Seat
         selected={item.on}
-        preferred={!!highlight && item.key === highlight}
+        preferred={item.key === start}
         onPress={press}
         label={item.label + (item.on ? ', ligado' : '')}
       >
@@ -145,7 +158,12 @@ export function ExploreChips({
   ].map((chip) => (
     <Seat
       key={chip.id}
-      preferred={preferred && chip.id === chrome.quick[0]?.id}
+      preferred={chip.id === start}
+      onLayout={
+        television && chip.id === start
+          ? (event) => reveal(event.nativeEvent.layout.x)
+          : undefined
+      }
       selected={chip.on}
       onPress={() => facet(FACET_OF[chip.id])}
       label={chip.text}
