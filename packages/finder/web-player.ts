@@ -38,6 +38,7 @@ import {
 } from './converted-file'
 import { convertedPictures } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
+import { forgetLink, keepLink, keptLink, type KeptSource } from './kept-links'
 import { browserTimers, Exhausted, raceSources } from './source-race'
 import {
   CHECKED_BESIDE,
@@ -168,8 +169,8 @@ function showing(tracks: TextTrack[]) {
   return tracks.find((t) => t.mode === 'showing') ?? null
 }
 
-// No provider URLs or credentials survive a play. Preferences invalidate
-// the hint when the profile or the device quality changes.
+// The last play's file and tracks; its link is in kept-links.ts, and no
+// credential survives a play. Preferences invalidate the hint when the profile or the device quality changes.
 function titleScope({
   household,
   person,
@@ -1153,6 +1154,20 @@ function localPosition(
   return point.position
 }
 
+/** Where this browser last left the title, in ms, before the server says. */
+function devicePosition(props: FilmPlayerProps) {
+  try {
+    const key = 'finder:checkpoint:' + JSON.stringify(playScope(props))
+    const { position } = JSON.parse(
+      browserStorage()?.getItem(key) ?? '{}',
+    ) as Record<string, unknown>
+    if (Number.isSafeInteger(position)) return position as number
+  } catch {
+    /* The page's own position starts it. */
+  }
+  return props.position
+}
+
 function checkpointWriter(
   props: FilmPlayerProps,
   initial: Checkpoint,
@@ -1211,6 +1226,10 @@ function checkpointWriter(
   }
 }
 
+/** Seconds into a play from the kept link after which another device's
+ * position no longer moves her. */
+const NEAR = 15
+
 function useCheckpoint(props: FilmPlayerProps) {
   const [finished, setFinished] = useState(false)
   const position = useRef(props.position / 1000)
@@ -1226,6 +1245,23 @@ function useCheckpoint(props: FilmPlayerProps) {
     const current = (await saved.json()) as Checkpoint
     position.current = localPosition(props, current) / 1000
     write.current = checkpointWriter(props, current, setFinished)
+  }
+  /** A play from the kept link starts where this browser stopped (#2889).
+   * Gives what reads the server's position meanwhile, and goes to it when
+   * another device moved it. */
+  function startHere(live: () => HTMLVideoElement | undefined) {
+    const at = devicePosition(props) / 1000
+    position.current = at
+    return async () => {
+      if (write.current) return
+      await restore()
+      const video = live()
+      const now = video?.currentTime ?? at
+      const moved =
+        Math.abs(position.current - at) >= 1 && Math.abs(now - at) < NEAR
+      if (!moved) position.current = now
+      else if (video) video.currentTime = position.current
+    }
   }
   function startOver() {
     unsaved.current = true
@@ -1252,7 +1288,15 @@ function useCheckpoint(props: FilmPlayerProps) {
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
   }
-  return { position, restore, save, rememberPosition, finished, startOver }
+  return {
+    position,
+    restore,
+    save,
+    rememberPosition,
+    finished,
+    startOver,
+    startHere,
+  }
 }
 
 type Failure = {
@@ -1495,10 +1539,15 @@ function onlyLanguage(audio: readonly string[] = []) {
 function useSource(
   props: FilmPlayerProps,
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
-  checkpoint: { restore: () => Promise<void>; startOver: () => void },
+  checkpoint: Pick<
+    ReturnType<typeof useCheckpoint>,
+    'restore' | 'startOver' | 'startHere'
+  >,
   remember: (language?: string, switching?: boolean) => void,
+  key: string,
+  live: () => HTMLVideoElement | undefined,
 ) {
-  const { restore, startOver } = checkpoint
+  const { restore, startOver, startHere } = checkpoint
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [torrents, setTorrents] = useState<TorrentChoice>()
@@ -1925,6 +1974,66 @@ function useSource(
     }
     if (version === revision.current) show(chosen, quality)
   }
+  /** Playing from the kept link (#2889), and no frame showed yet. */
+  const replaying = useRef(false)
+  const [again, setAgain] = useState(0)
+  /** The kept link does not play: the title is searched for as if it had
+   * never been kept, its file included. */
+  function leaveReplay() {
+    replaying.current = false
+    forgetLink(browserStorage(), key)
+    controller.current?.abort()
+    revision.current++
+    attempt.current = undefined
+    setSource(undefined)
+    setAgain((n) => n + 1)
+  }
+  function replay(
+    kept: KeptSource,
+    quality: number,
+    version: number,
+    recovery: Omit<RecoveryOptions, 'trace'>,
+  ) {
+    const { fileId } = kept
+    const current = () => version === revision.current
+    replaying.current = true
+    listed.current = kept
+    const shown = engine.reopen(kept)
+    const readPosition = startHere(live)
+    show(shown, quality)
+    window.setTimeout(() => {
+      if (current() && replaying.current && !live()) leaveReplay()
+    }, LINK_WAIT_MS)
+    function stop(error: unknown) {
+      const reason =
+        error instanceof AdvanceSource
+          ? error.step.fileId === fileId && error.step.reason
+          : error instanceof PlaybackProblem && error.code
+      if (reason === 'file_restricted') blocked.current.add(fileId!)
+      if (blocked.current.has(fileId!)) return leaveReplay()
+      if (!refuses(error)) return
+      forgetLink(browserStorage(), key)
+      replaying.current = false
+      revision.current++
+      setSource(undefined)
+      fail(failureOf(error, props, { from: 0, mediaFailed: false }))
+    }
+    async function confirm() {
+      const device = readMaxQuality(browserStorage())
+      const answer = await engine.confirm(Math.min(device, quality || device), {
+        ...recovery,
+        skipped: () => undefined,
+        trace: trace.begin('start'),
+      })
+      if (!current()) return
+      relist(shown, shown.sourceDetails ?? [], answer, fileId)
+      setSource((now) => now && { ...now, ...around(answer, fileId) })
+    }
+    void untilOnline(readPosition, current).catch(() => undefined)
+    void untilOnline(confirm, current).catch((error: unknown) => {
+      if (current()) stop(error)
+    })
+  }
   function mediaFailure(trigger: 'silent' | 'stalled' | 'error') {
     trace.media(trigger)
     if (attempt.current && attempt.current.fileId === source?.fileId)
@@ -1954,6 +2063,8 @@ function useSource(
       (mediaFailed && failure?.mediaFailed)
     )
       return
+    if (mediaFailed && replaying.current) return leaveReplay()
+    replaying.current = false
     stopSeeking()
     setVlc(undefined)
     setLanguageInApp(undefined)
@@ -2047,6 +2158,16 @@ function useSource(
       ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
     }
+    const kept =
+      automatic && !from && !avoid && !source && !failure
+        ? keptLink(browserStorage(), key)
+        : undefined
+    if (
+      kept?.fileId &&
+      kept.fileId === previousPlay(props).fileId &&
+      !blocked.current.has(kept.fileId)
+    )
+      return replay(kept, quality, version, recovery)
     setPending(true)
     setFailure(undefined)
     held.current = undefined
@@ -2655,6 +2776,9 @@ function useSource(
       startOnce()
     }
   }, [props.resumeNow])
+  useEffect(() => {
+    if (again) startOnce()
+  }, [again])
   /** The server's subtitles for `shown`, while it is still the source. */
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
@@ -2691,6 +2815,7 @@ function useSource(
   /** Plays a file or link she gave, already opened on this device: a play
    * in flight stops, and its late answer is dropped. */
   function supply(url: string) {
+    replaying.current = false
     controller.current?.abort()
     stopSeeking()
     revision.current++
@@ -2764,12 +2889,66 @@ function useSource(
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
     recovered: () => {
+      replaying.current = false
       if (!pending) setRecovering('')
       setTorrents(undefined)
       if (attempt.current?.fileId === source?.fileId) report(true)
       if (!pending) seekPreferred()
     },
   }
+}
+
+/** How long the kept link has to show the film; then the title is searched
+ * for (#2889). */
+const LINK_WAIT_MS = 10_000
+
+/** The server refuses the play itself, not a source of it. */
+function refuses(error: unknown) {
+  if (error instanceof TermsRequired) return true
+  return (
+    error instanceof PlaybackProblem &&
+    (error.code === 'forbidden' ||
+      ['rules', 'session', 'profile', 'playback'].includes(
+        recoveryKind(error.code),
+      ))
+  )
+}
+
+/** `ask`, again every 5 s while the server cannot be reached: the film plays
+ * from its link meanwhile. */
+async function untilOnline(ask: () => Promise<void>, current: () => boolean) {
+  while (current()) {
+    try {
+      return await ask()
+    } catch (error) {
+      if (
+        error instanceof PlaybackProblem
+          ? !['network_error', 'network_timeout', 'network_offline'].includes(
+              error.code,
+            )
+          : !(error instanceof TypeError)
+      )
+        throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5_000))
+  }
+}
+
+/** What the server says around the file that already plays; an answer for
+ * another file leaves out what is that file's. */
+function around(answer: Source, playing: string | undefined): Partial<Source> {
+  const { nextEpisode, allEpisodes, seasonEpisodes, markers, originalAudio } =
+    answer
+  const title = {
+    nextEpisode,
+    allEpisodes,
+    seasonEpisodes,
+    markers,
+    originalAudio,
+  }
+  if (answer.fileId !== playing) return title
+  const { audioFile, styledSubtitles, linkId } = answer
+  return { ...title, audioFile, styledSubtitles, linkId }
 }
 
 /** A torrent this computer plays, by the Motor or by the page itself. */
@@ -2948,11 +3127,12 @@ function browserCapabilities() {
 function conversion(
   props: FilmPlayerProps,
   download: string,
-  { next, audio, sourceDetails }: Source,
+  { next, audio, sourceDetails }: KeptSource,
 ): Conversion {
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
   let asked: ReturnType<Conversion['ask']> | undefined
   return {
+    download,
     oneLanguage: audio?.length === 1,
     ask: async () => {
       if (converterRests(download)) return undefined
@@ -3396,6 +3576,37 @@ function useLocalEngine(props: FilmPlayerProps) {
       recovery,
     )
   }
+  /** The source of a kept link, as it played (#2889). */
+  function reopen({ download, ...kept }: KeptSource): Source {
+    return {
+      ...kept,
+      sources: [kept.next],
+      converted: download ? conversion(props, download, kept) : undefined,
+    }
+  }
+  /** What the server says of the title while it plays from the kept link:
+   * the play's own request, and nothing of the answer is opened. */
+  async function confirm(cap: number, recovery: RecoveryOptions) {
+    const local = await engine.known()
+    if (local) {
+      torrentOnly.current = true
+      motor.current = besideMotor(local)
+    }
+    return request<Source>(
+      {
+        ...options(cap),
+        from: 0,
+        check: true,
+        ...(motor.current ?? {
+          browser: true,
+          independent: true,
+          webTorrents: browserTorrents() || undefined,
+          remux: remux || undefined,
+        }),
+      },
+      recovery,
+    )
+  }
   function external(from: number, cap: number, recovery: RecoveryOptions) {
     return request<Source>({ ...options(cap), from, browser: true }, recovery)
   }
@@ -3407,6 +3618,8 @@ function useLocalEngine(props: FilmPlayerProps) {
     resolve,
     refresh,
     external,
+    reopen,
+    confirm,
     peerless,
     activate: engine.activate,
   }
@@ -3553,6 +3766,11 @@ export function usePlayer(
         if (language) selection.current.audio = language
         if (switching) video.pause()
       }
+    },
+    key,
+    () => {
+      const video = current.current
+      return video && !video.error && video.readyState ? video : undefined
     },
   )
   const { found, stalledVideo, languageInApp, ...shared } = controls
@@ -3723,6 +3941,7 @@ export function usePlayer(
       successful.current = current.current
       if (current.current)
         keepPlay(key, fileId, selection.current, current.current)
+      if (shown) keepLink(browserStorage(), key, shown)
     },
     cacheScope: cacheScope(props),
     /** While another language stands in for the profile's, which did not

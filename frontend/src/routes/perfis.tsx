@@ -1,3 +1,5 @@
+import { forgetLinks } from '@filmes/finder/kept-links'
+import { browserStorage } from '@filmes/finder/settings'
 import {
   episodeCounts,
   confirmEpisodes,
@@ -471,7 +473,12 @@ function Settings({ data, className }: { data: View; className: string }) {
       ) : ajustes === 'casa' ? (
         <HouseholdSettings name={data.name} household={data.household} />
       ) : (
-        <DeviceSettings signOut={forgetLastViewers} />
+        <DeviceSettings
+          signOut={() => {
+            forgetLastViewers()
+            forgetLinks(browserStorage())
+          }}
+        />
       )}
     </div>
   )
