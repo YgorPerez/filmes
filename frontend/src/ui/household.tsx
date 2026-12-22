@@ -1060,6 +1060,15 @@ async function verifyDebrid(household: string, enabled: boolean) {
   }
   return { status, messages }
 }
+/** What a verified key lets the Casa's devices do. */
+const DebridNotice = () => (
+  <p className="text-meta text-ink-2">
+    Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos à
+    sua conta e consumir sua cota. Use apenas conteúdo autorizado. A chave não é
+    enviada aos add-ons de torrent.
+  </p>
+)
+
 // The Casa's debrid service and key (#1812): the key is write-only, so the
 // page only says which service and since when.
 function RealDebrid({
@@ -1101,12 +1110,12 @@ function RealDebrid({
               ? 'Real-Debrid ativo para esta chave.'
               : 'Chave salva. Falta verificar e ativar a reprodução.')}
       </p>
-      <p className="text-meta text-ink-2">
-        Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar
-        arquivos à sua conta e consumir sua cota. Use apenas conteúdo
-        autorizado. A chave não é enviada aos add-ons de torrent.
-      </p>
-      <Button disabled={busy} onClick={() => void verify(true)}>
+      <DebridNotice />
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() => void verify(true)}
+      >
         {active ? 'Verificar chave' : 'Verificar chave e ativar o Real-Debrid'}
       </Button>
       {active && (

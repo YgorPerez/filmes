@@ -73,6 +73,11 @@ export function buttonVariants({
   return cx(base, 'disabled:cursor-default disabled:opacity-60', className)
 }
 
+/** A velvet of the Cartaz that steps down to the secondary's look while an action bar holds the window's foot
+ * (`data-action-bar`: the reply's Enviar), so the screen keeps one velvet (#2731). */
+export const BAR_OUTLINE =
+  'in-[body:has([data-action-bar])]:border-(length:--border-width-stroke) in-[body:has([data-action-bar])]:border-line-strong in-[body:has([data-action-bar])]:bg-raised in-[body:has([data-action-bar])]:text-fg in-[body:has([data-action-bar])]:hover:border-fg in-[body:has([data-action-bar])]:hover:brightness-100'
+
 // "Traga o seu gosto" (#1512) and, for another Pessoa, "Traga o gosto de João" (#1538): every source the import
 // reads.
 
