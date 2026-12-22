@@ -7,8 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
 import android.provider.Settings
-import android.view.Gravity
-import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.pow
@@ -31,7 +29,7 @@ internal object CutRules {
 
 /** The cut and the drawn marker share one clock, independent of buffer
  * updates; the record stays on the device. */
-internal class CutGame(context: Context, tv: Boolean) : TextView(context) {
+internal class CutGame(context: Context, tv: Boolean) : SteadyText(context) {
     private val prompt = if (tv) "Acertar o corte · OK na hora certa" else "Acertar o corte · Toque na hora certa"
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val unit = resources.displayMetrics.density * if (tv) 1.4f else 1f
@@ -43,7 +41,6 @@ internal class CutGame(context: Context, tv: Boolean) : TextView(context) {
 
     init {
         visibility = GONE
-        gravity = Gravity.CENTER
         typeface = cinemaFont("archivo-strong")
         textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_m)
         setTextColor(token(R.color.finder_fg))

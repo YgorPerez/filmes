@@ -204,6 +204,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/reaction|reacao|comment|comentario|hearts/, ['reactions.e2e.ts']],
   [/release|lancamento/, ['releases.e2e.ts']],
   [/seen-check|ja-vi/, ['seen-check.e2e.ts']],
+  [/process-exit|vite\.config|deploy-plan/, ['server-exit.e2e.ts']],
   [/session-link|participar|cartao/, ['session-link-card.e2e.ts']],
   [/quick-reaction|como-foi|participar|cartao/, ['quick-reaction-card.e2e.ts']],
   [

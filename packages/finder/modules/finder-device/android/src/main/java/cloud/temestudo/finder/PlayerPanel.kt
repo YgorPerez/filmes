@@ -321,6 +321,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                     setTextColor(token(R.color.finder_fg))
                     fontFeatureSettings = "tnum"
                     minWidth = dp(84)
+                    setPadding(dp(12), 0, dp(12), 0)
                 })
                 line.addView(up)
                 body.addView(line)

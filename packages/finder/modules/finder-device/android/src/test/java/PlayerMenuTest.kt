@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -130,5 +131,14 @@ class PlayerMenuTest {
         assertEquals("Fonte 3", sourceSummary(details, 3))
         assertEquals("Fonte 2", sourceSummary(null, 2))
         assertNull(sourceSummary(null, 0))
+    }
+
+    @Test fun everyRowOfOpcoesHasItsOwnIcon() {
+        val rows = optionRows(source = source, speed = speedSection(1f) {}, quality = qualitySection(0) {},
+            appearance = appearanceRow(SubtitleAppearance(), false, {}) {}, float = {}, settings = {},
+            remote = remoteRow("4821", emptyList()) {}, picture = PanelSection("picture", "Imagem"))
+        assertTrue(rows.any { it.label == "Imagem" })
+        assertEquals(rows.map { it.label }, rows.distinctBy { it.icon }.map { it.label })
+        assertNotEquals(R.drawable.player_tracks, rows.single { it.label == "Aparência da legenda" }.icon)
     }
 }

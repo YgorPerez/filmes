@@ -4,6 +4,7 @@
 // nitro).
 import { playwright } from 'vite-plus/test/browser-playwright'
 import { defineConfig, mergeConfig } from 'vite-plus'
+import { localWorkers } from '../scripts/local-workers.ts'
 import storybookConfig from './.storybook/vite.config.ts'
 
 export default mergeConfig(
@@ -12,8 +13,10 @@ export default mergeConfig(
     test: {
       name: 'stories',
       include: ['src/platform/storybook/*.browser.test.tsx'],
+      globalSetup: ['../scripts/end-with-runner.ts'],
       setupFiles: ['.storybook/vitest.setup.ts'],
       testTimeout: 30_000,
+      maxWorkers: localWorkers(1),
       // Vitest's server for Chrome, on 63315 unless `STORIES_PORT` picks
       // another: two checkouts running the stories at once need two.
       api: { port: Number(process.env.STORIES_PORT ?? 63315) },

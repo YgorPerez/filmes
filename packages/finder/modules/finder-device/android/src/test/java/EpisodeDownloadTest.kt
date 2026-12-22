@@ -392,6 +392,30 @@ class EpisodeDownloadTest {
         fun write(slot: Int, value: String?) { slots[slot] = value }
     }
 
+    @Config(shadows = [OfflinePreferences::class, PausedTitle::class, PlayerEnd::class])
+    @Test fun aDownloadThatEndedPlaysAgainFromTheStart() {
+        OfflinePreferences.slots.clear()
+        pair(token)
+        phone().enqueue(season, token)
+        tasks.removeFirst().run()
+        device.revoke(token)
+        val intent = android.content.Intent(app, ViewingActivity::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
+        controller.get().store = FinderStore(app)
+        val content = controller.setup().get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        val player = content.allViews.filterIsInstance<PhoneVideo>().single().view!!.player!!
+        player.seekTo(13_000)
+        player.playWhenReady = true
+        PlayerEnd.ended = true
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        content.allViews.filterIsInstance<Button>().single { it.contentDescription == "Reproduzir" }.performClick()
+        PlayerEnd.ended = false
+        assertTrue(player.playWhenReady)
+        assertEquals(0L, player.currentPosition)
+        controller.pause().stop().destroy()
+    }
+
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun theOfflinePlayerCanReturnToAnEarlierDownloadWithoutNetworkWork() {
         OfflinePreferences.slots.clear()
@@ -410,6 +434,8 @@ class EpisodeDownloadTest {
         val buttons = content.allViews.filterIsInstance<Button>()
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
+        // The saved title holds the show, the code and the name; the bar says each once.
+        assertTrue(content.allViews.filterIsInstance<android.widget.TextView>().any { it.text.toString() == "Vila Serena · T2E2 · O Farol" })
         video.view!!.player!!.seekTo(13000)
         buttons.single { it.contentDescription == "Episódios" }.performClick()
         assertTrue(buttons.single { it.text.endsWith("T2E2 · O Farol") }.isSelected)
