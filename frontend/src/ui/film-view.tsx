@@ -138,7 +138,8 @@ import { useVisitorSignIn } from './visitor-sign-in'
 import { type FilmViewData, filmViewQuery, answerOf } from './my-taste-queries'
 import { hasMore, shelfOf } from '#/content/gallery-search'
 import { initialsOf } from './social-queries'
-import { PosterCard } from './ds/poster'
+import { cardLabel, type SeenMark } from '@filmes/finder/title-card'
+import { CARD_LINK, FinderCard } from './ds/finder-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { Segmented } from './ds/segmented'
 import { publicListPath } from '#/content/session-request'
@@ -3427,17 +3428,33 @@ function RoleShelf({
     >
       {shelfOf(role).map((film) => (
         <ShelfItem key={film.id}>
-          <PosterCard
-            film={{
-              title: film.title,
-              year: film.year,
-              posterUrl: covers[film.id] ?? null,
-            }}
-            href={`/filme/${film.id}`}
-          />
+          <RoleCard film={film} poster={covers[film.id] ?? null} />
         </ShelfItem>
       ))}
     </ShelfRow>
+  )
+}
+
+/** A film of a role's shelf on the one title card (#2718). */
+function RoleCard({ film, poster }: { film: NameFilm; poster: string | null }) {
+  const seen: SeenMark | null =
+    film.viewer?.rating ?? (film.viewer?.seen ? 'seen' : null)
+  const card = {
+    id: film.id,
+    title: film.title,
+    year: film.year,
+    poster,
+    imdbRating: film.imdbRating,
+    seen,
+  }
+  return (
+    <AppLink
+      href={`/filme/${film.id}`}
+      aria-label={cardLabel(card)}
+      className={CARD_LINK}
+    >
+      <FinderCard film={card} />
+    </AppLink>
   )
 }
 

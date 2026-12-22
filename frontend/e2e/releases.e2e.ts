@@ -233,10 +233,14 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   await sheet.getByRole('button', { name: 'Quero ver' }).click()
   await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
   await page.keyboard.press('Escape')
-  await expect(card.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
+  // The cover's ⋯ menu says it too (#2718).
+  await card.getByRole('button', { name: /^Opções: / }).click()
+  const menu = page.getByRole('dialog', { name: 'Deserto Branco' })
+  await expect(menu.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
+  await page.keyboard.press('Escape')
   await cover.click()
   await sheet.getByRole('button', { name: 'Nota 7', exact: true }).click()
   await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)
