@@ -77,8 +77,10 @@ const RUNS_SLOW_ENGINE_TESTS = [
 export const SMOKE_E2E = ['login.e2e.ts', 'perf-budget.e2e.ts'] as const
 
 /** What Storybook builds and tests: UI pieces, styles, fonts, Storybook config
- * and stand-ins, public assets, and the story linter. */
+ * and stand-ins, public assets, the story linter, and the finder's screens,
+ * styles and stories (#2722). */
 const RUNS_STORIES = [
+  /^packages\/finder\/(?![^/]*\.test\.ts$)[^/]+\.(tsx?|css)$/,
   /^frontend\/src\/ui\//,
   /^frontend\/src\/styles\.css$/,
   /^frontend\/src\/fonts\//,
