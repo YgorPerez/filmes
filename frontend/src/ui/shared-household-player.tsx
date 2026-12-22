@@ -9,9 +9,7 @@ import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
-  offerGroups,
   TITLE_PAGE,
-  titleShortcuts,
   type TitlePage,
 } from '@filmes/finder/title-page'
 import { useRouter } from '@tanstack/react-router'
@@ -25,6 +23,7 @@ import { Avatar } from './ds/avatar'
 import { buttonClass } from './ds/button-class'
 import { EpisodeAction, FilmPlayer } from './film-watch'
 import { EpisodePreview, useSeason } from './season-previews'
+import { CasaSections } from './shared-household-title'
 import { activeViewer } from './shared-household-viewer'
 import { useShowControls } from './show-controls'
 
@@ -54,78 +53,38 @@ function CasaTitle({
   }
   const { you } = page
   return (
-    <section aria-label="Sobre o título" className="flex flex-col gap-3">
-      <h2 className="text-title-s">Para {name}</h2>
-      {you?.rating != null && (
-        <p>
-          Nota de {name} · {you.rating}/10
-        </p>
-      )}
-      {you?.predicted && <p>{you.predicted.caption}</p>}
-      <div className="flex flex-wrap gap-2">
-        {you?.actions.map((item) => {
-          const key =
-            item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind
-          return (
-            <button
-              key={key}
-              className={buttonClass({ variant: 'secondary' })}
-              disabled={status === 'Salvando…'}
-              onClick={() => void save(key)}
-            >
-              {actionLabel(item)}
-            </button>
-          )
-        })}
+    <section aria-label="Sobre o título" className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <h2 className="text-title-m">Para {name}</h2>
+        {you?.rating != null && (
+          <p className="text-body-m">
+            Nota de {name} · {you.rating}/10
+          </p>
+        )}
+        {you?.predicted && (
+          <p className="text-body-m">{you.predicted.caption}</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {you?.actions.map((item) => {
+            const key =
+              item.kind === 'unveto' ? item.kind + ':' + item.id : item.kind
+            return (
+              <button
+                key={key}
+                className={buttonClass({ variant: 'secondary' })}
+                disabled={status === 'Salvando…'}
+                onClick={() => void save(key)}
+              >
+                {actionLabel(item)}
+              </button>
+            )
+          })}
+        </div>
+        {status && <p role="status">{status}</p>}
       </div>
-      {status && <p role="status">{status}</p>}
-      <CasaShortcuts page={page} />
+      <CasaSections page={page} />
     </section>
   )
-}
-
-function CasaOffers({ watch }: { watch: TitlePage['watch'] }) {
-  if (!watch) return TITLE_PAGE.unavailable
-  const groups = offerGroups(watch)
-  return (
-    <>
-      {groups.length
-        ? groups.map((group) => (
-            <p key={group.label}>
-              {group.label} ·{' '}
-              {group.offers.map((offer) => offer.name).join(', ')}
-            </p>
-          ))
-        : TITLE_PAGE.noOffer}
-      <p className="text-caption text-fg-2">
-        {TITLE_PAGE.checked(watch.checkedOn)}
-      </p>
-    </>
-  )
-}
-
-function CasaShortcuts({ page }: { page: TitlePage }) {
-  const { about, you } = page
-  const content = {
-    why: you?.why.length
-      ? you.why.map((line) => <p key={line.text}>{line.text}</p>)
-      : TITLE_PAGE.noReasons,
-    watch: <CasaOffers watch={page.watch} />,
-    cast: about.cast?.map((person) => person.name).join(', '),
-    ficha: about.ficha?.map((row) => (
-      <p key={row.label}>
-        {row.label} · {row.value}
-      </p>
-    )),
-  }
-  return titleShortcuts(page).map((key) => (
-    <details key={key}>
-      <summary className="cursor-pointer py-2 text-control-m text-brand-ink">
-        {TITLE_PAGE[key]}
-      </summary>
-      {content[key]}
-    </details>
-  ))
 }
 
 function playsImmediately(continuar: string | undefined, item: Film) {

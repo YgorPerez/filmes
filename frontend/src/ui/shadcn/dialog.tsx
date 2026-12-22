@@ -1,5 +1,7 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
+import { useState } from 'react'
 import { cx } from '../ds/cx'
+import { themeOf } from '../ds/theme-of'
 
 // shadcn's Dialog (#2717), on Base UI, as `button.tsx` is shadcn's Button: the pieces the CLI wrote (`pnpm dlx
 // shadcn@latest add dialog`), redrawn for the room and cut to the ones a screen uses. `DialogContent` is the scrim and
@@ -33,23 +35,34 @@ export function DialogContent({
   children,
   ...props
 }: DialogPrimitive.Popup.Props) {
+  // The portal leaves the screen: the panel takes its room along.
+  const [theme, setTheme] = useState<string>()
   return (
-    <DialogPrimitive.Portal>
-      <DialogPrimitive.Backdrop
-        data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
+    <>
+      <span
+        hidden
+        ref={(anchor) => {
+          if (anchor) setTheme(themeOf(anchor))
+        }}
       />
-      <DialogPrimitive.Popup
-        data-slot="dialog-content"
-        className={cx(
-          'fixed z-50 flex flex-col bg-raised font-ui text-fg outline-none transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
-          'inset-0 h-dvh w-full',
-          String(className ?? ''),
-        )}
-        {...props}
-      >
-        {children}
-      </DialogPrimitive.Popup>
-    </DialogPrimitive.Portal>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop
+          data-slot="dialog-overlay"
+          className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
+        />
+        <DialogPrimitive.Popup
+          data-slot="dialog-content"
+          data-theme={theme}
+          className={cx(
+            'fixed z-50 flex flex-col bg-raised font-ui text-fg outline-none transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
+            'inset-0 h-dvh w-full',
+            String(className ?? ''),
+          )}
+          {...props}
+        >
+          {children}
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </>
   )
 }

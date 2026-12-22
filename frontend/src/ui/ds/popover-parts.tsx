@@ -24,6 +24,7 @@ import {
   type MenuLinkProps,
   type PopoverProps,
 } from './popover-shared'
+import { themeOf } from './theme-of'
 
 // What `popover.tsx` loads on the first press: the menus and panels whole, on shadcn's pieces over Base UI.
 
@@ -46,10 +47,6 @@ function MenuLinkRow({
     </DropdownMenuLinkItem>
   )
 }
-
-/** The room of the screen around `element`: a popup in the body keeps it. */
-const themeOf = (element: HTMLElement | null) =>
-  element?.closest('[data-theme]')?.getAttribute('data-theme') ?? undefined
 
 type PanelProps = Omit<PopoverProps, 'kind' | 'children' | 'defaultOpen'> & {
   open: boolean

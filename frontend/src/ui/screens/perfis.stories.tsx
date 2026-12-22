@@ -3,7 +3,7 @@ import { forgetLastViewers } from '@filmes/finder/web-discovery'
 import { SharedHouseholdPage } from '../shared-household'
 import { onScreen } from './screen.fixture'
 import {
-  EXPLORE,
+  explored,
   FILM,
   HOME,
   LOCKED,
@@ -48,12 +48,31 @@ export const WebHome: Story = {
   args: { data: HOME, ...at({ pessoa: 'bruno' }) },
 }
 
-export const WebExplore: Story = {
+const explore = (
+  filters: Record<string, string>,
+  answer?: Parameters<typeof explored>[1],
+): Story => ({
   args: {
-    data: EXPLORE,
-    ...at({ pessoa: 'bruno', explorar: 'ordem=prevista' }),
+    data: explored(filters, answer),
+    ...at({
+      pessoa: 'bruno',
+      explorar: new URLSearchParams(filters).toString() || 'todos',
+    }),
   },
-}
+})
+
+export const WebExplore: Story = explore({
+  genero: 'Drama',
+  ordem: 'prevista',
+})
+
+/** With Iara: who watches is a chip, and a group has no order. */
+export const WebExploreGroup: Story = explore({ grupo: 'iara' })
+
+export const WebExploreEmpty: Story = explore(
+  { q: 'farol', genero: 'Horror' },
+  { films: [], total: 0 },
+)
 
 export const WebFilm: Story = {
   args: { data: FILM, ...at({ pessoa: 'bruno', filme: 'tt9000101' }) },

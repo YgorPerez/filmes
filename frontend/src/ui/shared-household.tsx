@@ -11,17 +11,17 @@ import type {
   SharedHouseholdAsk,
   SharedHouseholdView as View,
 } from '#/content/shared-household'
-import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { Avatar } from './ds/avatar'
 import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
-import { TriChip } from './ds/chip'
 import { cx } from './ds/cx'
+import { TextField } from './ds/field'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
   FinderHome,
 } from './ds/finder-home'
-import { Alert } from './ds/notice'
+import { Alert, EmptyState } from './ds/notice'
+import { ScreenBackLink } from './ds/page-head'
 import { TabBar } from './ds/tab-bar'
 import {
   DeviceSettings,
@@ -30,12 +30,13 @@ import {
   SettingsMenu,
   type SettingsArea,
 } from './finder-settings'
-import { useCount } from './list-filters'
 import { HouseholdLoginForm } from './login'
 import { AppLink, OutsideShell } from './outside-shell'
+import { CasaExploreHead } from './shared-household-explore'
 import { CasaGrid } from './shared-household-grid'
 import { useTitleOrigin } from './shared-household-origin'
 import { CasaPlayer } from './shared-household-player'
+import { CasaViewers } from './shared-household-title'
 import { activeViewer, GridRating } from './shared-household-viewer'
 import { ProfileFilm } from './shelf-page'
 
@@ -55,14 +56,21 @@ function profileFrame(
   selected: View['selected'] | undefined,
   { explorar, filme, ajustes }: SharedHouseholdSearch,
 ) {
-  const viewing = !!selected && !ajustes
+  // What fills the page: the home, Explorar's grid, or a column.
+  const kind =
+    !selected || ajustes || filme
+      ? 'page'
+      : explorar === undefined
+        ? 'home'
+        : 'explore'
   return {
-    home: viewing && explorar === undefined && !filme,
+    home: kind === 'home',
+    frame: FRAME[kind],
     palette: viewerTheme(
-      viewing,
+      !ajustes,
       activeViewer(selected)?.playbackProfile.theme,
     ),
-  }
+  } as const
 }
 
 type PageProps = {
@@ -80,8 +88,7 @@ type PageProps = {
 export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
   const selected = data?.selected
   useTitleOrigin(data, search)
-  const { home, palette } = profileFrame(selected, search)
-  const frame = home ? FRAME.home : FRAME.page
+  const { home, frame, palette } = profileFrame(selected, search)
   return (
     <OutsideShell
       palette={palette}
@@ -131,7 +138,10 @@ function Casa({
       {selected ? (
         <div
           data-theme="dark"
-          className="flex flex-col gap-4 bg-canvas text-fg scheme-dark"
+          className={cx(
+            'flex flex-col bg-canvas text-fg scheme-dark',
+            filme ? 'gap-6' : 'gap-4',
+          )}
         >
           <GridRating value={{ chooser: activeViewer(selected), ask }}>
             <Browser
@@ -176,6 +186,10 @@ const FRAME = {
     page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
     settings: 'contents',
   },
+  explore: {
+    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6',
+    settings: 'contents',
+  },
   home: {
     page: 'flex w-full flex-col',
     settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
@@ -198,7 +212,7 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
                 : 'today'
           }
           hrefs={{
-            ...homeLinks(selected),
+            ...homeLinks(selected, search.explorar),
             you: settingsPath(search, 'perfil'),
           }}
         />
@@ -359,19 +373,16 @@ function Unlock({
             <input key={name} type="hidden" name={name} value={value} />
           ),
       )}
-      <label className="flex flex-col gap-2">
-        PIN de {name}
-        <input
-          className="min-h-touch rounded-md border border-line bg-surface px-3"
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
-          name="pin"
-          required
-          pattern="[0-9]{4}"
-          maxLength={4}
-        />
-      </label>
+      <TextField
+        label={`PIN de ${name}`}
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        name="pin"
+        required
+        pattern="[0-9]{4}"
+        maxLength={4}
+      />
       <button type="submit" className={buttonClass({ variant: 'primary' })}>
         Desbloquear
       </button>
@@ -384,22 +395,16 @@ function Unlock({
 
 const Browser = createWebDiscovery({
   Home: FinderHome,
-  TriChip,
-  useTotal: (person, filters) =>
-    useCount(
-      { person, filters },
-      !filters.servico && !filters['sem-servico'],
-      countDraft,
-    ),
   Shelf: CasaGrid,
   Detail: ProfileFilm,
+  Viewers: CasaViewers,
+  Back: ScreenBackLink,
+  ExploreHead: CasaExploreHead,
+  Empty: ({ title, action }) => (
+    <EmptyState icon="search" title={title} action={action}>
+      Tente outras palavras ou menos filtros.
+    </EmptyState>
+  ),
   Alert,
-  lookup: (person, field, query) =>
-    lookupOptions({ data: { person, field, query } }),
-  primary: buttonClass({ className: 'self-start' }),
-  chip: buttonClass({
-    variant: 'secondary',
-    className: 'aria-pressed:bg-brand-tint aria-pressed:border-brand',
-  }),
-  backClass: buttonClass({ variant: 'secondary', className: 'self-start' }),
+  secondary: buttonClass({ variant: 'secondary', className: 'self-start' }),
 })

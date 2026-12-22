@@ -1470,7 +1470,10 @@ test('Bruno returns from Casa title details to the same filtered result', async 
     page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
   ).toBeVisible()
   await snap(page, info, 'casa-title-bruno')
-  await page.getByRole('link', { name: 'Voltar a Explorar' }).click()
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Explorar', exact: true })
+    .click()
   await expect(card).toBeFocused()
   expect(new URL(page.url()).searchParams.get('explorar')).toBe(
     query.toString(),
@@ -1699,10 +1702,7 @@ async function selectGroup(
   for (const name of ['Teo', ...names.filter((name) => name !== 'Teo')])
     await page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
-  if (explore) {
-    await page.getByRole('link', { name: 'Explorar' }).click()
-    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
-  }
+  if (explore) await page.getByRole('link', { name: 'Explorar' }).click()
 }
 
 async function enterCasa(page: Page) {
@@ -3632,10 +3632,12 @@ async function findNorthernStation(
   await snap(page, info, entry === 'Casa' ? 'casa-home' : 'personal-home')
   await explore.click()
   if (entry === 'Casa') {
-    await page.getByRole('button', { name: /^Tipo/ }).first().click()
-    await page.getByRole('button', { name: 'Séries', exact: true }).click()
-    await page.getByLabel('Buscar um título').fill('Norte')
-    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+    await page.getByRole('link', { name: 'Séries', exact: true }).click()
+    const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await expect(page).toHaveURL(/explorar=tipo/)
+    await reactHydrated(search)
+    await search.fill('Norte')
+    await search.press('Enter')
   } else {
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
     const field = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
@@ -3754,10 +3756,9 @@ if (process.env.E2E_PARITY === '1') {
           label: node.getAttribute('aria-label'),
           facts: node.textContent,
         }))
-        const field =
-          entry === 'Casa'
-            ? page.getByLabel('Buscar um título')
-            : page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+        const field = page.getByRole('searchbox', {
+          name: 'Buscar no Catálogo',
+        })
         await expect(field).toHaveValue('Norte')
         await info.attach('journey', {
           body: JSON.stringify({
