@@ -275,6 +275,52 @@ class TorrentPlaybackTest {
         }
     }
 
+    private val link = "https://cdn.example/film.mkv"
+    private fun debrid() = JSONObject().put("url", link).put("next", 1).put("fileId", "a".repeat(64))
+
+    /** Plays the film from its Real-Debrid link to [at], and leaves. */
+    private fun playedLinkTo(at: Long) {
+        phone.answer(debrid())
+        idle()
+        PlayerEvents.listener.onRenderedFirstFrame()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        video.view!!.player!!.pause()
+        video.view!!.player!!.seekTo(at)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        controller.pause().stop().destroy()
+    }
+
+    /** #2889: nor for a Real-Debrid link. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatPlayedFromALinkStartsFromItWhereItStoppedAndKeepsPlayingWhenTheServerAnswers() {
+        playedLinkTo(17_000)
+        again { phone, player ->
+            val first = player()!!
+            assertEquals(link, first.url)
+            assertEquals(17_000L, first.currentPosition)
+            assertEquals(1, phone.asked.size)
+            PlayerEvents.listener.onRenderedFirstFrame()
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            phone.answer(debrid().put("url", "https://cdn.example/another-link.mkv"))
+            idle()
+            assertSame(first, player())
+            assertEquals(1, phone.asked.size)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aKeptLinkThatNoLongerAnswersIsSearchedForAgain() {
+        playedLinkTo(17_000)
+        again { phone, player ->
+            assertEquals(link, player()!!.url)
+            PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException(
+                "gone", null, androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS))
+            idle()
+            assertNull(player())
+            assertEquals(2, phone.asked.size)
+        }
+    }
+
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun aRefusalFromTheServerStopsWhatTheDevicePlays() {
         playedTo(17_000)
