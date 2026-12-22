@@ -5,6 +5,7 @@ import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
+import { playbackFile, preferLastFile } from '../../server/playback-file'
 import {
   aggregates,
   forgetPlaybackAggregates,
@@ -1657,6 +1658,89 @@ test('without Real-Debrid, the torrents handed off to a browser name the languag
   ).toBeUndefined()
 })
 
+test('a device that checks torrents side by side learns each one it plays by its own peers, and an older one does not (#2699)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const hash = 'b'.repeat(40)
+  stubRealDebrid('check-torrents', undefined, [
+    {
+      name: 'Torrentio 720p',
+      title: 'Film.2021.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+      infoHash: hash,
+      fileIdx: 4,
+      sources: ['tracker:udp://tracker.test:1337/announce'],
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const listed = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { torrent?: object }[]
+    }
+    return sourceDetails[1]?.torrent
+  }
+  expect(await listed({ check: true })).toEqual({
+    infoHash: hash,
+    fileIdx: 4,
+    trackers: ['udp://tracker.test:1337/announce'],
+  })
+  expect(await listed({})).toBeUndefined()
+  // A browser reaches few peers: it is told nothing to check here.
+  expect(
+    await listed({
+      check: true,
+      torrents: undefined,
+      webTorrents: true,
+      browser: true,
+      refresh: true,
+    }),
+  ).toBeUndefined()
+})
+
+test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
+  const { post } = personalPlayback(useFixture())
+  const original = {
+    name: 'Torrentio 720p',
+    title: 'Film.2021.Portuguese.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  const dub = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.English.1080p.WEB.H264.mkv\n👤 90 ⚙️ IndiceDois',
+    infoHash: 'c'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('original-audio', undefined, [dub, original])
+  const request = {
+    household: playback.household,
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+    audio: 'original',
+  }
+  const known = await post('resolver', { ...request, film: 'tt9000102' })
+  expect(await known.json()).toMatchObject({
+    torrent: { infoHash: original.infoHash },
+    originalAudio: ['pt'],
+  })
+  // What the client claims never replaces what the Catálogo knows, and a
+  // title without an original language keeps the order it had.
+  const unknown = await post('resolver', {
+    ...request,
+    film: 'tt9000106',
+    originalAudio: ['pt'],
+  })
+  const answer = await unknown.json()
+  expect(answer).toMatchObject({ torrent: { infoHash: dub.infoHash } })
+  expect(answer).not.toHaveProperty('originalAudio')
+})
+
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'finder-tracker'
@@ -2141,6 +2225,34 @@ test('Finder rejects unauthorized or malformed live speech and leaves inconclusi
       })
     ).status,
   ).toBe(401)
+})
+
+test('Finder playback: a last file without her language waits behind the ones with it, unless she picked it (#2705)', () => {
+  const file = (n: number, ...audio: string[]) => ({
+    hash: String(n).repeat(40),
+    index: 0,
+    audio,
+  })
+  const files = [file(1, 'de'), file(2, 'deu', 'en'), file(3, 'es'), file(4)]
+  const order = (last: number, asked: object = {}) => {
+    const list = [...files, file(5, 'en')]
+    preferLastFile(list, {
+      language: ['de'],
+      preferredFile: playbackFile(list[last - 1]),
+      ...asked,
+    })
+    return list.map((f) => Number(f.hash[0]))
+  }
+  expect(order(5)).toEqual([1, 2, 5, 3, 4])
+  expect(order(5, { pickedFile: true })).toEqual([5, 1, 2, 3, 4])
+  expect(order(2)).toEqual([2, 1, 3, 4, 5])
+  // A file that says nothing of its audio may have it.
+  expect(order(4)).toEqual([4, 1, 2, 3, 5])
+  // Nobody knows the original language: straight back, as before.
+  expect(order(5, { language: 'original' })).toEqual([5, 1, 2, 3, 4])
+  // "Assistir em outro idioma": back to it only when it is another language.
+  expect(order(5, { avoidAudio: 'de' })).toEqual([5, 1, 2, 3, 4])
+  expect(order(1, { avoidAudio: 'de' })).toEqual([1, 2, 3, 4, 5])
 })
 
 test('Finder playback: recovery skips refreshed duplicates even when the remaining file moves before the cursor', async () => {

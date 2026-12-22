@@ -575,7 +575,9 @@ it.each(['restricted', 'missing', 'unreadable'])(
       expect(result.current.source?.next).toBe(1)
       expect(result.current.replacement?.source.next).toBe(next)
       expect(result.current.audioResults[next]).toBe('pending')
-      expect(result.current.recovering).toBe('Procurando áudio em Alemão')
+      expect(result.current.recovering).toBe(
+        `Procurando em alemão, ${next - 1} de 5`,
+      )
       const video = document.createElement('video')
       if (next === 5)
         Object.defineProperty(video, 'audioTracks', {
@@ -700,6 +702,294 @@ it('browses seasons without advancing and only plays an available pick', async (
   await user.selectOptions(selector, '1')
   await user.click(screen.getByRole('button', { name: /T1E2/ }))
   expect(advance).toHaveBeenCalledWith('two')
+})
+
+/** Four files, three in German, behind a resolver that answers one at a time. */
+function germanFiles(
+  answer: (
+    from: number,
+    failed: readonly unknown[],
+  ) => object | Promise<object>,
+) {
+  const asked: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    asked.push(body)
+    const found = body.refresh
+      ? {}
+      : await answer(Number(body.from), [body.failedFiles].flat())
+    if ('error' in found) return Response.json(found, { status: 404 })
+    const tags = ['de', 'de', 'de', 'en']
+    return Response.json({
+      sources: [1, 2, 3, 4],
+      originalAudio: ['de'],
+      sourceDetails: tags.map((tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+      })),
+      ...found,
+    })
+  })
+  return asked
+}
+const opened = (n: number, audio: string) => ({
+  url: 'https://fixture.test/' + n,
+  next: n,
+  fileId: String(n),
+  audio: [audio],
+})
+const stepped = (n: number) => ({
+  advance: {
+    next: n,
+    fileId: String(n),
+    reason: 'no_source',
+    remaining: 4 - n,
+  },
+})
+const originalProfile = { ...film.profile, preferredAudioLanguage: 'original' }
+
+it('tries every file in the original language before another plays, and says so (#2703)', async () => {
+  const asked = germanFiles((from, failed) =>
+    from === 0
+      ? opened(1, 'de')
+      : failed.includes('3')
+        ? opened(4, 'en')
+        : { error: 'no_source' },
+  )
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  expect(result.current.source?.missed).toBeUndefined()
+  await act(() => result.current.play(1, true))
+  // The two German files left, before any request that may bring another.
+  expect(asked.slice(1, 3).map((body) => body.expectedFile)).toEqual(['2', '3'])
+  expect(result.current.source?.fileId).toBe('4')
+  expect(result.current.source?.missed).toBe(
+    'Nenhuma fonte abriu em alemão. Tocando em inglês.',
+  )
+})
+
+/** An English file plays for want of a German one, and the list then has one. */
+async function fellBack(connection?: string) {
+  const connected = Object.assign(new EventTarget(), { type: connection })
+  vi.stubGlobal(
+    'navigator',
+    Object.assign(navigator, { connection: connected }),
+  )
+  const asked: Record<string, unknown>[] = []
+  const ids = ['e'.repeat(64), 'd'.repeat(64)]
+  const files = ['en', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: ids[i],
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    asked.push(body)
+    // The German file ranks first now: the English one moves.
+    const listed = [files[1], files[0]].map((d, i) => ({ ...d, next: i + 1 }))
+    if (body.refresh) {
+      return Response.json({ sources: [1, 2], sourceDetails: listed })
+    }
+    const file = body.expectedFile ? files[1] : files[0]
+    return Response.json({
+      ...file,
+      next: 1,
+      url: 'https://fixture.test/' + file.audio[0],
+      sources: [1],
+      sourceDetails: body.expectedFile ? listed : [files[0]],
+      originalAudio: ['de'],
+    })
+  })
+  const hook = renderHook(() =>
+    usePlayer(
+      { ...film, film: 'tt9000106', profile: originalProfile },
+      () => {},
+    ),
+  )
+  const player = () => hook.result.current
+  await act(() => player().play(0))
+  await act(async () => player().recovered())
+  return { asked, connected, ids, player }
+}
+
+it('looks for her language once when she asks, and switches only when she accepts (#2704)', async () => {
+  const { asked, ids, player } = await fellBack()
+  expect(player().languageOffer).toMatchObject({
+    language: 'de',
+    status: 'ask',
+  })
+  expect(asked).toHaveLength(1)
+  await act(async () => player().languageOffer?.accept())
+  expect(asked.slice(1)).toMatchObject([
+    { refresh: true, requestedAudio: 'de' },
+    { expectedFile: ids[1], manual: true, from: 0 },
+  ])
+  expect(player().languageOffer?.status).toBe('ready')
+  expect(player().source).toMatchObject({ fileId: ids[0], next: 2 })
+  await act(async () => player().languageOffer?.accept())
+  // What plays stays until the German file shows its picture.
+  expect(player().source?.fileId).toBe(ids[0])
+  await act(async () =>
+    player().replacement?.check(document.createElement('video')),
+  )
+  expect(player().source?.fileId).toBe(ids[1])
+  expect(player().languageOffer).toBeUndefined()
+})
+
+it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, player } = await fellBack('wifi')
+    expect(player().languageOffer).toBeUndefined()
+    await act(() => vi.advanceTimersByTimeAsync(59_000))
+    expect(asked).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(player().languageOffer?.status).toBe('ready')
+    act(() => player().languageOffer?.decline())
+    expect(player().languageOffer).toBeUndefined()
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000))
+    expect(asked).toHaveLength(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('stops looking for her language when it leaves the Wi-Fi (#2704)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, connected } = await fellBack('wifi')
+    connected.type = 'cellular'
+    act(() => void connected.dispatchEvent(new Event('change')))
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000))
+    expect(asked).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reopens the last file as hers only when she picked it (#2705)', async () => {
+  const asked: Record<string, unknown>[] = []
+  const ids = ['a'.repeat(64), 'b'.repeat(64)]
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as {
+      from: number
+      preferredFile?: string
+    }
+    asked.push(body)
+    const n = body.preferredFile ? ids.indexOf(body.preferredFile) : body.from
+    return Response.json({
+      url: 'https://fixture.test/' + n,
+      next: n + 1,
+      fileId: ids[n],
+      sources: [1, 2],
+    })
+  })
+  const watch = async (
+    use?: (player: ReturnType<typeof usePlayer>) => void,
+  ) => {
+    const { result, unmount } = renderHook(() =>
+      usePlayer({ ...film, film: 'tt9000105' }, () => {}),
+    )
+    await act(() => result.current.play(0))
+    if (use) {
+      await act(async () => use(result.current))
+      await act(async () =>
+        result.current.replacement?.check(document.createElement('video')),
+      )
+    }
+    await act(async () => {
+      result.current.attach(document.createElement('video'))
+    })
+    await act(async () => result.current.recovered())
+    unmount()
+  }
+  await watch()
+  await watch((player) => void player.chooseSource(2))
+  await watch()
+  await watch()
+  const first = asked.filter((body) => !body.manual)
+  expect(first.map((b) => [b.preferredFile, b.pickedFile])).toEqual([
+    [undefined, undefined],
+    [ids[0], undefined],
+    [ids[1], true],
+    [ids[1], true],
+  ])
+})
+
+it('counts the files in her language and goes on in another when she asks (#2703)', async () => {
+  const waiting = Promise.withResolvers<object>()
+  let avoiding = false
+  const asked = germanFiles((from) => {
+    if (avoiding) return opened(4, 'en')
+    return from === 0 ? stepped(1) : waiting.promise
+  })
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(result.current.recovering).toBe('Procurando em alemão, 2 de 3')
+  avoiding = true
+  await act(async () => result.current.watchAnotherLanguage?.())
+  expect(asked.at(-1)).toMatchObject({ avoidAudio: 'de', from: 0 })
+  expect(result.current.source?.fileId).toBe('4')
+  expect(result.current.source?.missed).toBeUndefined()
+  expect(result.current.watchAnotherLanguage).toBeUndefined()
+  // The late German file changes nothing.
+  await act(async () => waiting.resolve(opened(2, 'de')))
+  expect(result.current.source?.fileId).toBe('4')
+})
+
+it('plays the original track of a file with a dub, not the one the file starts (#2702)', async () => {
+  vi.stubGlobal('fetch', async (path: string) =>
+    path.endsWith('resolver')
+      ? Response.json({
+          url: 'https://fixture.test/movie.mp4',
+          next: 1,
+          sources: [1],
+          originalAudio: ['de'],
+        })
+      : Response.json({ position: 0, revisions: [0] }),
+  )
+  const profile = { ...film.profile, preferredAudioLanguage: 'original' }
+  const { result } = renderHook(() => usePlayer({ ...film, profile }, () => {}))
+  await act(() => result.current.play(0))
+  const video = document.createElement('video')
+  const dub = { language: 'en', enabled: true }
+  const original = { language: 'ger', enabled: false }
+  Object.defineProperties(video, {
+    audioTracks: {
+      value: Object.assign(new EventTarget(), {
+        length: 2,
+        0: dub,
+        1: original,
+      }),
+    },
+    textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+  })
+  let detach: (() => void) | undefined
+  await act(async () => {
+    detach = result.current.attach(video)
+  })
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
+  expect([dub.enabled, original.enabled]).toEqual([false, true])
+  await act(async () => detach?.())
 })
 
 it.each(['showing', 'disabled'])(

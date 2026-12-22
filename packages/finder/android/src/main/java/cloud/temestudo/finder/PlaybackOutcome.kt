@@ -36,6 +36,9 @@ internal fun Context.playbackContext(): JSONObject {
     return playbackContext(isTelevision(), resources.configuration.smallestScreenWidthDp, transports)
 }
 
+/** Whether the device says it is on Wi-Fi or a cable. */
+internal fun Context.onWifi() = playbackContext().getString("network") in setOf("wifi", "wired")
+
 /** What a report of one file would say: the file only to tell attempts apart, never sent. */
 internal data class OutcomeAttempt(val fileId: String, val provider: String, val route: String)
 

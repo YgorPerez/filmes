@@ -3,6 +3,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   attemptNote,
+  languageNote,
+  languageOfferLabels,
+  missedNote,
+  OTHER_LANGUAGE,
   stallWatch,
   httpFailure,
   RESOLVER_TIMEOUT_MS,
@@ -65,6 +69,14 @@ function current() {
     about:
       'What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).',
     attempt: attemptNote(3),
+    language: {
+      looking: languageNote('de', 3, 15),
+      last: languageNote('de', 15, 15),
+      missed: missedNote('de', 'en'),
+      missedUnnamed: missedNote('de'),
+      other: OTHER_LANGUAGE,
+      offer: languageOfferLabels('de'),
+    },
     resolverTimeoutMs: RESOLVER_TIMEOUT_MS,
     labels: RECOVERY_LABELS,
     position: POSITION_FAILURE,

@@ -2,7 +2,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import { rankedRecovery } from './ranked-recovery'
 import {
-  preferFile,
+  preferLastFile,
   playbackFile,
   remainingFiles,
   untried,
@@ -639,7 +639,7 @@ async function rankedCandidates(
     ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
     : choices
   const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
-  preferFile(compatible, options.preferredFile, playbackFile)
+  preferLastFile(compatible, options)
   return { allowed, compatible, signal, cached }
 }
 
@@ -750,7 +750,8 @@ export async function resolveAddon(
       compatible,
       cached,
     })
-    if ('advance' in opened) return { advance: opened.advance }
+    if ('advance' in opened)
+      return { advance: opened.advance, choices: allowed }
     const { remaining, choices, rejectedFiles } = whatIsLeft(
       opened.rejected,
       options,

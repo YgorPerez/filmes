@@ -291,7 +291,8 @@ test('A browser with the remux on its computer ranks an MKV like an MP4, and the
     direct instanceof Response ||
     relayed instanceof Response ||
     !direct.choices ||
-    !relayed.choices
+    !relayed.choices ||
+    direct.next === undefined
   )
     throw new Error('no source')
   const named = new Map(direct.choices.map((c) => [c.next, c.filename]))
@@ -984,6 +985,25 @@ test('At equal quality, the file that plays as it is beats one the browser must 
     },
   )
   expect(order).toEqual(['de-aac.mp4', 'de-ac3.mkv'])
+})
+
+test('The language she stopped waiting for ranks behind every other (#2703)', async () => {
+  const files = [
+    { name: '2160p', title: 'Film 🇩🇪 👤 90', file: 'de-2160.mp4' },
+    { name: '720p', title: 'Film 🇪🇸 👤 3', file: 'es-720.mp4' },
+    { name: '1080p', title: 'Film 🇬🇧 👤 3', file: 'en-1080.mp4' },
+  ]
+  const wanted = { ...pt, language: ['de'], browser: true }
+  expect(await ranking(files, wanted)).toEqual([
+    'de-2160.mp4',
+    'en-1080.mp4',
+    'es-720.mp4',
+  ])
+  expect(await ranking(files, { ...wanted, avoidAudio: 'de' })).toEqual([
+    'en-1080.mp4',
+    'es-720.mp4',
+    'de-2160.mp4',
+  ])
 })
 
 /** What the device observed of the i-th stream of `ranking`. */

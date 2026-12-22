@@ -417,7 +417,9 @@ async function describedSources(
     const response = await route.fetch()
     const json = (await response.json()) as { sources?: number[] }
     const sourceDetails = json.sources?.map((n) => details[n - 1])
-    await route.fulfill({ response, json: { ...json, sourceDetails } })
+    // The described files say nothing of the title's original language.
+    const described = { ...json, originalAudio: undefined, sourceDetails }
+    await route.fulfill({ response, json: described })
   })
 }
 
@@ -4680,6 +4682,141 @@ test('portrait browser bar resize preserves explicit fullscreen @layout', async 
   await expect.poll(() => inFullscreen(page)).toBe(true)
 })
 
+/** One file per language, best first, as the resolver lists them. */
+function filesIn(...tags: string[]) {
+  return tags.map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1).repeat(64),
+    audio: [tag],
+  }))
+}
+
+/** The film's page, and its button once a press works. */
+async function filmPage(page: Page) {
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  return start
+}
+
+test('a play counts the files in her language and offers another one while it looks @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const sourceDetails = filesIn('de', 'de', 'de', 'en')
+  const sources = sourceDetails.map((d) => d.next)
+  const advance = {
+    next: 1,
+    fileId: sourceDetails[0].fileId,
+    reason: 'no_source',
+    remaining: 3,
+  }
+  const held = Promise.withResolvers<void>()
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as {
+      from: number
+      avoidAudio?: string
+    }
+    if (body.avoidAudio) {
+      const response = await route.fetch()
+      const json = (await response.json()) as object
+      return route.fulfill({
+        response,
+        json: { ...json, ...sourceDetails[3], sources, sourceDetails },
+      })
+    }
+    if (body.from === 0)
+      return route.fulfill({
+        json: { advance, sources, sourceDetails, originalAudio: ['de'] },
+      })
+    await held.promise
+    await route.abort()
+  })
+  const start = await filmPage(page)
+  await start.click()
+  const step = page
+    .getByRole('status')
+    .filter({ hasText: 'Procurando em alemão, 2 de 3' })
+  await expect(step).toBeVisible()
+  await snap(page, info, 'language', step.locator('../..'))
+  const other = page.getByRole('button', { name: 'Assistir em outro idioma' })
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/resolver') &&
+      Boolean(request.postDataJSON().avoidAudio),
+  )
+  await other.press('Enter')
+  expect((await asked).postDataJSON()).toMatchObject({ avoidAudio: 'de' })
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await expect(other).toHaveCount(0)
+  held.resolve()
+})
+
+test('after another language plays, one tap looks for hers and a second one switches, in place @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const files = filesIn('en', 'de')
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as {
+      refresh?: boolean
+      expectedFile?: string
+    }
+    const list = {
+      sources: [1, 2],
+      sourceDetails: files,
+      originalAudio: ['de'],
+    }
+    if (body.refresh) return route.fulfill({ json: list })
+    // The fixture's own film, whichever file is asked for.
+    const plain = {
+      ...body,
+      expectedFile: undefined,
+      requestedAudio: undefined,
+    }
+    const response = await route.fetch({
+      postData: { ...plain, preferredFile: undefined, from: 0 },
+    })
+    const json = (await response.json()) as object
+    const file = files[body.expectedFile ? 1 : 0]
+    // Only the English file is known until the list is fetched again.
+    const known = body.expectedFile
+      ? list
+      : { ...list, sources: [1], sourceDetails: [files[0]] }
+    return route.fulfill({ response, json: { ...json, ...known, ...file } })
+  })
+  const start = await filmPage(page)
+  const video = await startFilm(page, start)
+  await page.getByRole('button', { name: 'Tentar em alemão' }).press('Enter')
+  const switching = page.getByRole('button', { name: 'Trocar para alemão' })
+  await expect(switching).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  await snap(page, info, 'language-offer', video.locator('..'))
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/tv/resolver') &&
+      request.postDataJSON().expectedFile === files[1].fileId,
+  )
+  await switching.press('Enter')
+  expect((await asked).postDataJSON()).toMatchObject({ requestedAudio: 'de' })
+  await expect(switching).toHaveCount(0)
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  // The player may still be asking for something when the page closes.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 test('German selection remains identified while its resolver is pending @layout', async ({
   page,
 }) => {
@@ -4904,7 +5041,7 @@ for (const outcome of [
       // The search prepares two files at once: while Fonte 6 is held, the
       // other may be ready before this looks, and the status says that instead.
       await expect(
-        panel.getByText(/Procurando áudio em Alemão|Uma fonte já está pronta/i),
+        panel.getByText(/Procurando em alemão|Uma fonte já está pronta/i),
       ).toBeVisible()
       await expect(
         panel.getByRole('button', { name: 'Cancelar' }),
@@ -5329,12 +5466,12 @@ test('a file of this device or an authorized link replaces the video only once i
 })
 
 for (const better of ['late', 'within'] as const)
-  test(`after a broken file, two alternatives prepare at once and the better one ${better === 'late' ? 'gets five seconds' : 'wins within five seconds'} (#2575)`, async ({
+  test(`after a broken file, three alternatives prepare at once and the better one ${better === 'late' ? 'gets five seconds' : 'wins within five seconds'} (#2575)`, async ({
     page,
   }) => {
     await page.clock.install()
     await loginAsBruno(page)
-    const files = ['a', 'b', 'c', 'd']
+    const files = ['a', 'b', 'c', 'd', 'e']
     const prepared: string[] = []
     const held = Promise.withResolvers<void>()
     await page.route('**/api/tv/resolver', async (route) => {
@@ -5349,7 +5486,7 @@ for (const better of ['late', 'within'] as const)
           json: {
             fileId,
             next: files.indexOf(fileId) + 1,
-            sources: [1, 2, 3, 4],
+            sources: [1, 2, 3, 4, 5],
             sourceDetails: files.map((id, i) => ({
               next: i + 1,
               fileId: id,
@@ -5373,8 +5510,8 @@ for (const better of ['late', 'within'] as const)
     const now = await page.evaluate(() => Date.now())
     await page.clock.pauseAt(now + 100)
     await video.dispatchEvent('error')
-    // The next two prepare side by side; the third waits its turn.
-    await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c'])
+    // The next three prepare side by side; the fourth waits its turn.
+    await expect.poll(() => prepared.toSorted()).toEqual(['b', 'c', 'd'])
     await expect(page.getByText(/Uma fonte já está pronta/)).toBeVisible()
     await page.clock.runFor(4_900)
     await expect(video).toHaveAttribute('src', /file=a/)
@@ -5389,7 +5526,7 @@ for (const better of ['late', 'within'] as const)
       held.resolve()
       await expect(video).toHaveAttribute('src', /file=b/)
     }
-    expect(prepared.toSorted()).toEqual(['b', 'c'])
+    expect(prepared.toSorted()).toEqual(['b', 'c', 'd'])
   })
 
 /** The resolver answers Brazuca's file, then Torrentio's once the first

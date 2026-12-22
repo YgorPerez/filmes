@@ -5,6 +5,7 @@ import { rankedRecovery } from '../../server/ranked-recovery'
 import { resolverOrigin } from '@filmes/finder/playback-recovery'
 import {
   preferFile,
+  preferLastFile,
   playbackFile,
   remainingFiles,
   untried,
@@ -198,6 +199,7 @@ import {
   childAges,
   childBirthYears,
   childMayPlay,
+  originalLanguages,
   groupLimit,
   stricterRating,
   sessionRequestEditDraft,
@@ -2303,7 +2305,16 @@ async function addonPlayback(
     check,
   )
   if (resolved instanceof Response) return resolved
-  if (resolved.advance) return response({ advance: resolved.advance }, 202)
+  if (resolved.advance)
+    return response(
+      {
+        advance: resolved.advance,
+        // A device that checks files side by side goes on by itself (#2699).
+        ...(body.check === true &&
+          playbackOptions(resolved.choices, body, undefined)),
+      },
+      202,
+    )
   if ('error' in resolved)
     return addonFailure(resolved.error, resolved.tried, resolved)
   if (resolved.independent)
@@ -2414,6 +2425,11 @@ function addonSource(
   }
 }
 
+/** The title's original languages, which `sourceAnswer` read for a profile
+ * that asks for the original (#2702); `original` alone when nobody knows. */
+const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
+  strings(known) && known.length ? known : 'original'
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
@@ -2423,8 +2439,11 @@ function sourceOptions(body: Record<string, unknown>) {
       /^[a-f0-9]{64}$/.test(body.preferredFile)
         ? body.preferredFile
         : undefined,
+    pickedFile: body.pickedFile === true,
     requestedAudio:
       typeof body.requestedAudio === 'string' ? body.requestedAudio : undefined,
+    avoidAudio:
+      typeof body.avoidAudio === 'string' ? body.avoidAudio : undefined,
     expectedFile:
       typeof body.expectedFile === 'string' ? body.expectedFile : undefined,
     refresh: body.refresh === true,
@@ -2442,7 +2461,7 @@ function sourceOptions(body: Record<string, unknown>) {
     resolution: body.resolution,
     language:
       audio === 'original'
-        ? audio
+        ? originalOf(body)
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
@@ -2542,9 +2561,9 @@ async function torrentPlayback(
   const options = sourceOptions(body)
   const found = await torrentSources(request, options)
   if (found.error !== undefined) return addonFailure(found.error)
-  const choices = options.blocked?.size
-    ? found.choices.filter((c) => !options.blocked?.has(playbackFile(c)))
-    : found.choices
+  const choices = found.choices
+    .filter((c) => !options.blocked?.has(playbackFile(c)))
+    .map((c) => ({ ...c, route: 'torrent' as const }))
   if (options.refresh)
     return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
@@ -2557,7 +2576,7 @@ async function torrentPlayback(
   )
   if (!options.torrents && !eligible.length)
     return torrentList(choices, options, debrid)
-  preferFile(eligible, options.preferredFile, playbackFile)
+  preferLastFile(eligible, options)
   const selected = eligible[0]
   if (!selected) return response({ error: 'no_source' }, 404)
   return torrentAnswer(engine, request, body, {
@@ -2641,15 +2660,18 @@ function spokenIn(
   choices: readonly Stream[],
   options: ReturnType<typeof sourceOptions>,
 ) {
-  const wanted = options.requestedAudio ?? options.language
-  if (wanted === 'original') return undefined
-  const speaking = choices.filter((c) =>
-    c.audio.some((tag) => languageBase(tag) === languageBase(wanted)),
-  )
+  const wanted = [options.requestedAudio ?? options.language].flat()
+  const speaking = choices.filter((c) => spoken(c, wanted))
   const unreachable = (c: Stream) =>
     ['browser', 'peers'].includes(browserReason(c, options) ?? '')
-  return speaking.length && speaking.every(unreachable) ? wanted : undefined
+  return speaking.length && speaking.every(unreachable)
+    ? wanted.find((l) => speaking.some((c) => spoken(c, [l])))
+    : undefined
 }
+const spoken = (c: Stream, wanted: readonly string[]) =>
+  c.audio.some((tag) =>
+    wanted.some((l) => languageBase(tag) === languageBase(l)),
+  )
 const magnet = ({ hash, trackers = [] }: Stream) =>
   'magnet:?xt=urn:btih:' +
   hash +
@@ -2841,13 +2863,13 @@ async function debridPlayback(
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
-  body: Record<string, unknown>,
+  asked: Record<string, unknown>,
   recovery: PlaybackRecovery,
   owner?: Owner,
 ) {
-  const request = playbackRequest(body)
+  const request = playbackRequest(asked)
   if (!request) return invalid()
-  const session = typeof body.session === 'string' ? body.session : undefined
+  const session = typeof asked.session === 'string' ? asked.session : undefined
   const { household, attendees } = request
   // Resolving asks the Termos de reprodução too (#2611); listing does not.
   const authorizePlayback = () =>
@@ -2857,8 +2879,9 @@ async function sourceAnswer(
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
   if (access instanceof Response) return access
-  if (body.navigationOnly === true)
+  if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
+  const body = { ...asked, originalAudio: await originals(engine, asked) }
   if (dynamicSources())
     return access.output?.torrentio
       ? debridPlayback(
@@ -2882,6 +2905,13 @@ async function sourceAnswer(
     authorizePlayback,
     recovery,
   )
+}
+/** The original languages of the title a play in the original asks for; none
+ * when the Catálogo does not know them, and the order stays as it was. */
+async function originals(engine: Engine, body: Record<string, unknown>) {
+  if (body.audio !== 'original' || typeof body.film !== 'string') return
+  const read = await engine.run(originalLanguages(body.film))
+  return read.exitCode === 0 && read.output.length ? read.output : undefined
 }
 /** The playing file's release name (#2640), as the resolver listed it: none,
  * or a name cut to 300 characters; anything else is refused. */
@@ -3121,9 +3151,11 @@ async function curatedPlayback(
 const validDownloadQuality = (value: unknown): value is number | undefined =>
   value === undefined || positive(value)
 
-type Choice = { next: number; resolution?: unknown } & Partial<
-  Omit<Stream, 'resolution'>
->
+type Choice = {
+  next: number
+  resolution?: unknown
+  route?: 'torrent'
+} & Partial<Omit<Stream, 'resolution'>>
 
 /** What each source is, for the player's list of them (#2046). */
 const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
@@ -3145,6 +3177,16 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     addons: stream.addons,
   }) satisfies SourceDetail
 
+/** The torrent behind a file the device plays by its own peers, for it to
+ * check whether anyone shares it before asking for the file (#2699). */
+const checked = (
+  { route, hash, index, trackers }: Choice,
+  body: Record<string, unknown>,
+) =>
+  body.check === true && body.torrents === true && route === 'torrent' && hash
+    ? { infoHash: hash, fileIdx: index, trackers: trackers ?? [] }
+    : undefined
+
 function playbackOptions(
   choices: Choice[],
   body: Record<string, unknown>,
@@ -3152,12 +3194,17 @@ function playbackOptions(
 ) {
   const listed = body.sources === true
   const sources = listed ? choices.map((c) => c.next) : undefined
-  const sourceDetails = listed ? choices.map(sourceDetail) : undefined
-  if (body.qualities !== true) return { sources, sourceDetails }
+  const sourceDetails = listed
+    ? choices.map((c) => ({ ...sourceDetail(c), torrent: checked(c, body) }))
+    : undefined
+  // The language "Áudio original" stands for, for the player's tracks (#2702).
+  const { originalAudio } = body
+  if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
     sources,
     sourceDetails,
+    originalAudio,
     qualities: [...new Set(heights)],
     resolution: validResolution(resolution) ? resolution : undefined,
   }

@@ -8,6 +8,30 @@ package cloud.temestudo.finder
 internal object PlaybackRecovery {
     fun attemptNote(n: Int) = "Tentando fonte compatível · tentativa $n"
 
+    /** The files in the wanted language, while the play tries them (#2703): "Procurando em alemão, 4 de 15". */
+    fun languageNote(code: String, tried: Int, total: Int) =
+        "Procurando em ${inSentence(code)}, ${minOf(tried + 1, total)} de $total"
+
+    /** None of them opened: which language plays instead, when the file says it. */
+    fun missedNote(code: String, playing: String?) = "Nenhuma fonte abriu em ${inSentence(code)}. " +
+        (if (playing.isNullOrBlank()) "Tocando em outro idioma." else "Tocando em ${inSentence(playing)}.")
+
+    /** A language in the middle of a sentence: "alemão". */
+    private fun inSentence(code: String) = languageName(code).replaceFirstChar { it.lowercase() }
+
+    /** While another language plays (#2704): what is said of the wanted one, and the button for it. */
+    fun offerLabels(offer: LanguageSearch.Offer, code: String): Pair<String?, String?> {
+        val name = inSentence(code)
+        return when (offer) {
+            LanguageSearch.Offer.ASK -> null to "Tentar em $name"
+            LanguageSearch.Offer.SEARCHING -> "Procurando em $name" to null
+            LanguageSearch.Offer.NONE -> "Nenhuma fonte nova em $name." to null
+            LanguageSearch.Offer.READY -> "Encontramos uma fonte em $name." to "Trocar para $name"
+        }
+    }
+
+    const val OTHER_LANGUAGE = "Assistir em outro idioma"
+
     /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
     const val RESOLVER_TIMEOUT_MS = 60_000L
 
