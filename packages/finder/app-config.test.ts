@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import config from './app.config.ts'
 import { readHandoff } from './handoff.ts'
+import { linkRoute } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
 // opened before Expo generated it.
@@ -31,6 +32,24 @@ await test('the generated app opens the finder:// links it opened before', () =>
   assert.ok(opened('finder://conectado'))
   assert.ok(!opened('finder://outro/abc'))
   assert.equal(readHandoff('finder://outro/abc'), null)
+})
+
+await test('a finder:// link to a site page opens the app on its route (#2755)', () => {
+  for (const link of [
+    'finder://filme/tt9000102',
+    'finder://serie/tt9000301',
+    'finder://nome/Q42',
+    'finder://explorar',
+    'finder://buscar',
+    'finder://sessoes',
+    'finder://sessoes/abc',
+    'finder://voce',
+    'finder://amigos',
+    'finder://downloads',
+  ]) {
+    assert.ok(opened(link), link)
+    assert.ok(linkRoute(link), link)
+  }
 })
 
 await test('the APK takes its version from app-version.json, which the module reads too', () => {
