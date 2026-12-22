@@ -137,6 +137,7 @@ import {
   type ExportList,
 } from './imports'
 import { PERSON_IMPORTS as COPY, rssUser, type Resolved } from './import-status'
+import { Checkbox } from './shadcn/checkbox'
 
 /** The create form as it comes back: why it was refused, what was typed. */
 export type CreateState = {
@@ -304,18 +305,11 @@ function useCreatePost(refusal: CreateState['refusal']) {
   return { refused, field, alert, fieldProps, ...post }
 }
 
-/** "É Dono", in the kit's 20px box, as the import page's consent
- * (#273). */
+/** "É Dono", in shadcn's Checkbox (#273, #2747). */
 function OwnerBox({ checked }: { checked: boolean | undefined }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input
-        type="checkbox"
-        name="dono"
-        value="sim"
-        defaultChecked={checked}
-        className="size-5 shrink-0 accent-ink"
-      />
+      <Checkbox name="dono" value="sim" defaultChecked={checked} />
       <span className="font-semibold">{PEOPLE.create.owner}</span>
     </label>
   )

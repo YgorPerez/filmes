@@ -47,7 +47,10 @@ function SheetFoot({
           {count === null ? (
             <>
               <span className="sr-only">{FILTER_SHEET.counting}</span>
-              <Skeleton className="inline-block h-4 w-40 bg-on-brand/30 align-middle" />
+              <Skeleton
+                tone="on-brand"
+                className="inline-block h-4 w-40 align-middle"
+              />
             </>
           ) : (
             children

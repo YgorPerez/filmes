@@ -938,7 +938,7 @@ export function FilmListSkeleton() {
       <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
         {[0, 1, 2, 3, 4, 5].map((film) => (
           <div key={film} className="flex flex-col gap-1.5">
-            <Skeleton className="aspect-[2/3] w-full rounded-md" />
+            <Skeleton shape="md" className="aspect-[2/3] w-full" />
             <SkeletonText width="80%" />
           </div>
         ))}

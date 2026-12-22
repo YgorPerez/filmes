@@ -290,7 +290,7 @@ export type Surprise = {
 function DrawingSkeleton() {
   return (
     <div className="grid grid-cols-[96px_1fr] items-start gap-md">
-      <Skeleton className="aspect-[2/3] w-full rounded-sm" />
+      <Skeleton shape="sm" className="aspect-[2/3] w-full" />
       <div className="flex min-w-0 flex-col gap-xs">
         <SkeletonText width="70%" className="text-title-m" />
         <SkeletonText width="90%" />

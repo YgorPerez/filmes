@@ -1,3 +1,4 @@
+import { Badge } from '../shadcn/badge'
 import { cx } from './cx'
 import type { TriState } from './filter-state'
 import { Icon, InlineIcon } from './icons'
@@ -6,14 +7,10 @@ import type { ReactNode } from 'react'
 // A chip (DESIGN.md, Card do filme): year, duration or genre on
 // `surface-2`, Archivo 12px, tabular figures. A genre's chip is its name
 // alone: the coloured dot of the old shelf is gone (#1213), since the room
-// has two colours with a role each and a genre is neither.
+// has two colours with a role each and a genre is neither. It is shadcn's Badge (`shadcn/badge.tsx`).
 
 export function Chip({ children }: { children: string }) {
-  return (
-    <span className="inline-flex items-center rounded-pill bg-surface-2 px-2.25 py-1.25 font-display text-chip text-ink tabular-nums">
-      {children}
-    </span>
-  )
+  return <Badge>{children}</Badge>
 }
 
 // The three-state chip (#986), the design system's signature: a seat in a

@@ -151,7 +151,7 @@ function CardCaption({
 export function FinderCardSkeleton({ className }: { className?: string }) {
   return (
     <div aria-hidden="true" className={cx('flex flex-col gap-1.5', className)}>
-      <Skeleton className="aspect-[2/3] rounded-md" />
+      <Skeleton shape="md" className="aspect-[2/3]" />
       <SkeletonText width="85%" className="text-title-s" />
       <SkeletonText width="55%" className="text-caption" />
     </div>

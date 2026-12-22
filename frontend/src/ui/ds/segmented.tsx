@@ -41,7 +41,7 @@ export function Segmented<V extends string>(props: SegmentedProps<V>) {
       ...(props as unknown as SegmentedProps<string>),
       labelledBy: showLabel ? labelId : undefined,
     },
-    <Skeleton className="h-12 w-full rounded-md" />,
+    <Skeleton shape="md" className="h-12 w-full" />,
   )
   if (!showLabel) return group
   return (

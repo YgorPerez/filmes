@@ -1,14 +1,13 @@
-import { FIELD_BOX } from './button-class'
 import {
   useId,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
-import { cx } from './cx'
 import { Icon, type IconName } from './icons'
 import { Input } from '../shadcn/input'
 import { Label } from '../shadcn/label'
+import { NativeSelect, NativeSelectOption } from '../shadcn/native-select'
 import { Textarea } from '../shadcn/textarea'
 
 // Fields (#986): a label always above, never a placeholder in its place; the hint under it, then the error, which
@@ -21,9 +20,8 @@ import { Textarea } from '../shadcn/textarea'
 // first-time visitor already knows how to use, scrolls a long list well and reads aloud right. A list of many values
 // that can be several at once is not a select: it is a group of chips in the filter sheet.
 //
-// The label, the input and the text area are shadcn's (`shadcn/label.tsx`, `input.tsx`, `textarea.tsx`).
-
-const BOX = `block min-h-12 w-full ${FIELD_BOX}`
+// The label, the input, the text area and the select are shadcn's (`shadcn/label.tsx`, `input.tsx`, `textarea.tsx`,
+// `native-select.tsx`).
 
 function Frame({
   id,
@@ -170,36 +168,29 @@ export function Select({
   const id = useId()
   return (
     <Frame id={id} label={label} hint={hint} error={error}>
-      <div className="relative">
-        <select
-          id={id}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy(id, hint, error)}
-          className={cx(BOX, 'cursor-pointer appearance-none pr-10', className)}
-          {...select}
-        >
-          {/* Native selects emit no change for the selected option. Keep its
-              label in the closed control and offer a distinct reset action. */}
-          {clearOnReselect && select.value && (
-            <option hidden value={select.value}>
-              {options.find((o) => o.value === select.value)?.label}
-            </option>
-          )}
-          {options.map((o) => (
-            <option
-              key={o.value}
-              value={clearOnReselect && o.value === select.value ? '' : o.value}
-            >
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <Icon
-          name="chevronDown"
-          size={20}
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2"
-        />
-      </div>
+      <NativeSelect
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        className={className}
+        {...select}
+      >
+        {/* Native selects emit no change for the selected option. Keep its
+            label in the closed control and offer a distinct reset action. */}
+        {clearOnReselect && select.value && (
+          <NativeSelectOption hidden value={select.value}>
+            {options.find((o) => o.value === select.value)?.label}
+          </NativeSelectOption>
+        )}
+        {options.map((o) => (
+          <NativeSelectOption
+            key={o.value}
+            value={clearOnReselect && o.value === select.value ? '' : o.value}
+          >
+            {o.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
     </Frame>
   )
 }

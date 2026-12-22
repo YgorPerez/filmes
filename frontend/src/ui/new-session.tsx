@@ -173,6 +173,7 @@ import type { PairwisePage, PickGroup } from '#/platform/session-votes'
 import { Alert as GroupPickAlert } from './ds/notice'
 import type { PairwiseLink } from './nominate'
 import type { SessionEditPage } from '#/platform/households'
+import { Switch } from './shadcn/switch'
 
 // The Clima step of Pedir filme and Editar o pedido (#1580, map #1503): one row of Clima chips with three states, a
 // tap puxa (`climas`, the order), a second is nada de (`noMoods`), a third back to normal; and, once a Clima puxa,
@@ -335,23 +336,13 @@ function MoodStep({
         ))}
       </div>
       {pulled.length > 0 && (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={only}
-          aria-labelledby="climas-so"
-          aria-describedby="climas-so-dica"
-          onClick={() => apply(states, !only)}
-          className="flex min-h-11 cursor-pointer items-center gap-md self-start rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-        >
-          <span
-            aria-hidden
-            className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-pill border-(length:--border-width-stroke) transition-colors duration-(--duration-state) ${only ? 'border-ink bg-ink' : 'border-rule bg-surface-2'}`}
-          >
-            <span
-              className={`absolute top-[2px] size-[14px] rounded-pill transition-[left] duration-(--duration-state) ${only ? 'left-[19px] bg-surface' : 'left-[2px] bg-ink-2'}`}
-            />
-          </span>
+        <div className="flex items-center gap-sm self-start">
+          <Switch
+            aria-labelledby="climas-so"
+            aria-describedby="climas-so-dica"
+            checked={only}
+            onCheckedChange={(next) => apply(states, next)}
+          />
           <span className="flex flex-col">
             <span id="climas-so" className="text-control-m text-fg">
               {clima.only}
@@ -360,7 +351,7 @@ function MoodStep({
               {clima.onlyHint(pulled)}
             </span>
           </span>
-        </button>
+        </div>
       )}
     </div>
   )
