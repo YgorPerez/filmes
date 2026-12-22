@@ -686,7 +686,7 @@ function Recommendation({
         </h2>
         <AppLink
           href={titlePath(film.id, film.kind ?? 'film')}
-          className={buttonClass({ variant: 'primary' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           Ver recomendação
         </AppLink>

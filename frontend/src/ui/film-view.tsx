@@ -1079,13 +1079,19 @@ function LeadAction({
   kind,
   lead,
   action,
+  plays = false,
 }: {
   film: string
   kind: Kind
   lead: NonNullable<Lead>
   action: string
+  /** The player is on the same screen: its play is the velvet (#2719). */
+  plays?: boolean
 }) {
-  const primary = buttonClass({ className: 'w-full' })
+  const primary = buttonClass({
+    variant: plays ? 'secondary' : 'primary',
+    className: 'w-full',
+  })
   if (lead === 'want')
     return (
       <ValidatedForm
@@ -1633,6 +1639,8 @@ function FilmActions({
   const action = filmActionPath(film)
   const lead = vote === null ? leadOf(viewer) : null
   const taps = tapsOf(film, kind, viewer, lead, coverSheet)
+  // The player beside these actions has the screen's one velvet (#2719).
+  const plays = !!viewer.playbackPosition
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
@@ -1642,12 +1650,24 @@ function FilmActions({
       className="flex flex-col gap-3"
     >
       {vote !== null && (
-        <AppLink href={vote} className={buttonClass({ className: 'w-full' })}>
+        <AppLink
+          href={vote}
+          className={buttonClass({
+            variant: plays ? 'secondary' : 'primary',
+            className: 'w-full',
+          })}
+        >
           {FILM_PAGE.backToVote}
         </AppLink>
       )}
       {lead && (
-        <LeadAction film={film} kind={kind} lead={lead} action={action} />
+        <LeadAction
+          film={film}
+          kind={kind}
+          lead={lead}
+          action={action}
+          plays={plays}
+        />
       )}
       {taps.length > 0 && (
         <div className="flex flex-wrap gap-2">
