@@ -96,17 +96,20 @@ async function pick(page: Page, menu: string, choice: string) {
     return
   }
   const summary = page
-    .locator('details[name="explorar-filtros"] > summary')
-    .filter({ hasText: new RegExp(`^${menu}`) })
+    .locator('button[aria-haspopup="menu"]')
+    .filter({ visible: true, hasText: new RegExp(`^${menu}`) })
   const link = page
-    .getByRole('list', { name: menu })
-    .getByRole('link', { name: choice, exact: true })
+    .getByRole('menu', { name: menu })
+    .getByRole('menuitem', { name: choice, exact: true })
   await reactHydrated(summary)
   await expect(async () => {
     if (!(await link.isVisible())) await summary.click()
     await expect(link).toBeVisible({ timeout: 1000 })
   }).toPass()
   await link.click()
+  // The menu closes on the choice; the next pick waits for it to be gone,
+  // or it would press an item of the panel on its way out.
+  await expect(page.getByRole('menu', { name: menu })).toBeHidden()
 }
 
 /** Bruno gave a Nota to O Farol de Areia, a Drama: "Não vi" leaves it out. */
@@ -347,7 +350,7 @@ test(
     await expect(page.locator('a[data-back]')).toHaveCount(0)
     await expect(
       page
-        .locator('details[name="explorar-filtros"] > summary')
+        .locator('button[aria-haspopup="menu"]')
         .filter({ hasText: 'Onde assistir' }),
     ).toBeVisible()
     await expect(
@@ -431,7 +434,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/explorar')
-  const menu = page.getByRole('list', { name: 'Onde assistir' })
+  const menu = page.getByRole('menu', { name: 'Onde assistir' })
   const hours = page.getByRole('link', { name: 'As Horas Lentas (2021)' })
 
   await pick(page, 'Onde assistir', 'Netflix')

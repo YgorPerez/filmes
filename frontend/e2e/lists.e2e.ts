@@ -248,7 +248,9 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await field.fill('Reprise')
   await field.press('Enter')
   await expect(page.getByRole('option', { name: /^Reprise/ })).toHaveCount(2)
-  await expect(editorFilms(page)).toHaveCount(3)
+  // The open list hides the page from a screen reader (Base UI): the rows
+  // are counted by their markup.
+  await expect(page.locator('#filmes h3')).toHaveCount(3)
   await field.press('ArrowDown')
   await field.press('ArrowDown')
   await field.press('Enter')

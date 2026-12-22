@@ -584,12 +584,12 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   await search.fill('')
   await expect(page).not.toHaveURL(/[?&]q=/)
   await page
-    .locator('details[name="explorar-filtros"] > summary')
+    .locator('button[aria-haspopup="menu"]')
     .filter({ hasText: /^Década/ })
     .click()
   await page
-    .getByRole('list', { name: 'Década' })
-    .getByRole('link', { name: 'anos 2010', exact: true })
+    .getByRole('menu', { name: 'Década' })
+    .getByRole('menuitem', { name: 'anos 2010', exact: true })
     .click()
   await expect(page).toHaveURL(/[?&]decada=2010/)
   await rate('Pequenos Milagres (2019)', 8)

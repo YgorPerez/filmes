@@ -6,7 +6,7 @@ import {
   Icon as LinkListIcon,
 } from './icons'
 import { MENU_PANEL } from './button-class'
-import { closeOnOutside } from './dismiss'
+import { Popover } from './popover'
 import { AppLink } from './button'
 
 // A fold with no box of its own (#274): a row of the touch height, its
@@ -145,10 +145,9 @@ export function FoldSection({
 }
 
 // The ⋯ of a list's row (#1368): the row keeps one action in sight and the rest wait here, so a list of twenty rows
-// does not repeat twenty buttons. A `<details>`, so it opens before the JavaScript; with it, a tap outside or Esc
-// closes it (`closeOnOutside`). The panel opens under the ⋯, from its right edge; the rows are `MENU_ROW` links or
-// buttons. `relative z-10`: it sits over a row whose title stretches over it. A screen's head uses it too (the Casa's
-// Renomear and Excluir, #1461), with a wider panel that holds a form.
+// does not repeat twenty buttons. A panel under the ⋯, from its right edge (`Popover`, shadcn's Popover, #2745); the
+// rows are `MENU_ROW` links or buttons. A screen's head uses it too (the Casa's Renomear and Excluir, #1461), with a
+// wider panel that holds a form.
 
 export function RowMenu({
   label,
@@ -165,26 +164,16 @@ export function RowMenu({
   children: ReactNode
 }) {
   return (
-    <details
-      ref={closeOnOutside}
-      open={open}
-      className="relative z-10 shrink-0 open:z-30"
+    <Popover
+      label={label}
+      defaultOpen={open}
+      align="end"
+      triggerClassName="relative z-10 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink"
+      trigger={<RowMenuIcon name="more" size={22} />}
+      popupClassName={cx(`w-max max-w-72 ${MENU_PANEL}`, panelClassName)}
     >
-      <summary
-        aria-label={label}
-        className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
-      >
-        <RowMenuIcon name="more" size={22} />
-      </summary>
-      <div
-        className={cx(
-          `absolute right-0 z-20 mt-1 flex w-max max-w-72 flex-col ${MENU_PANEL}`,
-          panelClassName,
-        )}
-      >
-        {children}
-      </div>
-    </details>
+      {children}
+    </Popover>
   )
 }
 
