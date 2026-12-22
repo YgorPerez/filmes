@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
 import { GroupYearInReviewScreen } from '../stats'
 import { GROUP_REVIEW } from './people-stats-samples.fixture'
 import { onScreen } from './screen.fixture'
@@ -17,4 +18,27 @@ export default {
   },
 } satisfies Meta<typeof GroupYearInReviewScreen>
 
-export const Web: StoryObj<typeof GroupYearInReviewScreen> = {}
+/** No Compartilhar: the address names Pessoas whoever gets it may not see
+ * (#2835). The story starts where the title does. */
+export const Web: StoryObj<typeof GroupYearInReviewScreen> = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.queryByRole('button', { name: 'Compartilhar' }),
+    ).toBeNull()
+    const left = (element: Element) => element.getBoundingClientRect().left
+    await expect(
+      left(
+        canvas.getByRole('region', { name: 'O filme de que mais gostaram' }),
+      ),
+    ).toBe(left(canvas.getByRole('heading', { level: 1 })))
+  },
+}
+
+/** A year not offered yet. */
+export const Soon: StoryObj<typeof GroupYearInReviewScreen> = {
+  args: {
+    year: 2026,
+    page: { soon: true, household: null, people: GROUP_REVIEW.people },
+  },
+}
