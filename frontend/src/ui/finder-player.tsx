@@ -1346,10 +1346,11 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
 
 /** At the top, the way back and Detalhes; what is playing is in the bar. */
 function TopBar({
-  details,
+  open,
   children,
 }: {
-  details?: (trigger: HTMLElement) => void
+  /** Opens Detalhes, when there is something to tell. */
+  open?: BarActionsProps['open']
   children?: ReactNode
 }) {
   return (
@@ -1366,12 +1367,12 @@ function TopBar({
       >
         <Icon name="back" />
       </button>
-      {details && (
+      {open && (
         <button
           type="button"
           aria-haspopup="dialog"
           aria-label="Detalhes"
-          onClick={(event) => details(event.currentTarget)}
+          onClick={(event) => open('details', event.currentTarget)}
           className={control}
         >
           <InlineIcon name="info" />
@@ -1801,9 +1802,7 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar
-          details={details && ((trigger) => row.open('details', trigger))}
-        >
+        <TopBar open={details && row.open}>
           <SubtitleNudge delay={delay} />
         </TopBar>
         {!panel && <Center />}
