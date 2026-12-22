@@ -1,5 +1,5 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
-import { BackLink, PageTitle } from './page-parts'
+import { BackLink, ListRow, PageTitle } from './page-parts'
 import './global.css'
 import { PhoneInbox } from './phone-inbox'
 import { Disconnect } from './disconnect'
@@ -157,7 +157,7 @@ import {
 import { EpisodePicker, Shelf, type Film } from './screens'
 import { theme } from './theme'
 import { SETTINGS } from './settings'
-import { QualitySettings, SettingsMenu } from './settings-screens'
+import { QualitySettings, SettingsMenu, type MenuRow } from './settings-screens'
 import { avatarImage } from './avatars'
 import { PairScreen } from './pair-screen'
 import { confirmEpisodes, episodeCounts } from './episode-marks'
@@ -469,19 +469,18 @@ type SessionsScreen = {
   access: SessionAccess
   back: ShelfScreen
 }
+/** The pages of hers Você opens (#1952). */
+type Shortcut =
+  | 'friends'
+  | 'history'
+  | 'lists'
+  | 'taste'
+  | 'stats'
+  | 'review'
+  | 'preview'
 /** The avatar menu (#1952); from the shelves it goes back to them. */
-const shortcuts = {
-  friends: 'Amigos',
-  history: 'Histórico',
-  lists: 'Listas',
-  taste: 'Meu gosto',
-  stats: 'Estatísticas',
-  review: 'Retrospectiva',
-  preview: 'Como os outros me veem',
-} as const
-type Shortcut = keyof typeof shortcuts
 type Menu = {
-  focus?: Shortcut | 'device' | 'account'
+  focus?: MenuRow
   kind: 'menu'
   home: ProfilesHome
   back?: ShelfScreen
@@ -2216,27 +2215,23 @@ function Finder({ children }: { children: ReactNode }) {
     accounts: (screen) => {
       return (
         <>
-          <Text accessibilityRole="header" className={heading}>
-            Perfil
-          </Text>
+          <BackLink label={screen.menu ? 'Você' : undefined} onPress={back} />
+          <PageTitle>Perfil</PageTitle>
           <Text className={body}>
             Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
             histórico. Só você pode autorizar essas mudanças.
           </Text>
-          {screen.profiles.map(({ person, name }, index) => (
-            <Choice
-              key={person}
-              preferred={index === 0}
-              onPress={() => administer(screen.id, person)}
-            >
-              <Text className={label}>
-                {name} · @{person}
-              </Text>
-            </Choice>
-          ))}
-          <Choice onPress={back}>
-            <Text className={label}>Voltar</Text>
-          </Choice>
+          <View className="gap-2">
+            {screen.profiles.map(({ person, name }, index) => (
+              <ListRow
+                key={person}
+                title={name}
+                detail={'@' + person}
+                preferred={index === 0}
+                onPress={() => administer(screen.id, person)}
+              />
+            ))}
+          </View>
         </>
       )
     },
@@ -2442,86 +2437,67 @@ function Finder({ children }: { children: ReactNode }) {
       )
     },
     menu: (screen) => {
+      const { back: shelf, home } = screen
+      const from = (focus: MenuRow) => ({ ...screen, focus })
+      const to = (kind: Shortcut) => () => shortcut(screen, kind)
+      const ownAccount =
+        shelf &&
+        !device.television &&
+        (!verifiedPerson || verifiedPerson === shelf.chooser.person)
       return (
         <SettingsMenu
-          restore={
-            screen.focus === 'device' || screen.focus === 'account'
-              ? screen.focus
-              : screen.focus
-                ? 'shortcut'
-                : undefined
-          }
-          name={screen.back?.chooser.name}
+          name={shelf?.chooser.name}
           avatar={
-            screen.back && (
+            shelf && (
               <ProfileAvatar
-                profile={screen.back.chooser}
+                profile={shelf.chooser}
                 size={72}
                 origin={device.origin}
               />
             )
           }
-          profile={() => profileSettings(screen)}
-          household={
-            screen.home.id ? () => administer(screen.home.id!) : undefined
-          }
-          account={
-            screen.back &&
-            !device.television &&
-            (!verifiedPerson || verifiedPerson === screen.back.chooser.person)
-              ? () =>
+          focus={screen.focus}
+          back={back}
+          rows={{
+            ...(shelf && {
+              taste: to('taste'),
+              history: to('history'),
+              lists: to('lists'),
+              stats: to('stats'),
+              review: to('review'),
+              preview: to('preview'),
+              friends: to('friends'),
+            }),
+            ...(shelf &&
+              device.television && {
+                import: () =>
                   setScreen({
-                    kind: 'you',
-                    back: { ...screen, focus: 'account' },
-                  })
-              : undefined
-          }
-          device={() =>
-            setScreen({
-              kind: 'device',
-              home: screen.home,
-              menu: { ...screen, focus: 'device' },
-            })
-          }
+                    kind: 'import',
+                    menu: from('import'),
+                    profile: shelf.chooser,
+                  }),
+              }),
+            profile: () => profileSettings(from('profile')),
+            device: () =>
+              setScreen({ kind: 'device', home, menu: from('device') }),
+            ...(home.id && { household: () => administer(home.id!) }),
+            ...(ownAccount && {
+              account: () => setScreen({ kind: 'you', back: from('account') }),
+            }),
+            ...(device.television && {
+              site: () => setScreen({ kind: 'site', menu: from('site') }),
+            }),
+          }}
         >
-          {screen.back &&
-            device.television &&
-            button(
-              'Importar histórico',
-              () =>
-                screen.back &&
-                setScreen({
-                  kind: 'import',
-                  menu: screen,
-                  profile: screen.back.chooser,
-                }),
-            )}
-          {screen.back &&
-            (Object.keys(shortcuts) as Shortcut[]).map((kind) => (
-              <Choice
-                key={kind}
-                preferred={screen.focus === kind}
-                onPress={() => shortcut(screen, kind)}
-              >
-                <Text className={label}>{shortcuts[kind]}</Text>
-              </Choice>
-            ))}
-          {device.television &&
-            button('No celular', () =>
-              setScreen({ kind: 'site', menu: screen }),
-            )}
-          {screen.back && button('Trocar perfil', switchProfile)}
-          {screen.back &&
+          {shelf && button('Trocar perfil', switchProfile)}
+          {shelf &&
             !device.television &&
             button('Sair do perfil', () => {
-              void client.forget(screen.home.household).catch(() => {})
+              void client.forget(home.household).catch(() => {})
               // The next person on a shared phone sees none of it (#2170).
-              void pages.forgetPerson(screen.back?.chooser.person ?? '')
+              void pages.forgetPerson(shelf.chooser.person)
               switchProfile()
             })}
-          <Choice quiet onPress={back}>
-            <Text className={label}>Voltar</Text>
-          </Choice>
         </SettingsMenu>
       )
     },
@@ -2529,9 +2505,8 @@ function Finder({ children }: { children: ReactNode }) {
       const { id, deviceName } = screen.home
       return (
         <>
-          <Text accessibilityRole="header" className={heading}>
-            {SETTINGS.device.title}
-          </Text>
+          <BackLink label="Você" onPress={back} />
+          <PageTitle>{SETTINGS.device.title}</PageTitle>
           <Text className={body}>{SETTINGS.device.lead}</Text>
           {id && (
             <DeviceName
@@ -2545,9 +2520,6 @@ function Finder({ children }: { children: ReactNode }) {
           <StorageSettings television={device.television} />
           {button('Downloads', downloads)}
           {signOut(screen.menu.back?.chooser.person)}
-          <Choice quiet onPress={back}>
-            <Text className={label}>Voltar</Text>
-          </Choice>
         </>
       )
     },

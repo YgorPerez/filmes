@@ -19,10 +19,11 @@ import {
   type DebridService,
   type DeviceStatuses,
 } from './administration'
+import { BackLink, ListRow, PageTitle } from './page-parts'
 import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
-import { heading, codeStyle, body, alert } from './cinema'
+import { heading, codeStyle, body } from './cinema'
 import {
   Choice,
   Credential,
@@ -276,9 +277,7 @@ export function Manage({
             justifyContent: 'space-between',
           }}
         >
-          <Choice quiet onPress={hooks.exit}>
-            <Text className={link}>‹ Voltar</Text>
-          </Choice>
+          <BackLink onPress={hooks.exit} />
           {data && busy && (
             <Text accessibilityRole="progressbar" className={body}>
               Salvando…
@@ -287,11 +286,11 @@ export function Manage({
         </View>
       )}
       {!personal || !data ? (
-        <Text accessibilityRole="header" className={heading}>
+        <PageTitle>
           {personal
             ? SETTINGS.profile.title + ' · @' + personal
             : (data?.name ?? SETTINGS.household.title)}
-        </Text>
+        </PageTitle>
       ) : null}
       {message !== '' && (
         <Text accessibilityRole="alert" className={label}>
@@ -534,27 +533,11 @@ function Settings({
   function fold(title: string, children: ReactNode) {
     return (
       <View className="gap-2.5">
-        <Choice
-          selected={section === title}
+        <ListRow
+          title={title}
+          expanded={section === title}
           onPress={() => setSection(section === title ? '' : title)}
-        >
-          <View
-            style={{
-              alignSelf: 'stretch',
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}
-          >
-            <Text className={label} style={{ flexShrink: 1 }}>
-              {title}
-            </Text>
-            <Text className={alert}>
-              {section === title ? 'Fechar' : 'Abrir'}
-            </Text>
-          </View>
-        </Choice>
+        />
         {section === title && children}
       </View>
     )
