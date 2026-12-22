@@ -74,6 +74,10 @@ async function buildApp() {
   const build = spawn(process.execPath, ['e2e/build-app.ts'], {
     cwd: FRONTEND,
     stdio: ['pipe', 'inherit', 'inherit'],
+    // On Windows an attached child dies in the same instant as this process,
+    // before it can end the build under it.
+    detached: process.platform === 'win32',
+    windowsHide: true,
   })
   const [code] = await once(build, 'exit')
   if (code !== 0) throw new Error('pnpm build failed')
