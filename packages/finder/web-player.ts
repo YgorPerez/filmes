@@ -1086,8 +1086,14 @@ function decodedAudio(video: HTMLVideoElement) {
     .webkitAudioDecodedByteCount
 }
 
+/** Counts what was played, not where: a film resumed at 13:54 is past the
+ * first seconds before its sound arrives. */
 function silent(video: HTMLVideoElement) {
-  return decodedAudio(video) === 0 && video.currentTime > SILENCE_SECONDS
+  const { played } = video
+  let seconds = 0
+  for (let index = 0; index < played.length; index++)
+    seconds += played.end(index) - played.start(index)
+  return decodedAudio(video) === 0 && seconds > SILENCE_SECONDS
 }
 
 function watched(video: HTMLVideoElement) {
