@@ -1,12 +1,14 @@
 // A file the browser may not open plays from its start through the page's own
 // reader (#2764, map #2761): an MKV with Dolby sound, or one whose first
-// track is not in her language. The video is copied and only Dolby sound is
-// converted (embedded-audio-stream.ts, loaded for such a file alone). What
+// track is not in her language. The video is copied, unless the browser has
+// no decoder for it (#2878), and only Dolby sound is converted
+// (embedded-audio-stream.ts, loaded for such a file alone). What
 // the browser plays by itself stays with it, and so does a file this page
 // cannot read.
 
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import { pictureTooSlow } from '@filmes/finder/picture-conversion'
 import type { EmbeddedFile, EmbeddedPlayback } from './embedded-audio-stream'
 
 /** Where a play starts, and the languages she wants to hear. */
@@ -62,7 +64,8 @@ class Start {
     const track = file && startTrack(file.tracks, this.from().languages)
     if (!file || !track) return this.asItIs()
     this.file = file
-    if (track !== file.tracks[0] || track.converts) {
+    // A browser without the picture's decoder may play the sound alone.
+    if (track !== file.tracks[0] || track.converts || file.pictureConverts) {
       if (!(await this.play(track.id))) this.asItIs()
       return
     }
@@ -97,8 +100,14 @@ class Start {
   private async play(track: number, time = this.from().time) {
     this.track = track
     try {
-      const playback = await this.file!.start(this.video, track, time, () =>
-        this.fail(),
+      const playback = await this.file!.start(
+        this.video,
+        track,
+        time,
+        (reason) => {
+          if (reason === 'slow') pictureTooSlow()
+          this.fail()
+        },
       )
       if (this.stopped) playback.stop()
       else {

@@ -1,8 +1,7 @@
 // The file's other audio tracks, for a browser that hides them (#2570, map
 // #2567). Mediabunny reads the container by ranges and copies the video and
 // the chosen audio, packet for packet and with their timestamps, into
-// fragmented MP4 that Media Source Extensions play. Nothing is re-encoded and
-// the whole file is never in memory: reads go through a bounded cache, the
+// fragmented MP4 that Media Source Extensions play. The whole file is never in memory: reads go through a bounded cache, the
 // muxer waits while the buffer is AHEAD seconds past the playhead, what is
 // BEHIND it is evicted, and a seek out of the buffer cancels the copy and
 // starts another at the keyframe before it. A seek while reads fail opens
@@ -11,7 +10,9 @@
 // list of a file the browser cannot list, or to start a file the browser may
 // not open (file-start.ts, #2764).
 // A Dolby track the browser cannot play is decoded and encoded again on the
-// device (embedded-audio-convert.ts, #2572); the video is still copied.
+// device (embedded-audio-convert.ts, #2572). The video is copied, except an
+// HEVC picture the browser cannot decode, converted to H.264
+// (embedded-video-convert.ts, #2878).
 
 import {
   AppendOnlyStreamTarget,
@@ -39,6 +40,10 @@ import {
   playsNatively,
   type Conversion,
 } from './embedded-audio-convert'
+import {
+  pictureConversion,
+  type PictureConversion,
+} from './embedded-video-convert'
 
 /** Seconds of media past the playhead before the copy waits. */
 const AHEAD = 30
@@ -57,6 +62,10 @@ const RECONNECT_SECONDS = Array.from({ length: 15 }, () => 1)
  * yet: the fragment being written. */
 const IN_FLIGHT = 5
 
+/** A converted picture is judged after this long at work, and is too slow
+ * when it made less film than that time. */
+const PACE_MS = 20_000
+
 /** Mediabunny's codec names as the player's labels know them (`codecName`). */
 const CODECS: Record<string, string> = {
   aac: 'AAC',
@@ -70,13 +79,15 @@ const CODECS: Record<string, string> = {
 
 /** Why a switch did not happen; the player says it in Portuguese. `video`
  * is a picture the browser plays only from the file as it is; `conversion`,
- * a Dolby track this device can neither play nor convert. */
+ * a Dolby track this device can neither play nor convert; `slow`, a picture
+ * it converts slower than it plays (#2878). */
 export type SwitchFailure =
   | 'format'
   | 'connection'
   | 'memory'
   | 'video'
   | 'conversion'
+  | 'slow'
 
 class EmbeddedSwitchError extends Error {
   constructor(readonly reason: SwitchFailure) {
@@ -99,6 +110,9 @@ function failureOf(error: unknown, fallback: SwitchFailure) {
 
 export type EmbeddedFile = {
   tracks: EmbeddedTrack[]
+  /** The browser cannot decode the picture as it is: played from the file,
+   * it may give the sound alone (#2878). */
+  pictureConverts: boolean
   /** Plays the video with `track` on `element`, from `time`. Resolves once
    * the element can play there, or rejects and leaves nothing attached;
    * `lost` hears a read that fails after that. */
@@ -209,6 +223,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
     const converts = await Promise.all(
       audio.map(async (track) => !(await playsNatively(track))),
     )
+    const pictureConverts = !(await playsPicture(video))
     const duration = await reader.input.computeDuration()
     const chosen = async (id: number) => {
       // The reader may have opened the file again since.
@@ -222,6 +237,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       }
     }
     return {
+      pictureConverts,
       tracks: audio.map((track, index) => ({
         id: track.id,
         position: index + 1,
@@ -263,11 +279,12 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
 }
 
 /** The video and the audio a stream writes; `conversion` is there when the
- * audio is decoded and encoded again. */
+ * audio is decoded and encoded again, and `pictures`, when the video is. */
 type Pair = {
   video: InputVideoTrack
   audio: InputAudioTrack
   conversion?: Conversion
+  pictures?: PictureConversion
 }
 
 /** The pair, with how to convert its audio when the browser cannot play it.
@@ -278,24 +295,31 @@ async function prepare(
   audio: InputAudioTrack,
   convert: boolean,
 ) {
-  const picture = await pictureCodec(video)
+  const { codec: picture, pictures } = await pictureCodec(video)
   const converted = convert ? await convertedAudio(audio) : undefined
   const sound = converted?.codec ?? (await audio.getCodecParameterString())
   const type = `video/mp4; codecs="${picture}, ${sound}"`
   if (!sound || !MediaSource.isTypeSupported(type))
     throw new EmbeddedSwitchError('format')
-  return { type, pair: { video, audio, conversion: converted } }
+  return { type, pair: { video, audio, conversion: converted, pictures } }
 }
 
-/** The video's codec, when MSE takes it alone. */
-async function pictureCodec(video: InputVideoTrack) {
-  const picture = await video.getCodecParameterString()
-  if (
-    !picture ||
-    !MediaSource.isTypeSupported(`video/mp4; codecs="${picture}"`)
-  )
-    throw new EmbeddedSwitchError('video')
-  return picture
+/** Whether MSE takes the video alone, as it is. */
+async function playsPicture(video: InputVideoTrack) {
+  const codec = await video.getCodecParameterString()
+  return !!codec && MediaSource.isTypeSupported(`video/mp4; codecs="${codec}"`)
+}
+
+/** The codec MSE gets for the video: the file's own, or what the page
+ * converts it to. */
+async function pictureCodec(
+  video: InputVideoTrack,
+): Promise<{ codec: string; pictures?: PictureConversion }> {
+  if (await playsPicture(video))
+    return { codec: (await video.getCodecParameterString())! }
+  const pictures = await pictureConversion(video)
+  if (!pictures) throw new EmbeddedSwitchError('video')
+  return { codec: pictures.codec, pictures }
 }
 
 /** How to convert `audio`, or the switch fails as `conversion`. */
@@ -393,7 +417,7 @@ async function runs(pair: Pair, from: number) {
     (await videoSink.getFirstKeyPacket())
   if (!key) return undefined
   return {
-    pictures: videoSink.packets(key),
+    pictures: pair.pictures?.packets(key.timestamp) ?? videoSink.packets(key),
     sounds: pair.conversion
       ? decoded(pair.audio, key.timestamp)
       : await copied(pair.audio, key.timestamp),
@@ -440,14 +464,15 @@ async function* interleave(pair: Pair, from: number): AsyncGenerator<Item> {
   }
 }
 
-/** Adds packets to `add`, with `meta` on the first one only. */
+/** Adds packets to `add`, with `meta` on the first one only, asked for when
+ * it comes: an encoder tells its config with it. */
 function withFirstMeta<M>(
   add: (packet: EncodedPacket, meta?: M) => Promise<void>,
-  meta: M,
+  meta: () => M,
 ) {
   let first = true
   return async (packet: EncodedPacket) => {
-    await add(packet, first ? meta : undefined)
+    await add(packet, first ? meta() : undefined)
     first = false
   }
 }
@@ -472,11 +497,39 @@ function soundAdder(sounds: AudioSource, config: AudioDecoderConfig | null) {
       }
     }
   const packets = sounds as EncodedAudioPacketSource
-  const add = withFirstMeta(packets.add.bind(packets), {
+  const add = withFirstMeta(packets.add.bind(packets), () => ({
     decoderConfig: config!,
-  })
+  }))
   return (sound: Sound) =>
     sound instanceof AudioSample ? Promise.resolve() : add(sound)
+}
+
+/** How fast a converted picture is made, the waits for room left out. */
+class Pace {
+  private since?: number
+  private from = 0
+  private rest = 0
+
+  rested(ms: number) {
+    this.rest += ms
+  }
+
+  /** A picture at `timestamp` was made; throws once they come too slowly. */
+  made(timestamp: number) {
+    const now = performance.now()
+    if (this.since === undefined) {
+      this.since = now
+      this.from = timestamp
+    }
+    const worked = now - this.since - this.rest
+    if (worked < PACE_MS) return
+    if ((timestamp - this.from) * 1000 < worked)
+      throw new EmbeddedSwitchError('slow')
+    // Judged again from here: a device may slow down later.
+    this.since = now
+    this.from = timestamp
+    this.rest = 0
+  }
 }
 
 class Stream {
@@ -600,8 +653,12 @@ class Stream {
     const pair = await this.current
     if (signal.aborted) return
     const remux = await this.remux(pair, signal)
+    const pace = pair.pictures && new Pace()
     for await (const { kind, item } of interleave(pair, from)) {
+      if (kind === 'video') pace?.made(item.timestamp)
+      const waited = performance.now()
       await this.room(item.timestamp, signal)
+      pace?.rested(performance.now() - waited)
       if (signal.aborted) {
         if (kind === 'audio') release(item)
         return
@@ -629,8 +686,10 @@ class Stream {
       }),
       target,
     })
-    const { video, audio, conversion } = pair
-    const pictures = new EncodedVideoPacketSource(video.codec!)
+    const { video, audio, conversion, pictures: converted } = pair
+    const pictures = new EncodedVideoPacketSource(
+      converted ? 'avc' : video.codec!,
+    )
     const sounds: AudioSource =
       conversion?.source() ?? new EncodedAudioPacketSource(audio.codec!)
     output.addVideoTrack(pictures)
@@ -645,9 +704,9 @@ class Stream {
     if (!videoConfig || (!conversion && !audioConfig))
       throw new EmbeddedSwitchError('format')
     return {
-      video: withFirstMeta(pictures.add.bind(pictures), {
-        decoderConfig: videoConfig,
-      }),
+      video: withFirstMeta(pictures.add.bind(pictures), () => ({
+        decoderConfig: converted?.config() ?? videoConfig,
+      })),
       audio: soundAdder(sounds, audioConfig),
       finalize: async () => {
         await output.finalize()

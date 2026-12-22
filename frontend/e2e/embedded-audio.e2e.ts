@@ -518,6 +518,37 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
   await expectMoving(video)
 })
 
+test('an HEVC file the browser cannot decode plays converted by the page, with its sound, seeks and the other track (#2878)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hevc-tracks.mkv', {
+    language: 'de',
+    position: 5000,
+    remux: true,
+  })
+  test.skip(
+    await page.evaluate(() =>
+      MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.90"'),
+    ),
+    'This Chrome decodes HEVC.',
+  )
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 15))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  const english = (await audioGroup(page)).getByRole('radio', {
+    name: /^Faixa 2 · Inglês/,
+  })
+  await english.click()
+  await expect(english).toBeChecked()
+  await expectTone(page, ENGLISH)
+  await expectMoving(video)
+})
+
 test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({
   page,
 }) => {

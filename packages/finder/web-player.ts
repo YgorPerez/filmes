@@ -30,6 +30,7 @@ import {
   stallWatch,
   type RecoveryAction,
 } from './playback-recovery'
+import { convertedPictures } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
 import { browserTimers, Exhausted, raceSources } from './source-race'
 import {
@@ -2916,13 +2917,16 @@ function browserCapabilities() {
   const can = DECODED.filter(([, type]) => probe.canPlayType(type) !== '')
   const of = (kind: 'video' | 'audio') =>
     can.filter((d) => d[2] === kind).map(([name]) => name)
+  const video = of('video')
   const audio = of('audio')
-  if (typeof MediaSource === 'undefined') return { video: of('video'), audio }
+  if (typeof MediaSource === 'undefined') return { video, audio }
   return {
-    video: of('video'),
+    video,
     audio,
     // What the page reads and converts by itself (#2764, file-start.ts).
     repackage: ['mkv'],
+    // The picture too, where it has the threads for it (#2878).
+    convertVideo: convertedPictures().filter((codec) => !video.includes(codec)),
     convertAudio:
       typeof AudioEncoder === 'undefined'
         ? []

@@ -284,6 +284,8 @@ function serveClip(
  * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
  * commentary at 1320 Hz, which this Chrome cannot play as they are.
+ * hevc-tracks.mkv runs 24 s of 10-bit HEVC with an open GOP every 2 s, as x265
+ * releases have, German AAC at 880 Hz first and English at 440 Hz second.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
  * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
@@ -298,6 +300,7 @@ const CLIPS = new Set([
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
+  '/hevc-tracks.mkv',
   '/dialogue.webm',
   '/dialogue-surround.mkv',
   '/sustained.mkv',

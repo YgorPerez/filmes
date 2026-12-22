@@ -195,6 +195,9 @@ export type Capabilities = {
   repackage?: readonly string[]
   /** Audio codecs it converts to one it plays (AC-3 to AAC, #2572). */
   convertAudio?: readonly string[]
+  /** Video codecs it converts to one it plays, up to 1080p and without HDR
+   * (HEVC to H.264, #2878). */
+  convertVideo?: readonly string[]
   /** Audio codecs it decodes besides AAC and Opus (AC-3 on a desktop). */
   audio?: readonly string[]
   /** Video codecs it decodes; none said, any. */
@@ -210,13 +213,14 @@ const words = (value: unknown): value is string[] =>
  * malformed: it then ranks as an older client. */
 export function capabilitiesOf(value: unknown): Capabilities | undefined {
   if (!object(value)) return undefined
-  const { repackage, convertAudio, audio, video } = value
-  const lists = [repackage, convertAudio, audio, video]
+  const { repackage, convertAudio, convertVideo, audio, video } = value
+  const lists = [repackage, convertAudio, convertVideo, audio, video]
   if (!lists.every((list) => list === undefined || words(list)))
     return undefined
   return {
     repackage: repackage as string[] | undefined,
     convertAudio: convertAudio as string[] | undefined,
+    convertVideo: convertVideo as string[] | undefined,
     audio: audio as string[] | undefined,
     video: video as string[] | undefined,
   }
@@ -260,6 +264,13 @@ const containerOf = (stream: Stream) =>
 const decodesVideo = ({ codec }: Stream, { video }: Capabilities) =>
   !codec || !video || video.includes(codec)
 
+/** Whether the page converts the picture itself (#2878): HDR would lose its
+ * colours, and 2160p is too much work. */
+const convertsVideo = (stream: Stream, { convertVideo }: Capabilities) =>
+  Boolean(stream.codec && convertVideo?.includes(stream.codec)) &&
+  !stream.hdr?.length &&
+  (stream.resolution ?? 0) <= 1080
+
 /** Whether the audio is converted on the device: false when it plays as it
  * is, undefined when the device can do neither. */
 function audioConversion(stream: Stream, capabilities: Capabilities) {
@@ -274,17 +285,22 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   const repackaged = !browserPlays(stream)
   if (repackaged && !capabilities.repackage?.includes(containerOf(stream)))
     return undefined
-  if (!decodesVideo(stream, capabilities)) return undefined
+  const decoded = decodesVideo(stream, capabilities)
+  if (!decoded && !convertsVideo(stream, capabilities)) return undefined
   const converted = audioConversion(stream, capabilities)
   if (converted === undefined) return undefined
-  return repackaged || converted ? 'converted' : 'direct'
+  return repackaged || converted || !decoded ? 'converted' : 'direct'
 }
 
 /** Whether a browser plays the stream with nothing converted for it: its
- * container, and its audio when it said what it decodes (#2764). */
+ * container, and its audio and picture when it said what it decodes (#2764,
+ * #2878). */
 export const playsAsItIs = (stream: Stream, capabilities?: Capabilities) =>
   browserPlays(stream) &&
-  (!capabilities || audioConversion(stream, capabilities) === false)
+  (!capabilities ||
+    (audioConversion(stream, capabilities) === false &&
+      (decodesVideo(stream, capabilities) ||
+        !convertsVideo(stream, capabilities))))
 
 /** Whether a browser opens the stream, by what it said it does, else by
  * its container alone (#2639). */

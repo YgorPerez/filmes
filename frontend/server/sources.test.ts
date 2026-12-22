@@ -4,7 +4,7 @@ import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
-import { forgetAddonAnswers } from './sources'
+import { forgetAddonAnswers, playsAsItIs } from './sources'
 import { playbackAggregates } from './playback-aggregates'
 
 const recorded = (name: string) =>
@@ -1130,6 +1130,34 @@ test('A page that converts takes German Dolby in an MKV ahead of English, behind
     'english.mp4',
     'hevc.mkv',
   ])
+})
+
+test('A page that converts HEVC takes a German file in it, behind one it plays as it is, and never HDR or 2160p (#2878)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 80', file: 'hevc.mkv' },
+    { name: '4k', title: 'Film 2160p 🇩🇪 x265 AAC 👤 70', file: 'uhd.mkv' },
+    { name: '1080p', title: 'Film HDR10 🇩🇪 x265 👤 60', file: 'hdr.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: {
+      video: ['H.264'],
+      repackage: ['mkv'],
+      convertVideo: ['HEVC'],
+    },
+  }
+  expect((await ranking(streams, page)).slice(0, 3)).toEqual([
+    'plain.mp4',
+    'hevc.mkv',
+    'english.mp4',
+  ])
+  const { choices } = await refreshAddon(film, 'quality-key', page)
+  const hevc = choices?.find((c) => c.filename === 'hevc.mkv')
+  expect(hevc && playsAsItIs(hevc, page.capabilities)).toBe(false)
 })
 
 test('Beside the Motor, a link plays whatever its container, and a torrent only as the page opens it (#2763)', async () => {

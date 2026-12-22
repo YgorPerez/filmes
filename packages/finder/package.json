@@ -42,6 +42,7 @@
     "./embedded-audio": "./embedded-audio.ts",
     "./skip-markers": "./skip-markers.ts",
     "./client": "./client.ts",
+    "./picture-conversion": "./picture-conversion.ts",
     "./settings": "./settings.ts",
     "./subtitle-appearance": "./subtitle-appearance.ts",
     "./avatars": "./avatars.ts",
