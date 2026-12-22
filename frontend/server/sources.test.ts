@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { stremioAddon } from './addons/stremio'
+import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
 import { forgetAddonAnswers } from './sources'
@@ -381,6 +382,7 @@ test('Two addons listing one torrent make one source, with the higher seed count
         audio: ['pt-BR'],
         addons: ['torrentio', 'brazuca'],
         release: 'X',
+        trackers: PUBLIC_TRACKERS,
         filename: undefined,
         index: undefined,
       },
@@ -445,7 +447,11 @@ test('Each torrent keeps the public trackers its addons listed, merged across ad
   expect(found.choices?.[0]).toMatchObject({
     hash,
     index: 2,
-    trackers: [opentrackr, 'udp://93.158.213.92:1337/announce'],
+    trackers: [
+      opentrackr,
+      'udp://93.158.213.92:1337/announce',
+      ...PUBLIC_TRACKERS.slice(1),
+    ],
   })
 })
 
@@ -494,7 +500,7 @@ test("A browser's secure WebSocket trackers and HTTPS web seeds stay apart from 
   ])
   expect(found.choices?.[0]).toMatchObject({
     hash,
-    trackers: [opentrackr],
+    trackers: PUBLIC_TRACKERS,
     webTrackers: [webtorrent, 'wss://tracker.openwebtorrent.com/'],
     webSeeds: [seed],
   })

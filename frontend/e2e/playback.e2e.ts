@@ -4916,9 +4916,9 @@ test('a play counts the files in her language and offers another one while it lo
   })
   const start = await filmPage(page)
   await start.click()
-  const step = page
-    .getByRole('status')
-    .filter({ hasText: 'Procurando em alemão, 2 de 3' })
+  const step = page.getByRole('status').filter({
+    hasText: 'Procurando em 3 fontes em alemão ao mesmo tempo · 1 descartada',
+  })
   await expect(step).toBeVisible()
   await snap(page, info, 'language', step.locator('../..'))
   const other = page.getByRole('button', { name: 'Assistir em outro idioma' })
@@ -5221,7 +5221,9 @@ for (const outcome of [
       // The search prepares two files at once: while Fonte 6 is held, the
       // other may be ready before this looks, and the status says that instead.
       await expect(
-        panel.getByText(/Procurando em alemão|Uma fonte já está pronta/i),
+        panel.getByText(
+          /Procurando em \d+ fontes? em alemão|Uma fonte já está pronta/i,
+        ),
       ).toBeVisible()
       await expect(
         panel.getByRole('button', { name: 'Cancelar' }),
