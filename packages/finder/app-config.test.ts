@@ -4,6 +4,7 @@ import {
   appendFileSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -107,68 +108,158 @@ await test('the app takes signed updates from the site, and none without the cer
   assert.equal(config.updates?.enabled, existsSync('certs/updates.pem'))
 })
 
-/** The runtime version of the app with `change` made to a copy of it, as the
- * APK's build and app-update.yml resolve it. */
-async function runtimeWith(change: (app: string) => void) {
-  const app = mkdtempSync(join(tmpdir(), 'finder-runtime-'))
+const run = promisify(execFile)
+const MODULE = 'modules/finder-device/android'
+
+/** Runs `work` in `packages/finder` of a clean checkout of what is here: the
+ * files git knows, in a repository of its own, with the packages installed. */
+async function inCheckout<T>(work: (app: string) => Promise<T>) {
+  const root = mkdtempSync(join(tmpdir(), 'finder-runtime-'))
   try {
-    for (const path of [
-      '.gitignore',
-      'app-links.ts',
-      'app-version.json',
-      'app.config.ts',
-      'certs',
-      'fingerprint.config.cjs',
-      'modules',
-      'package.json',
-      'plugins',
-    ])
-      cpSync(path, join(app, path), {
-        recursive: true,
-        // What Gradle leaves on a machine that built the module.
-        filter: (from) => !/android\/(build|\.gradle)$/.test(from),
-      })
-    symlinkSync(join(process.cwd(), 'node_modules'), join(app, 'node_modules'))
-    change(app)
-    const { stdout } = await promisify(execFile)(
-      join(process.cwd(), 'node_modules/.bin/expo-updates'),
-      ['runtimeversion:resolve', '--platform', 'android'],
-      { cwd: app, maxBuffer: 64 * 1024 * 1024 },
+    const repository = join(process.cwd(), '../..')
+    const { stdout } = await run(
+      'git',
+      [
+        'ls-files',
+        '-z',
+        '-co',
+        '--exclude-standard',
+        '--',
+        'packages/finder',
+        'frontend/public/brand',
+        'frontend/scripts/finder-assets.ts',
+        'frontend/src/fonts',
+        'frontend/src/ui/ds/icons.tsx',
+      ],
+      { cwd: repository },
     )
-    const { runtimeVersion } = JSON.parse(stdout) as { runtimeVersion: string }
-    assert.match(runtimeVersion, /^[0-9a-f]{40}$/)
-    return runtimeVersion
+    for (const path of stdout.split('\0').filter(Boolean))
+      if (existsSync(join(repository, path)))
+        cpSync(join(repository, path), join(root, path))
+    await run('git', ['init', '-q'], { cwd: root })
+    const app = join(root, 'packages/finder')
+    symlinkSync(join(process.cwd(), 'node_modules'), join(app, 'node_modules'))
+    return await work(app)
   } finally {
-    rmSync(app, { recursive: true, force: true })
+    rmSync(root, { recursive: true, force: true })
   }
 }
 
-await test('a new test keeps the runtime version, and native code changes it (#2867)', async () => {
-  const kotlin = 'modules/finder-device/android/src'
-  const [before, tested, native] = await Promise.all([
-    runtimeWith(() => {}),
-    runtimeWith((app) => {
-      const path = join(app, 'package.json')
-      const json = JSON.parse(readFileSync(path, 'utf8')) as {
-        scripts: { test: string }
-      }
-      json.scripts.test += ' another.test.ts'
-      writeFileSync(path, JSON.stringify(json, null, 2))
-      writeFileSync(
-        join(app, kotlin, 'test/java/AnotherTest.kt'),
-        'class AnotherTest\n',
+/** The runtime version `app-update.yml` exports an update for. */
+async function exported(app: string) {
+  const { stdout } = await run(
+    'node_modules/.bin/expo-updates',
+    ['runtimeversion:resolve', '--platform', 'android'],
+    { cwd: app, maxBuffer: 64 * 1024 * 1024 },
+  )
+  return JSON.parse(stdout) as {
+    runtimeVersion: string
+    fingerprintSources: { filePath?: string }[]
+  }
+}
+
+/** The runtime version Gradle writes into the APK, by the script
+ * expo-updates' Gradle plugin runs. */
+async function built(app: string) {
+  const assets = join(app, '.expo/apk')
+  mkdirSync(assets, { recursive: true })
+  await run(
+    process.execPath,
+    [
+      'node_modules/expo-updates/utils/build/createUpdatesResources.js',
+      'android',
+      app,
+      assets,
+      'only-fingerprint',
+    ],
+    { cwd: app, maxBuffer: 64 * 1024 * 1024 },
+  )
+  return readFileSync(join(assets, 'fingerprint'), 'utf8')
+}
+
+const changed = (change: (app: string) => void) =>
+  inCheckout(async (app) => {
+    change(app)
+    return (await exported(app)).runtimeVersion
+  })
+
+const append = (path: string, text: string) => (app: string) =>
+  appendFileSync(join(app, path), text)
+
+const replace = (path: string, from: string, to: string) => (app: string) => {
+  const text = readFileSync(join(app, path), 'utf8')
+  assert.ok(text.includes(from), `${path} has ${from}`)
+  writeFileSync(join(app, path), text.replace(from, to))
+}
+
+const ICONS = '../../frontend/src/ui/ds/icons.tsx'
+
+await test('the APK and the update of one commit have one runtime version, before and after a prebuild (#2867)', async () => {
+  const [clean, prebuilt] = await Promise.all([
+    inCheckout(exported),
+    inCheckout(async (app) => {
+      await run(
+        'node_modules/.bin/expo',
+        ['prebuild', '--clean', '--platform', 'android', '--no-install'],
+        { cwd: app, env: { ...process.env, EXPO_NO_GIT_STATUS: '1', CI: '1' } },
       )
-      appendFileSync(join(app, kotlin, 'test/java/UpdateTest.kt'), '// more\n')
+      assert.ok(existsSync(join(app, 'android/app/build.gradle')))
+      return {
+        apk: await built(app),
+        update: (await exported(app)).runtimeVersion,
+      }
     }),
-    runtimeWith((app) =>
-      appendFileSync(
-        join(app, kotlin, 'main/java/cloud/temestudo/finder/Updates.kt'),
+  ])
+  assert.match(clean.runtimeVersion, /^[0-9a-f]{40}$/)
+  assert.deepEqual(prebuilt, {
+    apk: clean.runtimeVersion,
+    update: clean.runtimeVersion,
+  })
+  const hashed = clean.fingerprintSources.map((source) => source.filePath)
+  for (const path of [
+    MODULE,
+    'plugins',
+    'certs',
+    'download-options.json',
+    'player-timing.json',
+    '../../frontend/src/fonts/archivo-latin-500.ttf',
+    '../../frontend/scripts/finder-assets.ts',
+    '../../frontend/public/brand/finder.svg',
+  ])
+    assert.ok(hashed.includes(path), path)
+})
+
+await test('only what the APK compiles or carries moves the runtime version (#2867)', async () => {
+  const [before, same, ...moved] = await Promise.all([
+    changed(() => {}),
+    changed((app) => {
+      replace('package.json', '"test": "', '"test": "true && ')(app)
+      append(`${MODULE}/src/test/java/UpdateTest.kt`, '// more\n')(app)
+      append(
+        `${MODULE}/src/test/java/AnotherTest.kt`,
+        'class AnotherTest\n',
+      )(app)
+      append('another.test.ts', '\n')(app)
+      append('.gitignore', '/more/\n')(app)
+      // An icon only the site draws.
+      replace(ICONS, 'M12 5.5v13M5.5 12h13', 'M12 5v14M5 12h14')(app)
+    }),
+    changed(
+      append(
+        `${MODULE}/src/main/java/cloud/temestudo/finder/Updates.kt`,
         '// more\n',
       ),
     ),
+    changed(append('plugins/finder-app.gradle', '// more\n')),
+    changed((app) => {
+      mkdirSync(join(app, MODULE, 'engine/more'), { recursive: true })
+      append(`${MODULE}/engine/more/another.patch`, '+more\n')(app)
+    }),
+    // Hoje's icon, which the APK carries as a PNG.
+    changed(replace(ICONS, 'M14.5 6.5v2', 'M14.5 6v2')),
   ])
-  assert.equal(tested, before)
-  assert.notEqual(native, before)
+  assert.equal(same, before)
+  assert.equal(new Set([before, ...moved]).size, 1 + moved.length)
 })
 
 /** The verified https filters expo prebuild writes (#2756): a link to the
