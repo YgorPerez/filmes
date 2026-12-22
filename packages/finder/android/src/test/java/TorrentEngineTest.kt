@@ -135,6 +135,19 @@ class TorrentEngineTest {
         assertEquals(2, fake.starts)
     }
 
+    @Test fun aPlayerOnScreenKeepsTheEngineUpBetweenTorrents() {
+        val viewing = engine.stay(1)
+        engine.open(torrent())
+        engine.close(hash)
+        engine.open(torrent())
+        engine.close(hash)
+        assertEquals(1, fake.starts)
+        assertEquals(0, fake.stops)
+        engine.close(viewing)
+        assertEquals(1, fake.stops)
+        assertEquals(2, fake.paths().count { it.endsWith("remove") })
+    }
+
     @Test fun aTorrentThatSendsNoVideoIsUnavailable() {
         val url = engine.open(torrent())
         engine.bothEnds(url)

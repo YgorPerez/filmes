@@ -86,8 +86,10 @@ class TorrentPlaybackTest {
     private fun removed() = fake.paths().filter { it.endsWith("/remove") }.map { it.split("/")[1].first() }
 
     @Test fun withoutDebridTheAppPlaysTheTorrentSwitchesSourceAndClosesItWhenPlaybackEnds() {
-        assertTrue(phone.asked.single().getBoolean("torrents"))
         val starts = fake.starts
+        assertTrue(phone.asked.single().getBoolean("torrents"))
+        // It starts with the player, before the resolver answers (#2794).
+        assertEquals(starts + 1, fake.starts)
         phone.answer(torrent('a', 1))
         playing('a')
         screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()

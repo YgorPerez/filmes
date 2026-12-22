@@ -497,6 +497,7 @@ open class ViewingActivity : Activity() {
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
             } ?: return finish()
             getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+            keepEngine()
         }
         loading = PlayerLoading(this, LiveSocket.http).apply {
             action.setOnClickListener { chooseSource() }
@@ -1854,6 +1855,23 @@ open class ViewingActivity : Activity() {
     internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
         findSubtitles(requests, LiveSocket.http, device, body, url, language, video = video)
 
+    /** The engine stays up from the tap on play until this player closes (#2794). */
+    private fun keepEngine() {
+        val engine = torrentEngine ?: return
+        torrentWorker.execute {
+            val stay = runCatching { engine.stay(System.identityHashCode(this)) }.getOrNull() ?: return@execute
+            synchronized(staying) { if (isDestroyed) engine.close(stay) else staying += stay }
+        }
+    }
+
+    private val staying = mutableListOf<String>()
+
+    /** The player closed: nothing keeps the engine up. */
+    private fun leaveEngine() {
+        val engine = torrentEngine ?: return
+        torrentWorker.execute { synchronized(staying) { staying.forEach(engine::close); staying.clear() } }
+    }
+
     /** Closes every torrent this viewing holds except [keep], the one on screen. */
     private fun releaseTorrents(keep: String?) {
         val engine = torrentEngine ?: return
@@ -2621,6 +2639,7 @@ open class ViewingActivity : Activity() {
         worker.shutdown()
         if (::stage.isInitialized) releaseTitle()
         releaseTorrents(keep = null)
+        leaveEngine()
         super.onDestroy()
     }
 }
