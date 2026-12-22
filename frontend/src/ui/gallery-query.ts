@@ -453,6 +453,10 @@ export const GALLERY = {
    * with none on the screen (#2710). */
   slow: 'A busca está demorando.',
   moreShows: 'Mais séries',
+  /** Under Todos and Anime, which mix films and séries (#2713). */
+  titles: 'Títulos',
+  moreTitles: 'Mais títulos',
+  titlesEmpty: 'Nenhum título com esses filtros',
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',

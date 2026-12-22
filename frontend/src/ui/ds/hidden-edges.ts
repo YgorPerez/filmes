@@ -28,10 +28,15 @@ export function useHiddenEdges<T extends HTMLElement = HTMLElement>(
   useEffect(() => {
     const track = ref.current
     if (!scroll || !track) return
+    // Measured against the track itself: `offsetLeft` counts from the
+    // positioned ancestor, so a track that does not start at the page's
+    // edge (beside the search, #2713) scrolled past a current view in sight.
     const current = track.querySelector<HTMLElement>('[aria-current]')
-    if (current && current.offsetLeft + current.offsetWidth > track.clientWidth)
-      track.scrollLeft =
-        current.offsetLeft + current.offsetWidth - track.clientWidth
+    const past = current
+      ? current.getBoundingClientRect().right -
+        track.getBoundingClientRect().right
+      : 0
+    if (past > 0) track.scrollLeft += past
     const measure = () => {
       const start = track.scrollLeft > 1
       const end = track.scrollLeft + track.clientWidth < track.scrollWidth - 1

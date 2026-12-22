@@ -47,6 +47,25 @@ describe('browse catalog', () => {
       assert.ok(seen.total > 0)
       assert.equal(unseen.total + seen.total, all.total)
     })
+
+    test('a page is of films unless the kind says otherwise; Anime mixes them (#2713)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const plain = await c.ok('browse_catalog', { minVotes: 50000 })
+      const anime = await c.ok('browse_catalog', { kind: 'anime' })
+
+      assert.deepEqual(
+        plain.films.map((f: { kind: string }) => f.kind),
+        ['film', 'film', 'film', 'film'],
+      )
+      assert.deepEqual(
+        anime.films.map((f: { id: string; kind: string }) => [f.id, f.kind]),
+        [
+          ['tt9271302', 'show'],
+          ['tt9271301', 'film'],
+        ],
+      )
+    })
   })
 })
 

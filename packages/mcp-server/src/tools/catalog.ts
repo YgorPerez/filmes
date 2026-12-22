@@ -83,7 +83,8 @@ export const browseCatalogTool = defineTool({
   description:
     'Navega pelo Catálogo inteiro por critério, como a Galeria do app: "terror dos anos 80 que eu não vi", "drama ' +
     'francês com nota 8". Todo filtro é opcional e eles se somam (E); a nota mínima 7 da Recomendação não vale aqui. ' +
-    'Uma página é só de filmes ou, com `kind: "show"`, só de Séries de TV. ' +
+    'Uma página é só de filmes; com `kind: "show"`, só de Séries de TV; com `kind: "all"`, de todo título; com `kind: "anime"`, ' +
+    'das animações japonesas, filmes e séries. ' +
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
     'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
@@ -92,7 +93,7 @@ export const browseCatalogTool = defineTool({
     'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
     '`q` busca pelo título (o brasileiro, o original ou outro), sem acento nem maiúscula, junto com os outros filtros; ' +
     'com ele a página traz também `people`, até 6 pessoas que a busca acha ({id Q..., name, role}). ' +
-    'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres}), `total` (quantos passam ' +
+    'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres, kind: film ou show}), `total` (quantos passam ' +
     'nos filtros) e `next`, o cursor da página seguinte (null na última), que vai em `cursor` com os mesmos filtros e ' +
     'a mesma ordem. Serve a qualquer Dono; não grava nada.',
   input: z.object({
@@ -103,9 +104,11 @@ export const browseCatalogTool = defineTool({
         'parte do título, como alguém digita ("poderoso chefao"); com menos de 2 letras, não filtra',
       ),
     kind: z
-      .enum(['film', 'show'])
+      .enum(['film', 'show', 'all', 'anime'])
       .optional()
-      .describe('film (o padrão): filmes; show: Séries de TV ("uma série")'),
+      .describe(
+        'film (o padrão): filmes; show: Séries de TV ("uma série"); all: filmes e séries juntos; anime: animação japonesa, filmes e séries',
+      ),
     genres: z
       .array(name)
       .optional()

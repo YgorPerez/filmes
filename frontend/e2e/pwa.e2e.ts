@@ -104,7 +104,7 @@ test(
     await page.goto('/explorar')
     await saved(page)
     const film = page
-      .locator('[aria-label="Filmes"] a[href^="/filme/"]')
+      .locator('[aria-label="Títulos"] a[href^="/filme/"]')
       .first()
     await expect(film).toBeVisible()
     await context.setOffline(true)

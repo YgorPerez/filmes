@@ -389,29 +389,29 @@ export interface GalleryView {
   readonly computing?: boolean
 }
 
-/** A title of a page of `browseCatalog`, and her Nota prevista under the Nota prevista order (#1702). */
-const scored =
-  (kind: 'film' | 'show') =>
-  (film: {
-    readonly id: string
-    readonly title: string
-    readonly year: number | null
-    readonly rating: number | null
-    readonly predicted?: number | null
-    readonly confidence?: number | null
-  }): CardSource => ({
-    id: film.id,
-    known: {
-      kind,
-      title: film.title,
-      year: film.year,
-      imdbRating: film.rating,
-    },
-    ...(film.predicted != null &&
-      film.confidence != null && {
-        predicted: { value: film.predicted, confidence: film.confidence },
-      }),
-  })
+/** A title of a page of `browseCatalog`, of its own kind (#2713), and her Nota prevista under the Nota prevista
+ * order (#1702). */
+const scored = (film: {
+  readonly id: string
+  readonly kind: 'film' | 'show'
+  readonly title: string
+  readonly year: number | null
+  readonly rating: number | null
+  readonly predicted?: number | null
+  readonly confidence?: number | null
+}): CardSource => ({
+  id: film.id,
+  known: {
+    kind: film.kind,
+    title: film.title,
+    year: film.year,
+    imdbRating: film.rating,
+  },
+  ...(film.predicted != null &&
+    film.confidence != null && {
+      predicted: { value: film.predicted, confidence: film.confidence },
+    }),
+})
 
 function galleryValueOf<A>(outcome: Outcome<A>): A | null {
   if (outcome.exitCode === 0) return outcome.output
@@ -505,12 +505,7 @@ export async function galleryPage(
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null
   const [cards, seen, lists, first, suggestions] = await Promise.all([
-    titleCards(
-      engine,
-      person,
-      page.films.map(scored(search.tipo === 'serie' ? 'show' : 'film')),
-      logEngineError,
-    ),
+    titleCards(engine, person, page.films.map(scored), logEngineError),
     other && engine.run(personSeenOf(other), owner).then(galleryValueOf),
     about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
