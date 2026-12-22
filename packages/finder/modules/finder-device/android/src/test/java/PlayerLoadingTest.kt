@@ -192,4 +192,46 @@ class PlayerLoadingTest {
         assertFalse(shown().contains("Acertar o corte"))
         assertFalse(screen.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h760dp-mdpi")
+    fun theLinesStayPutWhileTheGameIsPlayed() {
+        fun places(): List<Int> {
+            screen.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(760, View.MeasureSpec.EXACTLY))
+            screen.layout(0, 0, 360, 760)
+            val lines = screen.allViews.filterIsInstance<TextView>().filter { it.visibility != View.GONE }.toList()
+            return lines.map { it.top } + (lines.first().parent as View).top
+        }
+        // A first play leaves the times the estimate needs.
+        screen.connect()
+        screen.buffer(5)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(12))
+        screen.done()
+        screen.describe("Maré Baixa", null)
+        screen.search()
+        val start = places()
+        screen.connect()
+        assertEquals(start, places())
+        screen.buffer(5)
+        assertTrue(shown(), shown().contains("Tempo restante ≈ 12 s"))
+        assertEquals(start, places())
+        okTap()
+        assertEquals(start, places())
+        screen.buffer(42, "Tentando outra fonte, tentativa 2")
+        assertEquals(start, places())
+        screen.buffer(50)
+        assertEquals(start, places())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(13))
+        screen.estimate()
+        assertEquals(start, places())
+        // A note that needs two rows keeps them once it goes.
+        screen.buffer(50, "Procurando em 6 fontes em alemão ao mesmo tempo · 2 descartadas")
+        val wrapped = places()
+        screen.buffer(60)
+        assertEquals(wrapped, places())
+        screen.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertFalse(shown().contains("Sequência"))
+        assertEquals(wrapped, places())
+    }
 }

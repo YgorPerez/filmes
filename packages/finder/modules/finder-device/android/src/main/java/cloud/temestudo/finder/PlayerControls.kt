@@ -176,7 +176,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     init {
         isClickable = true
         isFocusable = false
-        setOnClickListener { if (shown) hide() else show() }
+        setOnClickListener {
+            when {
+                panel.isOpen -> panel.close()
+                shown -> hide()
+                else -> show()
+            }
+        }
         addView(dim, LayoutParams(-1, -1))
         addView(chrome, LayoutParams(-1, -1))
         // The TV keeps its bands inside the 5% overscan margin; the phone clears the camera cutout.
@@ -365,6 +371,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun update(position: Int, duration: Int, playing: Boolean, active: Boolean, buffered: Int = 0) {
         val at = position.coerceAtLeast(0)
         val was = this.playing
+        val appeared = active && !prepared
         this.playing = playing && active
         prepared = active
         displayAction(this.playing)
@@ -378,6 +385,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         elapsed.text = time(at)
         remaining.text = if (duration > 0) "−" + time((duration - at).coerceAtLeast(0)) else ""
         bands()
+        if (appeared && shown) restFocus()
         if (this.playing != was && shown) scheduleHide()
     }
 
@@ -414,7 +422,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
-    override fun onTouchEvent(event: MotionEvent) = prepared && super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent) = (prepared || panel.isOpen) && super.onTouchEvent(event)
+
+    /** With the panel open, a tap anywhere outside it only closes it, over a button too. */
+    override fun onInterceptTouchEvent(event: MotionEvent) = panel.isOpen && event.x < panel.left
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -430,7 +441,20 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         chrome.visibility = VISIBLE
         bands()
         scheduleHide()
-        if (!was) onShown(true)
+        if (!was) {
+            restFocus()
+            onShown(true)
+        }
+    }
+
+    /**
+     * On TV the controls appear with the focus on play, never on Voltar, where OK would leave. An
+     * open panel and a choice over the player (the next episode, the language) keep theirs.
+     */
+    fun restFocus() {
+        if (!television || panel.isOpen) return
+        val held = rootView.findFocus()
+        if (held == null || findFocus() != null) focusToggle()
     }
 
     /** Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. */
