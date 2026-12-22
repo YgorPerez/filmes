@@ -33,7 +33,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { RATINGS_PATH, MY_TASTE, filmRatingPath } from '#/content/paths'
+import { MY_TASTE } from '#/content/paths'
 import type {
   SearchAnswer,
   GalleryView,
@@ -47,12 +47,8 @@ import {
   foundTitle,
   searchFilms,
 } from './film-search'
-import { CatalogSearch, SagaPicker } from './film-lookup'
+import { SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
-import {
-  useHydrated,
-  MutationForm as GalleryRatingMutationForm,
-} from './post-form'
 import {
   useMutationSubmit,
   type Answered,
@@ -78,8 +74,8 @@ import {
   type Draft,
 } from './import-status'
 import { Chip } from './ds/chip'
-import { ExploreTabs } from './explore-tabs'
-import { Screen, PageHeader, ScreenBackLink } from './ds/page-head'
+import { Screen, PageHeader } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
 import {
   Alert,
@@ -101,13 +97,10 @@ import {
   CatalogFilters,
   ResultsHeader,
   Warnings,
-  ModeSwitch,
   FOOT,
   GALLERY_SIZES,
 } from './gallery'
 import { RatingStrip } from './rating-strip'
-import { cx } from './ds/cx'
-import { Select } from './ds/field'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import { FinderCard } from './ds/finder-card'
@@ -174,18 +167,19 @@ function RatingPending({
       <Button
         type="submit"
         disabled={entries.length === 0}
-        className="shrink-0 whitespace-nowrap tabular-nums"
+        className="shrink-0"
       >
-        {GALLERY_RATING.done} ({entries.length})
+        <span className="whitespace-nowrap tabular-nums">
+          {GALLERY_RATING.done} ({entries.length})
+        </span>
       </Button>
     </MutationForm>
   )
 }
 
-// Dar notas's Catálogo search (#923): with the JavaScript, the Catálogo combobox (#924), each film with her Nota; the
-// film picked opens the 1–10 scale under the field: a tap puts the Nota in the draft, with no reload, so the page
-// stays where she was, and the field takes the focus back. Before it, the GET form whose pick opens the film on the
-// card (`?filme=`).
+// Dar notas's Catálogo search (#923): the Catálogo combobox (#924), each film with her Nota; the film picked opens the
+// 1–10 scale under the field: a tap puts the Nota in the draft, with no reload, so the page stays where she was, and
+// the field takes the focus back.
 
 /** A film of the results, as the draft keeps it. */
 type SearchedFilm = {
@@ -199,14 +193,6 @@ type SearchedFilm = {
 export type LoadRatings = (
   ids: readonly string[],
 ) => Promise<Readonly<Record<string, number>>>
-
-/** The address a result's pick opens before the JavaScript: the film on
- * the card, with the search kept. */
-const pickIn = (search: SearchAnswer | null) => (id: string) => {
-  const params = new URLSearchParams({ filme: id })
-  if (search) params.set('buscar', search.query)
-  return `${RATINGS_PATH}?${params.toString()}`
-}
 
 /** Her Notas of the films found, asked once per film as they come up. */
 function useRated(
@@ -230,13 +216,7 @@ function useRated(
   return { ...given, ...rated }
 }
 
-function RatingSearch({
-  initial,
-  rated: given,
-  pending,
-  onRate,
-  loadRatings,
-}: {
+type RatingSearchProps = {
   /** What the page's `?buscar=` found. */
   initial: SearchAnswer | null
   /** Her Notas of the films the page found already. */
@@ -246,54 +226,15 @@ function RatingSearch({
   /** A tap on the scale of a film found. */
   onRate: (film: SearchedFilm, rating: number) => void
   loadRatings?: LoadRatings
-}) {
-  const live = useHydrated()
-  if (!live)
-    return (
-      <CatalogSearch
-        action={RATINGS_PATH}
-        scope="films"
-        answer={initial}
-        pick={pickIn(initial)}
-        pickAs={{
-          text: RATINGS.pick,
-          label: RATINGS.pickLabel,
-          card: {
-            directedBy: RATINGS.directedBy,
-            rated: (id) => given[id],
-            ratedText: RATINGS.yourRating,
-            change: { text: RATINGS.change, label: RATINGS.changeLabel },
-          },
-        }}
-        lead={RATINGS.searchLead}
-      />
-    )
-  return (
-    <LiveSearch
-      initial={initial}
-      given={given}
-      pending={pending}
-      onRate={onRate}
-      loadRatings={loadRatings}
-    />
-  )
 }
 
-type LiveSearchProps = {
-  initial: SearchAnswer | null
-  given: Readonly<Record<string, number>>
-  pending: Readonly<Record<string, number>>
-  onRate: (film: SearchedFilm, rating: number) => void
-  loadRatings?: LoadRatings
-}
-
-function LiveSearch({
+function RatingSearch({
   initial,
-  given,
+  rated: given,
   pending,
   onRate,
   loadRatings,
-}: LiveSearchProps) {
+}: RatingSearchProps) {
   const [shown, setShown] = useState(() => shownFilms(initial))
   const rated = useRated(loadRatings, given, shown)
   const [picked, setPicked] = useState<FilmMatch | null>(null)
@@ -394,7 +335,7 @@ function PickedFilm({
 
 // The rating screen (#144; #274 made it say what each tap did; #923 made it keep her place): the Catálogo search
 // right under the title, which searches as she types and gives each film found its 1–10 scale in place, with no
-// reload; the film picked before the JavaScript (or by "Mudar" on Meu gosto) on its card; and a bar stuck above the
+// reload; the film picked by "Mudar" on Meu gosto on its card; and a bar stuck above the
 // tabs with the Notas of this sitting, how many she has toward `[rating_percentile] min_ratings` (the one goal every
 // screen says), and Pronto. The draft is the one the Galeria's rating mode keeps too (`rating-draft.ts`). The Fila de
 // Notas is that rating mode (#571): the screen links to it under the search.
@@ -465,8 +406,8 @@ function filmsLeft(
 
 /** The rating screen (`RATINGS_PATH`). The Notas wait in the browser's
  * draft until Pronto posts them to `/notas/enviar`, which writes them in
- * one commit and comes back saying how many (`written`); with the
- * JavaScript, by `fetch`, without a reload (#240). `queue` is null when
+ * one commit and comes back saying how many (`written`),
+ * without a reload (#240). `queue` is null when
  * the engine cannot run on this server. */
 export function RatingScreen({
   queue,
@@ -1018,8 +959,7 @@ type RatingBarProps = {
 
 /** The bar stuck to the bottom in place of the tabs (the one action bar, #943): the last Notas
  * of the draft on small discs, how many she has toward the goal, and
- * Pronto, the screen's one orange button, which posts the draft (by
- * `fetch` once the JavaScript is in). With nothing to send, Pronto is a
+ * Pronto, the screen's one orange button, which posts the draft. With nothing to send, Pronto is a
  * plain option, not the orange (#274), and says so instead of posting. */
 function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
   const rated = Object.entries(draft.ratings)
@@ -1051,19 +991,17 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
         }}
       >
         <Progress draft={draft} count={count} goal={goal} />
-        <button
+        <Button
           type="submit"
           aria-label={
             busy === null ? RATINGS.doneLabel(rated.length) : undefined
           }
-          className={buttonClass({
-            variant: rated.length > 0 ? 'primary' : 'secondary',
-            className: 'shrink-0',
-          })}
+          variant={rated.length > 0 ? 'primary' : 'secondary'}
+          className="shrink-0"
           disabled={busy !== null}
         >
           {busy === null ? RATINGS.done(rated.length) : RATINGS.writing}
-        </button>
+        </Button>
       </MutationForm>
       {empty && rated.length === 0 && (
         <p className="text-meta text-ink">{RATINGS.nothing}</p>
@@ -1216,7 +1154,7 @@ function CardDetails({
           tabIndex={-1}
           title={shown}
           original={original}
-          titleClassName="font-display text-title outline-none"
+          titleClassName="font-display text-title-m outline-none"
         />
       </div>
       <Meta
@@ -1257,8 +1195,7 @@ const ratingBack = (view: { person: string; name: string; self: boolean }) =>
 // it. Anything in the draft, hers in the shared one too, asks before she leaves (#968): the browser's own question
 // here, the route's for its links; the count of her Notas says apart the ones not written yet. The grid grows as it
 // scrolls, as the Galeria's (#894). Redrawn on the design system in #992: the way back to Explorar above the title
-// (the foot hides the tabs on the phone), whose Notas and how many, then the grid of posters. Without the script,
-// each cover is a link to the film page's Nota scale, or, for another Pessoa, opens a form that writes hers (#1280).
+// (the foot hides the tabs on the phone), whose Notas and how many, then the grid of posters.
 // Dar notas is this page (#1508): Explorar in rating mode, with its title search, shelves, quick filters and order,
 // every link to this page. Its own shelf, Sagas, opens the Sagas picker (`sagas`, the SagaPicker) in place of the
 // grid; any other filter or shelf goes back to the grid.
@@ -1316,104 +1253,30 @@ function useHidden(person: string) {
 const POSTER_TAP =
   'group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
 
-const NOTA_OPTIONS = [
-  { value: '', label: GALLERY_RATING.plain.choose },
-  ...Array.from({ length: 10 }, (_, i) => ({
-    value: String(i + 1),
-    label: String(i + 1),
-  })),
-]
-
-/** Without the script, for another Pessoa (#1280): the cover opens her own
- * small form, posting to Pronto's address with her `pessoa`, a Nota (seen
- * is said with one, #1542). The film page's scale would write the
- * Dono's. */
-function PlainRate({
-  film,
-  action,
-  name,
-}: {
-  film: Film
-  action: string
-  name: string
-}) {
-  return (
-    <details className="group/plain flex min-w-0 flex-col">
-      <summary
-        aria-label={name}
-        className={cx(
-          POSTER_TAP,
-          'list-none [&::-webkit-details-marker]:hidden',
-        )}
-      >
-        <FinderCard film={film} sizes={GALLERY_SIZES} />
-      </summary>
-      <GalleryRatingMutationForm
-        submit={rateModeSubmit}
-        action={action}
-        className="mt-2 flex flex-col gap-2"
-      >
-        <Select
-          name={ratingField(film.id)}
-          label={GALLERY_RATING.strip(film.title)}
-          options={NOTA_OPTIONS}
-          required
-        />
-        <button
-          type="submit"
-          className={buttonClass({ variant: 'secondary', className: 'px-2' })}
-        >
-          {GALLERY_RATING.plain.save}
-        </button>
-      </GalleryRatingMutationForm>
-    </details>
-  )
-}
-
-/** A cover: a tap opens the strip. Until the script runs (and without
- * it) the strip cannot open: for herself, the cover is a link to the film
- * page's Nota scale; for another Pessoa (`rateFor`, Pronto's address), it
- * opens her own forms (#1280). */
+/** A cover: a tap opens the strip. */
 function Poster({
   film,
   mark,
   open,
   onOpen,
-  rateFor,
 }: {
   film: Film
   mark?: number | 'seen'
   open: boolean
   onOpen: () => void
-  rateFor: string | null
 }) {
-  const live = useRouterHydrated()
   const card = { ...film, seen: mark }
-  const name = cardLabel(card)
-  if (!live && rateFor !== null)
-    return <PlainRate film={film} action={rateFor} name={name} />
-  const face = <FinderCard film={card} sizes={GALLERY_SIZES} open={open} />
   return (
     <div className="flex min-w-0 flex-col">
-      {live ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={name}
-          onClick={onOpen}
-          className={POSTER_TAP}
-        >
-          {face}
-        </button>
-      ) : (
-        <AppLink
-          href={filmRatingPath(film.id)}
-          aria-label={name}
-          className={POSTER_TAP}
-        >
-          {face}
-        </AppLink>
-      )}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={cardLabel(card)}
+        onClick={onOpen}
+        className={POSTER_TAP}
+      >
+        <FinderCard film={card} sizes={GALLERY_SIZES} open={open} />
+      </button>
     </div>
   )
 }
@@ -1539,7 +1402,6 @@ function Grid({
   open,
   onOpen,
   onEnd,
-  rateFor,
 }: {
   films: readonly Film[]
   draft: PendingDraft
@@ -1547,7 +1409,6 @@ function Grid({
   onOpen: (film: Film) => void
   onEnd?: () => void
   /** Pronto's address when the Dono rates for another Pessoa. */
-  rateFor: string | null
 }) {
   return (
     <VirtualGrid
@@ -1564,7 +1425,6 @@ function Grid({
           mark={draft[film.id] ?? film.seen ?? undefined}
           open={open?.id === film.id}
           onOpen={() => onOpen(film)}
-          rateFor={rateFor}
         />
       )}
     />
@@ -1636,15 +1496,14 @@ function useNotChild(person: string) {
  * (#1596: open, its form pushed the first poster down), so a child's
  * first look is not the adult canon. Her birth year goes on her page's
  * form (`nascimento`), which comes back here at her age's "Classificação
- * até". "Não é criança" shuts it for her in this browser; without the
- * script, it stays. */
+ * até". "Não é criança" shuts it for her in this browser. */
 function AgeAsk({ view }: { view: Page }) {
   const { ageAsk } = GALLERY_RATING
   const live = useRouterHydrated()
   const [shut, shutNow] = useNotChild(view.person)
   if (shut) return null
   return (
-    <div className={live ? '' : 'scripting:invisible'}>
+    <div className={live ? '' : 'invisible'}>
       <FoldRow id="idade-avaliar" summary={ageAsk.summary(view.name)}>
         <p className="text-body-m text-pretty text-fg-2">
           {ageAsk.lead(view.name)}
@@ -1667,11 +1526,9 @@ function AgeAsk({ view }: { view: Page }) {
           />
           <div className="flex flex-wrap items-center gap-sm">
             <Submit variant="commit">{PERSON_CHILD_AGE.save}</Submit>
-            {live && (
-              <Button variant="quiet" onClick={shutNow}>
-                {ageAsk.notChild(view.name)}
-              </Button>
-            )}
+            <Button variant="quiet" onClick={shutNow}>
+              {ageAsk.notChild(view.name)}
+            </Button>
           </div>
         </ActionForm>
       </FoldRow>
@@ -1751,23 +1608,20 @@ function Films({
   state,
   more,
   hasMore,
-  rateFor,
 }: {
   films: readonly Film[]
   state: ReturnType<typeof useGalleryRatingDraft>
   more?: MorePages
   hasMore: boolean
-  rateFor: string | null
 }) {
-  // The films "Não vi" took out live in this browser: until the script
-  // reads them, a browser that runs it keeps the grid unseen, so a hidden
-  // film never shows first for a moment (#968). Without the script, the
-  // grid is there as the server drew it.
+  // The films "Não vi" took out live in this browser: until the page
+  // reads them, the grid stays unseen, so a hidden film never shows first
+  // for a moment (#968).
   const live = useRouterHydrated()
   return (
     <section
       aria-label={GALLERY.films}
-      className={`flex min-w-0 flex-col gap-4 ${live ? '' : 'scripting:invisible'}`}
+      className={`flex min-w-0 flex-col gap-4 ${live ? '' : 'invisible'}`}
     >
       {films.length === 0 ? (
         <EmptyState icon="filter" title={GALLERY_RATING.empty}>
@@ -1780,7 +1634,6 @@ function Films({
           open={state.open}
           onOpen={state.setOpen}
           onEnd={more && !more.failed ? more.more : undefined}
-          rateFor={rateFor}
         />
       )}
       {hasMore && more && (
@@ -1812,36 +1665,20 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** Explorar's header in the rating mode (#1977): the Catálogo and
- * Lançamentos tabs with the mode switch (#1803) at their right when she
- * rates for herself, the way back only for a page she really came from
- * (Meu gosto) or the Pessoa she rates for, and the mode's lead. */
+/** Dar notas' header (#1977): the way back only for a page she really
+ * came from (Meu gosto) or the Pessoa she rates for, and the mode's lead.
+ * The search row under it holds the link back to Explorar (#2715). */
 function RatingHeader({
   view,
   search,
-  arrivals = false,
-}: Pick<RatingPageProps, 'view' | 'search' | 'arrivals'>) {
+}: Pick<RatingPageProps, 'view' | 'search'>) {
   const back = useBack(ratingBack(view))
   const toExplore =
     back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
   return (
     <>
       {!toExplore && <ScreenBackLink back={back} />}
-      <ExploreTabs
-        current="catalog"
-        arrivals={arrivals}
-        aside={
-          view.self && (
-            <ModeSwitch
-              current="rate"
-              explore={exploreModeHref(search)}
-              rate={ratingModeHref(search)}
-            />
-          )
-        }
-      />
-      {/* The mode's lead, now that the header is Explorar's (#1977), and
-          on a keyboard its keys. */}
+      {/* The mode's lead, and on a keyboard its keys. */}
       <p className="text-caption text-fg-2">
         {search.sagas === 'sim'
           ? GALLERY_RATING.sagasLead
@@ -1905,6 +1742,7 @@ function RatingFilters({
           todos: '1',
           ...(search.pessoa && { pessoa: search.pessoa }),
         },
+        ...(view.self && { explore: exploreModeHref(search) }),
         lead: {
           label: GALLERY_RATING.sagas,
           href: ratingModeHref(nav.sagaSearch),
@@ -1929,7 +1767,7 @@ function RatingPage(props: RatingPageProps) {
   const nav = ratingNav(search, props.onSearch)
   return (
     <Column>
-      <RatingHeader arrivals={props.arrivals} view={view} search={search} />
+      <RatingHeader view={view} search={search} />
       <Whose view={view} drafting={drafting} />
       <BringLine view={view} />
       {view.askAge && <AgeAsk view={view} />}
@@ -1939,19 +1777,13 @@ function RatingPage(props: RatingPageProps) {
         sagas
       ) : (
         <div className="flex flex-col gap-4">
-          <ResultsHeader
-            gallery={gallery}
-            search={nav.filters}
-            go={nav.go}
-            hrefOf={nav.hrefOf}
-          />
+          <ResultsHeader gallery={gallery} search={nav.filters} />
           <Warnings warnings={gallery.warnings ?? []} />
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
             state={state}
             more={more}
             hasMore={gallery.more}
-            rateFor={view.self ? null : nav.action}
           />
         </div>
       )}

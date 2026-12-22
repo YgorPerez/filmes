@@ -1,8 +1,8 @@
+import { type ProfileFavorite, withPosters } from './favorites'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
 import {
-  titleSuggestions,
   expandSeed,
   filmCovers,
   seedGrid,
@@ -230,7 +230,7 @@ export const appArrivalsPage = (owner: string, before?: string) =>
   arrivalsPage(appEngine(), owner, before)
 
 // The Catálogo search of the screens that take IDs (#128): the Pessoa's page, "Parecido com" in Nova Sessão and "Outro
-// filme" in Feedback. A plain GET (`?buscar=`), so it works before the JavaScript. Server only. The app's search
+// filme" in Feedback. Server only. The app's search
 // (`appCatalogSearch`) is in `people.ts`, whose module already has the engine: `engine.ts` is at fallow's coupling limit.
 
 /** Why there is no result list: the query is too short for the engine, or the engine cannot run here. */
@@ -340,7 +340,7 @@ const withRowServices = (
 
 /** One poster of the grid: the title card's view model (#2151, ADR 0017), and the list it is on (#566): `filmes` for
  * her Lista do Finder, the service's name for an imported one, or null. */
-export type GalleryFilm = TitleCard & { readonly watchlist?: string }
+export type GalleryFilm = TitleCard
 
 /** The choices of the filters (#989): the engine's, and the tags the sheet offers before a search. */
 export type GalleryOptions = BrowseOptions & {
@@ -365,7 +365,6 @@ export interface GalleryPage {
   readonly options?: GalleryOptions
   /** With a title search (#1478), on the first page: the people it finds, for the row over the covers. */
   readonly people?: ReadonlyArray<BrowsePerson>
-  readonly suggestions?: readonly TitleCard[]
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the page is Mais votados. */
   readonly computing?: true
@@ -383,35 +382,34 @@ export interface GalleryView {
   readonly options: GalleryOptions
   /** The people the title search finds (#1478); none without one. */
   readonly people?: ReadonlyArray<BrowsePerson>
-  readonly suggestions?: readonly TitleCard[]
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the pages are Mais votados. */
   readonly computing?: boolean
 }
 
-/** A title of a page of `browseCatalog`, and her Nota prevista under the Nota prevista order (#1702). */
-const scored =
-  (kind: 'film' | 'show') =>
-  (film: {
-    readonly id: string
-    readonly title: string
-    readonly year: number | null
-    readonly rating: number | null
-    readonly predicted?: number | null
-    readonly confidence?: number | null
-  }): CardSource => ({
-    id: film.id,
-    known: {
-      kind,
-      title: film.title,
-      year: film.year,
-      imdbRating: film.rating,
-    },
-    ...(film.predicted != null &&
-      film.confidence != null && {
-        predicted: { value: film.predicted, confidence: film.confidence },
-      }),
-  })
+/** A title of a page of `browseCatalog`, of its own kind (#2713), and her Nota prevista under the Nota prevista
+ * order (#1702). */
+const scored = (film: {
+  readonly id: string
+  readonly kind: 'film' | 'show'
+  readonly title: string
+  readonly year: number | null
+  readonly rating: number | null
+  readonly predicted?: number | null
+  readonly confidence?: number | null
+}): CardSource => ({
+  id: film.id,
+  known: {
+    kind: film.kind,
+    title: film.title,
+    year: film.year,
+    imdbRating: film.rating,
+  },
+  ...(film.predicted != null &&
+    film.confidence != null && {
+      predicted: { value: film.predicted, confidence: film.confidence },
+    }),
+})
 
 function galleryValueOf<A>(outcome: Outcome<A>): A | null {
   if (outcome.exitCode === 0) return outcome.output
@@ -459,21 +457,6 @@ export async function firstPageOptions(
   }
 }
 
-export async function suggestionCards(
-  engine: Engine,
-  person: string | null,
-  query: string,
-  group: readonly string[] = [],
-) {
-  const found = await engine.run(
-    titleSuggestions(person ? [person, ...group] : [], query),
-    lookerOf(person),
-  )
-  return found.exitCode === 0 && found.output.length
-    ? titleCards(engine, person, found.output, logEngineError)
-    : undefined
-}
-
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
  * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
@@ -504,25 +487,19 @@ export async function galleryPage(
   const ids = page.films.map((film) => film.id)
   const about = subject === null ? null : { person: subject, films: ids }
   const other = about !== null && subject !== person ? about : null
-  const [cards, seen, lists, first, suggestions] = await Promise.all([
-    titleCards(
-      engine,
-      person,
-      page.films.map(scored(search.tipo === 'serie' ? 'show' : 'film')),
-      logEngineError,
-    ),
+  const [cards, seen, lists, first] = await Promise.all([
+    titleCards(engine, person, page.films.map(scored), logEngineError),
     other && engine.run(personSeenOf(other), owner).then(galleryValueOf),
-    about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
+    other && engine.run(personWatchlistOf(other), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
-    cursor === undefined && search.q && subject === person
-      ? suggestionCards(engine, person, search.q)
-      : undefined,
   ])
   return {
-    // "Já vi" is about `subject`, who is not whoever looks in the rating mode (#569); none for a visitor's.
+    // "Já vi" and "Na minha lista" are about `subject`, who is not whoever looks in the rating mode (#569); none for a
+    // visitor's.
     films: cards.map((card) => {
-      const { seen: own, ...rest } = card
-      const mark = other ? seen?.[card.id] : own
+      if (!other) return card
+      const { seen: _seen, watchlist: _watchlist, ...rest } = card
+      const mark = seen?.[card.id]
       const list = lists?.[card.id]
       return {
         ...rest,
@@ -530,7 +507,6 @@ export async function galleryPage(
         ...(list != null && { watchlist: list }),
       }
     }),
-    ...(suggestions && { suggestions }),
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),
@@ -1127,7 +1103,12 @@ export type TagGroupChoice = { key: string; label: string }
 
 /** What a Pessoa's page shows: `pessoa ver`, the tag groups for the Veto form, and who is looking (her own page has no
  * Relatos: what a Dono says of herself is a Declarado). */
-export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
+export type PersonPage = Omit<
+  PersonView,
+  'imports' | 'warning' | 'favorites'
+> & {
+  /** Her Favoritos, each with its poster (#2834). */
+  favorites: ProfileFavorite[]
   items?: import('@filmes/finder/client').TasteItem[]
   tagGroups: TagGroupChoice[]
   /** The logged-in Dono, as a page may show her: no email. */
@@ -1172,6 +1153,8 @@ export interface People {
   /** Her Notas on her scale against the ruler's minimum (#571). */
   progress(person: string): Promise<Outcome<RatingProgress>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
+  /** Her Favoritos with their posters. */
+  withPosters(favorites: PersonView['favorites']): Promise<ProfileFavorite[]>
   /** The Contas that keep her (#518): only she asks. */
   keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
@@ -1240,6 +1223,7 @@ export function peopleFromEngine(engine: Engine): People {
     taste: (person) => engine.run(tasteSummary({ person })),
     compatibility: (person, viewer) =>
       engine.run(personCompatibility({ person }), asViewer(viewer)),
+    withPosters: (favorites) => withPosters(engine, favorites),
     keepers: (person) => map(engine.run(personKeepers(person)), (k) => [...k]),
     progress: (person) => engine.run(ratingProgress({ person })),
 
@@ -1524,13 +1508,15 @@ export async function personPage(
     logEngineError(view)
     return null
   }
-  const [groups, sessions, taste, compatibility, progress] = await Promise.all([
-    people.tagGroups(),
-    people.sessions(person),
-    people.taste(person),
-    people.compatibility(person, owner.person),
-    people.progress(person),
-  ])
+  const [groups, sessions, taste, compatibility, progress, favorites] =
+    await Promise.all([
+      people.tagGroups(),
+      people.sessions(person),
+      people.taste(person),
+      people.compatibility(person, owner.person),
+      people.progress(person),
+      people.withPosters(view.output.favorites),
+    ])
   if (groups.exitCode !== 0) {
     logEngineError(groups)
     return null
@@ -1549,6 +1535,7 @@ export async function personPage(
       : undefined
   const read = {
     ...page,
+    favorites,
     ...(keepers && { keepers }),
     ...tasteView(view.output, groups.output).permitted(),
     tagGroups: groups.output,

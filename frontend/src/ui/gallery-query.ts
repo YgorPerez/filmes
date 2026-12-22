@@ -202,7 +202,6 @@ export const NOMINATE = {
   /** The film she nominated, in a search: its button, off (#1298, #1357). */
   yours: 'Indicado por você',
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
-  back: 'Voltar para a lista',
   year: (year: number | null) => (year === null ? '' : ` (${year})`),
   /** The film's line: "indicado por Iara", "indicado por você" (#935);
    * with the Climas the film is not, the Cartaz's "indicado por Iara, mas
@@ -356,14 +355,10 @@ export const GALLERY_RATING = {
       ? `${notes(rated)}: já dá para acertar ${tasteOf(self)}`
       : `Mais ${notes(needed - rated)} e a gente começa a acertar`) +
     (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
-  strip: (title: string) => `Nota de ${title}`,
   /** Before the film's title in the strip's heading, for the screen
    * reader: the dialog's name is the heading, "Nota de <título>" (#1600). */
   stripLead: 'Nota de',
   ratingOf: (n: number) => `Nota ${n}`,
-  /** A cover's own form, without the script, when the Dono rates for
-   * another Pessoa (#1280). */
-  plain: { choose: 'Escolha', save: 'Gravar' },
   notSeen: 'Não vi',
   /** A Já vi without a Nota (#1977). */
   seenNoRating: 'Vi sem nota',
@@ -446,10 +441,17 @@ export const GALLERY = {
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
   /** Under Séries (#1043). */
   leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
-  count: thousands,
+  count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
+  /** A change of filters whose list takes long, or a read that failed
+   * with none on the screen (#2710). */
+  slow: 'A busca está demorando.',
   moreShows: 'Mais séries',
+  /** Under Todos and Anime, which mix films and séries (#2713). */
+  titles: 'Títulos',
+  moreTitles: 'Mais títulos',
+  titlesEmpty: 'Nenhum título com esses filtros',
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
@@ -545,12 +547,11 @@ export const GALLERY = {
     mark === null
       ? `Já vi ${title}`
       : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${ratingText(mark)}`}`,
+  /** The ⋯ menu's row that opens the strip (#2718). */
+  seenAction: 'Já vi',
   undo: 'Desfazer',
-  actions: 'Mais ações',
-  openFilm: 'Abrir a página do filme',
-  /** The "…" menu's toggle (#566), and the mark it leaves on the poster. */
+  /** The ⋯ menu's toggle (#566). */
   wantToWatch: 'Quero ver',
-  onMyList: 'Na minha lista',
   /** A film only an imported list has: removed at its service. */
   onImported: (service: string) => `Na sua lista do ${service}`,
   removeAt: (service: string) => `Para tirar, tire no ${service}.`,
@@ -935,7 +936,6 @@ export function galleryViewOf(
     ...(last?.streaming !== undefined && { streaming: last.streaming }),
     ...(warnings.length > 0 && { warnings }),
     options: first.options,
-    ...(first.suggestions && { suggestions: first.suggestions }),
     ...(first.people !== undefined && { people: first.people }),
     ...(first.computing === true && { computing: true }),
   }

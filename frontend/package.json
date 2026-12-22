@@ -19,7 +19,8 @@
     "e2e": "playwright test",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "test:stories": "vp test run --config vitest.stories.config.ts"
+    "test:stories": "vp test run --config vitest.stories.config.ts",
+    "shadcn": "node scripts/shadcn.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -75,6 +76,7 @@
     "happy-dom": "^21.0.4",
     "playwright": "1.64.0",
     "react-doctor": "^0.9.17",
+    "shadcn": "4.24.1",
     "storybook": "^10.6.1",
     "typescript": "catalog:",
     "vite": "catalog:",

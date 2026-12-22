@@ -39,7 +39,7 @@ import type {
   BlockedPerson,
   PublicCommentJson,
 } from '@filmes/engine'
-import { shortDate } from './dates'
+import { shortDate, TAB_LANDINGS, YOU_BACK } from './dates'
 import { LinkRow, LinkList } from './ds/fold-row'
 import {
   type MorePages,
@@ -49,17 +49,14 @@ import {
   ProfileSearch,
 } from './feed'
 import { SkeletonText, Skeleton } from './ds/skeleton'
+import type { ScreenBack } from './ds/screen-back-link'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
-import type { ProfileFavorite, ReactionsData } from '#/platform/lists'
-import {
-  titlePath,
-  followerViewPath,
-  publicStatsPath,
-  myTastePath,
-} from '#/content/paths'
-import { Poster } from './ds/poster'
+import type { ProfileFavorite } from '#/platform/favorites'
+import type { ReactionsData } from '#/platform/lists'
+import { FavoritePosters } from './favorite-posters'
+import { followerViewPath, publicStatsPath, myTastePath } from '#/content/paths'
 import {
   BLOCKED_PATH,
   profilePath,
@@ -73,7 +70,7 @@ import {
 } from '#/content/person-action'
 import { MODERATION, targetSubject, REASON_OPTIONS } from './account-labels'
 import { MY_LISTS } from '#/content/session-request'
-import { Panel } from './ds/page-head'
+import { Panel } from './ds/panel'
 import { FILM_LIST } from './film-declared'
 import { PUBLIC_STATS } from './household-settings'
 import { Choices, TextArea } from './ds/field'
@@ -125,8 +122,7 @@ export function ModerationDialog({
       {/* Neutral text, not the brand's ink: velvet means what she chose,
           and these ask for care (#1366). */}
       <Button
-        variant="quiet"
-        className="text-fg-2 hover:text-fg"
+        variant="neutral"
         {...(icon && { icon })}
         onClick={() => setShown(true)}
         disabled={!live}
@@ -547,7 +543,8 @@ function EditComment({
         <>
           <TextField text={said.text} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={busy}>
+            {/* The new comment below keeps the page's velvet (#2719). */}
+            <Button type="submit" variant="secondary" disabled={busy}>
               <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
             <AppLink
@@ -782,7 +779,7 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
 // The follow button of `/u/<handle>` (#599, map #459; on the design system in #993), for a logged-in Pessoa on
 // someone else's Perfil: "Seguir", the Perfil's one red button, the whole width under the thumb, while she does not
 // follow it; "Você segue Ana." and a secondary "Deixar de seguir" once she does. A plain form (`POST
-// /u/<handle>/seguir`), so it works before the JavaScript; the answer comes back with `?seguir=` and says what
+// /u/<handle>/seguir`); the answer comes back with `?seguir=` and says what
 // happened. Right after Seguir, that answer takes the place of "Você segue Ana.": one line, not two (#929).
 
 export function FollowButton({
@@ -820,17 +817,14 @@ export function FollowButton({
                 {FOLLOW.youFollow(name)}
               </p>
             )}
-            <button
+            <Button
               type="submit"
               disabled={busy}
-              className={
-                following
-                  ? buttonClass({ variant: 'secondary' })
-                  : buttonClass({ variant: 'primary', className: 'w-full' })
-              }
+              variant={following ? 'secondary' : 'primary'}
+              className={following ? undefined : 'w-full'}
             >
               {following ? FOLLOW.unfollow : FOLLOW.follow}
-            </button>
+            </Button>
           </>
         )}
       </ValidatedForm>
@@ -1016,25 +1010,7 @@ export function ProfileFavorites({
       >
         {PROFILE.favorites.title}
       </h2>
-      <ul className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
-        {favorites.map((favorite) => (
-          <li key={favorite.film}>
-            <AppLink
-              href={titlePath(favorite.film, 'film')}
-              className="flex flex-col gap-1.5 rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-            >
-              <Poster
-                src={favorite.poster}
-                title={favorite.title}
-                sizes="(min-width: 720px) 166px, 25vw"
-              />
-              <span className="line-clamp-2 text-caption text-pretty">
-                {PROFILE.favorites.titled(favorite.title, favorite.year)}
-              </span>
-            </AppLink>
-          </li>
-        ))}
-      </ul>
+      <FavoritePosters favorites={favorites} />
     </section>
   )
 }
@@ -1100,8 +1076,8 @@ export function ProfileModeration({
 }
 
 // Meu gosto's "Perfil público" (#594, map #459): her Perfil is open unless she closes it here, and "Ver meu Perfil" opens it
-// as anyone sees it. The switch is a button in a plain form (`POST /perfil/publico`), so it works before the JavaScript; it
-// comes back to the Conta tab with `?perfil=` and says what happened. With the JavaScript it posts by `fetch` and flips as
+// as anyone sees it. The switch is a button in a plain form (`POST /perfil/publico`); it
+// comes back to the Conta tab with `?perfil=` and says what happened. It posts by `fetch` and flips as
 // she taps, until the page's answer says how it stands (#1041). Under it, "Mostrar meu Histórico no Perfil" (#1743, map
 // #1740; the "Já viu" switch of #1681), the same kind of form to `/perfil/viu`: on, her Perfil and her followers' Feed show
 // her Histórico; off, no one else sees it, and the Perfil stays open with her Listas.
@@ -1202,6 +1178,19 @@ export function ProfileSwitch({
 // the Histórico, one line says so instead of two empty blocks (#929). On her own, one line says this is how others see her,
 // and the links lead to her Histórico, her Listas and the switch that opens or closes the Perfil (#1039).
 
+const FRIENDS_BACK = { href: '/amigos', label: TAB_LANDINGS.friends.title }
+
+/** The way back of the Perfil `handle` as `viewer` reads it: where they
+ * came from, else Você on their own and Amigos on another's; a visitor has
+ * neither. */
+export function useProfileBack(
+  handle: string,
+  viewer: string | null | undefined,
+): ScreenBack | undefined {
+  const back = useBack(viewer === handle ? YOU_BACK : FRIENDS_BACK)
+  return viewer ? back : undefined
+}
+
 export function ProfileScreen({
   profile,
   follow,
@@ -1210,10 +1199,13 @@ export function ProfileScreen({
   lists,
   favorites,
   own = false,
+  back,
   banner,
   history,
 }: {
   profile: PublicProfile
+  /** The way back (`useProfileBack`); none for a visitor. */
+  back?: ScreenBack
   /** Over everything: the follower's-view bar (#1683). */
   banner?: ReactNode
   /** Her own Perfil (#1039): how others see it, and where she fills it. */
@@ -1235,6 +1227,7 @@ export function ProfileScreen({
     <SocialPage
       title={profile.name}
       lead={PROFILE.memberSince(shortDate(profile.memberSince))}
+      back={back}
     >
       {banner}
       {(!profile.public || notice) && (
@@ -1292,7 +1285,7 @@ function Tile({ text, href }: { text: string; href: string }) {
   return (
     <AppLink
       href={href}
-      className="flex min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+      className="flex h-full min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="text-title-m tabular-nums">{number}</span>{' '}
       <span className="text-caption text-fg-2">{word}</span>
@@ -1370,15 +1363,15 @@ export function ProfileLists({
 
 /** The Perfil while it loads: the name, the four tiles, the button and
  * three entries, each in its own shape. */
-export function ProfileSkeleton() {
+export function ProfileSkeleton({ back }: { back?: ScreenBack }) {
   return (
-    <SocialPage title={<SkeletonText width="55%" />} busy>
+    <SocialPage title={<SkeletonText width="55%" />} back={back} busy>
       <div className="grid grid-cols-4 gap-2">
         {[0, 1, 2, 3].map((tile) => (
-          <Skeleton key={tile} className="h-16 rounded-md" />
+          <Skeleton shape="md" key={tile} className="h-16" />
         ))}
       </div>
-      <Skeleton className="h-11 w-full rounded-md" />
+      <Skeleton shape="md" className="h-11 w-full" />
       <div className="flex flex-col">
         {[0, 1, 2].map((row) => (
           <div
@@ -1408,11 +1401,7 @@ export function BlockedScreen({
 }) {
   const { blocked } = MODERATION
   return (
-    <SocialPage
-      title={blocked.title}
-      lead={blocked.lead}
-      back={{ href: '/amigos', label: MODERATION.blocked.back }}
-    >
+    <SocialPage title={blocked.title} lead={blocked.lead} back={FRIENDS_BACK}>
       {notice}
       {people === null ? (
         <Notice tone="alert">{blocked.unavailable}</Notice>
@@ -1456,9 +1445,9 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
       >
         {(busy) => (
           <>
-            <button
+            <Button
               type="submit"
-              className={buttonClass({ variant: 'secondary' })}
+              variant="secondary"
               aria-label={busy ? undefined : blocked.unblockOf(person.name)}
               disabled={busy}
             >
@@ -1467,7 +1456,7 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
                 label={blocked.unblock}
                 pending={blocked.sending}
               />
-            </button>
+            </Button>
           </>
         )}
       </ValidatedForm>

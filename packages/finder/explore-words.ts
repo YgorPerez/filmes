@@ -1,4 +1,5 @@
 import { SORT_LABELS } from './filter-options.ts'
+import { KIND_WORDS } from './kind-choices.ts'
 
 // The words of Explorar's chips (#2154), apart from their builder so a
 // page's entry chunk can say them without it. Client-safe.
@@ -60,10 +61,24 @@ export const EXPLORE_WORDS = {
   sorts: SORT_LABELS,
   /** Explorar's sheet of what the quick chips do not hold (#1478). */
   moreFilters: 'Mais filtros',
-  /** The Séries de TV (#531): the switch at the top (#2182). */
-  films: 'Filmes',
-  shows: 'Séries',
-  kinds: 'Filmes ou séries',
+  ...KIND_WORDS,
+  kinds: 'Tipo de título',
+  /** A group runs the Recomendação of one kind (#2713): under Todos and
+   * Anime, of films. */
+  groupFilms: 'Em grupo, Todos e Anime mostram a Recomendação de filmes.',
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',
+  /** The Destaques that are lists of their own (#2715): the Lançamentos
+   * and, with a Casa that has Serviços, Chegou. */
+  releases: 'Lançamentos',
+  arrivals: 'Chegou',
+  /** Chegou with nothing in it, on the phone and the TV (#2868). */
+  noArrivals:
+    'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',
+  /** The header's first row (#2715): the page's name for a screen reader,
+   * the sheet's button and the mode's link each way. */
+  title: 'Explorar',
+  filters: 'Filtros',
+  rate: 'Dar notas',
+  backToExplore: 'Voltar ao Explorar',
 } as const

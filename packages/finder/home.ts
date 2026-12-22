@@ -40,9 +40,9 @@ export function groupShelf<P, Result>(
 
 /** Leave the whole detail/search stack without reselecting the group or chooser. */
 export function returnToShelf<
-  T extends { kind: 'shelf'; fromSession?: unknown },
+  T extends { kind: 'shelf'; fromSession?: unknown; from?: unknown },
 >(screen: T) {
-  const { fromSession: _, ...home } = screen
+  const { fromSession: _, from: __, ...home } = screen
   return { ...home, film: undefined, search: undefined }
 }
 
@@ -170,12 +170,12 @@ export function homeFeature<F>(
   if (attendees?.length)
     return {
       kind: 'session' as const,
-      title: 'Sessão em andamento',
+      title: 'Sessão de hoje',
       attendees:
         attendees.length === 1
           ? attendees[0]!
           : attendees.slice(0, -1).join(', ') + ' e ' + attendees.at(-1),
-      action: 'Continuar sessão',
+      action: 'Voltar para a Sessão',
     }
   const lead = heroRow(rows)
   const film = lead?.films[0]
@@ -261,6 +261,17 @@ export function restoreCard<T extends { id: string }>(
     cards.find((card) => card.id === id) ??
     cards[Math.min(index, cards.length - 1)]
   )
+}
+
+/** The card she is on, as the rows have it now: a refreshed shelf brings its
+ * new place, and one that left the row is not shown (#2884). */
+export function shownCard<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  shown?: { id: string; row: string },
+) {
+  const row = rows.find(({ key }) => key === shown?.row)
+  const film = row?.films.find(({ id }) => id === shown?.id)
+  return row && film && { film, row: row.key }
 }
 
 /** Progress can appear on several shelves. Only Continue makes playback primary. */

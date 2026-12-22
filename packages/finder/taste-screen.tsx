@@ -1,7 +1,12 @@
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import { SearchField } from './search-field'
+import { RatingScale } from './rating-scale'
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
+import { Text as Words } from './ui/text'
 import { useEffect, useState } from 'react'
-import { BackHandler, Text, TextInput, View } from 'react-native'
+import { BackHandler, Platform, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { heading, body } from './cinema'
+import { body } from './cinema'
 import type { finderClient, TasteChange, TasteItem } from './client'
 
 type Title = { target: string; title: string }
@@ -28,11 +33,13 @@ export function TasteScreen({
   name,
   client,
   back,
+  television = Platform.isTV,
 }: {
   person: string
   name: string
-  client: ReturnType<typeof finderClient>
+  client: Pick<ReturnType<typeof finderClient>, 'taste' | 'search'>
   back: () => void
+  television?: boolean
 }) {
   const [items, setItems] = useState<TasteItem[]>()
   const [selected, select] = useState<Title>()
@@ -102,12 +109,10 @@ export function TasteScreen({
     setBusy(false)
   }
   const current = items?.find((i) => i.target === selected?.target)
-  function button(text: string, press: () => void, active = false) {
+  function button(text: string, press: () => void) {
     return (
       <Choice
-        preferred={text === 'Voltar'}
         key={text}
-        selected={active}
         onPress={() => {
           if (!busy) press()
         }}
@@ -116,14 +121,14 @@ export function TasteScreen({
       </Choice>
     )
   }
+  function apply(action: TasteChange) {
+    if (selected) void run({ change: { target: selected.target, action } })
+  }
   function change(text: string, action: TasteChange) {
-    return button(
-      text,
-      () => {
-        if (selected) void run({ change: { target: selected.target, action } })
-      },
-      action === current?.rating,
-    )
+    return button(text, () => apply(action))
+  }
+  function search(text = query) {
+    if (text.trim()) void run({ query: text.trim() })
   }
   const rows =
     results ??
@@ -137,13 +142,20 @@ export function TasteScreen({
     []
   return (
     <View className="gap-4">
-      <Text className={heading}>Meu gosto · {name}</Text>
-      {button('Voltar', () => {
-        if (!selected) return back()
-        select(undefined)
-        setNotice('')
-        setRetry(undefined)
-      })}
+      {/* Keyed: the TV's focus lands on it as each page opens. */}
+      <BackLink
+        key={selected?.target}
+        label={selected ? 'Meu gosto' : 'Você'}
+        preferred
+        onPress={() => {
+          if (busy) return
+          if (!selected) return back()
+          select(undefined)
+          setNotice('')
+          setRetry(undefined)
+        }}
+      />
+      <PageTitle>Meu gosto · {name}</PageTitle>
       {busy && <Text className={body}>Aguarde…</Text>}
       {retry && (
         <>
@@ -158,7 +170,7 @@ export function TasteScreen({
       {items &&
         (selected ? (
           <View className="gap-3">
-            <Text className={heading}>{selected.title}</Text>
+            <SectionTitle>{selected.title}</SectionTitle>
             <Text className={body}>
               {current ? details(current) : 'Sem Favorito, Veto ou Nota.'}
             </Text>
@@ -182,45 +194,48 @@ export function TasteScreen({
                 {current?.veto
                   ? change('Tirar Veto', 'unveto')
                   : change('Nunca mais', 'veto')}
-                <Text className={label}>Dar nota de 1 a 10</Text>
-                <View className="flex-row flex-wrap gap-2">
-                  {Array.from({ length: 10 }, (_, i) =>
-                    change(String(i + 1), i + 1),
-                  )}
-                </View>
+                <RatingScale rating={current?.rating} choose={apply} />
                 {current?.editable && change('Tirar nota', 'clear')}
               </>
             )}
           </View>
         ) : (
           <>
-            <TextInput
-              className="rounded-md bg-surface p-4 text-body-l text-fg"
-              accessibilityLabel="Filme ou série"
-              placeholder="Filme ou série"
-              value={query}
-              onChangeText={setQuery}
-              onSubmitEditing={() => {
-                if (query.trim()) void run({ query: query.trim() })
-              }}
-            />
-            {button('Buscar', () => {
-              if (query.trim()) void run({ query: query.trim() })
-            })}
-            <View className="flex-row flex-wrap gap-2">
-              {tabs.map((t) =>
-                button(
-                  t,
-                  () => {
-                    setResults(undefined)
-                    setLimit(20)
-                    setTab(t)
-                    setRetry(undefined)
-                  },
-                  !results && tab === t,
-                ),
-              )}
+            <View className="flex-row items-center gap-3">
+              <View className="flex-1">
+                <SearchField
+                  television={television}
+                  field={{
+                    label: 'Filme ou série',
+                    placeholder: 'Filme ou série',
+                    value: query,
+                    change: setQuery,
+                    search,
+                  }}
+                />
+              </View>
+              {button('Buscar', search)}
             </View>
+            {/* Her search is in no tab: none is open while it shows. */}
+            <Tabs
+              value={results ? '' : tab}
+              onValueChange={(value) => {
+                const next = tabs.find((t) => t === value)
+                if (busy || !next) return
+                setResults(undefined)
+                setLimit(20)
+                setTab(next)
+                setRetry(undefined)
+              }}
+            >
+              <TabsList>
+                {tabs.map((t) => (
+                  <TabsTrigger key={t} value={t}>
+                    <Words>{t}</Words>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
             {!rows.length && (
               <Text className={body}>
                 {results
@@ -229,8 +244,10 @@ export function TasteScreen({
               </Text>
             )}
             {rows.slice(0, limit).map((row) => (
-              <Choice
+              <ListRow
                 key={row.target}
+                title={row.title}
+                detail={'favorite' in row ? details(row as TasteItem) : null}
                 onPress={() => {
                   if (!busy) {
                     setNotice('')
@@ -238,12 +255,7 @@ export function TasteScreen({
                     setRetry(undefined)
                   }
                 }}
-              >
-                <Text className={label}>{row.title}</Text>
-                {'favorite' in row && (
-                  <Text className={body}>{details(row as TasteItem)}</Text>
-                )}
-              </Choice>
+              />
             ))}
             {rows.length > limit &&
               button('Ver mais', () => setLimit(limit + 20))}

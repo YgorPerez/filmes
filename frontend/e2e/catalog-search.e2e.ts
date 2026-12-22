@@ -6,6 +6,7 @@ import {
   engineRun,
   expect,
   loginAsBruno,
+  reactHydrated,
   recommendNew,
   section,
   snap,
@@ -14,6 +15,13 @@ import {
 
 const lookup = (page: Page) =>
   section(page, 'Buscar no Catálogo').getByRole('combobox')
+
+/** The box of a form, once it takes what is typed: until the page
+ * hydrates its form is inert, and takes neither the focus nor a key. */
+async function readyLookup(page: Page) {
+  await reactHydrated(lookup(page))
+  return lookup(page)
+}
 
 async function openFeedback(page: Page) {
   const { session } = await engineRun((engine) =>
@@ -31,7 +39,7 @@ test('Nova Sessão picks a similar film from the catalog', async ({
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova?passo=parecido')
-  await lookup(page).fill('farol')
+  await (await readyLookup(page)).fill('farol')
   await page
     .getByRole('option', { name: /^O Farol de Areia/u })
     .first()
@@ -46,7 +54,7 @@ test('Feedback takes another film by title and year', async ({
   page,
 }, info) => {
   await openFeedback(page)
-  await lookup(page).fill('fronteira (2012)')
+  await (await readyLookup(page)).fill('fronteira (2012)')
   await expect(page.getByRole('option')).toHaveCount(1)
   await page.getByRole('option', { name: /^Fronteira II/u }).click()
   await expect(page.getByLabel('Outro filme')).toBeChecked()
@@ -62,7 +70,7 @@ test('Enter in Feedback keeps the reaction and comment', async ({ page }) => {
   await nine.check()
   await page.getByText('comentar', { exact: true }).click()
   await page.getByLabel('Seu comentário').fill('vale rever')
-  await lookup(page).fill('fronteira (2012)')
+  await (await readyLookup(page)).fill('fronteira (2012)')
   await lookup(page).press('Enter')
   await expect(
     page.getByText('Fronteira II (2012)', { exact: true }),
@@ -77,7 +85,7 @@ test('Enter in Nova Sessão selects a film without recommending', async ({
 }) => {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova?passo=parecido')
-  await lookup(page).fill('O Farol de Areia')
+  await (await readyLookup(page)).fill('O Farol de Areia')
   await lookup(page).press('Enter')
   await expect(
     page.getByRole('button', { name: 'Desmarcar O Farol de Areia (2012)' }),
@@ -101,4 +109,42 @@ test('genre exclusions and tags reach the recommendation', async ({ page }) => {
   await expect(
     page.getByText('tag writers', { exact: false }).first(),
   ).toBeVisible()
+})
+
+test.describe('before the page hydrates', () => {
+  // A service worker would answer the scripts from its cache, unheld.
+  test.use({ serviceWorkers: 'block' })
+
+  test('the box out of a form keeps what she types, and searches it', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    let hydrate = () => {}
+    const held = new Promise<void>((resolve) => {
+      hydrate = resolve
+    })
+    await page.route('**/assets/*.js', async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto('/meu-gosto/notas?filme=tt9000101', { waitUntil: 'commit' })
+    const box = lookup(page)
+    // A tap and keys, as a hand does: `fill` would skip what stops them.
+    await box.click()
+    await page.keyboard.type('farol')
+    await page.keyboard.press('Enter')
+    await expect(box).toHaveValue('farol')
+    hydrate()
+    await expect(
+      page.getByRole('option', { name: /^O Farol de Areia/u }).first(),
+    ).toBeVisible()
+    await expect(box).toHaveValue('farol')
+    await expect(box).toBeFocused()
+    // The field is hers to go on typing in.
+    await page.keyboard.type(' de areia')
+    await expect(box).toHaveValue('farol de areia')
+    await expect(page.getByRole('option')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('option')).toHaveCount(0)
+  })
 })

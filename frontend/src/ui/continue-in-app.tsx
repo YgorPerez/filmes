@@ -196,12 +196,12 @@ export function HeldContinuation({
           <AppLink
             href={held.link}
             rel="noreferrer"
-            className={buttonClass({ variant: 'primary' })}
+            className={buttonClass({ variant: 'secondary' })}
           >
             Continuar no app
           </AppLink>
         ) : (
-          <Button disabled={busy} onClick={again}>
+          <Button variant="secondary" disabled={busy} onClick={again}>
             Continuar no app
           </Button>
         )}

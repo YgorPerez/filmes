@@ -10,6 +10,7 @@ import {
   tvSession,
   tvSessionRead,
   tvSessions,
+  tvTonight,
   type EngineServices,
   type Run,
 } from '../../src/index.ts'
@@ -49,9 +50,23 @@ test('Finder TV: reads its own Sessão and one the web opened for the Casa, and 
   ])
   const { sessions } = await f.ok(tvSessions(token))
   expect(sessions).toHaveLength(2)
-  expect(sessions.map((s) => s.id)).toEqual(
-    expect.arrayContaining([own.session, web.session.id]),
+  // Each says who is in it, and its film only once confirmed (#2822).
+  const lines = (list: typeof sessions) =>
+    new Map(list.map((s) => [s.id, [s.people, s.filmTitle]]))
+  expect(lines(sessions)).toEqual(
+    new Map([
+      [own.session, [['Iara', 'Teo'], undefined]],
+      [web.session.id, [['Bruno', 'Iara'], undefined]],
+    ]),
   )
+  const film = own.films[0]!.id
+  await f.ok(tvTonight(token, own.session, film))
+  const after = lines((await f.ok(tvSessions(token))).sessions)
+  const { billboard } = await f.ok(tvSessionRead(token, own.session))
+  expect(after.get(own.session)).toEqual([
+    ['Iara', 'Teo'],
+    billboard.tonight?.title,
+  ])
 })
 
 test('Finder TV: a Sessão outside its Casa is not its to read, nor to list', async () => {

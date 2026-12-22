@@ -107,20 +107,6 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
   }
 }
 
-export function resumeLabel({
-  title,
-  position,
-  episode,
-}: {
-  title: string
-  position: number
-  episode?: { code: string }
-}) {
-  return [title, episode?.code, position ? clockText(position) : undefined]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 export function playbackButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,

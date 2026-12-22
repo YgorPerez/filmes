@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { SessionButton } from './session-button'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { deleteAccount } from '#/content/people'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
@@ -10,10 +12,11 @@ import {
   myTastePath,
 } from '#/content/paths'
 import { longDate, YOU_BACK, shortDate } from './dates'
-import { buttonClass, FIELD } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
-import { Screen, Panel } from './ds/page-head'
+import { Screen } from './ds/page-head'
+import { Panel } from './ds/panel'
 import { Alert, PlainNotice } from './ds/notice'
 import { restoreSubmit } from '#/content/operations'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/person-action'
@@ -41,9 +44,10 @@ import {
   type PushLink,
 } from './my-taste-queries'
 import { openStorage } from './billboard-marks'
-import { buttonVariants } from './session-actions'
 import { useBlocker } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
+import { Checkbox } from './shadcn/checkbox'
+import { Switch } from './shadcn/switch'
 
 // "Excluir minha conta" (#606), in the words of research #590.
 
@@ -183,25 +187,21 @@ export function AccountDeletionScreen({
                     : { id: errorId, text: ACCOUNT_DELETION.errors[error] }
                 }
               >
-                <input
+                <Input
                   name="confirmar"
                   required
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  className={FIELD}
                   aria-invalid={error === 'handle'}
                   aria-describedby={error === undefined ? undefined : errorId}
                 />
               </FieldLabel>
               <div className="flex flex-wrap gap-sm">
-                <button
-                  type="submit"
-                  className={buttonClass({ variant: 'danger' })}
-                >
+                <Button type="submit" variant="danger">
                   <Icon name="trash" size={20} />
                   {ACCOUNT_DELETION.submit}
-                </button>
+                </Button>
                 <AppLink
                   href={cancel}
                   className={buttonClass({ variant: 'secondary' })}
@@ -318,17 +318,13 @@ function Preview({ token, report }: PreviewProps) {
 
           <div className="flex flex-wrap items-center gap-xs">
             {added.length > 0 && (
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ variant: 'secondary' })}
-              >
+              <Button type="submit" disabled={busy} variant="secondary">
                 <BusyLabel
                   busy={busy}
                   label={copy.confirm}
                   pending={copy.restoring}
                 />
-              </button>
+              </Button>
             )}
             <AppLink
               href={myTastePath('dados', 'meus-dados')}
@@ -382,20 +378,18 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
             copy={copy.file.copy}
             error={refusal && copy.refusals[refusal]}
           />
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'self-start',
-            })}
+            variant="secondary"
+            className="self-start"
           >
             <BusyLabel
               busy={busy}
               label={copy.preview}
               pending={copy.reading}
             />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -517,25 +511,12 @@ function HereSwitch({
   const on = here === 'on'
   return (
     <div className="flex items-center gap-lg">
-      {/* A 44px tall target around the 28px drawn track (#922). */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
+      <Switch
         aria-label={COPY.switch}
+        checked={on}
         disabled={here === 'checking' || here === 'unready' || busy}
-        onClick={() => onSwitch(!on)}
-        className="group inline-flex h-touch w-14 shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-60"
-      >
-        <span
-          aria-hidden
-          className="inline-flex h-7 w-12 items-center rounded-pill border-(length:--border-width-stroke) border-ink bg-surface-2 p-0.5 group-aria-checked:bg-ink"
-        >
-          <span
-            className={`size-5 rounded-pill bg-surface transition-transform ${on ? 'translate-x-5' : ''}`}
-          />
-        </span>
-      </button>
+        onCheckedChange={onSwitch}
+      />
       <p role="status" className="text-meta text-ink-2">
         <BusyLabel
           busy={busy}
@@ -599,15 +580,15 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
             {COPY.since(shortDate(device.createdOn))}
           </span>
         </p>
-        <button
+        <Button
           type="button"
           disabled={busy}
           aria-label={COPY.removeLabel(device.device)}
           onClick={() => onRemove(device.endpoint)}
-          className={buttonClass({ variant: 'quiet' })}
+          variant="quiet"
         >
           {COPY.remove}
-        </button>
+        </Button>
       </div>
       <fieldset className="flex flex-wrap gap-x-xl gap-y-sm">
         <legend className="sr-only">{COPY.kindsLabel(device.device)}</legend>
@@ -616,17 +597,15 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
             key={kind}
             className="flex min-h-touch cursor-pointer items-center gap-md"
           >
-            <input
-              type="checkbox"
+            <Checkbox
               disabled={busy}
               checked={ticked === null || ticked.has(kind)}
-              onChange={(event) =>
+              onCheckedChange={(checked) =>
                 onKinds(
                   device.endpoint,
-                  nextKinds(all, device.kinds, kind, event.target.checked),
+                  nextKinds(all, device.kinds, kind, checked),
                 )
               }
-              className="size-5 shrink-0 accent-ink"
             />
             <span>{COPY.kinds[kind] ?? kind}</span>
           </label>
@@ -763,26 +742,26 @@ function PushOfferPanel({
           </p>
           {failure && <Alert>{PUSH_OFFER.failure[failure]}</Alert>}
           <div className="flex flex-wrap items-center gap-md">
-            <button
+            <SessionButton
               type="button"
               disabled={state === 'busy'}
               onClick={onYes}
-              className={buttonVariants({ variant: 'option' })}
+              variant="option"
             >
               <BusyLabel
                 busy={state === 'busy'}
                 label={PUSH_OFFER.yes}
                 pending={PUSH_OFFER.busy}
               />
-            </button>
-            <button
+            </SessionButton>
+            <SessionButton
               type="button"
               disabled={state === 'busy'}
               onClick={onLater}
-              className={buttonVariants({ variant: 'link' })}
+              variant="link"
             >
               {PUSH_OFFER.later}
-            </button>
+            </SessionButton>
           </div>
         </>
       )}

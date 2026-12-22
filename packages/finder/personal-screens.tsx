@@ -1,11 +1,14 @@
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import { backName, PAGE_NAMES } from './page-names'
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountZip } from './account-zip'
 import { EpisodeHistory } from './episode-history'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Text, View } from 'react-native'
-import { Choice, label, onBrandLabel, link } from './access'
-import { body, codeStyle, heading, alert } from './cinema'
+import { AppState, BackHandler, Text, View } from 'react-native'
+import { Choice, label, link, primaryLabel } from './access'
+import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
@@ -21,9 +24,8 @@ import {
 } from './personal'
 import type { HistoryView, ProfileView } from './social-views'
 import {
-  backChoice,
   Failed,
-  Heading,
+  type OpenTitle,
   type SocialNav,
   type SocialRoute,
 } from './social-parts'
@@ -34,6 +36,8 @@ import {
   ReactionsScreen,
   WatchCard,
 } from './social-screens'
+import { ask } from './question'
+import { toast } from './toast'
 
 type State =
   | { kind: 'locked' }
@@ -67,8 +71,12 @@ function HistorySection({
 }) {
   return (
     <>
-      <Heading>Histórico</Heading>
-      <EpisodeHistory series={history.series ?? []} remove={remove} />
+      <PageTitle>Histórico</PageTitle>
+      <EpisodeHistory
+        series={history.series ?? []}
+        remove={remove}
+        openTitle={nav.openTitle}
+      />
       {!history.series?.length && history.items.length === 0 && (
         <Text className={body}>
           O que você vir aparece aqui, do mais novo para o mais antigo.
@@ -99,6 +107,7 @@ function RouteScreen({
   route,
   nav,
   back,
+  from,
 }: {
   remove: (episode: string) => Promise<void>
   state: Extract<State, { kind: 'in' }>
@@ -107,6 +116,8 @@ function RouteScreen({
   route: SocialRoute
   nav: SocialNav
   back: () => void
+  /** The page Voltar goes to. */
+  from: string
   importedHistory: () => void
 }) {
   switch (route.kind) {
@@ -116,12 +127,19 @@ function RouteScreen({
           nav={nav}
           handle={route.handle}
           asFollower={route.asFollower}
+          from={from}
           back={back}
         />
       )
     case 'list':
       return (
-        <ListScreen nav={nav} id={route.id} owner={route.owner} back={back} />
+        <ListScreen
+          nav={nav}
+          id={route.id}
+          owner={route.owner}
+          back={back}
+          from={from}
+        />
       )
     case 'reactions':
       return (
@@ -129,6 +147,7 @@ function RouteScreen({
           nav={nav}
           target={route.target}
           title={route.title}
+          from={from}
           back={back}
         />
       )
@@ -139,6 +158,7 @@ function RouteScreen({
           handle={route.handle}
           name={route.name}
           side={route.side}
+          from={from}
           back={back}
         />
       )
@@ -152,22 +172,28 @@ function RouteScreen({
           web={() =>
             void nav.account
               .openSite('/meu-gosto/importar')
-              .catch(() => Alert.alert('Não foi possível abrir o site.'))
+              .catch(() => toast('Não foi possível abrir o site.'))
           }
         />
       )
     case 'lists':
       return (
         <>
-          {backChoice(back)}
-          <ListRows nav={nav} lists={state.profile.lists} />
+          <BackLink label={from} onPress={back} />
+          <PageTitle>Listas</PageTitle>
           <NewList nav={nav} actor={state.profile.profile.name} />
+          <ListRows
+            open={(list) =>
+              nav.go({ kind: 'list', id: list.id, owner: list.owner })
+            }
+            lists={state.profile.lists}
+          />
         </>
       )
     case 'history':
       return (
         <>
-          {backChoice(back)}
+          <BackLink label={from} onPress={back} />
           <HistorySection
             history={state.history}
             remove={remove}
@@ -183,6 +209,7 @@ function RouteScreen({
         <PersonalStatsArea
           account={nav.account}
           shortcut={route.kind === 'review'}
+          from={from}
           back={back}
         />
       )
@@ -201,46 +228,34 @@ function YouTab({
   const { profile } = state
   return (
     <>
-      <Heading>Seus atalhos</Heading>
+      <SectionTitle>Seus atalhos</SectionTitle>
       {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
-        <Choice
+        <ListRow
           key={kind}
+          title={PAGE_NAMES[kind]}
           preferred={focus === kind}
           onPress={() => nav.go({ kind })}
-        >
-          <Text className={label}>
-            {
-              {
-                history: 'Histórico',
-                lists: 'Listas',
-                stats: 'Estatísticas',
-                review: 'Retrospectiva',
-              }[kind]
-            }
-          </Text>
-        </Choice>
+        />
       ))}
       <SiteLinks open={nav.account.openSite} />
       <ProfileHeader view={profile} nav={nav} />
       {profile.profile.public ? (
-        <Choice
+        <ListRow
+          title="Como os outros me veem"
           preferred={focus === 'profile'}
           onPress={() =>
             nav.go({ kind: 'profile', handle: nav.me, asFollower: true })
           }
-        >
-          <Text className={label}>Como os outros me veem</Text>
-        </Choice>
+        />
       ) : (
         <Text className={body}>Você não tem um Perfil público.</Text>
       )}
       <PersonCsv key={nav.me} person={nav.me} name={profile.profile.name} />
       <AccountZip key={`zip-${nav.me}`} person={nav.me} />
-      <Choice
+      <ListRow
+        title={PAGE_NAMES.import}
         onPress={() => nav.go({ kind: 'import', name: profile.profile.name })}
-      >
-        <Text className={label}>Importar histórico</Text>
-      </Choice>
+      />
     </>
   )
 }
@@ -256,6 +271,7 @@ export function PersonalArea({
   back,
   listen,
   accountChanged,
+  openTitle,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
   viewer?: string
@@ -266,6 +282,7 @@ export function PersonalArea({
   back: () => void
   /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
   listen?: (listener: (event: PageEvent) => void) => () => void
+  openTitle?: OpenTitle
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const load = useCallback(() => {
@@ -328,11 +345,10 @@ export function PersonalArea({
   }
   function signOut(person: string) {
     const edits = account.edits(person)
-    Alert.alert(
-      'Sair da sua Conta neste celular?',
-      'O acesso da Casa e os downloads continuam.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
+    ask({
+      title: 'Sair da sua Conta neste celular?',
+      text: 'O acesso da Casa e os downloads continuam.',
+      answers: [
         {
           text: 'Sair',
           onPress: () =>
@@ -352,13 +368,9 @@ export function PersonalArea({
             ).catch(storageFailed),
         },
       ],
-    )
+    })
   }
-  const backButton = (
-    <Choice quiet onPress={back}>
-      <Text className={label}>Voltar</Text>
-    </Choice>
-  )
+  const backButton = <BackLink label={initial && 'Você'} onPress={back} />
 
   switch (state.kind) {
     case 'loading':
@@ -378,22 +390,19 @@ export function PersonalArea({
     case 'error':
       return (
         <>
-          <Text accessibilityRole="alert" className={heading}>
-            Não foi possível abrir a sua Conta
-          </Text>
+          {backButton}
+          <PageTitle alert>Não foi possível abrir a sua Conta</PageTitle>
           <Text className={body}>Confira sua conexão e tente de novo.</Text>
           <Choice primary onPress={load}>
-            <Text className={onBrandLabel}>Tentar novamente</Text>
+            <Text className={primaryLabel}>Tentar novamente</Text>
           </Choice>
-          {backButton}
         </>
       )
     case 'out':
       return (
         <>
-          <Text accessibilityRole="header" className={heading}>
-            Sua Conta
-          </Text>
+          {backButton}
+          <PageTitle>Sua Conta</PageTitle>
           {state.notice && (
             <Text accessibilityRole="alert" className={alert}>
               {state.notice}
@@ -405,17 +414,15 @@ export function PersonalArea({
             neste celular, como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
-            <Text className={onBrandLabel}>Entrar com Google</Text>
+            <Text className={primaryLabel}>Entrar com Google</Text>
           </Choice>
-          {backButton}
         </>
       )
     case 'pair':
       return (
         <>
-          <Text accessibilityRole="header" className={heading}>
-            Entrar com a sua Conta
-          </Text>
+          {backButton}
+          <PageTitle>Entrar com a sua Conta</PageTitle>
           <Text className={body}>
             Confira no navegador se o código é o mesmo e entre com o Google.
             Depois volte ao Finder.
@@ -432,18 +439,17 @@ export function PersonalArea({
             <Text className={label}>Abrir o navegador</Text>
           </Choice>
           <Choice primary onPress={() => void confirm(state.pairing)}>
-            <Text className={onBrandLabel}>Já confirmei</Text>
+            <Text className={primaryLabel}>Já confirmei</Text>
           </Choice>
-          {backButton}
         </>
       )
     case 'locked':
       return (
         <>
+          {backButton}
           <Text className={body}>
             Escolha o perfil da sua Conta para continuar.
           </Text>
-          {backButton}
         </>
       )
     case 'in':
@@ -465,6 +471,7 @@ export function PersonalArea({
           change={setState}
           signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
+          openTitle={openTitle}
         />
       )
   }
@@ -481,6 +488,7 @@ function SignedIn({
   change,
   signOut,
   backButton,
+  openTitle,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -490,6 +498,7 @@ function SignedIn({
   signOut: () => void
   friendsOnly: boolean
   backButton: ReactNode
+  openTitle?: OpenTitle
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -502,6 +511,7 @@ function SignedIn({
     me: state.profile.profile.handle,
     actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
+    openTitle,
   }
   const top = stack.at(-1)
   function back() {
@@ -553,13 +563,16 @@ function SignedIn({
         route={top}
         nav={nav}
         back={back}
+        from={backName(
+          stack,
+          initial ? 'Você' : friendsOnly ? 'Amigos' : 'Sua Conta',
+        )}
       />
     )
   if (friendsOnly)
     return (
       <>
         {backButton}
-        <Heading>Amigos</Heading>
         <FriendsSection nav={nav} />
       </>
     )
@@ -567,17 +580,21 @@ function SignedIn({
     <>
       {backButton}
       <PhoneEdits key={nav.me} account={account} person={nav.me} />
-      <View
-        accessibilityRole="tablist"
-        style={{ flexDirection: 'row', gap: 8 }}
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          setTab(value === 'friends' ? 'friends' : 'you')
+        }
       >
-        <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
-          <Text className={label}>Você</Text>
-        </Choice>
-        <Choice selected={tab === 'friends'} onPress={() => setTab('friends')}>
-          <Text className={label}>Amigos</Text>
-        </Choice>
-      </View>
+        <TabsList className="flex-nowrap">
+          <TabsTrigger value="you">
+            <Text className={label}>{tab === 'you' ? '✓ ' : ''}Você</Text>
+          </TabsTrigger>
+          <TabsTrigger value="friends">
+            <Text className={label}>{tab === 'friends' ? '✓ ' : ''}Amigos</Text>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (

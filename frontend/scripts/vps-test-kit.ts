@@ -51,10 +51,13 @@ export function aVps() {
         pushed = true,
         mediafusion,
         addons = ADDON_FIXTURE,
+        updates,
       }: {
         pushed?: boolean
         mediafusion?: MediaFusionStores
         addons?: AddonSettings
+        /** The key the site signs the app's updates with (#2757). */
+        updates?: string
       } = {},
     ) => {
       const frontend = fakeFrontend(sha)
@@ -65,6 +68,7 @@ export function aVps() {
         dataRepo,
         mediafusion,
         addons,
+        updates,
         vps: vps.vps,
         paths: vps.paths,
         say,

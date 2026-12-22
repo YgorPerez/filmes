@@ -11,14 +11,53 @@ export function viewportSize<T extends Size>(
   return { ...window, width: measured.width, height: measured.height }
 }
 
+/** What the system bars and the cutout cover on each edge; nothing on TV. */
+export type Insets = {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/** The size left between the system bars, which pages lay out against. */
+export function insideBars<T extends Size>(size: T, insets: Insets): T {
+  return {
+    ...size,
+    width: size.width - insets.left - insets.right,
+    height: size.height - insets.top - insets.bottom,
+  }
+}
+
+/** The room the app's root keeps around its pages. The phone's tab bar
+ * paints under the gesture bar, so it keeps the bottom room itself. */
+export function pagePadding(insets: Insets, tabBar: boolean) {
+  return {
+    paddingTop: insets.top,
+    paddingRight: insets.right,
+    paddingBottom: tabBar ? 0 : insets.bottom,
+    paddingLeft: insets.left,
+  }
+}
+
 export function sameSize(a: Size | null, b: Size) {
   return !!a && a.width === b.width && a.height === b.height
 }
 
-// The catalog grid and the film page poster, by the width the page has.
+/** The TV's rail, beside every page of her shell but Início. */
+export const RAIL_WIDTH = 240
+
+/** The width a page has: the window's, less the rail beside it. */
+export function pageWidth(window: number, rail: boolean) {
+  return rail ? window - RAIL_WIDTH : window
+}
+
+// The catalog grid and the film page poster, by the width the page has
+// (`pageWidth`): on the TV, five cards across the screen, four beside the rail.
 export function catalogLayout(width: number, television: boolean) {
   const gutter = television ? 48 : 20
-  const columns = television ? 5 : width > 600 ? 4 : 2
+  const columns = television ? (width < 900 ? 4 : 5) : width > 600 ? 4 : 2
   return {
     gutter,
     columns,
@@ -26,4 +65,12 @@ export function catalogLayout(width: number, television: boolean) {
     posterWidth: Math.min(220, width * (television ? 0.24 : 0.28)),
     narrowPadding: (limit: number) => Math.max(gutter, (width - limit) / 2),
   }
+}
+
+/** A shelf card's poster width, as the web's shelf lays it out (#2771):
+ * 7.25rem under 600px and 9rem from there (`shelf-row.tsx`); the TV's
+ * eighth of the screen, up to 180. */
+export function shelfCardWidth(width: number, television: boolean) {
+  if (television) return Math.min(width * 0.125, 180)
+  return width < 600 ? 116 : 144
 }

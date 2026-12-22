@@ -25,6 +25,7 @@ import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
+import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
@@ -34,6 +35,7 @@ import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
 import { Route as AceiteExcluirContaRouteImport } from './routes/aceite/excluir-conta'
+import { Route as AppAtualizacaoRouteImport } from './routes/app/atualizacao'
 import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
@@ -115,6 +117,7 @@ import { Route as OwnerPessoasPessoaLevarRouteImport } from './routes/_owner/pes
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
+import { Route as AppAtualizacaoArquivosSplatRouteImport } from './routes/app/atualizacao/arquivos/$'
 import { Route as CartaoListaHandleChar123idChar125DotjpgRouteImport } from './routes/cartao/lista/$handle/{$id}[.]jpg'
 import { Route as ComoFoiSessaoPessoaIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/index'
 import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
@@ -207,6 +210,12 @@ const TraktRoute = TraktRouteImport.update({
   path: '/trakt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownAssetlinksDotjsonRoute =
+  DotwellKnownAssetlinksDotjsonRouteImport.update({
+    id: '/.well-known/assetlinks.json',
+    path: '/.well-known/assetlinks.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const OwnerChegouRoute = OwnerChegouRouteImport.update({
   id: '/chegou',
   path: '/chegou',
@@ -250,6 +259,11 @@ const AceiteIndexRoute = AceiteIndexRouteImport.update({
 const AceiteExcluirContaRoute = AceiteExcluirContaRouteImport.update({
   id: '/aceite/excluir-conta',
   path: '/aceite/excluir-conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppAtualizacaoRoute = AppAtualizacaoRouteImport.update({
+  id: '/app/atualizacao',
+  path: '/app/atualizacao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AvataresSplatRoute = AvataresSplatRouteImport.update({
@@ -673,6 +687,12 @@ const OwnerSessoesSessaoPedidoRoute =
     path: '/sessoes/$sessao/pedido',
     getParentRoute: () => OwnerRoute,
   } as any)
+const AppAtualizacaoArquivosSplatRoute =
+  AppAtualizacaoArquivosSplatRouteImport.update({
+    id: '/arquivos/$',
+    path: '/arquivos/$',
+    getParentRoute: () => AppAtualizacaoRoute,
+  } as any)
 const CartaoListaHandleChar123idChar125DotjpgRoute =
   CartaoListaHandleChar123idChar125DotjpgRouteImport.update({
     id: '/cartao/lista/$handle/{$id}.jpg',
@@ -758,6 +778,7 @@ export interface FileRoutesByFullPath {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
@@ -766,6 +787,7 @@ export interface FileRoutesByFullPath {
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -845,6 +867,7 @@ export interface FileRoutesByFullPath {
   '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/app/atualizacao/arquivos/$': typeof AppAtualizacaoArquivosSplatRoute
   '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
@@ -876,6 +899,7 @@ export interface FileRoutesByTo {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
@@ -884,6 +908,7 @@ export interface FileRoutesByTo {
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -963,6 +988,7 @@ export interface FileRoutesByTo {
   '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/app/atualizacao/arquivos/$': typeof AppAtualizacaoArquivosSplatRoute
   '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
@@ -997,6 +1023,7 @@ export interface FileRoutesById {
   '/saude': typeof SaudeRoute
   '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
@@ -1005,6 +1032,7 @@ export interface FileRoutesById {
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -1084,6 +1112,7 @@ export interface FileRoutesById {
   '/_owner/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/app/atualizacao/arquivos/$': typeof AppAtualizacaoArquivosSplatRoute
   '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
@@ -1118,6 +1147,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
     | '/feed'
@@ -1126,6 +1156,7 @@ export interface FileRouteTypes {
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
+    | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1205,6 +1236,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
+    | '/app/atualizacao/arquivos/$'
     | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
     | '/u/$handle/historico/$id'
@@ -1236,6 +1268,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
     | '/feed'
@@ -1244,6 +1277,7 @@ export interface FileRouteTypes {
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
+    | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1323,6 +1357,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
+    | '/app/atualizacao/arquivos/$'
     | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
     | '/u/$handle/historico/$id'
@@ -1356,6 +1391,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/termos'
     | '/trakt'
+    | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
     | '/_owner/dica'
     | '/_owner/feed'
@@ -1364,6 +1400,7 @@ export interface FileRouteTypes {
     | '/_owner/tv'
     | '/_owner/voce'
     | '/aceite/excluir-conta'
+    | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1443,6 +1480,7 @@ export interface FileRouteTypes {
     | '/_owner/pessoas/$pessoa/levar'
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
+    | '/app/atualizacao/arquivos/$'
     | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
     | '/u/$handle/historico/$id'
@@ -1477,7 +1515,9 @@ export interface RootRouteChildren {
   SaudeRoute: typeof SaudeRoute
   TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
+  DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
+  AppAtualizacaoRoute: typeof AppAtualizacaoRouteWithChildren
   AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
@@ -1644,6 +1684,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TraktRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/assetlinks.json': {
+      id: '/.well-known/assetlinks.json'
+      path: '/.well-known/assetlinks.json'
+      fullPath: '/.well-known/assetlinks.json'
+      preLoaderRoute: typeof DotwellKnownAssetlinksDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_owner/chegou': {
       id: '/_owner/chegou'
       path: '/chegou'
@@ -1705,6 +1752,13 @@ declare module '@tanstack/react-router' {
       path: '/aceite/excluir-conta'
       fullPath: '/aceite/excluir-conta'
       preLoaderRoute: typeof AceiteExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/atualizacao': {
+      id: '/app/atualizacao'
+      path: '/app/atualizacao'
+      fullPath: '/app/atualizacao'
+      preLoaderRoute: typeof AppAtualizacaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/avatares/$': {
@@ -2274,6 +2328,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesSessaoPedidoRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/app/atualizacao/arquivos/$': {
+      id: '/app/atualizacao/arquivos/$'
+      path: '/arquivos/$'
+      fullPath: '/app/atualizacao/arquivos/$'
+      preLoaderRoute: typeof AppAtualizacaoArquivosSplatRouteImport
+      parentRoute: typeof AppAtualizacaoRoute
+    }
     '/cartao/lista/$handle/{$id}.jpg': {
       id: '/cartao/lista/$handle/{$id}.jpg'
       path: '/cartao/lista/$handle/{$id}.jpg'
@@ -2483,6 +2544,18 @@ const ParticiparRouteWithChildren = ParticiparRoute._addFileChildren(
   ParticiparRouteChildren,
 )
 
+interface AppAtualizacaoRouteChildren {
+  AppAtualizacaoArquivosSplatRoute: typeof AppAtualizacaoArquivosSplatRoute
+}
+
+const AppAtualizacaoRouteChildren: AppAtualizacaoRouteChildren = {
+  AppAtualizacaoArquivosSplatRoute: AppAtualizacaoArquivosSplatRoute,
+}
+
+const AppAtualizacaoRouteWithChildren = AppAtualizacaoRoute._addFileChildren(
+  AppAtualizacaoRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
@@ -2500,7 +2573,9 @@ const rootRouteChildren: RootRouteChildren = {
   SaudeRoute: SaudeRoute,
   TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
+  DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   AceiteExcluirContaRoute: AceiteExcluirContaRoute,
+  AppAtualizacaoRoute: AppAtualizacaoRouteWithChildren,
   AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,

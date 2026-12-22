@@ -15,6 +15,7 @@ import {
   reactHydrated,
   snap,
   tab,
+  velvets,
   test,
   pastSignUpStep,
 } from './support'
@@ -66,9 +67,11 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
-  await expect(
-    page.getByRole('link', { name: 'Ver recomendação' }),
-  ).toHaveAttribute('href', href!)
+  // The page opens on the shelf's first film, whose Assistir is the screen's
+  // one velvet button (#2830).
+  const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
+  await expect(watch).toHaveAttribute('href', `${href}#continuar`)
+  await expect(velvets(page)).toHaveText(['Assistir'])
   await expect(
     page.getByRole('link', { name: 'Pedir filme', exact: true }),
   ).toBeVisible()
@@ -282,7 +285,15 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
       .getByRole('navigation', { name: 'Principal' })
       .getByRole('img', { name: 'Finder' })
       .boundingBox()
-    const title = await page.getByRole('heading', { level: 1 }).boundingBox()
+    // Explorar's heading is the screen reader's (#2715): its search row
+    // starts the page. Você starts with her face, beside her name (#2834).
+    const title = await (
+      /^\/(explorar|lancamentos)/.test(path)
+        ? page.getByRole('search')
+        : path === '/voce'
+          ? page.locator('main header > *').first()
+          : page.getByRole('heading', { level: 1 })
+    ).boundingBox()
     expect(title?.x, path).toBe(brand?.x)
   }
   // A film Bruno hasn't rated: a rated one has no primary (#1592).

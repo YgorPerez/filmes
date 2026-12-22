@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import {
   useEffect,
   useId,
@@ -13,7 +14,6 @@ import {
 import {
   SESSION_PARAMS,
   listFieldsOf,
-  triName,
   type ListOptions,
   type ListState,
 } from '#/content/gallery-search'
@@ -24,10 +24,8 @@ import {
   TAG_PICKER,
   labelOf,
 } from './request-summary'
-import { FilterFields } from './ds/filter-fields'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
-import { useHydrated } from './post-form'
 import { LIST_FILTERS, listGroups, GALLERY } from './gallery-query'
 import { useLearned, TriToggle } from './list-filters'
 import type {
@@ -42,7 +40,7 @@ import { SessionCover } from './session-frame'
 import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery'
-import { PosterCardSkeleton } from './ds/poster'
+import { FinderCardSkeleton } from './ds/finder-card'
 import {
   Carousel,
   CarouselContent,
@@ -54,23 +52,18 @@ import { controlValues } from './session-actions'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
-import { formButtonClass, FIELD } from './ds/button-class'
-import { Option } from './ds/option'
+import { formButtonClass } from './ds/button-class'
 
 // The list filters of Pedir filme and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
 // of its own (the Climas' Só de and Nada de in Clima, the people in Parecido, the services in Onde assistir, the
 // genres and decades in Gênero e época, country, language, prize and curated list in Origem e prêmios, the tags in
 // Tags), with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held
-// them went away. One state holds every group and posts it once, as hidden fields under the names it always posted;
-// before the JavaScript, each step's groups are the plain form's three-way fields.
+// them went away. One state holds every group and posts it once, as hidden fields under the names it always posted.
 
 const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
   p.include,
   p.exclude,
 ])
-
-const nameOf = (group: string) =>
-  triName(SESSION_PARAMS, group as keyof typeof SESSION_PARAMS)
 
 /** The form's data with `next` in place of the filters it holds, before
  * the hidden fields redraw. */
@@ -104,7 +97,7 @@ export function AdjustSection({
       className="flex scroll-mt-16 flex-col gap-lg"
     >
       <div className="flex flex-col gap-xs">
-        <h3 id={heading} className="font-display text-title">
+        <h3 id={heading} className="text-title-m">
           {title}
         </h3>
         {lead && <p className="text-meta text-ink-2">{lead}</p>}
@@ -155,7 +148,6 @@ export function useRequestFilters({
   moods = [],
   onChange,
 }: RequestFiltersProps) {
-  const live = useHydrated()
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
   const form = useRef<HTMLFormElement | null>(null)
@@ -179,23 +171,23 @@ export function useRequestFilters({
     )
     if (groups.some((group) => latest.current[group] !== undefined)) apply(next)
   }
-  // The hidden fields come with the hydration: the form's data is read
-  // again once they are there, or the summary misses what a link asked.
+  // The form's data is read again once the filters are listening, or the
+  // summary misses what a link asked.
   const changed = useRef(onChange)
   useEffect(() => {
     changed.current = onChange
   }, [onChange])
   useEffect(() => {
-    if (live && lists && form.current !== null)
+    if (lists && form.current !== null)
       changed.current?.(new FormData(form.current))
-  }, [live, lists])
+  }, [lists])
   const fields = (
     <div
       className="contents"
       ref={(node) => {
         form.current = node?.closest('form') ?? null
         const target = form.current
-        if (!target || (!live && lists)) return
+        if (!target) return
         const collect = ({ formData }: FormDataEvent) => {
           for (const [name, value] of listFieldsOf(state, SESSION_PARAMS))
             formData.append(name, value)
@@ -209,14 +201,13 @@ export function useRequestFilters({
   const services = all.some(
     (group) => group.id === 'services' && group.options.length > 0,
   )
-  return { state, all, apply, clear, learn, live, fields, services }
+  return { state, all, apply, clear, learn, fields, services }
 }
 
 export type RequestFilters = ReturnType<typeof useRequestFilters>
 
 /** Some of the filter groups, by id, in a step: the Galeria's group with
- * its chips and search, or, before the JavaScript, the plain form's
- * three-way fields. A group the options do not have is left out. */
+ * its chips and search. A group the options do not have is left out. */
 export function FilterGroups({
   filters,
   ids,
@@ -227,10 +218,6 @@ export function FilterGroups({
   const wanted = new Set(ids)
   const groups = filters.all.filter((group) => wanted.has(group.id))
   if (groups.length === 0) return null
-  if (!filters.live)
-    return (
-      <FilterFields groups={groups} filters={filters.state} nameOf={nameOf} />
-    )
   return (
     <div className="flex flex-col">
       <p className="mb-2 text-caption text-fg-2">
@@ -262,9 +249,8 @@ export function FilterGroups({
 // changes. Above the grid, "Sua escolha" with a badge to let each pick go,
 // the one place a pick shows, the search's too (#1646). A film the search
 // took and the grid does not show comes first, with its title on the
-// cover. It
-// needs the JavaScript: before it, "Parecido com" is the field of ids.
-// The grid asks the server as soon as the form opens (#1507), not when
+// cover. The
+// grid asks the server as soon as the form opens (#1507), not when
 // its step comes near the screen: the engine takes seconds to measure a
 // cold grid, and the Dono spends them on the first steps. The covers come
 // apart, a few per call, so the titles show while TMDB answers. The form
@@ -683,8 +669,7 @@ const SEEN_STATES = [
   ['nao', 'unseen', GALLERY.seenNo],
 ] as const
 
-/** The grid's menus link here: the grid needs the JavaScript, which keeps
- * a tap on the page. */
+/** The grid's menus link here: a tap stays on the page. */
 const HERE = () => '#parecido'
 
 /** The row over the grid (#1582): Já vi, Gênero and Década, on one line
@@ -886,7 +871,7 @@ function Waiting({
         {shows ? SEED_GRID.showLoading : SEED_GRID.loading}
       </p>
       {Array.from({ length: 4 }, (_, i) => (
-        <PosterCardSkeleton
+        <FinderCardSkeleton
           key={i}
           className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
         />
@@ -1049,8 +1034,7 @@ type TagChips = ReturnType<typeof useTagChips>
 // The tag picker (#588, map #455): "Subgênero ou tag" in the Painel. The field autocompletes from the engine's
 // `searchTags` as the Dono types, each result with its pt-BR label and the English name under it; a result or one of
 // the popular tags under the field (`popularTags`) becomes a chip, which pulls the order and posts `tags`. Keeping
-// only a tag's films, or turning a tag away, is the filter sheet's (#989). Before the JavaScript the popular tags are
-// checkboxes that post `tags`, and the sentence reads any other.
+// only a tag's films, or turning a tag away, is the filter sheet's (#989).
 
 const DEBOUNCE_MS = 300
 
@@ -1199,30 +1183,6 @@ function Popular({
   )
 }
 
-/** Before the JavaScript: the popular tags as checkboxes. */
-function PlainPopular({
-  popular,
-  chosen,
-}: {
-  popular: readonly PopularTag[]
-  chosen: ReadonlySet<string>
-}) {
-  return (
-    <div className="flex flex-wrap gap-sm">
-      {popular.map((tag) => (
-        <Option
-          key={tag.name}
-          name="tags"
-          value={tag.name}
-          defaultChecked={chosen.has(tag.name)}
-        >
-          {labelOf(tag)}
-        </Option>
-      ))}
-    </div>
-  )
-}
-
 type TagPickerProps = {
   /** The tags of the most Candidatos (`popularTags`). */
   popular: readonly PopularTag[]
@@ -1230,8 +1190,6 @@ type TagPickerProps = {
   chips: TagChips
   /** The tag vocabulary's search (`searchTags`). */
   search: (text: string) => Promise<TagAnswer>
-  /** The JavaScript runs: the field searches and the chips show. */
-  live: boolean
   /** The line under the field, when not the plain one: Pedir filme's
    * Tags step says where the "só" and the "sem" of a tag are. */
   hint?: string
@@ -1241,31 +1199,17 @@ export function TagPicker({
   popular,
   chips,
   search,
-  live,
   hint: said = TAG_PICKER.hint,
 }: TagPickerProps) {
   const field = useId()
   const hint = useId()
   const [query, setQuery] = useState('')
-  const { answer, searching } = useTagSearch(live ? query : '', search)
+  const { answer, searching } = useTagSearch(query, search)
   const chosen = new Set(chips.chips.map((chip) => chip.name))
   const pick = (tag: Pick<TagMatch, 'name' | 'label'>) => {
     chips.add(tag)
     setQuery('')
   }
-  if (!live)
-    return (
-      <div
-        role="group"
-        aria-label={TAG_PICKER.label}
-        className="flex flex-col gap-sm"
-      >
-        <span className="font-display text-field-label">
-          {TAG_PICKER.label}
-        </span>
-        <PlainPopular popular={popular} chosen={chosen} />
-      </div>
-    )
   return (
     <div className="flex flex-col gap-sm">
       <label htmlFor={field} className="font-display text-field-label">
@@ -1278,7 +1222,7 @@ export function TagPicker({
           ))}
         </ul>
       )}
-      <input
+      <Input
         id={field}
         type="search"
         value={query}
@@ -1291,7 +1235,6 @@ export function TagPicker({
         }}
         autoComplete="off"
         enterKeyHint="search"
-        className={`${FIELD} w-full`}
       />
       <p id={hint} className="text-meta text-ink-2">
         {searching ? TAG_PICKER.searching : said}
@@ -1434,9 +1377,8 @@ function Scale({ slider }: { slider: PanelSlider }) {
 // The Painel (#493, map #455), as the DJ of Wave: one slider per entry of the engine's `panelSliders()`, snapped to
 // its 5 steps, in words only with the default marked (#933), then the tag picker (#588) and the Grade de sementes.
 // The Climas sit on the page, outside it (#933); a Clima that is a step of a slider (conhecido, desconhecido: the
-// label of a step is the Clima's name) is no chip at all, only that step. The sliders are native ranges, so a plain
-// form posts them (`painel-<slider>`, next to its default) and the arrows move one step. On a phone, once the
-// JavaScript runs, the panel is a sheet "Ajustar o Painel" opens, its scroll kept inside and Pronto at its foot;
+// label of a step is the Clima's name) is no chip at all, only that step. The sliders are native ranges the form
+// posts (`painel-<slider>`, next to its default), and the arrows move one step. On a phone, the panel is a sheet "Ajustar o Painel" opens, its scroll kept inside and Pronto at its foot;
 // elsewhere it stays in the page.
 
 /** Each slider's step to start with: the one asked, or the one a Clima
@@ -1481,8 +1423,7 @@ export function usePanel(
   }
 }
 
-/** The sheet's classes on a phone, open and closed; none before the
- * JavaScript, when the panel stays in the page. */
+/** The sheet's classes on a phone, open and closed. */
 const SHEET_OPEN =
   'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-0 max-[899px]:z-40 max-[899px]:max-h-[85dvh] max-[899px]:overflow-y-auto max-[899px]:overscroll-contain max-[899px]:rounded-b-none max-[899px]:pt-0 max-[899px]:pb-0'
 const SHEET_CLOSED = 'max-[899px]:hidden'
@@ -1505,7 +1446,7 @@ function PanelHead({
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
     <div className={`flex flex-col gap-xs ${stuck ? HEAD_STUCK : ''}`}>
-      <Heading id={heading} className="font-display text-title">
+      <Heading id={heading} className="text-title-m">
         {DJ_PANEL.title}
       </Heading>
       <p className="text-meta text-ink-2">{DJ_PANEL.lead}</p>
@@ -1514,7 +1455,7 @@ function PanelHead({
 }
 
 /** Pronto at the sheet's foot, in reach of the thumb however far the
- * Dono scrolled (#933); only on a phone, once the JavaScript runs. */
+ * Dono scrolled (#933); only on a phone. */
 function PanelFoot({ onClose }: { onClose: () => void }) {
   return (
     <div className="sticky bottom-0 -mx-xl border-t border-rule bg-surface px-xl pt-sm pb-tab-safe min-[900px]:hidden">
@@ -1526,8 +1467,8 @@ function PanelFoot({ onClose }: { onClose: () => void }) {
 }
 
 /** "Ajustar o Painel", by the Clima chips (#933): a button, with what the
- * Painel holds off its defaults under it. A link to the panel before the
- * JavaScript; then it opens the panel (a sheet on a phone). */
+ * Painel holds off its defaults under it. It opens the panel (a sheet on
+ * a phone). */
 export function PanelButton({
   panel,
   summary,
@@ -1537,20 +1478,17 @@ export function PanelButton({
   panel: string
   /** The steps off the default, the tags and the films of the Parecido. */
   summary: readonly string[]
-  onOpen?: () => void
+  onOpen: () => void
 }) {
   const text = summary.join(' · ')
   return (
     <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
       <AppLink
         href={`#${panel}`}
-        onClick={
-          onOpen &&
-          ((e) => {
-            e.preventDefault()
-            onOpen()
-          })
-        }
+        onClick={(e) => {
+          e.preventDefault()
+          onOpen()
+        }}
         className={formButtonClass({ variant: 'commit', className: 'gap-sm' })}
       >
         <InlineIcon name="tools" className="size-4 shrink-0" />
@@ -1584,8 +1522,6 @@ type DjPanelProps = {
   }
   /** The panel's state (`usePanel`). */
   panel: ReturnType<typeof usePanel>
-  /** The JavaScript runs: on a phone, the panel is a sheet. */
-  live: boolean
   /** The Grade de sementes, last (#499). */
   seeds?: ReactNode
   /** The heading's level: 3 inside a section of its own (the Padrões). */
@@ -1597,7 +1533,6 @@ export function DjPanel({
   sliders,
   tags,
   panel: { steps, setStep: onStep, chips, open, onClose },
-  live,
   seeds,
   level = 2,
 }: DjPanelProps) {
@@ -1611,16 +1546,16 @@ export function DjPanel({
   }
   return (
     <>
-      {live && open && <Scrim onClose={onClose} />}
+      {open && <Scrim onClose={onClose} />}
       <section
         id={id}
         ref={sheet}
         tabIndex={-1}
         aria-labelledby={heading}
-        onKeyDown={live ? closeOnEscape : undefined}
-        className={`flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl outline-none ${live ? (open ? SHEET_OPEN : SHEET_CLOSED) : ''}`}
+        onKeyDown={closeOnEscape}
+        className={`flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl outline-none ${open ? SHEET_OPEN : SHEET_CLOSED}`}
       >
-        <PanelHead heading={heading} level={level} stuck={live && open} />
+        <PanelHead heading={heading} level={level} stuck={open} />
         {sliders.map((slider) => (
           <SliderRow
             key={slider.name}
@@ -1634,11 +1569,10 @@ export function DjPanel({
             popular={tags.popular}
             chips={chips}
             search={tags.search}
-            live={live}
           />
         )}
         {seeds}
-        {live && <PanelFoot onClose={onClose} />}
+        <PanelFoot onClose={onClose} />
       </section>
     </>
   )

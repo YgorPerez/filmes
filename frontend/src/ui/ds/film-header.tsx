@@ -82,13 +82,14 @@ function Score({
   )
 }
 
-/** The still behind the head, fading into the room. */
+/** The still behind the head, fading into the room. `w-full`: from the ratio
+ * alone, the height's cap would narrow it too (569px of a 1040px head). */
 function Backdrop({ src }: { src: string }) {
   return (
     <div
       aria-hidden="true"
       data-testid="film-backdrop"
-      className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 overflow-hidden"
+      className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 w-full overflow-hidden"
       style={{
         maskImage:
           'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
@@ -201,7 +202,10 @@ export function FilmHeaderSkeleton() {
   return (
     <div aria-hidden="true" className="@container">
       <div className="flex gap-4">
-        <Skeleton className="aspect-[2/3] w-30 shrink-0 rounded-md @min-[40rem]:w-45" />
+        <Skeleton
+          shape="md"
+          className="aspect-[2/3] w-30 shrink-0 @min-[40rem]:w-45"
+        />
         <div className="flex flex-1 flex-col justify-end">
           <SkeletonText width="90%" className="text-display" />
           <SkeletonText width="60%" className="text-display" />
@@ -213,8 +217,8 @@ export function FilmHeaderSkeleton() {
         </div>
       </div>
       <div className="mt-4 flex gap-2">
-        <Skeleton className="h-11 flex-1 rounded-md" />
-        <Skeleton className="h-11 flex-1 rounded-md" />
+        <Skeleton shape="md" className="h-11 flex-1" />
+        <Skeleton shape="md" className="h-11 flex-1" />
       </div>
       <SkeletonText width="100%" className="mt-4 text-body-l" />
       <SkeletonText width="95%" className="text-body-l" />
@@ -326,19 +330,6 @@ function RowBody({
         </span>
       )}
     </>
-  )
-}
-
-export function FilmRowSkeleton({ reason = false }: { reason?: boolean }) {
-  return (
-    <div aria-hidden="true" className={cx('flex items-start gap-3 py-2.5')}>
-      <Skeleton className="aspect-[2/3] w-14 shrink-0 rounded-sm" />
-      <div className="flex-1">
-        <SkeletonText width="70%" className="text-title-s" />
-        <SkeletonText width="45%" className="text-caption" />
-        {reason && <SkeletonText width="90%" className="mt-1 text-body-m" />}
-      </div>
-    </div>
   )
 }
 

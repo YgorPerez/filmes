@@ -1,16 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within, waitFor, userEvent } from 'storybook/test'
-import {
-  Poster,
-  PosterCard,
-  PosterCardSkeleton,
-  ShelfRowSkeleton,
-} from './poster'
+import { expect, within, waitFor } from 'storybook/test'
+import { Poster } from './poster'
+import { CARD_LINK, FinderCard, ShelfRowSkeleton } from './finder-card'
 import { dark, light, SAMPLE_FILMS } from './theme-decorators'
 import { PosterCover, TapeCase } from './film-cover'
 import { TmdbImage } from './tmdb-image'
 import { ShelfItem, ShelfRow } from './shelf-row'
-import { ExplorePreview } from './explore-preview'
 
 export default { title: 'Design system/Poster' } satisfies Meta
 
@@ -78,129 +73,6 @@ export const PosterMissingNarrow: PosterStory = {
     await expect(
       title.getBoundingClientRect().top - (box?.top ?? 0),
     ).toBeLessThanOrEqual(10)
-  },
-}
-
-const posterCardMeta = {
-  title: 'Design system/Poster card',
-  parameters: { axe: true, tapTargets: true },
-  component: PosterCard,
-  args: { film: SAMPLE_FILMS[2]!, href: '#filme', className: 'w-[120px]' },
-  decorators: [light],
-} satisfies Meta<typeof PosterCard>
-
-type PosterCardStory = StoryObj<typeof posterCardMeta>
-
-export const PosterCardCard: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: posterCardMeta.args,
-  play: async ({ canvasElement }) => {
-    const card = within(canvasElement).getByRole('link')
-    await expect(card).toHaveTextContent('Ainda Estou Aqui')
-    await expect(card).toHaveTextContent('previsto 8,9 para você')
-  },
-}
-
-/** With how sure the Nota prevista is (#1702): "previsto 8,9 · 80%". */
-export const PosterCardWithConfidence: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: {
-    ...posterCardMeta.args,
-    film: { ...SAMPLE_FILMS[2]!, confidence: 0.8 },
-  },
-  play: async ({ canvasElement }) => {
-    const card = within(canvasElement).getByRole('link')
-    await expect(card).toHaveTextContent('previsto 8,9 · 80%')
-    await expect(card).toHaveTextContent(
-      'previsto 8,9 para você, 80% de confiança',
-    )
-  },
-}
-
-export const PosterCardWithSeal: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, seal: 'Escolha do app' },
-}
-
-/** A watched mark's Curtidas and comments on the poster's corner (#1681). */
-export const PosterCardWithBadge: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, badge: '♥ 3', facts: '9 de 10' },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
-      '♥ 3',
-    )
-  },
-}
-
-export const PosterCardLongTitle: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, film: SAMPLE_FILMS[12]! },
-}
-
-/** Three across, as the grid at 390px, and their skeletons. */
-export const PosterCardGridDark: PosterCardStory = {
-  parameters: posterCardMeta.parameters,
-  args: posterCardMeta.args,
-  decorators: [dark],
-  render: () => (
-    <div className="grid grid-cols-3 gap-x-3 gap-y-5">
-      {SAMPLE_FILMS.slice(0, 3).map((film, i) => (
-        <PosterCard
-          key={film.id}
-          film={film}
-          href="#"
-          seal={i === 0 ? 'Novo' : undefined}
-        />
-      ))}
-      <PosterCardSkeleton />
-      <PosterCardSkeleton />
-      <PosterCardSkeleton />
-    </div>
-  ),
-}
-
-/** A Lançamento whose original title differs: it sits under the title (#1971). */
-export const PosterCardOriginalTitle: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: {
-    ...posterCardMeta.args,
-    film: {
-      ...SAMPLE_FILMS[2]!,
-      title: 'Guardiões: Hora Final',
-      originalTitle: 'Guardians: Final Hour',
-    },
-    facts: '20 de nov.',
-  },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
-      'Guardians: Final Hour',
-    )
-  },
-}
-
-/** A release out of the Catálogo: its date in place of the year, no link. */
-export const PosterCardNoLink: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, href: undefined, facts: '12 de dez.' },
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(page.queryByRole('link')).toBeNull()
-    await expect(page.getByText('12 de dez.')).toBeVisible()
   },
 }
 
@@ -312,7 +184,11 @@ function Shelf() {
     <ShelfRow title="Para você">
       {SAMPLE_FILMS.slice(0, 6).map((film) => (
         <ShelfItem key={film.id}>
-          <PosterCard film={film} href={`#${film.id}`} />
+          <a href={`#${film.id}`} aria-label={film.title} className={CARD_LINK}>
+            <FinderCard
+              film={{ id: film.id, title: film.title, year: film.year }}
+            />
+          </a>
         </ShelfItem>
       ))}
     </ShelfRow>
@@ -372,156 +248,6 @@ export const ShelfRowFocusShowsTheCard: ShelfRowStory = {
       await expect(card.left).toBeGreaterThanOrEqual(Math.floor(inRow.left))
       await expect(card.right).toBeLessThanOrEqual(Math.ceil(inRow.right))
     })
-  },
-}
-
-// The design system at work on a sketch of Explorar, for the owner's approval (#986). Open on the phone viewport, in
-// both themes.
-
-const explorePreviewMeta = {
-  title: 'Design system/Preview: Explorar',
-  component: ExplorePreview,
-  parameters: { layout: 'fullscreen', axe: true, tapTargets: true },
-} satisfies Meta<typeof ExplorePreview>
-
-type ExplorePreviewStory = StoryObj<typeof explorePreviewMeta>
-
-/** Filter, see the count move, apply, take one out and undo. */
-export const ExplorePreviewLight: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="light">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await userEvent.click(page.getAllByRole('button', { name: /^Filtros/ })[0]!)
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Filtros' }),
-    )
-    await userEvent.click(sheet.getByRole('button', { name: /^Brasil/ }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Ver 4 filmes' }))
-    await expect(page.getByText('4 filmes')).toBeVisible()
-    await expect(page.getByText('Escolha do app')).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Tirar Brasil' }))
-    await expect(page.getByText('15 filmes')).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Desfazer' }))
-    await expect(page.getByText('4 filmes')).toBeVisible()
-    // The notice closed by hand takes the undo with it.
-    await userEvent.click(page.getByRole('button', { name: 'Tirar Brasil' }))
-    await userEvent.click(page.getByRole('button', { name: 'Fechar aviso' }))
-    await expect(page.queryByRole('button', { name: 'Desfazer' })).toBeNull()
-  },
-}
-
-/** Films or shows: the switch keeps the pick. */
-export const ExplorePreviewDark: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="dark">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(page.getByText('15 filmes')).toBeVisible()
-    await userEvent.click(page.getByRole('radio', { name: 'Séries' }))
-    await expect(page.getByRole('radio', { name: 'Séries' })).toBeChecked()
-  },
-}
-
-/** The sheet closed without "Ver": the draft goes, the band stays. */
-export const ExplorePreviewClosedWithoutVer: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: { initialFilters: { genre: { Drama: 'include' } } },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="light">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await userEvent.click(page.getByRole('button', { name: /^Filtros · 1/ }))
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Filtros' }),
-    )
-    await userEvent.click(sheet.getByRole('button', { name: /^Brasil/ }))
-    await userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
-    await expect(page.getByText('10 filmes')).toBeVisible()
-  },
-}
-
-export const ExplorePreviewLoading: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: { loading: true },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="dark">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText('Carregando filmes'),
-    ).toBeInTheDocument()
-    await expect(
-      canvasElement.querySelector('[aria-busy="true"]'),
-    ).not.toBeNull()
-  },
-}
-
-export const ExplorePreviewSheetOpen: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: {
-    initialSheet: true,
-    initialFilters: { genre: { Drama: 'include', Terror: 'exclude' } },
-  },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="dark">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-}
-
-export const ExplorePreviewEmpty: ExplorePreviewStory = {
-  render: (args) => <explorePreviewMeta.component {...args} />,
-  parameters: explorePreviewMeta.parameters,
-  args: {
-    initialFilters: {
-      genre: { Terror: 'include', Animação: 'include' },
-      country: { Brasil: 'include' },
-    },
-  },
-  decorators: [
-    (ExplorePreviewStory) => (
-      <div data-theme="light">
-        <ExplorePreviewStory />
-      </div>
-    ),
-  ],
-  // The empty state clears the filters.
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(
-      page.getByRole('heading', { name: 'Nenhum filme com esses filtros' }),
-    ).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Limpar filtros' }))
-    await expect(page.getByText('15 filmes')).toBeVisible()
   },
 }
 

@@ -1,4 +1,6 @@
+import { SessionButton } from './session-button'
 import { AppLink } from './ds/button'
+import { ScreenBackLink } from './ds/screen-back-link'
 import {
   type ReactNode,
   useEffect,
@@ -6,7 +8,7 @@ import {
   useState,
   type FormEventHandler,
 } from 'react'
-import { Icon, InlineIcon } from './ds/icons'
+import { InlineIcon } from './ds/icons'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { buttonVariants } from './session-actions'
@@ -276,7 +278,7 @@ function HandNote({
 
 export function SessionFrame({
   back,
-  backTo,
+  backTo = '/',
   wide = false,
   backAction,
   children,
@@ -288,28 +290,29 @@ export function SessionFrame({
    * beside the poster in long lines (#1093), and the Sessões list, in two
    * columns of cards (#1427). */
   wide?: boolean
-  /** Where the way back leads, in words ("Sessões"). */
-  back: string
-  backTo: string
+  /** Where the way back leads, in words ("Sessões"); a tab's own page
+   * has none. */
+  back?: string
+  backTo?: string
   children: ReactNode
 }) {
+  const wayBack =
+    backAction ??
+    (back !== undefined && (
+      <ScreenBackLink back={{ href: backTo, label: back }} />
+    ))
   return (
     <div
       data-fill=""
-      className="flex flex-1 flex-col bg-canvas font-ui text-fg"
+      // An action bar's ground reaches past the column to the window's
+      // edges, and stops there.
+      className="flex flex-1 flex-col overflow-x-clip bg-canvas font-ui text-fg"
     >
       <main
-        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
+        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pb-10 has-[[data-action-bar]]:pb-0 ${wayBack ? 'pt-2 min-[900px]:pt-6' : 'pt-6 min-[900px]:pt-10'} ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
-        {backAction ?? (
-          <AppLink
-            href={backTo}
-            className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm px-2 text-control-m text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-          >
-            <Icon name="back" size={20} />
-            {back}
-          </AppLink>
-        )}
+        {/* 4px over the title, not the column's 24. */}
+        {wayBack && <div className="-mb-5 flex">{wayBack}</div>}
         {children}
       </main>
     </div>
@@ -484,24 +487,24 @@ export function PairwiseAnswers({
           <WaitingList waiting={hers} />
 
           <div className="flex flex-wrap gap-sm">
-            <button
+            <SessionButton
               type="submit"
               name="decisao"
               disabled={post != null && post.busy !== null}
               value="gravar"
-              className={buttonVariants({ variant: 'option' })}
+              variant="option"
             >
               {owner.record(hers.name)}
-            </button>
-            <button
+            </SessionButton>
+            <SessionButton
               type="submit"
               name="decisao"
               disabled={post != null && post.busy !== null}
               value="descartar"
-              className={buttonVariants({ variant: 'link' })}
+              variant="link"
             >
               {owner.discard}
-            </button>
+            </SessionButton>
           </div>
         </MutationForm>
       ))}

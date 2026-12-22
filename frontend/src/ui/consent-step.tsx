@@ -1,12 +1,14 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
+import { Checkbox } from './shadcn/checkbox'
 import type { ConsentStep as Step } from '@filmes/engine'
 import type { ConsentStepPage } from '#/content/consent'
 import { CONSENT_DELETION_PAGE, MY_DATA_ZIP } from '#/content/paths'
 import { Alert } from './ds/notice'
 import { Option, OptionHint } from './ds/option'
 import { buttonClass } from './ds/button-class'
-import { AppLink } from './ds/button'
+import { Button, AppLink } from './ds/button'
+import { Icon } from './ds/icons'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
@@ -50,13 +52,7 @@ function Box({ choice }: { choice: Exclude<Step, 'visibility'> }) {
   const { name, label } = CHOICES[choice]
   return (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-body-m text-pretty">
-      <input
-        type="checkbox"
-        name={name}
-        value="sim"
-        required
-        className="mt-0.5 size-5 shrink-0 accent-brand"
-      />
+      <Checkbox name={name} value="sim" required />
       <span>{label()}</span>
     </label>
   )
@@ -191,12 +187,9 @@ function ConsentForm({ step, back }: { step: ConsentStepPage; back?: string }) {
           ),
         )}
       </div>
-      <button
-        type="submit"
-        className={buttonClass({ className: 'sm:self-start' })}
-      >
+      <Button type="submit" className="sm:self-start">
         Continuar
-      </button>
+      </Button>
     </form>
   )
 }
@@ -219,8 +212,9 @@ function DataRights() {
         </a>
         <a
           href={CONSENT_DELETION_PAGE}
-          className={buttonClass({ variant: 'quiet' })}
+          className={buttonClass({ variant: 'danger' })}
         >
+          <Icon name="trash" size={20} />
           Excluir minha conta
         </a>
       </div>
@@ -229,9 +223,9 @@ function DataRights() {
         action="/auth/logout"
         onSubmit={() => forgetLinks(browserStorage())}
       >
-        <button type="submit" className={buttonClass({ variant: 'quiet' })}>
+        <Button type="submit" variant="quiet">
           Sair
-        </button>
+        </Button>
       </form>
     </div>
   )

@@ -1,7 +1,7 @@
+import { SessionButton } from './session-button'
 import { useEffect, useId, useRef } from 'react'
 import { GALLERY_RATING } from './gallery-query'
-import { buttonVariants } from './session-actions'
-import { SheetHeader } from './ds/sheet'
+import { SheetHeader } from './ds/sheet-header'
 import { RatingEnds } from './rating-scale'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
@@ -77,19 +77,16 @@ function Digits({
   return (
     <div className="grid grid-cols-5 gap-xs min-[560px]:grid-cols-10">
       {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-        <button
+        <SessionButton
           key={n}
           type="button"
           aria-label={GALLERY_RATING.ratingOf(n)}
           aria-pressed={value === n}
           onClick={() => onRate(n)}
-          className={buttonVariants({
-            variant: 'option',
-            className: 'px-0 tabular-nums',
-          })}
+          variant="digit"
         >
           {n}
-        </button>
+        </SessionButton>
       ))}
     </div>
   )
@@ -130,14 +127,14 @@ function Option({
   onClick: () => void
 }) {
   return (
-    <button
+    <SessionButton
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={buttonVariants({ variant: 'option' })}
+      variant="option"
     >
       {label}
-    </button>
+    </SessionButton>
   )
 }
 
@@ -207,13 +204,9 @@ export function RatingStrip({
       </div>
       {onSkip && <SeenOptions value={value} onSeen={onSeen} onSkip={onSkip} />}
       {onDetails && (
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'option' })}
-          onClick={onDetails}
-        >
+        <SessionButton type="button" variant="option" onClick={onDetails}>
           Ver detalhes
-        </button>
+        </SessionButton>
       )}
     </dialog>
   )

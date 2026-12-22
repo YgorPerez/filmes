@@ -1,21 +1,18 @@
 import { type FilterState, FILTER_SHEET, cycle } from './ds/filter-state'
 import type { Submit as SubmitAction } from './mutation-submit'
-import { useHydrated, ValidatedForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { controlValues, STALE_SESSIONS } from './session-actions'
 import { SESSIONS } from './billboard-lines'
 import { useState, type ReactNode, useEffect } from 'react'
 import {
   type HouseholdDefaults,
   MAX_CHILD_AGE,
-  MOOD_SEAT,
   type Uncounted,
   type RequestCount,
 } from '#/content/session-request'
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
 import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
-import { buttonClass } from './ds/button-class'
-import { FilterFields } from './ds/filter-fields'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
@@ -26,7 +23,7 @@ import {
   type StepScreenId,
   REQUEST_STEPS,
 } from './request-summary'
-import { BusyLabel, AppLink } from './ds/button'
+import { Button, BusyLabel, AppLink } from './ds/button'
 import {
   sessionCountSubmit,
   sessionEditCountSubmit,
@@ -44,7 +41,7 @@ import { listed } from './dates'
 // step. Só o que temos (#500) shows once the Casa has Serviços, or is
 // already marked: it takes the Casa's. The Climas are one row of
 // three-state chips (#1040): included is a Clima the Session starts with,
-// excluded is "Nada de"; before the script, each its two boxes. The Painel
+// excluded is "Nada de". The Painel
 // is the one Nova Sessão had before "Ajustar" (#1157): "Ajustar o Painel"
 // with the steps off the default beside it, a sheet on a phone. `id` leads each id in the form, as a page
 // may hold several.
@@ -84,8 +81,7 @@ const moodField = (_: string, side: 'include' | 'exclude') =>
 
 /** The Climas in one row of three-state chips: a tap starts the Session
  * with it, two take it out ("Nada de"). A Clima that cannot be "Nada de"
- * (`noMoods` leaves it out) goes back to free on its second tap. Before
- * the script, each Clima's two boxes. */
+ * (`noMoods` leaves it out) goes back to free on its second tap. */
 function MoodChips({
   id,
   moods,
@@ -97,20 +93,11 @@ function MoodChips({
   noMoods: readonly string[]
   defaults: HouseholdDefaults
 }) {
-  const live = useHydrated()
   const [state, setState] = useState(() => moodState(defaults))
   const options = [...new Set([...moods, ...noMoods])].map((mood) => ({
     value: mood,
     label: mood,
   }))
-  if (!live)
-    return (
-      <FilterFields
-        groups={[{ id: MOODS, title: copy.moods, options }]}
-        filters={state}
-        nameOf={() => MOOD_SEAT}
-      />
-    )
   const tap = (mood: string) => {
     const next = cycle(state, MOODS, mood)
     setState(
@@ -259,7 +246,6 @@ function PanelGroup({
   choices: DefaultsChoices
   defaults: HouseholdDefaults
 }) {
-  const live = useHydrated()
   const panel = usePanel(choices.sliders, defaults.panel, defaults.moods)
   if (choices.sliders.length === 0) return null
   return (
@@ -267,13 +253,12 @@ function PanelGroup({
       <PanelButton
         panel={`${id}-painel`}
         summary={movedSteps(choices.sliders, panel.steps)}
-        onOpen={live ? panel.onOpen : undefined}
+        onOpen={panel.onOpen}
       />
       <DjPanel
         id={`${id}-painel`}
         sliders={choices.sliders}
         panel={panel}
-        live={live}
         level={3}
       />
     </>
@@ -326,16 +311,14 @@ export function PresetFieldsForm({
           <PanelGroup id={id} choices={choices} defaults={defaults} />
           <DefaultsToggles defaults={defaults} hasServices={hasServices} />
           <DefaultsFields defaults={defaults} />
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'self-start',
-            })}
+            variant="secondary"
+            className="self-start"
           >
             <BusyLabel busy={busy} label={submit.idle} pending={submit.busy} />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -470,7 +453,7 @@ function useLiveCount(data: FormData | null, on: boolean, path?: string) {
 // Pedir filme's live count (#1634, map #1503): under each step that narrows the list, and on the Resumo, how many
 // films pass with what is set so far, and the warning when few do, with the steps to loosen. It came back from the
 // Ajustar sheet (#1424) that the steps (#1531) took away. No spinner: the last count stays, in italics, while the
-// next comes. Without the JavaScript there is no count.
+// next comes.
 
 /** Under this many, the list is short whatever it asks: the count is a
  * bound (the Restrições it cannot read take more out). */

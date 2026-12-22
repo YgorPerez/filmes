@@ -13,6 +13,7 @@ import {
   expect,
   loginAs,
   notice,
+  reactHydrated,
   section,
   snap,
   test,
@@ -106,11 +107,17 @@ test('Meu gosto identifies a series rating from episodes', async ({
   await expect(notes).toContainText('Nota calculada pelos episódios')
   await snap(page, info, 'taste', notes)
   await page.goto('/serie/' + VILA)
+  // The Nota folds under Vi, as on a film's page (#2829).
+  const vi = page.getByRole('button', { name: /^Vi .*Nota/ })
+  await reactHydrated(vi)
+  await vi.click()
   await expect(page.getByText(/Nota calculada pelos episódios/)).toBeVisible()
   await snap(page, info, 'series')
   await page.getByRole('button', { name: 'Nota 7', exact: true }).click()
   await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
   await page.reload()
+  await reactHydrated(vi)
+  await vi.click()
   await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
   await snap(page, info, 'series-personal')
 })

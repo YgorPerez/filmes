@@ -88,7 +88,7 @@ export function launchViewers<P extends { person: string; locked?: boolean }>(
 
 /** How long a second Back at Início has to close the app. */
 export const EXIT_WINDOW_MS = 2000
-export const EXIT_HINT = 'Toque de novo para sair'
+export const EXIT_HINT = 'Volte de novo para sair'
 
 /** Back at Início (#2149): the first press warns with `EXIT_HINT`, a
  * second within `EXIT_WINDOW_MS` closes the app. */

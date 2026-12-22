@@ -1,7 +1,8 @@
-import { formButtonClass } from './ds/button-class'
+import { FormButton } from './shadcn/button'
 import { OFFLINE, type SLOW } from './account-labels'
 import { TAB_HREFS } from './came-from'
-import { TabBar } from './ds/segmented'
+import { PAGE_TITLE } from './ds/page-title'
+import { TabBar } from './ds/tab-bar'
 import { SkipLink, SkipTarget } from './outside-shell'
 
 // The page the service worker shows when a navigation finds no network (#576): the app's tabs, the lead and
@@ -23,23 +24,18 @@ export function OfflinePage({
       <SkipLink />
       <TabBar hrefs={TAB_HREFS} />
       <SkipTarget>
-        <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
-          <div className="flex flex-col gap-xs">
-            <h1 className="font-display text-page-title text-balance">
-              {copy.title}
-            </h1>
-            <p className="max-w-[60ch] text-pretty text-ink-2">{copy.lead}</p>
+        <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
+          <div className="flex flex-col gap-1">
+            <h1 className={PAGE_TITLE}>{copy.title}</h1>
+            <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+              {copy.lead}
+            </p>
           </div>
           <form method="get" className="flex flex-wrap gap-sm">
-            <button type="submit" className={formButtonClass()}>
-              {copy.retry}
-            </button>
-            <button
-              type="button"
-              className={formButtonClass({ variant: 'option' })}
-            >
+            <FormButton type="submit">{copy.retry}</FormButton>
+            <FormButton type="button" variant="option">
               Voltar
-            </button>
+            </FormButton>
           </form>
         </main>
       </SkipTarget>

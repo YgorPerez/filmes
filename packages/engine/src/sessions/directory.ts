@@ -559,6 +559,8 @@ export interface SessionSummary extends OpenSession {
   /** The film a Dono confirmed for tonight (Hoje é este, #398), or null:
    * "Contar como foi" starts with it. */
   readonly tonight: string | null
+  /** That film's title as the screen kept it, or null. */
+  readonly tonightTitle: string | null
   readonly moods: ReadonlyArray<string>
   readonly constraints: ReadonlyArray<string>
   /** What the Dono added from the Cartaz, in order (#272). */
@@ -629,6 +631,7 @@ const summary = (
   const recommendation = front.get('recommendation')
   const moods = yamlToJson(context?.get('moods') ?? null)
   const chosen = front.get('chosen')
+  const tonight = storedTonight(front)
   return {
     id,
     file: sessionRelative(id),
@@ -644,7 +647,8 @@ const summary = (
     open,
     chosen: typeof chosen === 'string' ? chosen : null,
     chosenTitle: typeof chosen === 'string' ? shownTitle(front, chosen) : null,
-    tonight: storedTonight(front)?.film ?? null,
+    tonight: tonight?.film ?? null,
+    tonightTitle: tonight?.title ?? null,
     moods: Array.isArray(moods) ? moods.map(String) : [],
     constraints: contextLabels(context),
     additions: additionsOf(front),
@@ -691,12 +695,21 @@ const shownTitle = (front: YamlMapping, film: string): string | null => {
   return shown?.title ?? null
 }
 
-/** The sessions with the chosen film's title by the Catálogo's rule
- * (`catalog/title.ts`, #470): the Brazilian title even when a version
- * stored another (a Sessão from before #470 kept the original; #1365).
- * Without one, the title the version showed (maybe TMDB's pt-BR), then
- * the Catálogo's; a missing database or a failed read leaves the stored
- * one, or null. */
+/** The title a list shows of each film of `films`, given the one its Session
+ * stored, by the Catálogo's rule (`catalog/title.ts`, #470): the Brazilian
+ * title even when a version stored another (a Sessão from before #470 kept
+ * the original; #1365). Without one, the stored title (maybe TMDB's pt-BR),
+ * then the Catálogo's, or null. */
+export const listedTitles = (db: Connection, films: ReadonlyArray<string>) =>
+  Effect.map(
+    Effect.all([brTitlesOf(db, films), displayTitlesOf(db, films)]),
+    ([br, catalog]) =>
+      (film: string, stored: string | null): string | null =>
+        br.get(film) ?? stored ?? catalog.get(film) ?? null,
+  )
+
+/** The sessions with the chosen film's title (`listedTitles`); a missing
+ * database or a failed read leaves the stored one, or null. */
 const withCatalogTitles = (sessions: SessionSummary[]) =>
   Effect.gen(function* () {
     const chosen = [
@@ -707,26 +720,17 @@ const withCatalogTitles = (sessions: SessionSummary[]) =>
     if (chosen.length === 0) return sessions
     const path = yield* (yield* Environment).path('database')
     if (!(yield* Effect.sync(() => existsSync(path)))) return sessions
-    const [br, catalog] = yield* (yield* Sqlite)
-      .read((db) =>
-        Effect.all([brTitlesOf(db, chosen), displayTitlesOf(db, chosen)]),
-      )
+    const titleOf = yield* (yield* Sqlite)
+      .read((db) => listedTitles(db, chosen))
       .pipe(
         Effect.orElseSucceed(
-          () => [new Map<string, string>(), new Map<string, string>()] as const,
+          () => (_film: string, stored: string | null) => stored,
         ),
       )
     return sessions.map((s) =>
       s.chosen === null
         ? s
-        : {
-            ...s,
-            chosenTitle:
-              br.get(s.chosen) ??
-              s.chosenTitle ??
-              catalog.get(s.chosen) ??
-              null,
-          },
+        : { ...s, chosenTitle: titleOf(s.chosen, s.chosenTitle) },
     )
   })
 

@@ -1,0 +1,223 @@
+// The app's pages on the site's paths (#2755, map #2752): Expo Router
+// holds the path of the page she sees, and a link to a path opens it.
+
+import { linkFilters } from './explore-link.ts'
+
+type Shown = {
+  kind: string
+  id?: string
+  person?: string
+  section?: string
+  film?: { id: string; kind?: string }
+  search?: {
+    query?: string
+    filters?: unknown
+    editing?: boolean
+    facet?: string
+  }
+}
+
+/** The filters' two screens over Explorar (#2770): the facets, then one. */
+const FILTERS_PATH = '/explorar/filtros'
+
+/** Her pages under Você that the TV and the avatar menu open. */
+const SECTIONS: Readonly<Record<string, string>> = {
+  history: 'historico',
+  lists: 'listas',
+  preview: 'perfil',
+  friends: 'amigos',
+  taste: 'meu-gosto',
+  stats: 'estatisticas',
+  review: 'retrospectiva',
+}
+
+/** One path a page has, whatever it holds. */
+const PATHS: Readonly<Record<string, string>> = {
+  sessions: '/sessoes',
+  you: '/voce',
+  menu: '/voce',
+  friends: '/amigos',
+  accounts: '/voce/contas',
+  device: '/voce/aparelho',
+  import: '/voce/importar',
+  site: '/voce/no-site',
+  administration: '/voce/administrar',
+  downloads: '/downloads',
+  login: '/entrar',
+  pair: '/parear',
+  profiles: '/perfis',
+}
+
+/** The path of the page a screen shows; none for one on its way or one
+ * that failed, which stay on the path they were opened on. */
+export function screenPath(
+  screen: Shown,
+  television: boolean,
+): string | undefined {
+  switch (screen.kind) {
+    case 'shelf':
+      if (screen.film)
+        return (
+          (screen.film.kind === 'show' ? '/serie/' : '/filme/') + screen.film.id
+        )
+      if (screen.search?.editing && screen.search.filters)
+        return (
+          FILTERS_PATH +
+          (screen.search.facet === undefined
+            ? ''
+            : '/' + encodeURIComponent(screen.search.facet))
+        )
+      if (screen.search)
+        return television && !screen.search.filters ? '/buscar' : '/explorar'
+      return '/'
+    case 'session':
+      return '/sessoes/' + screen.id
+    case 'library':
+    case 'unlock':
+      return '/downloads/' + screen.person
+    case 'social':
+      return '/voce/' + (SECTIONS[screen.section ?? ''] ?? 'perfil')
+    default:
+      return PATHS[screen.kind]
+  }
+}
+
+/** A page a link asks for. */
+export type Place =
+  | {
+      page: 'today' | 'search' | 'sessions' | 'you' | 'friends' | 'downloads'
+    }
+  /** Explorar, with the filters of the link (#2868). */
+  | { page: 'explore'; filters?: Record<string, string> }
+  | { page: 'title'; id: string; show: boolean }
+  | { page: 'session'; id: string }
+  /** A site page the app has none for: the browser opens it (#2788). */
+  | { page: 'site'; path: string }
+
+const SITES = new Set(['finder.temestudo.cloud', 'cinema.temestudo.cloud'])
+
+const PAGES: Readonly<Record<string, Place>> = {
+  '': { page: 'today' },
+  explorar: { page: 'explore' },
+  buscar: { page: 'search' },
+  sessoes: { page: 'sessions' },
+  voce: { page: 'you' },
+  amigos: { page: 'friends' },
+  downloads: { page: 'downloads' },
+}
+
+/** The path and the query of a link to the site, a `finder://` link or a
+ * bare path. Parsed by hand: React Native's URL lacks most of the standard
+ * one. */
+function linkParts(link: string) {
+  const match =
+    /^(?:(https):\/\/([^/?#]+)|(finder):\/)?(\/[^?#]*)?(?:\?([^#]*))?/.exec(
+      link,
+    )
+  if (!match?.[0]) return null
+  const [, https, host, finder, pathname = '/', query = ''] = match
+  if (https) return SITES.has(host.toLowerCase()) ? { pathname, query } : null
+  // finder://filme/tt… : the host is the first part of the path.
+  return finder || link.startsWith('/') ? { pathname, query } : null
+}
+
+/** The parts of a path; null when one has a malformed escape (#2868). */
+function pathParts(pathname: string) {
+  try {
+    return pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return null
+  }
+}
+
+/** Explorar or Buscar with what the link asks for, or the browser when the
+ * app cannot show all of it (#2868). `/buscar?q=` is Explorar's search, as
+ * on the site. */
+function catalogPlace(page: 'explore' | 'search', query: string): Place {
+  const filters = linkFilters(query, page === 'search' ? 'q' : undefined)
+  if (!filters) return { page: 'site', path: PAGE_PATHS[page] + '?' + query }
+  return Object.keys(filters).length ? { page: 'explore', filters } : { page }
+}
+
+/** The page a link opens (#2755): the site's paths, from the site, from a
+ * `finder://` link or from the router. The player's, the guest's and the
+ * pairing's `finder://` links keep their own handlers. */
+export function linkPlace(link: string): Place | null {
+  const parts = linkParts(link)
+  const path = parts && pathParts(parts.pathname)
+  if (!path) return null
+  const [first = '', second, ...rest] = path
+  if (rest.length > 1) return null
+  const [sub] = rest
+  if (second === undefined) {
+    const place = PAGES[first] ?? null
+    return place?.page === 'explore' || place?.page === 'search'
+      ? catalogPlace(place.page, parts.query)
+      : place
+  }
+  // The filters have no link of their own: Explorar, where they open.
+  if (first === 'explorar' && second === 'filtros') return { page: 'explore' }
+  if (first === 'filme' || first === 'serie') {
+    if (!/^tt\d{7,10}$/.test(second)) return null
+    const prefix = '/' + first + '/' + second
+    // The lists a title is in live only on the site.
+    if (sub === 'listas') return { page: 'site', path: prefix + '/listas' }
+    return sub === undefined
+      ? { page: 'title', id: second, show: first === 'serie' }
+      : null
+  }
+  if (!/^[\w-]+$/.test(second)) return null
+  if (first === 'nome')
+    return sub === undefined ? { page: 'site', path: '/nome/' + second } : null
+  if (first !== 'sessoes') return null
+  // Pedir filme is on the app's Sessões.
+  if (second === 'nova') return sub === undefined ? { page: 'sessions' } : null
+  // Contar como foi is on the app's Sessão; Editar o pedido only on the site.
+  if (sub === undefined || sub === 'contar')
+    return { page: 'session', id: second }
+  if (sub === 'pedido')
+    return { page: 'site', path: '/sessoes/' + second + '/pedido' }
+  return null
+}
+
+const PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(PAGES).map(([path, { page }]) => [page, '/' + path]),
+)
+
+/** The site path of a page, without Explorar's filters. */
+export function placePath(place: Place) {
+  switch (place.page) {
+    case 'title':
+      return (place.show ? '/serie/' : '/filme/') + place.id
+    case 'site':
+      return place.path
+    case 'session':
+      return '/sessoes/' + encodeURIComponent(place.id)
+    default:
+      return PAGE_PATHS[place.page]
+  }
+}
+
+/** The pages outside her shell: each one starts her history over. */
+const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
+
+/** Whether a path's page stands in her shell: Explorar's filters cover it
+ * (#2770). */
+export const inShellPath = (path: string) =>
+  !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH)
+
+/** How the router reaches the path of the page she sees (#2755): a page she
+ * came through is gone back to, kept as she left it (its scroll, Explorar's
+ * results), and a new one goes on top. */
+export function routeMove(
+  stack: readonly string[],
+  path: string,
+): { move: 'stay' | 'push' | 'pop' | 'reset'; stack: string[] } {
+  const top = stack.at(-1)
+  if (top === path) return { move: 'stay', stack: [...stack] }
+  if (!top || OUTSIDE.test(top) || OUTSIDE.test(path))
+    return { move: 'reset', stack: [path] }
+  const at = stack.indexOf(path)
+  if (at >= 0) return { move: 'pop', stack: stack.slice(0, at + 1) }
+  return { move: 'push', stack: [...stack, path] }
+}

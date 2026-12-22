@@ -640,7 +640,15 @@ test('the player says the real step while loading, fades its controls after 5 s 
   await start.click()
   const step = page.getByRole('status').filter({ hasText: 'Procurando fonte' })
   await expect(step).toBeVisible()
-  await snap(page, info, 'loading', step.locator('../..'))
+  // Acertar o corte (#2721) plays under the step, which stays the status.
+  const game = page.getByText(/^Acertar o corte · Toque ou Espaço/)
+  await expect(game).toBeVisible()
+  await snap(page, info, 'loading', page.locator('[data-cut-area]'))
+  await game.click()
+  await expect(
+    page.getByText(/^(Acertou|Errou)! · Sequência \d+ · Recorde \d+$/),
+  ).toBeVisible()
+  await expect(step).toBeVisible()
   answer()
   const video = page.getByLabel('Reprodução do filme')
   await expect
@@ -1087,6 +1095,87 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectSidePanel(page, info, frame)
 })
 
+const DETAILS_OR_AUDIO = /^(Detalhes|Áudio e legendas)$/
+
+/** Opens Opções and taps `target` outside it: the panel closes, the focus
+ * is back on Opções, and the paused film hears nothing of the tap. */
+async function expectOnlyCloses(
+  page: Page,
+  video: Locator,
+  target: Locator,
+  position?: { x: number; y: number },
+) {
+  const opener = page
+    .getByRole('group', { name: 'Controles' })
+    .getByRole('button', { name: 'Opções' })
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await opener.click()
+  const panel = page.getByRole('dialog', { name: 'Opções' })
+  await expect(panel).toBeVisible()
+  const [before, url] = [await time(), page.url()]
+  const box = (await target.boundingBox())!
+  const x = box.x + (position?.x ?? box.width / 2)
+  const y = box.y + (position?.y ?? box.height / 2)
+  if (test.info().project.name === 'mobile') await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+  await expect(panel).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  await expect(
+    page.getByRole('dialog', { name: DETAILS_OR_AUDIO }),
+  ).toHaveCount(0)
+  await expect(video).toHaveJSProperty('paused', true)
+  expect(await time()).toBe(before)
+  expect(await inFullscreen(page)).toBe(false)
+  expect(page.url()).toBe(url)
+}
+
+test('a tap outside a side panel only closes it and gives the focus back (#2891) @layout', async ({
+  page,
+  isMobile,
+}) => {
+  await loginAsBruno(page)
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  // The two projects share Bruno's saved positions: a film each.
+  await page.goto(isMobile ? '/filme/tt9000106' : '/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const picture = video.locator('..')
+  const row = page.getByRole('group', { name: 'Controles' })
+  const corner = { x: 40, y: 100 }
+  await expectOnlyCloses(page, video, picture, corner)
+  // Sideways, the panel is at the picture's side, over the bar's buttons.
+  if (isMobile) {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectOnlyCloses(page, video, picture, corner)
+  }
+  await expectOnlyCloses(page, video, page.getByRole('slider').first())
+  const controls = isMobile
+    ? [
+        page.getByRole('button', { name: 'Voltar', exact: true }),
+        page.getByRole('button', { name: 'Detalhes', exact: true }),
+      ]
+    : ['Áudio e legendas', 'Tela cheia', 'Opções'].map((name) =>
+        row.getByRole('button', { name }),
+      )
+  for (const control of controls) await expectOnlyCloses(page, video, control)
+  // Out of the picture too: a link of the page does not open.
+  if (!isMobile)
+    await expectOnlyCloses(
+      page,
+      video,
+      page.getByRole('link', { name: 'Explorar' }).first(),
+    )
+  // With the panel closed, the same tap acts again.
+  await row.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Áudio e legendas' }),
+  ).toBeVisible()
+})
+
 const inFullscreen = (page: Page) =>
   page.evaluate(() => Boolean(document.fullscreenElement))
 
@@ -1465,7 +1554,7 @@ test('Bruno returns from Casa title details to the same filtered result', async 
     page.getByRole('button', { name: /^(Assistir|Continuar) T/ }),
   ).toBeVisible()
   await snap(page, info, 'casa-title-bruno')
-  await page.getByRole('link', { name: 'Voltar a Explorar' }).click()
+  await page.locator('a[data-back]').filter({ hasText: 'Explorar' }).click()
   await expect(card).toBeFocused()
   expect(new URL(page.url()).searchParams.get('explorar')).toBe(
     query.toString(),
@@ -1533,7 +1622,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')
   const row = page.locator('[id="tt9050733"]')
-  const more = row.locator('summary').filter({ hasText: 'Mais opções' })
+  const more = row.getByRole('button', { name: /^Mais opções/ })
   if (await more.isVisible()) await more.click()
   const mark = row.getByRole('button', { name: 'Vi até aqui' })
   page.once('dialog', async (dialog) => {
@@ -1646,7 +1735,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await closeGroupFilm(page, selection)
   await page.goBack()
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Iara' }),
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
   ).toBeVisible()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
 
@@ -1694,10 +1783,7 @@ async function selectGroup(
   for (const name of ['Teo', ...names.filter((name) => name !== 'Teo')])
     await page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
-  if (explore) {
-    await page.getByRole('link', { name: 'Explorar' }).click()
-    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
-  }
+  if (explore) await page.getByRole('link', { name: 'Explorar' }).click()
 }
 
 async function enterCasa(page: Page) {
@@ -1722,7 +1808,7 @@ async function chooseGroupFilm(page: Page) {
   const { origin, household } = await enterCasa(page)
   await selectGroup(page, ['Iara', 'Teo'], true)
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Iara' }),
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
   ).toBeVisible()
   await page.locator('ol a').first().click()
   const play = page.getByRole('button', { name: 'Assistir filme' })
@@ -3055,7 +3141,11 @@ test('auto-skip jumps past the recap and intro without a tap', async ({
 }) => {
   await loginAsBruno(page)
   await page.goto('/reproducao')
-  await page.getByLabel('Pular aberturas e resumos automaticamente').check()
+  await page
+    .getByRole('checkbox', {
+      name: 'Pular aberturas e resumos automaticamente',
+    })
+    .check()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
   await browseSeason(page, 1)
@@ -3084,7 +3174,9 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await loginAsBruno(page)
   await page.goto('/reproducao')
   await page
-    .getByLabel('Reproduzir o próximo episódio automaticamente')
+    .getByRole('checkbox', {
+      name: 'Reproduzir o próximo episódio automaticamente',
+    })
     .uncheck()
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await page.goto('/serie/tt9050703')
@@ -3714,6 +3806,9 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
   expect(asked.map((a) => a.from)).toEqual([0, 1, 0])
 })
 
+// For the tests that count or hold a request: on a page the service worker
+// controls, one now and then reaches the server without passing by
+// `page.route` (#2839), and the film plays with the test none the wiser.
 const networkTest = test.extend({ serviceWorkers: 'block' })
 
 networkTest(
@@ -3819,10 +3914,12 @@ async function findNorthernStation(
   await snap(page, info, entry === 'Casa' ? 'casa-home' : 'personal-home')
   await explore.click()
   if (entry === 'Casa') {
-    await page.getByRole('button', { name: /^Tipo/ }).first().click()
-    await page.getByRole('button', { name: 'Séries', exact: true }).click()
-    await page.getByLabel('Buscar um título').fill('Norte')
-    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+    await page.getByRole('link', { name: 'Séries', exact: true }).click()
+    const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+    await expect(page).toHaveURL(/explorar=tipo/)
+    await reactHydrated(search)
+    await search.fill('Norte')
+    await search.press('Enter')
   } else {
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
     const field = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
@@ -3941,10 +4038,9 @@ if (process.env.E2E_PARITY === '1') {
           label: node.getAttribute('aria-label'),
           facts: node.textContent,
         }))
-        const field =
-          entry === 'Casa'
-            ? page.getByLabel('Buscar um título')
-            : page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+        const field = page.getByRole('searchbox', {
+          name: 'Buscar no Catálogo',
+        })
         await expect(field).toHaveValue('Norte')
         await info.attach('journey', {
           body: JSON.stringify({
@@ -4270,7 +4366,7 @@ for (const cancel of [false, true]) {
       const video = page.getByLabel('Reprodução do filme')
       if (cancel) {
         await expect(page.getByText(/tentativa 2/)).toBeVisible()
-        const frame = page.getByText(/tentativa 2/).locator('../..')
+        const frame = page.locator('[data-cut-area]')
         await snap(page, info, 'cancel-resolver', frame)
         if (info.project.name === 'mobile') {
           await page.setViewportSize({ width: 844, height: 390 })
@@ -4716,70 +4812,71 @@ test('video cache reuses verified bytes only in the authorized profile', async (
 
 for (const attempt of [1, 2]) {
   const step = attempt === 1 ? 'discovering' : 'replacing'
-  test(`opening a film page from a list while ${step} a source keeps the original request @layout`, async ({
-    page,
-  }) => {
-    await loginAsBruno(page)
-    const list = await engineRun((engine) =>
-      engine.run(
-        listCreate({
-          title: 'Faróis',
-          ranked: false,
-          visibility: 'private',
-          items: [{ film: 'tt9000101' }],
-        }),
-        { owner: 'bruno' },
-      ),
-    )
-    const origin = '/explorar?lista_id=' + list.id
-    await page.goto(origin)
-    const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
-    await reactHydrated(poster)
-    await poster.click()
-    const sheet = page.getByRole('dialog')
-    if (attempt === 2) {
-      await page.route('**/fixture.webm', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'video/webm',
-          body: 'broken',
-        }),
+  networkTest(
+    `opening a film page from a list while ${step} a source keeps the original request @layout`,
+    async ({ page }) => {
+      await loginAsBruno(page)
+      const list = await engineRun((engine) =>
+        engine.run(
+          listCreate({
+            title: 'Faróis',
+            ranked: false,
+            visibility: 'private',
+            items: [{ film: 'tt9000101' }],
+          }),
+          { owner: 'bruno' },
+        ),
       )
-    }
-    const release = Promise.withResolvers<void>()
-    let requests = 0
-    await page.route('**/api/tv/resolver', async (route) => {
-      requests++
-      if (requests === attempt) await release.promise
-      await route.continue()
-    })
-    try {
+      const origin = '/explorar?lista_id=' + list.id
+      await page.goto(origin)
+      const poster = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+      await reactHydrated(poster)
+      await poster.click()
+      const sheet = page.getByRole('dialog')
+      if (attempt === 2) {
+        await page.route('**/fixture.webm', (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'video/webm',
+            body: 'broken',
+          }),
+        )
+      }
+      const release = Promise.withResolvers<void>()
+      let requests = 0
+      await page.route('**/api/tv/resolver', async (route) => {
+        requests++
+        if (requests === attempt) await release.promise
+        await route.continue()
+      })
+      try {
+        await sheet
+          .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+          .click()
+        await expect.poll(() => requests).toBe(attempt)
+        await sheet.getByRole('link', { name: 'Abrir página' }).click()
+        await expect(page).toHaveURL(/\/filme\/tt9000101$/)
+        await expect(sheet).toHaveAttribute('data-size', 'page')
+      } finally {
+        release.resolve()
+      }
+      const video = sheet.locator('video')
+      await expect(video).toBeVisible()
+      await expect(video).toHaveJSProperty('paused', false)
+      await expect(video).toBeInViewport({ ratio: 0.99 })
+      await page.goBack()
+      await expect(sheet).toHaveAttribute('data-size', 'tall')
+      await expect(video).toHaveJSProperty('paused', false)
+      expect(requests).toBe(attempt)
       await sheet
-        .getByRole('button', { name: /^(Assistir filme|Continuar de .*)$/ })
+        .getByRole('button', { name: 'Fechar', exact: true })
+        .first()
         .click()
-      await expect.poll(() => requests).toBe(attempt)
-      await sheet.getByRole('link', { name: 'Abrir página' }).click()
-      await expect(page).toHaveURL(/\/filme\/tt9000101$/)
-      await expect(sheet).toHaveAttribute('data-size', 'page')
-    } finally {
-      release.resolve()
-    }
-    const video = sheet.locator('video')
-    await expect(video).toBeVisible()
-    await expect(video).toHaveJSProperty('paused', false)
-    await expect(video).toBeInViewport({ ratio: 0.99 })
-    await page.goBack()
-    await expect(sheet).toHaveAttribute('data-size', 'tall')
-    await expect(video).toHaveJSProperty('paused', false)
-    expect(requests).toBe(attempt)
-    await sheet
-      .getByRole('button', { name: 'Fechar', exact: true })
-      .first()
-      .click()
-    await expect(page.locator('video')).toHaveCount(0)
-    await expect(page).toHaveURL(origin)
-    await expect(poster).toBeVisible()
-  })
+      await expect(page.locator('video')).toHaveCount(0)
+      await expect(page).toHaveURL(origin)
+      await expect(poster).toBeVisible()
+    },
+  )
 }
 
 for (const surface of ['sheet', 'title']) {
@@ -4963,7 +5060,7 @@ test('a play counts the files in her language and offers another one while it lo
     hasText: 'Procurando em 3 fontes em alemão ao mesmo tempo · 1 descartada',
   })
   await expect(step).toBeVisible()
-  await snap(page, info, 'language', step.locator('../..'))
+  await snap(page, info, 'language', page.locator('[data-cut-area]'))
   const other = page.getByRole('button', { name: 'Assistir em outro idioma' })
   const asked = page.waitForRequest(
     (request) =>
@@ -5564,8 +5661,12 @@ function linkLeaks(page: Page) {
   return leaked
 }
 
-/** Opens "Usar arquivo ou link próprio" under the player. */
+/** Opens "Usar arquivo ou link próprio", under Mais. */
 async function ownMedia(page: Page) {
+  // Under Mais on the film's page (#2829).
+  const more = page.getByRole('button', { name: 'Mais', exact: true })
+  await reactHydrated(more)
+  if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
   const link = own.getByLabel('Link HTTPS do vídeo')
   if (!(await link.isVisible()))

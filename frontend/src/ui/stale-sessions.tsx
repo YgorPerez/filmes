@@ -1,9 +1,11 @@
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
+import { SessionButton } from './session-button'
 import { confirmEpisodes, episodeCounts } from '@filmes/finder/episode-marks'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { EpisodePreview, useSeason, type Preview } from './season-previews'
 import { EpisodeAction } from './film-watch'
-import { AppLink, BusyLabel } from './ds/button'
+import { Button, AppLink, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type {
   StaleSession,
@@ -13,7 +15,7 @@ import type {
 } from '@filmes/engine'
 import { feedbackPath, sessionPath, titlePath } from '#/content/paths'
 import { buttonVariants, STALE_SESSIONS } from './session-actions'
-import { buttonClass, MENU_ROW } from './ds/button-class'
+import { MENU_ROW } from './ds/button-class'
 import { Icon, InlineIcon } from './ds/icons'
 import { ValidatedForm } from './post-form'
 import {
@@ -68,18 +70,14 @@ function StaleCard({
             <>
               {/* It deletes the Sessão: the danger outline and the bin, and
                   the words say so (#1366). */}
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ variant: 'danger' })}
-              >
+              <Button type="submit" disabled={busy} variant="danger">
                 <Icon name="trash" size={20} className="shrink-0" />
                 <BusyLabel
                   busy={busy}
                   label={copy.nothing}
                   pending={copy.deleting}
                 />
-              </button>
+              </Button>
             </>
           )}
         </ValidatedForm>
@@ -182,22 +180,17 @@ const bySeason = (episodes: readonly Episode[]) => {
 /** The episodes by season, on the next one. */
 function EpisodePicker({ id, entry }: { id: string; entry: WatchingShow }) {
   return (
-    <select
-      id={id}
-      name="ate"
-      defaultValue={entry.next.episode}
-      className="min-h-touch w-full rounded-md border border-line bg-raised px-md text-fg"
-    >
+    <NativeSelect id={id} name="ate" defaultValue={entry.next.episode}>
       {bySeason(entry.episodes).map(([season, list]) => (
         <optgroup key={season ?? 'none'} label={SHOW_PROGRESS.season(season)}>
           {list.map((e) => (
-            <option key={e.episode} value={e.episode}>
+            <NativeSelectOption key={e.episode} value={e.episode}>
               {SHOW_PROGRESS.option(season, e.number, e.title)}
-            </option>
+            </NativeSelectOption>
           ))}
         </optgroup>
       ))}
-    </select>
+    </NativeSelect>
   )
 }
 
@@ -233,20 +226,18 @@ function MarkSheet({
               {SHOW_PROGRESS.pick}
             </label>
             <EpisodePicker id={id} entry={entry} />
-            <button
+            <SessionButton
               type="submit"
               disabled={busy}
-              className={buttonVariants({
-                variant: 'commit',
-                className: 'self-start',
-              })}
+              variant="commit"
+              className="self-start"
             >
               <BusyLabel
                 busy={busy}
                 label={SHOW_PROGRESS.markUpTo}
                 pending={SHOW_PROGRESS.marking}
               />
-            </button>
+            </SessionButton>
           </>
         )}
       </ValidatedForm>
@@ -300,7 +291,7 @@ function WatchingRow({
         >
           {(busy) => (
             <>
-              <button
+              <SessionButton
                 type="submit"
                 disabled={busy}
                 aria-label={SHOW_PROGRESS.seenLabel(
@@ -308,10 +299,10 @@ function WatchingRow({
                   entry.next.code,
                   entry.title,
                 )}
-                className={buttonVariants({ variant: 'commit' })}
+                variant="commit"
               >
                 {target.seen}
-              </button>
+              </SessionButton>
             </>
           )}
         </ValidatedForm>
@@ -382,17 +373,15 @@ function ShowDoneStatus({
           >
             {(busy) => (
               <>
-                <button
+                <SessionButton
                   type="submit"
                   disabled={busy}
                   aria-label={SHOW_PROGRESS.undoLabel(title)}
-                  className={buttonVariants({
-                    variant: 'link',
-                    className: '-ml-2',
-                  })}
+                  variant="link"
+                  className="-ml-2"
                 >
                   {SHOW_PROGRESS.undo}
-                </button>
+                </SessionButton>
               </>
             )}
           </ValidatedForm>
@@ -629,6 +618,18 @@ function MarkButtons({
   label: string
   inMenu: boolean
 }) {
+  const submit = {
+    type: 'submit',
+    disabled: busy,
+    'aria-label': message ? 'Confirmar' : label,
+    children: (
+      <BusyLabel
+        busy={busy}
+        label={message ? 'Confirmar' : SHOW_SEASONS.mark}
+        pending={SHOW_SEASONS.marking}
+      />
+    ),
+  } as const
   return (
     <>
       {message && (
@@ -646,18 +647,11 @@ function MarkButtons({
           </button>
         </>
       )}
-      <button
-        type="submit"
-        disabled={busy}
-        aria-label={message ? 'Confirmar' : label}
-        className={inMenu ? MENU_ROW : buttonClass({ variant: 'quiet' })}
-      >
-        <BusyLabel
-          busy={busy}
-          label={message ? 'Confirmar' : SHOW_SEASONS.mark}
-          pending={SHOW_SEASONS.marking}
-        />
-      </button>
+      {inMenu ? (
+        <button {...submit} className={MENU_ROW} />
+      ) : (
+        <Button {...submit} variant="quiet" />
+      )}
     </>
   )
 }
@@ -677,6 +671,7 @@ function episodeSummary({
     <EpisodePreview
       item={preview}
       image={page.details.backdrop ?? page.poster}
+      playable={householdOf(page, episode) !== undefined}
       status={
         page.viewer?.episodePlayback?.interrupted === episode.episode
           ? 'Continuar'
@@ -730,7 +725,12 @@ function EpisodeRow({
       className="border-b border-line py-2 last:border-b-0"
     >
       {episodeSummary({ page, episode, preview, seen, next: mark === 'next' })}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* One row; the player, once it plays, takes a whole one. */}
+      <div className="flex flex-wrap items-center gap-2 pt-2 empty:hidden">
+        <EpisodePlayback
+          episode={{ ...episode, title: preview.title }}
+          {...playback}
+        />
         {mark === 'later' ? (
           <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
             {button}
@@ -739,10 +739,6 @@ function EpisodeRow({
           button
         )}
       </div>
-      <EpisodePlayback
-        episode={{ ...episode, title: preview.title }}
-        {...playback}
-      />
     </li>
   )
 }
@@ -756,27 +752,32 @@ type EpisodePlaybackProps = {
   currentHousehold?: string
 }
 
+/** Her Casa that plays the episode, when one does. */
+const householdOf = (page: FilmPage, { season, number }: PageEpisode) =>
+  page.viewer?.episodePlayback?.households[`${season}:${number}`]
+
 function EpisodePlayback(props: EpisodePlaybackProps) {
   const { episode, page, playing, select, advance } = props
   if (!page.viewer?.episodePlayback) return null
   const playback = page.viewer.episodePlayback
   const { season, number, code } = episode
-  const household =
-    props.currentHousehold ?? playback.households[`${season}:${number}`]
+  const household = props.currentHousehold ?? householdOf(page, episode)
   if (!household || !season || !number || !code) return null
   return (
-    <EpisodeAction
-      playing={playing}
-      select={select}
-      advance={(id) => advance(id, household)}
-      household={household}
-      film={page.id}
-      details={{ ...page, episodeTitle: episode.title }}
-      person={page.viewer.person}
-      position={0}
-      profile={playback.profile}
-      episode={{ season, episode: number, code, episodeId: episode.episode }}
-    />
+    <div className={playing ? 'min-w-0 basis-full' : undefined}>
+      <EpisodeAction
+        playing={playing}
+        select={select}
+        advance={(id) => advance(id, household)}
+        household={household}
+        film={page.id}
+        details={{ ...page, episodeTitle: episode.title }}
+        person={page.viewer.person}
+        position={0}
+        profile={playback.profile}
+        episode={{ season, episode: number, code, episodeId: episode.episode }}
+      />
+    </div>
   )
 }
 

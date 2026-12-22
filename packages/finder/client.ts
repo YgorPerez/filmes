@@ -1,4 +1,4 @@
-import { personalClient } from './personal.ts'
+import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
   householdStatsOf,
@@ -10,6 +10,7 @@ import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
+import { deadline } from './page-cache.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
 import {
@@ -89,6 +90,17 @@ export function libraryGroups(films: Download[]) {
     group.items.push(film)
   }
   return groups
+}
+
+/** The room left on the device, rounded down: "48 GB livres", "1,5 GB
+ * livres", and MB under 1 GB. */
+export function freeSpaceText(bytes: number) {
+  const [size, unit, digits] =
+    bytes < 1e9 ? [bytes / 1e6, 'MB', 0] : [bytes / 1e9, 'GB', 1]
+  const step = 10 ** digits
+  return (
+    (Math.floor(size * step) / step).toLocaleString('pt-BR') + ` ${unit} livres`
+  )
 }
 
 export type DownloadEvent =
@@ -254,7 +266,7 @@ export type Downloads = {
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
-  | { kind: 'login'; refused?: boolean }
+  | { kind: 'login'; refused?: boolean; from?: 'pair' }
   | Pairing
   | {
       kind: 'profiles'
@@ -667,10 +679,16 @@ export function finderClient(request: Request) {
         const screen = paired ?? (await onlinePhone())
         if (screen.kind !== 'profiles') return screen
         // The remembered Casa choice can seed the picker, never identify the account.
-        if (!account || !(await account.signedIn().catch(() => false)))
-          return screen
-        const self = await account.profile().then(
-          (page) => page.profile.handle,
+        if (!account) return screen
+        // A Conta that says nothing leaves her on the picker, never on a
+        // launch without an end (#2885).
+        const self = await deadline(
+          account
+            .signedIn()
+            .then((signed) => (signed ? account.profile() : undefined)),
+          10000,
+        ).then(
+          (page) => page?.profile.handle,
           () => undefined,
         )
         if (!self) return screen
@@ -847,9 +865,7 @@ export function finderClient(request: Request) {
     async sessions(this: void) {
       const { sessions } = (await request('sessoes', {
         includeTold: true,
-      })) as {
-        sessions: { id: string; date: string; told?: boolean; film?: string }[]
-      }
+      })) as { sessions: SessionListed[] }
       return sessions
     },
     /** The Sessão as its view model; null while it is still `revision`.
@@ -964,6 +980,23 @@ export function finderClient(request: Request) {
         rating,
       })) as TitleActionDone
     },
+    /** Seen, with no Nota and no date (#2841), as Dar notas' "Vi sem nota". */
+    async seenTitle(person: string, film: string) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: 'vi-sem-nota',
+      })) as TitleActionDone
+    },
+    /** Não vi (#2853), as the site's page: her Já visto comes out, and for
+     * `undoMs` its Desfazer (`undo`) brings it back as it was. */
+    async unseeTitle(person: string, film: string, undo = false) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: undo ? 'desfazer-nao-vi' : 'nao-vi',
+      })) as TitleActionDone
+    },
     async seasons(
       person: string,
       show: string,
@@ -1064,6 +1097,13 @@ export function phoneAction(
   if (!position) return 'Assistir neste celular'
   const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
   return 'Continuar de ' + clockText(position) + quality
+}
+
+/** Whether her shelves say she left a film or an episode halfway. */
+export function halfWatched(unfinished: ShelfData['unfinished'], id: string) {
+  return !!unfinished?.some(
+    (item) => (item.episode?.episode ?? item.id) === id && item.position > 0,
+  )
 }
 
 export function screenNavigation() {

@@ -1,12 +1,20 @@
-import { discoverySearch } from './filter-query.ts'
+import { discoverySearch, GALLERY_KINDS } from './filter-query.ts'
 import type { Filters } from './discovery'
 import type { Search } from './title-search'
 
-type Kind = 'filme' | 'serie'
-export type CatalogMemory = Partial<Record<Kind, Filters>> & { last?: Kind }
+/** Explorar's kinds as the app keeps them (#2714): Todos, the default,
+ * and the three the choice names. */
+export type CatalogKind = 'todos' | (typeof GALLERY_KINDS)[number]
 
-const kind = (filters: Filters): Kind =>
-  filters.tipo === 'serie' ? 'serie' : 'filme'
+/** Each kind keeps its filters in a slot of its own, as on the web
+ * (#2713). The kind she was last on is `kind`: `last` held `filme` for
+ * the films' default, which would keep her from Todos. */
+export type CatalogMemory = Partial<Record<CatalogKind, Filters>> & {
+  kind?: CatalogKind
+}
+
+export const catalogKind = (filters: Filters): CatalogKind =>
+  GALLERY_KINDS.find((kind) => kind === filters.tipo) ?? 'todos'
 
 function choices(filters: Filters) {
   const { q: _, ...saved } = discoverySearch(filters)
@@ -15,34 +23,23 @@ function choices(filters: Filters) {
   )
 }
 
-/** The live group always comes from the unlocked profiles. */
-function restoreCatalog(
+/** The filters the kind `target` was left with. The live group always
+ * comes from the unlocked profiles. */
+export function restoreCatalog(
   memory: CatalogMemory,
   current: Filters,
-  target = memory.last,
+  target = memory.kind ?? 'todos',
 ): Filters {
-  const series = target === 'serie'
   const group: Filters = current.grupo ? { grupo: current.grupo } : {}
-  const saved = memory[series ? 'serie' : 'filme']
   return {
     ...choices({
-      ...(current.grupo ? {} : saved),
+      ...(current.grupo ? {} : memory[target]),
       ...group,
-      tipo: series ? 'serie' : '',
+      tipo: target === 'todos' ? '' : target,
     }),
     ...group,
     ...(current.q && { q: current.q }),
   }
-}
-
-export function switchCatalog(
-  memory: CatalogMemory,
-  current: Filters,
-  next: Filters,
-) {
-  return kind(current) === kind(next)
-    ? next
-    : restoreCatalog(memory, next, kind(next))
 }
 
 function rememberCatalog(
@@ -50,12 +47,21 @@ function rememberCatalog(
   current: Filters,
   next: Filters,
 ) {
-  if (next.grupo || current.grupo) return memory
+  // A Destaque of its own (Lançamentos) is no filter of a kind (#2868).
+  if (next.grupo || current.grupo || next.destaque) return memory
+  // Out of one, only the kind changes: the slot keeps what it had, and the
+  // first filter she touches there writes it.
+  if (current.destaque) return { ...memory, kind: catalogKind(next) }
   const saved = choices(next)
   if (JSON.stringify(saved) === JSON.stringify(choices(current))) return memory
-  const last = kind(next)
-  return { ...memory, last, [last]: saved }
+  const kind = catalogKind(next)
+  return { ...memory, kind, [kind]: saved }
 }
+
+/** The filters a Destaque of its own leads to: its list, or, tapped off,
+ * the kind she was last on, as she left it (#2868). */
+export const highlightVisit = (memory: CatalogMemory, next: Filters) =>
+  next.destaque ? next : restoreCatalog(memory, next)
 
 /** Device storage is optional. An entry from a link already has filters. */
 export async function catalogPage(

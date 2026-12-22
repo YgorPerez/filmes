@@ -1,3 +1,5 @@
+import { Textarea } from './shadcn/textarea'
+import { SessionButton } from './session-button'
 import {
   practiceSteps,
   practiceCue,
@@ -21,8 +23,8 @@ import {
 } from '@filmes/finder/session-view'
 import { buttonVariants } from './session-actions'
 import { REWATCH } from './billboard-lines'
-import { ActionHint, PressedPill } from './ds/segmented'
-import { formButtonClass, FIELD, CHOSEN_PRESSED } from './ds/button-class'
+import { ActionHint, PressedPill } from './ds/segmented-links'
+import { CHOSEN_PRESSED } from './ds/button-class'
 import { NEVER_AGAIN } from './account-labels'
 import type {
   VoteDeck,
@@ -91,7 +93,7 @@ import {
   sessionPath,
 } from '#/content/paths'
 import { Option } from './ds/option'
-import { AppLink, BusyLabel } from './ds/button'
+import { FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   votesSubmit,
   markSwipeTutorial,
@@ -103,6 +105,8 @@ import { MutationForm, useHydrated } from './post-form'
 import { useMutationSubmit } from './mutation-submit'
 import { InlineIcon } from './ds/icons'
 import { Avatar } from './ds/avatar'
+import { ScreenBackLink } from './ds/screen-back-link'
+import { PAGE_TITLE } from './ds/page-title'
 import { Alert, PostFailed } from './ds/notice'
 import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
 import { ContentNotesLoader, PredictionBreakdownLoader } from './film-declared'
@@ -116,9 +120,7 @@ import { PosterCover, TapeCase } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
 import { WatchProvidersBlock } from './explore-tabs'
 
-const OPTION_BUTTON = buttonVariants({ variant: 'option' })
 const LINK_BUTTON = buttonVariants({ variant: 'link' })
-const BIG_BUTTON = buttonVariants({ variant: 'big' })
 
 // Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays pressed. It is no answer of the deck: it
 // goes with her Voto on the film, the film stays on the list, and her Já visto of it weighs nothing against it. A Vi
@@ -154,13 +156,9 @@ function RewatchToggle({
 function NeverAgainButton({ onPress }: { onPress: () => void }) {
   return (
     <ActionHint hint={NEVER_AGAIN.hint}>
-      <button
-        type="button"
-        onClick={onPress}
-        className={formButtonClass({ variant: 'option' })}
-      >
+      <FormButton type="button" onClick={onPress} variant="option">
         {NEVER_AGAIN.label}
-      </button>
+      </FormButton>
     </ActionHint>
   )
 }
@@ -210,18 +208,16 @@ function VoteAsk({
           {VOTE_ASK.request}{' '}
           <span className="font-normal text-fg-2">{VOTE_ASK.requestHint}</span>
         </span>
-        <textarea name="pedido" rows={2} className={FIELD} />
+        <Textarea name="pedido" rows={2} />
       </label>
-      <button
+      <SessionButton
         type="submit"
         disabled={sending}
-        className={buttonVariants({
-          variant: 'option',
-          className: 'self-start',
-        })}
+        variant="option"
+        className="self-start"
       >
         {VOTE_ASK.send}
-      </button>
+      </SessionButton>
     </section>
   )
 }
@@ -880,18 +876,16 @@ function DeckProgress({
       </div>
       {pass}
       {live && (
-        <button
+        <SessionButton
           type="button"
           onClick={back ?? undefined}
           disabled={!back || busy}
-          className={buttonVariants({
-            variant: 'link',
-            className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
-          })}
+          variant="tool"
+          className="-mr-sm min-w-touch"
         >
           <InlineIcon name="undo" className="size-5" />
           {VOTES.back}
-        </button>
+        </SessionButton>
       )}
     </div>
   )
@@ -1032,9 +1026,9 @@ function DiscardVotes({
         {question}
       </p>
       <div className="flex flex-wrap items-center gap-md">
-        <button type="button" onClick={keep} className={OPTION_BUTTON}>
+        <SessionButton type="button" onClick={keep} variant="option">
           {label}
-        </button>
+        </SessionButton>
         {children}
       </div>
     </div>
@@ -1061,7 +1055,6 @@ type VoteCardsProps = {
   draft: string | null
   /** What the last post did, said over the cards (`CardStep`). */
   status: ReactNode
-  answered: ReadonlyMap<string, Vote>
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
   tutorial: TutorialProp
@@ -1136,38 +1129,13 @@ function useMatchSend(
   }, [count])
 }
 
-/** Her answers the deck's address came with (#1038), from the first card
- * on, up to the first card without one. */
-function answeredSoFar(
-  films: readonly Film[],
-  answered: ReadonlyMap<string, Vote>,
-): Vote[] {
-  const votes: Vote[] = []
-  for (const film of films) {
-    const vote = answered.get(film.id)
-    if (!vote) break
-    votes.push(vote)
-  }
-  return votes
-}
-
 /** The deck's state: her votes, her reveria and the step she is on. */
-function useDeck(
-  deck: VoteDeck,
-  revote: boolean,
-  draft: string | null,
-  answered: ReadonlyMap<string, Vote>,
-) {
+function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   const parts = deckParts(deck, revote)
   // The cards follow the screen (#1511): `setFilms`.
   const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
-  const voting = useVotes(
-    films,
-    answered.size > 0 ? answeredSoFar(films, answered) : parts.kept,
-    draft,
-    rewatch,
-  )
+  const voting = useVotes(films, parts.kept, draft, rewatch)
   const step: Step = voting.film ? 'cards' : 'recap'
   return { films, setFilms, voting, step, rewatch }
 }
@@ -1182,11 +1150,10 @@ function VoteCards(props: VoteCardsProps) {
     header,
     exit,
     draft,
-    answered,
     follow,
     live,
   } = props
-  const state = useDeck(deck, revote, draft, answered)
+  const state = useDeck(deck, revote, draft)
   const { films, setFilms, voting, step, rewatch } = state
   const { votes, film } = voting
   const form = useRef<HTMLFormElement>(null)
@@ -1449,16 +1416,16 @@ function VoteRecap({
             setAsking(false)
           }}
         >
-          <button
+          <SessionButton
             type="button"
-            className={LINK_BUTTON}
+            variant="link"
             onClick={() => {
               setAsking(false)
               restart()
             }}
           >
             {VOTES.restartYes}
-          </button>
+          </SessionButton>
         </DiscardVotes>
       ) : (
         <RecapActions
@@ -1490,18 +1457,18 @@ function RecapActions({
     // Sticks to the screen's foot: on a phone, five rows push Enviar votos
     // out of sight (#939).
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-lg bg-canvas px-4 pt-sm pb-tab-safe">
-      <button type="submit" className={buttonVariants()} disabled={sending}>
+      <SessionButton type="submit" disabled={sending}>
         <BusyLabel busy={sending} label={VOTES.send} pending={VOTES.sending} />
-      </button>
-      <button
+      </SessionButton>
+      <SessionButton
         ref={restartRef}
         type="button"
         onClick={ask}
         disabled={sending}
-        className={LINK_BUTTON}
+        variant="link"
       >
         {VOTES.restart}
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -1641,18 +1608,16 @@ function RecapAnswer({
         <InlineIcon name={answer.icon} className="size-[18px]" />
         {answer.label}
       </span>
-      <button
+      <SessionButton
         type="button"
         aria-label={VOTES.changeOn(title)}
         disabled={sending}
         onClick={change}
-        className={buttonVariants({
-          variant: 'link',
-          className: 'min-h-touch',
-        })}
+        variant="link"
+        className="min-h-touch"
       >
         {VOTES.change}
-      </button>
+      </SessionButton>
     </>
   )
 }
@@ -1809,23 +1774,6 @@ function screenTitle(
   return VOTES.sent
 }
 
-/** The way back to the link's film list, when there is a link. */
-function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
-  if (!home) return null
-  return (
-    <AppLink
-      href={home}
-      className={buttonVariants(
-        plain
-          ? { className: 'self-start' }
-          : { variant: 'option', className: 'self-start' },
-      )}
-    >
-      {VOTES.list}
-    </AppLink>
-  )
-}
-
 /** The deck she opened, held while she votes: another Presente's Votos
  * redo the Session, and a reload of the page's data (a post from the
  * film's sheet reads it again) would swap her cards and her place under
@@ -1847,19 +1795,6 @@ const votedOf = (deck: VoteDeck | null) =>
   (deck?.films ?? [])
     .flatMap((f) => (f.mine ? [`${f.id}:${String(f.mine)}`] : []))
     .join(',')
-
-/** Her answers so far in the deck's query, by film (#1038). */
-function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
-  return new Map(
-    (
-      Object.keys(SESSION_VOTES_FIELD) as (keyof typeof SESSION_VOTES_FIELD)[]
-    ).flatMap((vote) =>
-      (search[SESSION_VOTES_FIELD[vote]] ?? []).map(
-        (film) => [film, vote] as const,
-      ),
-    ),
-  )
-}
 
 type VoteScreenProps = {
   deck: VoteDeck | null
@@ -1978,11 +1913,12 @@ export function VoteScreen({
   const voting = screen === 'vote' && deck !== null
   const header = (step: Step) => (
     <>
-      <div className="flex flex-col gap-xs">
-        <h1
-          id="votar"
-          className="text-display font-stretch-condensed text-balance"
-        >
+      <div className="flex flex-col gap-1">
+        {/* With no deck and no list, the one way on is back (#2832). */}
+        {home && (screen === 'stuck' || screen === 'none') && (
+          <ScreenBackLink back={{ href: home, label: VOTES.list }} />
+        )}
+        <h1 id="votar" className={PAGE_TITLE}>
           {stepTitle(step) ?? screenTitle(screen, deck, erro)}
         </h1>
         {/* Under "Votos enviados", the same one line the link's list
@@ -2009,8 +1945,6 @@ export function VoteScreen({
       <PredictionBreakdownLoader value={linkPredictionBreakdown(link)}>
         <section aria-labelledby="votar" className="flex flex-col gap-lg">
           {!voting && header('cards')}
-          {screen === 'stuck' && <BackToList home={home} plain />}
-          {screen === 'none' && <BackToList home={home} plain={false} />}
           {screen === 'vote' && cards && (
             <VoteCards
               key={`${cards.version}:${cards.round.map((f) => f.id).join(',')}:${mudar}:${feito ?? ''}`}
@@ -2024,7 +1958,6 @@ export function VoteScreen({
               voter={voter}
               draft={draftOf(link, mudar)}
               status={status}
-              answered={answeredOf(search)}
               tutorial={{
                 due: cards.tutorial === true && !tutorial.kept,
                 done: tutorial.done,
@@ -2416,18 +2349,16 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
             void state.refresh(bare(person, { shared: 'start' }))
           }}
         />
-        <button
+        <SessionButton
           type="button"
-          className={buttonVariants({
-            variant: 'option',
-            className: 'shrink-0',
-          })}
+          variant="option"
+          className="shrink-0"
           onClick={() => {
             if (!state.busy) choose(null)
           }}
         >
           {sharedVoting.individual}
-        </button>
+        </SessionButton>
         {state.recovery}
       </PhoneDialog>
     )
@@ -2593,16 +2524,16 @@ function SharedPause({
     <Between title={sharedVoting.lost} lead={lead}>
       <div className="flex w-full flex-col gap-sm">
         {starters.map((member) => (
-          <button
+          <SessionButton
             type="button"
             key={member.person}
-            className={OPTION_BUTTON}
+            variant="option"
             onClick={() =>
               void refresh(bare(member.person, { shared: 'retry' }))
             }
           >
             {sharedVoting.retry(member.name)}
-          </button>
+          </SessionButton>
         ))}
       </div>
       <ToCartaz close={close} />
@@ -2672,18 +2603,16 @@ function SharedMatches({
                   {line}
                 </p>
               ))}
-              <button
+              <SessionButton
                 disabled={saving}
                 type="button"
-                className={buttonVariants({
-                  variant: 'commit',
-                  className: 'mt-xs',
-                })}
+                variant="commit"
+                className="mt-xs"
                 aria-label={sharedVoting.choose + ' · ' + film.title}
                 onClick={() => void select(film.id)}
               >
                 {sharedVoting.choose}
-              </button>
+              </SessionButton>
             </div>
           </div>
         ))}
@@ -2909,13 +2838,13 @@ function PassButton({ turn, pass }: { turn: SharedTurn; pass: () => void }) {
   const question = sharedVoting.passQuestion(turn)
   return (
     <>
-      <button
+      <SessionButton
         type="button"
-        className={LINK_BUTTON}
+        variant="link"
         onClick={() => (question ? setOpen(true) : pass())}
       >
         {sharedVoting.pass}
-      </button>
+      </SessionButton>
       {open && question && (
         <Suspense fallback={null}>
           <VotingPrompt
@@ -3120,9 +3049,9 @@ function PassTurn({
         {copy.title}
       </h2>
       <p className="text-body-l text-balance text-fg-2">{copy.lead(name)}</p>
-      <button type="button" onClick={pass} className={BIG_BUTTON}>
+      <SessionButton type="button" onClick={pass} variant="big">
         {copy.button(name)}
-      </button>
+      </SessionButton>
       <ToCartaz close={close} />
     </PhoneDialog>
   )
@@ -3148,9 +3077,9 @@ function Ended({
 }) {
   return (
     <Between title={PHONE_SWIPE[screen].title} lead={PHONE_SWIPE[screen].lead}>
-      <button type="button" onClick={close} className={BIG_BUTTON}>
+      <SessionButton type="button" onClick={close} variant="big">
         {PHONE_SWIPE.cartaz}
-      </button>
+      </SessionButton>
     </Between>
   )
 }
@@ -3239,7 +3168,7 @@ function PhoneDialog({
   )
 }
 
-const HEADING = 'text-display font-stretch-condensed text-balance outline-none'
+const HEADING = `${PAGE_TITLE} outline-none`
 
 type HandOffProps = {
   shared?: boolean
@@ -3294,17 +3223,17 @@ function HandOffActions({
       )}
       {!shared && <p className="text-body-l text-fg-2">{handoff.lead}</p>}
       <div className="flex w-full flex-col gap-sm">
-        <button type="button" onClick={start} className={BIG_BUTTON}>
+        <SessionButton type="button" onClick={start} variant="big">
           {handoff.start(name)}
-        </button>
-        <button type="button" onClick={practice} className={OPTION_BUTTON}>
+        </SessionButton>
+        <SessionButton type="button" onClick={practice} variant="option">
           Treinar
-        </button>
+        </SessionButton>
         {away && (
           <>
-            <button type="button" onClick={away} className={OPTION_BUTTON}>
+            <SessionButton type="button" onClick={away} variant="option">
               {handoff.away(name)}
-            </button>
+            </SessionButton>
             <p className="text-caption text-fg-2">{handoff.awayNote(name)}</p>
           </>
         )}
@@ -3416,9 +3345,9 @@ function Match({
       </div>
       {status}
       <p className="text-caption text-fg-2">{match.closed}</p>
-      <button type="button" onClick={leave} className={BIG_BUTTON}>
+      <SessionButton type="button" onClick={leave} variant="big">
         {PHONE_SWIPE.cartaz}
-      </button>
+      </SessionButton>
     </PhoneDialog>
   )
 }
@@ -3426,16 +3355,14 @@ function Match({
 /** The quiet way back to the Cartaz under the swipe. */
 function ToCartaz({ close }: { close: () => void }) {
   return (
-    <button
+    <SessionButton
       type="button"
       onClick={close}
-      className={buttonVariants({
-        variant: 'link',
-        className: 'justify-center',
-      })}
+      variant="link"
+      className="justify-center"
     >
       {PHONE_SWIPE.cartaz}
-    </button>
+    </SessionButton>
   )
 }
 
@@ -3532,16 +3459,9 @@ function PracticeHeader({
     <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
       <span className="text-title-s">Treino</span>
       <StepDots place={place} total={practiceSteps.length} />
-      <button
-        type="button"
-        onClick={close}
-        className={buttonVariants({
-          variant: 'link',
-          className: 'min-h-touch px-sm text-fg',
-        })}
-      >
+      <SessionButton type="button" onClick={close} variant="tool">
         {VOTES.tutorial.skip}
-      </button>
+      </SessionButton>
     </div>
   )
 }

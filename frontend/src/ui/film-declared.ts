@@ -247,8 +247,6 @@ export const LIST_EDITOR = {
   add: {
     title: 'Pôr filmes',
     label: 'Filme para a Lista',
-    pick: 'Pôr na Lista',
-    pickLabel: (title: string) => `Pôr ${title} na Lista`,
   },
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',
@@ -429,8 +427,6 @@ export const FILM_PAGE = {
     details: 'Ficha',
     why: 'Por que',
   },
-  /** Over the link, where no JavaScript shares or copies it (#1175). */
-  shareField: 'Link desta página, para copiar',
   /** Where her part would be, with no Conta (#1175): each action says
    * what it does, and leads to Entrar and back. */
   signIn: {

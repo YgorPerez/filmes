@@ -4,9 +4,11 @@ import {
   finderClient,
   chooseViewer,
   type Profile,
+  halfWatched,
   phoneAction,
   afterViewing,
   updateLibrary,
+  freeSpaceText,
   libraryGroups,
   discoveryViewers,
   screenNavigation,
@@ -270,6 +272,43 @@ await test('returning after expiry offers a fresh challenge', async () => {
   assert.equal(next.code, 'BCDEFGHJ')
 })
 
+await test('a download says Continuar for the film or the episode she left halfway (#2885)', () => {
+  const unfinished = [
+    { id: 'tt9000101', title: 'O Farol de Areia', position: 60000 },
+    {
+      id: 'tt9000701',
+      title: 'Vila Serena',
+      position: 90000,
+      episode: {
+        episode: 'tt9000702',
+        season: 2,
+        number: 3,
+        code: 'T2E3',
+        title: 'O sino',
+      },
+    },
+    // The next episode, not begun.
+    {
+      id: 'tt9000801',
+      title: 'Cais',
+      position: 0,
+      episode: {
+        episode: 'tt9000802',
+        season: 1,
+        number: 2,
+        code: 'T1E2',
+        title: 'A balsa',
+      },
+    },
+  ]
+  const half = (id: string) => halfWatched(unfinished, id)
+  assert.ok(half('tt9000101'))
+  assert.ok(half('tt9000702'))
+  assert.ok(!half('tt9000703'))
+  assert.ok(!half('tt9000802'))
+  assert.ok(!halfWatched(undefined, 'tt9000101'))
+})
+
 await test('the film offers the last native position and quality only to its viewer', () => {
   const state = {
     person: 'bruno',
@@ -364,6 +403,13 @@ await test('download availability distinguishes inaccessible storage from insuff
   assert.equal(await client(-1).downloadSpace(), 'unsupported')
   assert.equal(await client(1024).downloadSpace(), 'full')
   assert.equal(await client(500000000).downloadSpace(), 500000000)
+})
+
+await test('the room left reads in GB from 1 GB up, rounded down', () => {
+  assert.equal(freeSpaceText(48_000_000_000), '48 GB livres')
+  assert.equal(freeSpaceText(1_590_000_000), '1,5 GB livres')
+  assert.equal(freeSpaceText(1_000_000_000), '1 GB livres')
+  assert.equal(freeSpaceText(999_999_999), '999 MB livres')
 })
 
 await test('an offline phone with downloads starts at local profiles', async () => {
@@ -886,67 +932,6 @@ await test('a controller shows only the prepared source reported by the TV', asy
   )
 })
 
-await test('discovery combines genres, excludes one and clears filters without losing the query', async () => {
-  const { DiscoveryFilters } = await import('./discovery.ts')
-  const groups = [
-    {
-      key: 'genero',
-      exclude: 'sem-genero',
-      title: 'Gênero',
-      options: [
-        { value: 'Drama', label: 'Drama' },
-        { value: 'Comedy', label: 'Comédia' },
-      ],
-    },
-  ]
-  let excluding = false
-  let filters: Record<string, string> = { q: 'Mar', cursor: 'page2' }
-  const choose = (label: string) => {
-    const choices = new Map<string, () => void>()
-    void DiscoveryFilters({
-      groups,
-      filters,
-      change: (next) => {
-        filters = next
-      },
-      active: 'genero',
-      excluding,
-      setExcluding: (value) => {
-        excluding = value
-      },
-      open: () => {},
-      button: (_key, text, action, _on, state) => {
-        choices.set(state ? text + ':' + state : text, action)
-        return null
-      },
-    })
-    assert.ok(choices.has(label), label)
-    choices.get(label)!()
-  }
-  choose('Drama:none')
-  choose('Comédia:none')
-  assert.deepEqual(filters, { q: 'Mar', genero: 'Drama,Comedy' })
-  choose('Drama:include')
-  assert.deepEqual(filters, { q: 'Mar', genero: 'Comedy' })
-  choose('Excluir')
-  choose('Drama:none')
-  assert.deepEqual(filters, {
-    q: 'Mar',
-    genero: 'Comedy',
-    'sem-genero': 'Drama',
-  })
-  const client = finderClient(async (path, body) => {
-    assert.equal(path, 'explorar')
-    assert.deepEqual(body, { person: 'iara', filters })
-    return { films: [], total: 0, next: null, groups }
-  })
-  assert.equal((await client.explore('iara', filters)).total, 0)
-  choose('Drama:exclude')
-  assert.deepEqual(filters, { q: 'Mar', genero: 'Comedy' })
-  choose('Limpar filtros')
-  assert.deepEqual(filters, { q: 'Mar' })
-})
-
 await test('Explore announces empty, singular and plural results', async () => {
   const { discoveryStatus, resultCount } = await import('./discovery.ts')
   const films = [
@@ -990,39 +975,17 @@ await test('discovery distinguishes provisional results and uncounted streaming 
 })
 
 await test('group discovery starts unseen and drops the opt-out when leaving the group', async () => {
-  const { DiscoveryFilters } = await import('./discovery.ts')
-  let filters: Record<string, string> = { grupo: 'iara' }
-  const render = () => {
-    const buttons = new Map<string, { press: () => void; selected: boolean }>()
-    void DiscoveryFilters({
-      groups: [
-        {
-          key: 'grupo',
-          title: 'Assistir com',
-          options: [{ value: 'iara', label: 'Iara' }],
-        },
-        { key: 'visto', title: 'Já vi?', options: [] },
-      ],
-      filters,
-      active: 'grupo',
-      open: () => {},
-      change: (next) => {
-        filters = next
-      },
-      button: (key, _label, press, selected) => {
-        buttons.set(key, { press, selected })
-        return null
-      },
-    })
-    return buttons
+  const { pick } = await import('./discovery.ts')
+  const people = {
+    key: 'grupo',
+    title: 'Assistir com',
+    options: [{ value: 'iara', label: 'Iara' }],
   }
-  const unseen = render().get('visto')!
-  assert.equal(unseen.selected, true)
-  unseen.press()
-  assert.equal(render().get('visto')!.selected, false)
-  assert.equal(filters.visto, 'todos')
-  render().get('grupo:iara')!.press()
-  assert.deepEqual(filters, {})
+  const seen = { key: 'visto', title: 'Já vi?', options: [] }
+  const everything = pick({ grupo: 'iara' }, seen, 'todos')
+  assert.deepEqual(everything, { grupo: 'iara', visto: 'todos' })
+  assert.deepEqual(pick(everything, seen, 'todos'), { grupo: 'iara' })
+  assert.deepEqual(pick(everything, people, 'iara'), {})
 })
 
 await test('an unpaired installation can enter a Casa before requesting a QR challenge', async () => {
@@ -1401,16 +1364,6 @@ await test('late download completion cannot replace a newer playback handoff', a
   assert.equal(current(), true)
   await navigation.afterDownload(async () => {}, library)
   assert.deepEqual(shown, ['library'])
-})
-
-await test('Continue watching names an episode even before the first second of a new season', async () => {
-  const { resumeLabel } = await import('./live.ts')
-  const item = { title: 'Estação Norte', episode: { code: 'T2E1' } }
-  assert.equal(resumeLabel({ ...item, position: 0 }), 'Estação Norte · T2E1')
-  assert.equal(
-    resumeLabel({ ...item, position: 23000 }),
-    'Estação Norte · T2E1 · 0:23',
-  )
 })
 
 await test('a pending phone challenge survives the browser but an opening grant never does', async () => {
@@ -1870,28 +1823,44 @@ await test('returning to a group updates the chooser’s episode without replaci
 })
 
 await test('a phone search keeps each gallery and its order when moving between kinds', async () => {
-  const { galleryText, switchGallery } = await import('./title-search.ts')
+  const { galleryText, switchKind } = await import('./title-search.ts')
   const films = { decada: '1990', ordem: 'nota', cursor: 'next' }
   const shows = { tipo: 'serie', decada: '2010' }
   const next = galleryText(films, 'the body')
   assert.deepEqual(next, { decada: '1990', ordem: 'nota', q: 'the body' })
-  assert.deepEqual(switchGallery(next, shows), { ...shows, q: 'the body' })
+  assert.deepEqual(switchKind(next, 'serie', { left: shows }), {
+    ...shows,
+    q: 'the body',
+  })
   assert.deepEqual(galleryText(next, ''), { decada: '1990', ordem: 'nota' })
+  // A search from Lançamentos goes to the Galeria (#2716).
+  assert.deepEqual(galleryText({ destaque: 'lancamentos' }, 'the body'), {
+    q: 'the body',
+  })
 })
 
 await test('Explore offers only the kind leading the authorized catalog, independent of gallery size', async () => {
   const { otherKind } = await import('./title-search.ts')
   const film = { id: 'film', title: 'Vento Norte' }
   const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
-  assert.equal(otherKind([film, show], false), undefined)
-  assert.equal(otherKind([show, film], true), undefined)
-  assert.equal(otherKind([show, film], false), 'Ver em Séries')
-  assert.equal(otherKind([film, show], true), 'Ver em Filmes')
-  assert.equal(otherKind([], true), undefined)
+  assert.equal(otherKind([film, show], 'filme'), undefined)
+  assert.equal(otherKind([show, film], 'serie'), undefined)
+  assert.deepEqual(otherKind([show, film], 'filme'), {
+    label: 'Ver em Séries',
+    tipo: 'serie',
+  })
+  assert.deepEqual(otherKind([film, show], 'serie'), {
+    label: 'Ver em Filmes',
+    tipo: 'filme',
+  })
+  assert.equal(otherKind([], 'serie'), undefined)
+  // Todos and Anime already hold both kinds (#2714).
+  assert.equal(otherKind([show, film], undefined), undefined)
+  assert.equal(otherKind([show, film], 'anime'), undefined)
 })
 
 await test('phone and TV keep the group, order and search across a switch, clear and Back', async () => {
-  const { galleryVisit, switchGallery, clearGallery } =
+  const { galleryVisit, switchKind, clearGallery } =
     await import('./title-search.ts')
   for (const [source, destination] of [
     [{ tipo: 'serie', ordem: 'ano' }, { ordem: 'titulo' }],
@@ -1912,7 +1881,10 @@ await test('phone and TV keep the group, order and search across a switch, clear
       otherFilters: saved,
       films: [{ id: 'x', title: 'Norte' }],
     }
-    const visit = galleryVisit(origin, switchGallery(filters, saved))
+    const visit = galleryVisit(
+      origin,
+      switchKind(filters, destination.tipo, { left: saved }),
+    )
     assert.deepEqual(visit.filters, {
       ...destination,
       q: 'norte',
@@ -1929,39 +1901,11 @@ await test('phone and TV keep the group, order and search across a switch, clear
     assert.equal(cleared.back?.rating?.person, 'iara')
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
-    assert.deepEqual(switchGallery({ q: 'norte' }, saved).grupo, undefined)
+    assert.deepEqual(
+      switchKind({ q: 'norte' }, destination.tipo, { left: saved }).grupo,
+      undefined,
+    )
   }
-})
-
-await test('the Explore filter panel restores the other kind without carrying this decade over', async () => {
-  const { DiscoveryFilters } = await import('./discovery.ts')
-  let filters: Record<string, string> = { q: 'estação', decada: '2020' }
-  void DiscoveryFilters({
-    groups: [
-      {
-        key: 'tipo',
-        title: 'Tipo',
-        options: [{ value: 'serie', label: 'Séries' }],
-      },
-    ],
-    filters,
-    otherFilters: { tipo: 'serie', ordem: 'ano', decada: '1990' },
-    active: 'tipo',
-    open: () => {},
-    change: (next) => {
-      filters = next
-    },
-    button: (key, _label, press) => {
-      if (key === 'tipo:serie') press()
-      return null
-    },
-  })
-  assert.deepEqual(filters, {
-    q: 'estação',
-    tipo: 'serie',
-    ordem: 'ano',
-    decada: '1990',
-  })
 })
 
 await test('CSV destination picker permits one background trip without extending the grant', async () => {

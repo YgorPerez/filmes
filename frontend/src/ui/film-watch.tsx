@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import {
   PairedDownload,
   type DownloadPreview,
@@ -36,14 +45,14 @@ import {
   OpenInFinder,
   PreferredInApp,
 } from './continue-in-app'
-import { InlineIcon } from './ds/icons'
+import { PlayIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
-import { AppLink, Button, BusyLabel } from './ds/button'
+import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
@@ -98,17 +107,13 @@ export function FilmWatchForm({
           </div>
           <p className="text-caption text-fg-2">{FILM_WATCH.onlyMeHint}</p>
           <div>
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'secondary' })}
-            >
+            <Button type="submit" disabled={busy} variant="secondary">
               <BusyLabel
                 busy={busy}
                 label={FILM_WATCH.save}
                 pending={FILM_WATCH.saving}
               />
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -207,7 +212,7 @@ export function EpisodeAction({
       })}
       onClick={select}
     >
-      <InlineIcon name="play" className="size-[18px]" />
+      <PlayIcon />
       {episodePlayLabel({ code: episode.code })}
     </Button>
   )
@@ -334,10 +339,32 @@ function ViewingOutcome({
 const readSpeech: SpeechReader = (request) =>
   import('./speech-reading').then((reading) => reading.readSpeech(request))
 
+/** Assistir's width on a title's page: the phone's whole column, and a
+ * button's own from the tablet up. */
+export const PLAY_WIDTH = 'w-full min-[560px]:max-w-88'
+
+/** What the player offers besides Assistir, in `slot` when the page gives
+ * one (its Mais, #2829: null until it is drawn), else under the player. */
+function Extras({
+  slot,
+  children,
+}: {
+  slot: HTMLElement | null | undefined
+  children: ReactNode
+}) {
+  if (slot === undefined) return children
+  return slot && createPortal(children, slot)
+}
+
 export function FilmPlayer({
   fullWidth,
+  extras,
   ...props
-}: FilmPlayerProps & { fullWidth?: boolean }) {
+}: FilmPlayerProps & {
+  fullWidth?: boolean
+  /** Where her own media and the download go (`Extras`). */
+  extras?: HTMLElement | null
+}) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress, readSpeech)
   const removal = useRemoval(props)
@@ -392,7 +419,10 @@ export function FilmPlayer({
         episode={props.episode?.code}
         {...removal}
       />
-      <SuppliedMedia playing={source?.url} supply={player.supply} />
+      <Extras slot={extras}>
+        <SuppliedMedia playing={source?.url} supply={player.supply} />
+        <PhoneDownload {...props} />
+      </Extras>
       <PreferredInApp offer={player.preferredInApp} />
       {/* The failed play offers the same button. */}
       {!player.failure?.continueInApp && (
@@ -405,7 +435,6 @@ export function FilmPlayer({
           continueAgain={player.continueAgain}
         />
       )}
-      <PhoneDownload {...props} />
       <ViewingOutcome player={player} viewing={viewing} playback={props} />
       <PlaybackTerms
         open={player.failure?.terms === true}
@@ -639,11 +668,8 @@ function PlayRow({
           </Button>
         </>
       ) : (
-        <Button
-          className={fullWidth ? 'w-full max-w-88' : undefined}
-          onClick={play}
-        >
-          <InlineIcon name="play" className="size-[18px]" />
+        <Button className={fullWidth ? PLAY_WIDTH : undefined} onClick={play}>
+          <PlayIcon />
           {start
             ? 'Continuar de ' + clockText(start)
             : episode
@@ -903,16 +929,14 @@ function TorrentRow({
   const loading = chosen && busy
   return (
     <li className="flex flex-col items-start gap-1">
-      <button
+      <FormButton
         type="button"
         aria-pressed={chosen}
         onClick={() => {
           if (!loading) choose(torrent.next)
         }}
-        className={formButtonClass({
-          variant: 'option',
-          className: 'w-full flex-col items-start py-sm text-left',
-        })}
+        variant="row"
+        className="w-full"
       >
         <BusyLabel busy={loading} label={name} pending={'Abrindo ' + name} />
         <span className="text-caption font-normal text-fg-2">
@@ -923,7 +947,7 @@ function TorrentRow({
             {TORRENT_REASONS[torrent.reason]}
           </span>
         )}
-      </button>
+      </FormButton>
       {chosen && error && (
         <p role="alert" className="text-body-m text-error">
           {name} · {error}
@@ -1132,7 +1156,7 @@ function NextEpisode({
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={start}>
-          <InlineIcon name="play" className="size-[18px]" />
+          <PlayIcon />
           Reproduzir agora
           <span className="sr-only"> {next.code}</span>
         </Button>

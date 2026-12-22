@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DeviceEventEmitter } from 'react-native'
+import { AppState, DeviceEventEmitter, Platform } from 'react-native'
 import type { PhonePlayback } from './client'
 import type { personalClient, ShowProgress } from './personal'
 import { saveEpisodes, type Change, type Receipt } from './episode-marks'
@@ -60,8 +60,16 @@ export function useShowProgress(
           void read().catch(() => setFailed((old) => old ?? 'refresh'))
       },
     )
+    // The TV's player is another screen of the app: the page behind it reads
+    // what she finished there when she comes back (#2884).
+    const state = Platform.isTV
+      ? AppState.addEventListener('change', (next) => {
+          if (next === 'active' && !saving.current) refresh()
+        })
+      : undefined
     return () => {
       listener.remove()
+      state?.remove()
     }
   }, [show, refresh, read])
   async function submit(action: Change) {

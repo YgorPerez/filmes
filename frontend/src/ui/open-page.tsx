@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLocation, useRouteContext } from '@tanstack/react-router'
+import { useLocation, useRouteContext, useRouter } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
 import { loginBack, signInPath, tabPath } from '#/content/paths'
 import type { PushStatus } from '@filmes/engine'
@@ -7,11 +7,9 @@ import { SearchCoversProvider } from './film-search'
 import { OpenShell } from './shell'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
+import { LoadFailed } from './lost-page'
 import { useVisitorSignIn, VisitorSignIn } from './visitor-sign-in'
 import { AppLink } from './ds/button'
-import { cx } from './ds/cx'
-import { Icon } from './ds/icons'
-import { POSTER_SLOT } from './ds/button-class'
 
 // The frame of an open page (#2061, map #2059), a page out of the Dono gate that a visitor reads too: Explorar now,
 // Lançamentos and Hoje next. A Dono reads it in the app shell, as under `_owner` (the admin's push strip, the Catálogo
@@ -64,60 +62,60 @@ export function OpenPage({
  * skeleton. */
 const OPEN_PAGE_SHAPES: Readonly<Record<string, PageShape>> = {
   '/explorar': 'grid',
-  '/lancamentos': 'grid',
   '/': 'home',
 }
 
-/** On the way to an open page (`pathname`), its skeleton; anywhere else,
- * `children`. A Dono's layout (`_owner`) stays on the screen until an open
- * page she taps arrives: it shows the page's skeleton in its own shell
- * meanwhile, so the shell is never on the screen twice. */
-export function OpenPageOnItsWay({
-  pathname,
-  children,
-}: {
-  pathname: string
-  children: ReactNode
-}) {
-  const shape = OPEN_PAGE_SHAPES[pathname]
-  return shape ? <PageSkeleton shape={shape} /> : children
-}
-
-/** An open page's `pendingComponent`: for a visitor, its skeleton in the
- * outside shell; for a Dono, nothing, since the page she came from stays
- * until it arrives (`OpenPageOnItsWay`). */
+/** An open page's `pendingComponent` (#2710): its skeleton in its frame,
+ * for a visitor and a Dono alike. The router shows it only when the page
+ * takes longer than a blink and has nothing to show yet; a page seen
+ * before opens at once with what it showed. */
 export function OpenPagePending() {
   const { pathname } = useLocation()
-  const { owner } = useRouteContext({ from: '__root__' })
-  if (owner) return null
   return (
     <OpenPage>
-      <OpenPageOnItsWay pathname={pathname}>{null}</OpenPageOnItsWay>
+      <PageSkeleton shape={OPEN_PAGE_SHAPES[pathname] ?? 'text'} />
     </OpenPage>
   )
 }
 
-/** A visitor's row under a poster of an open page (#2061): Já vi and Quero
- * ver lead to Entrar (`VisitorSignIn`), which comes back to the page. Here, with
+/** An open page's `errorComponent` (#2710): the error and Tentar de novo,
+ * which loads it again, in its frame, so the tab bar stays. */
+export function OpenPageFailed() {
+  const router = useRouter()
+  return (
+    <OpenPage>
+      <LoadFailed onRetry={() => void router.invalidate()} />
+    </OpenPage>
+  )
+}
+
+/** A visitor's rows in a poster's ⋯ menu on an open page (#2061, #2718):
+ * Já vi and Quero ver lead to Entrar (`VisitorSignIn`), which comes back to the page. Here, with
  * the frame, so a Dono's Explorar carries none of it. */
-export function VisitorRow({ title }: { title: string }) {
+export function VisitorActions({
+  title,
+  className,
+}: {
+  title: string
+  className?: string
+}) {
   const signIn = useVisitorSignIn() ?? '/entrar'
   return (
-    <div className="-mx-1 mt-auto flex items-center pt-1">
+    <>
       <AppLink
         href={signIn}
         aria-label={`Entre para dizer que já viu ${title}`}
-        className={cx(POSTER_SLOT, 'text-fg-2')}
+        className={className}
       >
-        <Icon name="eye" size={20} />
+        Entre para dizer que já viu
       </AppLink>
       <AppLink
         href={signIn}
         aria-label={`Entre para pôr ${title} na sua lista`}
-        className={cx(POSTER_SLOT, 'ml-auto text-brand-ink')}
+        className={className}
       >
-        <Icon name="bookmark" size={20} />
+        Entre para pôr na sua lista
       </AppLink>
-    </div>
+    </>
   )
 }

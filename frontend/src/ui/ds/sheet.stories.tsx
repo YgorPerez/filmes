@@ -10,6 +10,8 @@ import {
 } from 'storybook/test'
 import { Button } from './button'
 import { Sheet } from './sheet'
+import SheetDialog from './sheet-dialog'
+import { SheetHeader } from './sheet-header'
 import { scrollSheetTo } from './sheet-behaviour'
 import {
   dark,
@@ -18,9 +20,9 @@ import {
   SAMPLE_GROUPS,
   sampleLabel,
 } from './theme-decorators'
-import { FilterSheet, FilterBand } from './filter-sheet'
+import { FilterBand } from './filter-sheet'
+import { FilterSheet } from './filter-sheet-panel'
 import { EMPTY_FILTERS, type FilterState } from './filter-state'
-import { FilterFields } from './filter-fields'
 import { Toast, ToastRegion } from './toast'
 
 export default { title: 'Design system/Sheet' } satisfies Meta
@@ -86,6 +88,29 @@ export const SheetPage: SheetStory = {
       await expect(height).toBe(window.innerHeight)
     })
   },
+}
+
+/** The open sheet's own module, the one `Sheet` loads (#2747). */
+export const SheetDialogModule: SheetStory = {
+  render: (args) => <SheetDialog {...args} />,
+  parameters: sheetMeta.parameters,
+  decorators: sheetMeta.decorators,
+  args: sheetMeta.args,
+  play: async () => {
+    await expect(
+      within(document.body).getByRole('dialog', { name: 'Ordenar por' }),
+    ).toBeVisible()
+  },
+}
+
+/** The header alone, as the rating strip of Dar notas draws it. */
+export const SheetHeaderAlone: SheetStory = {
+  render: (args) => (
+    <SheetHeader onClose={args.onClose} title="Dar notas" heading="cabeca" />
+  ),
+  parameters: sheetMeta.parameters,
+  decorators: sheetMeta.decorators,
+  args: sheetMeta.args,
 }
 
 function Opening() {
@@ -497,67 +522,6 @@ export const FilterBandActiveDark: FilterBandStory = {
   render: (args) => <filterBandMeta.component {...args} />,
   parameters: filterBandMeta.parameters,
   args: filterBandMeta.args,
-  decorators: [dark],
-}
-
-// The filter sheet's groups as a plain form, for the page with no script (#989, map #985): each value a three-way
-// radio drawn as the tri-chip (#1294).
-
-const filterFieldsMeta = {
-  title: 'Design system/Filter fields',
-  parameters: { axe: true, tapTargets: true },
-  component: FilterFields,
-  args: {
-    groups: SAMPLE_GROUPS,
-    filters: { genre: { Drama: 'include', Terror: 'exclude' } },
-    nameOf: (group: string) => `${group}~`,
-  },
-  decorators: [
-    light,
-    (FilterFieldsStory) => (
-      <form method="get" action="#">
-        <FilterFieldsStory />
-      </form>
-    ),
-  ],
-} satisfies Meta<typeof FilterFields>
-
-type FilterFieldsStory = StoryObj<typeof filterFieldsMeta>
-
-/** What is on comes checked; a value never touched sends nothing, and
- * the name brings a value back to "tanto faz". */
-export const FilterFieldsWithFilters: FilterFieldsStory = {
-  render: (args) => <filterFieldsMeta.component {...args} />,
-  parameters: filterFieldsMeta.parameters,
-  decorators: filterFieldsMeta.decorators,
-  args: filterFieldsMeta.args,
-  play: async ({ canvasElement }) => {
-    const form = canvasElement.querySelector('form')
-    if (form === null) throw new Error('no form')
-    const sent = new URLSearchParams(
-      [...new FormData(form)].map(([k, v]) => [
-        k,
-        typeof v === 'string' ? v : v.name,
-      ]),
-    ).toString()
-    await expect(sent).toBe('genre%7EDrama=so&genre%7ETerror=sem')
-    const page = within(canvasElement)
-    await expect(
-      page.getByRole('radio', { name: 'Excluir Terror' }),
-    ).toBeChecked()
-    // The name is the way back to "tanto faz": its label takes the tap.
-    const any = page.getByRole('radio', { name: 'Tanto faz Terror' })
-    const label = any.closest('label')
-    if (label === null) throw new Error('no label')
-    await userEvent.click(label)
-    await expect(any).toBeChecked()
-  },
-}
-
-export const FilterFieldsWithFiltersDark: FilterFieldsStory = {
-  render: (args) => <filterFieldsMeta.component {...args} />,
-  parameters: filterFieldsMeta.parameters,
-  args: filterFieldsMeta.args,
   decorators: [dark],
 }
 

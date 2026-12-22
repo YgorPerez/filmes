@@ -40,6 +40,8 @@ const TABS: Readonly<Record<string, Tab>> = {
   device: 'you',
   accounts: 'you',
   social: 'you',
+  import: 'you',
+  site: 'you',
 }
 
 /** The tab a screen lights; none on a screen without the shell. */
@@ -95,6 +97,49 @@ export function opening(
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
     ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
+  }
+}
+
+/** A page on its way in its shape, lighting the tab the page itself lights:
+ * the Sessões and a Sessão light Sessões, not Início (#2711). */
+export function pageOpening(kind: string, shape: PageShape) {
+  return { shape, tab: TABS[kind] }
+}
+
+/** Início again (#2711): a home whose load is still on its way shows the
+ * shelves she last saw with these people at once and takes the new ones in
+ * place; with none saved, the load opens behind the skeleton. */
+export function homeReturn<S extends { shelf: unknown; pending?: unknown }>(
+  screen: S,
+  saved: S['shelf'] | undefined,
+):
+  | { show: S; refresh?: NonNullable<S['pending']> }
+  | { open: NonNullable<S['pending']> } {
+  if (!screen.pending) return { show: screen }
+  if (saved === undefined) return { open: screen.pending }
+  return {
+    show: { ...screen, shelf: saved, pending: undefined },
+    refresh: screen.pending,
+  }
+}
+
+/** The last answer of a read, per person, there at once on her next visit
+ * while the read runs again (#2711); a failed read keeps the last one. */
+export function keptAnswer<T>(read: () => Promise<T>) {
+  const kept = new Map<string, { last(): T | undefined; read(): Promise<T> }>()
+  return (person: string) => {
+    const known = kept.get(person)
+    if (known) return known
+    let last: T | undefined
+    const answer = {
+      last: () => last,
+      async read() {
+        last = await read()
+        return last
+      },
+    }
+    kept.set(person, answer)
+    return answer
   }
 }
 

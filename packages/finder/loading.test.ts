@@ -10,6 +10,9 @@ import {
   shellChrome,
   screenTab,
   shelfMemory,
+  pageOpening,
+  homeReturn,
+  keptAnswer,
 } from './loading.ts'
 
 const shelf: { kind: string; id?: string } = { kind: 'shelf', id: 'ana' }
@@ -76,7 +79,8 @@ void test('each page lights its own tab', () => {
     assert.equal(screenTab(opening({ kind }, {})), kind)
   }
   assert.equal(screenTab({ kind: 'you' }), 'you')
-  assert.equal(screenTab({ kind: 'social' }), 'you')
+  for (const kind of ['social', 'import', 'site'])
+    assert.equal(screenTab({ kind }), 'you')
 })
 
 void test('the picker, the login and an error with no page behind have no tabs', () => {
@@ -230,4 +234,58 @@ void test('the remote and touch screen keep the browsed order until she accepts 
   assert.deepEqual(predictionOrder(old, { ...next, films: old.films }), {
     results: { ...next, films: old.films },
   })
+})
+
+void test('the Sessões and a Sessão on their way light Sessões, not Início (#2711)', () => {
+  for (const kind of ['sessions', 'session']) {
+    const next = opening({ kind: 'shelf' }, pageOpening(kind, 'list'))
+    assert.equal(next.shape, 'list')
+    assert.equal(screenTab(next), 'sessions')
+  }
+})
+
+void test('Início with its load on its way shows the shelves she last saw with them at once (#2711)', () => {
+  const load = () => Promise.resolve('new')
+  const home = { kind: 'shelf', shelf: 'empty', pending: load }
+  assert.deepEqual(homeReturn(home, 'saved'), {
+    show: { kind: 'shelf', shelf: 'saved', pending: undefined },
+    refresh: load,
+  })
+})
+
+void test('Início with its load on its way and nothing saved opens behind the skeleton', () => {
+  const load = () => Promise.resolve('new')
+  assert.deepEqual(
+    homeReturn({ kind: 'shelf', shelf: 'empty', pending: load }, undefined),
+    { open: load },
+  )
+})
+
+void test('Início already loaded comes back as it was', () => {
+  const home = { kind: 'shelf', shelf: 'hers' }
+  assert.deepEqual(homeReturn(home, 'saved'), { show: home })
+})
+
+void test('a kept answer is there at once on the next visit, and a failed read keeps the last one (#2711)', async () => {
+  const answers = ['first', 'second']
+  let fail = false
+  const kept = keptAnswer(() =>
+    fail
+      ? Promise.reject(new Error('offline'))
+      : Promise.resolve(answers.shift()),
+  )
+  const ana = kept('ana')
+  assert.equal(ana.last(), undefined)
+  assert.equal(await ana.read(), 'first')
+  assert.equal(kept('ana').last(), 'first')
+  assert.equal(kept('bia').last(), undefined)
+  assert.equal(await kept('ana').read(), 'second')
+  fail = true
+  await assert.rejects(kept('ana').read())
+  assert.equal(kept('ana').last(), 'second')
+})
+
+void test('a kept answer reads the same way on every visit', () => {
+  const kept = keptAnswer(() => Promise.resolve(1))
+  assert.equal(kept('ana'), kept('ana'))
 })

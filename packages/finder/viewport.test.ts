@@ -1,6 +1,15 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { catalogLayout, sameSize, viewportSize } from './viewport.ts'
+import {
+  catalogLayout,
+  insideBars,
+  NO_INSETS,
+  pagePadding,
+  pageWidth,
+  sameSize,
+  shelfCardWidth,
+  viewportSize,
+} from './viewport.ts'
 
 const portrait = { width: 411, height: 891 }
 const landscape = { width: 891, height: 411 }
@@ -40,8 +49,45 @@ void test('the TV keeps five columns and its wider gutter', () => {
   assert.equal(tv.narrowPadding(680), 300)
 })
 
+void test('a TV page beside the rail lays out in the width it has', () => {
+  const page = catalogLayout(pageWidth(960, true), true)
+  assert.equal(page.columns, 4)
+  // Four cards and their gaps fill the column, and a form is wider than 440.
+  assert.equal(4 * page.cardWidth + 3 * 12, 720 - 2 * page.gutter)
+  assert.equal(720 - 2 * page.narrowPadding(680), 624)
+  assert.equal(catalogLayout(pageWidth(960, false), true).columns, 5)
+})
+
 void test('a repeated layout of the same size is not a change', () => {
   assert.equal(sameSize(null, portrait), false)
   assert.equal(sameSize(portrait, { ...portrait }), true)
   assert.equal(sameSize(portrait, landscape), false)
+})
+
+void test('a shelf card is as wide as the web shelf draws it', () => {
+  assert.equal(shelfCardWidth(412, false), 116)
+  assert.equal(shelfCardWidth(599, false), 116)
+  assert.equal(shelfCardWidth(600, false), 144)
+  assert.equal(shelfCardWidth(960, true), 120)
+  assert.equal(shelfCardWidth(1920, true), 180)
+})
+
+void test('a page keeps clear of the system bars and the tab bar paints under the gesture bar (#2885)', () => {
+  const bars = { top: 40, right: 0, bottom: 24, left: 0 }
+  assert.deepEqual(insideBars({ ...portrait, scale: 2 }, bars), {
+    width: 411,
+    height: 827,
+    scale: 2,
+  })
+  const page = { paddingTop: 40, paddingRight: 0, paddingLeft: 0 }
+  assert.deepEqual(pagePadding(bars, false), { ...page, paddingBottom: 24 })
+  assert.deepEqual(pagePadding(bars, true), { ...page, paddingBottom: 0 })
+  // The TV and an older Android have none: nothing moves.
+  assert.deepEqual(insideBars(landscape, NO_INSETS), landscape)
+  assert.deepEqual(pagePadding(NO_INSETS, false), {
+    paddingTop: 0,
+    paddingRight: 0,
+    paddingBottom: 0,
+    paddingLeft: 0,
+  })
 })

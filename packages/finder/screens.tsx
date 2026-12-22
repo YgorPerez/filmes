@@ -84,6 +84,13 @@ export type PickerChoice = {
   toggle: () => void
 }
 
+const titledShelf = (choices: ReactNode, title?: string) => (
+  <>
+    {title && <Title as="h2">{title}</Title>}
+    <ShelfFrame>{choices}</ShelfFrame>
+  </>
+)
+
 /** "Quem vai assistir?": the profiles, with this device's last choice
  * already marked, so one tap or OK confirms. Alone, a tap goes in. In a
  * group, choosing another profile keeps everyone in the group. */
@@ -92,6 +99,7 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   last,
   choice,
   actor,
+  row = titledShelf,
   mode,
   hint,
   submit,
@@ -105,7 +113,10 @@ export function ProfilePicker<T extends { person: string; name: string }>({
     active: boolean,
     select: () => void,
   ) => ReactNode
-  mode: (title: string, toggle: () => void) => ReactNode
+  /** Lays out the profiles and, with its title, who chooses; by default the
+   * title goes above. */
+  row?: (choices: ReactNode, title?: string) => ReactNode
+  mode: (title: string, toggle: () => void, group: boolean) => ReactNode
   hint: (text: string) => ReactNode
   submit: (
     title: string,
@@ -125,8 +136,8 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   return (
     <>
       <Title as="h1">Quem vai assistir?</Title>
-      <ShelfFrame>
-        {profiles.map((profile) => {
+      {row(
+        profiles.map((profile) => {
           const id = profile.person
           const selected = ids?.includes(id)
           return choice(profile, {
@@ -141,39 +152,35 @@ export function ProfilePicker<T extends { person: string; name: string }>({
                 )
             },
           })
-        })}
-      </ShelfFrame>
-      {group && group.length >= 2 && (
-        <>
-          <Title as="h2">Quem escolhe</Title>
-          <ShelfFrame>
-            {profiles
-              .filter((p) => ids?.includes(p.person))
-              .map((profile) =>
-                actor(
-                  profile,
-                  'Quem escolhe · ' + profile.name,
-                  profile === chooser,
-                  () => {
-                    setRestored(false)
-                    setIds([
-                      profile.person,
-                      ...group
-                        .filter((p) => p !== profile)
-                        .map((p) => p.person),
-                    ])
-                  },
-                ),
-              )}
-          </ShelfFrame>
-        </>
+        }),
       )}
+      {group &&
+        group.length >= 2 &&
+        row(
+          profiles
+            .filter((p) => ids?.includes(p.person))
+            .map((profile) =>
+              actor(
+                profile,
+                'Quem escolhe · ' + profile.name,
+                profile === chooser,
+                () => {
+                  setRestored(false)
+                  setIds([
+                    profile.person,
+                    ...group.filter((p) => p !== profile).map((p) => p.person),
+                  ])
+                },
+              ),
+            ),
+          'Quem escolhe',
+        )}
       {group &&
         hint(
           !chooser
-            ? 'Toque primeiro em quem escolhe o filme.'
+            ? 'Comece por quem escolhe o filme.'
             : group.length < 2
-              ? `${chooser.name} escolhe. Toque em quem vai assistir junto.`
+              ? `${chooser.name} escolhe. Inclua quem vai assistir junto.`
               : `${chooser.name} escolhe, e o filme começa de onde parou.`,
         )}
       {group &&
@@ -186,10 +193,14 @@ export function ProfilePicker<T extends { person: string; name: string }>({
           restored,
         )}
       {profiles.length > 1 &&
-        mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () => {
-          setRestored(false)
-          setIds(ids ? undefined : [])
-        })}
+        mode(
+          ids ? 'Assistir sozinho' : 'Assistir em grupo',
+          () => {
+            setRestored(false)
+            setIds(ids ? undefined : [])
+          },
+          !!ids,
+        )}
     </>
   )
 }

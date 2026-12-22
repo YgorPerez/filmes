@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type Ref,
 } from 'react'
+import { Combobox } from './ds/combobox'
 import { FilmCover } from './ds/film-cover'
 import { FilmTitle } from './ds/film-cover'
 import {
@@ -95,14 +96,6 @@ export type ComboOption<T> = {
   readonly exact?: boolean
 }
 
-/** Where the arrows move `active` among `count` options; -1 is none. */
-const step = (active: number, count: number, key: string) =>
-  key === 'ArrowDown'
-    ? (active + 1) % count
-    : active <= 0
-      ? count - 1
-      : active - 1
-
 /** What the field says under it: why there is no list. */
 function Status({
   answer,
@@ -155,59 +148,6 @@ type ComboboxProps<T> = {
   inputProps?: Readonly<Record<string, string | boolean | undefined>>
 }
 
-/** The list under the field: each option the shared result row. */
-function Options<T>({
-  list,
-  options,
-  active,
-  optionId,
-  take,
-  covers,
-}: {
-  list: string
-  options: readonly ComboOption<T>[]
-  active: number
-  optionId: (index: number) => string
-  take: (option: ComboOption<T>) => void
-  covers: ReturnType<typeof useSearchCovers>
-}) {
-  return (
-    <ul
-      id={list}
-      role="listbox"
-      aria-label={CATALOG_SEARCH.list}
-      hidden={options.length === 0}
-      // The mouse down keeps the focus in the field, so the tap lands
-      // before the list closes.
-      onMouseDown={(event) => event.preventDefault()}
-      className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(60vh,420px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
-    >
-      {options.map((option, index) => (
-        <li
-          key={option.key}
-          id={optionId(index)}
-          role="option"
-          tabIndex={-1}
-          aria-selected={index === active}
-          onClick={() => take(option)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') take(option)
-          }}
-          className={`flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 ${
-            index === active ? 'bg-surface-2' : ''
-          }`}
-        >
-          <SearchResultRow
-            item={option.item}
-            poster={covers[option.item.key] ?? null}
-            aside={option.aside}
-          />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 /** Why the field was refused, under it. */
 function FieldError({ id, text }: { id: string; text: string }) {
   return (
@@ -239,14 +179,15 @@ function useCombo<T>({
   onPick: (value: T, option: ComboOption<T>) => void
 }) {
   const [open, setOpen] = useState(initial !== null)
-  const [active, setActive] = useState(-1)
+  // The option the arrows or the pointer walked to.
+  const [walked, setWalked] = useState<ComboOption<T> | undefined>()
   // The text an Enter was pressed on before its answer came.
   const [held, setHeld] = useState<string | null>(null)
 
   const choose = (option: ComboOption<T>, fill: (text: string) => void) => {
     if (!keep) fill('')
     setOpen(false)
-    setActive(-1)
+    setWalked(undefined)
     setHeld(null)
     onPick(option.value, option)
   }
@@ -280,33 +221,24 @@ function useCombo<T>({
   const expanded = options.length > 0
   const current = !searching && answered === query.trim()
   const take = (option: ComboOption<T>) => choose(option, fill)
+  // The line under the field that says what came, or that nothing did.
+  const told = open && !searching && query.trim().length >= 2
 
+  // The arrows and Esc are the list's (Base UI's); Enter on an option
+  // walked to takes it there. Enter with none walked to is this.
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const { key } = event
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
-      event.preventDefault()
-      if (!open) setOpen(true)
-      if (found.length > 0) setActive(step(active, found.length, key))
-    } else if (key === 'Escape' && expanded) {
-      event.preventDefault()
-      setOpen(false)
-      setActive(-1)
-    } else if (key === 'Enter') {
-      event.preventDefault()
-      if (!current) {
-        if (query.trim().length >= MIN_LENGTH) setHeld(query.trim())
-      } else if (expanded) {
-        const walked = options[active]
-        if (walked) take(walked)
-        else first(options, fill)
-      }
-    }
+    if (event.key !== 'Enter') return
+    if (expanded && walked) return
+    event.preventDefault()
+    if (!current) {
+      if (query.trim().length >= MIN_LENGTH) setHeld(query.trim())
+    } else if (expanded) first(options, fill)
   }
   /** She typed: an Enter held on the text before no longer holds. */
   const type = (text: string) => {
     live.setQuery(text)
     setOpen(true)
-    setActive(-1)
+    setWalked(undefined)
     setHeld(null)
   }
   return {
@@ -316,9 +248,10 @@ function useCombo<T>({
     found,
     open,
     setOpen,
-    active,
+    setWalked,
     options,
     expanded,
+    told,
     take,
     onKeyDown,
     type,
@@ -349,6 +282,34 @@ function ClearButton({
   )
 }
 
+/** The label names the field alone: the list sits beside it, out of the
+ * label, so an option's text is not the field's name. */
+function FieldName({
+  field,
+  label,
+  hint,
+}: {
+  field: string
+  label: string
+  hint?: string
+}) {
+  return (
+    <label
+      id={`${field}-label`}
+      htmlFor={field}
+      className="font-display text-field-label"
+    >
+      {label}
+      {hint && (
+        <>
+          {' '}
+          <span className="font-body font-normal text-ink-2">{hint}</span>
+        </>
+      )}
+    </label>
+  )
+}
+
 export function CatalogCombobox<T>({
   label,
   hint,
@@ -371,11 +332,11 @@ export function CatalogCombobox<T>({
     answer,
     searching,
     found,
-    open,
     setOpen,
-    active,
+    setWalked,
     options,
     expanded,
+    told,
     take,
     onKeyDown,
     type,
@@ -388,54 +349,50 @@ export function CatalogCombobox<T>({
     keep,
     onPick,
   })
-  const list = useId()
   const field = useId()
-  const optionId = (index: number) => `${list}-${index}`
   const covers = useSearchCovers(
     options.filter((o) => o.item.film).map((o) => o.item.key),
   )
-
   return (
     <div className="flex flex-col gap-xs">
-      {/* The label names the field alone: the list sits beside it, out of
-          the label, so an option's text is not the field's name. */}
-      <label htmlFor={field} className="font-display text-field-label">
-        {label}
-        {hint && (
-          <>
-            {' '}
-            <span className="font-body font-normal text-ink-2">{hint}</span>
-          </>
-        )}
-      </label>
+      <FieldName field={field} label={label} hint={hint} />
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />
-        <input
-          {...inputProps}
-          id={field}
-          ref={inputRef}
-          type="search"
-          name={name}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={expanded}
-          aria-controls={list}
-          aria-activedescendant={
-            expanded && active >= 0 ? optionId(active) : undefined
-          }
-          aria-busy={searching}
-          value={query}
-          placeholder={placeholder}
-          autoComplete="off"
-          enterKeyHint="search"
-          onChange={(event) => {
-            type(event.target.value)
-            onType?.(event.target.value)
+        <Combobox
+          items={options}
+          keyOf={(option) => option.key}
+          textOf={(option) => option.item.title}
+          renderItem={(option) => (
+            <SearchResultRow
+              item={option.item}
+              poster={covers[option.item.key] ?? null}
+              aside={option.aside}
+            />
+          )}
+          open={expanded}
+          onOpenChange={setOpen}
+          inputValue={query}
+          onInputValueChange={(text) => {
+            type(text)
+            onType?.(text)
           }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
-          onKeyDown={onKeyDown}
-          className={`${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`}
+          onPick={take}
+          onHighlight={setWalked}
+          listLabel={CATALOG_SEARCH.list}
+          inputRef={inputRef}
+          inputProps={{
+            ...inputProps,
+            id: field,
+            'aria-labelledby': `${field}-label`,
+            type: 'search',
+            name,
+            'aria-busy': searching,
+            placeholder,
+            enterKeyHint: 'search',
+            onBlur: () => setOpen(false),
+            onKeyDown,
+            className: `${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`,
+          }}
         />
         {searching && (
           <span
@@ -454,19 +411,9 @@ export function CatalogCombobox<T>({
             }}
           />
         )}
-        <Options
-          list={list}
-          options={options}
-          active={active}
-          optionId={optionId}
-          take={take}
-          covers={covers}
-        />
       </span>
       {error && <FieldError {...error} />}
-      {open && !searching && query.trim().length >= 2 && (
-        <Status answer={answer} count={found.length} />
-      )}
+      {told && <Status answer={answer} count={found.length} />}
     </div>
   )
 }

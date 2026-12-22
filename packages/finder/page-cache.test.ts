@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import { titleFacts } from './title-facts.ts'
 import {
+  deadline,
   devicePageStore,
   phoneRead,
   authorizedPages as authorized,
@@ -90,7 +91,7 @@ void test('a newer copy from the server replaces the kept one and says so', asyn
   ])
 })
 
-void test('the same copy again is not news', async () => {
+void test('the same copy again is not news, and she sees it is current', async () => {
   const store = memoryStore()
   store.pages.set('perfis:{}', kept({ profiles: [] }))
   const pages = savedPages(async () => ({ profiles: [] }), store)
@@ -100,7 +101,7 @@ void test('the same copy again is not news', async () => {
   })
   await pages.request('perfis')
   await settle()
-  assert.deepEqual(events, [])
+  assert.deepEqual(events, [{ kind: 'current', key: 'perfis:{}' }])
 })
 
 void test('offline, she keeps the saved page and learns when it was saved', async () => {
@@ -511,6 +512,14 @@ void test('phone expires week-old pages and never reuses provisional predictions
   })
 })
 
+void test('a launch that says nothing ends as a timeout (#2885)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  assert.equal(await deadline(Promise.resolve('home'), 60000), 'home')
+  const silent = deadline(new Promise(() => {}), 60000)
+  t.mock.timers.tick(60000)
+  await assert.rejects(silent, { code: 'timeout' })
+})
+
 void test('phone offers recovery at three seconds and stops at ten', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let slow = false
@@ -665,6 +674,30 @@ void test('a late title response cannot hide a confirmed viewing', async () => {
   finish({ id: film, you: {} })
   await earlier
   assert.equal((await client.title(person, film)).you?.rating, 8)
+})
+
+void test('an action of hers is on the title page she comes back to (#2884)', async () => {
+  const film = 'tt9000102'
+  const person = 'iara'
+  let wants = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (action === 'acao') {
+      wants = true
+      return { ok: true }
+    }
+    return { id: film, you: { wants } }
+  }, memoryStore())
+  await pages.request('perfis')
+  assert.deepEqual(await pages.request('titulo', { person, film }), {
+    id: film,
+    you: { wants: false },
+  })
+  await pages.request('acao', { person, film, action: 'want' })
+  assert.deepEqual(await pages.request('titulo', { person, film }), {
+    id: film,
+    you: { wants: true },
+  })
 })
 
 void test('returning from playback replaces even a recent shelf and keeps it offline', async () => {

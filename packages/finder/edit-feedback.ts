@@ -1,5 +1,7 @@
-import { Alert } from 'react-native'
 import type { Answer } from './edits'
+import { ask } from './question'
+import { toast } from './toast'
+
 type ExitEdits = {
   pending: () => Promise<boolean>
   sync: () => Promise<unknown>
@@ -7,20 +9,17 @@ type ExitEdits = {
 }
 export function editResult(result: Answer) {
   if (result.to && !result.to.includes('?erro=')) return true
-  Alert.alert(
+  toast(
     result.locked
       ? 'Entre novamente na sua Conta.'
       : result.to
         ? 'O Finder recusou a alteração.'
-        : 'Salvo neste aparelho.',
-    result.locked || result.to
-      ? undefined
-      : 'O Finder envia automaticamente quando a conexão voltar.',
+        : 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
   )
   return false
 }
 export function storageFailed() {
-  Alert.alert('Não foi possível confirmar a gravação neste aparelho.')
+  toast('Não foi possível confirmar a gravação neste aparelho.')
 }
 
 /** Called after the ordinary exit confirmation. A profile switch never gets here. */
@@ -30,36 +29,33 @@ export async function leaveAccount(edits: ExitEdits, leave: () => void) {
     if (send) await edits.sync()
     else await edits.discard()
     if (!(await edits.pending())) return leave()
-    Alert.alert(
-      'Ainda há alterações pendentes.',
-      'Confira a conexão, o acesso e os conflitos antes de sair.',
+    toast(
+      'Ainda há alterações pendentes. Confira a conexão, o acesso e os conflitos.',
     )
   }
-  Alert.alert(
-    'Há alterações suas neste aparelho.',
-    'Enviar exige internet. Trocar de perfil mantém suas alterações.',
-    [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Descartar e sair',
-        onPress: () =>
-          Alert.alert(
-            'Descartar suas alterações pendentes e sair?',
-            'Não é possível desfazer.',
-            [
-              { text: 'Cancelar', style: 'cancel' },
-              {
-                text: 'Descartar',
-                style: 'destructive',
-                onPress: () => void finish(false).catch(storageFailed),
-              },
-            ],
-          ),
-      },
+  ask({
+    title: 'Há alterações suas neste aparelho.',
+    text: 'Enviar exige internet. Trocar de perfil mantém suas alterações.',
+    answers: [
       {
         text: 'Enviar e sair',
         onPress: () => void finish(true).catch(storageFailed),
       },
+      {
+        text: 'Descartar e sair',
+        onPress: () =>
+          ask({
+            title: 'Descartar suas alterações pendentes e sair?',
+            text: 'Não é possível desfazer.',
+            answers: [
+              {
+                text: 'Descartar',
+                danger: true,
+                onPress: () => void finish(false).catch(storageFailed),
+              },
+            ],
+          }),
+      },
     ],
-  )
+  })
 }

@@ -1036,10 +1036,15 @@ const viewerSections = Effect.fnUntraced(function* (
 export const accountShelves = Effect.fnUntraced(function* (person: string) {
   const viewer = yield* resolvePerson(person)
   const { sections, pages } = yield* viewerSections(viewer, [viewer.slug])
+  // A home opens on the first film of a row, drawn large (#2830).
+  const illustrated = yield* backdrops(
+    sections.flatMap((row) => row.films.slice(0, 1)).map((film) => film.id),
+  )
   return sections.map((row) => {
     const page = pages.find((p) => p.slug === row.slug)
     return {
       ...row,
+      films: row.films.map(illustrated),
       key:
         page?.key ??
         (row.slug === 'series' ? ('series' as const) : ('releases' as const)),

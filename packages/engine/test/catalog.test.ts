@@ -71,7 +71,7 @@ describe('catalog browse', () => {
   // Catalog browse
 
   // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-  // fixture's 120 films. The nota-7 floor of the Candidatos does not apply.
+  // fixture's 122 films. The nota-7 floor of the Candidatos does not apply.
 
   const ids = async (fixture: Fixture, request: BrowseRequest) =>
     (await fixture.ok(browseCatalog(request))).films.map((f) => f.id)
@@ -108,6 +108,65 @@ describe('catalog browse', () => {
       )
 
       expect(errorOf(outcome).code).toBe('invalid_usage')
+    })
+
+    test('with no kind, a page is films only, as the MCP has always had it', async () => {
+      const fixture = useFixture()
+
+      const page = await walk(fixture, {})
+
+      expect(page.ids).toContain('tt9271301')
+      expect(page.ids).not.toContain('tt9050701')
+      expect(page.ids).not.toContain('tt9271302')
+    })
+  })
+
+  describe('all kinds and Anime (#2713)', () => {
+    test('all kinds mixes films and Séries de TV, each with its kind', async () => {
+      const fixture = useFixture()
+
+      const page = await fixture.ok(
+        browseCatalog({ kind: 'all', minVotes: 50000 }),
+      )
+
+      expect(page.films.map((f) => [f.id, f.kind])).toEqual([
+        ['tt9000601', 'film'],
+        ['tt9000701', 'film'],
+        ['tt9000103', 'film'],
+        ['tt9050701', 'show'],
+        ['tt9000602', 'film'],
+      ])
+      expect(page.total).toBe(5)
+    })
+
+    test('all kinds with no filter is the whole Catálogo', async () => {
+      const fixture = useFixture()
+
+      const films = await fixture.ok(browseCount({}))
+      const all = await fixture.ok(browseCatalog({ kind: 'all' }))
+
+      expect(all.total).toBe(films.total + 4)
+    })
+
+    test('Anime is the Japanese animation, films and Séries de TV', async () => {
+      const fixture = useFixture()
+
+      const anime = await walk(fixture, { kind: 'anime' })
+
+      expect(anime.ids).toEqual(['tt9271302', 'tt9271301'])
+      expect(anime.total).toBe(2)
+    })
+
+    test('the count of the filter sheet counts every kind', async () => {
+      const fixture = useFixture()
+
+      const films = await fixture.ok(browseCount({ minVotes: 50000 }))
+      const all = await fixture.ok(
+        browseCount({ kind: 'all', minVotes: 50000 }),
+      )
+
+      expect(films.total).toBe(4)
+      expect(all.total).toBe(5)
     })
   })
 
@@ -174,7 +233,7 @@ describe('catalog browse', () => {
 
   // Catalog browse sorts
 
-  // The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos
+  // The Galeria's orders of #1543, on the fixture's 122 films: Mais antigos
   // (by year here; in a year, by the release date of #1701),
   // Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
   // Rolo Perdido have none), and the Pessoa's Nota prevista on every film
@@ -210,7 +269,7 @@ describe('catalog browse', () => {
 
       const films = await all(fixture, { sort: 'oldest' })
 
-      expect(films).toHaveLength(120)
+      expect(films).toHaveLength(122)
       // In a year, the release date orders (#1701, in its own test).
       const years = films.map((f) => f.year ?? 99999)
       expect(years).toEqual(years.toSorted((a, b) => a - b))
@@ -225,7 +284,7 @@ describe('catalog browse', () => {
       const page = await fixture.ok(browseCatalog({ sort: 'predicted' }))
       const rated = (await ratedBy(fixture, 'bruno')).size
 
-      expect(page.total).toBe(120 - rated)
+      expect(page.total).toBe(122 - rated)
       expect(page.films).toHaveLength(24)
     })
   })
@@ -236,7 +295,7 @@ describe('catalog browse', () => {
 
       const page = await fixture.ok(browseCatalog({ q: ' é ' }))
 
-      expect(page.total).toBe(120)
+      expect(page.total).toBe(122)
       expect(page.people).toBeUndefined()
     })
   })
@@ -1198,6 +1257,25 @@ describe('film page', () => {
       expect(ids(await asked({ onWatchlist: true }))).toEqual([64001])
       const high = await asked({ minPredicted: 8 })
       expect([ids(high), high.outside]).toEqual([[64001], 1])
+    })
+
+    test('a child keeps to the Catálogo films her age allows, as on the home (#2716)', async () => {
+      const fixture = useFixture()
+      // Guardiões joins the Catálogo with its ClassInd 12 (#2459); the
+      // other films have no rating, which is out for a child (#1957), and
+      // Ventania is outside the Catálogo.
+      expect(ids(await fixture.ok(releases({}), RECORDED))).toEqual([
+        64006, 64004, 64001, 64002, 64005,
+      ])
+      const allowed = async (maxAgeRating: '12' | '10') =>
+        ids(await fixture.ok(releases({ maxAgeRating }), RECORDED))
+      expect(await allowed('12')).toEqual([64006])
+      expect(await allowed('10')).toEqual([])
+      const refused = await fixture.run(
+        releases({ maxAgeRating: '13' as '12' }),
+        RECORDED,
+      )
+      expect(refused.exitCode).toBe(2)
     })
   })
 

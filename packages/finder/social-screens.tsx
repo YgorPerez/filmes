@@ -1,15 +1,17 @@
 import { useCallback, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
-import { Choice, label, onBrandLabel } from './access'
+import { Text, View } from 'react-native'
+import { Choice, label, link, primaryLabel } from './access'
 import { body } from './cinema'
 import {
   dayText,
   followWords,
+  listsWords,
   memberSince,
   profileCounts,
   watchDetails,
 } from './personal'
 import { ListRows } from './personal-lists'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import {
   Busy,
   Cover,
@@ -17,19 +19,19 @@ import {
   Failed,
   Field,
   FlagChoices,
-  Heading,
   ReactLine,
-  backChoice,
   titled,
   useAct,
   useRead,
   type SocialNav,
+  type OpenTitle,
 } from './social-parts'
 import type {
   FavoriteView,
   HistoryWatchView,
   ProfileView,
 } from './social-views'
+import { ask } from './question'
 
 // Another Perfil, the follow lists and an item's Curtidas and comments on the phone (#2155), as the site's
 // `/u/<handle>`, `/seguidores` and the reactions under a watch or a Lista show them. What she may see is the engine's.
@@ -42,7 +44,7 @@ export function Favorites({
   if (favorites.length === 0) return null
   return (
     <>
-      <Text className={label}>Favoritos</Text>
+      <SectionTitle>Favoritos</SectionTitle>
       <View className="flex-row gap-2">
         {favorites.map((favorite) => (
           <View key={favorite.film} className="w-18 gap-0.5">
@@ -51,7 +53,7 @@ export function Favorites({
               title={favorite.title}
               poster={favorite.poster}
             />
-            <Text className={body} numberOfLines={2}>
+            <Text className="text-caption text-fg-2" numberOfLines={3}>
               {titled(favorite)}
             </Text>
           </View>
@@ -80,7 +82,7 @@ export function ProfileHeader({
     })
   return (
     <View className="gap-1.5">
-      <Heading>{profile.name}</Heading>
+      <PageTitle>{profile.name}</PageTitle>
       <Text className={body}>{memberSince(profile.memberSince)}</Text>
       {!profile.public && (
         <Text className={body}>Seu Perfil está fechado: só você o vê.</Text>
@@ -93,10 +95,10 @@ export function ProfileHeader({
       <Text className={body}>{counts.slice(0, 2).join(' · ')}</Text>
       <View className="flex-row flex-wrap gap-2">
         <Choice quiet onPress={() => follows('followers')}>
-          <Text className={label}>{counts[2]}</Text>
+          <Text className={link}>{counts[2]}</Text>
         </Choice>
         <Choice quiet onPress={() => follows('following')}>
-          <Text className={label}>{counts[3]}</Text>
+          <Text className={link}>{counts[3]}</Text>
         </Choice>
       </View>
       <Favorites favorites={view.favorites} />
@@ -107,16 +109,20 @@ export function ProfileHeader({
 export function WatchCard({
   watch,
   nav,
+  openTitle: given,
 }: {
   watch: HistoryWatchView
   nav?: SocialNav
+  openTitle?: OpenTitle
 }) {
+  const openTitle = given ?? nav?.openTitle
   return (
     <EntryCard
       title={titled(watch)}
       details={watchDetails(watch)}
       text={watch.text}
       spoiler={watch.spoiler}
+      open={openTitle && (() => openTitle(watch.film))}
       cover={
         <Cover film={watch.film} title={watch.title} poster={watch.poster} />
       }
@@ -156,19 +162,18 @@ function ProfileActions({
     if (await act.run('seguir', { handle, on })) reload()
   }
   function block() {
-    Alert.alert(
-      `Bloquear ${name}?`,
-      'Nenhuma das duas verá a outra, e o Seguir entre vocês sai.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
+    ask({
+      title: `Bloquear ${name}?`,
+      text: 'Nenhuma das duas verá a outra, e o Seguir entre vocês sai.',
+      answers: [
         {
           text: 'Bloquear',
-          style: 'destructive',
+          danger: true,
           onPress: () =>
             void act.run('bloquear', { handle }).then((done) => done && gone()),
         },
       ],
-    )
+    })
   }
   return (
     <View className="gap-2">
@@ -176,7 +181,7 @@ function ProfileActions({
       {words.state && <Text className={body}>{words.state}</Text>}
       {view.follow && (
         <Choice primary={!view.follow.following} onPress={() => void toggle()}>
-          <Text className={!view.follow.following ? onBrandLabel : label}>
+          <Text className={!view.follow.following ? primaryLabel : label}>
             {words.action}
           </Text>
         </Choice>
@@ -209,11 +214,14 @@ export function ProfileScreen({
   handle,
   asFollower = false,
   back,
+  from,
 }: {
   nav: SocialNav
   handle: string
   asFollower?: boolean
   back: () => void
+  /** The page Voltar goes to. */
+  from?: string
 }) {
   const read = useCallback(
     () =>
@@ -227,14 +235,14 @@ export function ProfileScreen({
   if (value === 'busy')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label={from} onPress={back} />
         <Busy />
       </>
     )
   if (value === 'failed' || value === 'missing')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label={from} onPress={back} />
         <Failed>
           {value === 'missing'
             ? 'Este Perfil não existe ou você não pode vê-lo.'
@@ -246,13 +254,13 @@ export function ProfileScreen({
   if (asFollower && view.asFollower !== 'open')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label={from} onPress={back} />
         <Text className={body}>Seu Perfil não está público.</Text>
       </>
     )
   return (
     <>
-      {backChoice(back)}
+      <BackLink label={from} onPress={back} />
       {asFollower && (
         <Text className={body}>Assim os outros veem o seu Perfil.</Text>
       )}
@@ -260,10 +268,17 @@ export function ProfileScreen({
       {!asFollower && (
         <ProfileActions view={view} nav={nav} reload={reload} gone={back} />
       )}
-      <ListRows nav={nav} lists={view.lists} owner={view.profile.name} />
+      <SectionTitle>{listsWords(view.profile.name).heading}</SectionTitle>
+      <ListRows
+        open={(list) =>
+          nav.go({ kind: 'list', id: list.id, owner: list.owner })
+        }
+        lists={view.lists}
+        owner={view.profile.name}
+      />
       {history && history.items.length > 0 && (
         <>
-          <Heading>Histórico</Heading>
+          <SectionTitle>Histórico</SectionTitle>
           {history.items.map((watch, index) => (
             <WatchCard key={`${watch.id}-${index}`} watch={watch} nav={nav} />
           ))}
@@ -280,12 +295,15 @@ export function FollowsScreen({
   name,
   side,
   back,
+  from,
 }: {
   nav: SocialNav
   handle: string
   name: string
   side: 'followers' | 'following'
   back: () => void
+  /** The page Voltar goes to. */
+  from?: string
 }) {
   const read = useCallback(
     () => nav.account.follows(handle, side),
@@ -294,10 +312,10 @@ export function FollowsScreen({
   const { value } = useRead(read)
   return (
     <>
-      {backChoice(back)}
-      <Heading>
+      <BackLink label={from} onPress={back} />
+      <PageTitle>
         {side === 'followers' ? `Seguidores de ${name}` : `${name} segue`}
-      </Heading>
+      </PageTitle>
       {value === 'busy' && <Busy />}
       {(value === 'failed' || value === 'missing') && (
         <Failed>Não foi possível abrir a lista.</Failed>
@@ -307,14 +325,12 @@ export function FollowsScreen({
       )}
       {typeof value === 'object' &&
         value.list.people.map((person) => (
-          <Choice
-            card
+          <ListRow
             key={person.handle}
+            title={person.name}
+            detail={`desde ${dayText(person.since)}`}
             onPress={() => nav.go({ kind: 'profile', handle: person.handle })}
-          >
-            <Text className={label}>{person.name}</Text>
-            <Text className={body}>desde {dayText(person.since)}</Text>
-          </Choice>
+          />
         ))}
     </>
   )
@@ -326,11 +342,14 @@ export function ReactionsScreen({
   target,
   title,
   back,
+  from,
 }: {
   nav: SocialNav
   target: string
   title: string
   back: () => void
+  /** The page Voltar goes to. */
+  from?: string
 }) {
   const read = useCallback(
     () => nav.account.reactions(target),
@@ -354,7 +373,7 @@ export function ReactionsScreen({
   if (typeof value !== 'object')
     return (
       <>
-        {backChoice(back)}
+        <BackLink label={from} onPress={back} />
         {value === 'busy' ? (
           <Busy />
         ) : (
@@ -365,8 +384,8 @@ export function ReactionsScreen({
   const mine = value.owner === nav.me
   return (
     <>
-      {backChoice(back)}
-      <Heading>{title}</Heading>
+      <BackLink label={from} onPress={back} />
+      <PageTitle>{title}</PageTitle>
       <Text className={body}>
         {value.hearts === 1 ? '1 Curtida' : `${value.hearts} Curtidas`}
       </Text>
@@ -375,7 +394,9 @@ export function ReactionsScreen({
           selected={value.hearted}
           onPress={() => void heart(!value.hearted)}
         >
-          <Text className={label}>{value.hearted ? 'Curtido' : 'Curtir'}</Text>
+          <Text className={label}>
+            {value.hearted ? '✓ Curtido' : 'Curtir'}
+          </Text>
         </Choice>
       )}
       {value.comments.map((said) => (
@@ -401,7 +422,7 @@ export function ReactionsScreen({
         multiline
       />
       <Choice primary onPress={() => void send()}>
-        <Text className={onBrandLabel}>Comentar</Text>
+        <Text className={primaryLabel}>Comentar</Text>
       </Choice>
       {act.failed && <Failed>{act.failed}</Failed>}
     </>

@@ -1,3 +1,5 @@
+import { Badge } from '../shadcn/badge'
+import { ShadcnButton } from '../shadcn/button'
 import { cx } from './cx'
 import type { TriState } from './filter-state'
 import { Icon, InlineIcon } from './icons'
@@ -6,14 +8,10 @@ import type { ReactNode } from 'react'
 // A chip (DESIGN.md, Card do filme): year, duration or genre on
 // `surface-2`, Archivo 12px, tabular figures. A genre's chip is its name
 // alone: the coloured dot of the old shelf is gone (#1213), since the room
-// has two colours with a role each and a genre is neither.
+// has two colours with a role each and a genre is neither. It is shadcn's Badge (`shadcn/badge.tsx`).
 
 export function Chip({ children }: { children: string }) {
-  return (
-    <span className="inline-flex items-center rounded-pill bg-surface-2 px-2.25 py-1.25 font-display text-chip text-ink tabular-nums">
-      {children}
-    </span>
-  )
+  return <Badge>{children}</Badge>
 }
 
 // The three-state chip (#986), the design system's signature: a seat in a
@@ -30,12 +28,6 @@ const TRI_STATE_WORDS: Record<TriState, string> = {
   none: '',
 }
 
-const LOOKS: Record<TriState, string> = {
-  none: 'border-line-strong bg-raised text-fg hover:border-fg',
-  include: 'border-brand bg-brand-tint text-fg',
-  exclude: 'border-excluded bg-excluded text-on-excluded',
-}
-
 export function TriChip({
   label,
   state,
@@ -50,19 +42,19 @@ export function TriChip({
   strike?: boolean
 }) {
   return (
-    <button
+    <ShadcnButton
       type="button"
       data-state={state}
       onClick={onCycle}
-      className={cx(
-        'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 font-ui text-control-s transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        LOOKS[state],
-      )}
+      size="seat"
+      selected={state === 'include'}
+      excluded={state === 'exclude'}
     >
       {state === 'include' && <Icon name="check" size={16} />}
       {state === 'exclude' && <Icon name="exclude" size={16} />}
       <span
         className={cx(
+          'text-control-s',
           strike && state === 'exclude' && 'line-through decoration-2',
         )}
       >
@@ -71,7 +63,7 @@ export function TriChip({
       {state !== 'none' && (
         <span className="sr-only">, {TRI_STATE_WORDS[state]}</span>
       )}
-    </button>
+    </ShadcnButton>
   )
 }
 

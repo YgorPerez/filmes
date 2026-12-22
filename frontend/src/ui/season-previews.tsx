@@ -1,3 +1,4 @@
+import { Button } from './ds/button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   seasonFor,
@@ -5,7 +6,7 @@ import {
   synopsisLabel,
 } from '@filmes/finder/title-page'
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
-import { buttonClass, CHOSEN_PRESSED } from './ds/button-class'
+import { Icon, PlayIcon } from './ds/icons'
 
 export type Preview = {
   episode: string
@@ -103,19 +104,17 @@ function SeasonOptions({ seasons, current, select }: SelectorProps) {
   return (
     <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
       {seasons.map(({ number }) => (
-        <button
+        <Button
           key={number}
           type="button"
           ref={number === current ? selected : undefined}
           aria-pressed={number === current}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'min-h-12 ' + CHOSEN_PRESSED,
-          })}
+          variant="choice"
+          className="min-h-12"
           onClick={() => select(number)}
         >
           Temporada {number}
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -138,16 +137,22 @@ function Selector({ seasons, current, select }: SelectorProps) {
         }
       }}
     >
-      <button
+      <Button
         type="button"
         ref={opener}
-        className={buttonClass({ variant: 'secondary', className: 'min-h-12' })}
+        variant="secondary"
+        className="min-h-12"
         aria-expanded={open}
         aria-label={seasonLabel(current)}
         onClick={() => setOpen(!open)}
       >
-        Temporada {current} ▾
-      </button>
+        Temporada {current}
+        <Icon
+          name="chevronDown"
+          size={20}
+          className={open ? 'rotate-180' : undefined}
+        />
+      </Button>
       {open && (
         <div className="mt-2 flex flex-col gap-2">
           <SeasonOptions
@@ -158,54 +163,40 @@ function Selector({ seasons, current, select }: SelectorProps) {
               close()
             }}
           />
-          <button
+          <Button
             type="button"
-            className={buttonClass({ variant: 'quiet', className: 'min-h-12' })}
+            variant="quiet"
+            className="min-h-12"
             onClick={close}
           >
             Fechar temporadas
-          </button>
+          </Button>
         </div>
       )}
     </div>
   )
 }
 
+/** An episode's still beside its title; without one, the tone alone. The
+ * title says the code, once. */
 export function EpisodePreview({
   item,
   image,
   status,
+  playable = true,
   children,
 }: {
   item: Preview
   image?: string | null
   status?: string | null
+  /** It plays here, so the still says so. */
+  playable?: boolean
   children?: ReactNode
 }) {
-  const [failed, fail] = useState<string[]>([])
-  const [loaded, setLoaded] = useState<string>()
-  const src = [item.still, image].find((url) => url && !failed.includes(url))
   return (
     <div className="@container w-full min-w-0">
-      <div className="flex flex-col gap-3 @[360px]:flex-row">
-        <div
-          aria-hidden="true"
-          className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden self-start rounded-sm bg-sunken text-title-s text-fg-2 @[360px]:w-[108px]"
-        >
-          {item.code ?? '▶'}
-          {src && (
-            <img
-              key={src}
-              alt=""
-              loading="lazy"
-              className="absolute inset-0 size-full object-cover"
-              style={{ opacity: loaded === src ? 1 : 0 }}
-              src={src}
-              onLoad={() => setLoaded(src)}
-              onError={() => fail((urls) => [...urls, src])}
-            />
-          )}
-        </div>
+      <div className="flex flex-col gap-3 @min-[320px]:flex-row">
+        <Still urls={[item.still, image]} playable={playable} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-anywhere">
           <h3 className="text-title-s">
             {item.code && item.code + ' · '}
@@ -218,6 +209,44 @@ export function EpisodePreview({
           <EpisodeSynopsis item={item} />
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The first of `urls` that loads. */
+function Still({
+  urls,
+  playable,
+}: {
+  urls: readonly (string | null | undefined)[]
+  playable: boolean
+}) {
+  const [failed, fail] = useState<ReadonlySet<string>>(new Set())
+  const [loaded, setLoaded] = useState<string>()
+  const src = urls.find((url) => url && !failed.has(url))
+  return (
+    <div
+      aria-hidden="true"
+      className="relative flex aspect-video w-full shrink-0 items-center justify-center self-start overflow-hidden rounded-sm bg-sunken text-fg-2 @min-[320px]:w-[108px]"
+    >
+      {!playable && <Icon name="film" size={24} />}
+      {src && (
+        <img
+          key={src}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 size-full object-cover"
+          style={{ opacity: loaded === src ? 1 : 0 }}
+          src={src}
+          onLoad={() => setLoaded(src)}
+          onError={() => fail(new Set([...failed, src]))}
+        />
+      )}
+      {playable && (
+        <span className="relative flex size-8 items-center justify-center rounded-full bg-canvas text-fg">
+          <PlayIcon />
+        </span>
+      )}
     </div>
   )
 }
@@ -247,12 +276,10 @@ function EpisodeSynopsis({ item }: { item: Preview }) {
           {item.synopsis}
         </p>
         {overflow && (
-          <button
+          <Button
             type="button"
-            className={buttonClass({
-              variant: 'quiet',
-              className: 'min-h-12',
-            })}
+            variant="quiet"
+            className="min-h-12"
             aria-expanded={expanded}
             aria-label={
               (expanded ? 'Recolher' : 'Ler') +
@@ -262,7 +289,7 @@ function EpisodeSynopsis({ item }: { item: Preview }) {
             onClick={() => expand(!expanded)}
           >
             {synopsisLabel(expanded)}
-          </button>
+          </Button>
         )}
       </>
     )

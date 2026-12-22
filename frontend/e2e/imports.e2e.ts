@@ -240,7 +240,9 @@ async function readRssAndRemoveZip(page: Page, info: TestInfo) {
   await rss
     .getByLabel(/^Nome do perfil no Letterboxd/)
     .fill('https://letterboxd.com/olga_farol/')
-  await rss.getByLabel(/^Olga concordou que o Finder leia/).check()
+  await rss
+    .getByRole('checkbox', { name: /^Olga concordou que o Finder leia/ })
+    .check()
   await rss.getByRole('button', { name: 'Ler o perfil' }).click()
   await expect(notice(page)).toContainText('Perfil do Letterboxd lido')
   await expect(section(page, 'Arquivos e perfis')).toContainText('@olga_farol')
@@ -311,7 +313,9 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
 
   const rss = await profile(page)
   await rss.getByLabel(/^Nome do perfil no Letterboxd/).fill('@ninguem_aqui')
-  await rss.getByLabel(/^Lia concordou que o Finder leia/).check()
+  await rss
+    .getByRole('checkbox', { name: /^Lia concordou que o Finder leia/ })
+    .check()
   await rss.getByRole('button', { name: 'Ler o perfil' }).click()
   await expect(
     page.getByRole('form', { name: PROFILE }).getByRole('alert'),
@@ -584,12 +588,12 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   await search.fill('')
   await expect(page).not.toHaveURL(/[?&]q=/)
   await page
-    .locator('details[name="explorar-filtros"] > summary')
+    .locator('button[aria-haspopup="menu"]')
     .filter({ hasText: /^Década/ })
     .click()
   await page
-    .getByRole('list', { name: 'Década' })
-    .getByRole('link', { name: 'anos 2010', exact: true })
+    .getByRole('menu', { name: 'Década' })
+    .getByRole('menuitem', { name: 'anos 2010', exact: true })
     .click()
   await expect(page).toHaveURL(/[?&]decada=2010/)
   await rate('Pequenos Milagres (2019)', 8)

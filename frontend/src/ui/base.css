@@ -251,3 +251,21 @@
     transform: translateY(-50%);
   }
 }
+
+/* The One Velvet Rule (#2731): a velvet marked `data-steps-down` takes the
+ * secondary's look while another velvet holds the window's foot: an action
+ * bar (`bar`, the Cartaz's Enviar) or the Quem já viu? bar on the Session
+ * link (`seen`). Neither knows the other's state, so the page says it. */
+@layer utilities {
+  body:has([data-action-bar]) [data-steps-down~='bar'],
+  .group\/link:has(details[open] [data-seen-bar]) [data-steps-down~='seen'] {
+    border: var(--border-width-stroke) solid var(--color-line-strong);
+    background-color: var(--color-raised);
+    color: var(--color-fg);
+    filter: none;
+
+    &:hover {
+      border-color: var(--color-fg);
+    }
+  }
+}

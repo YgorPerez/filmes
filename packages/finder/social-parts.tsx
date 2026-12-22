@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Text, TextInput, View } from 'react-native'
-import { Choice, label, onBrandLabel, link } from './access'
-import { Artwork, alert, body, heading } from './cinema'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { Choice, label, primaryLabel } from './access'
+import { Artwork, alert, body } from './cinema'
 import type { PersonalClient } from './personal'
 import {
   FLAG_REASON_LABELS,
@@ -9,6 +9,11 @@ import {
   type SocialAction,
   type SocialActions,
 } from './social-views'
+import { TextField } from './text-field'
+import { cn } from './cn'
+import { ReadingRow } from './page-parts'
+import { Button } from './ui/button'
+import { toast } from './toast'
 
 // The pieces Você, Amigos and Listas share on the phone (#2155): where a tap goes, a card with its poster, the
 // text field, the loading and failing lines, and the act of an action with what the server says back.
@@ -36,7 +41,11 @@ export type SocialNav = {
   actor: string
   paired?: boolean
   go: (route: SocialRoute) => void
+  /** Opens a title's page, once her shelves are behind it (#2885). */
+  openTitle?: OpenTitle
 }
+
+export type OpenTitle = (id: string) => void
 
 /** A card of the Entrada pessoal: its poster beside its words. */
 export const card = 'flex-row gap-3 rounded-md bg-sunken p-3'
@@ -67,6 +76,7 @@ export function EntryCard({
   text,
   spoiler,
   cover,
+  open,
   children,
 }: {
   headline?: ReactNode
@@ -75,25 +85,74 @@ export function EntryCard({
   text: string | null
   spoiler: boolean
   cover?: ReactNode
+  /** Opens the title: its name is then a button, and its poster takes a
+   * tap (#2885). */
+  open?: () => void
   children?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
-  return (
-    <View className={card}>
+  const folded = Boolean(text) && spoiler && !shown
+  const words = (
+    <>
+      <Text className={label}>{title}</Text>
+      {details !== '' && <Text className={body}>{details}</Text>}
+    </>
+  )
+  const rest = (
+    <>
+      {text && !folded && <Text className={body}>{text}</Text>}
+      {folded && (
+        <Choice quiet onPress={() => setShown(true)}>
+          <Text className={label}>Mostrar spoiler</Text>
+        </Choice>
+      )}
+      {children}
+    </>
+  )
+  if (open)
+    return (
+      <View className={card}>
+        {cover && (
+          // Touch only: the name is the one stop of the remote and the reader.
+          <Pressable focusable={false} accessible={false} onPress={open}>
+            {cover}
+          </Pressable>
+        )}
+        <View className="flex-1 gap-1">
+          {headline}
+          <Button
+            size="card"
+            focusable
+            accessibilityLabel={title}
+            className="m-[-6px] justify-start gap-1"
+            // The spoiler's button leaves with its press, and the remote
+            // needs a place to stand.
+            hasTVPreferredFocus={shown}
+            onPress={open}
+          >
+            {words}
+          </Button>
+          {rest}
+        </View>
+      </View>
+    )
+  const content = (
+    <>
       {cover}
       <View className="flex-1 gap-1">
         {headline}
-        <Text className={label}>{title}</Text>
-        {details !== '' && <Text className={body}>{details}</Text>}
-        {text && (!spoiler || shown) && <Text className={body}>{text}</Text>}
-        {text && spoiler && !shown && (
-          <Choice quiet onPress={() => setShown(true)}>
-            <Text className={label}>Mostrar spoiler</Text>
-          </Choice>
-        )}
-        {children}
+        {words}
+        {rest}
       </View>
-    </View>
+    </>
+  )
+  // With nothing to press in it, the TV's remote stops on the card itself.
+  return headline || children || folded ? (
+    <View className={card}>{content}</View>
+  ) : (
+    <ReadingRow preferred={shown} className={cn(card, 'p-[9px]')}>
+      {content}
+    </ReadingRow>
   )
 }
 
@@ -121,24 +180,23 @@ export function Field({
   change,
   limit,
   multiline = false,
+  television = Platform.isTV,
 }: {
   title: string
   value: string
   change: (text: string) => void
   limit: number
   multiline?: boolean
+  television?: boolean
 }) {
   return (
-    <TextInput
-      accessibilityLabel={title}
-      placeholder={title}
-      placeholderTextColorClassName="accent-fg-2"
-      selectionColorClassName="accent-brand-ink"
+    <TextField
+      label={title}
+      television={television}
       maxLength={limit}
       multiline={multiline}
       value={value}
       onChangeText={change}
-      className={`${label} min-h-13 self-stretch rounded-md border border-line-strong bg-sunken p-3`}
     />
   )
 }
@@ -204,12 +262,6 @@ export function useRead<T>(read: () => Promise<T>) {
   return { value, reload, set: setValue }
 }
 
-export const backChoice = (back: () => void, words = 'Voltar') => (
-  <Choice quiet onPress={back}>
-    <Text className={link}>{words}</Text>
-  </Choice>
-)
-
 /** Curtir on an item, and its comments: a heart she gives or takes back, and the way to read and write them. */
 export function ReactLine({
   nav,
@@ -263,7 +315,7 @@ export function FlagChoices({
       ...(text.trim() && { text: text.trim() }),
     })
     if (sent) {
-      Alert.alert('Denúncia enviada', 'Um admin vai olhar.')
+      toast('Denúncia enviada. Um admin vai olhar.')
       done()
     }
   }
@@ -291,15 +343,8 @@ export function FlagChoices({
         />
       )}
       <Choice primary onPress={() => void send()}>
-        <Text className={onBrandLabel}>Denunciar</Text>
+        <Text className={primaryLabel}>Denunciar</Text>
       </Choice>
     </View>
   )
 }
-
-/** A heading of a section. */
-export const Heading = ({ children }: { children: ReactNode }) => (
-  <Text accessibilityRole="header" className={heading}>
-    {children}
-  </Text>
-)

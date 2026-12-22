@@ -2,7 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   groupReasons,
+  cardNotes,
   inviteWords,
+  sessionLine,
+  tellFirst,
   sharedAnswer,
   currentReaction,
   voteLabel,
@@ -64,8 +67,36 @@ void test('the invite says where to type the code', () => {
     code: 'QH63Z6',
   }
   assert.equal(
-    inviteWords(invite),
-    'Leia o QR com o celular ou digite o código QH63Z6 em cinema.temestudo.cloud/participar.',
+    inviteWords(invite, true),
+    'Leia o QR com o celular ou digite o código em cinema.temestudo.cloud/participar.',
+  )
+  assert.equal(
+    inviteWords(invite, false),
+    'Digite o código em cinema.temestudo.cloud/participar.',
+  )
+})
+
+void test('an open Sessão reads by who is in it, and by its film once confirmed', () => {
+  const people = members.map((m) => m.name)
+  assert.equal(sessionLine({ people }), 'Bruno, Iara e Teo')
+  assert.equal(
+    sessionLine({ people, filmTitle: 'Cais' }),
+    'Bruno, Iara e Teo · Cais',
+  )
+})
+
+void test('telling comes first once the night is over', () => {
+  const view = { open: true, date: '2026-11-20' }
+  assert.equal(tellFirst(view, '2026-11-20'), false)
+  assert.equal(tellFirst(view, '2026-11-21'), true)
+  assert.equal(tellFirst({ ...view, open: false }, '2026-11-20'), true)
+})
+
+void test('a card says who nominated it and what it broke of the request', () => {
+  assert.deepEqual(cardNotes({}), [])
+  assert.deepEqual(
+    cardNotes({ nomination: 'indicado por Teo', outsideRequest: 'de 1951' }),
+    ['indicado por Teo', 'Fora do pedido: de 1951'],
   )
 })
 

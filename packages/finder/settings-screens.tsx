@@ -1,7 +1,10 @@
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import { Dialog, DialogContent } from './ui/dialog'
+import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
-import { Alert, Modal, ScrollView, Switch, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
-import { Choice, Credential, label, ProfileAvatar } from './access'
+import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
 import {
   MAX_QUALITIES,
@@ -11,67 +14,99 @@ import {
   optionLabel,
   type PlaybackPreferences,
 } from './settings'
-import { useColors } from './palette'
-import { theme } from './theme'
+import { ask } from './question'
+import { toast } from './toast'
 
 const hint = 'text-body-m text-fg-2'
 
-/** The same scopes as the web, with a separate personal sign-in on phones. */
+type MenuEntry = { title: string; lead?: string }
+
+/** Você's rows, in the site's groups and order (`you-landing.tsx`, #2808). */
+const MENU = {
+  'Seu gosto': {
+    taste: { title: 'Meu gosto' },
+    import: { title: 'Importar histórico' },
+  },
+  'Seu registro': {
+    history: { title: 'Histórico' },
+    lists: { title: 'Listas' },
+    stats: { title: 'Estatísticas' },
+    review: { title: 'Retrospectiva' },
+    preview: { title: 'Como os outros me veem' },
+    friends: { title: 'Amigos' },
+  },
+  'Conta e aparelhos': {
+    profile: SETTINGS.profile,
+    device: SETTINGS.device,
+    household: SETTINGS.household,
+    account: SETTINGS.account,
+    site: { title: 'No celular' },
+  },
+} as const
+
+type Groups = typeof MENU
+/** A row of Você, by what it opens. */
+export type MenuRow = {
+  [Group in keyof Groups]: keyof Groups[Group]
+}[keyof Groups]
+
+/** Você: what she can open here, by group, then the ways out of the profile. */
 export function SettingsMenu({
-  restore,
   name,
   avatar,
-  profile,
-  account,
-  device,
-  household,
+  rows,
+  focus,
+  back,
   children,
 }: {
-  restore?: 'account' | 'device' | 'shortcut'
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
-  profile: () => void
-  /** Sua Conta, on a phone only (#2102). */
-  account?: () => void
-  device: () => void
-  household?: () => void
+  /** What each row opens. A row with nothing to open is not drawn: Sua
+   * Conta on a TV (#2102), Importar on a phone. */
+  rows: Partial<Record<MenuRow, () => void>>
+  /** The row she came back from. */
+  focus?: MenuRow
+  back: () => void
+  /** Trocar perfil and Sair do perfil: actions, not pages. */
   children?: ReactNode
 }) {
+  const groups = Object.entries(MENU).flatMap(([title, entries]) => {
+    const shown = (Object.entries(entries) as [MenuRow, MenuEntry][]).flatMap(
+      ([row, entry]) => {
+        const open = rows[row]
+        return open ? [{ row, entry, open }] : []
+      },
+    )
+    return shown.length ? [{ title, shown }] : []
+  })
+  const start = focus && rows[focus] ? focus : groups[0]?.shown[0]?.row
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <BackLink preferred={!start} onPress={back} />
+      <View className="flex-row items-center gap-4">
         {avatar}
-        <Text
-          accessibilityRole="header"
-          className={heading}
-          style={{ flexShrink: 1 }}
-        >
-          {name ?? SETTINGS.menu}
-        </Text>
+        <View className="shrink">
+          <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
+        </View>
       </View>
-      {[
-        [SETTINGS.profile, profile] as const,
-        [SETTINGS.device, device] as const,
-        ...(household ? [[SETTINGS.household, household] as const] : []),
-        ...(account ? [[SETTINGS.account, account] as const] : []),
-      ].map(([area, go]) => (
-        <Choice
-          key={area.title}
-          preferred={
-            restore === 'account'
-              ? area === SETTINGS.account
-              : restore === 'device'
-                ? area === SETTINGS.device
-                : !restore && area === SETTINGS.profile
-          }
-          onPress={go}
-        >
-          <Text className={label}>{area.title}</Text>
-          <Text className={hint}>{area.lead}</Text>
-        </Choice>
-      ))}
-      {children}
+      <View className="gap-6">
+        {groups.map(({ title, shown }) => (
+          <View key={title} className="gap-2">
+            <SectionTitle>{title}</SectionTitle>
+            {shown.map(({ row, entry, open }) => (
+              <ListRow
+                key={row}
+                title={entry.title}
+                detail={entry.lead}
+                preferred={row === start}
+                onPress={open}
+              />
+            ))}
+          </View>
+        ))}
+        {children && <View className="gap-2">{children}</View>}
+      </View>
     </>
   )
 }
@@ -85,45 +120,31 @@ function Picker({
   close: () => void
   children: ReactNode
 }) {
+  // React Native Reusables' Dialog (#2748): a press in the room behind
+  // closes it, as any menu (#2712), and so do Back and Fechar.
   return (
-    <Modal transparent animationType="fade" onRequestClose={close}>
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: theme.color.scrim,
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-        }}
+    <Dialog open onOpenChange={(open) => open || close()}>
+      <DialogContent
+        side="bottom"
+        overlayClassName="bg-scrim opacity-100"
+        className="max-h-[90%] max-w-[620px] self-center p-4"
       >
-        <View
-          className="bg-raised"
-          style={{
-            width: '100%',
-            maxWidth: 620,
-            maxHeight: '90%',
-            borderTopLeftRadius: theme.radius.lg,
-            borderTopRightRadius: theme.radius.lg,
-            padding: 16,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Text
-              accessibilityRole="header"
-              className={label}
-              style={{ flex: 1 }}
-            >
-              {title}
-            </Text>
-            <Choice quiet onPress={close}>
-              <Text className="text-title-s text-brand-ink">Fechar</Text>
-            </Choice>
-          </View>
-          <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>
-            {children}
-          </ScrollView>
+        <View className="flex-row items-center gap-3">
+          <Text accessibilityRole="header" className={label + ' flex-1'}>
+            {title}
+          </Text>
+          <Choice quiet onPress={close}>
+            <Text className="text-title-s text-brand-ink">Fechar</Text>
+          </Choice>
         </View>
-      </View>
-    </Modal>
+        <ScrollView
+          className="m-[-3px]"
+          contentContainerClassName="gap-2 p-[3px] pb-4"
+        >
+          {children}
+        </ScrollView>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -158,9 +179,7 @@ export function PlaybackSettings({
             accessibilityLabel={title + ', ' + value + ', escolher'}
             onPress={() => setChoice(item)}
           >
-            <View
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
-            >
+            <View className="flex-row items-center gap-3 self-stretch">
               <View style={{ flex: 1 }}>
                 <Text className={hint}>{title}</Text>
                 <Text className={label}>{value}</Text>
@@ -216,7 +235,6 @@ export function PreferenceSwitch({
   on: boolean
   toggle: () => void
 }) {
-  const color = useColors()
   return (
     <Choice quiet accessibilityLabel={title} checked={on} onPress={toggle}>
       <View
@@ -230,9 +248,8 @@ export function PreferenceSwitch({
         <Switch
           accessible={false}
           focusable={false}
-          value={on}
-          trackColor={{ true: color.brand, false: color.lineStrong }}
-          thumbColor={color.fg}
+          checked={on}
+          onCheckedChange={toggle}
         />
       </View>
     </Choice>
@@ -366,7 +383,7 @@ export function PinSettings({
       />
       <Choice
         onPress={() => {
-          if (!valid) return Alert.alert('Use quatro números.')
+          if (!valid) return toast('Use quatro números.')
           save({ action: 'pin', person, pin: value })
           setValue('')
         }}
@@ -375,18 +392,22 @@ export function PinSettings({
       </Choice>
       {pin && (
         <Choice
-          quiet
+          danger
           onPress={() =>
-            Alert.alert('Remover o PIN?', SETTINGS.withoutPin, [
-              { text: 'Cancelar', style: 'cancel' },
-              {
-                text: 'Remover',
-                onPress: () => save({ action: 'pin', person, pin: null }),
-              },
-            ])
+            ask({
+              title: 'Remover o PIN?',
+              text: SETTINGS.withoutPin,
+              answers: [
+                {
+                  text: 'Remover',
+                  danger: true,
+                  onPress: () => save({ action: 'pin', person, pin: null }),
+                },
+              ],
+            })
           }
         >
-          <Text className={label}>Remover PIN</Text>
+          <Text className={dangerLabel}>Remover PIN</Text>
         </Choice>
       )}
     </View>

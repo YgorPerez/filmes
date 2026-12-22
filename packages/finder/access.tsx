@@ -1,5 +1,6 @@
 import {
-  useCallback,
+  createContext,
+  useContext,
   useMemo,
   useEffect,
   useState,
@@ -7,19 +8,25 @@ import {
   type Ref,
 } from 'react'
 import { useColors } from './palette'
-import { theme } from './theme'
-import { ink, body, heading, alert } from './cinema'
+import { CHOICE_LABEL, choiceVariant } from './choice-look'
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Dialog, DialogContent } from './ui/dialog'
+import { Text as Words } from './ui/text'
+import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { RatingScale } from './rating-scale'
+import { TextField } from './text-field'
+import { ink, body, alert } from './cinema'
 import {
   BackHandler,
   DeviceEventEmitter,
-  Image,
-  Modal,
-  Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
+  TVFocusGuideView,
 } from 'react-native'
+import type { ViewNode } from './native-refs'
 import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import {
@@ -43,91 +50,42 @@ export function ProfileAvatar({
   size: number
   origin: string
 }) {
-  const round = { width: size, height: size, borderRadius: size / 2 }
   const image = avatarImage(profile.avatar?.id, 'png', origin)
-  if (image)
-    return (
-      <Image
-        accessible={false}
-        source={{ uri: image }}
-        style={{ ...round, alignSelf: 'center' }}
-      />
-    )
+  // React Native Reusables' Avatar (#2748): the image, else her initial.
   return (
-    <Text
+    <Avatar
+      alt={profile.name}
       accessible={false}
-      className={ink}
-      style={{
-        ...round,
-        alignSelf: 'center',
-        textAlign: 'center',
-        fontSize: size / 2,
-        lineHeight: size,
-        backgroundColor: theme.color.lifted,
-      }}
+      className="self-center"
+      style={{ width: size, height: size }}
     >
-      {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
-    </Text>
+      {image && <AvatarImage source={{ uri: image }} />}
+      <AvatarFallback>
+        <Text
+          className={ink + ' text-center'}
+          style={{ fontSize: size / 2, lineHeight: size }}
+        >
+          {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
+        </Text>
+      </AvatarFallback>
+    </Avatar>
   )
 }
 
-/** "Infantil" under a child's name on the picker (#1957). */
+/** "Infantil" under a child's name on the picker (#1957): React Native
+ * Reusables' Badge (#2748), neutral: the amber is the app's opinion of a
+ * film (#2811). */
 function ChildBadge() {
   return (
-    <Text
-      accessible={false}
-      style={{
-        ...theme.text.overline,
-        alignSelf: 'center',
-        paddingHorizontal: theme.radius.sm,
-        paddingVertical: 2,
-        borderRadius: theme.radius.sm,
-        overflow: 'hidden',
-        color: theme.color.onMark,
-        backgroundColor: theme.color.mark,
-      }}
-    >
-      {CHILD_BADGE}
-    </Text>
+    <Badge accessible={false} variant="secondary">
+      <Words>{CHILD_BADGE}</Words>
+    </Badge>
   )
 }
 
-/** The site's classes for a choice, on the phone and the TV (#2150): only
- * focus draws a ring; a selected choice is filled (#2101), so the chosen
- * quality never reads as the focused one. */
-function choiceClass(kind: {
-  compact: boolean
-  excluded?: boolean
-  selected?: boolean
-  quiet: boolean
-  card: boolean
-  primary: boolean
-}) {
-  const fill = kind.excluded
-    ? 'bg-excluded'
-    : kind.primary
-      ? 'bg-brand active:opacity-82'
-      : kind.selected
-        ? 'bg-brand-tint'
-        : kind.quiet || kind.card
-          ? 'bg-transparent'
-          : 'bg-sunken'
-  return [
-    kind.compact
-      ? 'min-h-12 min-w-12 max-w-full justify-center rounded-full border-[3px] border-transparent'
-      : 'min-h-[50px] min-w-12 max-w-full justify-center gap-2 rounded-md border-[3px] border-transparent',
-    kind.compact
-      ? 'px-3 py-1'
-      : kind.card
-        ? 'p-[3px]'
-        : kind.quiet
-          ? 'px-1.5 py-2.5'
-          : 'px-3.5 py-2.5',
-    kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
-    fill,
-    kind.excluded || kind.primary ? '' : 'focus:bg-lifted active:bg-lifted',
-  ].join(' ')
-}
+/** A choice in a grid of them is as tall as the others of its row, one of
+ * whose words may take two lines (`ActionCell`). */
+export const FillsCell = createContext(false)
 
 export function Choice({
   ref,
@@ -142,14 +100,17 @@ export function Choice({
   quiet = false,
   card = false,
   primary = false,
+  danger = false,
+  disabled,
   preferred = false,
-  restore = false,
   width,
   testID,
 }: {
-  onPress: () => void
-  ref?: Ref<View>
-  // The tag Android TV focus reports in FinderFocus (MainActivity).
+  /** Optional when a primitive's trigger gives it (`DropdownMenuTrigger
+   * asChild`, #2748). */
+  onPress?: () => void
+  ref?: Ref<ViewNode>
+  // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
   children: ReactNode
   accessibilityLabel?: string
@@ -161,47 +122,46 @@ export function Choice({
   quiet?: boolean
   card?: boolean
   primary?: boolean
+  /** The error outline, for what cannot be undone (Excluir, Bloquear). */
+  danger?: boolean
+  /** Off: neutral, out of reach. Its words take the Button's colour, so
+   * they are a `Text` of ui/text.tsx without a class. */
+  disabled?: boolean
   preferred?: boolean
-  restore?: boolean
   width?: number
 }) {
-  const focus = useCallback(
-    (node: View | null) => {
-      node?.focus()
-      if (typeof ref === 'function') return ref(node)
-      if (ref) ref.current = node
-    },
-    [ref],
-  )
+  const fills = useContext(FillsCell)
   return (
-    <Pressable
-      ref={restore ? focus : ref}
+    <Button
+      ref={ref}
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
       accessibilityState={
-        checked === undefined ? { selected, expanded } : { checked }
+        checked === undefined
+          ? { selected, expanded, disabled }
+          : { checked, disabled }
       }
       hasTVPreferredFocus={preferred}
+      disabled={disabled}
       onPress={onPress}
       testID={testID}
-      className={choiceClass({
-        compact,
-        excluded,
-        selected,
-        quiet,
-        card,
-        primary,
-      })}
+      variant={choiceVariant({ compact, quiet, card, primary, danger })}
+      size={compact ? 'chip' : card ? 'card' : 'default'}
+      selected={selected}
+      excluded={excluded}
       style={{ width }}
+      className={fills ? 'grow' : undefined}
     >
       {children}
-    </Pressable>
+    </Button>
   )
 }
-export const label = 'text-title-s text-fg'
-/** The words on the brand red, which stays dark in the light palette. */
-export const onBrandLabel = 'text-title-s text-on-brand'
+export const label = CHOICE_LABEL.secondary
+/** A danger choice's words (Excluir, Bloquear), in the error colour. */
+export const dangerLabel = CHOICE_LABEL.danger
+/** The words on the screen's one velvet choice. */
+export const primaryLabel = CHOICE_LABEL.primary
 /** A quiet choice's words that leave or go back (Sair, Voltar). */
 export const link = 'text-title-s text-brand-ink'
 export function Credential({
@@ -211,6 +171,7 @@ export function Credential({
   change,
   secret,
   television,
+  preferred = !secret && !value,
   submit,
 }: {
   limit?: number
@@ -219,28 +180,18 @@ export function Credential({
   change: (value: string) => void
   secret: boolean
   television: boolean
+  preferred?: boolean
   /** The keyboard's Enter sends the form, as a web form's last field does;
    * none, it moves to the next field. */
   submit?: () => void
 }) {
-  const [editing, setEditing] = useState(false)
-  if (television && !editing)
-    return (
-      <Choice preferred={!secret && !value} onPress={() => setEditing(true)}>
-        <Text className={label}>
-          {value ? (secret ? '••••••••' : value) : title}
-        </Text>
-      </Choice>
-    )
   return (
-    <TextInput
-      accessibilityLabel={title}
-      placeholder={title}
-      placeholderTextColorClassName="accent-fg-2"
-      autoFocus={television}
+    <TextField
+      label={title}
+      television={television}
+      preferred={preferred}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
-      selectionColorClassName="accent-brand-ink"
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={limit ?? (secret ? 128 : 48)}
@@ -248,15 +199,6 @@ export function Credential({
       onChangeText={change}
       returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit}
-      onBlur={() => setEditing(false)}
-      className={label + ' bg-sunken border-line-strong'}
-      style={{
-        minHeight: 52,
-        padding: 12,
-        borderWidth: 1,
-        borderRadius: theme.radius.md,
-        alignSelf: 'stretch',
-      }}
     />
   )
 }
@@ -267,12 +209,15 @@ export function Login({
   signIn,
   refused,
   pair,
+  returned = false,
 }: {
   television: boolean
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
   pair: () => void
+  /** She came back from the pairing: the TV's focus is where she left. */
+  returned?: boolean
 }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -282,9 +227,7 @@ export function Login({
   }, [editing, identifier, password])
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        Acesso da Casa
-      </Text>
+      <PageTitle>Acesso da Casa</PageTitle>
       <Text className={body}>
         {television
           ? 'Use a senha da Casa ou leia o QR com o celular.'
@@ -295,30 +238,35 @@ export function Login({
           Confira o identificador e a senha da Casa.
         </Text>
       )}
-      <HouseholdSignIn
-        setting={false}
-        field={(name, title) => (
-          <Credential
-            key={name}
-            television={television}
-            title={title}
-            secret={name === 'senha'}
-            value={name === 'senha' ? password : identifier}
-            change={name === 'senha' ? setPassword : setIdentifier}
-            submit={
-              name === 'senha' && identifier && password
-                ? () => signIn(identifier, password)
-                : undefined
-            }
-          />
-        )}
-        submit={(title) => (
-          <Choice primary onPress={() => signIn(identifier, password)}>
-            <Text className={onBrandLabel}>{title}</Text>
-          </Choice>
-        )}
-      />
-      <Choice onPress={pair}>
+      {/* Left has nothing beside the fields: the TV would jump to the
+          narrower link under them (#2884). */}
+      <TVFocusGuideView trapFocusLeft style={{ gap: 16 }}>
+        <HouseholdSignIn
+          setting={false}
+          field={(name, title) => (
+            <Credential
+              key={name}
+              television={television}
+              title={title}
+              secret={name === 'senha'}
+              preferred={!returned && name !== 'senha' && !identifier}
+              value={name === 'senha' ? password : identifier}
+              change={name === 'senha' ? setPassword : setIdentifier}
+              submit={
+                name === 'senha' && identifier && password
+                  ? () => signIn(identifier, password)
+                  : undefined
+              }
+            />
+          )}
+          submit={(title) => (
+            <Choice primary onPress={() => signIn(identifier, password)}>
+              <Text className={primaryLabel}>{title}</Text>
+            </Choice>
+          )}
+        />
+      </TVFocusGuideView>
+      <Choice preferred={returned} onPress={pair}>
         <Text className={label}>
           {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
         </Text>
@@ -356,9 +304,7 @@ export function PinPrompt({
   }, [backToPicker, cancel, status])
   return (
     <>
-      <Text accessibilityRole="header" className={heading}>
-        PIN de {profile.name}
-      </Text>
+      <PageTitle>PIN de {profile.name}</PageTitle>
       {status === 'failed' && (
         <Text accessibilityRole="alert" className={alert}>
           Confira o PIN ou tente de novo em um minuto.
@@ -382,7 +328,7 @@ export function PinPrompt({
               void attempt.submit(unlock, pin, done, () => setStatus('failed'))
             }}
           >
-            <Text className={onBrandLabel}>Desbloquear</Text>
+            <Text className={primaryLabel}>Desbloquear</Text>
           </Choice>
           <Choice onPress={cancel}>
             <Text className={label}>Cancelar</Text>
@@ -394,6 +340,18 @@ export function PinPrompt({
 }
 
 const CONTINUE = 'viewers/continue'
+
+/** Back closes the choice of a group, not the app (#2884). */
+function LeavesGroup({ leave }: { leave: () => void }) {
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave()
+      return true
+    })
+    return () => listener.remove()
+  }, [leave])
+  return null
+}
 
 export function Viewers({
   unlock,
@@ -476,12 +434,26 @@ export function Viewers({
           onPress={select}
           compact
         >
-          <ProfileAvatar profile={profile} size={32} origin={origin} />
-          <Text className={label}>
-            {active ? '✓ ' : ''}
-            {profile.name}
-          </Text>
+          <View className="flex-row items-center gap-2">
+            <ProfileAvatar profile={profile} size={32} origin={origin} />
+            <Text className={label}>
+              {active ? '✓ ' : ''}
+              {profile.name}
+            </Text>
+          </View>
         </Choice>
+      )}
+      row={(choices, title) => (
+        // Who chooses goes on its title's line, so the TV's first screen
+        // holds Continuar.
+        <View
+          className={
+            'flex-row flex-wrap gap-3' + (title ? ' items-center' : '')
+          }
+        >
+          {title && <SectionTitle>{title}</SectionTitle>}
+          {choices}
+        </View>
       )}
       choice={(profile, { selected, chooser, preferred, toggle }) => (
         <Choice
@@ -532,8 +504,9 @@ export function Viewers({
           {text}
         </Text>
       )}
-      mode={(title, toggle) => (
+      mode={(title, toggle, group) => (
         <Choice quiet onPress={toggle}>
+          {group && <LeavesGroup leave={toggle} />}
           <Text className={label}>{title}</Text>
         </Choice>
       )}
@@ -544,23 +517,48 @@ export function Viewers({
           testID={CONTINUE}
           onPress={() => start(group, chooser)}
         >
-          <Text className={onBrandLabel}>{title}</Text>
+          <Text className={primaryLabel}>{title}</Text>
         </Choice>
       )}
     />
   )
 }
 
-export function Ratings({
-  viewers,
-  save,
-}: {
+type RatingStatus =
+  | 'idle'
+  | 'editing'
+  | 'saving'
+  | 'saved'
+  | 'failed'
+  | 'pending'
+
+type RatingsProps = {
   viewers: Profile[]
   save: (ratings: Record<string, number>) => Promise<void | 'pending'>
+}
+
+/** Registrar que vi, then each viewer's Nota. `frame` lays it out among
+ * other actions: `open` once it is more than its button. */
+export function Ratings({
+  frame,
+  ...props
+}: RatingsProps & {
+  frame?: (content: ReactNode, open: boolean) => ReactNode
 }) {
-  const [status, setStatus] = useState<
-    'idle' | 'editing' | 'saving' | 'saved' | 'failed' | 'pending'
-  >('idle')
+  const [status, setStatus] = useState<RatingStatus>('idle')
+  const steps = <RatingSteps {...props} status={status} setStatus={setStatus} />
+  return frame ? frame(steps, status !== 'idle') : steps
+}
+
+function RatingSteps({
+  viewers,
+  save,
+  status,
+  setStatus,
+}: RatingsProps & {
+  status: RatingStatus
+  setStatus: (status: RatingStatus) => void
+}) {
   const [ratings, setRatings] = useState<Record<string, number>>({})
   const [index, setIndex] = useState(0)
   const viewer = viewers[index]
@@ -570,20 +568,24 @@ export function Ratings({
   }
   if (status === 'pending')
     return (
-      <Text className={label}>
-        Salvo neste aparelho. Sem conflito, o envio é automático quando houver
-        conexão.
-      </Text>
+      <ReadingRow preferred className="mx-[-8px] px-[5px]">
+        <Text className={label}>
+          Salvo neste aparelho. Sem conflito, o envio é automático quando houver
+          conexão.
+        </Text>
+      </ReadingRow>
     )
   if (status === 'saved')
-    return <Text className={label}>Assistida sincronizada.</Text>
+    return (
+      <ReadingRow preferred className="mx-[-8px] px-[5px]">
+        <Text className={label}>Assistida sincronizada.</Text>
+      </ReadingRow>
+    )
   if (status === 'idle')
     return (
       <Choice onPress={() => setStatus('editing')}>
-        <Text className={label}>
-          {viewers.length === 1
-            ? 'Registrar que assisti'
-            : 'Registrar que assistimos'}
+        <Text className={label + ' text-center'}>
+          {viewers.length === 1 ? 'Registrar que vi' : 'Registrar que vimos'}
         </Text>
       </Choice>
     )
@@ -595,18 +597,7 @@ export function Ratings({
         scale={(title) => (
           <View style={{ gap: 8 }}>
             <Text className={label}>{title} (opcional)</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {Array.from({ length: 10 }, (_, i) => (
-                <Choice
-                  key={i}
-                  accessibilityLabel={'Nota ' + (i + 1)}
-                  preferred={i === 0}
-                  onPress={() => advance(i + 1)}
-                >
-                  <Text className={label}>{i + 1}</Text>
-                </Choice>
-              ))}
-            </View>
+            <RatingScale focus choose={advance} />
           </View>
         )}
         skip={(title) => (
@@ -639,20 +630,22 @@ export function Ratings({
           <Text className={label}>Rever notas</Text>
         </Choice>
       )}
-      {status !== 'saving' && (
-        <Choice
-          primary
-          onPress={() => {
-            setStatus('saving')
-            void save(ratings).then(
-              (result) => setStatus(result ?? 'saved'),
-              () => setStatus('failed'),
-            )
-          }}
-        >
-          <Text className={onBrandLabel}>Salvar</Text>
-        </Choice>
-      )}
+      {/* It stays while it saves: the TV's focus is on it (#2884). */}
+      <Choice
+        preferred
+        onPress={() => {
+          if (status === 'saving') return
+          setStatus('saving')
+          void save(ratings).then(
+            (result) => setStatus(result ?? 'saved'),
+            () => setStatus('failed'),
+          )
+        }}
+      >
+        <Text className={label}>
+          {status === 'saving' ? 'Salvando…' : 'Salvar'}
+        </Text>
+      </Choice>
     </>
   )
 }
@@ -668,6 +661,7 @@ export function WatchTogether({
   viewers: Profile[]
   apply: (viewers: Profile[]) => void
 }) {
+  const color = useColors()
   const [draft, setDraft] = useState<Profile[]>()
   const [locked, setLocked] = useState<Profile>()
   function close() {
@@ -686,14 +680,15 @@ export function WatchTogether({
           </Text>
         </View>
       </Choice>
-      {draft && (
-        <Modal transparent animationType="slide" onRequestClose={close}>
-          <View className="flex-1 justify-end bg-scrim">
-            <ScrollView
-              className="max-h-[84%] rounded-t-[24px] bg-canvas"
-              contentContainerClassName="gap-3 p-5"
-            >
-              {locked ? (
+      <Dialog open={!!draft} onOpenChange={(open) => open || close()}>
+        <DialogContent
+          side="bottom"
+          overlayClassName="bg-scrim opacity-100"
+          className="max-h-[85%] bg-raised"
+        >
+          <ScrollView className="grow-0" contentContainerClassName="gap-3 p-5">
+            {draft &&
+              (locked ? (
                 <PinPrompt
                   profile={locked}
                   television={false}
@@ -715,9 +710,7 @@ export function WatchTogether({
                 />
               ) : (
                 <>
-                  <Text accessibilityRole="header" className={heading}>
-                    Assistir junto
-                  </Text>
+                  <SectionTitle>Assistir junto</SectionTitle>
                   <Text className={label}>Quem escolhe</Text>
                   {draft.map((profile) => (
                     <Choice
@@ -760,9 +753,7 @@ export function WatchTogether({
                           <Text
                             className={label}
                             style={{
-                              color: selected
-                                ? theme.color.brandInk
-                                : theme.color.fg,
+                              color: selected ? color.brandInk : color.fg,
                             }}
                           >
                             {selected ? '✓ ' : ''}
@@ -778,17 +769,16 @@ export function WatchTogether({
                       close()
                     }}
                   >
-                    <Text className={onBrandLabel}>Confirmar</Text>
+                    <Text className={primaryLabel}>Confirmar</Text>
                   </Choice>
                   <Choice quiet onPress={close}>
                     <Text className={link}>Cancelar</Text>
                   </Choice>
                 </>
-              )}
-            </ScrollView>
-          </View>
-        </Modal>
-      )}
+              ))}
+          </ScrollView>
+        </DialogContent>
+      </Dialog>
     </View>
   )
 }

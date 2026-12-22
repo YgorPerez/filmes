@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
@@ -824,7 +825,7 @@ function optionRows(
     picture: {
       label: picture.label,
       value: chosen(picture),
-      icon: <Icon name="film" size={20} />,
+      icon: <Icon name="picture" size={20} />,
       list: picture,
     },
     appearance,
@@ -1026,10 +1027,9 @@ function VlcOptions({
             Áudio em {spokenLabel([options.language])} não confirmado. Talvez
             você precise escolher a faixa no VLC.
           </p>
-          <select
+          <NativeSelect
             ref={picker}
             aria-label="Fonte para o VLC"
-            className="min-h-11 w-full min-w-0 bg-raised"
             disabled={checking}
             value={selected}
             onChange={(e) => {
@@ -1038,11 +1038,11 @@ function VlcOptions({
             }}
           >
             {options.files.map((d, i) => (
-              <option key={d.fileId} value={i}>
+              <NativeSelectOption key={d.fileId} value={i}>
                 {sourceLabel(d)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           <VlcGuidance resume={confirmed} />
           <span role="status">{status}</span>
           <button
@@ -1346,10 +1346,11 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
 
 /** At the top, the way back and Detalhes; what is playing is in the bar. */
 function TopBar({
-  details,
+  open,
   children,
 }: {
-  details?: () => void
+  /** Opens Detalhes, when there is something to tell. */
+  open?: BarActionsProps['open']
   children?: ReactNode
 }) {
   return (
@@ -1366,12 +1367,12 @@ function TopBar({
       >
         <Icon name="back" />
       </button>
-      {details && (
+      {open && (
         <button
           type="button"
           aria-haspopup="dialog"
           aria-label="Detalhes"
-          onClick={details}
+          onClick={(event) => open('details', event.currentTarget)}
           className={control}
         >
           <InlineIcon name="info" />
@@ -1801,7 +1802,7 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar details={details && (() => row.open('details'))}>
+        <TopBar open={details && row.open}>
           <SubtitleNudge delay={delay} />
         </TopBar>
         {!panel && <Center />}
@@ -2314,7 +2315,8 @@ function PlaybackControls({
         open={(kind, trigger) => {
           opener.current =
             trigger ?? (document.activeElement as HTMLElement | null)
-          setPanel(kind)
+          // Its own button closes it too, as a tap outside does.
+          setPanel((current) => (current === kind ? undefined : kind))
         }}
       />
       <OverPicture

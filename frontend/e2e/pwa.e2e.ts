@@ -104,7 +104,7 @@ test(
     await page.goto('/explorar')
     await saved(page)
     const film = page
-      .locator('[aria-label="Filmes"] a[href^="/filme/"]')
+      .locator('[aria-label="Títulos"] a[href^="/filme/"]')
       .first()
     await expect(film).toBeVisible()
     await context.setOffline(true)
@@ -583,7 +583,11 @@ test.describe('Apple installation', () => {
   })
 })
 
-test('desktop leaves installation to the browser', async ({ page }) => {
+test('desktop leaves installation to the browser', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'an Android phone gets the Finder app instead')
   await loginAsBruno(page)
   await page.goto('/voce')
   await reactHydrated(

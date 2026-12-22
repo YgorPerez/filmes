@@ -775,7 +775,7 @@ export const SESSIONS = {
 
   list: {
     title: 'Sessões',
-    create: 'Nova Sessão',
+    create: 'Pedir filme',
     filters: 'Filtrar Sessões',
     all: 'Todas',
     pending: 'Para contar',
@@ -788,17 +788,17 @@ export const SESSIONS = {
     pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
     feedback: 'Contar como foi',
-    /** "Viram <title>": the title set apart in italic (#1427). */
+    /** "Viram <title>". */
     saw: 'Viram',
     outside: 'Viram um filme fora do Catálogo',
     nothing: 'Não viram nada',
     /** A row's state (#272). */
     /** Her Sessions' Estatísticas (#623). */
     stats: 'Estatísticas',
-    toTell: 'para contar',
+    toTell: 'Para contar',
     /** Open on the day it was opened: nothing to tell yet (#936). */
-    open: 'aberta',
-    told: 'contada',
+    open: 'Aberta',
+    told: 'Contada',
     /** After the open Session's first three titles (#272). */
     more: (count: number) => ` e mais ${count}`,
     /** The row's caption: who watched, "Você" first (#1427). */
@@ -954,7 +954,6 @@ export const SESSIONS = {
       hint: 'Quem você segue e as Pessoas de que você cuida.',
       placeholder: 'Buscar pelo nome',
       list: 'Pessoas para chamar',
-      choose: 'Escolha',
       none: 'Ninguém com esse nome.',
       create: 'Criar pessoa nova',
       createNamed: (name: string) => `Criar pessoa nova: ${name}`,
@@ -1087,7 +1086,6 @@ export const SESSIONS = {
     triggersHint:
       'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
     similar: 'Parecido com',
-    similarHint: 'IDs do IMDb (tt…), separados por vírgula',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
     /** The "Já vi?" of the Sessão's Filtros (#1294). */
@@ -1267,7 +1265,6 @@ export const SURPRISE = {
   /** Accepting the drawn film (#935). */
   accept: 'Hoje é este',
   other: 'Outro',
-  drop: 'Deixa pra lá',
   done: 'Todos os filmes da lista já saíram no sorteio.',
   again: 'Sortear de novo',
   /** For the reader while the draw comes (#1041). */

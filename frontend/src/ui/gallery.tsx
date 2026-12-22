@@ -1,17 +1,10 @@
-import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
+import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
-import {
-  TitleSearch,
-  suggestionHeading,
-  galleryHeading,
-  suggestionDetail,
-  otherKind,
-  galleryLimit,
-} from '@filmes/finder/title-search'
+import { titlePath } from '#/content/paths'
+import { TitleSearch } from '@filmes/finder/title-search'
 import {
   chipWords,
   filtersOn,
-  moreOn,
   otherChips,
   shelfChoices,
   ratingChoices,
@@ -31,23 +24,19 @@ import {
   offersOf,
   type GalleryOffer,
   type GallerySearch,
-  GALLERY_SORTS,
   galleryHref,
   withListState,
   GALLERY_AGE_RATINGS,
-  GALLERY_PATH,
   rateModeHref,
   searchOnly,
-  GALLERY_PARAMS,
   LIST_GROUPS,
-  triName,
   type ListState,
   newSessionLike,
   type NominationSession,
 } from '#/content/gallery-search'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
-import { VisitorRow } from './open-page'
-import { Segmented, SegmentedLinks } from './ds/segmented'
+import { VisitorActions } from './open-page'
+import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
   GALLERY,
@@ -78,32 +67,28 @@ import {
 import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { closeOnOutside } from './ds/sheet-behaviour'
+import { Menu, MenuLink } from './ds/popover'
+import { ListFilterControls, useLearned, TriToggle } from './list-filters'
+import { SeenAndRating } from './seen-and-rating'
+import { ServiceLogo } from './explore-tabs'
 import {
-  SeenAndRating,
-  ListFilterControls,
-  useLearned,
-  TriToggle,
-} from './list-filters'
-import { ServiceLogo, ExploreTabs } from './explore-tabs'
-import { controlValues } from './session-actions'
+  ExploreHeader,
+  FiltersButton,
+  HighlightChips,
+  KindChips,
+  ModeLink,
+  ShelfChips,
+  ChipLink,
+} from './explore-header'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
-import {
-  buttonClass,
-  MENU_LABEL,
-  MENU_ROW,
-  MENU_PANEL,
-  POSTER_SLOT,
-} from './ds/button-class'
+import { buttonClass, MENU_LABEL } from './ds/button-class'
 import { Select, TextField } from './ds/field'
-import { FilterFields } from './ds/filter-fields'
-import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
-import { FinderCard } from './ds/finder-card'
-import { Poster, PosterCardSkeleton } from './ds/poster'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
+import { CardMenu } from './ds/card-menu'
 import { takeSheet } from './came-from'
-import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
@@ -112,10 +97,9 @@ import type { MorePages } from './feed'
 
 // The filter sheet's year shortcuts and offer types (#1177, map #1173). "Este ano" and "Ano passado" are one choice
 // of three, the year counted by the engine's Today. With a service on, "O que conta no serviço" says which offers
-// count: assinatura and grátis ou com anúncios as before (#559), aluguel and compra when she asks. Over the sheet's
-// draft (`set`), or as a plain form's fields: the form always shows the offers, since a box there turns no service
-// on, and the address drops an `oferta` with no service. "Lançamento" shows above the years (#1235): alone, "Este
-// ano" read as "watched this year".
+// count: assinatura and grátis ou com anúncios as before (#559), aluguel and compra when she asks, over the sheet's
+// draft (`set`); the address drops an `oferta` with no service. "Lançamento" shows above the years (#1235): alone,
+// "Este ano" read as "watched this year".
 
 const YEAR_OPTIONS = [
   { value: '', label: GALLERY.yearAny },
@@ -133,44 +117,12 @@ const serviceOn = (search: GallerySearch) =>
 const toggled = (on: ReadonlyArray<GalleryOffer>, offer: GalleryOffer) =>
   on.includes(offer) ? on.filter((o) => o !== offer) : [...on, offer]
 
-/** One offer: a chip over the draft (`onToggle`), or a plain form's box. */
-function OfferToggle({
-  offer,
-  on,
-  onToggle,
-}: {
-  offer: GalleryOffer
-  on: boolean
-  onToggle?: () => void
-}) {
-  if (onToggle)
-    return (
-      <TriChip
-        label={GALLERY.offerNames[offer]}
-        state={on ? 'include' : 'none'}
-        onCycle={onToggle}
-      />
-    )
-  return (
-    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-control-s">
-      <input
-        type="checkbox"
-        name="oferta"
-        value={offer}
-        defaultChecked={on}
-        className="size-5 accent-brand"
-      />
-      {GALLERY.offerNames[offer]}
-    </label>
-  )
-}
-
 function Offers({
   search,
   set,
 }: {
   search: GallerySearch
-  set?: (next: GallerySearch) => void
+  set: (next: GallerySearch) => void
 }) {
   const on = offersOf(search)
   return (
@@ -178,19 +130,17 @@ function Offers({
       <legend className="mb-1.5 p-0 text-control-s">{GALLERY.offers}</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         {GALLERY_OFFERS.map((offer) => (
-          <OfferToggle
+          <TriChip
             key={offer}
-            offer={offer}
-            on={on.includes(offer)}
-            onToggle={
-              set &&
-              (() =>
-                set(
-                  gallerySearch({
-                    ...search,
-                    oferta: offerField(toggled(on, offer)),
-                  }),
-                ))
+            label={GALLERY.offerNames[offer]}
+            state={on.includes(offer) ? 'include' : 'none'}
+            onCycle={() =>
+              set(
+                gallerySearch({
+                  ...search,
+                  oferta: offerField(toggled(on, offer)),
+                }),
+              )
             }
           />
         ))}
@@ -206,8 +156,8 @@ function GalleryOfferFilters({
   services = true,
 }: {
   search: GallerySearch
-  /** Writes the sheet's draft; none, the fields of a plain form. */
-  set?: (next: GallerySearch) => void
+  /** Writes the sheet's draft. */
+  set: (next: GallerySearch) => void
   /** The page has the streaming services: the rating mode has none. */
   services?: boolean
 }) {
@@ -216,39 +166,30 @@ function GalleryOfferFilters({
       <Segmented
         label={GALLERY.year}
         showLabel
-        name={set ? undefined : 'ano'}
         options={YEAR_OPTIONS}
-        onReselect={
-          set && (() => set(gallerySearch({ ...search, ano: undefined })))
-        }
+        onReselect={() => set(gallerySearch({ ...search, ano: undefined }))}
         value={search.ano ?? ''}
         onChange={(value) =>
-          set?.(gallerySearch({ ...search, ano: value || undefined }))
+          set(gallerySearch({ ...search, ano: value || undefined }))
         }
       />
       {/* Why it is beside the Década, and not one of its chips (#1556). */}
       <p className="-mt-2 text-caption text-fg-2">{GALLERY.yearHint}</p>
-      {services && (set === undefined || serviceOn(search)) && (
-        <Offers search={search} set={set} />
-      )}
+      {services && serviceOn(search) && <Offers search={search} set={set} />}
     </>
   )
 }
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
-// small menu under it, and Já vi, the toggle triplo right in the row (#1543: Tanto faz · Já vi · Não vi, one tap, no
-// menu). Every choice is a link to the Galeria with it (a list value turned on or off, a minimum, a mark), so the
-// menus work before the JavaScript; with it (`go`), a tap stays on the page and closes the menu. A chip with its
-// filter on is on the velvet's tint and says what is on. One menu opens at a time (the `<details>` share a `name`); a
-// tap outside or Esc closes it. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
+// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, the toggle triplo right in the row (#1543:
+// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value turned on
+// or off, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
+// velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
 // without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
 // each one.
 
 /** The address of a choice: the Galeria's, or the rating mode's. */
 type HrefOf = (next: GallerySearch) => string
-
-/** The `name` the chips' menus share, so one opens at a time. */
-const QUICK_MENUS = 'explorar-filtros'
 
 export type Choice<S = GallerySearch> = ExploreChoice<S>
 
@@ -269,6 +210,9 @@ type QuickMenuProps<S> = {
   /** A narrower chip that gives way to its row, its words cut short
    * rather than wrapping the row (the Grade de sementes's, #1646). */
   dense?: boolean
+  /** Under 900px the chip is a button that opens this in place of the
+   * menu: Gênero's full screen (spec #2709 D7, #2717). */
+  onPhone?: () => void
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
@@ -285,126 +229,126 @@ export function QuickMenu<S = GallerySearch>({
   hrefOf = galleryHref as (next: S) => string,
   end = false,
   dense = false,
+  onPhone,
 }: QuickMenuProps<S>) {
-  const details = useRef<HTMLDetailsElement | null>(null)
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
+  const size = dense ? 'seat-dense' : 'seat'
+  const text = shortWords ?? words ?? chipWords(name, on, single)
   return (
-    <details
-      ref={(element) => {
-        details.current = element
-        return closeOnOutside(element)
-      }}
-      name={QUICK_MENUS}
-      className={cx('group min-[560px]:relative', dense && 'min-w-0')}
-    >
-      <QuickSummary
-        dense={dense}
-        active={on.length > 0}
-        label={shortWords ? words : undefined}
-        text={shortWords ?? words ?? chipWords(name, on, single)}
-      />
-      <div
-        className={cx(
-          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
-          end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
-        )}
-      >
-        <QuickChoices
-          name={name}
-          choices={choices}
-          go={go}
-          hrefOf={hrefOf}
-          close={() => {
-            if (details.current) details.current.open = false
-          }}
+    <>
+      {onPhone && (
+        <PhoneChip
+          onOpen={onPhone}
+          size={size}
+          on={on.length > 0}
+          text={text}
         />
+      )}
+      <Menu
+        label={shortWords ? words : undefined}
+        title={name}
+        align={end ? 'end' : 'start'}
+        triggerClassName={cx(
+          'group',
+          buttonClass({
+            size,
+            selected: on.length > 0,
+            className: 'max-w-full',
+          }),
+          onPhone && 'max-[900px]:hidden',
+        )}
+        trigger={
+          <>
+            <span className="max-w-[24ch] truncate">{text}</span>
+            <Icon
+              name="chevronDown"
+              size={16}
+              className="-ml-0.5 shrink-0 transition-transform duration-(--duration-state) group-data-popup-open:rotate-180"
+            />
+          </>
+        }
+      >
+        <QuickChoices choices={choices} go={go} hrefOf={hrefOf} />
         {foot && (
           <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
         )}
-      </div>
-    </details>
+      </Menu>
+    </>
   )
 }
 
-function QuickSummary({
-  dense,
-  active,
-  label,
+/** Under 900px, a chip that opens its facet's screen (#2717). */
+function PhoneChip({
+  onOpen,
+  size,
+  on,
   text,
 }: {
-  dense: boolean
-  active: boolean
-  label?: string
+  onOpen: () => void
+  size: 'seat' | 'seat-dense'
+  on: boolean
   text: string
 }) {
   return (
-    <summary
-      aria-label={label}
-      className={cx(
-        'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
-        dense ? 'px-2' : 'px-3',
-        active
-          ? 'border-brand-ink bg-brand-tint text-brand-ink'
-          : 'border-line-strong bg-raised text-fg hover:border-fg',
-      )}
+    <Button
+      type="button"
+      onClick={onOpen}
+      size={size}
+      selected={on}
+      className="max-w-full min-[900px]:hidden"
     >
       <span className="max-w-[24ch] truncate">{text}</span>
-      <Icon
-        name="chevronDown"
-        size={16}
-        className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180"
-      />
-    </summary>
+      <Icon name="chevronRight" size={16} className="-ml-0.5 shrink-0" />
+    </Button>
   )
 }
 
 function QuickChoices<S>({
-  name,
   choices,
   go,
   hrefOf,
-  close,
-}: Pick<QuickMenuProps<S>, 'name' | 'choices' | 'go'> & {
+}: Pick<QuickMenuProps<S>, 'choices' | 'go'> & {
   hrefOf: (next: S) => string
-  close: () => void
 }) {
   return (
-    <ul aria-label={name} className="flex flex-col">
+    <>
       {choices.map((choice) => (
-        <li key={choice.key}>
-          <AppLink
-            href={hrefOf(choice.next)}
-            aria-current={choice.on ? 'true' : undefined}
-            onClick={
-              go &&
-              ((event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey) return
-                event.preventDefault()
-                close()
-                go(choice.next)
-              })
-            }
-            className={cx(
-              'flex min-h-11 items-center gap-2 rounded-sm px-3 text-control-s no-underline hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
-              choice.on ? 'font-bold text-brand-ink' : 'text-fg',
-            )}
-          >
-            {choice.logo && (
-              <ServiceLogo
-                name={choice.logo.name}
-                logo={choice.logo.logo}
-                className="size-6"
-              />
-            )}
-            <span className="flex-1">{choice.label}</span>
-            {choice.on && <Icon name="check" size={16} />}
-          </AppLink>
-        </li>
+        <MenuLink
+          key={choice.key}
+          href={hrefOf(choice.next)}
+          current={choice.on}
+          onClick={
+            go &&
+            ((event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return
+              event.preventDefault()
+              go(choice.next)
+            })
+          }
+          className={choice.on ? 'font-bold text-brand-ink' : undefined}
+        >
+          {choice.logo && (
+            <ServiceLogo
+              name={choice.logo.name}
+              logo={choice.logo.logo}
+              className="size-6"
+            />
+          )}
+          <span className="flex-1">{choice.label}</span>
+          {choice.on && <Icon name="check" size={16} />}
+        </MenuLink>
       ))}
-    </ul>
+    </>
   )
 }
+
+/** A list group's chip choices, with "Tanto faz" first. */
+const listOf = (
+  options: GalleryView['options'],
+  search: GallerySearch,
+  group: 'genres' | 'decades',
+) => withAny(search, group, listChoices(options, search, group))
 
 function GalleryQuickFilters({
   options,
@@ -412,6 +356,7 @@ function GalleryQuickFilters({
   go,
   hrefOf,
   marks = true,
+  openFacet,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -420,27 +365,22 @@ function GalleryQuickFilters({
   hrefOf?: HrefOf
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
+  /** On a phone, the filters' screen of a facet (#2717). */
+  openFacet: (facet: string) => void
 }) {
   return (
     <>
       <QuickMenu
         name={GALLERY.genre}
-        choices={withAny(
-          search,
-          'genres',
-          listChoices(options, search, 'genres'),
-        )}
+        choices={listOf(options, search, 'genres')}
         single={false}
         go={go}
         hrefOf={hrefOf}
+        onPhone={() => openFacet('genres')}
       />
       <QuickMenu
         name={GALLERY.decade}
-        choices={withAny(
-          search,
-          'decades',
-          listChoices(options, search, 'decades'),
-        )}
+        choices={listOf(options, search, 'decades')}
         single={false}
         go={go}
         hrefOf={hrefOf}
@@ -534,8 +474,7 @@ function GallerySortMenu({
 // system's sheet, where every list filter takes several values, each included or excluded, the count of what they
 // leave on its button. The sheet holds the Galeria's other filters too (the order, the IMDb minimums, Já vi?, Na
 // minha lista, Os 250 de maior nota). Applying goes to the Galeria of the new query (`onSearch`), back on the first
-// page. Before the script runs, or with none, "Filtros" is a native disclosure with a GET form to `path`: each value
-// a three-way radio (#1294), read over the address's two fields.
+// page.
 
 /** A fixed list's values, with the address's own when it is not one of
  * them (a link may say `nota=6.5`). */
@@ -560,19 +499,8 @@ type Marks = {
   /** "Já vi?", "Na minha lista" and the streaming services: the rating
    * mode has none of them. */
   readonly marks: boolean
-  /** Explorar's quick chips hold the order, the Nota mínima and Já vi
-   * (#1478): the sheet leaves them out. */
-  readonly quick?: boolean
-  /** The shelves are on the page, "Os 250 de maior nota" with them: on,
-   * the form carries it along. */
-  readonly shelves: boolean
   readonly topRated: number
 }
-
-const sortOption = (sort: (typeof GALLERY_SORTS)[number]) => ({
-  value: sort === 'votos' ? '' : sort,
-  label: GALLERY.sorts[sort],
-})
 
 const AGE_RATING_OPTIONS = [
   { value: '', label: GALLERY.any },
@@ -582,106 +510,48 @@ const AGE_RATING_OPTIONS = [
   })),
 ]
 
-const SEEN_OPTIONS = [
-  { value: '', label: GALLERY.seenAny },
-  { value: 'sim', label: GALLERY.seenYes },
-  { value: 'nao', label: GALLERY.seenNo },
-]
-
-/** A select over the draft (`change`), or a plain form's field. */
+/** A select over the draft. */
 const selectProps = (
   search: GallerySearch,
-  name: 'ordem' | 'nota' | 'votos' | 'classificacao',
-  change: ((patch: Record<string, unknown>) => void) | undefined,
-) =>
-  change
-    ? {
-        clearOnReselect: name !== 'ordem',
-        value: search[name] === undefined ? '' : String(search[name]),
-        onChange: (event: { target: { value: string } }) =>
-          change({ [name]: event.target.value }),
-      }
-    : {
-        name,
-        defaultValue: search[name] === undefined ? '' : String(search[name]),
-      }
+  name: 'votos' | 'classificacao',
+  change: (patch: Record<string, unknown>) => void,
+) => ({
+  clearOnReselect: true,
+  value: search[name] === undefined ? '' : String(search[name]),
+  onChange: (event: { target: { value: string } }) =>
+    change({ [name]: event.target.value }),
+})
 
-/** "Na minha lista" or "Os 250 de maior nota": a chip over the draft
- * (`change`), or a plain form's box. */
-function ExtraToggle({
-  search,
-  name,
-  label,
-  change,
-}: {
-  search: GallerySearch
-  name: 'lista' | 'maior_nota'
-  label: string
-  change: ((patch: Record<string, unknown>) => void) | undefined
-}) {
-  if (change)
-    return (
-      <TriChip
-        label={label}
-        state={search[name] === 'sim' ? 'include' : 'none'}
-        onCycle={() =>
-          change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
-        }
-      />
-    )
-  return (
-    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-control-s">
-      <input
-        type="checkbox"
-        name={name}
-        value="sim"
-        defaultChecked={search[name] === 'sim'}
-        className="size-5 accent-brand"
-      />
-      {label}
-    </label>
-  )
-}
-
-/** The sheet's controls that are not a list: as a plain form's fields
- * (`set` absent) or over the draft. */
+/** The sheet's controls that are not a list, over the draft: the order,
+ * the Nota mínima and Já vi are chips of the row (#1478). */
 function Extras({
   search,
   set,
   marks,
 }: {
   search: GallerySearch
-  set?: (next: GallerySearch) => void
+  set: (next: GallerySearch) => void
   marks: Marks
 }) {
   const change = (patch: Record<string, unknown>) =>
-    set?.(gallerySearch({ ...search, ...patch }))
-
+    set(gallerySearch({ ...search, ...patch }))
   const toggle = (name: 'lista' | 'maior_nota', label: string) => (
-    <ExtraToggle
-      search={search}
-      name={name}
+    <TriChip
       label={label}
-      change={set && change}
+      state={search[name] === 'sim' ? 'include' : 'none'}
+      onCycle={() =>
+        change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
+      }
     />
   )
-  const quick = marks.quick === true && set !== undefined
-
   return (
     <>
-      <SortAndRatings quick={quick} search={search} change={set && change} />
+      <Select
+        label={GALLERY.votes}
+        options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
+        {...selectProps(search, 'votos', change)}
+      />
       <SeenAndRating
-        seen={
-          marks.marks && !quick
-            ? {
-                label: GALLERY.seen,
-                name: set ? undefined : 'visto',
-                options: SEEN_OPTIONS,
-                value: search.visto ?? '',
-                onChange: (value) => change({ visto: value }),
-              }
-            : undefined
-        }
         rating={
           <Select
             label={GALLERY.ageRating}
@@ -693,320 +563,29 @@ function Extras({
                 : GALLERY.ageRatingHint
             }
             options={AGE_RATING_OPTIONS}
-            {...selectProps(search, 'classificacao', set && change)}
+            {...selectProps(search, 'classificacao', change)}
           />
         }
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {(!marks.shelves || set) &&
-          toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {toggle('maior_nota', GALLERY.topRated(marks.topRated))}
       </div>
     </>
-  )
-}
-
-function SortAndRatings({
-  quick,
-  search,
-  change,
-}: {
-  quick: boolean
-  search: GallerySearch
-  change?: (patch: Record<string, unknown>) => void
-}) {
-  const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
-    selectProps(search, name, change)
-  const sorts = useSorts()
-  const votes = (
-    <Select
-      label={GALLERY.votes}
-      options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
-      {...select('votos')}
-    />
-  )
-  return (
-    <>
-      {' '}
-      {!quick && (
-        <Select
-          label={GALLERY.sort}
-          options={sorts.map(sortOption)}
-          {...select('ordem')}
-        />
-      )}
-      {quick ? (
-        votes
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <Select
-            label={GALLERY.rating}
-            options={choices(GALLERY_RATINGS, GALLERY.ratingOf, search.nota)}
-            {...select('nota')}
-          />
-          {votes}
-        </div>
-      )}
-    </>
-  )
-}
-
-type PlainFiltersProps = {
-  groups: ReturnType<typeof listGroups>
-  search: GallerySearch
-  path: string
-  keep: Readonly<Record<string, string>>
-  marks: Marks
-  cleared: string
-}
-
-// The full GET form follows the grid so quick filters and posters reach
-// the browser first. Its native popover works even without JavaScript.
-const MORE_FILTERS_ID = 'catalog-filters'
-function FilterForm({
-  groups,
-  search,
-  path,
-  keep,
-  marks,
-  cleared,
-}: PlainFiltersProps) {
-  const on = filtersOn(search)
-  return (
-    <form
-      role="search"
-      aria-label={GALLERY.filters}
-      ref={controlValues({
-        ...keep,
-        lista_id: search.lista_id,
-        maior_nota: marks.shelves ? search.maior_nota : undefined,
-      })}
-      method="get"
-      action={path}
-      className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-raised p-4"
-    >
-      <Extras search={search} marks={marks} />
-      <GalleryOfferFilters search={search} services={marks.marks} />
-      <FilterFields
-        groups={groups}
-        filters={galleryListState(search)}
-        nameOf={(group) =>
-          triName(GALLERY_PARAMS, group as keyof typeof GALLERY_PARAMS)
-        }
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit">{GALLERY.apply}</Button>
-        {on > 0 && (
-          <AppLink href={cleared} className={buttonClass({ variant: 'quiet' })}>
-            {GALLERY.clear}
-          </AppLink>
-        )}
-      </div>
-    </form>
   )
 }
 
 /** The list groups Explorar's quick chips hold (#1478). */
 const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
 
-/** Explorar's row of chips. On the phone it is one row that scrolls
- * sideways (#1558), so the first posters come up; from 560px it wraps.
- * The scroller is not positioned: a chip's menu, absolute, takes the
- * outer box as its containing block, so the scroller never clips it.
- * An edge that hides more chips fades (#1594, the segmented links' mask),
- * so a chip cut there reads as more to scroll; while a menu is open the
- * mask comes off, since it would cut the menu too. Before the script
- * (`wrap`: the server's page, and the first render) it wraps only where
- * the browser runs no script, so the plain form opens under its
- * disclosure, in the row; with the script on, the phone's row is one line
- * from the first paint, and the posters under it do not jump up when the
- * page hydrates (#1599: the wrapped row put the first poster 47px lower,
- * below the middle of the screen). */
-function QuickRow({
-  children,
-  wrap = false,
-  reserveBand = false,
-}: {
-  children: ReactNode
-  wrap?: boolean
-  reserveBand?: boolean
-}) {
-  const { ref, edges } = useHiddenEdges<HTMLDivElement>(!wrap)
-  const [menu, setMenu] = useState(false)
-  useEffect(() => {
-    const row = ref.current
-    if (wrap || !row) return
-    // `toggle` does not bubble: listen in the capture phase.
-    const toggled = () => setMenu(row.querySelector('details[open]') !== null)
-    row.addEventListener('toggle', toggled, true)
-    return () => row.removeEventListener('toggle', toggled, true)
-  }, [ref, wrap])
-  return (
-    // FilterBand adds a row of chips (min-h-11 and py-2) on hydration.
-    // Keep the results under the pointer while a click is in progress.
-    <div className={cx('relative', reserveBand && 'scripting:pb-15')}>
-      <div
-        ref={ref}
-        data-more={edges ?? undefined}
-        style={menu ? undefined : fadeOf(edges)}
-        className={cx(
-          'flex items-start gap-2 py-2',
-          wrap
-            ? 'flex-wrap max-[559px]:scripting:-mx-4 max-[559px]:scripting:flex-nowrap max-[559px]:scripting:overflow-x-auto max-[559px]:scripting:px-4 max-[559px]:scripting:[scrollbar-width:none] max-[559px]:scripting:[&>*]:shrink-0'
-            : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  )
-}
-
-/** "Mais filtros": the sheet with everything the chips do not hold. */
-function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cx(
-        'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        on > 0
-          ? 'border-brand-ink bg-brand-tint text-brand-ink'
-          : 'border-line-strong bg-raised text-fg hover:border-fg',
-      )}
-    >
-      <Icon name="filter" size={18} />
-      {GALLERY.moreFilters}
-      {on > 0 && <span className="tabular-nums">· {on}</span>}
-    </button>
-  )
-}
-
-// Já vi has its own toggle, so it alone never adds a row of chips.
-const needsFilterBand = (
-  search: GallerySearch,
-  onSearch: CatalogFiltersProps['onSearch'],
-) =>
-  onSearch !== undefined &&
-  filtersOn(search) > (search.visto === undefined ? 0 : 1)
-
 /** Explorar's sheet: what the quick chips do not hold, centered. */
 const QUICK_SHEET = {
   toggle: true,
-  title: GALLERY.moreFilters,
+  title: EXPLORE_WORDS.filters,
   size: 'center',
   upTo: (draft: GallerySearch) =>
     Object.keys(galleryListState(draft).services ?? {}).length > 0,
 } as const
-
-function GalleryFilterBar({
-  gallery,
-  search,
-  onSearch,
-  rating,
-  children,
-}: CatalogFiltersProps) {
-  const { options } = gallery
-  const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(
-    options,
-    search,
-    rating?.person,
-  )
-  const { marks } = flags
-  const live = useHydrated()
-  const keep = {
-    ...(searchOnly(search) as Record<string, string>),
-    ...rating?.keep,
-  }
-  const kept = new URLSearchParams(keep).toString()
-  const interactive = live && onSearch
-  return (
-    <>
-      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-        {interactive ? (
-          <ListFilterControls
-            applied={search}
-            groups={groupsOf}
-            named={namedOf}
-            opener={(open) => (
-              <QuickRow>
-                <MoreFilters on={moreOn(search)} onOpen={open} />
-                <GalleryQuickFilters
-                  options={options}
-                  search={search}
-                  go={onSearch}
-                  hrefOf={rating?.hrefOf}
-                  marks={marks}
-                />
-              </QuickRow>
-            )}
-            sheet={QUICK_SHEET}
-            listOf={galleryListState}
-            withList={withListState}
-            count={count}
-            onApply={onSearch}
-            onFound={learn}
-            noun={
-              search.tipo === 'serie'
-                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-                : undefined
-            }
-            on={filtersOn}
-            others={(applied) =>
-              otherChips(applied, options.topRated.size, !rating)
-            }
-            extra={(draft, set) => (
-              <>
-                <Extras search={draft} set={set} marks={flags} />
-                <GalleryOfferFilters
-                  search={draft}
-                  set={set}
-                  services={marks}
-                />
-              </>
-            )}
-          />
-        ) : (
-          <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
-            <Button
-              variant="secondary"
-              icon="filter"
-              popoverTarget={MORE_FILTERS_ID}
-            >
-              {GALLERY.moreFilters}
-            </Button>
-            <GalleryQuickFilters
-              options={options}
-              search={search}
-              hrefOf={rating?.hrefOf}
-              marks={marks}
-            />
-          </QuickRow>
-        )}
-      </div>
-      {children}
-      {!interactive && (
-        <div
-          id={MORE_FILTERS_ID}
-          popover="auto"
-          className="m-auto max-h-[90dvh] w-[min(95vw,42rem)] overflow-auto rounded-md bg-raised p-4 text-fg backdrop:bg-black/50"
-        >
-          <Button variant="secondary" popoverTarget={MORE_FILTERS_ID}>
-            Fechar
-          </Button>
-          <FilterForm
-            groups={namedOf(galleryListState(search))}
-            search={search}
-            path={GALLERY_PATH}
-            keep={keep}
-            marks={{ ...flags, quick: false }}
-            cleared={kept === '' ? GALLERY_PATH : `${GALLERY_PATH}?${kept}`}
-          />
-        </div>
-      )}
-    </>
-  )
-}
 
 function useGalleryFilters(
   options: GalleryView['options'],
@@ -1026,12 +605,7 @@ function useGalleryFilters(
     )
   const groupsOf = (state: ListState) =>
     namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
-  const flags = {
-    marks,
-    quick: true,
-    shelves: search.tipo !== 'serie',
-    topRated: options.topRated.size,
-  }
+  const flags = { marks, topRated: options.topRated.size }
   const count = useCallback(
     (draft: GallerySearch) =>
       readGalleryCount({
@@ -1042,16 +616,9 @@ function useGalleryFilters(
   return { flags, groupsOf, namedOf, learn, count }
 }
 
-// The Galeria's Indicação (#567): in a poster's "…" menu, one row per open Session where she is a Presente, which
+// The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
 // nominates the film for it (#506); with no open Session, "Nova Sessão com este", the form with the Parecido filled
-// (#473), a link that works without the script.
-
-/** What a poster's menu needs for the Indicação. */
-interface NominateMenu {
-  readonly sessions: ReadonlyArray<NominationSession>
-  /** Nominates it for a Session; none before the script. */
-  readonly onNominate?: (session: string) => void
-}
+// (#473).
 
 /** The menu's rows: a Session each, or "Nova Sessão com este". */
 function NominateRows({
@@ -1066,77 +633,72 @@ function NominateRows({
 }) {
   if (sessions.length === 0)
     return (
-      <AppLink href={newSessionLike(film.id)} className={MENU_ROW}>
+      <AppLink href={newSessionLike(film.id)} className={MENU_ACTION}>
         {GALLERY.newSessionLike}
       </AppLink>
     )
   if (!onNominate) return null
   return (
-    <div role="group" aria-labelledby={`indicar-${film.id}`}>
+    <div
+      role="group"
+      aria-labelledby={`indicar-${film.id}`}
+      className="flex flex-col gap-2"
+    >
       <p id={`indicar-${film.id}`} className={MENU_LABEL}>
         {GALLERY.nominate}
       </p>
       {sessions.map((session) => (
-        <button
+        <Button
           key={session.id}
           type="button"
           onClick={() => onNominate(session.id)}
-          className={MENU_ROW}
+          variant="secondary"
+          className="min-h-12"
         >
           {GALLERY.nominateTo(weekdayDate(session.date), session.others)}
-        </button>
+        </Button>
       ))}
     </div>
   )
 }
 
-// A poster of the Galeria (#556, #562, redrawn in #992): the poster card of
-// the design system that opens the film's page (`/filme/<id>`), the "Já vi"
-// seal with her Nota, and under it the one-tap "Já vi", which opens the
-// 1–10 strip (`Sheet`, at the foot of the screen), "Desfazer" for what
-// she has just said, "Quero ver" (#566; a bookmark beside "Já vi" and a
-// seal on the poster since #1043), and the "…" menu, where the Indicação
-// (#567, `NominateRows`) joins "Abrir a página do filme". The strip needs the script, as the rating
-// mode's does (#569): without it, no "Já vi"; the menu is a `<details>` and
-// works, opening under the "…" (`sideOf`). "Já vi", "Desfazer" and "…" are
-// each a 44px tall target (#931). With the JavaScript, a tap on
-// the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
-// without it, the page. Since #1368 every card has the same three slots,
-// icons whatever its state, so a row of the grid lines its actions up on
-// one line, 38px wide each to fit a narrow card: Já vi (the eye in every
-// view since #1651; her Nota is the seal's), which "Desfazer" takes the
-// place of while there is something to take back; the bookmark, filled
-// while the film is on a list and the only mark of it (#1651: no seal on
-// the poster repeats it; a film only an imported list has keeps its
-// filled bookmark, which does nothing); and the "…". Under the Nota
-// prevista order, a line under the facts says it and how sure it is,
-// "previsto 8,5 · 80%" (#1702).
+// A poster of the Galeria (#556, #562, redrawn in #992): the one title
+// card (`FinderCard`, #2718) that opens the film's page (`/filme/<id>`),
+// with the "Já vi" seal and her Nota, and Início's ⋯ menu over its corner
+// (`CardMenu`) in place of the row of icons it had under it. The menu
+// holds "Já vi", which opens the 1–10 strip (`Sheet`, at the foot of the
+// screen), "Desfazer" for what she has just said, "Quero ver" (#566) and
+// the Indicação (#567, `NominateRows`). With the JavaScript, a tap on the
+// poster opens the film's sheet over the grid (#990, `FilmSheetHost`).
 
 /** A poster's width on the Galeria's grid (2 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
 export const GALLERY_SIZES =
   '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 46vw'
 
-/** The address of a film's page. */
-const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
+/** The address of a title's page (#2713): a mixed grid holds both kinds. */
+const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
+  titlePath(film.id, film.kind ?? 'film')
 
 type Mark = number | 'seen' | null
+
+/** A row of the card's ⋯ menu: the sheet's buttons, as on Início. */
+const MENU_ACTION = buttonClass({ variant: 'secondary', className: 'min-h-12' })
 
 /** A film only an imported list has (#566): the menu says the service to
  * remove it at. */
 function ImportedList({ list }: { list: string | null }) {
   if (list === null || list === 'filmes') return null
   return (
-    <p className="flex flex-col px-3 py-2">
+    <p className="flex flex-col py-1">
       <span className="text-control-m text-fg">{GALLERY.onImported(list)}</span>
       <span className="text-caption text-fg-2">{GALLERY.removeAt(list)}</span>
     </p>
   )
 }
 
-/** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
- * beside "Já vi", a toggle for her Lista do Finder, filled while on it.
- * A film only an imported list has gets none: the menu says where to
+/** "Quero ver" (#566): a toggle for her Lista do Finder, pressed while on
+ * it. A film only an imported list has gets none: the menu says where to
  * take it off. */
 function WantToWatch({
   list,
@@ -1150,114 +712,102 @@ function WantToWatch({
   onList?: () => void
 }) {
   const on = list === 'filmes'
-  if ((list !== null && !on) || (on && !onList))
-    // An imported list's film, or hers before the script: the slot stays,
-    // the bookmark filled, the only mark of the list on the card (#1651),
-    // and the "…" says where to take an imported one off.
-    return (
-      <span className={cx(POSTER_SLOT, 'cursor-default text-fg-2')}>
-        <Icon name="bookmark" size={20} filled />
-        <span className="sr-only">{GALLERY.onMyList}</span>
-      </span>
-    )
-  if (!onList) return null
-  if (rated && !on) return null
+  if (!onList || (list !== null && !on) || (rated && !on)) return null
   return (
-    <>
-      <button
-        type="button"
-        aria-pressed={on}
-        aria-label={GALLERY.wantToWatch}
-        onClick={onList}
-        className={cx(POSTER_SLOT, 'text-brand-ink')}
-      >
-        <Icon name="bookmark" size={20} filled={on} />
-      </button>
-      {on && <span className="sr-only">{GALLERY.onMyList}</span>}
-    </>
+    <Button
+      type="button"
+      aria-pressed={on}
+      onClick={onList}
+      variant="choice"
+      className="min-h-12"
+    >
+      {on && <Icon name="check" size={18} />}
+      {GALLERY.wantToWatch}
+    </Button>
   )
 }
 
-/** Where the menu opens, under the "…" (#970). Below 560px, across the
- * whole grid (the `<ul>` is its containing block, the poster is not
- * positioned there), so no poster's menu runs past the screen at 360px
- * and its long rows wrap. From 560px, on the poster: from its left edge
- * on the left half of the row (4 columns, 5 from 1040px, as `Grid` lays
- * them), from its right edge on the right half. */
-function sideOf(n: number) {
-  const left = (columns: number) =>
-    ((n - 1) % columns) + 1 <= Math.ceil(columns / 2)
-  return [
-    'max-[559px]:inset-x-0',
-    left(4)
-      ? 'min-[560px]:max-[1039px]:left-0'
-      : 'min-[560px]:max-[1039px]:right-0',
-    left(5) ? 'min-[1040px]:left-0' : 'min-[1040px]:right-0',
-  ].join(' ')
-}
+type PosterState = GalleryPosterProps & { mark: Mark; open: boolean }
 
-type ActionsProps = {
-  film: GalleryFilm
-  n: number
-  list: string | null
-  nominate?: NominateMenu
-}
-
-/** The "…" menu. It closes once a row acted (#1043); while closed, its
- * rows are not there at all, so nothing nameless sits in the card. */
-function Actions({ film, n, list, nominate }: ActionsProps) {
-  const details = useRef<HTMLDetailsElement | null>(null)
-  const [open, setOpen] = useState(false)
-  const live = useHydrated()
-  const close = () => {
-    if (details.current) details.current.open = false
-  }
-  const onNominate = nominate?.onNominate
-  return (
-    <details
-      ref={(element) => {
-        details.current = element
-        return closeOnOutside(element)
-      }}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary
-        className={cx(
-          POSTER_SLOT,
-          'list-none text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden',
-        )}
+/** Já vi, which opens the 1–10 strip at the foot of the screen, or
+ * Desfazer while there is something to take back. Either closes the
+ * menu. */
+function SeenAction({
+  film,
+  mark,
+  close,
+}: Pick<PosterState, 'film' | 'mark'> & { close: () => void }) {
+  const { seen, live } = useContext(PosterActions)!
+  if (seen.undoOf(film).length > 0)
+    return (
+      <Button
+        type="button"
+        onClick={() => {
+          close()
+          void seen.undo(film)
+        }}
+        variant="secondary"
+        className="min-h-12"
       >
-        <Icon name="more" size={22} />
-        <span className="sr-only">{GALLERY.actions}</span>
-      </summary>
-      {(open || !live) && (
-        <div
-          className={cx(
-            'absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80',
-            MENU_PANEL,
-            sideOf(n),
-          )}
-        >
-          <ImportedList list={list} />
-          {nominate && (
-            <NominateRows
-              film={film}
-              sessions={nominate.sessions}
-              onNominate={
-                onNominate &&
-                ((session) => {
-                  close()
-                  onNominate(session)
-                })
-              }
+        {GALLERY.undo}
+      </Button>
+    )
+  if (!live.seen) return null
+  return (
+    <Button
+      type="button"
+      aria-label={GALLERY.seenButton(film.title, mark)}
+      onClick={() => {
+        close()
+        seen.setOpen(film)
+      }}
+      variant="secondary"
+      className="min-h-12"
+    >
+      {GALLERY.seenAction}
+    </Button>
+  )
+}
+
+/** The card's ⋯ menu (#2718), the same as Início's: Ver detalhes, then
+ * Já vi, Quero ver and the Indicação (#567); a visitor's rows go to
+ * Entrar. */
+function PosterMenu({ film, mark }: PosterState) {
+  const { lists, live, sessions, nominations } = useContext(PosterActions)!
+  const visitor = useVisitorSignIn() !== null
+  const list = lists.listOf(film)
+  return (
+    <CardMenu film={{ ...film, seen: mark }} row="explorar" href={pathOf(film)}>
+      {(close) =>
+        visitor ? (
+          <VisitorActions title={film.title} className={MENU_ACTION} />
+        ) : (
+          <>
+            <SeenAction film={film} mark={mark} close={close} />
+            <WantToWatch
+              list={list}
+              rated={typeof mark === 'number'}
+              onList={live.list ? () => void lists.toggle(film) : undefined}
             />
-          )}
-          <AppLink href={filmPath(film.id)} className={MENU_ROW}>
-            {GALLERY.openFilm}
-          </AppLink>
-        </div>
-      )}
-    </details>
+            <ImportedList list={list} />
+            {sessions && (
+              <NominateRows
+                film={film}
+                sessions={sessions}
+                onNominate={
+                  live.nominate
+                    ? (session) => {
+                        close()
+                        void nominations.nominate(film, session)
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </>
+        )
+      }
+    </CardMenu>
   )
 }
 
@@ -1269,65 +819,6 @@ type GalleryPosterProps = {
   originalTitle?: string | null
 }
 
-type PosterState = GalleryPosterProps & { mark: Mark; open: boolean }
-
-/** Já vi, or Desfazer while there is something to take back, the
- * bookmark and the "…" menu, under the card. */
-function Row({ film, n, mark, open }: PosterState) {
-  const { seen, lists, live, sessions, nominations } =
-    useContext(PosterActions)!
-  const list = lists.listOf(film)
-  if (useVisitorSignIn() !== null) return <VisitorRow title={film.title} />
-  return (
-    // At the card's foot: a one-line title and a two-line one leave the
-    // row's actions on one line across the grid (#1297).
-    <div className="-mx-1 mt-auto flex items-center pt-1">
-      {seen.undoOf(film).length > 0 ? (
-        <button
-          type="button"
-          onClick={() => void seen.undo(film)}
-          aria-label={GALLERY.undo}
-          className={cx(POSTER_SLOT, 'text-fg')}
-        >
-          <Icon name="undo" size={20} />
-        </button>
-      ) : (
-        live.seen && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={GALLERY.seenButton(film.title, mark)}
-            onClick={() => seen.setOpen(film)}
-            className={cx(POSTER_SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
-          >
-            <Icon name="eye" size={20} />
-          </button>
-        )
-      )}
-      <span className="ml-auto flex items-center">
-        <WantToWatch
-          list={list}
-          rated={typeof mark === 'number'}
-          onList={live.list ? () => void lists.toggle(film) : undefined}
-        />
-        <Actions
-          film={film}
-          n={n}
-          list={list}
-          nominate={
-            sessions && {
-              sessions,
-              onNominate: live.nominate
-                ? (session) => void nominations.nominate(film, session)
-                : undefined,
-            }
-          }
-        />
-      </span>
-    </div>
-  )
-}
-
 export function GalleryPoster(props: GalleryPosterProps) {
   const { seen } = useContext(PosterActions)!
   const state = {
@@ -1336,12 +827,9 @@ export function GalleryPoster(props: GalleryPosterProps) {
     open: seen.open?.id === props.film.id,
   }
   return (
-    <div
-      id={props.anchor}
-      className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
-    >
+    <div id={props.anchor} className="relative min-w-0 font-ui text-fg">
       <GalleryPosterLink {...state} />
-      <Row {...state} />
+      <PosterMenu {...state} />
     </div>
   )
 }
@@ -1358,13 +846,13 @@ function GalleryPosterLink({
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
-      href={filmPath(film.id)}
+      href={pathOf(film)}
       onClick={onOpen}
       data-card-title={film.title}
       aria-label={[cardLabel(card), originalTitle, date]
         .filter(Boolean)
         .join(', ')}
-      className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      className={CARD_LINK}
     >
       <FinderCard
         film={card}
@@ -1401,91 +889,12 @@ type LeadShelf = {
   readonly go?: () => void
 }
 
-type GalleryShelvesProps = {
-  search: GallerySearch
-  /** How many films "Os 250 de maior nota" holds (`[stats]`). */
-  topRated: number
-  go?: (next: GallerySearch) => void
-  hrefOf?: (next: GallerySearch) => string
-  lead?: LeadShelf
-}
-
-function GalleryShelves({
-  search,
-  topRated,
-  go,
-  hrefOf = galleryHref,
-  lead,
-}: GalleryShelvesProps) {
-  const link = (
-    label: string,
-    current: boolean,
-    next: GallerySearch,
-  ): LeadShelf => ({
-    label,
-    current: lead?.current !== true && current,
-    href: hrefOf(next),
-    go: go && (() => go(next)),
-  })
-  const shelves: LeadShelf[] = [
-    ...(lead ? [lead] : []),
-    ...shelfChoices(search, topRated).map(({ label, on, next }) =>
-      link(label, on, next),
-    ),
-  ]
-  return (
-    <nav aria-label={GALLERY.shelves} className="font-ui">
-      <Carousel wrapsWide>
-        <CarouselContent variant="links">
-          {shelves.map((shelf) => {
-            const { href, current } = shelf
-            const tap = shelf.go
-            return (
-              <CarouselItem key={shelf.label}>
-                <AppLink
-                  href={href}
-                  aria-current={current ? 'page' : undefined}
-                  onClick={
-                    tap &&
-                    ((event) => {
-                      event.preventDefault()
-                      tap()
-                    })
-                  }
-                  className={
-                    current
-                      ? 'inline-flex min-h-11 items-center gap-1.5 rounded-md border border-brand-ink bg-brand-tint px-3.5 text-control-s font-bold text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-                      : 'inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-raised px-3.5 text-control-s text-fg no-underline transition-colors duration-(--duration-state) hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-                  }
-                >
-                  {current && <Icon name="check" size={16} />}
-                  {shelf.label}
-                </AppLink>
-              </CarouselItem>
-            )
-          })}
-        </CarouselContent>
-      </Carousel>
-    </nav>
-  )
-}
-
 // Explorar's search box (#1478): the title search over the grid. It adds to the filters on, and filters the grid as
 // she types, a beat after the last key, in place (`go`, which replaces the address, so Back leaves Explorar instead
-// of walking each letter). Before the JavaScript it is a GET form to Explorar that carries the filters on as hidden
-// fields. The rating mode (#1508) sends it to its own page (`hrefOf`).
+// of walking each letter). The rating mode (#1508) keeps it on its own page.
 
 /** How long the grid waits after the last key. */
 const TYPE_DELAY = 300
-
-/** The query's fields but the title search, as the form's hidden inputs. */
-function queryFields(
-  search: GallerySearch,
-  hrefOf: (next: GallerySearch) => string,
-): [string, string][] {
-  const { q: _q, ...rest } = search
-  return [...new URLSearchParams(hrefOf(rest).split('?')[1] ?? '')]
-}
 
 /** The text in the box: hers while she types; the address's when it
  * changes from elsewhere (the kind's switch, "buscar sem os filtros"). */
@@ -1499,35 +908,20 @@ function useBoxText(q: string) {
   return [text, setText] as const
 }
 
-type GalleryTitleSearchProps = {
-  search: GallerySearch
-  /** Goes to the Galeria of `next`, in place of the address. */
-  go?: (next: GallerySearch) => void
-  /** The address of a query: the Galeria's, or the rating mode's. */
-  hrefOf?: (next: GallerySearch) => string
-}
-
-function GalleryTitleSearch({
-  search,
-  go,
-  hrefOf = galleryHref,
+export function GalleryTitleSearch({
   field,
-}: GalleryTitleSearchProps & { field: ReturnType<typeof useTitleSearch> }) {
+}: {
+  field: ReturnType<typeof useTitleSearch>
+}) {
   const { text, type, send, clear } = field
   return (
     <form
-      ref={controlValues(queryFields(search, hrefOf))}
       role="search"
-      method="get"
-      action={hrefOf({}).split('?')[0] ?? GALLERY_PATH}
       className="flex min-w-0 flex-1 items-end gap-1"
-      onSubmit={
-        go &&
-        ((event) => {
-          event.preventDefault()
-          send(text)
-        })
-      }
+      onSubmit={(event) => {
+        event.preventDefault()
+        send(text)
+      }}
     >
       <div className="min-w-0 flex-1">
         <TitleSearch value={text} change={type} submit={send}>
@@ -1545,7 +939,7 @@ function GalleryTitleSearch({
               onChange={(event) => field.change(event.target.value)}
               onKeyDown={(event) => {
                 // Enter searches at once, without waiting for the pause.
-                if (!go || event.key !== 'Enter') return
+                if (event.key !== 'Enter') return
                 event.preventDefault()
                 field.search(event.currentTarget.value)
               }}
@@ -1553,16 +947,16 @@ function GalleryTitleSearch({
           )}
         </TitleSearch>
       </div>
-      {go && text !== '' && (
+      {text !== '' && (
         <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
       )}
     </form>
   )
 }
 
-function useTitleSearch(
+export function useTitleSearch(
   search: GallerySearch,
-  go: GalleryTitleSearchProps['go'],
+  go: (next: GallerySearch) => void,
 ) {
   const [text, setText] = useBoxText(search.q ?? '')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -1571,7 +965,7 @@ function useTitleSearch(
     clearTimeout(timer.current)
     const { q: _q, ...rest } = search
     const q = value.trim()
-    go?.(q === '' ? rest : { ...rest, q })
+    go(q === '' ? rest : { ...rest, q })
   }
   const type = (value: string) => {
     setText(value)
@@ -1606,7 +1000,8 @@ function useTitleSearch(
 // stays. The bar that sticks takes the whole width, on the canvas, so the
 // posters pass under it.
 
-/** The words of the page's kind: films or Séries de TV (#531). */
+/** The words of the page's kind: films, Séries de TV (#531), or titles
+ * under Todos and Anime, which mix both (#2713). */
 const wordsOf = (search: GallerySearch) =>
   search.tipo === 'serie'
     ? {
@@ -1615,15 +1010,30 @@ const wordsOf = (search: GallerySearch) =>
         empty: GALLERY.showsEmpty,
         emptyHint: GALLERY.showsEmptyHint,
       }
-    : {
-        list: GALLERY.films,
-        more: GALLERY.more,
-        empty: GALLERY.empty,
-        emptyHint: GALLERY.emptyHint,
-      }
+    : search.tipo === 'filme'
+      ? {
+          list: GALLERY.films,
+          more: GALLERY.more,
+          empty: GALLERY.empty,
+          emptyHint: GALLERY.emptyHint,
+        }
+      : {
+          list: search.tipo === 'anime' ? GALLERY.anime : GALLERY.titles,
+          more: GALLERY.moreTitles,
+          empty: GALLERY.titlesEmpty,
+          emptyHint: GALLERY.emptyHint,
+        }
+
+/** The filter sheet's count of the page's kind: none for films. */
+const nounOf = (search: GallerySearch) =>
+  search.tipo === 'serie'
+    ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+    : search.tipo === 'filme'
+      ? undefined
+      : { one: 'título', many: 'títulos', none: 'Nenhum título' }
 
 /** The query with only its kind: the plain Galeria of that kind. */
-const kindOnly = (search: GallerySearch): { tipo?: 'serie' } =>
+const kindOnly = (search: GallerySearch): Pick<GallerySearch, 'tipo'> =>
   search.tipo === undefined ? {} : { tipo: search.tipo }
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
@@ -1847,51 +1257,35 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
   )
 }
 
-// The mode switch (#1803): Explorar and Dar notas, its rating mode, in the same place on both, at the right of the
-// title. Each is a link to the other's address with the same search, filters, Destaques and order (`rateModeHref`,
-// `exploreModeHref`), so it works before the JavaScript and the browser's Back walks back through the switches.
-
-export function ModeSwitch({
-  current,
-  explore,
-  rate,
-}: {
-  current: 'explore' | 'rate'
-  /** Explorar's address of the query on now. */
-  explore: string
-  /** Dar notas' address of it. */
-  rate: string
-}) {
-  return (
-    <div className="w-max">
-      <SegmentedLinks
-        label={GALLERY.modes.label}
-        scroll
-        options={[
-          {
-            href: explore,
-            label: GALLERY.modes.explore,
-            current: current === 'explore',
-          },
-          {
-            href: rate,
-            label: GALLERY.modes.rate,
-            current: current === 'rate',
-          },
-        ]}
-      />
-    </div>
-  )
-}
-
-function Unavailable({ arrivals }: { arrivals: boolean }) {
+function Unavailable({ onRetry }: { onRetry?: () => void }) {
   return (
     <Page>
-      <ExploreTabs current="catalog" arrivals={arrivals} />
       <EmptyState icon="alert" title={GALLERY.unavailable}>
         {GALLERY.unavailableHint}
       </EmptyState>
+      {onRetry && (
+        <Button variant="secondary" className="self-center" onClick={onRetry}>
+          {GALLERY.retry}
+        </Button>
+      )}
     </Page>
+  )
+}
+
+/** A list that has taken long to come (#2710): it says so, and Tentar de
+ * novo reads it again. */
+export function SlowRead({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 font-ui">
+      <p role="status" className="text-body-m text-fg-2">
+        {GALLERY.slow}
+      </p>
+      {onRetry && (
+        <Button variant="secondary" onClick={onRetry}>
+          {GALLERY.retry}
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -1984,7 +1378,7 @@ function PendingResults({ label }: { label: string }) {
       </p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
         {Array.from({ length: 9 }, (_, i) => (
-          <PosterCardSkeleton key={i} />
+          <FinderCardSkeleton key={i} />
         ))}
       </div>
     </section>
@@ -1996,16 +1390,6 @@ type ResultsProps = {
   search: GallerySearch
   go?: (next: GallerySearch) => void
   more?: MorePages
-}
-
-function seriesOnly(gallery: GalleryView, search: GallerySearch) {
-  return (
-    search.tipo !== 'serie' &&
-    !!search.q &&
-    gallery.suggestions?.[0]?.kind === 'show' &&
-    gallery.total === 0 &&
-    !gallery.streaming
-  )
 }
 
 function Results({ gallery, search, go, more }: ResultsProps) {
@@ -2022,9 +1406,9 @@ function Results({ gallery, search, go, more }: ResultsProps) {
       className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
     >
       <PeopleRow people={gallery.people} />
-      <ResultsHeader gallery={gallery} search={search} go={go} />
+      <ResultsHeader gallery={gallery} search={search} />
       <Warnings warnings={gallery.warnings ?? []} />
-      {seriesOnly(gallery, search) ? null : gallery.films.length === 0 ? (
+      {gallery.films.length === 0 ? (
         <Empty search={search} stopped={stopped} go={go} />
       ) : (
         <Grid
@@ -2050,110 +1434,38 @@ function Results({ gallery, search, go, more }: ResultsProps) {
   )
 }
 
+/** The count, read out on the phone and shown from 560px, where it does
+ * not take a row of its own over the posters (#2715); under the Nota
+ * prevista order, what it ranks. */
 export function ResultsHeader({
-  hrefOf,
   gallery,
   search,
-  go,
-}: Pick<ResultsProps, 'gallery' | 'search' | 'go'> & { hrefOf?: HrefOf }) {
-  /* The count, and Ordenar at the end
-          of the line (#1558), the chips' row above kept to the filters.
-          Positioned: on the phone, Ordenar's menu spans this line. */
+}: Pick<ResultsProps, 'gallery' | 'search'>) {
   return (
     <div className="flex flex-col gap-1">
-      <div className="relative flex items-center gap-3">
-        {!gallery.streaming && !seriesOnly(gallery, search) && (
-          <p
-            aria-live="polite"
-            className="font-ui text-control-m text-fg tabular-nums"
-          >
-            {GALLERY.count(gallery.total)}
-          </p>
-        )}
-        <div className="ml-auto min-w-0">
-          <GallerySortMenu search={search} go={go} hrefOf={hrefOf} end />
-        </div>
-      </div>
+      {!gallery.streaming && (
+        <p
+          aria-live="polite"
+          className="font-ui text-control-m text-fg tabular-nums max-[559px]:sr-only"
+        >
+          {GALLERY.count(gallery.total)}
+        </p>
+      )}
       <SortCaption gallery={gallery} search={search} />
     </div>
   )
 }
 
-/** "Filmes" and "Séries" (#531): links to the same filters of the other
- * kind, from the first page; the page's own is the current one. */
-function KindSwitch({
-  hrefOf = galleryHref,
-  search,
-  go,
-}: {
-  hrefOf?: HrefOf
-  search: GallerySearch
-  go?: (next: GallerySearch) => void
-}) {
-  const kinds = [
-    [GALLERY.films, undefined],
-    [GALLERY.shows, 'serie'],
-  ] as const
-  const targets = new Map(
-    kinds.map(([, tipo]) => {
-      const next = { ...search, tipo }
-      return [hrefOf(next), gallerySearch(next)] as const
-    }),
-  )
-  return (
-    <SegmentedLinks
-      label={GALLERY.kinds}
-      options={kinds.map(([label, tipo]) => ({
-        href: hrefOf({ ...search, tipo }),
-        label,
-        current: search.tipo === tipo,
-      }))}
-      go={
-        go &&
-        ((href) => {
-          const next = targets.get(href)
-          if (next) go(next)
-        })
-      }
-    />
-  )
-}
-
-/** Explorar's tabs, with the mode switch at the right of the title (#1803). */
-function CatalogTabs({
-  search,
-  arrivals,
-}: {
-  search: GallerySearch
-  arrivals: boolean
-}) {
-  // Dar notas is a Dono's (#2061).
-  const visitor = useVisitorSignIn() !== null
-  return (
-    <ExploreTabs
-      current="catalog"
-      arrivals={arrivals}
-      aside={
-        !visitor && (
-          <ModeSwitch
-            current="explore"
-            explore={galleryHref(search)}
-            rate={rateModeHref(search)}
-          />
-        )
-      }
-    />
-  )
-}
-
 type CatalogFiltersProps = {
-  pending?: boolean
   children?: ReactNode
   rating?: {
     person: string
     keep: Record<string, string>
     hrefOf: HrefOf
     lead: LeadShelf
+    /** Explorar's address of the query, when she rates for herself: the
+     * search row's way back (#1803). */
+    explore?: string
   }
   gallery: GalleryView
   search: GallerySearch
@@ -2161,134 +1473,157 @@ type CatalogFiltersProps = {
   arrivals: boolean
 }
 
-function Suggestion({ item }: { item: GalleryFilm }) {
-  const open = useFilmLinkClick(item.id)
-  return (
-    <AppLink
-      href={item.kind === 'show' ? `/serie/${item.id}` : filmPath(item.id)}
-      onClick={open}
-      className="flex w-64 shrink-0 items-center gap-3 rounded-md bg-raised p-2 text-fg only:w-full only:max-w-[32rem]"
-    >
-      <div className="w-12 shrink-0">
-        <Poster src={item.poster} title={item.title} sizes="48px" />
-      </div>
-      <div>
-        <strong>{item.title}</strong>
-        <p className="text-body-m text-fg-2">{suggestionDetail(item)}</p>
-      </div>
-    </AppLink>
-  )
-}
-
-function CatalogSuggestions({
-  items,
+/** Explorar's header (#2715), Dar notas' too: the search with Filtros and
+ * the mode's link, then one row of chips (`ExploreHeader`): the kind, the
+ * Destaques, the quick filters, Ordenar and what is on. In Dar notas the
+ * Sagas shelf leads the Destaques, and with it open the row has only
+ * them. */
+export function CatalogFilters({
+  rating,
   gallery,
   search,
   onSearch,
-}: Pick<CatalogFiltersProps, 'search' | 'onSearch'> & {
-  gallery: GalleryView
-  items: NonNullable<GalleryView['suggestions']>
-}) {
-  const shortcut = otherKind(items, search.tipo === 'serie')
+  arrivals,
+  children,
+}: CatalogFiltersProps) {
+  const apply = onSearch ?? (() => undefined)
+  const field = useTitleSearch(search, (next) => apply(next, true))
+  const { options } = gallery
+  const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(
+    options,
+    search,
+    rating?.person,
+  )
+  const sagas = rating?.lead.current === true
   return (
-    <section aria-label={suggestionHeading} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-title-s">{suggestionHeading}</h2>
-        {shortcut && (
-          <Button
-            variant="quiet"
-            onClick={() =>
-              onSearch?.({
-                q: search.q,
-                tipo: search.tipo === 'serie' ? undefined : 'serie',
-              })
+    <>
+      <ListFilterControls
+        applied={search}
+        groups={groupsOf}
+        named={namedOf}
+        inline
+        opener={(open, _on, band) => (
+          <ExploreHeader
+            search={
+              <>
+                {!sagas && <GalleryTitleSearch field={field} />}
+                {!sagas && (
+                  <FiltersButton on={filtersOn(search)} onOpen={() => open()} />
+                )}
+                <ModeOf search={search} rating={rating} />
+              </>
             }
-          >
-            {shortcut}
-          </Button>
+            row={catalogRow({
+              search,
+              onSearch,
+              rating,
+              arrivals,
+              options,
+              marks: flags.marks,
+              band,
+              openFacet: open,
+            })}
+          />
         )}
-      </div>
-      <div className="flex gap-2 overflow-x-auto p-1">
-        {items.map((item) => (
-          <Suggestion key={item.id} item={item} />
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-title-s">{galleryHeading(search.tipo)}</h2>
-        {seriesOnly(gallery, search) && (
-          <p role="status" className="basis-full text-body-m text-fg-2">
-            Nenhum filme encontrado
-          </p>
-        )}
-        {filtersOn(search) > 0 && (
+        sheet={QUICK_SHEET}
+        pages
+        listOf={galleryListState}
+        withList={withListState}
+        count={count}
+        onApply={apply}
+        onFound={learn}
+        noun={nounOf(search)}
+        on={filtersOn}
+        others={(applied) =>
+          otherChips(applied, options.topRated.size, !rating)
+        }
+        extra={(draft, set) => (
           <>
-            <span className="text-body-m text-fg-2">
-              {galleryLimit(items[0], gallery.films, search.tipo === 'serie')}
-            </span>
-            <Button
-              variant="quiet"
-              onClick={() =>
-                onSearch?.({ ...searchOnly(search), ordem: search.ordem })
-              }
-            >
-              Limpar filtros
-            </Button>
+            <Extras search={draft} set={set} marks={flags} />
+            <GalleryOfferFilters
+              search={draft}
+              set={set}
+              services={flags.marks}
+            />
           </>
         )}
-      </div>
-    </section>
+      />
+      {children}
+    </>
   )
 }
 
-/** Explorar's search, kind, Destaques and filters, Dar notas' too. */
-export function CatalogFilters(props: CatalogFiltersProps) {
-  const { rating, gallery, search, onSearch, arrivals } = props
-  const go = onSearch && ((next: GallerySearch) => onSearch(next, true))
-  const field = useTitleSearch(search, go)
-  const items =
-    !rating && !props.pending && search.q && field.text.trim() === search.q
-      ? gallery.suggestions
-      : undefined
-  return (
-    <>
-      {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
-      {/* The search and Filmes · Séries on one row, also on the phone
-          (#1599), so the first posters come into the first half of the
-          screen. */}
-      {!rating?.lead.current && (
-        <div className="flex items-end gap-2 min-[900px]:gap-4">
-          <GalleryTitleSearch
-            hrefOf={rating?.hrefOf}
-            search={search}
-            go={go}
-            field={field}
-          />
-          <div className="w-40 shrink-0 min-[900px]:w-64">
-            <KindSwitch hrefOf={rating?.hrefOf} search={search} go={onSearch} />
-          </div>
-        </div>
-      )}
-      {!!items?.length && (
-        <CatalogSuggestions
-          gallery={gallery}
-          items={items}
-          search={search}
-          onSearch={onSearch}
-        />
-      )}
-      {/* The prizes and lists are of films: none under Séries (#1043). */}
-      {!search.q && search.tipo !== 'serie' && (
-        <GalleryShelves
-          hrefOf={rating?.hrefOf}
-          lead={rating?.lead}
-          search={search}
-          topRated={gallery.options.topRated.size}
+/** The mode's link in the search row: Dar notas from Explorar, and back
+ * when she rates for herself; a visitor has none (#2061). */
+function ModeOf({
+  search,
+  rating,
+}: Pick<CatalogFiltersProps, 'search' | 'rating'>) {
+  const visitor = useVisitorSignIn() !== null
+  const mode = rating
+    ? rating.explore !== undefined && (
+        <ModeLink to="explore" href={rating.explore} />
+      )
+    : !visitor && <ModeLink to="rate" href={rateModeHref(search)} />
+  return mode && <div className="ml-auto flex">{mode}</div>
+}
+
+/** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, the
+ * Destaques alone. */
+function catalogRow({
+  search,
+  onSearch,
+  rating,
+  arrivals,
+  options,
+  marks,
+  band,
+  openFacet,
+}: Pick<CatalogFiltersProps, 'search' | 'onSearch' | 'rating' | 'arrivals'> & {
+  options: GalleryView['options']
+  marks: boolean
+  band: ReactNode
+  openFacet: (facet: string) => void
+}) {
+  const sagas = rating?.lead.current === true
+  const hrefOf = rating?.hrefOf ?? galleryHref
+  const lead = rating?.lead
+  return {
+    kinds: !sagas && (
+      <KindChips search={search} hrefOf={hrefOf} go={onSearch} />
+    ),
+    // A title search has no Destaques on the web, as before.
+    highlights: !search.q && (
+      <HighlightChips lists={!rating} arrivals={arrivals}>
+        {lead && (
+          <ChipLink href={lead.href} on={lead.current} go={lead.go}>
+            {lead.label}
+          </ChipLink>
+        )}
+        <ShelfChips
+          choices={shelfChoices(search, options.topRated.size).map(
+            (choice) => ({ ...choice, on: !sagas && choice.on }),
+          )}
+          hrefOf={hrefOf}
           go={onSearch}
         />
-      )}
-      {!rating?.lead.current && <GalleryFilterBar {...props} />}
-    </>
-  )
+      </HighlightChips>
+    ),
+    quick: !sagas && (
+      <GalleryQuickFilters
+        options={options}
+        search={search}
+        go={onSearch}
+        hrefOf={rating?.hrefOf}
+        marks={marks}
+        openFacet={openFacet}
+      />
+    ),
+    sort: !sagas && (
+      <GallerySortMenu search={search} go={onSearch} hrefOf={rating?.hrefOf} />
+    ),
+    active: !sagas && band,
+  }
 }
 
 type GalleryScreenProps = {
@@ -2314,6 +1649,11 @@ type GalleryScreenProps = {
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
+  /** The list on its way has taken long (#2710): the grid says so. */
+  slow?: boolean
+  /** Reads the list again: Tentar de novo while it is slow, or once it
+   * failed (`gallery` null). */
+  onRetry?: () => void
 }
 
 export function GalleryScreen({
@@ -2328,16 +1668,15 @@ export function GalleryScreen({
   sessions,
   sendNominate,
   arrivals = false,
+  slow = false,
+  onRetry,
 }: GalleryScreenProps) {
-  if (gallery === null) return <Unavailable arrivals={arrivals} />
-  const suggestion = gallery.suggestions?.find(
-    (item) => item.id === sheet?.film,
-  )
-  const kind = suggestion
-    ? (suggestion.kind ?? 'film')
-    : search.tipo === 'serie'
-      ? 'show'
-      : 'film'
+  if (gallery === null) return <Unavailable onRetry={onRetry} />
+  // The sheet's kind is the title's own: a page under Todos or Anime
+  // holds both (#2713).
+  const kindOf = (id: string) =>
+    gallery.films.find((item) => item.id === id)?.kind ??
+    (search.tipo === 'serie' ? 'show' : 'film')
   return (
     <FilmSheetHost
       sheet={sheet}
@@ -2345,10 +1684,9 @@ export function GalleryScreen({
       sendWatchlist={sendWatchlist}
       sendNominate={sendNominate}
       sessions={sessions}
-      kind={kind}
+      kind={kindOf}
     >
       <CatalogFilters
-        pending={pending}
         gallery={gallery}
         search={search}
         onSearch={onSearch}
@@ -2356,7 +1694,10 @@ export function GalleryScreen({
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
-            <PendingResults label={wordsOf(search).list} />
+            <>
+              {slow && <SlowRead onRetry={onRetry} />}
+              <PendingResults label={wordsOf(search).list} />
+            </>
           ) : (
             <Results
               gallery={gallery}
@@ -2395,7 +1736,8 @@ function useFilmLinkClick(id: string) {
 }
 
 /** The film sheet for the links under it (`useFilmLinkClick`), of the
- * `kind` the screen lists. */
+ * `kind` the screen lists, or of each title's own when the screen mixes
+ * them (#2713). */
 export function FilmSheetHost({
   sendSeen,
   sendWatchlist,
@@ -2408,7 +1750,7 @@ export function FilmSheetHost({
   GalleryScreenProps,
   'sendSeen' | 'sendWatchlist' | 'sendNominate' | 'sessions' | 'sheet'
 > & {
-  kind?: 'film' | 'show'
+  kind?: 'film' | 'show' | ((id: string) => 'film' | 'show')
   children: ReactNode
 }) {
   const actions = usePosterActions(sendSeen, sendWatchlist, sendNominate)
@@ -2440,7 +1782,7 @@ export function FilmSheetHost({
           <GalleryFilmSheet
             key={film}
             id={film}
-            kind={kind}
+            kind={typeof kind === 'function' ? kind(film) : kind}
             onClose={sheet?.onClose ?? (() => setFilm(null))}
           />
         </Suspense>

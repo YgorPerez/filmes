@@ -13,8 +13,11 @@ import { FIELD } from './button-class'
 import { FieldLabel } from './chip'
 import { FilePicker } from './file-picker'
 import { Hint } from './page-head'
+import { Checkbox } from '../shadcn/checkbox'
 import { useState } from 'react'
-import { Segmented, SegmentedLinks } from './segmented'
+import { Segmented } from './segmented'
+import { SegmentedGroup } from './segmented-group'
+import { SegmentedLinks } from './segmented-links'
 
 import { HouseholdLoginForm } from '../login'
 
@@ -377,7 +380,7 @@ export const SegmentedFilmsOrShows: SegmentedStory = {
   parameters: segmentedMeta.parameters,
   decorators: segmentedMeta.decorators,
   play: async ({ canvasElement }) => {
-    const group = within(canvasElement).getByRole('radiogroup', {
+    const group = await within(canvasElement).findByRole('radiogroup', {
       name: 'Tipo',
     })
     await userEvent.click(within(group).getByRole('radio', { name: 'Séries' }))
@@ -407,8 +410,32 @@ export const SegmentedWithLabel: SegmentedStory = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Tipo')).toBeVisible()
     await expect(
-      canvas.getByRole('radiogroup', { name: 'Tipo' }),
+      await canvas.findByRole('radiogroup', { name: 'Tipo' }),
     ).toBeInTheDocument()
+  },
+}
+
+/** The track itself, the module `Segmented` loads when it first draws one
+ * (#2747): the same control, here without the wait. */
+export const SegmentedTrack: SegmentedStory = {
+  render: () => (
+    <SegmentedGroup
+      label="Tipo"
+      labelledBy={undefined}
+      value="film"
+      onChange={() => {}}
+      options={[
+        { value: 'film', label: 'Filmes' },
+        { value: 'show', label: 'Séries' },
+      ]}
+    />
+  ),
+  parameters: segmentedMeta.parameters,
+  decorators: segmentedMeta.decorators,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('radio', { name: 'Filmes' }),
+    ).toBeChecked()
   },
 }
 
@@ -542,6 +569,41 @@ export const SegmentedLinksScrollingToCurrent: SegmentedLinksStory = {
   },
 }
 
+/** Beside the search, away from the page's edge (#2713): the first view,
+ * current, stays in sight and the track does not open scrolled. */
+export const SegmentedLinksScrollingBesideSearch: SegmentedLinksStory = {
+  render: (args) => <segmentedLinksMeta.component {...args} />,
+  parameters: segmentedLinksMeta.parameters,
+  args: {
+    ...segmentedLinksMeta.args,
+    label: 'Tipo de título',
+    scroll: true,
+    options: [
+      { href: '#todos', label: 'Todos', current: true },
+      { href: '#filmes', label: 'Filmes', current: false },
+      { href: '#series', label: 'Séries', current: false },
+      { href: '#anime', label: 'Anime', current: false },
+    ],
+  },
+  decorators: [
+    (SegmentedLinksStory) => (
+      <div style={{ display: 'flex', width: 360, gap: 8 }}>
+        <div style={{ width: 180, flexShrink: 0 }} />
+        <div style={{ width: 172, minWidth: 0 }}>
+          <SegmentedLinksStory />
+        </div>
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', {
+      name: 'Tipo de título',
+    })
+    await waitFor(() => expect(nav).toHaveAttribute('data-more', 'end'))
+    await expect(nav.scrollLeft).toBe(0)
+  },
+}
+
 /** Every view fits: no fade. */
 export const SegmentedLinksScrollingFits: SegmentedLinksStory = {
   render: (args) => <segmentedLinksMeta.component {...args} />,
@@ -560,5 +622,35 @@ export const SegmentedLinksScrollingFits: SegmentedLinksStory = {
     const nav = within(canvasElement).getByRole('navigation', { name: 'Ordem' })
     await expect(nav).not.toHaveAttribute('data-more')
     await expect(nav.style.maskImage).toBe('')
+  },
+}
+
+/** The box to tick (#2870): it posts its value, the label ticks it, and the
+ * form's reset puts it back. */
+export const CheckboxInAForm: StoryObj = {
+  parameters: fieldMeta.parameters,
+  decorators: fieldMeta.decorators,
+  render: () => (
+    <form aria-label="Aceite">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <Checkbox name="adulto" value="sim" required />
+        <span>Tenho 18 anos ou mais.</span>
+      </label>
+      <button type="reset" className="min-h-11 px-3">
+        Limpar
+      </button>
+    </form>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const box = canvas.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' })
+    const form = canvas.getByRole<HTMLFormElement>('form', { name: 'Aceite' })
+    await expect(form.checkValidity()).toBe(false)
+    await userEvent.click(canvas.getByText('Tenho 18 anos ou mais.'))
+    await expect(box).toBeChecked()
+    await expect(new FormData(form).get('adulto')).toBe('sim')
+    await userEvent.click(canvas.getByRole('button', { name: 'Limpar' }))
+    await waitFor(() => expect(box).not.toBeChecked())
+    await expect(new FormData(form).get('adulto')).toBeNull()
   },
 }

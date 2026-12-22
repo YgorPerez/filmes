@@ -676,7 +676,18 @@ if (import.meta.main) {
           `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${line}`,
         )
       try {
-        publish({ sha: a, dataRepo, mediafusion, addons, vps, say })
+        publish({
+          sha: a,
+          dataRepo,
+          mediafusion,
+          addons,
+          // The app's update key (#2757); an unset secret arrives empty.
+          updates:
+            process.env.FILMES_UPDATES_KEY?.replaceAll('\r\n', '\n') ||
+            undefined,
+          vps,
+          say,
+        })
       } catch (error) {
         if (!(error instanceof InitialSshTimeout)) throw error
         console.error(error.message)

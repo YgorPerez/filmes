@@ -25,6 +25,7 @@ import { Route as Sessions } from '#/routes/_owner/sessoes/index'
 import { feedBefore } from '#/content/film-page'
 import { yearReviewPreviewMeta } from '#/ui/history-preview'
 import { Route as Feed } from '#/routes/_owner/feed'
+import { Route as Friends } from '#/routes/_owner/amigos/index'
 import { Route as Profile } from '#/routes/u/$handle/index'
 import { Route as Following } from '#/routes/u/$handle/seguindo'
 import { Route as Followers } from '#/routes/u/$handle/seguidores'
@@ -102,6 +103,7 @@ describe('moved-routes', () => {
     it.each([
       ['/meu-gosto/notas?feito=3', Ratings, {}, '?feito=3'],
       ['/meu-gosto/fila', Queue, {}, ''],
+      ['/amigos?pessoa=ana', Feed, {}, '?pessoa=ana'],
       ['/meu-gosto/levar', Export, {}, ''],
       ['/meu-gosto/importar', Imports, {}, ''],
       ['/pessoas/teo/importar', PersonImportsOld, { pessoa: 'teo' }, ''],
@@ -250,8 +252,8 @@ describe('operations-routes', () => {
       expect(profile({ seguir: 'talvez' })).toEqual({ seguir: undefined })
       for (const route of [Followers, Following])
         expect(route.options.validateSearch).toBeUndefined()
-      // The Feed keeps only the people search (#929).
-      const feed = Feed.options.validateSearch as (s: object) => object
+      // Amigos keeps only the people search (#929).
+      const feed = Friends.options.validateSearch as (s: object) => object
       expect(feed({ antes: 'x', pessoa: ' ana ' })).toEqual({
         pessoa: expect.any(String),
       })

@@ -4,7 +4,7 @@ import { appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
 import * as sessionLink from './session-link'
 import { expect, test, vi } from 'vite-plus/test'
-import { childBirthYearSet, markEpisodes } from '@filmes/engine'
+import { childBirthYearSet, markEpisodes, personView } from '@filmes/engine'
 import {
   breakdownLines,
   type TitleActionDone,
@@ -48,6 +48,8 @@ test('the app reads the title page the web builds, with her explained Nota previ
   expect(page).toEqual(
     await titlePage(engine, PEQUENOS_MILAGRES, 'iara', { log: () => {} }),
   )
+  // A link opens the page with no card before it (#2755): it names itself.
+  expect(page).toMatchObject({ title: 'Pequenos Milagres', year: 2019 })
   expect(page.you?.predicted).toMatchObject({
     value: 6.87,
     caption:
@@ -430,4 +432,73 @@ test('Meu gosto requires the selected profile PIN for reads and writes', async (
   expect((await api('gosto', partial, change)).status).toBe(400)
   const token = await complete('0456')
   expect((await api('gosto', token, change)).status).toBe(200)
+})
+
+test('Já vi is saved without a Nota and without a date, once (#2841)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const client = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error(String(response.status))
+    return response.json()
+  })
+  const film = 'tt9000702'
+  const seen = async (target: string) => {
+    const view = await engine.run(personView('bruno'), { owner: 'bruno' })
+    if (view.exitCode !== 0) throw new Error('no view')
+    return view.output.seen.filter((item) => item.film === target)
+  }
+  expect((await client.title('bruno', film)).you?.watched).toBe(false)
+  const { page } = await client.seenTitle('bruno', film)
+  expect(page.you).toMatchObject({ watched: true })
+  expect(page.you).not.toHaveProperty('rating')
+  const [saved] = await seen(film)
+  expect(saved).toMatchObject({ rating: null, source: 'notas no site' })
+  expect(saved?.watched ?? null).toBeNull()
+  // Pressed again, and on a title with her Nota: nothing more is saved.
+  await client.seenTitle('bruno', film)
+  expect(await seen(film)).toHaveLength(1)
+  await client.rateTitle('bruno', PEQUENOS_MILAGRES, 9)
+  const rated = await client.seenTitle('bruno', PEQUENOS_MILAGRES)
+  expect(rated.notice).toBe('Isso já estava salvo.')
+  expect(rated.page.you?.rating).toBe(9)
+  expect(await seen(PEQUENOS_MILAGRES)).toHaveLength(1)
+  const outsider = { person: 'ana', film, acao: 'vi-sem-nota' }
+  expect((await api('acao', deviceToken, outsider)).status).toBe(400)
+})
+
+test('Não vi takes a mistaken Já vi out, and its Desfazer brings it back as it was (#2853)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const client = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error(String(response.status))
+    return response.json()
+  })
+  const film = 'tt9000702'
+  const seen = async () => {
+    const view = await engine.run(personView('bruno'), { owner: 'bruno' })
+    if (view.exitCode !== 0) throw new Error('no view')
+    return view.output.seen.filter((item) => item.film === film)
+  }
+  await client.seenTitle('bruno', film)
+  const saved = await seen()
+  expect(saved).toHaveLength(1)
+
+  const gone = await client.unseeTitle('bruno', film)
+  expect(gone.page.you?.watched).toBe(false)
+  expect(gone.undoMs).toBe(10_000)
+  expect(await seen()).toEqual([])
+
+  const back = await client.unseeTitle('bruno', film, true)
+  expect(back.notice).toBe('Desfeito: voltou tudo como estava.')
+  expect(back.page.you?.watched).toBe(true)
+  expect(await seen()).toEqual(saved)
+
+  // Nothing held any more: the app hears why, with the page as it is.
+  const late = await client.unseeTitle('bruno', film, true)
+  expect(late.notice).toContain('Passaram os 10 segundos')
+  expect(late).not.toHaveProperty('undoMs')
+  expect(late.page.you?.watched).toBe(true)
+
+  const outsider = { person: 'ana', film, acao: 'nao-vi' }
+  expect((await api('acao', deviceToken, outsider)).status).toBe(400)
 })

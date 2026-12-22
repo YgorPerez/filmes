@@ -189,6 +189,26 @@ await test('a phone asks for a choice without a confirmed member and keeps her P
   }
 })
 
+await test('a Conta that never answers leaves the phone on the picker (#2885)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const client = finderClient(async () => ({
+    household: 'casa',
+    profiles: people,
+  }))
+  for (const silent of ['estado', 'ler']) {
+    const account = personalClient(async (_, body) =>
+      body.op === silent ? new Promise(() => {}) : { signedIn: true },
+    )
+    const launch = client.startPhone(account)
+    // The reads before the wait settle first.
+    await new Promise((resolve) => setImmediate(resolve))
+    t.mock.timers.tick(10000)
+    const screen = await launch
+    assert.equal(screen.kind, 'profiles')
+    assert.ok(!('start' in screen) || !screen.start)
+  }
+})
+
 await test('a play link uses the confirmed account and leaves paired-only viewers in the picker', async () => {
   const client = finderClient(async () => ({
     household: 'casa',

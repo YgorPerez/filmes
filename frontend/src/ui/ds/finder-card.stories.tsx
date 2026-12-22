@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { FinderCard } from './finder-card'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './finder-card'
 import { dark, SAMPLE_FILMS } from './theme-decorators'
 
 export default {
@@ -77,5 +77,70 @@ export const Card: StoryObj<typeof FinderCard> = {
     } finally {
       root.style.fontSize = size
     }
+  },
+}
+
+/** The seal over the poster's corner (Escolha do app), a seen title's
+ * Já vi, and the skeletons the grid holds while it loads (#2718). */
+export const SealAndSkeleton: StoryObj<typeof FinderCard> = {
+  render: () => (
+    <ul className="grid w-[390px] grid-cols-3 gap-x-3 gap-y-5 p-4">
+      <li>
+        <a
+          href="#pick"
+          aria-label="Cidade de Deus, Escolha do app"
+          className={CARD_LINK}
+        >
+          <FinderCard
+            seal="Escolha do app"
+            film={{ id: 'pick', title: 'Cidade de Deus', year: 2002 }}
+          />
+        </a>
+      </li>
+      <li>
+        <a
+          href="#seen"
+          aria-label="Central do Brasil, Já vi"
+          className={CARD_LINK}
+        >
+          <FinderCard
+            film={{
+              id: 'seen',
+              title: 'Central do Brasil',
+              year: 1998,
+              seen: 9,
+            }}
+          />
+        </a>
+      </li>
+      <li>
+        <FinderCardSkeleton />
+      </li>
+    </ul>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Escolha do app')).toBeVisible()
+    await expect(page.getByText('9')).toBeVisible()
+  },
+}
+
+/** A Lançamento: its date where the year goes and the original title
+ * under the title (#1971); one out of the Catálogo has no link. */
+export const Release: StoryObj<typeof FinderCard> = {
+  render: () => (
+    <div className="w-[160px] p-4">
+      <FinderCard
+        heading="h3"
+        film={{ id: 'r', title: 'Guardiões: Hora Final', imdbRating: 7.1 }}
+        release={{ date: '20 de nov.', originalTitle: 'Guardians: Final Hour' }}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.queryByRole('link')).toBeNull()
+    await expect(page.getByText('Guardians: Final Hour')).toBeVisible()
+    await expect(page.getByText('20 de nov.')).toBeVisible()
   },
 }

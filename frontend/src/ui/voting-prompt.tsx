@@ -1,5 +1,6 @@
+import ModalDialog from './ds/modal-dialog'
+import { SessionButton } from './session-button'
 import { sharedVoting } from '@filmes/finder/session-view'
-import { buttonVariants } from './session-actions'
 
 export default function VotingPrompt({
   question,
@@ -17,16 +18,16 @@ export default function VotingPrompt({
         ['Ver o Cartaz', close],
       ] as const)
   return (
-    <dialog
-      ref={show}
-      aria-label={question ?? 'Falha na votação'}
-      onCancel={(event) =>
-        question ? event.stopPropagation() : event.preventDefault()
-      }
-      onClose={question ? close : undefined}
-      onKeyDown={(event) => event.stopPropagation()}
-      data-theme="dark"
-      className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center text-fg backdrop:bg-black/50"
+    <ModalDialog
+      open
+      label={question ?? 'Falha na votação'}
+      // Esc, Back and a press outside keep on voting, as the question's
+      // first button does. A failure needs an answer to go on, so it waits
+      // for one of its two ways out (#2907).
+      onClose={() => {
+        if (question) close()
+      }}
+      look="question"
     >
       {question ? (
         <h2 className="mb-md text-title-s">{question}</h2>
@@ -37,26 +38,20 @@ export default function VotingPrompt({
       )}
       <div className="flex flex-col gap-sm">
         {actions.map(([label, action], index) => (
-          <button
+          <SessionButton
             key={label}
             type="button"
-            className={buttonVariants({
-              variant: index ? 'link' : 'option',
-              className: 'justify-center',
-            })}
-            onClick={(event) => {
-              if (question) event.currentTarget.closest('dialog')?.close()
+            variant={index ? 'link' : 'option'}
+            className="justify-center"
+            onClick={() => {
+              if (question) close()
               action?.()
             }}
           >
             {label}
-          </button>
+          </SessionButton>
         ))}
       </div>
-    </dialog>
+    </ModalDialog>
   )
-}
-
-function show(dialog: HTMLDialogElement | null) {
-  if (dialog && !dialog.open) dialog.showModal()
 }

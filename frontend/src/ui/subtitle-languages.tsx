@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LANGUAGES } from '@filmes/finder/settings'
-import { buttonClass, FIELD } from './ds/button-class'
+import { Button } from './ds/button'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // Her subtitle languages in order (#2047, map #2041): the first is the
 // profile's `subtitleLanguage`, the rest its `subtitleFallbacks`. The order
@@ -8,7 +9,6 @@ import { buttonClass, FIELD } from './ds/button-class'
 
 const NAMES = new Map(LANGUAGES)
 const nameOf = (language: string) => NAMES.get(language) ?? language
-const hiddenIf = (hidden: boolean) => (hidden ? ' invisible' : '')
 
 function Language({
   language,
@@ -28,28 +28,28 @@ function Language({
       <span className="flex-1">
         {index + 1}. {name}
       </span>
-      <button
+      <Button
         type="button"
         aria-label={`Subir ${name}`}
         disabled={index === 0}
         onClick={up}
         // Out of sight where it can't act, keeping the row's columns (a
         // faded button reads as a broken one).
-        className={buttonClass({ variant: 'quiet' }) + hiddenIf(index === 0)}
+        variant="quiet"
+        className={index === 0 ? 'invisible' : undefined}
       >
         Subir
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
         aria-label={`Remover ${name}`}
         disabled={list.length === 1}
         onClick={() => set(list.toSpliced(index, 1))}
-        className={
-          buttonClass({ variant: 'quiet' }) + hiddenIf(list.length === 1)
-        }
+        variant="quiet"
+        className={list.length === 1 ? 'invisible' : undefined}
       >
         Remover
-      </button>
+      </Button>
     </li>
   )
 }
@@ -96,18 +96,17 @@ export function SubtitleLanguages({
           <span className="font-display text-field-label">
             Adicionar idioma
           </span>
-          <select
+          <NativeSelect
             value=""
             onChange={(event) => set([...list, event.currentTarget.value])}
-            className={`${FIELD} w-full`}
           >
-            <option value="">Escolha um idioma</option>
+            <NativeSelectOption value="">Escolha um idioma</NativeSelectOption>
             {missing.map(([value, label]) => (
-              <option key={value} value={value}>
+              <NativeSelectOption key={value} value={value}>
                 {label}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       )}
     </div>

@@ -1,5 +1,6 @@
-// Each story opens in a real Chrome (`vitest.stories.config.ts`), on mobile
-// and on desktop, and breaks if it throws, if its `play` fails or if it
+// Each story opens in a real Chrome (`vitest.stories.config.ts`): a site
+// story (`src/ui/`) on mobile and on desktop, a finder story
+// (`packages/finder/`, #2722) on the phone or the TV its tag names. It breaks if it throws, if its `play` fails or if it
 // writes an error or warning to the console; a story with
 // `parameters: { axe: true }` also breaks on an axe violation in either
 // theme (`axe.ts`), and one with `parameters: { tapTargets: true }` on a
@@ -11,6 +12,7 @@ import {
   beforeEach,
   describe,
   expect,
+  inject,
   it,
   vi,
   type MockInstance,
@@ -36,9 +38,25 @@ function setRealKeyboard(press: Press) {
   slot[SLOT] = press
 }
 
-const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>(
-  '../../ui/ds/**/*.stories.tsx',
-  { eager: true },
+type Module = Parameters<typeof composeStories>[0]
+
+/** Which stories this browser runs: the instance's `room`. */
+const room = (inject as (key: string) => unknown)('room') as
+  | 'site'
+  | 'phone'
+  | 'tv'
+
+const SITE = import.meta.glob<Module>('../../ui/**/*.stories.tsx')
+const FINDER = import.meta.glob<Module>(
+  '../../../../packages/finder/**/*.stories.tsx',
+)
+
+const MODULES = Object.fromEntries(
+  await Promise.all(
+    Object.entries(room === 'site' ? SITE : FINDER).map(
+      async ([file, load]) => [file, await load()] as const,
+    ),
+  ),
 )
 
 /** A console call as text, with each error's message. */
@@ -67,20 +85,29 @@ it('finds the stories', () => {
   expect(Object.keys(MODULES).length).toBeGreaterThan(0)
 })
 
+/** A file's stories for this browser's room. */
+const roomStories = (mod: Module) =>
+  (
+    Object.entries(composeStories(mod)) as Array<
+      [
+        string,
+        {
+          run: () => Promise<void>
+          tags: string[]
+          parameters: { axe?: boolean; tapTargets?: boolean }
+        },
+      ]
+    >
+  ).filter(([, story]) => room === 'site' || story.tags.includes(room))
+
+// A page on one client only (#2723) has no story in the other room.
 const FILES = Object.entries(MODULES)
   .sort(([a], [b]) => (a < b ? -1 : 1))
   .map(([file, mod]) => [file.replace(/^(\.\.\/)+/, ''), mod] as const)
+  .filter(([, mod]) => roomStories(mod).length > 0)
 
 describe.each(FILES)('%s', (_file, mod) => {
-  const stories = Object.entries(composeStories(mod)) as Array<
-    [
-      string,
-      {
-        run: () => Promise<void>
-        parameters: { axe?: boolean; tapTargets?: boolean }
-      },
-    ]
-  >
+  const stories = roomStories(mod)
   it.each(stories)('%s', async (_name, story) => {
     await story.run()
     expect(story.parameters.tapTargets ? smallTapTargets() : []).toEqual([])

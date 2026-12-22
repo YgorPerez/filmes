@@ -1,3 +1,6 @@
+import { Input } from './shadcn/input'
+import { Checkbox } from './shadcn/checkbox'
+import { SessionButton } from './session-button'
 import { AppLink, BusyLabel } from './ds/button'
 import {
   nominateSubmit,
@@ -39,6 +42,8 @@ import {
   type SearchAnswer as SessionNominateSearchAnswer,
 } from './film-search'
 import { Alert, Notice } from './ds/notice'
+import { ScreenBackLink } from './ds/screen-back-link'
+import { PAGE_TITLE } from './ds/page-title'
 import {
   NOMINATE,
   SEEN_CHECK,
@@ -48,12 +53,7 @@ import {
   postNominate,
   type SendNominate,
 } from './gallery-query'
-import {
-  FIELD,
-  FIELD_LENS_ROOM,
-  SEARCH_LENS,
-  CHOSEN_CHECKED,
-} from './ds/button-class'
+import { SEARCH_LENS, CHOSEN_CHECKED } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
 import { SearchResultRow } from './catalog-combobox'
 import { SessionCover } from './session-frame'
@@ -72,7 +72,7 @@ import { GROUP_PICK, PAIRWISE } from './request-summary'
 // The films of an Indicação's search (#1077), the same on the Cartaz's sheet and on the Link da Sessão: the
 // Catálogo's result row (#924), and on each film that would not enter, why ("Não entra: Veto de Iara a terror"), from
 // the engine's check, before anyone taps Indicar. The Indicar itself is the screen's: a button that posts in the
-// background, or the plain form before the JavaScript.
+// background.
 
 /** The Indicação's search field, on the sheet and on the link's page: the
  * label above, the lens and an example inside (#1458). */
@@ -87,11 +87,11 @@ function NominateField({
       <span className="text-control-s">{NOMINATE.label}</span>
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />
-        <input
+        <Input
           type="search"
+          lens
           autoComplete="off"
           placeholder={CATALOG_SEARCH.placeholder}
-          className={`${FIELD} ${FIELD_LENS_ROOM} w-full`}
           {...input}
         />
       </span>
@@ -155,12 +155,12 @@ function NominateButton({
   onNominate: (film: FilmMatch) => void
 }) {
   return (
-    <button
+    <SessionButton
       type="button"
       aria-label={NOMINATE.buttonName(foundTitle(film).title, wontEnter)}
       disabled={busy !== null || wontEnter}
       onClick={() => onNominate(film)}
-      className={buttonVariants({ variant: 'commit' })}
+      variant="commit"
     >
       <BusyLabel
         busy={busy === film.id}
@@ -169,7 +169,7 @@ function NominateButton({
         }
         pending={NOMINATE.sending}
       />
-    </button>
+    </SessionButton>
   )
 }
 
@@ -177,13 +177,9 @@ function NominateButton({
  * #1357), where the others' Indicar stands. */
 function YoursButton() {
   return (
-    <button
-      type="button"
-      disabled
-      className={buttonVariants({ variant: 'commit' })}
-    >
+    <SessionButton type="button" disabled variant="commit">
       {NOMINATE.yours}
-    </button>
+    </SessionButton>
   )
 }
 
@@ -249,10 +245,9 @@ function NominateResults({
   )
 }
 
-// The Indicação of the Link da Sessão (#506): a Presente searches the Catálogo and puts one film forward. A plain GET
-// search and a POST per film, so it works before the JavaScript. The films that would not enter say why before anyone
-// taps (#1077), in the same rows as the Cartaz's sheet (`nominate-results.tsx`); with the JavaScript, the search runs
-// as she types and a refusal answers on the page, without a reload.
+// The Indicação of the Link da Sessão (#506): a Presente searches the Catálogo and puts one film forward. The films that would not
+// enter say why before anyone taps (#1077), in the same rows as the Cartaz's sheet (`nominate-results.tsx`); the search
+// runs as she types and a refusal answers on the page, without a reload.
 
 /** The link the page posts with. */
 interface NominateLink {
@@ -317,7 +312,7 @@ type LiveNominateProps = {
   go: (href: string) => void
 }
 
-/** The search with the JavaScript (#1077): it runs as she types, the films
+/** The search (#1077): it runs as she types, the films
  * are marked with why they would not enter, and Indicar posts in the
  * background: a refusal stays on the page, the film that went in goes to
  * the film list. */
@@ -460,12 +455,12 @@ export function NominatePage({
     yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
-      <h1
-        id="indicar"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {NOMINATE.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={{ href: back, label: PAIRWISE.back }} />
+        <h1 id="indicar" className={PAGE_TITLE}>
+          {NOMINATE.title}
+        </h1>
+      </div>
       <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
@@ -479,15 +474,6 @@ export function NominatePage({
         send={send}
         go={go}
       />
-      <AppLink
-        href={back}
-        className={buttonVariants({
-          variant: 'option',
-          className: 'self-start',
-        })}
-      >
-        {NOMINATE.back}
-      </AppLink>
     </section>
   )
 }
@@ -582,11 +568,11 @@ function SagaTile({
             }
             className="w-full [&_.cover-title]:pt-7"
           />
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={name}
-            onChange={(e) => marks.toggle(saga.id, e.target.checked)}
-            className="absolute top-xs right-xs size-5 accent-brand"
+            checked={marks.marked.has(saga.id)}
+            onCheckedChange={(on) => marks.toggle(saga.id, on)}
+            className="absolute top-xs right-xs"
           />
         </span>
         <span
@@ -629,14 +615,12 @@ function SagaList({
         {saga.films.map((film) => (
           <li key={film.id}>
             <label className="flex min-h-touch cursor-pointer items-center gap-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 name={film.seen ? undefined : SAGA_FILM_FIELD}
                 value={film.id}
                 checked={film.seen || !marks.off.has(film.id)}
                 disabled={film.seen}
-                onChange={(e) => marks.toggleFilm(film.id, e.target.checked)}
-                className="size-5 shrink-0 accent-brand"
+                onCheckedChange={(on) => marks.toggleFilm(film.id, on)}
               />
               <span className="min-w-0 text-pretty">
                 {SEEN_CHECK.film(film.title, film.year)}
@@ -714,12 +698,12 @@ function FilmToggle({
             }
             className="w-full [&_.cover-title]:pt-7"
           />
-          <input
-            type="checkbox"
+          <Checkbox
             name="filme"
             value={film.id}
-            onChange={(e) => onToggle(film.id, e.target.checked)}
-            className="absolute top-xs right-xs size-5 accent-brand"
+            checked={marked}
+            onCheckedChange={(on) => onToggle(film.id, on)}
+            className="absolute top-xs right-xs"
           />
         </span>
         {/* Two lines at most (#934), broken between syllables, never
@@ -952,13 +936,9 @@ function SendBar({
       </span>
       {/* Off until a film is marked (#1425): at "Nenhum marcado" there is
           nothing to send, and the velvet fill is for the one action. */}
-      <button
-        type="submit"
-        disabled={busy || marked === 0}
-        className={buttonVariants()}
-      >
+      <SessionButton type="submit" disabled={busy || marked === 0}>
         {SEEN_CHECK.send}
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -1131,8 +1111,7 @@ export function LinkSeenCheck({
 // the Catálogo search that runs as she types (the app's, #235), the films
 // marked with why they would not enter (#1077), and "Indicar" on each.
 // It posts as her, as the Galeria's poster menu does (#567); the engine's refusal stays in the sheet, and the film that
-// went in closes it with the reply (`onDone`). Before the JavaScript, the
-// menu's row leads to the link's Indicação page instead.
+// went in closes it with the reply (`onDone`).
 
 type NominateSheetProps = {
   session: string
@@ -1275,10 +1254,9 @@ function Choice({
 }
 
 /** `/participar/perguntas`: the groups to pick first, when she has them
- * (`GroupPickQuestion`, #415); then one pair at a time, as a plain form to
- * `/participar/perguntas/enviar` (it works before the JavaScript; with it,
- * the answer goes by `fetch` and the next pair comes without a reload,
- * #240). After each answer the focus goes to the question's count, which a
+ * (`GroupPickQuestion`, #415); then one pair at a time, posted to
+ * `/participar/perguntas/enviar`; the next pair comes without a reload
+ * (#240). After each answer the focus goes to the question's count, which a
  * screen reader hears; once she is done, to the thanks. `page` is null when
  * the engine could not ask; `failed` says the last answer was not kept. */
 export function PairwiseQuestion(props: PairwiseProps) {
@@ -1330,12 +1308,7 @@ function PairsDone({
 }) {
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1
-        id="pergunta"
-        ref={heading}
-        tabIndex={-1}
-        className="text-display font-stretch-condensed text-balance"
-      >
+      <h1 id="pergunta" ref={heading} tabIndex={-1} className={PAGE_TITLE}>
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
       {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
@@ -1397,18 +1370,16 @@ function PairFields({
           />
         ))}
       </div>
-      <button
+      <SessionButton
         type="submit"
         name="escolha"
         value=""
         disabled={busy}
-        className={buttonVariants({
-          variant: 'option',
-          className: 'self-start',
-        })}
+        variant="option"
+        className="self-start"
       >
         {PAIRWISE.skip}
-      </button>
+      </SessionButton>
     </>
   )
 }
@@ -1451,12 +1422,12 @@ function PairQuestion({
     )
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1
-        id="pergunta"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {PAIRWISE.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        <ScreenBackLink back={{ href: back, label: PAIRWISE.back }} />
+        <h1 id="pergunta" className={PAGE_TITLE}>
+          {PAIRWISE.title}
+        </h1>
+      </div>
       {page === null || pair === null ? (
         <Alert>{PAIRWISE.unavailable}</Alert>
       ) : (
@@ -1471,9 +1442,6 @@ function PairQuestion({
           <PairForm link={link} page={page} pair={pair} progress={progress} />
         </>
       )}
-      <AppLink href={back} className={buttonVariants({ variant: 'link' })}>
-        {PAIRWISE.back}
-      </AppLink>
     </section>
   )
 }
@@ -1524,12 +1492,12 @@ export function PairwiseSkeleton() {
       <SkeletonText width="45%" className="text-display" />
       <SkeletonText width="30%" className="text-caption" />
       <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
-        <Skeleton className="aspect-[2/3] rounded-md" />
-        <Skeleton className="aspect-[2/3] rounded-md" />
+        <Skeleton shape="md" className="aspect-[2/3]" />
+        <Skeleton shape="md" className="aspect-[2/3]" />
       </div>
       <div className="flex flex-wrap gap-md">
-        <Skeleton className="h-11 w-32 rounded-md" />
-        <Skeleton className="h-11 w-32 rounded-md" />
+        <Skeleton shape="md" className="h-11 w-32" />
+        <Skeleton shape="md" className="h-11 w-32" />
       </div>
     </div>
   )

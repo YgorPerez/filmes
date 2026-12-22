@@ -1,5 +1,7 @@
+import { SessionButton } from './session-button'
 import { AppLink } from './ds/button'
-import { useId, useRef } from 'react'
+import ModalDialog from './ds/modal-dialog'
+import { useId } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
 import { ShareButton } from './film-view'
@@ -52,7 +54,8 @@ function JoinCode({ url, code }: { url: string; code: string }) {
   )
 }
 
-/** Opens as a modal once mounted; Esc and Fechar close it. */
+/** Opens as a modal once mounted; Esc, Fechar and a press around the column
+ * close it. */
 export function QrDialog({
   url,
   code,
@@ -63,18 +66,9 @@ export function QrDialog({
   onClose: () => void
 }) {
   const heading = useId()
-  const dialog = useRef<HTMLDialogElement | null>(null)
   return (
-    <dialog
-      ref={(element) => {
-        dialog.current = element
-        if (element && !element.open) element.showModal()
-      }}
-      aria-labelledby={heading}
-      onClose={onClose}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-canvas p-lg text-fg backdrop:bg-canvas"
-    >
-      <div className="mx-auto flex h-full max-w-[560px] flex-col items-center justify-center gap-lg text-center">
+    <ModalDialog open onClose={onClose} look="cover" labelledBy={heading}>
+      <div className="flex w-full max-w-[560px] flex-col items-center gap-lg text-center">
         <h2 id={heading} className="text-display font-stretch-condensed">
           {SESSION_QR.title}
         </h2>
@@ -91,7 +85,7 @@ export function QrDialog({
           url={url}
           title={PARTICIPATION.shareTitle}
           text={PARTICIPATION.shareText}
-          className={buttonVariants({ variant: 'option' })}
+          variant="secondary"
         />
         {/* The link itself, to open or long-press and copy; it left the
             ⋯ menu (#1037). */}
@@ -100,14 +94,10 @@ export function QrDialog({
         </AppLink>
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
-        <button
-          type="button"
-          className={buttonVariants({ variant: 'option' })}
-          onClick={() => dialog.current?.close()}
-        >
+        <SessionButton type="button" variant="option" onClick={onClose}>
           {SESSION_QR.close}
-        </button>
+        </SessionButton>
       </div>
-    </dialog>
+    </ModalDialog>
   )
 }

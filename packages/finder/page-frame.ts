@@ -1,0 +1,94 @@
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
+import type { ScrollNode } from './native-refs'
+
+type Measured = {
+  measureInWindow(
+    callback: (x: number, y: number, width: number, height: number) => void,
+  ): void
+}
+
+type Span = { y: number; height: number }
+
+/** What stays clear between a focused piece and the page's edge. */
+export const EDGE = 24
+
+/** Where a page at `offset` scrolls for `item` to stand in the middle of
+ * `view`; none while the whole of it shows, clear of the edges. Both are in
+ * the window. */
+export function bringOffset(offset: number, view: Span, item: Span) {
+  const top = item.y - view.y
+  // Nothing is above a page's top: a piece there needs no room over it.
+  const over = Math.min(EDGE, offset)
+  if (top >= over && top + item.height + EDGE <= view.height) return
+  return Math.max(0, offset + top - (view.height - item.height) / 2)
+}
+
+/** The scroll of one page of hers (#2755): each route keeps its own, so Back
+ * finds the page where she left it. */
+export function pageFrame() {
+  let node: ScrollNode | null = null
+  let offset = 0
+  return {
+    attach: (next: ScrollNode | null) => {
+      node = next
+      // Another screen of the same page starts at its top.
+      if (next) offset = 0
+    },
+    scrolled: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offset = event.nativeEvent.contentOffset.y
+    },
+    /** Brings a part of the page just under its top. */
+    reveal: (target: Measured) => {
+      const view = node
+      if (!view) return
+      target.measureInWindow((_, top) =>
+        view
+          .getNativeScrollRef()
+          ?.measureInWindow((_, origin) =>
+            view.scrollTo({ y: Math.max(0, offset + top - origin - 12) }),
+          ),
+      )
+    },
+    top: () => {
+      node?.scrollTo({ y: 0 })
+    },
+    /** Shows a part of the page she cannot see; leaves the page alone when
+     * she can. */
+    bring: (target: Measured) => {
+      const view = node
+      if (!view) return
+      target.measureInWindow((_x, y, _width, height) =>
+        view
+          .getNativeScrollRef()
+          ?.measureInWindow((_left, top, _across, tall) => {
+            const next = bringOffset(
+              offset,
+              { y: top, height: tall },
+              { y, height },
+            )
+            if (next !== undefined) view.scrollTo({ y: next, animated: false })
+          }),
+      )
+    },
+    end: () => {
+      node?.scrollToEnd()
+    },
+  }
+}
+
+export type PageFrame = ReturnType<typeof pageFrame>
+
+let shown: PageFrame | undefined
+
+/** The page she sees, until the cleanup. */
+export function showFrame(frame: PageFrame) {
+  shown = frame
+  return () => {
+    if (shown === frame) shown = undefined
+  }
+}
+
+/** Her lit tab again: the page she sees goes back to its top (#2885). */
+export function toTop() {
+  shown?.top()
+}

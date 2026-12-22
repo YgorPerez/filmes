@@ -1,16 +1,20 @@
 import type { ReactNode } from 'react'
+import { cx } from './ds/cx'
 
 /** A tab's landing, Amigos or Você: the title, a line under it and the
  * design system's canvas under them. From 900px the wide column, with the
  * lists two by two (#1427); `single` keeps one column, for Amigos' Feed. */
 export function Landing({
   title,
+  avatar,
   lead,
   search,
   single = false,
   children,
 }: {
   title: string
+  /** Her face, at the left of the title and the line under it (#2834). */
+  avatar?: ReactNode
   /** Under the title: the e-mail she entered with, on Você. */
   lead?: ReactNode
   search?: ReactNode
@@ -22,12 +26,22 @@ export function Landing({
   return (
     <main className="bg-canvas font-ui text-fg">
       <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
-        <header className={search ? 'relative max-w-page' : undefined}>
-          <h1 className="pr-12 text-display font-stretch-condensed min-[900px]:text-display-wide">
-            {title}
-          </h1>
-          {search}
-          {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
+        <header
+          className={cx(
+            !!search && 'relative max-w-page',
+            !!avatar && 'flex items-center gap-4',
+          )}
+        >
+          {avatar}
+          <div className="min-w-0">
+            <h1 className="pr-12 text-display wrap-anywhere font-stretch-condensed min-[900px]:text-display-wide">
+              {title}
+            </h1>
+            {search}
+            {lead && (
+              <p className="mt-1 text-body-m wrap-anywhere text-fg-2">{lead}</p>
+            )}
+          </div>
         </header>
         <div
           className={

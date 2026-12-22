@@ -1,5 +1,0 @@
-// Google's mirror of Maven Central comes first: repo.maven.apache.org answers
-// 429 to GitHub's shared runner IPs. Maven Central stays as the fallback.
-pluginManagement { repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral() } }
-rootProject.name = 'Finder'

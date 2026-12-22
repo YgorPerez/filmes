@@ -56,6 +56,7 @@ import {
   sessionLinkOn,
   snap,
   test,
+  velvets,
 } from './support'
 
 // Both projects open their Sessions as Bruno on this file's copy, more than
@@ -93,16 +94,16 @@ async function checkMood(page: Page, name: string) {
   await expect(mood(page, name)).toBeChecked()
 }
 
-/** Nova Sessão once it has hydrated: on a step, Continuar moves the steps
- * only then (#1480); on the summary, the bar by Recomendar says the night
- * only then. A click before it posts the form plainly. */
-const newSessionReady = (page: Page) =>
-  expect(
-    page
-      .locator('[data-action-bar] button:enabled')
-      .filter({ hasText: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
-      .or(page.getByText(/^Só você(?: · |$)/u)),
-  ).toBeVisible()
+/** Nova Sessão once it has hydrated: until then its form is inert, and
+ * takes neither a tap nor what is typed. */
+const newSessionReady = async (page: Page) => {
+  const ready = page
+    .locator('[data-action-bar] button:enabled')
+    .filter({ hasText: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
+    .or(page.getByText(/^Só você(?: · |$)/u))
+  await expect(ready).toBeVisible()
+  await reactHydrated(ready)
+}
 
 const openedId = (page: Page) =>
   decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
@@ -147,13 +148,9 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await expect(page).toHaveURL(/\/sessoes$/)
   await snap(page, info, 'sessoes-lista')
 
-  // Bruno's list is empty until a test running beside this one opens him a
-  // Sessão, and the empty list has its own link in place of the header's
-  // (#272, #1346).
-  await page
-    .getByRole('link', { name: 'Nova Sessão', exact: true })
-    .or(page.getByRole('link', { name: 'Pedir filme', exact: true }))
-    .click()
+  // The header's button and the empty list's say the same (#2832); only one
+  // of them shows (#272, #1346).
+  await page.getByRole('link', { name: 'Pedir filme', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await callPresente(page, 'Iara')
@@ -256,6 +253,51 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   expect(written?.constraints).toEqual(
     expect.arrayContaining([expect.stringMatching(/anos 1980.*anos 1990/)]),
   )
+})
+
+test('the draft keeps the list filters, the film and the running time she tapped (#2870)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one draft per project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova?limpar=sim')
+  await newSessionReady(page)
+  // Only a tap, then away in the app: no field heard an `input`.
+  const drama = (await toStep(page, 'genero')).getByRole('button', {
+    name: /^Drama/,
+  })
+  await drama.click()
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  await page.getByRole('link', { name: 'Explorar' }).first().click()
+  await expect(page).toHaveURL(/\/explorar/)
+
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  await maxDuration(page, '95')
+  await page.reload()
+  await newSessionReady(page)
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
+    '1h35',
+  )
+
+  // A film a link brought stays once the link is gone.
+  await page.goto('/sessoes/nova?parecido=tt0000001')
+  await newSessionReady(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await toStep(page, 'parecido')
+  await expect(
+    page.getByRole('button', { name: 'Desmarcar tt0000001' }),
+  ).toBeVisible()
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
+  // The next test starts clean.
+  await page.goto('/sessoes/nova?limpar=sim')
+  await newSessionReady(page)
 })
 
 test('the Gênero e época step counts the films that pass, fewer with a genre (#1634)', async ({
@@ -625,6 +667,9 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
+  // One is open today with him already, as another test may leave it: the
+  // form asks which one, beside the refusal below.
+  await openAsBruno({ attendees: ['bruno', 'quim'] })
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
 
@@ -853,15 +898,13 @@ const openAsBruno = (request: Parameters<typeof recommendSession>[0]) =>
   )
 
 /** Runs `steps` as a Presente with no login, in a context of her own that
- * closes after; she starts at `href` when it is given. `javaScript: false`
- * runs her without it. */
+ * closes after; she starts at `href` when it is given. */
 async function asParticipant(
   browser: Browser,
   href: string | undefined,
   steps: (participant: Page, guest: BrowserContext) => Promise<void>,
-  { javaScript = true }: { javaScript?: boolean } = {},
 ) {
-  const guest = await browser.newContext({ javaScriptEnabled: javaScript })
+  const guest = await browser.newContext()
   try {
     const participant = await guest.newPage()
     if (href !== undefined) await participant.goto(href)
@@ -1153,7 +1196,6 @@ async function asSharedGuest(
     participant: Page,
     guest: { name: string; titles: string[] },
   ) => Promise<void>,
-  options: { javaScript?: boolean } = {},
 ) {
   const { person, name } = await guestOf(info)
   const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
@@ -1163,12 +1205,7 @@ async function asSharedGuest(
     person,
   )
   const guest = { name, titles: opened.films.map((film) => film.title) }
-  await asParticipant(
-    browser,
-    href,
-    (participant) => steps(participant, guest),
-    options,
-  )
+  await asParticipant(browser, href, (participant) => steps(participant, guest))
   return guest
 }
 
@@ -1796,6 +1833,12 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     // Her Indicação is her sim: the deck does not offer it back (#967).
     const total = guest.titles.length
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    // The reload below must not cut the POST that keeps the tutorial as done.
+    const kept = participant.waitForResponse(
+      (response) => response.request().method() === 'POST',
+    )
+    expect(await pastTutorial(participant)).toBe(true)
+    await kept
     await firstYes(participant, total)
     const second = participant.getByText(`Filme 2 de ${total}`, { exact: true })
     await expect(second).toBeVisible()
@@ -2193,6 +2236,8 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
   await expect(card).toContainText(title)
   const banner = card.getByRole('form', { name: 'Todos toparam: hoje é este?' })
   await snap(page, info, 'sessao-todos-toparam')
+  // Confirmar is the velvet; the head's Votar steps down (#2731).
+  await expect(velvets(page)).toHaveText(['Confirmar'])
 
   await banner.getByRole('button', { name: 'Confirmar' }).click()
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
@@ -2297,8 +2342,16 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
   }
   await openMenu(page)
   await snap(page, info, 'excluir-sessao-menu')
-  await page.getByRole('button', { name: 'Excluir', exact: true }).click()
+  const ask = page.getByRole('button', { name: 'Excluir', exact: true })
+  await ask.click()
   const dialog = page.getByRole('dialog', { name: 'Excluir Sessão?' })
+  await expect(dialog).toBeVisible()
+  // A press outside cancels and deletes nothing (#2907).
+  await page.mouse.click(5, 5)
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${session.id}$`))
+  if (!(await ask.isVisible())) await openMenu(page)
+  await ask.click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('radio')).toHaveCount(withFacts ? 2 : 0)
   if (withFacts)
@@ -2458,7 +2511,7 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   // Teo is in no Casa of hers: he comes through the combobox, by name.
   await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
   const field = who.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.fill('te')
   await snap(page, info, 'sessoes-nova-quem-combobox')
   await who.getByRole('option', { name: 'Teo', exact: true }).click()

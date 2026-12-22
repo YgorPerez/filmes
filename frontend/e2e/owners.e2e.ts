@@ -96,7 +96,7 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await page.locator('input[name="filme"]').first().check()
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
-  // Before the form hydrates, the button posts with no confirmation.
+  // The form takes no tap before it hydrates.
   const send = page.getByRole('button', { name: 'Gravar e fechar a Sessão' })
   await reactHydrated(send)
   await send.click()
@@ -185,8 +185,8 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
   await loginAs(page, 'vera@example.org')
   await page.goto(`/sessoes/${id}`)
 
-  // Votar opens the same-phone turns (#1530); its address, the way in
-  // without JavaScript, is the swipe as herself, not as Bruno.
+  // Votar opens the same-phone turns (#1530); its address is the swipe
+  // as herself, not as Bruno.
   const vote = page.getByRole('link', { name: 'Votar', exact: true })
   await expect(vote).toHaveAttribute('href', /presente=vera(&|$)/u)
   // The Link para os Presentes, with its QR and code.

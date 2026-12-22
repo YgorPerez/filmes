@@ -1,10 +1,13 @@
 import { awardCatalog } from '../../../packages/engine/test/titled-catalog.ts'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import {
   computePredictions,
   recommendSession,
+  watchlistAdd,
   childBirthYearSet,
+  releases,
 } from '@filmes/engine'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
@@ -23,7 +26,7 @@ import type { TitleCard } from '@filmes/finder/title-card'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import { galleryPage } from './people'
 
-test('the exact show leads phone, TV and web suggestions over a nonempty 1990s film gallery', async () => {
+test('Explorar lists only the gallery, with no Sugestões, while the TV search ranks the exact show first', async () => {
   const f = useFixture()
   const films = readFileSync(
     join(ROOT, 'tests/fixture/catalogo/filmes.csv'),
@@ -33,29 +36,22 @@ test('the exact show leads phone, TV and web suggestions over a nonempty 1990s f
     files: {
       'filmes.csv':
         films +
-        '\ntt9243601,The Body Guard,1995,113,910000,8.1,film,\ntt9243602,The Body,2026,45,500,7.4,show,\n',
+        '\ntt9243601,The Body Guard,1995,113,910000,8.1,film,\n' +
+        'tt9243602,The Body,2026,45,500,7.4,show,\n',
     },
   })
   const { engine, explore, api, deviceToken } = await pairedDevice(f)
   const filters = { q: 'the body', decada: '1990' }
   const page = await galleryPage(engine, 'bruno', filters)
   expect(page?.films.map((film) => film.id)).toEqual(['tt9243601'])
-  expect(page?.suggestions?.map((film) => film.id)).toEqual([
-    'tt9243602',
-    'tt9243601',
-  ])
-  expect(await (await explore(filters)).json()).toMatchObject({
-    films: page!.films,
-    suggestions: page!.suggestions,
-  })
-  expect(
-    await (
-      await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
-    ).json(),
-  ).toMatchObject({ films: page!.suggestions })
-  expect(
-    await (await explore({ tipo: 'serie', q: 'The Body Guard' })).json(),
-  ).toMatchObject({ films: [], suggestions: [{ id: 'tt9243601' }] })
+  expect(page).not.toHaveProperty('suggestions')
+  const phone = await (await explore(filters)).json()
+  expect(phone).toMatchObject({ films: page!.films })
+  expect(phone).not.toHaveProperty('suggestions')
+  const tv = (await (
+    await api('buscar', deviceToken, { person: 'bruno', query: filters.q })
+  ).json()) as { films: { id: string }[] }
+  expect(tv.films.map((film) => film.id)).toEqual(['tt9243602', 'tt9243601'])
 })
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
@@ -116,6 +112,54 @@ test('Finder: in a group, Explorar sends no order and no Já vi chip (#2154)', a
   const { chrome } = (await response.json()) as { chrome: ExploreChrome }
   expect(chrome.sort).toBeUndefined()
   expect(chrome.quick.map((chip) => chip.id)).not.toContain('seen')
+})
+
+test('Finder: a group under Todos or Anime gets the film Recomendação and says so (#2713)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const note = 'Em grupo, Todos e Anime mostram a Recomendação de filmes.'
+  for (const tipo of [undefined, 'anime']) {
+    const page = (await (await explore({ grupo: 'iara', tipo })).json()) as {
+      films: TitleCard[]
+      warnings: string[]
+    }
+    expect(page.warnings).toContain(note)
+    expect(page.films.every((film) => film.kind !== 'show')).toBe(true)
+  }
+  const films = (await (
+    await explore({ grupo: 'iara', tipo: 'filme' })
+  ).json()) as { warnings: string[] }
+  expect(films.warnings).not.toContain(note)
+})
+
+test('Finder: Explorar passes the kind through, and each card says its own (#2714)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const page = async (filters: Record<string, string>) =>
+    (await (await explore({ ...filters, ordem: 'titulo' })).json()) as {
+      films: TitleCard[]
+      chrome: ExploreChrome
+    }
+  const all = await page({ q: 'Pequenos' })
+  expect(all.chrome.kinds?.find((kind) => kind.on)?.label).toBe('Todos')
+  expect(
+    all.films
+      .map((film) => [film.title, film.kind ?? 'film'])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  ).toEqual([
+    ['Pequenos Espíritos', 'show'],
+    ['Pequenos Milagres', 'film'],
+  ])
+  const anime = await page({ tipo: 'anime' })
+  expect(anime.chrome.kinds?.find((kind) => kind.on)?.label).toBe('Anime')
+  expect(
+    anime.films
+      .map((film) => [film.id, film.kind ?? 'film'])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  ).toEqual([
+    ['tt9271301', 'film'],
+    ['tt9271302', 'show'],
+  ])
+  const films = await page({ tipo: 'filme' })
+  expect(films.films.every((film) => film.kind === undefined)).toBe(true)
 })
 
 test('Finder: search and shelves send the title card the web draws (#2151)', async () => {
@@ -233,6 +277,41 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   expect(await blocked.json()).toEqual({ error: 'age_rating' })
   expect((await play('tt9000104')).status).toBe(200)
   expect((await play('tt9000401', ['bruno'])).status).toBe(200)
+})
+
+test('Finder: Lançamentos as a Destaque lists the releases, a child only what her age allows (#2716)', async () => {
+  const f = useFixture()
+  const vars = {
+    ...f.vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+  const { engine, explore } = await pairedDevice({ ...f, vars })
+  const page = async (person: string) =>
+    (await (await explore({ destaque: 'lancamentos' }, person)).json()) as {
+      films: TitleCard[]
+      chrome: ExploreChrome
+    }
+  const listed = await engine.run(releases({ viewer: 'bruno' }), {
+    owner: 'bruno',
+  })
+  if (listed.exitCode !== 0) throw new Error('no releases')
+  const inCatalog = listed.output.items.flatMap((item) => item.filmId ?? [])
+  expect(inCatalog.length).toBeGreaterThan(1)
+  const bruno = await page('bruno')
+  expect(bruno.films.map((film) => film.id)).toEqual(inCatalog)
+  expect(bruno.films[0]?.title).toBeTruthy()
+  expect(bruno.chrome.highlights).toMatchObject([
+    { key: 'lancamentos', on: true, next: {} },
+  ])
+  expect(bruno.chrome.kinds.some((kind) => kind.on)).toBe(false)
+  expect([bruno.chrome.quick, bruno.chrome.active]).toEqual([[], []])
+  // Born in 2013: 12 on the fixture's day; Guardiões, ClassInd 12, alone.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const teo = await page('teo')
+  expect(teo.films.length).toBe(1)
+  expect(inCatalog).toContain(teo.films[0]?.id)
 })
 
 test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {
@@ -424,4 +503,52 @@ test('TV search starts afresh with the paired child’s permitted catalog', asyn
   expect(await child('f')).not.toContainEqual(restricted)
   expect(await child('fr')).not.toContainEqual(restricted)
   expect(await child('')).toEqual(initial)
+})
+
+test('Finder: every card says the list of hers it is on, in one read a page (#2841)', async () => {
+  const { engine, api, deviceToken, explore } = await pairedDevice(useFixture())
+  const shelves = async () =>
+    (await (
+      await api('prateleiras', deviceToken, { person: 'bruno' })
+    ).json()) as { shelves: { slug: string; films: TitleCard[] }[] }
+  const before = await shelves()
+  const film = before.shelves.find((row) => row.slug === 'para-voce')!.films[0]!
+  expect(film).not.toHaveProperty('watchlist')
+  const added = watchlistAdd({ person: 'bruno', film: film.id })
+  expect((await engine.run(added, { owner: 'bruno' })).exitCode).toBe(0)
+
+  const run = vi.spyOn(engine, 'run')
+  const mine = (films: TitleCard[]) =>
+    films.filter((card) => card.id === film.id).map((card) => card.watchlist)
+  const reads = async (page: () => Promise<TitleCard[]>) => {
+    run.mockClear()
+    const films = await page()
+    const marks = mine(films)
+    expect(marks.length).toBeGreaterThan(0)
+    expect(new Set(marks)).toEqual(new Set(['filmes']))
+    expect(films.some((card) => !('watchlist' in card))).toBe(true)
+    return { calls: run.mock.calls.length, titles: films.length }
+  }
+  await reads(async () => (await shelves()).shelves.flatMap((r) => r.films))
+  const search = async (query: string) =>
+    (
+      (await (
+        await api('buscar', deviceToken, { person: 'bruno', query })
+      ).json()) as { films: TitleCard[] }
+    ).films
+  expect(mine(await search(film.title))).toEqual(['filmes'])
+  const all = await reads(
+    async () =>
+      ((await (await explore({})).json()) as { films: TitleCard[] }).films,
+  )
+  // A page of one title asks the engine as often as a page of many.
+  run.mockClear()
+  await explore({ q: film.title })
+  expect(all.titles).toBeGreaterThan(1)
+  expect(run.mock.calls.length).toBeGreaterThanOrEqual(all.calls)
+  // Another profile's list is hers alone.
+  const iara = (await (await explore({}, 'iara')).json()) as {
+    films: TitleCard[]
+  }
+  expect(mine(iara.films)).toEqual([undefined])
 })

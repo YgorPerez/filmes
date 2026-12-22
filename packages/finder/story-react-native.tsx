@@ -1,0 +1,56 @@
+// `react-native` in the Storybook (#2722, ADR 0008): `frontend/.storybook/vite.config.ts`
+// sends every finder import of it here, and this file's own import of it to
+// uniwind's web components over react-native-web. What follows is what the
+// web lacks: the TV's focus guide, Android's Back, the native node handle,
+// its toast and the APK's `asset:/` images, which
+// the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
+import type { ComponentProps } from 'react'
+import { Image as WebImage, StyleSheet, View } from 'react-native'
+
+export * from 'react-native'
+
+/** The TV's focus guide: on the web, focus moves by itself. */
+export function TVFocusGuideView(props: ComponentProps<typeof View>) {
+  return <View {...props} />
+}
+
+/** No native node on the web: React Native Reusables' primitives (#2748)
+ * ask for one to move the screen reader's focus, which the browser moves
+ * by itself. react-native-web's own throws. */
+export function findNodeHandle() {
+  return null
+}
+
+/** Android's Back, which a browser does not have: the primitives' Dialog
+ * listens to it, and react-native-web's warns. Esc closes the Modal. */
+export const BackHandler = {
+  addEventListener: () => ({ remove: () => undefined }),
+  exitApp: () => undefined,
+}
+
+/** Android's toast, which a browser does not have. */
+export const ToastAndroid = { show: () => undefined, SHORT: 0, LONG: 1 }
+
+/** A transparent pixel in place of an `asset:/` image. */
+const NOTHING =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+export function Image(props: ComponentProps<typeof WebImage>) {
+  const { source } = props
+  const packaged =
+    typeof source === 'object' &&
+    source !== null &&
+    'uri' in source &&
+    source.uri?.startsWith('asset:/')
+  // The app tints its icons by `style`, as React Native takes it, and
+  // react-native-web warns at that: it takes the tint as a prop.
+  const { tintColor, ...style } = StyleSheet.flatten(props.style) ?? {}
+  return (
+    <WebImage
+      {...props}
+      style={style}
+      tintColor={props.tintColor ?? tintColor}
+      source={packaged ? { uri: NOTHING } : source}
+    />
+  )
+}
