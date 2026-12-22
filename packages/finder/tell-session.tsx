@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
-import { body, alert, heading } from './cinema'
+import { body, alert } from './cinema'
+import { SectionTitle } from './page-parts'
 import type { SessionAccess, SessionResponse, Report } from './session-access'
 
 const levels = {
@@ -14,10 +15,13 @@ export function TellSession({
   access,
   session,
   film,
+  primary = false,
 }: {
   access: SessionAccess
   session: string
   film?: string
+  /** Telling how it went is what this page is for now. */
+  primary?: boolean
 }) {
   const [draft, edit] = useState<SessionResponse>()
   const [busy, wait] = useState(false)
@@ -59,12 +63,14 @@ export function TellSession({
       )}
       {!!message && <Text className={body}>{message}</Text>}
       {!draft ? (
-        <Choice onPress={() => void run(false)}>
-          <Text className={label}>Contar como foi</Text>
+        <Choice primary={primary} onPress={() => void run(false)}>
+          <Text className={primary ? primaryLabel : label}>
+            Contar como foi
+          </Text>
         </Choice>
       ) : (
         <>
-          <Text className={heading}>{draft.title}</Text>
+          <SectionTitle>{draft.title}</SectionTitle>
           <Text className={body}>
             Nota de {draft.name}
             {draft.rating ? ' • ' + draft.rating + ' de 10' : ''}
