@@ -2255,11 +2255,19 @@ test.each([
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     onTestFinished(() => warn.mockRestore())
     account.reject = reject
-    const reply = await post('resolver', {
+    // A rate limit waits before each new try (#2697): the waits pass at once.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    let done = false
+    const playing = post('resolver', {
       household: playback.household,
       film: 'tt9000102',
       attendees: ['bruno'],
-    })
+    }).finally(() => (done = true))
+    while (!done) await vi.advanceTimersByTimeAsync(1000)
+    const reply = await playing
     expect(reply.status).toBe(502)
     expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
     expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
@@ -2331,7 +2339,8 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
     requestedAudio: 'de',
   })
   expect(stale.status).toBe(404)
-  expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(2)
+  // The refusal is remembered: Real-Debrid is not asked again (#2697).
+  expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(1)
   expect(Object.keys(failures)[0]).toMatch(/^[a-f0-9]{64}$/)
 })
 
