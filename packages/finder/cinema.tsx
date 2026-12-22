@@ -874,7 +874,7 @@ export function Catalog({
         >
           <Navigation
             vertical
-            labels={expanded}
+            labels={expanded || !start}
             current="today"
             onEnter={() => expand(true)}
             onLeave={() => expand(false)}
