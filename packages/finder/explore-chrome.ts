@@ -20,7 +20,8 @@ import {
   filtersOn,
   type OtherFilter,
 } from './filter-query.ts'
-import { EXPLORE_WORDS, KIND_CHOICES } from './explore-words.ts'
+import { EXPLORE_WORDS } from './explore-words.ts'
+import { KIND_CHOICES } from './kind-choices.ts'
 
 export {
   EXPLORE_WORDS,
