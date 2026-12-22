@@ -10,6 +10,8 @@ import {
   type SocialActions,
 } from './social-views'
 import { TextField } from './text-field'
+import { cn } from './cn'
+import { ReadingRow } from './page-parts'
 
 // The pieces Você, Amigos and Listas share on the phone (#2155): where a tap goes, a card with its poster, the
 // text field, the loading and failing lines, and the act of an action with what the server says back.
@@ -79,22 +81,31 @@ export function EntryCard({
   children?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
-  return (
-    <View className={card}>
+  const folded = Boolean(text) && spoiler && !shown
+  const content = (
+    <>
       {cover}
       <View className="flex-1 gap-1">
         {headline}
         <Text className={label}>{title}</Text>
         {details !== '' && <Text className={body}>{details}</Text>}
-        {text && (!spoiler || shown) && <Text className={body}>{text}</Text>}
-        {text && spoiler && !shown && (
+        {text && !folded && <Text className={body}>{text}</Text>}
+        {folded && (
           <Choice quiet onPress={() => setShown(true)}>
             <Text className={label}>Mostrar spoiler</Text>
           </Choice>
         )}
         {children}
       </View>
-    </View>
+    </>
+  )
+  // With nothing to press in it, the TV's remote stops on the card itself.
+  return headline || children || folded ? (
+    <View className={card}>{content}</View>
+  ) : (
+    <ReadingRow preferred={shown} className={cn(card, 'p-[9px]')}>
+      {content}
+    </ReadingRow>
   )
 }
 

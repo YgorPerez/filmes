@@ -6,7 +6,7 @@ import type { finderClient, Profile } from './client'
 import type { Film } from './screens'
 import type { SeenMark } from './title-card'
 import type { TitleActionDone, TitleYou } from './title-page'
-import { RatingScale } from './title-sections'
+import { RatingScale } from './rating-scale'
 
 /** Seen, with no Nota and no date (#2841), as the site's Dar notas. */
 const NO_RATING = 'Vi sem nota'
@@ -218,7 +218,7 @@ export function GridRating({
     <Modal transparent onRequestClose={cancel}>
       <View className="flex-1 items-center justify-center bg-scrim p-4">
         <View className="w-full max-w-[620px] rounded-md bg-canvas p-4">
-          <ScrollView>
+          <ScrollView className="m-[-3px]" contentContainerClassName="p-[3px]">
             <View className="gap-3">
               <Text className="text-title-m text-fg">
                 {film.title} {film.year && `(${film.year})`}

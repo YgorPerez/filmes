@@ -1,8 +1,14 @@
 import { ReviewStory, HouseholdTotals } from './annual-review'
-import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import {
+  BackLink,
+  ListRow,
+  PageTitle,
+  ReadingRow,
+  SectionTitle,
+} from './page-parts'
 import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, Platform, ScrollView, Text, View } from 'react-native'
+import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body, alert } from './cinema'
 import type { PersonalClient } from './personal'
@@ -71,15 +77,12 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View
-      focusable={Platform.isTV}
-      className="gap-1.5 p-3 rounded-md bg-sunken"
-    >
+    <ReadingRow accessible={false} className="gap-1.5 p-[9px] bg-sunken">
       <Text accessibilityRole="header" className={label}>
         {title}
       </Text>
       {children}
-    </View>
+    </ReadingRow>
   )
 }
 
@@ -482,6 +485,7 @@ export function PersonalStatsArea({
               year,
               attempt: 0,
               review: { person: slug, year },
+              shortcut: true,
             })
         }
         setRead(next)
@@ -492,8 +496,11 @@ export function PersonalStatsArea({
       live = false
     }
   }, [account, request, fetchStats, fetchReview, fetchHousehold, person])
+  // Você's Retrospectiva row opens the review itself, so Voltar goes there.
+  const direct = Boolean(request.review && request.shortcut)
   const leave = () => {
-    if (request.review)
+    if (direct) back()
+    else if (request.review)
       setRequest({ ...request, review: undefined, returning: true, attempt: 0 })
     else if (request.household)
       setRequest({ ...request, household: undefined, attempt: 0 })
@@ -521,8 +528,12 @@ export function PersonalStatsArea({
   return (
     <>
       <BackLink
-        label={request.review || request.household ? 'Estatísticas' : from}
-        preferred={Boolean(request.review)}
+        label={
+          !direct && (request.review || request.household)
+            ? 'Estatísticas'
+            : from
+        }
+        preferred={!request.returning}
         onPress={leave}
       />
       {!request.review && <PageTitle>Estatísticas</PageTitle>}

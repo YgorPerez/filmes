@@ -73,8 +73,9 @@ function nextStep<S extends BackScreen>(
       if (screen.shelves) return { step: 'exit' }
       return shell ? { step: 'home' } : { step: 'system' }
     case 'error':
-    case 'downloads':
       return { step: 'leave' }
+    case 'downloads':
+      return { step: 'return-home' }
     case 'library':
     case 'unlock':
       return { step: 'downloads' }
@@ -90,7 +91,7 @@ function nextStep<S extends BackScreen>(
     case 'site':
       return show(screen.menu)
     case 'pair':
-      return show({ kind: 'login' })
+      return show({ kind: 'login', from: 'pair' })
     case 'you':
     case 'friends':
     case 'sessions':

@@ -176,7 +176,12 @@ export function SessionScreen(props: SessionScreenProps) {
     >
       {!choosing &&
         (!view?.shared || billboard || !view.canVote || view.matches) && (
-          <BackLink label={backLabel} onPress={back} />
+          // The Sessão's own next step takes the TV's focus once it shows.
+          <BackLink
+            preferred={!view || (view.shared && !view.canVote && !view.tonight)}
+            label={backLabel}
+            onPress={back}
+          />
         )}
       {view ? (
         <SessionBody
@@ -496,16 +501,25 @@ function SessionBody({
   const telling = canTell && (!chosen || tellFirst(view, today ?? deviceDay()))
   // One velvet button: the film until its night is over, then telling how
   // it went. The main one comes first.
+  // "Hoje é este" goes away with the press that confirms it (#2884): the TV's
+  // focus moves on to the night's next step.
+  const landing = !originCard && !(billboard && view.shared && view.canVote)
   const tell = canTell && (
     <TellSession
       key="tell"
       access={access}
       session={view.id}
       primary={telling}
+      preferred={telling && landing}
     />
   )
   const film = chosen && (
-    <Choice key="open" primary={!telling} onPress={() => open(chosen)}>
+    <Choice
+      key="open"
+      primary={!telling}
+      preferred={!telling && landing}
+      onPress={() => open(chosen)}
+    >
       <Text className={telling ? label : primaryLabel}>
         Abrir {chosen.title}
       </Text>
@@ -728,7 +742,11 @@ function RoomTitle({
               page={{ id: card.id, about: title.about, watch: title.watch }}
               television={tv}
             />
-            <BackLink label="Voltar ao Cartaz" onPress={close} />
+            <BackLink
+              preferred={false}
+              label="Voltar ao Cartaz"
+              onPress={close}
+            />
           </>
         )}
       </ScrollView>
@@ -1342,7 +1360,7 @@ export function Practice({
       <Text accessibilityLiveRegion="polite" className={body + ' text-center'}>
         {state.hint ||
           (tv
-            ? 'Pressione Select em ' + step.title + '.'
+            ? 'Aperte OK em ' + step.title + '.'
             : 'stage' in step
               ? 'Toque em ' + step.title + '.'
               : 'Arraste ' +

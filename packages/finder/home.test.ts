@@ -24,6 +24,7 @@ import {
   heroRow,
   focusRow,
   restoreCard,
+  shownCard,
   groupShelf,
   returnToShelf,
   homeRows,
@@ -743,4 +744,17 @@ void test('a kind chip opens that kind with its own filters, the group and the t
   assert.deepEqual(switchKind({ tipo: 'serie', q: 'vale' }, undefined, {}), {
     q: 'vale',
   })
+})
+
+await test('the card she is on follows its refreshed shelf (#2884)', () => {
+  const row = (position: number, ids: string[]) => ({
+    key: 'continuar',
+    title: 'Continuar assistindo',
+    films: ids.map((id) => ({ id, title: id, position })),
+  })
+  const shown = { id: 'tt1', row: 'continuar' }
+  assert.equal(shownCard([row(100, ['tt1'])], shown)?.film.position, 100)
+  assert.equal(shownCard([row(900, ['tt2', 'tt1'])], shown)?.film.position, 900)
+  assert.equal(shownCard([row(900, ['tt2'])], shown), undefined)
+  assert.equal(shownCard([row(900, ['tt1'])]), undefined)
 })

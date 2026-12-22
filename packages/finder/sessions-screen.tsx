@@ -39,7 +39,7 @@ export function SessionsScreen(props: SessionsScreenProps) {
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
     <ScrollView contentContainerClassName={tv ? 'p-7 gap-4' : 'p-[18px] gap-4'}>
-      <BackLink label="Início" onPress={back} />
+      <BackLink preferred={false} label="Início" onPress={back} />
       <PageTitle>Sessões</PageTitle>
       <AskFilm {...props} />
       {list.value === 'busy' ? (
@@ -239,7 +239,7 @@ export function Guide(props: GuideProps) {
               )
             })
         )}
-        <BackLink onPress={back} />
+        <BackLink preferred={false} onPress={back} />
       </ScrollView>
     </Modal>
   )

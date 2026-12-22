@@ -28,7 +28,8 @@ import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
 import { ListRows } from './personal-lists'
 import { backName } from './page-names'
-import { BackLink, PageTitle, SectionTitle } from './page-parts'
+import { cn } from './cn'
+import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
 import {
   Favorites,
   WatchCard,
@@ -103,7 +104,6 @@ function ProfilePage({
             lists={page.profile.lists}
             owner={section === 'preview' ? profile.name : null}
             open={(list) => open(list.id)}
-            preferred={section === 'lists'}
           />
         </>
       )}
@@ -179,7 +179,7 @@ function OpenList({
         <Text className={body}>Esta Lista ainda não tem filmes.</Text>
       )}
       {list.items.map((item, index) => (
-        <View key={item.film} className={card}>
+        <ReadingRow key={item.film} className={cn(card, 'p-[9px]')}>
           <Cover
             film={item.film}
             title={item.title}
@@ -192,7 +192,7 @@ function OpenList({
             </Text>
             {item.note && <Text className={body}>{item.note}</Text>}
           </View>
-        </View>
+        </ReadingRow>
       ))}
     </>
   )

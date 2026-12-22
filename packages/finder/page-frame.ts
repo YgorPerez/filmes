@@ -2,7 +2,19 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 import type { ScrollNode } from './native-refs'
 
 type Measured = {
-  measureInWindow(callback: (x: number, y: number) => void): void
+  measureInWindow(
+    callback: (x: number, y: number, width: number, height: number) => void,
+  ): void
+}
+
+type Span = { y: number; height: number }
+
+/** Where a page at `offset` scrolls for `item` to stand in the middle of
+ * `view`; none while the whole of it shows. Both are in the window. */
+export function bringOffset(offset: number, view: Span, item: Span) {
+  const top = item.y - view.y
+  if (top >= 0 && top + item.height <= view.height) return
+  return Math.max(0, offset + top - (view.height - item.height) / 2)
 }
 
 /** The scroll of one page of hers (#2755): each route keeps its own, so Back
@@ -13,6 +25,8 @@ export function pageFrame() {
   return {
     attach: (next: ScrollNode | null) => {
       node = next
+      // Another screen of the same page starts at its top.
+      if (next) offset = 0
     },
     scrolled: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       offset = event.nativeEvent.contentOffset.y
@@ -27,6 +41,24 @@ export function pageFrame() {
           ?.measureInWindow((_, origin) =>
             view.scrollTo({ y: Math.max(0, offset + top - origin - 12) }),
           ),
+      )
+    },
+    /** Shows a part of the page she cannot see; leaves the page alone when
+     * she can. */
+    bring: (target: Measured) => {
+      const view = node
+      if (!view) return
+      target.measureInWindow((_x, y, _width, height) =>
+        view
+          .getNativeScrollRef()
+          ?.measureInWindow((_left, top, _across, tall) => {
+            const next = bringOffset(
+              offset,
+              { y: top, height: tall },
+              { y, height },
+            )
+            if (next !== undefined) view.scrollTo({ y: next, animated: false })
+          }),
       )
     },
     end: () => {

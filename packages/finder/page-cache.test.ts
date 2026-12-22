@@ -667,6 +667,30 @@ void test('a late title response cannot hide a confirmed viewing', async () => {
   assert.equal((await client.title(person, film)).you?.rating, 8)
 })
 
+void test('an action of hers is on the title page she comes back to (#2884)', async () => {
+  const film = 'tt9000102'
+  const person = 'iara'
+  let wants = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (action === 'acao') {
+      wants = true
+      return { ok: true }
+    }
+    return { id: film, you: { wants } }
+  }, memoryStore())
+  await pages.request('perfis')
+  assert.deepEqual(await pages.request('titulo', { person, film }), {
+    id: film,
+    you: { wants: false },
+  })
+  await pages.request('acao', { person, film, action: 'want' })
+  assert.deepEqual(await pages.request('titulo', { person, film }), {
+    id: film,
+    you: { wants: true },
+  })
+})
+
 void test('returning from playback replaces even a recent shelf and keeps it offline', async () => {
   const store = memoryStore()
   const group = { person: 'iara', attendees: ['iara', 'bruno'] }

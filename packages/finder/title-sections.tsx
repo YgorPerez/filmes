@@ -9,10 +9,11 @@ import { editResult, storageFailed } from './edit-feedback'
 import type { PersonalClient } from './personal'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Image, Linking, ScrollView, Text, View } from 'react-native'
-import { phoneRead, pageKey, type PageEvent } from './page-cache'
+import { phoneRead, pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, FillsCell, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
-import { SectionTitle } from './page-parts'
+import { ReadingRow, SectionTitle } from './page-parts'
+import { RatingScale } from './rating-scale'
 import { FilmIdentity, type Film } from './screens'
 import { decimalText } from './title-card.ts'
 import { titleFacts } from './title-facts'
@@ -22,6 +23,7 @@ import type { TitleCard } from './title-card.ts'
 import {
   TITLE_PAGE,
   titleShortcuts,
+  actionKeys,
   actionLabel,
   BREAKDOWN,
   breakdownLines,
@@ -249,7 +251,7 @@ export function TitleSections({
       )
         return
       if (event.kind === 'saved') setSavedAt(event.savedAt)
-      if (!television && event.kind === 'fresh') {
+      if (event.kind === 'fresh') {
         setSavedAt(undefined)
         retry((n) => n + 1)
       }
@@ -265,7 +267,7 @@ export function TitleSections({
       active = false
       stop()
     }
-  }, [client, person, film, attempt, television, listen])
+  }, [client, person, film, attempt, listen])
   const [section, select] = useState<string>()
   const page = shown?.page
   async function save(input: import('./edits').FilmInput) {
@@ -338,8 +340,8 @@ export function TitleSections({
           </ActionCell>
         )}
         {rates && <Rating busy={busy} rating={you.rating} save={run} />}
-        {you?.actions.map((action) => (
-          <ActionCell key={action.kind + ('id' in action ? action.id : '')}>
+        {you?.actions.map((action, index) => (
+          <ActionCell key={actionKeys(you.actions)[index]}>
             <Choice onPress={() => void run(action)}>
               <Text className={cellLabel}>{actionLabel(action)}</Text>
             </Choice>
@@ -414,11 +416,7 @@ export function TitleSections({
           </Choice>
         </View>
       )}
-      {savedAt && (
-        <Text className={quiet}>
-          Salvo em {new Date(savedAt).toLocaleString('pt-BR')}
-        </Text>
-      )}
+      {savedAt && <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>}
       {page && (
         <View className="gap-6">
           {page.friends && page.friends.friends.length > 0 && (
@@ -427,7 +425,11 @@ export function TitleSections({
 
           {page.about.related?.map((group) => (
             <Section key={group.heading} title={group.heading}>
-              <ScrollView horizontal contentContainerClassName="gap-3">
+              <ScrollView
+                horizontal
+                className="m-[-3px]"
+                contentContainerClassName="gap-3 p-[3px]"
+              >
                 {group.films.map((card) => (
                   <Choice key={card.id} card onPress={() => open(card)}>
                     <View className={television ? 'w-37.5' : 'w-27.5'}>
@@ -568,12 +570,11 @@ function Watch({ page, television, tab }: SectionProps) {
           <Text className={small}>{group.label}</Text>
           <View className="flex-row flex-wrap gap-3">
             {group.offers.map((offer) => (
-              <View
+              <ReadingRow
                 key={offer.id}
-                accessible
                 accessibilityLabel={offer.name}
-                focusable={television}
-                className="items-center gap-1 w-18"
+                television={television}
+                className="items-center gap-1 w-19.5"
               >
                 {offer.logo && (
                   <Image
@@ -584,7 +585,7 @@ function Watch({ page, television, tab }: SectionProps) {
                 <Text numberOfLines={2} className={small}>
                   {offer.name}
                 </Text>
-              </View>
+              </ReadingRow>
             ))}
           </View>
         </View>
@@ -615,11 +616,10 @@ function Why({ you, television }: { you: TitleYou; television: boolean }) {
           </Text>
         ))}
       {you.why.map((line) => (
-        <View
+        <ReadingRow
           key={line.text}
-          focusable={television}
-          accessible
-          className="flex-row gap-2"
+          television={television}
+          className="mx-[-3px] flex-row gap-2"
         >
           <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
             {line.against ? '−' : '+'}
@@ -628,7 +628,7 @@ function Why({ you, television }: { you: TitleYou; television: boolean }) {
             {line.text}
             {line.source && <Text className={small}> · {line.source}</Text>}
           </Text>
-        </View>
+        </ReadingRow>
       ))}
     </Section>
   )
@@ -665,13 +665,16 @@ function Cast({ page, television, tab }: SectionProps) {
   if (!cast?.length) return null
   return (
     <Section title={tab ? undefined : TITLE_PAGE.cast}>
-      <ScrollView horizontal contentContainerClassName="gap-4">
+      <ScrollView
+        horizontal
+        className="mx-[-3px]"
+        contentContainerClassName="gap-2.5"
+      >
         {cast.map((member) => (
-          <View
+          <ReadingRow
             key={member.id ?? member.name}
-            focusable={television}
-            accessible
-            className="w-24 items-center gap-1"
+            television={television}
+            className="w-25.5 items-center gap-1"
           >
             {member.photo ? (
               <Image
@@ -689,7 +692,7 @@ function Cast({ page, television, tab }: SectionProps) {
                 {member.character}
               </Text>
             )}
-          </View>
+          </ReadingRow>
         ))}
       </ScrollView>
     </Section>
@@ -764,40 +767,6 @@ export function GroupDetails({
       <Cast page={page} television={television} />
       <Ficha page={page} />
       {!television && <Links page={page} />}
-    </>
-  )
-}
-
-export function RatingScale({
-  rating,
-  choose,
-  focus = false,
-}: {
-  rating?: number
-  choose: (value: number) => void
-  focus?: boolean
-}) {
-  return (
-    <>
-      <Text className={label}>Nota de 1 a 10</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((value) => (
-          <Choice
-            key={value}
-            compact
-            selected={rating === value}
-            accessibilityLabel={'Nota ' + value}
-            preferred={focus && value === (rating ?? 1)}
-            onPress={() => choose(value)}
-          >
-            <Text className={rating === value ? link : label}>{value}</Text>
-          </Choice>
-        ))}
-      </View>
-      <View className="flex-row justify-between">
-        <Text className={quiet}>1 · não gostei</Text>
-        <Text className={quiet}>adorei · 10</Text>
-      </View>
     </>
   )
 }
