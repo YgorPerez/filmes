@@ -64,15 +64,16 @@ function useLines(sessions: SessionListed[], read: SessionAccess['read']) {
   const [lines, setLines] = useState<Record<string, string>>({})
   useEffect(() => {
     let current = true
-    async function fill() {
-      for (const { id, told } of sessions) {
-        if (told) continue
-        const view = await read(id).catch(() => null)
-        if (!current) return
-        if (view) setLines((before) => ({ ...before, [id]: sessionLine(view) }))
-      }
-    }
-    void fill()
+    for (const { id, told } of sessions)
+      if (!told)
+        read(id).then(
+          (view) => {
+            if (current && view)
+              setLines((before) => ({ ...before, [id]: sessionLine(view) }))
+          },
+          // The row still opens it by its day.
+          () => undefined,
+        )
     return () => {
       current = false
     }
