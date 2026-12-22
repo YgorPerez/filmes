@@ -22,67 +22,55 @@ const { uniwind } = fromFinder('uniwind/vite') as {
  * react-native-web passes to the DOM) and adds what the web lacks. */
 const REACT_NATIVE = resolve(FINDER, 'story-react-native.tsx')
 
-function finderScreens(): Plugin[] {
+const COMPONENTS = resolve(UNIWIND, 'dist/module/components/web/index.js')
+
+/** Where `react-native` goes: uniwind's components wrap react-native-web's,
+ * the stand-in takes uniwind's components, and every other module the
+ * stand-in. */
+const reactNative: Plugin = {
+  name: 'finder-react-native',
+  enforce: 'pre',
+  resolveId(source, importer = '', options) {
+    if (source !== 'react-native') return
+    if (importer.startsWith(UNIWIND))
+      return this.resolve('react-native-web', importer, {
+        ...options,
+        skipSelf: true,
+      })
+    return importer === REACT_NATIVE ? COMPONENTS : REACT_NATIVE
+  },
+}
+
+/** uniwind's plugin with its Vite 8 options. It reads Vite's major version
+ * to pick them, and Vite+ reports its own (1.x): it would pick Vite 7's
+ * esbuild options and an alias that sends `react-native` to its components
+ * from everywhere, where `reactNative` above routes it. */
+function finderTheme(): Plugin {
   const theme = uniwind({
     cssEntryFile: relative(process.cwd(), resolve(FINDER, 'global.css')),
     dtsFile: relative(process.cwd(), resolve(FINDER, 'uniwind-types.d.ts')),
   })
-  const own = theme.config as () => {
-    css: object
-    optimizeDeps: object
-    resolve: object
-  }
+  const own = theme.config as () => { css: object }
   const styleSheet = theme.resolveId as (
     source: string,
     importer?: string,
   ) => string | undefined
-  return [
-    {
-      name: 'finder-react-native',
-      enforce: 'pre',
-      resolveId(source, importer, options) {
-        if (source !== 'react-native' || !importer) return
-        // uniwind's components wrap react-native-web's.
-        if (importer.startsWith(UNIWIND))
-          return this.resolve('react-native-web', importer, {
-            ...options,
-            skipSelf: true,
-          })
-        return importer === REACT_NATIVE
-          ? resolve(UNIWIND, 'dist/module/components/web/index.js')
-          : REACT_NATIVE
+  return {
+    ...theme,
+    config: (_, { mode }) => ({
+      css: own().css,
+      // React Native's flag, which uniwind reads for its warnings.
+      define: { __DEV__: JSON.stringify(mode !== 'production') },
+      optimizeDeps: {
+        // The app reaches react-native-web through the finder.
+        include: ['@filmes/finder > react-native-web'],
+        exclude: ['uniwind', 'react-native'],
+        rolldownOptions: {
+          plugins: [{ name: 'uniwind-rolldown-plugin', resolveId: styleSheet }],
+        },
       },
-    },
-    {
-      ...theme,
-      // uniwind reads Vite's major version to pick its options, and Vite+
-      // reports its own (1.x): it would pick Vite 7's esbuild options and an
-      // alias that sends `react-native` to its components from everywhere.
-      // These are its Vite 8 options, with the alias above in place of its.
-      config(_, { mode }) {
-        const { css } = own()
-        return {
-          css,
-          // React Native's flag, which uniwind reads for its warnings.
-          define: { __DEV__: JSON.stringify(mode !== 'production') },
-          optimizeDeps: {
-            // The app reaches react-native-web through the finder.
-            include: ['@filmes/finder > react-native-web'],
-            exclude: ['uniwind', 'react-native'],
-            rolldownOptions: {
-              plugins: [
-                {
-                  name: 'uniwind-rolldown-plugin',
-                  resolveId: (source: string, importer?: string) =>
-                    styleSheet(source, importer),
-                },
-              ],
-            },
-          },
-        }
-      },
-    },
-  ]
+    }),
+  }
 }
 
 // The stories' Vite: the app's Tailwind and React, without TanStack Start and
@@ -129,7 +117,8 @@ export default defineConfig({
     ],
   },
   plugins: [
-    ...finderScreens(),
+    reactNative,
+    finderTheme(),
     tailwindcss(),
     viteReact(),
     // The React Compiler too, so the story renders as the app's browser
