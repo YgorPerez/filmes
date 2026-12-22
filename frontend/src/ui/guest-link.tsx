@@ -22,6 +22,8 @@ import { buttonVariants, controlValues } from './session-actions'
 import { FIELD, formButtonClass, PRESSED_PILL } from './ds/button-class'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
+import { ScreenBackLink } from './ds/page-head'
+import { PAGE_TITLE } from './ds/page-title'
 import { FilePicker } from './ds/file-picker'
 import { ValidatedForm, PostAnswers } from './post-form'
 import { Alert, Notice, PostFailed } from './ds/notice'
@@ -233,7 +235,9 @@ function ProfileForm({
   /** The one path the page leads with: the velvet button (#1295). */
   recommended?: boolean
 }) {
-  const problem = useId()
+  const field = useId()
+  const hint = `${field}-dica`
+  const problem = `${field}-problema`
   return (
     <ValidatedForm
       submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
@@ -247,25 +251,36 @@ function ProfileForm({
         const error = said('usuario') ?? refused
         return (
           <>
-            <h2 className="text-title-s">{copy.title}</h2>
-
-            <FieldLabel
-              label={copy.user}
-              hint={copy.hint}
-              error={error ? { id: problem, text: error } : undefined}
-            >
-              <input
-                type="text"
-                name="usuario"
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? problem : undefined}
-                className={FIELD}
-              />
-            </FieldLabel>
+            {/* The heading is the field's label (#2832). */}
+            <div className="flex flex-col gap-2xs">
+              <h2 className="text-title-s">
+                <label htmlFor={field}>{copy.user}</label>
+              </h2>
+              <p id={hint} className="text-caption text-fg-2">
+                {copy.hint}
+              </p>
+            </div>
+            <input
+              id={field}
+              type="text"
+              name="usuario"
+              required
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${problem} ${hint}` : hint}
+              className={FIELD}
+            />
+            {error && (
+              <p
+                id={problem}
+                className="flex items-start gap-2xs text-meta text-ink"
+              >
+                <Icon name="alert" className="mt-px size-4 shrink-0" />
+                {error}
+              </p>
+            )}
             <button
               type="submit"
               disabled={busy}
@@ -298,6 +313,7 @@ function FileForm({
   refused?: string
 }) {
   const { file } = GUEST_IMPORT
+  const heading = useId()
   return (
     <ValidatedForm
       submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
@@ -310,11 +326,13 @@ function FileForm({
     >
       {(busy, said) => (
         <>
-          <h2 className="text-title-s">{file.title}</h2>
+          <h2 id={heading} className="text-title-s">
+            {file.label}
+          </h2>
 
           <FilePicker
             name="arquivo"
-            label={file.label}
+            label={{ headingId: heading }}
             accept=".zip,application/zip"
             extensions={['.zip']}
             wrongType={file.wrongType}
@@ -499,12 +517,21 @@ export function GuestImport({
 }: GuestImportProps) {
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
-      <h1
-        id="trazer-gosto"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {GUEST_IMPORT.title}
-      </h1>
+      <div className="flex flex-col gap-1">
+        {!skip && (
+          <ScreenBackLink
+            back={{
+              href: back,
+              label: afterNight
+                ? GUEST_IMPORT.afterNight.back
+                : GUEST_IMPORT.back,
+            }}
+          />
+        )}
+        <h1 id="trazer-gosto" className={PAGE_TITLE}>
+          {GUEST_IMPORT.title}
+        </h1>
+      </div>
       {!guest ? (
         <p className="max-w-[60ch] text-pretty text-fg-2">
           {GUEST_IMPORT.notGuest}
@@ -522,16 +549,17 @@ export function GuestImport({
           {sagas}
         </>
       )}
-      <AppLink
-        href={skip ?? back}
-        className={buttonVariants({ variant: 'link', className: 'self-start' })}
-      >
-        {skip
-          ? GUEST_IMPORT.skip
-          : afterNight
-            ? GUEST_IMPORT.afterNight.back
-            : GUEST_IMPORT.back}
-      </AppLink>
+      {skip && (
+        <AppLink
+          href={skip}
+          className={buttonVariants({
+            variant: 'link',
+            className: 'self-start',
+          })}
+        >
+          {GUEST_IMPORT.skip}
+        </AppLink>
+      )}
     </section>
   )
 }
@@ -562,6 +590,7 @@ function OtherFileForm({
 }) {
   const { other, picker } = PERSON_IMPORTS
   const copy = GUEST_IMPORT.more.file
+  const heading = useId()
   return (
     <ValidatedForm
       submit={guestImportSubmit}
@@ -574,11 +603,13 @@ function OtherFileForm({
     >
       {(busy, said) => (
         <>
-          <h3 className="text-title-s">{copy.title}</h3>
+          <h3 id={heading} className="text-title-s">
+            {other.file}
+          </h3>
 
           <FilePicker
             name="arquivo"
-            label={other.file}
+            label={{ headingId: heading }}
             accept=".zip,application/zip,.csv,text/csv,.json,application/json"
             extensions={['.zip', '.csv', '.json']}
             wrongType={other.wrongType}

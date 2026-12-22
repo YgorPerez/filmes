@@ -103,6 +103,8 @@ import { MutationForm, useHydrated } from './post-form'
 import { useMutationSubmit } from './mutation-submit'
 import { InlineIcon } from './ds/icons'
 import { Avatar } from './ds/avatar'
+import { ScreenBackLink } from './ds/page-head'
+import { PAGE_TITLE } from './ds/page-title'
 import { Alert, PostFailed } from './ds/notice'
 import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
 import { ContentNotesLoader, PredictionBreakdownLoader } from './film-declared'
@@ -1809,23 +1811,6 @@ function screenTitle(
   return VOTES.sent
 }
 
-/** The way back to the link's film list, when there is a link. */
-function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
-  if (!home) return null
-  return (
-    <AppLink
-      href={home}
-      className={buttonVariants(
-        plain
-          ? { className: 'self-start' }
-          : { variant: 'option', className: 'self-start' },
-      )}
-    >
-      {VOTES.list}
-    </AppLink>
-  )
-}
-
 /** The deck she opened, held while she votes: another Presente's Votos
  * redo the Session, and a reload of the page's data (a post from the
  * film's sheet reads it again) would swap her cards and her place under
@@ -1978,11 +1963,12 @@ export function VoteScreen({
   const voting = screen === 'vote' && deck !== null
   const header = (step: Step) => (
     <>
-      <div className="flex flex-col gap-xs">
-        <h1
-          id="votar"
-          className="text-display font-stretch-condensed text-balance"
-        >
+      <div className="flex flex-col gap-1">
+        {/* With no deck and no list, the one way on is back (#2832). */}
+        {home && (screen === 'stuck' || screen === 'none') && (
+          <ScreenBackLink back={{ href: home, label: VOTES.list }} />
+        )}
+        <h1 id="votar" className={PAGE_TITLE}>
           {stepTitle(step) ?? screenTitle(screen, deck, erro)}
         </h1>
         {/* Under "Votos enviados", the same one line the link's list
@@ -2009,8 +1995,6 @@ export function VoteScreen({
       <PredictionBreakdownLoader value={linkPredictionBreakdown(link)}>
         <section aria-labelledby="votar" className="flex flex-col gap-lg">
           {!voting && header('cards')}
-          {screen === 'stuck' && <BackToList home={home} plain />}
-          {screen === 'none' && <BackToList home={home} plain={false} />}
           {screen === 'vote' && cards && (
             <VoteCards
               key={`${cards.version}:${cards.round.map((f) => f.id).join(',')}:${mudar}:${feito ?? ''}`}
@@ -3239,7 +3223,7 @@ function PhoneDialog({
   )
 }
 
-const HEADING = 'text-display font-stretch-condensed text-balance outline-none'
+const HEADING = `${PAGE_TITLE} outline-none`
 
 type HandOffProps = {
   shared?: boolean

@@ -363,7 +363,7 @@ A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em li
 
 ### Cabeçalho da tela: `page-header.tsx`
 
-A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título estreito e uma linha do que a tela tem. `PageHead` é o mesmo cabeçalho sem a volta. Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
+A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título estreito e uma linha do que a tela tem. `PageHead` é o mesmo cabeçalho sem a volta. Um título que recebe o foco ou dá nome a uma seção usa a mesma aparência pelo `PAGE_TITLE` de `page-title.ts` (#2832). Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
 
 ### Segmentado de links: `segmented-links.tsx`
 
@@ -427,7 +427,7 @@ Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre e
 
 ### As telas de Hoje (#991)
 
-A home, a Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi já estão na sala. Duas peças fora de `ds/` fazem a ponte enquanto as outras abas não mudam: `session-frame.tsx` (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`) e `session-marks.tsx` (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button.tsx`.
+A home, a Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi já estão na sala. Duas peças fora de `ds/` fazem a ponte enquanto as outras abas não mudam: `session-frame.tsx` (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`, que a página de uma aba não leva; o fundo da barra de ação vai de ponta a ponta da janela, com o conteúdo na coluna, #2832) e `session-marks.tsx` (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button.tsx`.
 
 ### Ícones: `icons.tsx`
 

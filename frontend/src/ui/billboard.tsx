@@ -66,7 +66,7 @@ import { AgeRating, FilmDetails } from './film-details'
 import { ratingOrigin } from './film-declared'
 import { FilmTitle, TapeCase } from './ds/film-cover'
 import { createPortal } from 'react-dom'
-import { Chip } from './ds/chip'
+import { PAGE_TITLE } from './ds/page-title'
 import {
   NewSticker,
   PriceSticker,
@@ -267,10 +267,7 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
       aria-labelledby="pedir"
       className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
     >
-      <h2
-        id="pedir"
-        className="text-display font-stretch-condensed text-balance"
-      >
+      <h2 id="pedir" className="text-title-m text-balance">
         {ASK.title}
       </h2>
       <p className="text-caption text-pretty text-fg-2">{ASK.lead}</p>
@@ -1201,12 +1198,6 @@ function ChosenFilm({
 //
 // The title and poster open the sheet at each Presente’s facts (#2429).
 
-/** The outlined chips that leave the app: the IMDb and the trailer. The
- * link is 44px tall and the chip drawn inside it (#272, #277). */
-const LINK_CHIP =
-  'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
-const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
-
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
 
@@ -1245,7 +1236,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
   const cover = film.poster !== null && !broken
   const kind = useTitleKind()
   return (
-    <div className="relative self-start min-[560px]:row-span-2">
+    <div className="relative self-start min-[560px]:row-span-2 min-[560px]:group-data-shared/card:row-span-3">
       <TapeCase
         className="w-full"
         cover={
@@ -1358,9 +1349,10 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The title, after NOVO on a film that came in with this version (#380):
+/** The title, then NOVO on a film that came in with this version (#380):
  * on the title's row, not over the poster's corner, where it covered both
- * (#1409). */
+ * (#1409), and after it, so the title starts where the original one under
+ * it does (#2832). */
 function TitleRow({
   film,
   id,
@@ -1393,43 +1385,45 @@ function TitleRow({
   if (!film.new) return title
   return (
     <div className="flex min-w-0 items-start gap-sm">
-      <NewSticker className="mt-xs shrink-0" />
       {title}
+      {/* As tall as the title's link, so it sits on its first line. */}
+      <span className="flex min-h-touch shrink-0 items-center">
+        <NewSticker />
+      </span>
     </div>
   )
 }
 
-/** The film's chips and its ClassInd badge (#572), then the IMDb as a
- * linked chip. In a Session with a child, the badge is the rating that
- * let the film in, with where it came from (#1094). */
-function BillboardCardChips({ film }: { film: BillboardFilm }) {
+/** The film's facts as the title page writes them, one line of text split
+ * by "·" (#2832), the IMDb last as its link, then the ClassInd badge
+ * (#572). In a Session with a child, the badge is the rating that let the
+ * film in, with where it came from (#1094). */
+function BillboardCardFacts({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
-    <div className="flex flex-wrap items-center gap-x-xs gap-y-xs wrap-anywhere">
-      {film.chips.map((chip) => (
-        <Chip key={chip}>{chip}</Chip>
-      ))}
-      {film.childRating ? (
-        <span className="inline-flex items-center gap-xs">
-          <AgeRating rating={film.childRating.rating} />
-          <span className="text-caption text-fg-2">
-            {ratingOrigin(film.childRating.from)}
-          </span>
-        </span>
-      ) : (
-        film.details.ageRating && <AgeRating rating={film.details.ageRating} />
-      )}
+    <p className="text-caption text-fg-2 tabular-nums wrap-anywhere">
+      {film.chips.map((fact) => `${fact} · `)}
       <AppLink
         href={film.imdbUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={LINK_CHIP}
+        className="mr-sm inline-flex min-h-touch items-center text-fg underline decoration-line-strong underline-offset-3 hover:decoration-fg"
       >
-        <span className={LINK_CHIP_FACE}>
-          {card.imdb(film.imdbRatingText, film.votesText)}
-        </span>
+        {card.imdb(film.imdbRatingText, film.votesText)}
       </AppLink>
-    </div>
+      {film.childRating ? (
+        <span className="inline-flex items-center gap-xs align-middle">
+          <AgeRating rating={film.childRating.rating} />
+          {ratingOrigin(film.childRating.from)}
+        </span>
+      ) : (
+        film.details.ageRating && (
+          <span className="inline-flex align-middle">
+            <AgeRating rating={film.details.ageRating} />
+          </span>
+        )
+      )}
+    </p>
   )
 }
 
@@ -1512,7 +1506,7 @@ function Header({
       />
       {!compact && <Synopsis film={film} />}
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
-      <BillboardCardChips film={film} />
+      <BillboardCardFacts film={film} />
       <OutsideRequest film={film} />
       {compact ? (
         film.nomination && (
@@ -1705,7 +1699,9 @@ function BillboardCard({
     <article
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
-      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
+      // "Por que para nós" is a row of its own beside the poster (#2832).
+      data-shared={people.length > 1 || undefined}
+      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] min-[560px]:data-shared:grid-rows-[max-content_max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
     >
       <Poster
         film={film}
@@ -1771,7 +1767,8 @@ function GroupExplanation({ film }: { film: BillboardFilm }) {
         className={buttonClass({
           variant: 'secondary',
           className:
-            'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2',
+            // Its own size: stretched, it was a 250px box (#2832).
+            'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2 min-[560px]:self-start min-[560px]:justify-self-start',
         })}
         onClick={() => setOpen(true)}
       >
@@ -1819,7 +1816,7 @@ function GroupDetails({ film }: { film: BillboardFilm }) {
       </summary>
       <div className="flex flex-col gap-lg">
         <Synopsis film={film} />
-        <BillboardCardChips film={film} />
+        <BillboardCardFacts film={film} />
         <FilmDetails details={film.details} />
         {film.watchProviders && (
           <WatchProvidersBlock providers={film.watchProviders} />
@@ -3229,9 +3226,7 @@ export function BillboardExample({
           <p className="text-overline text-fg-2 uppercase">
             {EXAMPLE.overline}
           </p>
-          <h1 className="text-display text-balance font-stretch-condensed">
-            {EXAMPLE.title}
-          </h1>
+          <h1 className={PAGE_TITLE}>{EXAMPLE.title}</h1>
           <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>
         </header>
         <ShelfLabel items={request.items} note={request.speech} />

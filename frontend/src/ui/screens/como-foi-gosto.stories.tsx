@@ -29,3 +29,9 @@ export default {
 } satisfies Meta<typeof GuestImport>
 
 export const Web: StoryObj<typeof GuestImport> = {}
+
+/** Trakt and the ZIP unfolded, on a file that was refused: each heading
+ * labels its field. */
+export const File: StoryObj<typeof GuestImport> = {
+  args: { refusal: 'origem' },
+}
