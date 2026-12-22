@@ -30,9 +30,12 @@ import { RowCover } from './row-cover'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { FinderCard } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
-import { PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
+import {
+  FinderCard,
+  FinderCardSkeleton,
+  ShelfRowSkeleton,
+} from './ds/finder-card'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
@@ -379,7 +382,7 @@ function GrowingRow({
       ))}
       {row.busy && (
         <ShelfItem>
-          <PosterCardSkeleton />
+          <FinderCardSkeleton />
           <span role="status" className="sr-only">
             {SHELVES.loadingMore}
           </span>
@@ -447,33 +450,16 @@ function SeeAllCard({ shelf }: { shelf: ShelfView }) {
 }
 
 /** While the engine ranks them: the shelves' shape, and a line for the
- * screen reader. Without the script the rows never stream in (#1280): no
- * shape then, but the way to the home with them drawn by the server. */
+ * screen reader. */
 function ShelvesLoading() {
   return (
-    <>
-      <div
-        aria-busy="true"
-        className="hidden flex-col gap-8 font-ui scripting:flex"
-      >
-        <p role="status" className="sr-only">
-          {SHELVES.loading}
-        </p>
-        <ShelfRowSkeleton />
-        <ShelfRowSkeleton />
-      </div>
-      <noscript>
-        <p className="flex flex-col items-start gap-3 font-ui text-body-m text-fg-2">
-          {SHELVES.noScript}
-          <AppLink
-            href={SHELVES_NOW_PATH}
-            className={buttonClass({ variant: 'secondary' })}
-          >
-            {SHELVES.noScriptLink}
-          </AppLink>
-        </p>
-      </noscript>
-    </>
+    <div aria-busy="true" className="flex flex-col gap-8 font-ui">
+      <p role="status" className="sr-only">
+        {SHELVES.loading}
+      </p>
+      <ShelfRowSkeleton />
+      <ShelfRowSkeleton />
+    </div>
   )
 }
 

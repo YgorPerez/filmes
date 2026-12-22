@@ -2,8 +2,7 @@
 // the box on top of the Galeria filters the grid by title as Bruno types,
 // with the people it finds in a row above the covers, and adds to the
 // filters; when nothing is left, "Buscar em todo o catálogo" drops them. An old
-// `/buscar?q=` link lands on `/explorar?q=`, and without the JavaScript the
-// box is a plain GET. Read only.
+// `/buscar?q=` link lands on `/explorar?q=`. Read only.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { type Page } from '@playwright/test'
@@ -102,22 +101,6 @@ test('an old /buscar link lands on Explorar with the title', async ({
   await page.goto('/buscar?q=farol')
   await expect(page).toHaveURL(/\/explorar\?q=farol$/)
   await expect(box(page)).toHaveValue('farol')
-})
-
-test.describe('without the JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the box sends a GET to /explorar', async ({ page }) => {
-    await loginAsBruno(page)
-    await page.goto('/explorar')
-    await box(page).fill('farol')
-    await box(page).press('Enter')
-
-    await expect(page).toHaveURL(/\/explorar\?q=farol$/)
-    await expect(
-      page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
-    ).toHaveAttribute('href', '/filme/tt9000101')
-  })
 })
 
 test(

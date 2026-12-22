@@ -85,8 +85,8 @@ export interface ColumnItem {
   readonly value: number
   /** When present, the column opens these details below the plot. */
   readonly details?: ReactNode
-  /** When present and the value is above 0, the column is a link here
-   * (#1724), a plain one that works without JavaScript. */
+  /** When present and the value is above 0, the column is a plain link
+   * here (#1724). */
   readonly href?: string
   /** The link's accessible name; by default the table's head and the
    * column's label and value. */

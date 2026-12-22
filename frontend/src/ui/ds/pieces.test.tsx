@@ -13,7 +13,8 @@ import {
   FilmRowSkeleton,
   EvidenceText,
 } from './film-header'
-import { Poster, PosterCard, PosterCardSkeleton } from './poster'
+import { Poster } from './poster'
+import { FinderCard, FinderCardSkeleton } from './finder-card'
 import { formatNota } from './nota'
 import { Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'
@@ -121,15 +122,21 @@ describe('pieces', () => {
   describe('design system pieces, second part', () => {
     it('shows a card with its seal, and its skeleton', () => {
       render(
-        <PosterCard
-          href="/f"
-          seal="Novo"
-          film={{ title: 'Corra!', year: 2017, runtime: '1h 44' }}
+        <FinderCard
+          seal="Escolha do app"
+          heading="h3"
+          film={{
+            id: 'f',
+            title: 'Corra!',
+            year: 2017,
+            runtimeMinutes: 104,
+          }}
         />,
       )
-      expect(screen.getByRole('link').textContent).toContain('2017 · 1h 44')
-      expect(screen.getByText('Novo')).toBeTruthy()
-      render(<PosterCardSkeleton />)
+      expect(screen.getByRole('heading', { name: 'Corra!' })).toBeTruthy()
+      expect(screen.getByText('Escolha do app')).toBeTruthy()
+      expect(screen.getByText('2017 · 1h44')).toBeTruthy()
+      render(<FinderCardSkeleton />)
     })
 
     it('heads a film page with both Notas and the original title', () => {

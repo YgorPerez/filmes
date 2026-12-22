@@ -42,7 +42,7 @@ import { SessionCover } from './session-frame'
 import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery'
-import { PosterCardSkeleton } from './ds/poster'
+import { FinderCardSkeleton } from './ds/finder-card'
 import {
   Carousel,
   CarouselContent,
@@ -886,7 +886,7 @@ function Waiting({
         {shows ? SEED_GRID.showLoading : SEED_GRID.loading}
       </p>
       {Array.from({ length: 4 }, (_, i) => (
-        <PosterCardSkeleton
+        <FinderCardSkeleton
           key={i}
           className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
         />

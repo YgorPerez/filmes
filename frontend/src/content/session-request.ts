@@ -1222,7 +1222,7 @@ export const isStepScreen = (value: unknown): value is StepScreenId =>
   value === 'resumo' || STEPS.includes(value as Step)
 
 // What a Casa's chip does to Nova Sessão (#489): its members as the Presentes, its Padrões on top of what the Dono
-// had set (as a Programa), the Casa kept. The server's `usar-casa` (with no JavaScript) and the browser's tap (#1578)
+// had set (as a Programa), the Casa kept. The server's `usar-casa` (a plain post) and the browser's tap (#1578)
 // fill the form by this same rule.
 
 /** A Casa as the chip knows it. */

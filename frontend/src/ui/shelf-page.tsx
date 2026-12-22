@@ -16,15 +16,14 @@ import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { cardLabel } from '@filmes/finder/home'
 import { titleFacts } from '@filmes/finder/title-facts'
-import { FinderCard } from './ds/finder-card'
-import { PosterCard, PosterCardSkeleton } from './ds/poster'
+import { FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
 import { SHELF_PAGE } from './session-actions'
 import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { GalleryPoster, QuickMenu, type Choice } from './gallery'
+import { GALLERY_SIZES, GalleryPoster, QuickMenu, type Choice } from './gallery'
 import { TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
@@ -106,7 +105,7 @@ export function ShelfSkeleton() {
     <SocialPage title={<SkeletonText width="45%" />} back={BACK} busy>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
         {[0, 1, 2, 3, 4, 5].map((n) => (
-          <PosterCardSkeleton key={n} />
+          <FinderCardSkeleton key={n} />
         ))}
       </div>
     </SocialPage>
@@ -441,16 +440,23 @@ function releaseItem(
         />
       </li>
     )
+  // Out of the Catálogo: the same card, with no link (#2718).
   const card = (
-    <PosterCard
-      film={{
-        title: item.title,
-        originalTitle: item.originalTitle,
-        posterUrl: item.poster,
-      }}
-      facts={date}
-      priority={first}
-    />
+    <>
+      <FinderCard
+        film={{
+          id: String(item.tmdbId),
+          title: item.title,
+          poster: item.poster,
+        }}
+        priority={first}
+        sizes={GALLERY_SIZES}
+        release={{ date, originalTitle: item.originalTitle }}
+      />
+      <span className="sr-only">
+        {[item.title, item.originalTitle, date].filter(Boolean).join(', ')}
+      </span>
+    </>
   )
   return (
     <li key={item.tmdbId} className="flex flex-col">
