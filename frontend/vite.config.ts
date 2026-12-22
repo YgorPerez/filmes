@@ -251,6 +251,22 @@ export default defineConfig({
                   test: /\/ui\/film-declared\.ts$/,
                   priority: 7,
                 },
+                // The credits page and the frame it shares with the libraries' notices,
+                // which stay a file of their own: they are long.
+                {
+                  name: 'credits-pages',
+                  test: /\/(?:routes\/creditos\.tsx\?|ui\/credits-shell\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The open sheet and the open modal (#2870) are one popup on the
+                // same Dialog, loaded at the first press of a button.
+                {
+                  name: 'sheet-dialog',
+                  test: /\/ui\/ds\/(?:sheet|modal)-dialog\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // What Base UI's sheets (the Dialog, in the Friends screen) and the
                 // popovers, menus and comboboxes that load on demand (#2745) share:
                 // a chunk of its own, so a first popover on Início never fetches

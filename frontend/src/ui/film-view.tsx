@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import { filmVersion } from '@filmes/finder/edits'
 import type {
   BillboardLine,
@@ -43,14 +44,13 @@ import { ScreenBackLink } from './ds/screen-back-link'
 import { noteWithConfidence, ratingText } from './ds/nota'
 import { sessionSourceText, ownSourceText } from './account-labels'
 import {
-  FIELD,
   buttonClass,
+  type ButtonVariant,
   CHOSEN_CHECKED,
-  CHOSEN_PRESSED,
   PAGE_ACTION,
   formButtonClass,
 } from './ds/button-class'
-import { AppLink, PendingLine } from './ds/button'
+import { FormButton, Button, AppLink, PendingLine } from './ds/button'
 import { filmActionSubmit } from '#/content/gallery'
 import {
   declaredOf,
@@ -834,7 +834,7 @@ type ShareButtonProps = {
   text: string
   /** Drawn before the word, as a menu row does. */
   icon?: ReactNode
-  className?: string
+  variant?: ButtonVariant
 }
 
 export function ShareButton({
@@ -842,7 +842,7 @@ export function ShareButton({
   title,
   text,
   icon,
-  className,
+  variant,
 }: ShareButtonProps) {
   const [state, setState] = useState<State>('ready')
   const copied = state === 'copied'
@@ -850,10 +850,10 @@ export function ShareButton({
   // move (#1238); the status says it for the screen reader.
   return (
     <div className="flex flex-col gap-xs">
-      <button
+      <Button
         type="button"
         aria-label={SHARE.label}
-        className={className}
+        variant={variant}
         onClick={async () => setState(await shareOrCopy({ title, text, url }))}
       >
         {copied ? <InlineIcon name="check" className="size-4" /> : icon}
@@ -870,7 +870,7 @@ export function ShareButton({
             {SHARE.copied}
           </span>
         </span>
-      </button>
+      </Button>
       <p
         role="status"
         className={state === 'manual' ? 'px-md text-meta' : 'sr-only'}
@@ -879,12 +879,11 @@ export function ShareButton({
         {state === 'manual' && SHARE.manual}
       </p>
       {state === 'manual' && (
-        <input
+        <Input
           aria-label={SHARE.label}
           readOnly
           value={url}
           onFocus={(event) => event.currentTarget.select()}
-          className={FIELD}
         />
       )}
     </div>
@@ -988,13 +987,9 @@ function UnseeUndo({ action, until }: { action: string; until?: number }) {
       className="flex shrink-0"
     >
       {(busy) => (
-        <button
-          type="submit"
-          disabled={busy}
-          className={buttonClass({ variant: 'secondary' })}
-        >
+        <Button type="submit" disabled={busy} variant="secondary">
           {FILM_ACTIONS.undo}
-        </button>
+        </Button>
       )}
     </ValidatedForm>
   )
@@ -1044,7 +1039,7 @@ type Tap = {
 )
 
 /** A compact outline button of the row: its own width, never the screen's. */
-const TAP_FACE = buttonClass({ variant: 'secondary', className: 'px-3.5' })
+const TAP_FACE = buttonClass({ variant: 'secondary', size: 'compact' })
 
 function TapAction({ tap, action }: { tap: Tap; action: string }) {
   const face = (
@@ -1068,9 +1063,14 @@ function TapAction({ tap, action }: { tap: Tap; action: string }) {
     >
       {(busy) => (
         <>
-          <button type="submit" disabled={busy} className={TAP_FACE}>
+          <Button
+            type="submit"
+            disabled={busy}
+            variant="secondary"
+            size="compact"
+          >
             {face}
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -1091,7 +1091,8 @@ function LeadAction({
   action: string
   viewer: FilmPageViewer
 }) {
-  const primary = leadLook(viewer)
+  const variant = leadLook(viewer)
+  const link = leadLink(viewer)
   if (lead === 'want')
     return (
       <ValidatedForm
@@ -1102,21 +1103,26 @@ function LeadAction({
       >
         {(busy) => (
           <>
-            <button type="submit" disabled={busy} className={primary}>
+            <Button
+              type="submit"
+              disabled={busy}
+              variant={variant}
+              className="w-full"
+            >
               <Icon name="bookmark" size={20} />
               {FILM_ACTIONS.want}
-            </button>
+            </Button>
           </>
         )}
       </ValidatedForm>
     )
   return lead === 'watch' ? (
-    <a href={WATCH_HREF} className={primary}>
+    <a href={WATCH_HREF} className={link}>
       <Icon name="plus" size={20} />
       {FILM_ACTIONS.logWatch}
     </a>
   ) : (
-    <AppLink href={similarPath(film, kind)} className={primary}>
+    <AppLink href={similarPath(film, kind)} className={link}>
       {FILM_ACTIONS.similar[kind]}
     </AppLink>
   )
@@ -1234,16 +1240,7 @@ function RatingForm({
   )
 }
 
-const ROW_ACTION = buttonClass({
-  variant: 'quiet',
-  className:
-    'w-full min-h-14 flex-col gap-1 rounded-md disabled:opacity-100 border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken ' +
-    CHOSEN_PRESSED,
-})
-
-// An open panel's button is sunken: a class set here, not an `aria-expanded:` variant, keeps the CSS budget.
-const rowAction = (open: boolean) =>
-  open ? `${ROW_ACTION} bg-sunken` : ROW_ACTION
+const ROW_ACTION = buttonClass({ variant: 'action' })
 
 type RowPanel = 'seen' | 'more' | null
 
@@ -1369,19 +1366,19 @@ function ActionRow({
         title={page.title}
         text={page.title}
         icon={<Icon name="share" size={20} />}
-        className={ROW_ACTION}
+        variant="action"
       />
-      <button
+      <Button
         type="button"
         aria-expanded={panel === 'more'}
         aria-controls={extra}
         disabled={waiting}
-        className={rowAction(panel === 'more')}
+        variant={panel === 'more' ? 'action-open' : 'action'}
         onClick={() => toggle('more')}
       >
         <Icon name="more" size={20} />
         Mais
-      </button>
+      </Button>
     </div>
   )
 }
@@ -1454,15 +1451,15 @@ function WantAction({
       values={{ acao: listed ? 'tirar-da-lista' : 'quero-ver' }}
     >
       {(busy) => (
-        <button
+        <Button
           type="submit"
           aria-pressed={listed}
           disabled={busy || (listed && !onOwnList(viewer))}
-          className={ROW_ACTION}
+          variant="action"
         >
           <Icon name={listed ? 'check' : 'bookmark'} size={20} />
           {FILM_ACTIONS.want}
-        </button>
+        </Button>
       )}
     </ValidatedForm>
   )
@@ -1500,9 +1497,9 @@ function SeenToggle({
   if (unseeable(viewer, kind))
     return <UnseeButton action={action} face={face} />
   return (
-    <button
+    <Button
       type="button"
-      className={rowAction(open)}
+      variant={open ? 'action-open' : 'action'}
       aria-pressed={watched}
       aria-expanded={open}
       aria-controls={FILM_RATING_ID}
@@ -1510,7 +1507,7 @@ function SeenToggle({
       onClick={onToggle}
     >
       {face}
-    </button>
+    </Button>
   )
 }
 
@@ -1549,14 +1546,9 @@ function UnseeButton({ action, face }: { action: string; face: ReactNode }) {
       className="flex"
     >
       {(busy) => (
-        <button
-          type="submit"
-          aria-pressed
-          disabled={busy}
-          className={ROW_ACTION}
-        >
+        <Button type="submit" aria-pressed disabled={busy} variant="action">
           {face}
-        </button>
+        </Button>
       )}
     </ValidatedForm>
   )
@@ -1666,11 +1658,12 @@ type FilmActionsProps = {
 function leadLook({ playbackPosition, episodePlayback }: FilmPageViewer) {
   const plays =
     playbackPosition || Object.keys(episodePlayback?.households ?? {}).length
-  return buttonClass({
-    variant: plays ? 'secondary' : 'primary',
-    className: 'w-full',
-  })
+  return plays ? 'secondary' : 'primary'
 }
+
+/** The first button when it is a link. */
+const leadLink = (viewer: FilmPageViewer) =>
+  buttonClass({ variant: leadLook(viewer), className: 'w-full' })
 
 /** What she does most with film (or show) `film`, for her: the first button, the one-tap actions and her Nota, with what she
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
@@ -1698,7 +1691,7 @@ function FilmActions({
       className="flex flex-col gap-3"
     >
       {vote !== null && (
-        <AppLink href={vote} className={leadLook(viewer)}>
+        <AppLink href={vote} className={leadLink(viewer)}>
           {FILM_PAGE.backToVote}
         </AppLink>
       )}
@@ -1933,22 +1926,14 @@ function VetoOffer({
             hint={FILM_ACTIONS.vetoHint[kind]}
           />
           <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'danger' })}
-            >
+            <Button type="submit" disabled={busy} variant="danger">
               <Icon name="exclude" size={20} />
               {FILM_ACTIONS.veto}
-            </button>
+            </Button>
             {onSkip && (
-              <button
-                type="button"
-                onClick={onSkip}
-                className={buttonClass({ variant: 'quiet' })}
-              >
+              <Button type="button" onClick={onSkip} variant="quiet">
                 {FILM_ACTIONS.skip}
-              </button>
+              </Button>
             )}
           </div>
         </>
@@ -1993,21 +1978,13 @@ function StatementForm({
           />
           <StatementSides side={side} />
           <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'secondary' })}
-            >
+            <Button type="submit" disabled={busy} variant="secondary">
               {FILM_ACTIONS.state}
-            </button>
+            </Button>
             {onSkip && (
-              <button
-                type="button"
-                onClick={onSkip}
-                className={buttonClass({ variant: 'quiet' })}
-              >
+              <Button type="button" onClick={onSkip} variant="quiet">
                 {FILM_ACTIONS.skip}
-              </button>
+              </Button>
             )}
           </div>
         </>
@@ -2117,8 +2094,6 @@ function FilmLinks({
 // as links, after her actions; and, for whoever opens it without a Conta, the way in where her own part would be: each action
 // is a link to `/entrar`, which comes back to the page.
 
-const SHORTCUT = buttonClass({ variant: 'secondary', className: 'px-3.5' })
-
 function focusSection(button: HTMLButtonElement, section: FilmSection) {
   const target = button
     .closest('article')
@@ -2147,17 +2122,18 @@ function FilmShortcuts({
         {sections.map((section) => (
           <li key={section}>
             {linked ? (
-              <AppLink href={`#${SECTION_IDS[section]}`} className={SHORTCUT}>
+              <AppLink href={`#${SECTION_IDS[section]}`} className={TAP_FACE}>
                 {FILM_PAGE.sections[section]}
               </AppLink>
             ) : (
-              <button
+              <Button
                 type="button"
-                className={SHORTCUT}
+                variant="secondary"
+                size="compact"
                 onClick={(event) => focusSection(event.currentTarget, section)}
               >
                 {FILM_PAGE.sections[section]}
-              </button>
+              </Button>
             )}
           </li>
         ))}
@@ -3843,18 +3819,18 @@ export function TrailerPlayer({
   if (!playing)
     return (
       <div className="flex flex-wrap items-center gap-x-lg">
-        <button
+        <FormButton
           type="button"
           aria-label={TRAILER.playLabel(title)}
           ref={(button) => {
             if (closed) button?.focus()
           }}
           onClick={() => setPlaying(true)}
-          className={formButtonClass({ variant: 'option' })}
+          variant="option"
         >
           <PlayIcon />
           {TRAILER.play}
-        </button>
+        </FormButton>
         <YoutubeLink trailer={trailer} />
       </div>
     )
@@ -3889,16 +3865,16 @@ function PlayingTrailer({
         className="aspect-video w-full rounded-panel border-0 bg-case"
       />
       <div className="flex flex-wrap items-center gap-x-lg">
-        <button
+        <FormButton
           type="button"
           aria-label={TRAILER.closeLabel(title)}
           ref={(button) => button?.focus()}
           onClick={close}
-          className={formButtonClass({ variant: 'option' })}
+          variant="option"
         >
           <InlineIcon name="close" className="size-[18px]" />
           {TRAILER.close}
-        </button>
+        </FormButton>
         <YoutubeLink trailer={trailer} />
       </div>
     </div>

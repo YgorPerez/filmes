@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { SessionButton } from './session-button'
 import {
   type GuestImportRefusal,
   type JoinRefusal,
@@ -5,7 +7,7 @@ import {
   type GuestImportNotice,
   type GuestImportForm,
 } from '#/content/paths'
-import { AppLink, BusyLabel } from './ds/button'
+import { FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   guestImportSubmit,
   quickReactionImportSubmit,
@@ -19,7 +21,6 @@ import {
   type MouseEvent,
 } from 'react'
 import { buttonVariants, controlValues } from './session-actions'
-import { FIELD, formButtonClass, PRESSED_PILL } from './ds/button-class'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -101,7 +102,7 @@ function NameField({
       hint={GUEST_JOIN.nameHint}
       error={refusal && { id: problem, text: refusalText(refusal, present) }}
     >
-      <input
+      <Input
         type="text"
         name="nome"
         required
@@ -109,7 +110,6 @@ function NameField({
         autoComplete="given-name"
         aria-invalid={refusal ? true : undefined}
         aria-describedby={refusal ? problem : undefined}
-        className={FIELD}
       />
     </FieldLabel>
   )
@@ -177,17 +177,13 @@ export function GuestJoin({
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonVariants({ className: 'self-start' })}
-            >
+            <SessionButton type="submit" disabled={busy} className="self-start">
               <BusyLabel
                 busy={busy}
                 label={GUEST_JOIN.join}
                 pending={GUEST_JOIN.joining}
               />
-            </button>
+            </SessionButton>
           </>
         )}
       </ValidatedForm>
@@ -258,7 +254,7 @@ function ProfileForm({
                 {copy.hint}
               </p>
             </div>
-            <input
+            <Input
               id={field}
               type="text"
               name="usuario"
@@ -268,7 +264,6 @@ function ProfileForm({
               spellCheck={false}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${problem} ${hint}` : hint}
-              className={FIELD}
             />
             {error && (
               <p
@@ -279,20 +274,18 @@ function ProfileForm({
                 {error}
               </p>
             )}
-            <button
+            <SessionButton
               type="submit"
               disabled={busy}
-              className={buttonVariants({
-                variant: recommended ? 'primary' : 'option',
-                className: 'self-start',
-              })}
+              variant={recommended ? 'primary' : 'option'}
+              className="self-start"
             >
               <BusyLabel
                 busy={busy}
                 label={copy.send}
                 pending={GUEST_IMPORT.sending}
               />
-            </button>
+            </SessionButton>
           </>
         )
       }}
@@ -337,20 +330,18 @@ function FileForm({
             copy={file.copy}
             error={said('arquivo') ?? refused}
           />
-          <button
+          <SessionButton
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
+            variant="option"
+            className="self-start"
           >
             <BusyLabel
               busy={busy}
               label={file.send}
               pending={GUEST_IMPORT.sending}
             />
-          </button>
+          </SessionButton>
         </>
       )}
     </ValidatedForm>
@@ -614,20 +605,18 @@ function OtherFileForm({
             copy={picker}
             error={said('arquivo') ?? refused}
           />
-          <button
+          <SessionButton
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
+            variant="option"
+            className="self-start"
           >
             <BusyLabel
               busy={busy}
               label={copy.send}
               pending={GUEST_IMPORT.sending}
             />
-          </button>
+          </SessionButton>
         </>
       )}
     </ValidatedForm>
@@ -714,7 +703,7 @@ function PillFields({
 }: PillProps & PillState) {
   return (
     <>
-      <button
+      <FormButton
         ref={
           form
             ? (button) =>
@@ -727,14 +716,11 @@ function PillFields({
         aria-pressed={on}
         aria-label={WANTED_COPY.toggleLabel(pill.list.name, on)}
         onClick={onPress}
-        className={formButtonClass({
-          variant: 'option',
-          className: `gap-sm ${PRESSED_PILL}`,
-        })}
+        variant="toggle"
       >
         {on && <Icon name="check" className="size-4 shrink-0" />}
         <MarkText>{WANTED_COPY.toggle(pill.list.name, pill.one)}</MarkText>
-      </button>
+      </FormButton>
     </>
   )
 }

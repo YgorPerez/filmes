@@ -1,3 +1,4 @@
+import { SessionButton } from './session-button'
 import { AppLink } from './ds/button'
 import { ScreenBackLink } from './ds/screen-back-link'
 import {
@@ -486,24 +487,24 @@ export function PairwiseAnswers({
           <WaitingList waiting={hers} />
 
           <div className="flex flex-wrap gap-sm">
-            <button
+            <SessionButton
               type="submit"
               name="decisao"
               disabled={post != null && post.busy !== null}
               value="gravar"
-              className={buttonVariants({ variant: 'option' })}
+              variant="option"
             >
               {owner.record(hers.name)}
-            </button>
-            <button
+            </SessionButton>
+            <SessionButton
               type="submit"
               name="decisao"
               disabled={post != null && post.busy !== null}
               value="descartar"
-              className={buttonVariants({ variant: 'link' })}
+              variant="link"
             >
               {owner.discard}
-            </button>
+            </SessionButton>
           </div>
         </MutationForm>
       ))}

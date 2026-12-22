@@ -1,5 +1,6 @@
+import { SessionButton } from './session-button'
 import { Button as SagaPickerButton, BusyLabel } from './ds/button'
-import { controlValues, buttonVariants } from './session-actions'
+import { controlValues } from './session-actions'
 import type { EntityMatch, FilmMatch, FilmRef } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
 import { searchFieldOf } from '#/content/person-action'
@@ -1148,16 +1149,14 @@ function SagaCovers({
       )}
       {chosen.failed && <Alert>{SAGA_PICKER.failed}</Alert>}
       {search && (
-        <button
+        <SessionButton
           type="button"
           onClick={list.reset}
-          className={buttonVariants({
-            variant: 'link',
-            className: 'self-start',
-          })}
+          variant="link"
+          className="self-start"
         >
           {SAGA_PICKER.famous}
-        </button>
+        </SessionButton>
       )}
     </div>
   )

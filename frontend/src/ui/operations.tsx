@@ -1,3 +1,6 @@
+import { Checkbox } from './shadcn/checkbox'
+import { Textarea } from './shadcn/textarea'
+import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
 import { shortDate, YOU_BACK } from './dates'
@@ -14,7 +17,7 @@ import type {
   ReplayJob,
   OperationsPage,
 } from '#/platform/operations'
-import { AppLink, BusyLabel } from './ds/button'
+import { Button, AppLink, BusyLabel } from './ds/button'
 import { moderationActionSubmit } from '#/content/lists'
 import type {
   FlagView,
@@ -25,7 +28,7 @@ import type {
   SessionsReplay,
 } from '@filmes/engine'
 import { MODERATION_ACTION, profilePath } from '#/content/person-action'
-import { buttonClass, FIELD } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { ValidatedForm } from './post-form'
 import {
   Alert,
@@ -697,19 +700,13 @@ function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
     >
       {(busy) => (
         <>
-          <button
-            type="submit"
-            className={buttonClass({
-              variant: answer === 'manter' ? 'secondary' : 'secondary',
-            })}
-            disabled={busy}
-          >
+          <Button type="submit" variant="secondary" disabled={busy}>
             <BusyLabel
               busy={busy}
               label={LABELS[answer]}
               pending={MODERATION.queue.sending}
             />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>
@@ -1046,14 +1043,14 @@ function ConsultSection({
     <Section id="consultar" title={COPY.title} lead={COPY.lead}>
       <form method="get" action="/operacoes" className="flex flex-col gap-xl">
         <FieldLabel label={COPY.label}>
-          <textarea
+          <Textarea
             name="sql"
             required
             rows={5}
             spellCheck={false}
             defaultValue={answer?.sql}
             placeholder={COPY.placeholder}
-            className={`${FIELD} resize-y font-mono`}
+            mono
           />
         </FieldLabel>
         <Submit variant={quiet ? 'option' : 'primary'}>{COPY.run}</Submit>
@@ -1098,18 +1095,16 @@ function CopyButton({
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-sm">
-      <button
+      <Button
         type="button"
         onClick={copy}
         aria-label={name}
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'whitespace-nowrap',
-        })}
+        variant="secondary"
+        className="whitespace-nowrap"
       >
         <InlineIcon name="copy" className="size-4" />
         {label}
-      </button>
+      </Button>
       <span role="status" className="text-meta text-ink-2 empty:hidden">
         {state === 'copied' && OPERATIONS.copied}
         {state === 'manual' && OPERATIONS.copyManual}
@@ -1659,22 +1654,12 @@ function RunForm() {
       submitClassName="sm:ml-auto"
     >
       <label className="flex min-h-touch cursor-pointer items-center gap-md">
-        {/* Drawn, not the browser's: the native box looks disabled in the
-            dark theme. A 2px ring, and an ink fill with the check when on. */}
-        <span className="relative grid size-5 shrink-0 place-items-center">
-          <input
-            type="checkbox"
-            name="grade"
-            value="sim"
-            aria-labelledby="avaliar-pesos"
-            aria-describedby="avaliar-pesos-ajuda"
-            className="peer size-5 cursor-pointer appearance-none rounded-note border-2 border-ink-2 bg-surface checked:border-ink checked:bg-ink"
-          />
-          <InlineIcon
-            name="check"
-            className="pointer-events-none absolute size-4 text-surface opacity-0 peer-checked:opacity-100"
-          />
-        </span>
+        <Checkbox
+          name="grade"
+          value="sim"
+          aria-labelledby="avaliar-pesos"
+          aria-describedby="avaliar-pesos-ajuda"
+        />
         <span>
           <span id="avaliar-pesos" className="block font-semibold">
             {EVALUATION_COPY.grid}
@@ -2529,18 +2514,16 @@ function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
             <DropsNotice drops={drops} />
           </div>
         )}
-        <button
+        <SessionButton
           type="button"
           disabled={busy || !ready}
           aria-describedby={ready ? undefined : why}
-          className={buttonVariants({
-            variant: 'primary',
-            className: 'w-full sm:w-auto',
-          })}
+          variant="primary"
+          className="w-full sm:w-auto"
           onClick={() => setAsking(true)}
         >
           <BusyLabel busy={busy} label={label} pending={form.submitting} />
-        </button>
+        </SessionButton>
       </div>
       <Sheet
         open={asking}
@@ -2571,20 +2554,12 @@ function ConfirmButtons({
   const { form } = FEEDBACK
   return (
     <div className="flex flex-wrap justify-end gap-sm">
-      <button
-        type="button"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={close}
-      >
+      <SessionButton type="button" variant="option" onClick={close}>
         {form.confirmBack}
-      </button>
-      <button
-        type="submit"
-        className={buttonVariants({ variant: 'primary' })}
-        onClick={close}
-      >
+      </SessionButton>
+      <SessionButton type="submit" variant="primary" onClick={close}>
         {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -3205,15 +3180,15 @@ function Buttons({
               showLabel={false}
             />
           </div>
-          <button
+          <SessionButton
             type="submit"
             name="nota"
             value={NOT_SEEN}
             disabled={busy}
-            className={buttonVariants({ variant: 'link' })}
+            variant="link"
           >
             {QUICK_REACTION.notSeen}
-          </button>
+          </SessionButton>
         </>
       )}
     </ValidatedForm>

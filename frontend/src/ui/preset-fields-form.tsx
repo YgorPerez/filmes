@@ -13,7 +13,6 @@ import {
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
 import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
-import { buttonClass } from './ds/button-class'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
@@ -24,7 +23,7 @@ import {
   type StepScreenId,
   REQUEST_STEPS,
 } from './request-summary'
-import { BusyLabel, AppLink } from './ds/button'
+import { Button, BusyLabel, AppLink } from './ds/button'
 import {
   sessionCountSubmit,
   sessionEditCountSubmit,
@@ -312,16 +311,14 @@ export function PresetFieldsForm({
           <PanelGroup id={id} choices={choices} defaults={defaults} />
           <DefaultsToggles defaults={defaults} hasServices={hasServices} />
           <DefaultsFields defaults={defaults} />
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'self-start',
-            })}
+            variant="secondary"
+            className="self-start"
           >
             <BusyLabel busy={busy} label={submit.idle} pending={submit.busy} />
-          </button>
+          </Button>
         </>
       )}
     </ValidatedForm>

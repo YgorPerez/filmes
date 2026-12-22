@@ -1,3 +1,4 @@
+import { Input } from './shadcn/input'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
@@ -63,7 +64,7 @@ import {
   exportPath,
 } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/session-request'
-import { buttonClass, FIELD } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import {
   PEOPLE,
   PERSON,
@@ -71,7 +72,6 @@ import {
   MY_START,
   PERSON_CHILD_AGE,
   COMPATIBILITY,
-  ROW_ACTION,
 } from './account-labels'
 import {
   OwnerTag,
@@ -3210,8 +3210,6 @@ const firstField = (item: HTMLElement | null) =>
     'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
   ) ?? null
 
-const LINK = buttonClass({ variant: 'quiet' })
-
 /** "Editar": opens the item's form. A small text button, as "Tirar"
  * beside it (#1456). It is in no form, which would hold an early tap: it
  * waits disabled until the page hydrates (#984). */
@@ -3224,16 +3222,16 @@ function EditOpen({ id, label }: { id: string; label: string }) {
     if (back) button.current?.focus()
   }, [back])
   return (
-    <button
+    <Button
       ref={button}
       type="button"
       disabled={!hydrated}
       aria-label={PERSON.edit.label(label)}
       onClick={() => editing.open(id)}
-      className={ROW_ACTION}
+      variant="quiet"
     >
       {PERSON.edit.open}
-    </button>
+    </Button>
   )
 }
 
@@ -3318,9 +3316,9 @@ function EditButtons({ close }: { close: () => void }) {
   return (
     <span className="flex flex-wrap items-center gap-lg">
       <Submit variant="commit">{PERSON.save}</Submit>
-      <button type="button" onClick={close} className={LINK}>
+      <Button type="button" onClick={close} variant="quiet">
         {PERSON.edit.cancel}
-      </button>
+      </Button>
     </span>
   )
 }
@@ -4521,13 +4519,7 @@ function Rss({
 function Consent({ name }: { name: string }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
-      <input
-        type="checkbox"
-        name="consentimento"
-        value="sim"
-        required
-        className="mt-0.5 size-5 shrink-0 accent-ink"
-      />
+      <Checkbox name="consentimento" value="sim" required />
       <span>{COPY.rss.consent(name)}</span>
     </label>
   )
@@ -4541,7 +4533,7 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
   return (
     <div className="flex flex-col gap-xs">
       <FieldLabel label={rss.user} hint={rss.userHint}>
-        <input
+        <Input
           type="text"
           name="usuario"
           required
@@ -4550,7 +4542,6 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
           spellCheck={false}
           aria-invalid={refused ? true : undefined}
           aria-describedby={refused ? id : undefined}
-          className={FIELD}
         />
       </FieldLabel>
       {refused && (

@@ -50,9 +50,9 @@ import { RatingScale } from './rating-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
-import { AppLink, Button, BusyLabel } from './ds/button'
+import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
@@ -107,17 +107,13 @@ export function FilmWatchForm({
           </div>
           <p className="text-caption text-fg-2">{FILM_WATCH.onlyMeHint}</p>
           <div>
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'secondary' })}
-            >
+            <Button type="submit" disabled={busy} variant="secondary">
               <BusyLabel
                 busy={busy}
                 label={FILM_WATCH.save}
                 pending={FILM_WATCH.saving}
               />
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -930,16 +926,14 @@ function TorrentRow({
   const loading = chosen && busy
   return (
     <li className="flex flex-col items-start gap-1">
-      <button
+      <FormButton
         type="button"
         aria-pressed={chosen}
         onClick={() => {
           if (!loading) choose(torrent.next)
         }}
-        className={formButtonClass({
-          variant: 'option',
-          className: 'w-full flex-col items-start py-sm text-left',
-        })}
+        variant="row"
+        className="w-full"
       >
         <BusyLabel busy={loading} label={name} pending={'Abrindo ' + name} />
         <span className="text-caption font-normal text-fg-2">
@@ -950,7 +944,7 @@ function TorrentRow({
             {TORRENT_REASONS[torrent.reason]}
           </span>
         )}
-      </button>
+      </FormButton>
       {chosen && error && (
         <p role="alert" className="text-body-m text-error">
           {name} · {error}

@@ -4,7 +4,7 @@
 // confirms on her next visit. Each project (and retry) logs in with its own
 // e-mail.
 
-import { expect, ownName, snap, test } from './support'
+import { expect, ownName, reactHydrated, snap, test } from './support'
 
 test('nothing opens until she declares her age, accepts the Termos and chooses her Perfil', async ({
   page,
@@ -35,12 +35,15 @@ test('nothing opens until she declares her age, accepts the Termos and chooses h
   await page.goto('/explorar')
   await expect(page).toHaveURL(/\/aceite\?voltar=%2Fexplorar$/)
 
+  await reactHydrated(page.getByRole('button', { name: 'Continuar' }))
   // A box left out sends nothing: the browser asks for it.
-  await page.getByLabel('Tenho 18 anos ou mais.').check()
+  await page.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await expect(page).toHaveURL(/\/aceite/)
 
-  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await page
+    .getByRole('checkbox', { name: /Li e aceito os Termos de Uso/u })
+    .check()
   await page.getByRole('radio', { name: /^Perfil público/u }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await expect(page).toHaveURL(/\/explorar$/)
@@ -66,8 +69,11 @@ test(
     await page.getByLabel('E-mail').fill(email)
     await page.getByRole('button', { name: 'Continuar' }).click()
     await expect(page).toHaveURL(/\/aceite/)
-    await page.getByLabel('Tenho 18 anos ou mais.').check()
-    await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+    await reactHydrated(page.getByRole('button', { name: 'Continuar' }))
+    await page.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' }).check()
+    await page
+      .getByRole('checkbox', { name: /Li e aceito os Termos de Uso/u })
+      .check()
 
     // Nothing is marked for her, and each option says what the others see.
     const open = page.getByRole('radio', { name: /^Perfil público/u })

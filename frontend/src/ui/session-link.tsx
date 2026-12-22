@@ -1,3 +1,5 @@
+import { Input } from './shadcn/input'
+import { SessionButton } from './session-button'
 import { personalLinkHint } from '@filmes/finder/invitation'
 import {
   useId,
@@ -393,13 +395,9 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
         </AppLink>
       )}
       {typeof ask === 'function' && (
-        <button
-          type="button"
-          onClick={ask}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <SessionButton type="button" onClick={ask} variant="option">
           {TONIGHT.ask}
-        </button>
+        </SessionButton>
       )}
     </section>
   )
@@ -453,18 +451,16 @@ export function ConfirmForm({
       aria-label={label}
       className="flex flex-wrap items-center gap-sm"
     >
-      <button
+      <SessionButton
         type="submit"
         name="hoje"
         value="sim"
         disabled={confirm.post != null && confirm.post.busy !== null}
         data-steps-down="bar"
-        className={buttonVariants({
-          variant: confirm.quiet ? 'option' : 'primary',
-        })}
+        variant={confirm.quiet ? 'option' : 'primary'}
       >
         {button}
-      </button>
+      </SessionButton>
       {beside}
       {confirm.post?.busy === 'hoje' && (
         <p role="status">{TONIGHT.confirming}</p>
@@ -567,8 +563,9 @@ export function JoinCodeForm({
               hint={JOIN_CODE.hint}
               error={said && { id: problem, text: JOIN_CODE.refusals[said] }}
             >
-              <input
+              <Input
                 type="text"
+                code="display"
                 name="codigo"
                 required
                 maxLength={9}
@@ -581,20 +578,20 @@ export function JoinCodeForm({
                 disabled={waiting}
                 aria-invalid={said ? true : undefined}
                 aria-describedby={said ? problem : undefined}
-                className={`${FIELD} w-[280px] max-w-full text-display font-stretch-condensed tracking-widest uppercase`}
+                className="w-70 max-w-full"
               />
             </FieldLabel>
-            <button
+            <SessionButton
               type="submit"
               disabled={busy || waiting}
-              className={buttonVariants({ className: 'self-start' })}
+              className="self-start"
             >
               <BusyLabel
                 busy={busy}
                 label={JOIN_CODE.enter}
                 pending={JOIN_CODE.entering}
               />
-            </button>
+            </SessionButton>
           </>
         )}
       </ValidatedForm>
@@ -833,15 +830,15 @@ function AddPerson({
           inputRef={field}
         />
       </div>
-      <button
+      <SessionButton
         type="submit"
         name="acrescentar-pessoa"
         value="sim"
         disabled={busy}
-        className={buttonVariants({ variant: 'commit' })}
+        variant="commit"
       >
         <BusyLabel busy={busy} label={copy.submit} pending={copy.submitting} />
-      </button>
+      </SessionButton>
     </div>
   )
 }
@@ -972,13 +969,9 @@ export function SessionAttendees({
             selected={session.attendees.map((a) => a.person)}
           />
           {/* The screen's one velvet button, as every primary (#1090). */}
-          <button
-            type="submit"
-            disabled={redoing}
-            className={buttonVariants({ variant: 'big' })}
-          >
+          <SessionButton type="submit" disabled={redoing} variant="big">
             {session.open ? copy.redo : copy.correct}
-          </button>
+          </SessionButton>
           {session.open && <RedoingStatus redoing={redoing} />}
         </MutationForm>
       )}

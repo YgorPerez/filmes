@@ -817,17 +817,14 @@ export function FollowButton({
                 {FOLLOW.youFollow(name)}
               </p>
             )}
-            <button
+            <Button
               type="submit"
               disabled={busy}
-              className={
-                following
-                  ? buttonClass({ variant: 'secondary' })
-                  : buttonClass({ variant: 'primary', className: 'w-full' })
-              }
+              variant={following ? 'secondary' : 'primary'}
+              className={following ? undefined : 'w-full'}
             >
               {following ? FOLLOW.unfollow : FOLLOW.follow}
-            </button>
+            </Button>
           </>
         )}
       </ValidatedForm>
@@ -1448,9 +1445,9 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
       >
         {(busy) => (
           <>
-            <button
+            <Button
               type="submit"
-              className={buttonClass({ variant: 'secondary' })}
+              variant="secondary"
               aria-label={busy ? undefined : blocked.unblockOf(person.name)}
               disabled={busy}
             >
@@ -1459,7 +1456,7 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
                 label={blocked.unblock}
                 pending={blocked.sending}
               />
-            </button>
+            </Button>
           </>
         )}
       </ValidatedForm>
