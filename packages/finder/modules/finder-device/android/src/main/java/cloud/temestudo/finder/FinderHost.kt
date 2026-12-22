@@ -46,10 +46,10 @@ class FinderPackage : Package {
     override fun createApplicationLifecycleListeners(context: Context) = listOf(object : ApplicationLifecycleListener {
         override fun onCreate(application: Application) {
             DownloadStore(application).discardInterrupted()
-            // The JavaScript the updater before expo-updates downloaded, 16 MB at most (#2867).
-            File(application.noBackupFilesDir, "bundles").deleteRecursively()
             // The artwork cache's size (VideoCache), before React Native starts Fresco with its default.
             if (!Fresco.hasBeenInitialized()) Fresco.initialize(application, VideoCache.images(application).frescoConfig)
+            // The JavaScript the updater before expo-updates downloaded, 16 MB at most (#2867).
+            File(application.noBackupFilesDir, "bundles").deleteRecursively()
         }
     })
 

@@ -7,8 +7,8 @@
 //
 // `prepare` writes `<dir>/update.json`: the manifest the site serves
 // (`frontend/src/platform/app-updates.ts`) without its URLs, with the hash of
-// its files in `content`. `publish` sends it only when the update the VPS
-// serves has other content. The id and the date are new at each `prepare`:
+// its JS and assets in `content`. `publish` sends it only when the update the
+// VPS serves has other content. The id and the date are new at each `prepare`:
 // the app takes only an update newer than the one it runs, and keeps the date
 // of an id it already has, so JS that comes back in a revert is a new update
 // (#2867).
@@ -56,6 +56,18 @@ function asset(dir: string, path: string, contentType: string, ext: string) {
   }
 }
 
+/** What the export holds, the same for the same source. The bundle counts by
+ * its name, where Metro puts the md5 of the JS (`entry-<md5>.hbc`): Hermes
+ * writes a random temporary path into the bytecode, so its bytes differ at
+ * each export. */
+function contentOf(bundle: string, assets: readonly string[]) {
+  if (!/-[0-9a-f]{32}\.\w+$/.test(bundle))
+    throw new Error(`The bundle ${bundle} has no hash of its JS in its name.`)
+  return createHash('sha256')
+    .update([bundle, ...assets].join('\n'))
+    .digest('hex')
+}
+
 type Update = ReturnType<typeof prepareUpdate>
 
 /** Writes `<dir>/update.json` for the export in `dir`. */
@@ -74,9 +86,10 @@ export function prepareUpdate(dir: string, runtime: string, now = new Date()) {
   )
   const update = {
     id: randomUUID(),
-    content: createHash('sha256')
-      .update([launchAsset.hash, ...files.map((f) => f.hash)].join('\n'))
-      .digest('hex'),
+    content: contentOf(
+      bundle,
+      files.map((f) => f.hash),
+    ),
     createdAt: now.toISOString(),
     runtimeVersion: runtime,
     launchAsset,
@@ -95,7 +108,7 @@ function served(vps: Vps, folder: string) {
 }
 
 /** Sends the update prepared in `dir` and makes it the one served, unless
- * the one served has the same files. */
+ * the one served has the same JS and assets. */
 export function publishUpdate({
   dir,
   vps,

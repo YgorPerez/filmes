@@ -1,7 +1,7 @@
 // The app's updates from CI to the site (#2757): `prepare` turns `expo
 // export`'s folder into an update, `publish` sends it to the fake VPS
 // (`fake-vps.ts`), and the site serves it from there.
-import { generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
@@ -13,14 +13,16 @@ import { aVps, NO_BASH, SHA_1 } from './vps-test-kit.ts'
 const RUNTIME = 'f1e2d3c4b5a6'
 const NOW = new Date('2026-12-22T10:00:00.000Z')
 
-/** What `expo export --platform android` leaves: the bundle, one asset and
- * `metadata.json`. */
-function anExport(bundle = 'bundle()') {
+/** What `expo export --platform android` leaves: the bundle, named by its JS,
+ * one asset and `metadata.json`. `bytecode` is what Hermes made of the JS,
+ * which differs at each export. */
+function anExport(bundle = 'bundle()', bytecode = bundle) {
   const dir = tempFolder('app-export')
-  const js = '_expo/static/js/android/index-0123.hbc'
+  const md5 = createHash('md5').update(bundle).digest('hex')
+  const js = `_expo/static/js/android/entry-${md5}.hbc`
   mkdirSync(join(dir, '_expo/static/js/android'), { recursive: true })
   mkdirSync(join(dir, 'assets'))
-  writeFileSync(join(dir, js), bundle)
+  writeFileSync(join(dir, js), bytecode)
   writeFileSync(join(dir, 'assets/9f8e'), 'png')
   writeFileSync(
     join(dir, 'metadata.json'),
@@ -55,7 +57,7 @@ describe('an update prepared from the export', () => {
       createdAt: '2026-12-22T10:00:00.000Z',
       runtimeVersion: RUNTIME,
       launchAsset: {
-        path: '_expo/static/js/android/index-0123.hbc',
+        path: '_expo/static/js/android/entry-289bff695fdfb5d477bec5f7f4ceb88c.hbc',
         // sha256("bundle()") in base64url, md5("bundle()") in hex.
         hash: 'V4xSH8Jc7BJkZ1GQNspE8goyGyZ7nDxSdPqEJ5qcq4U',
         key: '289bff695fdfb5d477bec5f7f4ceb88c',
@@ -77,7 +79,11 @@ describe('an update prepared from the export', () => {
 
   it('keeps its content while the JS is the same, under a new id each time', () => {
     const first = prepareUpdate(anExport(), RUNTIME, NOW)
-    const again = prepareUpdate(anExport(), RUNTIME, new Date())
+    const again = prepareUpdate(
+      anExport('bundle()', 'other bytecode'),
+      RUNTIME,
+      new Date(),
+    )
     const changed = prepareUpdate(anExport('bundle(2)'), RUNTIME, NOW)
 
     expect(again.content).toBe(first.content)
