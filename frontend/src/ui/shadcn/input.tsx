@@ -1,10 +1,11 @@
-import { Input as InputPrimitive } from '@base-ui/react/input'
 import type { ComponentProps } from 'react'
 import { FIELD_BOX } from '../ds/button-class'
 import { cn } from './utils'
 
-// shadcn's Input (#2747), from the CLI, on Base UI's Input, in the room's
-// field box (DESIGN.md, Campos): sunken, 48px tall, one ring of ink on focus.
+// shadcn's Input (#2747), from the CLI, in the room's field box (DESIGN.md,
+// Campos): sunken, 48px tall, one ring of ink on focus. The plain `<input>`
+// of shadcn's classic Input, not Base UI's: that one only adds the wiring of
+// Base UI's Field, which no form here uses, and about 15 KB to each page.
 
 function Input({
   className,
@@ -15,7 +16,7 @@ function Input({
   lens?: boolean
 }) {
   return (
-    <InputPrimitive
+    <input
       data-slot="input"
       className={cn(
         'block min-h-12 w-full',

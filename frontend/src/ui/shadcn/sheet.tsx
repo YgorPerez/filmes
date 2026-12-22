@@ -36,9 +36,16 @@ function ShadcnSheet({
       // inert and keeps the focus in. Base UI's own would hide the page
       // from the reader with the sheet in it, since the sheet stays there.
       modal={false}
-      // Esc reaches the dialog as its `cancel` too: the sheet closes once.
+      // Pointer and focus dismissal stay with the sheet: a tap on the
+      // dimmed room closes it (`SheetContent`), and the focus leaving it
+      // for a toast does not.
+      disablePointerDismissal
+      // Esc is the dialog's own `cancel`, like the phone's Back: Base UI
+      // lets it through to the dialog, so the sheet closes once.
       onOpenChange={(open, details) => {
-        if (!open && details.reason !== 'escape-key') onClose()
+        if (open) return
+        if (details.reason === 'escape-key') details.cancel()
+        else onClose()
       }}
       {...props}
     />
