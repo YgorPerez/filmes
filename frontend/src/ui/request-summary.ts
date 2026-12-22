@@ -1488,17 +1488,21 @@ function fieldControls(form: HTMLFormElement): StoredControl[] {
   })
 }
 
+function byName(controls: readonly StoredControl[]) {
+  const groups = new Map<string, StoredControl[]>()
+  for (const control of controls) {
+    const group = groups.get(control.name) ?? []
+    group.push(control)
+    groups.set(control.name, group)
+  }
+  return groups
+}
+
 export function restoreControls(
   form: HTMLFormElement,
   controls: readonly StoredControl[],
 ): void {
-  const byName = new Map<string, StoredControl[]>()
-  for (const control of controls) {
-    const group = byName.get(control.name) ?? []
-    group.push(control)
-    byName.set(control.name, group)
-  }
-  for (const [name, saved] of byName) {
+  for (const [name, saved] of byName(controls)) {
     const fields = Array.from(form.elements).filter(
       (
         element,

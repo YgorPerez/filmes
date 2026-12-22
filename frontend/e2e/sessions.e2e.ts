@@ -1830,6 +1830,12 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     // Her Indicação is her sim: the deck does not offer it back (#967).
     const total = guest.titles.length
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    // The reload below must not cut the POST that keeps the tutorial as done.
+    const kept = participant.waitForResponse(
+      (response) => response.request().method() === 'POST',
+    )
+    expect(await pastTutorial(participant)).toBe(true)
+    await kept
     await firstYes(participant, total)
     const second = participant.getByText(`Filme 2 de ${total}`, { exact: true })
     await expect(second).toBeVisible()

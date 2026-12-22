@@ -2065,6 +2065,45 @@ function linesOf(
     : null
 }
 
+/** Saves the draft of `form` at step `at`. With no edit (`edited` is null) a
+ * stored draft only moves to that step. */
+function saveDraft(
+  owner: NewSessionFormProps['owner'],
+  form: HTMLFormElement | null,
+  edited: number | null,
+  at: StepScreenId,
+) {
+  if (!owner) return
+  if (edited === null) {
+    const stored = parseRequestDraft(storedRequestDraft(owner))
+    if (stored) {
+      if (stored.step !== at) saveRequestDraft(owner, { ...stored, step: at })
+      return
+    }
+  } else if (edited !== requestDraftClears()) return
+  if (form) saveRequestDraft(owner, { controls: controlsOf(form), step: at })
+}
+
+/** Runs `leave` as the page is hidden or left, and as the component goes. */
+function useOnLeave(leave: () => void) {
+  const run = useEffectEvent(leave)
+  // A layout effect: as the form goes away, its cleanup runs while the
+  // controls still give their values to the form's data.
+  useLayoutEffect(() => {
+    const onLeave = () => run()
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') run()
+    }
+    window.addEventListener('pagehide', onLeave)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('pagehide', onLeave)
+      document.removeEventListener('visibilitychange', onHidden)
+      run()
+    }
+  }, [])
+}
+
 const formText = (form: HTMLFormElement) => JSON.stringify(controlsOf(form))
 
 /** Keeps the Pedir filme draft (#1690). Reading the whole form is the slow
@@ -2091,24 +2130,13 @@ function useDraftSaver(props: NewSessionFormProps) {
     tap.current = null
     return edited
   }
-  const save = useEffectEvent((edited: number | null, step?: StepScreenId) => {
-    if (!owner) return
-    const at = step ?? flow.screen
-    if (edited === null) {
-      const stored = parseRequestDraft(storedRequestDraft(owner))
-      if (stored) {
-        if (stored.step !== at) saveRequestDraft(owner, { ...stored, step: at })
-        return
-      }
-    } else if (edited !== requestDraftClears()) return
-    if (form.current)
-      saveRequestDraft(owner, { controls: controlsOf(form.current), step: at })
-  })
-  const flush = useEffectEvent(() => {
+  useOnLeave(() => {
     const edited = takeEdit()
-    if (edited !== null) save(edited)
+    if (edited !== null) saveDraft(owner, form.current, edited, flow.screen)
   })
-  const moved = useEffectEvent((step: StepScreenId) => save(takeEdit(), step))
+  const moved = useEffectEvent((at: StepScreenId) =>
+    saveDraft(owner, form.current, takeEdit(), at),
+  )
   const step = flow.screen
   useEffect(() => {
     if (!owner || !initialized.current || restoring.current) return
@@ -2118,21 +2146,6 @@ function useDraftSaver(props: NewSessionFormProps) {
       )
     moved(step)
   }, [step, initialized, owner, restoring])
-  // A layout effect: as the form goes away, its cleanup runs while the
-  // controls still give their values to the form's data.
-  useLayoutEffect(() => {
-    const onLeave = () => flush()
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') flush()
-    }
-    window.addEventListener('pagehide', onLeave)
-    document.addEventListener('visibilitychange', onHidden)
-    return () => {
-      window.removeEventListener('pagehide', onLeave)
-      document.removeEventListener('visibilitychange', onHidden)
-      flush()
-    }
-  }, [])
   return {
     edited: (event: FormEvent<HTMLFormElement>) => {
       if (!owner || !initialized.current || restoring.current) return

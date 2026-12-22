@@ -1092,7 +1092,7 @@ function LeadAction({
   viewer: FilmPageViewer
 }) {
   const variant = leadLook(viewer)
-  const link = buttonClass({ variant, className: 'w-full' })
+  const link = leadLink(viewer)
   if (lead === 'want')
     return (
       <ValidatedForm
@@ -1661,6 +1661,10 @@ function leadLook({ playbackPosition, episodePlayback }: FilmPageViewer) {
   return plays ? 'secondary' : 'primary'
 }
 
+/** The first button when it is a link. */
+const leadLink = (viewer: FilmPageViewer) =>
+  buttonClass({ variant: leadLook(viewer), className: 'w-full' })
+
 /** What she does most with film (or show) `film`, for her: the first button, the one-tap actions and her Nota, with what she
  * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
  * Nota, and the Veto comes with a low one; but the sheet of a cover marks an unseen film Já vi in one tap, as its seal
@@ -1687,13 +1691,7 @@ function FilmActions({
       className="flex flex-col gap-3"
     >
       {vote !== null && (
-        <AppLink
-          href={vote}
-          className={buttonClass({
-            variant: leadLook(viewer),
-            className: 'w-full',
-          })}
-        >
+        <AppLink href={vote} className={leadLink(viewer)}>
           {FILM_PAGE.backToVote}
         </AppLink>
       )}
