@@ -1,3 +1,4 @@
+import { ListRow } from './page-parts'
 import { useEffect, useState } from 'react'
 import { Alert, Image, Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -37,10 +38,12 @@ export function SiteLinks({
           ...SITE_PAGES,
         ] as const
       ).map((page) => (
-        <Choice key={page.path} onPress={() => void press(page.path)}>
-          <Text className={label}>{page.label}</Text>
-          <Text className={body}>{page.hint}</Text>
-        </Choice>
+        <ListRow
+          key={page.path}
+          title={page.label}
+          detail={page.hint}
+          onPress={() => void press(page.path)}
+        />
       ))}
     </>
   )

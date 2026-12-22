@@ -149,7 +149,7 @@ export function TvSearch({
                 onPress={() => open(film)}
                 accessibilityLabel={cardLabel(film)}
               >
-                <View className="flex-row items-center gap-3">
+                <View className="flex-row items-center gap-3 self-stretch">
                   <View className="w-[54px]">
                     <TitleCard film={film} caption={false} />
                   </View>

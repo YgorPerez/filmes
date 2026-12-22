@@ -3,10 +3,10 @@
 // `primary` is the screen's one filled velvet; `secondary`, every other action
 // that matters, an outline in `line-strong` on the raised tone, never the grey
 // fill it had; `quiet`, text only; `danger`, the error outline, never a red
-// fill. Only focus draws the 3px ring of the box; the variant's own outline is
-// drawn inside it (`face`), so the focused one still
-// reads as focused on the TV. A selected choice is filled (#2101), so chosen
-// never reads as focused.
+// fill. What a choice looks like is its `face`; its box is transparent and
+// only holds the 3px ring that focus paints around it, so the focused one
+// reads as focused on the TV whatever its face, and a selected one (the
+// velvet outline over the light velvet, as `chosen.ts`) never does (#2804).
 
 export type ChoiceVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
 
@@ -18,6 +18,10 @@ export type ChoiceKind = {
   card: boolean
   primary: boolean
   danger?: boolean
+  disabled?: boolean
+  /** A row of a list (`ListRow`) or a field the TV's remote opens
+   * (`TextField`): their words start at the left. */
+  shape?: 'row' | 'field'
 }
 
 /** The words of a choice in its variant: on the velvet, in the error colour,
@@ -29,11 +33,11 @@ export const CHOICE_LABEL: Record<ChoiceVariant, string> = {
   danger: 'text-title-s text-error',
 }
 
-// The face of a velvet, secondary or danger choice, inside the box's
-// transparent 3px border, which only focus paints: the velvet fill, or the
-// raised tone with the web's 1.5px line. Side by side, the velvet and the
-// outline are the same height.
-const FACE = 'pointer-events-none absolute inset-0 rounded-[9px]'
+// The face fills the box inside its focus ring, so every one of a row is the
+// same height. The box gives the ring's 3px back to what is around it, so a
+// face lines up with a field or a title above it. No `max-w-full` on those:
+// it would cap the box at its parent, 6px short.
+const FACE = 'pointer-events-none absolute inset-0'
 
 export function choiceVariant(kind: ChoiceKind): ChoiceVariant {
   if (kind.primary) return 'primary'
@@ -42,53 +46,55 @@ export function choiceVariant(kind: ChoiceKind): ChoiceVariant {
   return 'secondary'
 }
 
+/** The fill and the outline of a choice, or none for text and a card. */
+function faceOf(kind: ChoiceKind, variant: ChoiceVariant) {
+  // Off is neutral, never a faded velvet (The One Velvet Rule).
+  if (kind.disabled && (variant !== 'quiet' || kind.selected))
+    return kind.selected ? 'border-2 border-line-strong bg-sunken' : 'bg-sunken'
+  if (kind.excluded) return 'bg-excluded'
+  if (variant === 'primary') return 'bg-brand'
+  if (kind.selected) return 'border-2 border-brand bg-brand-tint'
+  if (variant === 'quiet') return undefined
+  if (variant === 'danger') return 'border-[1.5px] border-error bg-raised'
+  if (kind.shape === 'row') return 'bg-raised'
+  if (kind.shape === 'field') return 'border border-line-strong bg-sunken'
+  if (kind.compact) return 'bg-sunken'
+  return 'border-[1.5px] border-line-strong bg-raised'
+}
+
+/** The space around the words, inside the ring. A quiet choice's words start
+ * where the text above them does. */
+function roomOf(kind: ChoiceKind) {
+  if (kind.compact)
+    return 'm-[-3px] min-h-[50px] min-w-[50px] items-center px-3 py-1'
+  if (kind.card) return 'min-h-[50px] min-w-12 max-w-full p-[3px]'
+  if (kind.shape === 'row') return 'm-[-3px] min-h-[62px] px-3.5 py-2.5'
+  if (kind.shape === 'field') return 'm-[-3px] min-h-[58px] px-[13px] py-3'
+  if (kind.quiet)
+    return 'my-[-3px] ml-[-9px] min-h-[50px] min-w-[50px] px-1.5 py-2.5'
+  return 'm-[-3px] min-h-[50px] min-w-[50px] items-center px-3.5 py-2.5'
+}
+
 /** The classes of a choice: its box, the face drawn inside the focus ring
- * (none for a chip, a chosen or excluded one, or text), and its words. */
+ * (none for text and a card), and its words. */
 export function choiceLook(kind: ChoiceKind): {
   box: string
   face?: string
   label: string
 } {
   const variant = choiceVariant(kind)
-  const faced = !kind.compact && !kind.excluded && variant !== 'quiet'
-  const primary = variant === 'primary'
-  const fill = kind.excluded
-    ? 'bg-excluded'
-    : primary
-      ? faced
-        ? 'bg-transparent active:opacity-82'
-        : 'bg-brand active:opacity-82'
-      : kind.selected
-        ? 'bg-brand-tint'
-        : variant === 'quiet'
-          ? 'bg-transparent'
-          : kind.compact
-            ? 'bg-sunken'
-            : 'bg-transparent'
-  const box = [
-    kind.compact
-      ? 'min-h-12 min-w-12 max-w-full justify-center rounded-full border-[3px] border-transparent'
-      : 'min-h-[50px] min-w-12 max-w-full justify-center gap-2 rounded-md border-[3px] border-transparent',
-    kind.compact
-      ? 'px-3 py-1'
-      : kind.card
-        ? 'p-[3px]'
-        : kind.quiet
-          ? 'px-1.5 py-2.5'
-          : 'px-3.5 py-2.5',
-    kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
-    fill,
-    kind.excluded || primary ? '' : 'focus:bg-lifted active:bg-lifted',
-  ].join(' ')
+  const face = faceOf(kind, variant)
   return {
-    box,
-    face: !faced
-      ? undefined
-      : primary
-        ? `${FACE} bg-brand`
-        : kind.selected
-          ? undefined
-          : `${FACE} border-[1.5px] bg-raised ${variant === 'danger' ? 'border-error' : 'border-line-strong'}`,
-    label: CHOICE_LABEL[variant],
+    box: [
+      'justify-center gap-2 border-[3px] border-transparent bg-transparent',
+      kind.compact ? 'rounded-full' : 'rounded-md',
+      roomOf(kind),
+      kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
+      face ? 'active:opacity-82' : 'focus:bg-lifted active:bg-lifted',
+    ].join(' '),
+    face:
+      face &&
+      `${FACE} ${kind.compact ? 'rounded-full' : 'rounded-[9px]'} ${face}`,
+    label: kind.disabled ? 'text-title-s text-fg-2' : CHOICE_LABEL[variant],
   }
 }

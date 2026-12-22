@@ -540,6 +540,7 @@ function Settings({
         >
           <View
             style={{
+              alignSelf: 'stretch',
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',

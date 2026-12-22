@@ -1,3 +1,4 @@
+import { ListRow } from './page-parts'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
@@ -56,8 +57,10 @@ export function SettingsMenu({
         ...(household ? [[SETTINGS.household, household] as const] : []),
         ...(account ? [[SETTINGS.account, account] as const] : []),
       ].map(([area, go]) => (
-        <Choice
+        <ListRow
           key={area.title}
+          title={area.title}
+          detail={area.lead}
           preferred={
             restore === 'account'
               ? area === SETTINGS.account
@@ -66,10 +69,7 @@ export function SettingsMenu({
                 : !restore && area === SETTINGS.profile
           }
           onPress={go}
-        >
-          <Text className={label}>{area.title}</Text>
-          <Text className={hint}>{area.lead}</Text>
-        </Choice>
+        />
       ))}
       {children}
     </>
@@ -141,9 +141,7 @@ export function PlaybackSettings({
             accessibilityLabel={title + ', ' + value + ', escolher'}
             onPress={() => setChoice(item)}
           >
-            <View
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
-            >
+            <View className="flex-row items-center gap-3 self-stretch">
               <View style={{ flex: 1 }}>
                 <Text className={hint}>{title}</Text>
                 <Text className={label}>{value}</Text>

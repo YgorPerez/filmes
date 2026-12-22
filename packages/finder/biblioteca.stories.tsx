@@ -42,7 +42,7 @@ function Biblioteca({ television }: { television: boolean }) {
 function Pin({ television }: { television: boolean }) {
   const teo = HOUSEHOLD.find((profile) => profile.locked)!
   return (
-    <ScreenFrame television={television} center>
+    <ScreenFrame television={television}>
       <PinPrompt
         profile={teo}
         unlock={done}

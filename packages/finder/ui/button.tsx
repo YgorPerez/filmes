@@ -14,8 +14,9 @@ import { TextClassContext } from './text'
 type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'children'> & {
   children?: React.ReactNode
   variant?: ChoiceVariant
-  /** A round chip, or a card that is a choice (a poster). */
-  size?: 'default' | 'chip' | 'card'
+  /** A round chip, a card that is a choice (a poster), a list's row, or a
+   * field the TV's remote opens. */
+  size?: 'default' | 'chip' | 'card' | 'row' | 'field'
   selected?: boolean
   excluded?: boolean
   className?: string
@@ -28,7 +29,11 @@ function buttonVariants({
   size = 'default',
   selected,
   excluded,
-}: Pick<ButtonProps, 'variant' | 'size' | 'selected' | 'excluded'>) {
+  disabled,
+}: Pick<
+  ButtonProps,
+  'variant' | 'size' | 'selected' | 'excluded' | 'disabled'
+>) {
   return choiceLook({
     compact: size === 'chip',
     card: size === 'card',
@@ -37,6 +42,8 @@ function buttonVariants({
     danger: variant === 'danger',
     selected,
     excluded,
+    disabled: !!disabled,
+    shape: size === 'row' || size === 'field' ? size : undefined,
   })
 }
 
@@ -49,7 +56,13 @@ function Button({
   children,
   ...props
 }: ButtonProps) {
-  const look = buttonVariants({ variant, size, selected, excluded })
+  const look = buttonVariants({
+    variant,
+    size,
+    selected,
+    excluded,
+    disabled: props.disabled,
+  })
   return (
     <TextClassContext.Provider value={look.label}>
       <Pressable
@@ -57,7 +70,7 @@ function Button({
         // (Choice's `checked`) stays a switch.
         role={props.accessibilityRole ? undefined : 'button'}
         {...props}
-        className={cn(props.disabled && 'opacity-50', look.box, className)}
+        className={cn(look.box, className)}
       >
         {look.face && <View className={look.face} />}
         {children}

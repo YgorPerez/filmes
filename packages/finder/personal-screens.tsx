@@ -1,3 +1,4 @@
+import { SectionTitle } from './page-parts'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountZip } from './account-zip'
 import { EpisodeHistory } from './episode-history'
@@ -202,7 +203,7 @@ function YouTab({
   const { profile } = state
   return (
     <>
-      <Heading>Seus atalhos</Heading>
+      <SectionTitle>Seus atalhos</SectionTitle>
       {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <Choice
           key={kind}

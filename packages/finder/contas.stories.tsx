@@ -19,7 +19,7 @@ const press = () => undefined
 
 function Contas({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} tab="you" center>
+    <ScreenFrame television={television} tab="you">
       <Text accessibilityRole="header" className={heading}>
         Perfil
       </Text>

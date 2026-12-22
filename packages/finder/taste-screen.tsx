@@ -1,3 +1,4 @@
+import { ListRow } from './page-parts'
 import { useEffect, useState } from 'react'
 import { BackHandler, Text, TextInput, View } from 'react-native'
 import { Choice, label } from './access'
@@ -229,8 +230,10 @@ export function TasteScreen({
               </Text>
             )}
             {rows.slice(0, limit).map((row) => (
-              <Choice
+              <ListRow
                 key={row.target}
+                title={row.title}
+                detail={'favorite' in row ? details(row as TasteItem) : null}
                 onPress={() => {
                   if (!busy) {
                     setNotice('')
@@ -238,12 +241,7 @@ export function TasteScreen({
                     setRetry(undefined)
                   }
                 }}
-              >
-                <Text className={label}>{row.title}</Text>
-                {'favorite' in row && (
-                  <Text className={body}>{details(row as TasteItem)}</Text>
-                )}
-              </Choice>
+              />
             ))}
             {rows.length > limit &&
               button('Ver mais', () => setLimit(limit + 20))}

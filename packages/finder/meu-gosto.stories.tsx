@@ -17,7 +17,7 @@ const press = () => undefined
 
 function MeuGosto({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} tab="you" center>
+    <ScreenFrame television={television} tab="you">
       <TasteScreen person="ana" name="Ana" client={TV_CLIENT} back={press} />
     </ScreenFrame>
   )

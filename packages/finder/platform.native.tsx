@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { PageTitle, SectionTitle } from './page-parts'
 import { theme } from './theme'
 import { View, Text } from 'react-native'
 
@@ -26,18 +27,9 @@ export function Identity({ children }: { children: ReactNode }) {
   return <View style={{ flexShrink: 1, gap: 7 }}>{children}</View>
 }
 
-export function Title({ children }: { as: 'h1' | 'h2'; children: string }) {
-  return (
-    <Text
-      accessibilityRole="header"
-      style={{
-        ...theme.text.display,
-        color: theme.color.fg,
-      }}
-    >
-      {children}
-    </Text>
-  )
+export function Title({ as, children }: { as: 'h1' | 'h2'; children: string }) {
+  const Heading = as === 'h1' ? PageTitle : SectionTitle
+  return <Heading>{children}</Heading>
 }
 
 export function Original({ children }: { children: string }) {

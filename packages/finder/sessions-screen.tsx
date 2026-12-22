@@ -1,3 +1,4 @@
+import { SectionTitle } from './page-parts'
 import { useCallback, useState } from 'react'
 import type { Option } from './discovery'
 import {
@@ -112,7 +113,7 @@ function AskFilm({
   }
   return (
     <View className="gap-2.5">
-      <Heading>Pedir filme</Heading>
+      <SectionTitle>Pedir filme</SectionTitle>
       <Text className={label}>Quem vai ver?</Text>
       <View className="flex-row flex-wrap gap-2">
         {profiles.map((profile) => {

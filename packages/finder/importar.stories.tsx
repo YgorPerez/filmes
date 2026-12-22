@@ -19,7 +19,7 @@ const press = () => undefined
 export const Phone = {
   ...phone,
   render: () => (
-    <ScreenFrame television={false} tab="you" center>
+    <ScreenFrame television={false} tab="you">
       <ImportScreen
         name="Ana"
         send={(input) => ACCOUNT.importFile('ana', input)}
@@ -34,7 +34,7 @@ export const Phone = {
 export const TV = {
   ...tv,
   render: () => (
-    <ScreenFrame television center>
+    <ScreenFrame television>
       <ImportScreen
         name="Ana"
         send={async () => ({ ok: true })}

@@ -289,6 +289,7 @@ export function TvSocial({
           />
           <Field
             title="Link da Lista"
+            television
             value={link}
             change={setLink}
             limit={256}

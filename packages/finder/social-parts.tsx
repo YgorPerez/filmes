@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Text, TextInput, View } from 'react-native'
-import { Choice, label, link, primaryLabel } from './access'
-import { Artwork, alert, body, heading } from './cinema'
+import { Alert, Platform, Text, View } from 'react-native'
+import { Choice, label, primaryLabel } from './access'
+import { Artwork, alert, body } from './cinema'
+import { BackLink, PageTitle } from './page-parts'
 import type { PersonalClient } from './personal'
 import {
   FLAG_REASON_LABELS,
@@ -9,6 +10,7 @@ import {
   type SocialAction,
   type SocialActions,
 } from './social-views'
+import { TextField } from './text-field'
 
 // The pieces Você, Amigos and Listas share on the phone (#2155): where a tap goes, a card with its poster, the
 // text field, the loading and failing lines, and the act of an action with what the server says back.
@@ -121,24 +123,23 @@ export function Field({
   change,
   limit,
   multiline = false,
+  television = Platform.isTV,
 }: {
   title: string
   value: string
   change: (text: string) => void
   limit: number
   multiline?: boolean
+  television?: boolean
 }) {
   return (
-    <TextInput
-      accessibilityLabel={title}
-      placeholder={title}
-      placeholderTextColorClassName="accent-fg-2"
-      selectionColorClassName="accent-brand-ink"
+    <TextField
+      label={title}
+      television={television}
       maxLength={limit}
       multiline={multiline}
       value={value}
       onChangeText={change}
-      className={`${label} min-h-13 self-stretch rounded-md border border-line-strong bg-sunken p-3`}
     />
   )
 }
@@ -204,10 +205,9 @@ export function useRead<T>(read: () => Promise<T>) {
   return { value, reload, set: setValue }
 }
 
+/** The way back until each screen says where it goes (`BackLink`). */
 export const backChoice = (back: () => void, words = 'Voltar') => (
-  <Choice quiet onPress={back}>
-    <Text className={link}>{words}</Text>
-  </Choice>
+  <BackLink label={words} onPress={back} />
 )
 
 /** Curtir on an item, and its comments: a heart she gives or takes back, and the way to read and write them. */
@@ -297,9 +297,5 @@ export function FlagChoices({
   )
 }
 
-/** A heading of a section. */
-export const Heading = ({ children }: { children: ReactNode }) => (
-  <Text accessibilityRole="header" className={heading}>
-    {children}
-  </Text>
-)
+/** The page's title: `PageTitle`, by the name the social screens call. */
+export const Heading = PageTitle

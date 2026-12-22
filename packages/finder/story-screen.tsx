@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
 import { deviceDestinations, type Destination } from './navigation'
-import { catalogLayout } from './viewport'
+import { catalogLayout, pageWidth, RAIL_WIDTH } from './viewport'
 import { useViewport } from './viewport-root'
 
 /** The width a page takes in `framed`: a short form, the title page, or
@@ -27,14 +27,17 @@ export function ScreenFrame({
   /** Her tab, for a page in her shell; none for one outside it. */
   tab?: Destination | 'search'
   layout?: Layout
-  /** A short page stands in the middle, as `framed` centres it. */
+  /** Entrar and Parear stand in the middle, as `framed` centres them. */
   center?: boolean
   /** False for a page that scrolls on its own (Início, the filters). */
   scrolls?: boolean
   children: ReactNode
 }) {
   const { width, height } = useViewport()
-  const { gutter, narrowPadding } = catalogLayout(width, television)
+  const { gutter, narrowPadding } = catalogLayout(
+    pageWidth(width, television && !!tab),
+    television,
+  )
   const items =
     tab &&
     deviceDestinations({ television, person: 'ana', account: 'ana' }).map(
@@ -75,7 +78,7 @@ export function ScreenFrame({
     <View style={{ height }}>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {television && navigation && (
-          <View style={{ width: 240, justifyContent: 'center' }}>
+          <View style={{ width: RAIL_WIDTH, justifyContent: 'center' }}>
             {navigation}
           </View>
         )}

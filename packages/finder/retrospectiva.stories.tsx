@@ -19,7 +19,7 @@ const press = () => undefined
 export const Phone = {
   ...phone,
   render: () => (
-    <ScreenFrame television={false} tab="you" center>
+    <ScreenFrame television={false} tab="you">
       <PersonalArea
         initial={{ person: 'ana', kind: 'review' }}
         viewer="ana"
@@ -36,7 +36,7 @@ export const Phone = {
 export const TV = {
   ...tv,
   render: () => (
-    <ScreenFrame television tab="you" center>
+    <ScreenFrame television tab="you">
       <PersonalStatsArea shortcut tv={TV_STATS} back={press} />
     </ScreenFrame>
   ),

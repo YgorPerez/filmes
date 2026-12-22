@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
-import { Choice, label, link, primaryLabel } from './access'
+import { Choice, label, link } from './access'
 import { heading } from './cinema'
 import type { Filters, Group, Option } from './discovery'
 import {
@@ -19,6 +19,7 @@ import {
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
+import { Text as Words } from './ui/text'
 import { Separator } from './ui/separator'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
@@ -58,7 +59,7 @@ export function FilterScreen(props: FilterScreenProps) {
   return (
     <View className="flex-1 bg-canvas">
       <View
-        className="flex-row items-center gap-2 border-b border-line px-3 py-2"
+        className="flex-row items-center gap-2 border-b border-line px-4 py-2"
         style={television ? { paddingHorizontal: 48 } : undefined}
       >
         {!television && (
@@ -350,13 +351,12 @@ function Foot({
         <Button
           variant="primary"
           focusable
-          className="items-center"
           disabled={total === 0}
           accessibilityLabel={total === null ? words + ', contando' : words}
           accessibilityState={{ disabled: total === 0, busy: total === null }}
           onPress={apply}
         >
-          <Text className={primaryLabel}>{words}</Text>
+          <Words>{words}</Words>
         </Button>
       </View>
     </View>

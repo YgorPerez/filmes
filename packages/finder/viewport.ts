@@ -15,10 +15,19 @@ export function sameSize(a: Size | null, b: Size) {
   return !!a && a.width === b.width && a.height === b.height
 }
 
-// The catalog grid and the film page poster, by the width the page has.
+/** The TV's rail, beside every page of her shell but Início. */
+export const RAIL_WIDTH = 240
+
+/** The width a page has: the window's, less the rail beside it. */
+export function pageWidth(window: number, rail: boolean) {
+  return rail ? window - RAIL_WIDTH : window
+}
+
+// The catalog grid and the film page poster, by the width the page has
+// (`pageWidth`): on the TV, five cards across the screen, four beside the rail.
 export function catalogLayout(width: number, television: boolean) {
   const gutter = television ? 48 : 20
-  const columns = television ? 5 : width > 600 ? 4 : 2
+  const columns = television ? (width < 900 ? 4 : 5) : width > 600 ? 4 : 2
   return {
     gutter,
     columns,

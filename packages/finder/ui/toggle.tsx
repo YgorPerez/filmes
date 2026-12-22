@@ -22,14 +22,11 @@ function Toggle({
     quiet: false,
     card: false,
     primary: false,
+    disabled: !!props.disabled,
   })
   return (
     <TextClassContext.Provider value={look.label}>
-      <ToggleRoot
-        focusable
-        className={cn(props.disabled && 'opacity-50', look.box, className)}
-        {...props}
-      >
+      <ToggleRoot focusable className={cn(look.box, className)} {...props}>
         {look.face && <View className={look.face} />}
         {children}
       </ToggleRoot>

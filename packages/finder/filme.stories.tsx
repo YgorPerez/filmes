@@ -20,7 +20,7 @@ import {
 import { SuppliedChoice } from './supplied-choice'
 import { titleFacts } from './title-facts'
 import { TitleSections } from './title-sections'
-import { catalogLayout } from './viewport'
+import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
@@ -58,7 +58,10 @@ const sendToPhone = phoneDestination(
 
 function Filme({ television }: { television: boolean }) {
   const { width } = useViewport()
-  const { posterWidth } = catalogLayout(width, television)
+  const { posterWidth } = catalogLayout(
+    pageWidth(width, television),
+    television,
+  )
   const viewers = [ANA]
   const ratings = <Ratings viewers={viewers} save={done} />
   return (

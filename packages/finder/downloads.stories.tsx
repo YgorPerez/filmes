@@ -22,7 +22,7 @@ const press = () => undefined
 
 function Downloads({ television }: { television: boolean }) {
   return (
-    <ScreenFrame television={television} center>
+    <ScreenFrame television={television}>
       <Text accessibilityRole="header" className={heading}>
         Downloads
       </Text>
