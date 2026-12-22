@@ -9,7 +9,10 @@ import {
 } from '@filmes/engine'
 import type { ExploreChrome } from '@filmes/finder/explore-chrome'
 import type { TitleCard } from '@filmes/finder/title-card'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
 import { recordingsCopy } from '../../../packages/engine/test/sources/support'
 import { pairedDevice, tvCasa } from '../../test/finder'
 
@@ -18,8 +21,7 @@ const FILM = 'tt9000105'
 const OWNER = { owner: 'bruno' }
 
 /** The Casa's device on the 29th, with the offers as the days go by. */
-async function casaDevice() {
-  const fixture = useFixture()
+async function casaDevice(fixture: Fixture) {
   const recordings = recordingsCopy(fixture)
   const vars = (date: string) => ({
     FILMES_TMDB_CHAVE: 'x',
@@ -65,7 +67,7 @@ async function casaDevice() {
 }
 
 test('Finder: Chegou is a Destaque once a Casa of hers has Serviços (#2868)', async () => {
-  const { page, chips, wants } = await casaDevice()
+  const { page, chips, wants } = await casaDevice(useFixture())
   expect(await chips({})).toEqual(['lancamentos'])
   await wants()
   for (const filters of [{}, { destaque: 'lancamentos' }])
@@ -77,7 +79,7 @@ test('Finder: Chegou is a Destaque once a Casa of hers has Serviços (#2868)', a
 })
 
 test('Finder: Chegou lists what arrived, a child only what her age allows (#2868)', async () => {
-  const { engine, page, wants, arrive } = await casaDevice()
+  const { engine, page, wants, arrive } = await casaDevice(useFixture())
   await wants()
   await arrive()
   const arrived = await page({ destaque: 'chegou' })
