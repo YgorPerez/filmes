@@ -35,6 +35,7 @@ import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
 import { Route as AceiteExcluirContaRouteImport } from './routes/aceite/excluir-conta'
+import { Route as ApiFalhasRouteImport } from './routes/api/falhas'
 import { Route as AppAtualizacaoRouteImport } from './routes/app/atualizacao'
 import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
@@ -109,6 +110,7 @@ import { Route as UHandleSeguidoresRouteImport } from './routes/u/$handle/seguid
 import { Route as UHandleSeguindoRouteImport } from './routes/u/$handle/seguindo'
 import { Route as OwnerCasasCasaIndexRouteImport } from './routes/_owner/casas/$casa/index'
 import { Route as OwnerEstatisticasRetrospectivaAnoRouteImport } from './routes/_owner/estatisticas/retrospectiva/$ano'
+import { Route as OwnerOperacoesFalhasNumeroRouteImport } from './routes/_owner/operacoes_.falhas.$numero'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
 import { Route as OwnerPessoasPessoaEntregarRouteImport } from './routes/_owner/pessoas/$pessoa/entregar'
 import { Route as OwnerPessoasPessoaEstatisticasRouteImport } from './routes/_owner/pessoas/$pessoa/estatisticas'
@@ -259,6 +261,11 @@ const AceiteIndexRoute = AceiteIndexRouteImport.update({
 const AceiteExcluirContaRoute = AceiteExcluirContaRouteImport.update({
   id: '/aceite/excluir-conta',
   path: '/aceite/excluir-conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFalhasRoute = ApiFalhasRouteImport.update({
+  id: '/api/falhas',
+  path: '/api/falhas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAtualizacaoRoute = AppAtualizacaoRouteImport.update({
@@ -642,6 +649,12 @@ const OwnerEstatisticasRetrospectivaAnoRoute =
     path: '/estatisticas/retrospectiva/$ano',
     getParentRoute: () => OwnerRoute,
   } as any)
+const OwnerOperacoesFalhasNumeroRoute =
+  OwnerOperacoesFalhasNumeroRouteImport.update({
+    id: '/operacoes_/falhas/$numero',
+    path: '/operacoes/falhas/$numero',
+    getParentRoute: () => OwnerRoute,
+  } as any)
 const OwnerPessoasPessoaIndexRoute = OwnerPessoasPessoaIndexRouteImport.update({
   id: '/pessoas/$pessoa/',
   path: '/pessoas/$pessoa/',
@@ -787,6 +800,7 @@ export interface FileRoutesByFullPath {
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/api/falhas': typeof ApiFalhasRoute
   '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -861,6 +875,7 @@ export interface FileRoutesByFullPath {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -908,6 +923,7 @@ export interface FileRoutesByTo {
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/api/falhas': typeof ApiFalhasRoute
   '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -982,6 +998,7 @@ export interface FileRoutesByTo {
   '/participar/perguntas': typeof ParticiparPerguntasIndexRoute
   '/u/$handle': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -1032,6 +1049,7 @@ export interface FileRoutesById {
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/api/falhas': typeof ApiFalhasRoute
   '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -1106,6 +1124,7 @@ export interface FileRoutesById {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/_owner/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/_owner/operacoes_/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
   '/_owner/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/_owner/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -1156,6 +1175,7 @@ export interface FileRouteTypes {
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
+    | '/api/falhas'
     | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
@@ -1230,6 +1250,7 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/estatisticas/retrospectiva/$ano'
+    | '/operacoes/falhas/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
@@ -1277,6 +1298,7 @@ export interface FileRouteTypes {
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
+    | '/api/falhas'
     | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
@@ -1351,6 +1373,7 @@ export interface FileRouteTypes {
     | '/participar/perguntas'
     | '/u/$handle'
     | '/estatisticas/retrospectiva/$ano'
+    | '/operacoes/falhas/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
@@ -1400,6 +1423,7 @@ export interface FileRouteTypes {
     | '/_owner/tv'
     | '/_owner/voce'
     | '/aceite/excluir-conta'
+    | '/api/falhas'
     | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
@@ -1474,6 +1498,7 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/_owner/estatisticas/retrospectiva/$ano'
+    | '/_owner/operacoes_/falhas/$numero'
     | '/_owner/pessoas/$pessoa/entregar'
     | '/_owner/pessoas/$pessoa/estatisticas'
     | '/_owner/pessoas/$pessoa/importar'
@@ -1517,6 +1542,7 @@ export interface RootRouteChildren {
   TraktRoute: typeof TraktRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
+  ApiFalhasRoute: typeof ApiFalhasRoute
   AppAtualizacaoRoute: typeof AppAtualizacaoRouteWithChildren
   AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
@@ -1752,6 +1778,13 @@ declare module '@tanstack/react-router' {
       path: '/aceite/excluir-conta'
       fullPath: '/aceite/excluir-conta'
       preLoaderRoute: typeof AceiteExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/falhas': {
+      id: '/api/falhas'
+      path: '/api/falhas'
+      fullPath: '/api/falhas'
+      preLoaderRoute: typeof ApiFalhasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/atualizacao': {
@@ -2272,6 +2305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerEstatisticasRetrospectivaAnoRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/operacoes_/falhas/$numero': {
+      id: '/_owner/operacoes_/falhas/$numero'
+      path: '/operacoes/falhas/$numero'
+      fullPath: '/operacoes/falhas/$numero'
+      preLoaderRoute: typeof OwnerOperacoesFalhasNumeroRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/pessoas/$pessoa/': {
       id: '/_owner/pessoas/$pessoa/'
       path: '/pessoas/$pessoa'
@@ -2456,6 +2496,7 @@ interface OwnerRouteChildren {
   OwnerPessoasIndexRoute: typeof OwnerPessoasIndexRoute
   OwnerSessoesIndexRoute: typeof OwnerSessoesIndexRoute
   OwnerEstatisticasRetrospectivaAnoRoute: typeof OwnerEstatisticasRetrospectivaAnoRoute
+  OwnerOperacoesFalhasNumeroRoute: typeof OwnerOperacoesFalhasNumeroRoute
   OwnerPessoasPessoaEntregarRoute: typeof OwnerPessoasPessoaEntregarRoute
   OwnerPessoasPessoaEstatisticasRoute: typeof OwnerPessoasPessoaEstatisticasRoute
   OwnerPessoasPessoaImportarRoute: typeof OwnerPessoasPessoaImportarRoute
@@ -2505,6 +2546,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerSessoesIndexRoute: OwnerSessoesIndexRoute,
   OwnerEstatisticasRetrospectivaAnoRoute:
     OwnerEstatisticasRetrospectivaAnoRoute,
+  OwnerOperacoesFalhasNumeroRoute: OwnerOperacoesFalhasNumeroRoute,
   OwnerPessoasPessoaEntregarRoute: OwnerPessoasPessoaEntregarRoute,
   OwnerPessoasPessoaEstatisticasRoute: OwnerPessoasPessoaEstatisticasRoute,
   OwnerPessoasPessoaImportarRoute: OwnerPessoasPessoaImportarRoute,
@@ -2575,6 +2617,7 @@ const rootRouteChildren: RootRouteChildren = {
   TraktRoute: TraktRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   AceiteExcluirContaRoute: AceiteExcluirContaRoute,
+  ApiFalhasRoute: ApiFalhasRoute,
   AppAtualizacaoRoute: AppAtualizacaoRouteWithChildren,
   AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,

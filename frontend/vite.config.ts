@@ -4,6 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { localWorkers } from '../scripts/local-workers'
@@ -93,9 +94,28 @@ const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
   readFileSync(new URL('src/ui/tokens.css', import.meta.url), 'utf8'),
 )?.[1]
 
+/** The commit the build is of, with its time in UTC first so that a later
+ * version sorts after: `20261222.153012-7ac8dd0a4`. A Relatório de falha
+ * says it (#2924). */
+function siteVersion() {
+  const git = spawnSync(
+    'git',
+    [
+      'log',
+      '-1',
+      '--date=format-local:%Y%m%d.%H%M%S',
+      '--format=%cd-%h',
+      '--abbrev=9',
+    ],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } },
+  )
+  return git.status === 0 ? git.stdout.trim() : 'dev'
+}
+
 export default defineConfig({
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
+    'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
     'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
   },
   environments: {

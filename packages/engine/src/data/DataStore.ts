@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Effect, Clock, Context, Layer } from 'effect'
 import type { DatabasePool } from '../sqlite/pool.ts'
 import { observer } from '../sqlite/observer.ts'
+import { migrate } from '../sqlite/migrate.ts'
 import { SqliteError, Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import {
   Environment,
@@ -273,47 +274,6 @@ const USERS_MIGRATIONS: readonly string[] = [
 /** How long a connection waits for another process's write lock. */
 const BUSY_TIMEOUT_MS = 5000
 
-const checksum = (sql: string) =>
-  createHash('sha256').update(sql).digest('base64url')
-
-/** Applies the migrations the file lacks, in one write transaction. All
- * synchronous: no other fiber runs between its BEGIN and its COMMIT. */
-const migrate = (db: DatabaseSync): void => {
-  db.exec('PRAGMA journal_mode = WAL')
-  const version = Number(
-    db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
-  )
-  if (version >= USERS_MIGRATIONS.length) return
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    db.exec(
-      'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT',
-    )
-    for (const [index, sql] of USERS_MIGRATIONS.entries()) {
-      const number = index + 1
-      const applied = db
-        .prepare('SELECT checksum FROM schema_migrations WHERE version = ?')
-        .get(number)
-      if (applied && applied['checksum'] !== checksum(sql))
-        throw new Error(
-          `users.sqlite: migration ${number} changed after being applied`,
-        )
-      if (!applied) {
-        db.exec(sql)
-        db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(
-          number,
-          checksum(sql),
-        )
-      }
-    }
-    db.exec(`PRAGMA user_version = ${USERS_MIGRATIONS.length}`)
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
-}
-
 const sqliteError = (cause: unknown) =>
   new SqliteError({
     message: cause instanceof Error ? cause.message : String(cause),
@@ -331,7 +291,7 @@ export const openUsers = (pool: DatabasePool, path: string) =>
           db.exec(
             'PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY; PRAGMA synchronous = NORMAL',
           )
-          migrate(db)
+          migrate(db, 'users.sqlite', USERS_MIGRATIONS)
         } catch (error) {
           db.close()
           throw error

@@ -4,6 +4,8 @@ import '@total-typescript/ts-reset'
 
 interface ImportMetaEnv {
   readonly FINDER_BUILD: string
+  /** The commit of this build, after its time (`vite.config.ts`). */
+  readonly FINDER_VERSION: string
   /** The browser bar's colour, the token `case` (`vite.config.ts`). */
   readonly FINDER_THEME_COLOR: string
 }

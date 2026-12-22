@@ -3,6 +3,7 @@ import {
   type ResolverAttempt,
   type ResolverTrace,
 } from './playback-trace'
+import { reportFailure, type FailureFile } from './failure-report'
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import {
   appLink,
@@ -1308,6 +1309,12 @@ function useCheckpoint(props: FilmPlayerProps) {
 
 type Failure = {
   mediaFailed: boolean
+  /** Why, for the Relatório de falha (#2924); without it, the last file did
+   * not play. */
+  code?: string
+  status?: number
+  /** The server refuses this play on purpose: nothing broke. */
+  refused?: boolean
   message?: string
   /** The code and HTTP status under the message (#2147). */
   details?: string
@@ -1351,6 +1358,7 @@ function failureOf(
       : 'Este título não abre direto neste navegador agora'
     return {
       mediaFailed,
+      code: 'torrent_only',
       // The app reaches the peers; whether it hears the language, it checks
       // there. The Motor is folded below, with what it does (#2880).
       message:
@@ -1366,6 +1374,7 @@ function failureOf(
   if (error instanceof TorrentUnavailable)
     return {
       mediaFailed,
+      code: 'torrent_unavailable',
       message:
         'Nenhum torrent deste título respondeu. Tente de novo em instantes.',
       actions: ['retry'],
@@ -1379,18 +1388,54 @@ function failureOf(
         ? 'no_source'
         : 'app_error'
   const answered = error instanceof PlaybackProblem || error instanceof NoSource
+  const status = answered ? error.status : undefined
   const { message, actions, details, kind } = resolverRecovery(code, {
     episode: Boolean(props.episode),
     from,
     tried: (answered ? error.tried : 0) + (mediaFailed ? 1 : 0),
     others: (source?.sources.length ?? 0) > 1,
-    status: answered ? error.status : undefined,
+    status,
   })
   console.warn('Playback failed', details)
   // Files this browser could not open may still play in the app (#2577);
   // a refusal, a missing title or a missing audio has nothing to gain there.
   const offer = kind === 'file' ? nativeOffer(props) : {}
-  return { mediaFailed, message, actions, details, ...offer }
+  return {
+    mediaFailed,
+    code,
+    status,
+    refused: refuses(error),
+    message,
+    actions,
+    details,
+    ...offer,
+  }
+}
+
+/** The file of a failed play as its Relatório de falha tells it (#2924):
+ * the one she chose, else the one that played. */
+function failedFile(
+  source: Source | undefined,
+  chosen: number | undefined,
+  { sourceDetails = [] }: Listing,
+): FailureFile | undefined {
+  const played = chosen === undefined ? source : undefined
+  const detail = sourceDetails.find((d) =>
+    played ? d.fileId === played.fileId : d.next === chosen,
+  )
+  if (!played && !detail) return undefined
+  return {
+    id: played?.fileId ?? detail?.fileId,
+    name: detail?.release,
+    size: detail?.size,
+    container: /\.(\w{2,4})$/.exec(detail?.release ?? '')?.[1]?.toLowerCase(),
+    codec: detail?.codec?.toLowerCase(),
+    resolution: detail?.resolution,
+    audio: played?.audio ?? detail?.audio,
+    subtitles: played?.subtitles?.map((s) => s.language),
+    provider: detail?.addons?.[0],
+    route: played?.linkId ? 'debrid' : played?.local ? 'torrent' : undefined,
+  }
 }
 
 /** Every file of the title is one Real-Debrid blocked (#2762): no other
@@ -1553,6 +1598,7 @@ function useSource(
   remember: (language?: string, switching?: boolean) => void,
   key: string,
   live: () => HTMLVideoElement | undefined,
+  mediaError: () => number | undefined,
 ) {
   const { restore, startOver, startHere } = checkpoint
   const [source, setSource] = useState<Source>()
@@ -1575,6 +1621,34 @@ function useSource(
       }
     })
     setFailure(failed)
+    reportFailed(failed, chosen)
+  }
+  /** Why the last file did not play. */
+  const lastMedia = useRef('media_error')
+  /** The Relatório de falha of a play that ended without a film (#2924).
+   * Nothing about a file or link of her own ever leaves. */
+  function reportFailed(failed: Failure, chosen?: number) {
+    if (failed.terms || failed.refused || source?.supplied) return
+    const { film, episode, shared, person } = props
+    const place = source && playbackResume(source)
+    const subtitles = place?.subtitles
+    reportFailure(
+      {
+        operation: 'playback',
+        code: failed.code ?? lastMedia.current,
+        status: failed.status,
+        film,
+        episodeId: episode?.episodeId,
+        season: episode?.season,
+        episode: episode?.episode,
+        file: failedFile(source, chosen, source ?? listed.current),
+        position: place && place.position / 1000,
+        audio: selectedLanguage ?? automaticLanguage(props, listed.current),
+        subtitle: subtitles === null ? 'off' : subtitles,
+        steps: trace.steps(),
+      },
+      shared?.viewers.map((v) => v.person) ?? [person],
+    )
   }
   const [pending, setPending] = useState(false)
   const [replacement, setReplacement] = useState<{
@@ -2045,7 +2119,10 @@ function useSource(
     })
   }
   function mediaFailure(trigger: 'silent' | 'stalled' | 'error') {
-    trace.media(trigger)
+    const error = mediaError()
+    lastMedia.current =
+      trigger === 'error' && error ? `media_error_${error}` : `media_${trigger}`
+    if (!source?.supplied) trace.media(trigger)
     if (attempt.current && attempt.current.fileId === source?.fileId)
       report(false)
     if (source?.fileId) {
@@ -2712,7 +2789,11 @@ function useSource(
       } else {
         const failed =
           error instanceof PreviewFailure
-            ? { mediaFailed: false, message: error.message }
+            ? {
+                mediaFailed: false,
+                code: 'preview_' + error.result,
+                message: error.message,
+              }
             : failureOf(error, props, { from, mediaFailed, source })
         if (
           !source &&
@@ -2813,13 +2894,15 @@ function useSource(
       void play(source.next, true, undefined, 'stalled')
     } else {
       mediaFailure('stalled')
-      setFailure({
+      const failed: Failure = {
         mediaFailed: true,
         message:
           'A reprodução parou de avançar. Escolha outra fonte ou tente de novo.',
         actions: ['sources', 'retry'],
         ...nativeOffer(props, intended(source)),
-      })
+      }
+      setFailure(failed)
+      reportFailed(failed)
     }
   }
   /** Plays a file or link she gave, already opened on this device: a play
@@ -3785,6 +3868,7 @@ export function usePlayer(
       const video = current.current
       return video && !video.error && video.readyState ? video : undefined
     },
+    () => current.current?.error?.code,
   )
   const { found, stalledVideo, languageInApp, ...shared } = controls
   const [elsewhereClosed, setElsewhereClosed] = useState(false)

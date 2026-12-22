@@ -2,6 +2,25 @@ import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
 import type { Stream } from './addons/stremio'
 
+/** The torrents whose ids left lately, newest last: what a Relatório de falha
+ * names by the opaque id is told by its torrent (#2924). */
+const torrents = new Map<string, { infoHash: string; fileIndex: number }>()
+const MAX_TORRENTS = 5000
+
+/** The torrent file behind an id this process gave, while it is known. */
+export const torrentOfFile = (id: string) => torrents.get(id)
+
+function remember(
+  id: string,
+  { hash, index = 0 }: Pick<Stream, 'hash' | 'index'>,
+) {
+  torrents.delete(id)
+  torrents.set(id, { infoHash: hash.toLowerCase(), fileIndex: index })
+  const oldest = torrents.keys().next().value
+  if (torrents.size > MAX_TORRENTS && oldest !== undefined)
+    torrents.delete(oldest)
+}
+
 /** Only an opaque id crosses the resolver boundary. Signed links rotate. */
 export function playbackFile(
   file:
@@ -15,7 +34,9 @@ export function playbackFile(
       : 'folder' in file
         ? ['premiumize', file.folder, file.file]
         : directKey(new URL(file.url))
-  return createHash('sha256').update(JSON.stringify(key)).digest('hex')
+  const id = createHash('sha256').update(JSON.stringify(key)).digest('hex')
+  if ('hash' in file) remember(id, file)
+  return id
 }
 
 export function remainingFiles(

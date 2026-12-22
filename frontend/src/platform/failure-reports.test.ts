@@ -1,0 +1,185 @@
+import {
+  addHouseholdMember,
+  childBirthYearSet,
+  failureReports,
+  makeEngine,
+  setHouseholdLogin,
+} from '@filmes/engine'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { playbackFile } from '../../server/playback-file'
+import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import * as engines from './engine'
+import {
+  appFailureReport,
+  appFailureReports,
+  serveFailureReports,
+} from './failure-reports'
+import { serveHouseholdLogin } from './households'
+import * as owners from './owners'
+
+// `/api/falhas` (#2924): who may send a Relatório de falha, and whose it is.
+
+const REPORT = {
+  client: 'site',
+  operation: 'playback',
+  code: 'no_source',
+  film: 'tt9000102',
+}
+
+async function site(fixture: Fixture, reports = 'on') {
+  const engine = makeEngine(fixture.vars)
+  const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const owner = vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  vi.stubEnv('FILMES_FAILURE_REPORTS', reports)
+  onTestFinished(async () => {
+    app.mockRestore()
+    owner.mockRestore()
+    vi.unstubAllEnvs()
+    await engine.dispose()
+  })
+  const signed = await fixture.ok(
+    signedUp({ sub: 'bruno-sub', email: tvOwner.email, name: 'Bruno' }),
+  )
+  if (signed.kind !== 'account') throw new Error('no account')
+  const admin = await asAdmin(fixture)
+  const send = (body: unknown, headers: Record<string, string> = {}) =>
+    serveFailureReports(
+      new Request(tvOrigin + '/api/falhas', {
+        method: 'POST',
+        headers: { origin: tvOrigin, ...headers },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      }),
+    )
+  return {
+    send,
+    logIn: () => owner.mockResolvedValue(tvOwner),
+    kept: () => fixture.ok(failureReports, {}, admin),
+    /** The Casa's browser, and its cookie. */
+    casa: async () => {
+      await fixture.ok(
+        setHouseholdLogin(tvCasa, 'sala-bruno', 'senha da sala'),
+        {},
+        { owner: 'bruno' },
+      )
+      const answer = await serveHouseholdLogin(
+        new Request(tvOrigin + '/api/casa/entrar', {
+          method: 'POST',
+          headers: { origin: tvOrigin },
+          body: new URLSearchParams({
+            identificador: 'sala-bruno',
+            senha: 'senha da sala',
+          }),
+        }),
+        'entrar',
+      )
+      const cookie = answer.headers.get('set-cookie')?.split(';')[0]
+      if (!cookie) throw new Error('no Casa session')
+      return { cookie }
+    },
+  }
+}
+
+test('a report is of the Conta that is logged in, whoever the body says, and names the torrent the browser never saw', async () => {
+  const fixture = useFixture()
+  const { send, logIn, kept } = await site(fixture)
+  logIn()
+  const torrent = { hash: 'C'.repeat(40), index: 3 }
+  const answer = await send({
+    account: 'someone-else',
+    watchers: ['vera'],
+    report: {
+      ...REPORT,
+      account: 'someone-else',
+      file: { id: playbackFile(torrent) },
+    },
+  })
+  expect(answer.status).toBe(204)
+  expect(await answer.text()).toBe('')
+  expect(await kept()).toMatchObject([
+    {
+      account: 'Bruno',
+      report: {
+        ...REPORT,
+        file: { infoHash: 'c'.repeat(40), fileIndex: 3 },
+      },
+    },
+  ])
+  expect(JSON.stringify(await kept())).not.toContain('someone-else')
+})
+
+test('a visitor, and a slug or a Casa that is not the browser’s, leave no name', async () => {
+  const { send, kept, casa } = await site(useFixture())
+  // No login: a name in the body is only a claim.
+  expect((await send({ watchers: ['bruno'], report: REPORT })).status).toBe(204)
+  const shared = await casa()
+  // Vera is no member of this Casa.
+  await send({ watchers: ['vera'], report: REPORT }, shared)
+  await send({ watchers: ['../bruno'], report: REPORT }, shared)
+  expect((await kept()).map((r) => r.account)).toEqual([null, null, null])
+})
+
+test('on a Casa’s browser the report is of the profile that watched, and of nobody for a child or one without a Conta', async () => {
+  const fixture = useFixture()
+  const { send, kept, casa } = await site(fixture)
+  const bruno = { owner: 'bruno' }
+  await fixture.ok(
+    addHouseholdMember({ household: tvCasa, person: 'teo' }),
+    {},
+    bruno,
+  )
+  const shared = await casa()
+  const from = async (...watchers: string[]) => {
+    expect((await send({ watchers, report: REPORT }, shared)).status).toBe(204)
+    return (await kept())[0]!.account
+  }
+  expect(await from('bruno')).toBe('Bruno')
+  expect(await from('teo')).toBeNull()
+  await fixture.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2016 }),
+    {},
+    bruno,
+  )
+  expect(await from('teo')).toBeNull()
+  expect(await from('bruno', 'teo')).toBeNull()
+})
+
+test('off, the server says so and keeps nothing', async () => {
+  const { send, logIn, kept } = await site(useFixture(), 'off')
+  logIn()
+  const asked = await serveFailureReports(new Request(tvOrigin + '/api/falhas'))
+  expect(await asked.json()).toEqual({ automatic: false })
+  expect((await send({ watchers: [], report: REPORT })).status).toBe(403)
+  expect(await kept()).toEqual([])
+})
+
+test('only a page of this site sends one, in a form the engine takes and not too long', async () => {
+  const { send, logIn, kept } = await site(useFixture())
+  logIn()
+  const body = { watchers: [], report: REPORT }
+  const status = async (...sent: Parameters<typeof send>) =>
+    (await send(...sent)).status
+  expect(await status(body, { origin: 'https://other.example' })).toBe(403)
+  expect(await status(body, { 'sec-fetch-site': 'cross-site' })).toBe(403)
+  expect(await status(body, { authorization: 'Bearer casa.token' })).toBe(401)
+  expect(await status('not json')).toBe(400)
+  expect(await status([])).toBe(400)
+  expect(await status({ watchers: [], report: { code: 'x' } })).toBe(400)
+  expect(await status({ ...body, more: 'x'.repeat(40_000) })).toBe(400)
+  expect(await kept()).toEqual([])
+})
+
+test('what Operações reads refuses whoever is not an admin', async () => {
+  const { send } = await site(useFixture())
+  await send({ watchers: [], report: REPORT })
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => logged.mockRestore())
+  expect(await appFailureReports()).toBeNull()
+  expect(await appFailureReport(1)).toBeNull()
+})

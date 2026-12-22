@@ -4764,6 +4764,18 @@ function browserProfiles({ access }: SharedSession) {
   return appEngine().run(sharedProfiles(access, [...access.proofs.values()]))
 }
 
+/** The profiles of the Casa's browser among `people`, for a Relatório de
+ * falha (#2924): none unless every one is of this Casa and unlocked here, or
+ * for a browser with no Casa. */
+export async function casaWatchers(request: Request, people: string[]) {
+  const entry = sharedSession(request)
+  if (!entry) return []
+  const roster = await browserProfiles(entry)
+  if (roster.exitCode !== 0) return []
+  const watchers = selectedProfiles(people, roster.output.profiles)
+  return watchers?.some((p) => p.locked) === false ? people : []
+}
+
 function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
     delete entry.savedHome

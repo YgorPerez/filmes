@@ -8,10 +8,12 @@ import {
   Scripts,
   useLocation,
 } from '@tanstack/react-router'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
+import { receiveFailures } from '@filmes/finder/failure-report'
+import { siteFailures } from '@filmes/finder/web-failure-report'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
@@ -120,6 +122,10 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
+  useEffect(
+    () => receiveFailures(siteFailures(import.meta.env.FINDER_VERSION)),
+    [],
+  )
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html

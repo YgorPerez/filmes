@@ -127,6 +127,14 @@ export const TAB_LANDINGS = {
   },
 } as const
 
+/** "20 nov 2026, 22:54", in Brasília's time, from an instant. */
+export function dateTime(iso: string) {
+  const local = new Date(iso).toLocaleString('sv-SE', {
+    timeZone: 'America/Sao_Paulo',
+  })
+  return `${shortDate(local)}, ${local.slice(11, 16)}`
+}
+
 /** The way back from a screen under Você to its landing (#994). */
 export const YOU_BACK = { href: '/voce', label: 'Você' } as const
 

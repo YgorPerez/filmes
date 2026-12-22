@@ -645,6 +645,13 @@ export {
   type HouseholdAccessStatus,
   readHouseholdAccess,
 } from './households/access.ts'
+export {
+  failureReport,
+  failureReports,
+  keepFailureReport,
+  type KeptReport,
+} from './failures/reports.ts'
+export { type FailureReport } from './failures/fields.ts'
 export * from './households/history.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'

@@ -3,7 +3,7 @@ import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
-import { shortDate, YOU_BACK } from './dates'
+import { dateTime, shortDate, YOU_BACK } from './dates'
 import { QUICK_REACTION } from './social-labels'
 import type {
   EvaluationJob,
@@ -111,14 +111,6 @@ const percent = (value: number | null) =>
     ? '—'
     : `${(value * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
 
-/** "20 nov 2026, 22:54", in Brasília's time, as every date of the page. */
-const time = (iso: string) => {
-  const local = new Date(iso).toLocaleString('sv-SE', {
-    timeZone: 'America/Sao_Paulo',
-  })
-  return `${shortDate(local)}, ${local.slice(11, 16)}`
-}
-
 /** What each weight of the grid is called on the page, by its section and
  * key in `config/weights.toml`. */
 const WEIGHT_NAMES: Readonly<Record<string, string>> = {
@@ -159,7 +151,7 @@ const OPERATIONS = {
     title: 'Envio dos dados',
     lead: 'Os commits do filmes-dados vão para o GitHub.',
     upToDate: (at: string | null) =>
-      at === null ? 'Em dia.' : `Em dia. Último envio em ${time(at)}.`,
+      at === null ? 'Em dia.' : `Em dia. Último envio em ${dateTime(at)}.`,
     unavailable: 'Não deu para carregar a fila de envio. Recarregue a página.',
     off: 'O envio está desligado neste servidor. Os commits ficam só aqui, sem ir para o GitHub.',
     remoteSetting: 'FILMES_DATA_REMOTE',
@@ -174,7 +166,7 @@ const OPERATIONS = {
       'Tente enviar agora. Se continuar falhando, confira a deploy key do filmes-dados na VPS e o último erro do Git, abaixo.',
     failures: (n: number) =>
       n === 1 ? '1 falha seguida.' : `${n} falhas seguidas.`,
-    since: (iso: string) => `A primeira falha foi em ${time(iso)}.`,
+    since: (iso: string) => `A primeira falha foi em ${dateTime(iso)}.`,
     lastError: 'Último erro do Git',
     retry: 'Tentar enviar agora',
     sending: 'Enviando…',
@@ -183,7 +175,7 @@ const OPERATIONS = {
     title: 'Avisos do dia',
     lead: 'Todo dia ao meio-dia, os Lembretes vão para os aparelhos inscritos.',
     never: 'Nenhum envio ainda.',
-    last: (iso: string) => `Último envio em ${time(iso)}.`,
+    last: (iso: string) => `Último envio em ${dateTime(iso)}.`,
     counts: (sent: number, dropped: number, failed: number) =>
       [
         sent === 1 ? '1 enviado' : `${count(sent)} enviados`,
@@ -193,7 +185,7 @@ const OPERATIONS = {
         failed === 1 ? '1 falha' : `${count(failed)} falhas`,
       ].join(' · '),
     unfinished: (iso: string) =>
-      `O envio de ${time(iso)} começou e não terminou. O de amanhã tenta de novo.`,
+      `O envio de ${dateTime(iso)} começou e não terminou. O de amanhã tenta de novo.`,
   },
   evaluation: {
     title: 'Avaliar a Recomendação',
@@ -207,10 +199,10 @@ const OPERATIONS = {
     run: 'Avaliar',
     running: 'Avaliando…',
     startedBy: (by: string, at: string, grid: boolean) =>
-      `${by} iniciou ${grid ? 'a comparação de pesos' : 'a avaliação'} em ${time(at)}. ${grid ? 'Com a comparação de pesos, leva alguns minutos.' : 'Leva cerca de 1 minuto.'}`,
+      `${by} iniciou ${grid ? 'a comparação de pesos' : 'a avaliação'} em ${dateTime(at)}. ${grid ? 'Com a comparação de pesos, leva alguns minutos.' : 'Leva cerca de 1 minuto.'}`,
     progress: 'Progresso da avaliação',
     refresh: 'Atualizar progresso',
-    done: (at: string) => `Terminou em ${time(at)}.`,
+    done: (at: string) => `Terminou em ${dateTime(at)}.`,
     verdict: (recall: number | null, people: number) =>
       recall === null
         ? `Sem medida: nenhuma Nota alta reservada entre ${people === 1 ? '1 Pessoa' : `${people} Pessoas`}.`
@@ -356,9 +348,10 @@ const OPERATIONS = {
     sending: 'Pedindo…',
     running: 'Repetindo as Sessões…',
     startedBy: (by: string, at: string) =>
-      `${by} pediu em ${time(at)}. Leva alguns minutos; o resto do site continua respondendo.`,
+      `${by} pediu em ${dateTime(at)}. Leva alguns minutos; o resto do site continua respondendo.`,
     refresh: 'Atualizar',
-    done: (by: string, at: string) => `${by} pediu; terminou em ${time(at)}.`,
+    done: (by: string, at: string) =>
+      `${by} pediu; terminou em ${dateTime(at)}.`,
     none: 'Nenhuma Sessão com filmes para repetir.',
     failed:
       'Não deu para repetir as Sessões agora. Tente de novo daqui a pouco.',

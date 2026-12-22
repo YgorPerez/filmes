@@ -99,6 +99,26 @@ export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
     return appPlaybackHouseholds()
   })
 
+/** The newest Relatórios de falha (#2924); null when they did not load.
+ * Only an admin: the engine refuses anyone else on its own too. */
+export const readFailureReports = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appFailureReports } = await import('#/platform/failure-reports')
+    return appFailureReports()
+  })
+
+/** One Relatório de falha by its number; null when there is none. */
+export const readFailureReport = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((id: unknown) => (typeof id === 'number' ? id : 0))
+  .handler(async ({ context, data }) => {
+    requireAdmin(context.owner)
+    const { appFailureReport } = await import('#/platform/failure-reports')
+    return appFailureReport(data)
+  })
+
 type PlaybackToggle = { household: string; enabled: boolean } | null
 
 /** The switch's fields: `casa` and `liberar` (`sim` or `nao`). */

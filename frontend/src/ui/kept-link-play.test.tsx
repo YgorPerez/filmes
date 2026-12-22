@@ -1,33 +1,11 @@
 // @vitest-environment happy-dom
 // A title that played from a Real-Debrid link starts from it again (#2889).
-import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
+import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
 
 const FILE = 'a'.repeat(64)
-const film: FilmPlayerProps = {
-  household: 'home',
-  person: 'bruno',
-  film: 'tt9000101',
-  position: 0,
-  profile: {
-    preferredAudioLanguage: 'pt-BR',
-    fallbackAudioLanguage: 'en',
-    subtitleLanguage: 'pt-BR',
-    subtitleFallbacks: [],
-    autoplay: true,
-    autoSkip: false,
-    maxResolution: 1080,
-    subtitlesOnlyWhenAudioDiffers: true,
-    subtitleSize: 'medium',
-    subtitleStyle: 'white',
-    subtitleAutosync: true,
-    subtitleEdge: 'outline',
-    subtitleBackground: 0,
-    subtitleFont: 'sans',
-    subtitlePosition: 'bottom',
-  },
-}
 const answer = (url: string) => ({
   url,
   fileId: FILE,

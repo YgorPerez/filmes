@@ -154,6 +154,9 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
    * VPS (`db:publish`, ADR 0006). Unset before the first publish: the pages
    * that need it say the engine is not ready, and the rest still answer. */
   FILMES_DATABASE: optional(env.FILMES_DATABASE),
+  /** `on`: the clients send Relatórios de falha (#2924). Off by default, and
+   * in production until the release (#2934). */
+  FILMES_FAILURE_REPORTS: optional(env.FILMES_FAILURE_REPORTS),
   /** The e2e's stand-in for Google; ignored unless APP_ORIGIN is local. */
   GOOGLE_STUB_ORIGIN: optional(env.GOOGLE_STUB_ORIGIN),
 })
