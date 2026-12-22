@@ -559,6 +559,8 @@ export interface SessionSummary extends OpenSession {
   /** The film a Dono confirmed for tonight (Hoje é este, #398), or null:
    * "Contar como foi" starts with it. */
   readonly tonight: string | null
+  /** That film's title as the screen kept it, or null. */
+  readonly tonightTitle: string | null
   readonly moods: ReadonlyArray<string>
   readonly constraints: ReadonlyArray<string>
   /** What the Dono added from the Cartaz, in order (#272). */
@@ -629,6 +631,7 @@ const summary = (
   const recommendation = front.get('recommendation')
   const moods = yamlToJson(context?.get('moods') ?? null)
   const chosen = front.get('chosen')
+  const tonight = storedTonight(front)
   return {
     id,
     file: sessionRelative(id),
@@ -644,7 +647,8 @@ const summary = (
     open,
     chosen: typeof chosen === 'string' ? chosen : null,
     chosenTitle: typeof chosen === 'string' ? shownTitle(front, chosen) : null,
-    tonight: storedTonight(front)?.film ?? null,
+    tonight: tonight?.film ?? null,
+    tonightTitle: tonight?.title ?? null,
     moods: Array.isArray(moods) ? moods.map(String) : [],
     constraints: contextLabels(context),
     additions: additionsOf(front),
