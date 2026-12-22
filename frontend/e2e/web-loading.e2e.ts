@@ -97,20 +97,25 @@ async function gates(page: Page, match: (body: string) => boolean) {
   }
 }
 
+/** Bruno's Início with "Para você", which it gives. */
+async function openForYou(page: Page) {
+  await engineRun((engine) =>
+    engine.run(
+      personRate({
+        person: 'bruno',
+        ratings: MORE.map((film) => ({ film, rating: 6 })),
+      }),
+    ),
+  )
+  await loginAsBruno(page)
+  return page.getByRole('region', { name: 'Para você', exact: true })
+}
+
 test(
   'a return to Início paints it at once, and its shelves stay while they are read again',
   { tag: '@layout' },
   async ({ page }) => {
-    await engineRun((engine) =>
-      engine.run(
-        personRate({
-          person: 'bruno',
-          ratings: MORE.map((film) => ({ film, rating: 6 })),
-        }),
-      ),
-    )
-    await loginAsBruno(page)
-    const forYou = page.getByRole('region', { name: 'Para você', exact: true })
+    const forYou = await openForYou(page)
     await expect(forYou).toBeVisible()
 
     // The shelves read again, behind the page, take their time.
@@ -149,6 +154,36 @@ test(
     } finally {
       shelves.open()
     }
+  },
+)
+
+test(
+  'Início keeps its shelves when she leaves before the new ones arrive',
+  { tag: '@layout' },
+  async ({ page }) => {
+    const forYou = await openForYou(page)
+    await expect(forYou).toBeVisible()
+    const shelves = await gates(page, (body) => body.includes('Para você'))
+    shelves.shut()
+    try {
+      // The first return reads them again, and the read is held; the next
+      // ones open on it (#2877).
+      for (const time of ['first', 'second', 'third']) {
+        await tab(page, 'Sessões').click()
+        await expect(page).toHaveURL(/\/sessoes/)
+        await expect(forYou).toHaveCount(0)
+        await recordBusy(page)
+        const landing = page.waitForResponse('**/_serverFn/**')
+        await tab(page, 'Início').click()
+        await expect(forYou).toBeVisible()
+        await landing
+        expect(await busySeen(page), `${time} return`).toEqual([])
+      }
+    } finally {
+      shelves.open()
+    }
+    await expect(forYou).toBeVisible()
+    expect(await busySeen(page)).toEqual([])
   },
 )
 

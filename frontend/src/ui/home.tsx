@@ -472,32 +472,24 @@ function ShelvesLoading() {
 // (#546); then, when she is in tonight's open Sessão, its card with the way back, above the question, and no latest
 // Sessão further down (#1417).
 
-/** The shelves once the engine has ranked them. */
-function LoadedShelves({
-  shelves,
-  load,
-}: {
-  shelves: Promise<HomeShelves>
-  load?: ShelfLoader
-}) {
-  return <Shelves shelves={use(shelves)} load={load} />
-}
-
-/** Her shelves: streamed in while the engine ranks them, or drawn at
- * once when the server already has them (#1280, the page without the
- * script). */
-function HomeShelvesRows({
-  shelves,
-  load,
-}: {
+type ShelvesProps = {
   shelves: Promise<HomeShelves> | HomeShelves
   load?: ShelfLoader
-}) {
-  if (!(shelves instanceof Promise))
-    return <Shelves shelves={shelves} load={load} />
+}
+
+/** The shelves once the engine has ranked them. */
+function LoadedShelves({ shelves, load }: ShelvesProps) {
+  const came = shelves instanceof Promise ? use(shelves) : shelves
+  return <Shelves shelves={came} load={load} />
+}
+
+/** Her shelves: streamed in while the engine ranks them, or drawn at once
+ * when they are known (#1280, #2877). One boundary for both: a new one
+ * would show its skeleton as known shelves give way to a promise. */
+function HomeShelvesRows(props: ShelvesProps) {
   return (
     <Suspense fallback={<ShelvesLoading />}>
-      <LoadedShelves shelves={shelves} load={load} />
+      <LoadedShelves {...props} />
     </Suspense>
   )
 }
@@ -581,6 +573,8 @@ type HomeProps = {
   home: HomeData
   fractions?: Record<string, number>
   shelves?: Promise<HomeShelves> | HomeShelves
+  /** The ones she last saw, drawn first while `shelves` are on their way. */
+  lastShelves?: HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
   loadShelf?: ShelfLoader
   /** Her shows; null when the engine cannot say. */
@@ -748,8 +742,10 @@ function HomeCatalog({
  * them, no row. */
 export function Home(given: HomeProps) {
   // A read again of the page (a return to Início) brings shelves still on
-  // their way: the ones on the screen stay until they arrive (#2710).
-  const props = { ...given, shelves: useDeferredValue(given.shelves) }
+  // their way: the ones on the screen stay until they arrive (#2710), and
+  // the page opens on the last ones she saw (#2877).
+  const shelvesNow = useDeferredValue(given.shelves, given.lastShelves)
+  const props = { ...given, shelves: shelvesNow }
   const { home, shelves, unfinished, name, toTell } = props
   const setup = home.setup
   const recommends = useRecommends(props)

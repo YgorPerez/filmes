@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { lazy, Suspense } from 'react'
+import type { QueryClient } from '@tanstack/react-query'
+import { lazy, Suspense, useEffect } from 'react'
 import { readHomeLanding } from '#/content/sessions'
 import {
   readShowDone,
@@ -12,6 +13,8 @@ import { nameSearch, readProblemParam } from '#/content/person-action'
 import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
+import { ownerQuery } from '#/content/owner'
+import type { HomeShelves } from '#/platform/sessions'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
@@ -22,6 +25,36 @@ const GuideName = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('#/ui/people')).GuideName,
     }))
+
+/** Where the shelves she last saw are kept: under the Dono's key, so that
+ * whatever drops her (a mutation) drops them. */
+const shelvesKey = (person: string) => [
+  ...ownerQuery.queryKey,
+  person,
+  'shelves',
+]
+
+/** Keeps `shelves` once they arrive, also after she left the page, and
+ * gives the ones kept before. Only an effect writes: the server keeps none. */
+function useLastShelves(
+  client: QueryClient,
+  person: string,
+  shelves: Promise<HomeShelves> | HomeShelves | undefined,
+) {
+  useEffect(() => {
+    if (!shelves) return
+    // An entry a mutation dropped meanwhile stays dropped: late shelves only
+    // reach this one.
+    const kept = client.getQueryCache().build<HomeShelves>(client, {
+      queryKey: shelvesKey(person),
+      gcTime: Infinity,
+    })
+    void Promise.resolve(shelves).then((came) => {
+      if (!came.failed) kept.setData(came)
+    })
+  }, [client, person, shelves])
+  return client.getQueryData<HomeShelves>(shelvesKey(person))
+}
 
 // A visitor's Hoje is its own chunk: a Dono's never loads it (#2063).
 const VisitorHome = import.meta.env.SSR
@@ -51,10 +84,15 @@ export const Route = createFileRoute('/')({
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()
-    const shelves = readHomeShelves().catch(() => ({
-      failed: true,
-      shelves: [],
-    }))
+    // A reread that fails keeps the ones she had (#2877).
+    const shelves = readHomeShelves()
+      .catch((): HomeShelves => ({ failed: true, shelves: [] }))
+      .then((came) =>
+        came.failed
+          ? (queryClient.getQueryData<HomeShelves>(shelvesKey(owner.person)) ??
+            came)
+          : came,
+      )
     const [landing, alert] = await Promise.all([
       readHomeLanding(),
       adminPushAlert(owner, queryClient),
@@ -96,8 +134,13 @@ function HomeRoute() {
 
 function HomePage() {
   const data = Route.useLoaderData()
-  const { owner } = Route.useRouteContext()
+  const { owner, queryClient } = Route.useRouteContext()
   const search = Route.useSearch()
+  const lastShelves = useLastShelves(
+    queryClient,
+    owner?.person ?? '',
+    data.visitor === null ? data.shelves : undefined,
+  )
   if (data.visitor !== null || !owner) return null
   const { home, shows, shelves, unfinished, fractions } = data
   // Hoje's landing is the home, and its end lists what lives under the
@@ -117,6 +160,7 @@ function HomePage() {
       }
       home={home}
       shelves={shelves}
+      lastShelves={lastShelves}
       loadShelf={loadShelf}
       shows={shows}
       unfinished={unfinished}
