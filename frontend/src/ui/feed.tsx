@@ -837,7 +837,7 @@ export function FeedSkeleton() {
 // thought (the Diário's Resenhas became them, #1744), from anyone whose Perfil she sees (`publicWriteups`, #1679), as the
 // Feed's cards: who, the film, the Nota, the text (folded behind its Spoiler), the Curtidas and comments, and the way to the
 // watch's page. "Populares da semana" heads the popular part and "Recentes" the rest. The list grows as it scrolls, like the
-// Feed. The tabs are links (`?aba=resenhas`), working without the JavaScript.
+// Feed. The tabs are links (`?aba=resenhas`).
 
 export type FriendsTab = 'feed' | 'resenhas'
 

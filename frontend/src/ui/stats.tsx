@@ -1527,7 +1527,7 @@ function Periods({ shows, year }: { shows: StatsShows; year: number | null }) {
 }
 
 // The year tabs of the Estatísticas (#621): "Tudo", then each year she has an Assistida in, the latest first. Each
-// tab is a link (`?ano=2025`), so switching works without JavaScript. A year with her Retrospectiva on offer (#624)
+// tab is a link (`?ano=2025`). A year with her Retrospectiva on offer (#624)
 // leads to it under the tabs; in the app every year tab does, since the Retrospectiva of a year not offered yet says
 // when it opens, and "Tudo" leads to the latest one on offer (#927). The kind switch (#629) sits above them. On her
 // Perfil (#627) the links are the public ones. With the JavaScript, the router opens a tab in place, read ahead when
@@ -1553,7 +1553,7 @@ const KIND =
   'flex min-h-10 flex-1 items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg aria-[current=page]:bg-lifted aria-[current=page]:font-bold aria-[current=page]:text-fg'
 
 /** "Filmes / Séries / Tudo" (#629): what the page counts, each a link
- * (`?tipo=series`), so it works without JavaScript. */
+ * (`?tipo=series`). */
 function StatsKindTabs({
   current,
   href,

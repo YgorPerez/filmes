@@ -361,7 +361,7 @@ A volta para a página da aba ("‹ Explorar", 44px), o título estreito e uma l
 
 ### Segmentado de links: `segmented-links.tsx`
 
-O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Nota prevista): funciona sem JavaScript e diz a atual com `aria-current`. A mesma forma do segmentado, cada opção com 44px.
+O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Nota prevista): diz a atual com `aria-current`. A mesma forma do segmentado, cada opção com 44px.
 
 ### Prateleira: `shelf-row.tsx`
 
@@ -389,7 +389,7 @@ O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma m�
 
 ### Escala de nota: `rating-scale.tsx`
 
-As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida tem a aparência do escolhido (contorno de veludo de 2px sobre o veludo claro, em negrito). Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava, com ou sem JavaScript. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
+As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida tem a aparência do escolhido (contorno de veludo de 2px sobre o veludo claro, em negrito). Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
 
 ### O escolhido: `chosen.ts`
 

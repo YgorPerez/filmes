@@ -882,7 +882,7 @@ const SEEN_OPENER = buttonVariants({
 /** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
  * option that opens the sheet with Todos first and then each Presente, so
  * the card's actions stay in one row. Its face says how many are marked.
- * Without the JavaScript, a `<details>` with the same options. */
+ * Before the JavaScript, a `<details>` with the same options. */
 function SeenGroup(props: MarksProps) {
   const { film, people, marks, onChange } = props
   const { marks: copy } = BILLBOARD

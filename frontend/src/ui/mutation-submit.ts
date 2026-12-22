@@ -240,7 +240,7 @@ export function useRefusalInPlace<R extends string>(
 export const focusInToast = () =>
   document.activeElement?.closest('.ds-toast-region') != null
 
-// Checkboxes kept in React state, on a form that also posts without the JavaScript: one marked before the page
+// Checkboxes kept in React state, on a form that also posts before the JavaScript: one marked before the page
 // hydrates stays marked (React keeps what the box shows), but no `onChange` tells the state. Once the page hydrates,
 // the state starts from the boxes as the screen shows them (#984).
 

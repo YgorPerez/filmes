@@ -288,7 +288,7 @@ function CatalogResults({
 type TagGroup = { key: string; label: string }
 
 /** The tag groups as pills: radios, so the form posts the marked one
- * without the JavaScript. With it, a second tap on the marked one lets it
+ * before the JavaScript. With it, a second tap on the marked one lets it
  * go; before it, "nenhum" does. */
 function GroupPills({
   groups,

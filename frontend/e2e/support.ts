@@ -513,7 +513,7 @@ export async function snap(
 }
 
 /** The head's ⋯ once the page has hydrated: a sheet's button (#1533),
- * not the `<details>` of the page without JavaScript. */
+ * not the `<details>` the server draws first. */
 export const sessionMenuButton = (page: Page) =>
   page.locator(
     'button[aria-haspopup="dialog"][aria-label="Mais ações da Sessão"]',

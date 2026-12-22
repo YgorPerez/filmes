@@ -334,30 +334,6 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await expect(page.locator('#por-que')).toBeVisible()
 })
 
-test('without JavaScript, a visitor has the link in a field and the shortcuts', async ({
-  browser,
-  page,
-}, info) => {
-  const context = await browser.newContext({
-    viewport: page.viewportSize(),
-    isMobile: info.project.name === 'mobile',
-    javaScriptEnabled: false,
-  })
-  const plain = await context.newPage()
-  try {
-    await plain.goto('/serie/tt9050701')
-    await expect(plain.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(
-      plain.getByRole('textbox', { name: 'Link desta página, para copiar' }),
-    ).toHaveValue(/^http.+\/serie\/tt9050701$/)
-    await expect(
-      plain.getByRole('region', { name: 'Você e esta série' }),
-    ).toBeVisible()
-  } finally {
-    await context.close()
-  }
-})
-
 test('a saved offline rating synchronizes on reconnect and survives reload', async ({
   page,
   context,
