@@ -9,7 +9,7 @@ import type { ExploreChrome } from './explore-chrome.ts'
 
 export type Filters = Record<string, string>
 export type Option = { value: string; label: string }
-type Group = {
+export type Group = {
   key: string
   title: string
   exclude?: string
@@ -76,7 +76,7 @@ export function usePredictionRetry(
 const values = (field?: string) => (field ? field.split(',') : [])
 
 /** The gallery's comma lists. Press again to remove an included or excluded value. */
-function pick(
+export function pick(
   filters: Filters,
   group: Group,
   value: string,

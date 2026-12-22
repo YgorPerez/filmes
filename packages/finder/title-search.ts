@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import type { tvTitleSearch } from './tv-title-search'
-import type { Discovery, Filters } from './discovery'
+import type { Discovery, Filters, Option } from './discovery'
 import {
   type CatalogMemory,
   catalogKind,
@@ -18,7 +18,14 @@ export type Search = {
   back?: Search
   results?: Discovery
   offered?: Discovery
+  /** The filters open (#2770): the facets, or `facet` over them. */
   editing?: boolean
+  facet?: string
+  /** The facet opened straight from its chip in Explorar's row (#2770):
+   * Back goes to Explorar. */
+  straight?: boolean
+  /** What she chose on the filters' screens, before Ver N títulos. */
+  draft?: FilterDraft
   focusSearch?: boolean
   highlight?: string
   fromHome?: boolean
@@ -27,6 +34,15 @@ export type Search = {
   status?: 'pending' | 'slow' | 'failed' | 'short'
   /** The read this search waits on (#2711). */
   request?: number
+}
+
+/** The filters' screens, between Filtros and Ver N títulos (#2770): what
+ * she chose, the names a search found for it, and the facet she last left,
+ * where the D-pad lands back. */
+export type FilterDraft = {
+  filters: Filters
+  found: readonly Option[]
+  last?: string
 }
 
 export type TitleSearchField = {
@@ -190,7 +206,14 @@ export function galleryVisit(
     !search?.filters && search?.back
       ? search
       : switched && search
-        ? { ...search, editing: false, back: undefined }
+        ? {
+            ...search,
+            editing: false,
+            facet: undefined,
+            straight: undefined,
+            draft: undefined,
+            back: undefined,
+          }
         : search?.back
   return {
     ...(origin?.rating && { rating: { person: origin.rating.person } }),

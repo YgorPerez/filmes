@@ -48,23 +48,20 @@ import {
   heading,
   body,
   codeStyle,
-  canvas,
 } from './cinema'
 import { phoneDestination } from './send-to-phone'
 import { useEditSync } from './use-edit-sync'
 import { Casting } from './casting'
-import { catalogPage, type CatalogMemory } from './catalog-memory'
+import { catalogPage } from './catalog-memory'
 import { viewerFilters } from './filter-fields'
 import { Manage } from './manage'
 import {
-  DiscoveryFilters,
   discoveryStatus,
-  resultCount,
   usePredictionRetry,
   type Filters,
-  useDiscovery,
   type Discovery,
 } from './discovery'
+import { FilterScreen, type FilterScreenProps } from './filter-screens'
 import {
   clockText,
   playbackStatus,
@@ -89,7 +86,6 @@ import {
   BackHandler,
   DeviceEventEmitter,
   Image,
-  Modal,
   Platform,
   ScrollView,
   Text,
@@ -102,6 +98,7 @@ import { EXIT_HINT, exitGuard } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Input } from './ui/input'
+import { SearchField } from './search-field'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
 import {
   Choice,
@@ -148,7 +145,6 @@ import {
   titleDetail,
   TitleSearch,
   type Search,
-  type TitleSearchField,
 } from './title-search'
 import { tvTitleSearch, searchRequest, searchScope } from './tv-title-search'
 import {
@@ -558,38 +554,6 @@ type Screen =
        * opens them (#2170). */
       pending?: ScreenLoader
     }
-
-// Android TV skips EditText during directional navigation. Let the remote
-// select a normal focus target before opening the system keyboard.
-// `start`: an empty Buscar opens on the keyboard, as on Netflix (#2103).
-function SearchField({
-  field,
-  start = false,
-}: {
-  field: TitleSearchField
-  start?: boolean
-}) {
-  const [editing, setEditing] = useState(start)
-  if (device.television && !editing)
-    return (
-      <Choice onPress={() => setEditing(true)}>
-        <Text className={label}>{field.value || field.placeholder}</Text>
-      </Choice>
-    )
-  return (
-    <Input
-      autoFocus={device.television || start}
-      onBlur={() => setEditing(false)}
-      accessibilityLabel={field.label}
-      placeholder={field.placeholder}
-      maxLength={120}
-      returnKeyType="search"
-      value={field.value}
-      onChangeText={field.change}
-      onSubmitEditing={(event) => field.search(event.nativeEvent.text)}
-    />
-  )
-}
 
 const home = device.television ? client.home : client.onlinePhone
 
@@ -1231,7 +1195,7 @@ function useScreen() {
 function pageOf(screen: Screen) {
   if (screen.kind !== 'shelf') return screen.kind
   if (screen.film) return 'film'
-  if (device.television && screen.search?.editing) return 'filters'
+  if (screen.search?.editing && screen.search.filters) return 'filters'
   return screen.search ? 'search' : 'shelf'
 }
 
@@ -2692,24 +2656,41 @@ function Finder({ children }: { children: ReactNode }) {
       const explore = (filters: Filters) => discoverFilms(screen, filters)
       const initialFilters = viewerFilters(viewers)
       const applied = search?.filters ?? initialFilters
-      if (
-        device.television &&
-        search?.editing &&
-        search.filters &&
-        search.results
-      )
+      // The filters' two screens (#2770), each on a route of its own.
+      if (search?.editing && search.filters && search.results) {
+        const applied = titleFilters(search.filters, search.query)
+        const draft = search.draft ?? { filters: applied, found: [] }
+        const withDraft = (next: Partial<typeof search>) =>
+          setScreen({ ...screen, search: { ...search, draft, ...next } })
         return (
-          <FiltersPanel
+          <FilterRoute
             profiles={profiles}
             person={primary.person}
             page={search.results}
-            otherFilters={search.otherFilters}
-            memory={search.memory}
-            applied={titleFilters(search.filters, search.query)}
-            apply={(filters) => discoverFilms(screen, filters, false, true)}
-            cancel={back}
+            applied={applied}
+            groups={search.results.groups}
+            draft={draft}
+            facet={search.facet}
+            context={{
+              memory: search.memory,
+              otherFilters:
+                draft.filters.tipo === applied.tipo
+                  ? search.otherFilters
+                  : applied,
+            }}
+            change={(filters, found) =>
+              withDraft({
+                draft: { ...draft, filters, found: found ?? draft.found },
+              })
+            }
+            open={(facet) =>
+              withDraft({ facet, draft: { ...draft, last: facet } })
+            }
+            back={back}
+            apply={() => discoverFilms(screen, draft.filters, false, true)}
           />
         )
+      }
       function submit(query: string) {
         if (screen.kind !== 'shelf') return
         if (search?.live) {
@@ -3323,8 +3304,18 @@ function Finder({ children }: { children: ReactNode }) {
           </TitleSearch>
         )
       }
-      const editFilters = () =>
-        setScreen({ ...screen, search: { ...search, editing: true } })
+      /** Filtros, or a chip of the row straight into its facet (#2770). */
+      const editFilters = (facet?: string) =>
+        setScreen({
+          ...screen,
+          search: {
+            ...search,
+            editing: true,
+            facet,
+            straight: facet !== undefined || undefined,
+            draft: undefined,
+          },
+        })
       // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
       // and the quiet Dar notas, then the chip row. No Voltar (Back and the
       // tabs leave), no big heading and no count line over the cards.
@@ -3369,7 +3360,11 @@ function Finder({ children }: { children: ReactNode }) {
                 {(field) => (
                   <>
                     <View style={{ flex: 1 }}>
-                      <SearchField field={field} start={entry === 'focus'} />
+                      <SearchField
+                        field={field}
+                        television={device.television}
+                        start={entry === 'focus'}
+                      />
                     </View>
                     {device.television && (
                       <Choice
@@ -3393,7 +3388,7 @@ function Finder({ children }: { children: ReactNode }) {
                 filters={filters}
                 television={device.television}
                 preferred={!search.results?.chrome && !films.length}
-                onPress={editFilters}
+                onPress={() => editFilters()}
               />
             )}
             {filters && rater && !search.status && !filters.destaque && (
@@ -3449,6 +3444,7 @@ function Finder({ children }: { children: ReactNode }) {
                 <ExploreChips
                   chrome={search.results.chrome}
                   filters={search.filters}
+                  facet={editFilters}
                   highlight={highlight}
                   apply={(next, key) =>
                     discoverFilms(
@@ -3781,9 +3777,11 @@ function Finder({ children }: { children: ReactNode }) {
   function framed(screen: Screen, frame: PageFrame) {
     const page = pageOf(screen)
     const layout = layoutOf(screen)
-    const compact = !['shelf', 'search', 'film', 'filters'].includes(layout)
+    const compact = !['shelf', 'search', 'film'].includes(layout)
+    // The filters keep their foot under what scrolls (#2770).
     if (
       page === 'shelf' ||
+      page === 'filters' ||
       (device.television &&
         page === 'search' &&
         screen.kind === 'shelf' &&
@@ -3798,12 +3796,11 @@ function Finder({ children }: { children: ReactNode }) {
         key={device.television ? page : screen.kind}
         className="bg-canvas"
         contentContainerStyle={{
-          paddingHorizontal:
-            compact || layout === 'filters'
-              ? narrowPadding(device.television ? 680 : 560)
-              : layout === 'film'
-                ? narrowPadding(device.television ? 940 : 680)
-                : gutter,
+          paddingHorizontal: compact
+            ? narrowPadding(device.television ? 680 : 560)
+            : layout === 'film'
+              ? narrowPadding(device.television ? 940 : 680)
+              : gutter,
           flexGrow: 1,
           justifyContent:
             compact &&
@@ -3918,54 +3915,6 @@ function Finder({ children }: { children: ReactNode }) {
         )}
       <Routes value={routes}>{children}</Routes>
       {transient && !inShell && <Transient>{transient}</Transient>}
-      {!device.television &&
-        screen.kind === 'shelf' &&
-        screen.search?.editing &&
-        screen.search.filters &&
-        screen.search.results && (
-          <Modal
-            transparent
-            animationType="slide"
-            onRequestClose={() => {
-              back()
-            }}
-          >
-            <View
-              style={{
-                flex: 1,
-                justifyContent: 'flex-end',
-                backgroundColor: 'rgba(0,0,0,0.56)',
-              }}
-            >
-              <View
-                style={{
-                  maxHeight: '84%',
-                  backgroundColor: canvas,
-                  borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24,
-                  paddingHorizontal: 18,
-                  paddingBottom: 16,
-                }}
-              >
-                <FiltersPanel
-                  profiles={screen.profiles}
-                  person={screen.viewers[0].person}
-                  page={screen.search.results}
-                  otherFilters={screen.search.otherFilters}
-                  memory={screen.search.memory}
-                  applied={titleFilters(
-                    screen.search.filters,
-                    screen.search.query,
-                  )}
-                  apply={(filters) =>
-                    discoverFilms(screen, filters, false, true)
-                  }
-                  cancel={back}
-                />
-              </View>
-            </View>
-          </Modal>
-        )}
     </Palette>
   )
 }
@@ -4136,90 +4085,63 @@ export function FinderApp({ children }: { children: ReactNode }) {
   )
 }
 
-function useFilterLabel(
+/** How many titles the filters' draft leaves, counted a moment after she
+ * stops choosing; a streaming service, counted by none, says "até". */
+function useFilterTotal(
   person: string,
   filters: Filters,
   applied: Filters,
   page: Discovery,
 ) {
+  const key = JSON.stringify(filters)
+  const same = key === JSON.stringify(applied)
+  const limited = !!(filters.servico || filters['sem-servico'])
   const [preview, setPreview] = useState<{
-    filters: Filters
+    key: string
     total: number | null
   }>()
-  const limited = filters.servico || filters['sem-servico']
   useEffect(() => {
-    if (limited || filters === applied) return
-    let active = true
+    if (same || limited) return
+    const run = { active: true }
     const timer = setTimeout(() => {
-      void client.explore(person, filters).then(
+      void client.explore(person, JSON.parse(key) as Filters).then(
         (result) => {
-          if (active) setPreview({ filters, total: result.total })
+          if (run.active) setPreview({ key, total: result.total })
         },
         () => {
-          /* A failed preview must still allow applying the filters. */
+          /* A failed count must still allow applying the filters. */
         },
       )
     }, 300)
     return () => {
-      active = false
+      run.active = false
       clearTimeout(timer)
     }
-  }, [person, filters, applied, limited])
-  const total =
-    filters === applied
-      ? page.total
-      : preview?.filters === filters
-        ? preview.total
-        : null
-  return limited || total == null
-    ? 'Aplicar filtros'
-    : 'Aplicar filtros · ' + resultCount(total)
+  }, [person, key, same, limited])
+  const total = same ? page.total : preview?.key === key ? preview.total : null
+  return { total, upTo: limited && total !== null }
 }
 
-function FiltersPanel({
+/** One of the filters' two screens (#2770), with the count of what they
+ * leave and the PIN of a locked profile a group adds. */
+function FilterRoute({
   profiles,
   person,
   page,
   applied,
-  otherFilters,
-  memory,
-  apply,
-  cancel,
-}: {
+  draft,
+  ...props
+}: Omit<FilterScreenProps, 'total' | 'upTo' | 'television' | 'find'> & {
   profiles: Profile[]
   person: string
   page: Discovery
   applied: Filters
-  otherFilters?: Filters
-  memory?: CatalogMemory
-  apply: (next: Filters) => void
-  cancel: () => void
 }) {
-  const {
-    filters,
-    change,
-    active,
-    open,
-    lookup,
-    found,
-    notice,
-    term,
-    setTerm,
-    submit,
-    excluding,
-    setExcluding,
-  } = useDiscovery(applied, page, (field, query) =>
-    client.options(person, field, query),
-  )
-  const [pending, setPending] = useState<{ profile: Profile; next: Filters }>()
-  const applyLabel = useFilterLabel(person, filters, applied, page)
-  function select(next: Filters) {
-    const current = filters.grupo?.split(',')
-    const added = next.grupo?.split(',').find((id) => !current?.includes(id))
-    const profile = profiles.find((p) => p.person === added)
-    if (profile?.locked) setPending({ profile, next })
-    else change(next)
-  }
+  const [pending, setPending] = useState<{
+    profile: Profile
+    next: Filters
+  }>()
+  const { total, upTo } = useFilterTotal(person, draft.filters, applied, page)
   if (pending)
     return (
       <PinPrompt
@@ -4228,131 +4150,28 @@ function FiltersPanel({
         unlock={client.unlock}
         cancel={() => setPending(undefined)}
         done={() => {
-          change(pending.next)
+          props.change(pending.next)
           setPending(undefined)
         }}
       />
     )
-  const controls = (
-    <>
-      {!filters.grupo && (
-        <SearchField
-          field={{
-            label: 'Buscar um título',
-            placeholder: 'Buscar um título',
-            value: filters.q ?? '',
-            change: (q) => change({ ...filters, q, cursor: '' }),
-            search: (text) =>
-              apply({ ...filters, q: text ?? filters.q ?? '', cursor: '' }),
-          }}
-        />
-      )}
-      <Text className="text-body-m text-fg-2">
-        {device.television ? 'Use OK' : 'Toque'} de novo para desmarcar. Ative
-        Excluir para deixar opções de fora.
-      </Text>
-      <DiscoveryFilters
-        groups={page.groups}
-        otherFilters={filters.tipo === applied.tipo ? otherFilters : applied}
-        memory={memory}
-        excluding={excluding}
-        setExcluding={setExcluding}
-        active={active}
-        filters={filters}
-        change={select}
-        found={found}
-        open={open}
-        button={(key, text, action, on, state) => (
-          <View key={key} style={{ gap: 8 }}>
-            <Choice
-              compact={!device.television}
-              onPress={action}
-              selected={on}
-              excluded={state === 'exclude'}
-              accessibilityLabel={
-                state === 'exclude'
-                  ? text + ', excluído'
-                  : state === 'include'
-                    ? text + ', incluído'
-                    : text
-              }
-            >
-              <Text
-                className={
-                  state === 'exclude'
-                    ? 'text-title-s text-on-excluded line-through'
-                    : on
-                      ? link
-                      : label
-                }
-              >
-                {state === 'exclude' ? '⊘ ' : on ? '✓ ' : ''}
-                {text}
-              </Text>
-            </Choice>
-            {key === lookup?.key && (
-              <>
-                <SearchField
-                  field={{
-                    value: term,
-                    label: lookup.title,
-                    placeholder: 'Buscar opções',
-                    change: setTerm,
-                    search: submit,
-                  }}
-                />
-                <Choice onPress={() => submit()}>
-                  <Text className={label}>Buscar opções</Text>
-                </Choice>
-                {notice && <Text className={label}>{notice}</Text>}
-              </>
-            )}
-          </View>
-        )}
-      />
-    </>
-  )
-  const confirm = (
-    <Choice
-      primary
-      preferred={device.television}
-      onPress={() => apply(filters)}
-    >
-      <Text className={primaryLabel}>{applyLabel}</Text>
-    </Choice>
-  )
-  const title = (
-    <View className="flex-row items-center justify-between py-2">
-      <Text accessibilityRole="header" className={heading}>
-        Filtros
-      </Text>
-      <Choice quiet onPress={cancel}>
-        <Text className={link}>Cancelar</Text>
-      </Choice>
-    </View>
-  )
-  if (device.television)
-    return (
-      <>
-        {title}
-        {confirm}
-        {controls}
-        <Choice onPress={() => apply(filters)}>
-          <Text className={label}>{applyLabel}</Text>
-        </Choice>
-      </>
-    )
   return (
-    <>
-      {title}
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        style={{ flexShrink: 1 }}
-        contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
-      >
-        {controls}
-      </ScrollView>
-      <View className="pt-3">{confirm}</View>
-    </>
+    <FilterScreen
+      {...props}
+      draft={draft}
+      television={device.television}
+      total={total}
+      upTo={upTo}
+      find={(field, query) => client.options(person, field, query)}
+      change={(next, found) => {
+        const current = draft.filters.grupo?.split(',')
+        const added = next.grupo
+          ?.split(',')
+          .find((id) => !current?.includes(id))
+        const profile = profiles.find((p) => p.person === added)
+        if (profile?.locked) setPending({ profile, next })
+        else props.change(next, found)
+      }}
+    />
   )
 }

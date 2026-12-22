@@ -2,9 +2,19 @@
 // decides every step, so Back never lands on the login or the picker once
 // she is in, and Início closes the app only on a second press.
 
+import {
+  back as filterBack,
+  type FilterNavigation,
+} from './filter-navigation.ts'
+
 type Search = {
   query?: string
   editing?: boolean
+  /** The facet open over the facets (#2770). */
+  facet?: string
+  /** The facet opened straight from its chip in Explorar's row. */
+  straight?: boolean
+  draft?: unknown
   rating?: unknown
   back?: unknown
 }
@@ -102,11 +112,30 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
     return { step: 'show', to: { ...screen, film: undefined } }
   }
   const { search } = screen
-  if (search?.editing)
+  // The filters' two screens (#2770, spec #2709 D7): one level up, from a
+  // facet to the facets, from the facets out, leaving what she chose there.
+  // A facet a chip of Explorar's row opened goes back to Explorar.
+  if (search?.editing) {
+    const level = search.straight
+      ? ({ level: 'closed' } as const)
+      : filterBack(filterLevel(search))
     return {
       step: 'show',
-      to: { ...screen, search: { ...search, editing: false } },
+      to: {
+        ...screen,
+        search:
+          level.level === 'facets'
+            ? { ...search, facet: undefined }
+            : {
+                ...search,
+                editing: false,
+                facet: undefined,
+                straight: undefined,
+                draft: undefined,
+              },
+      },
     }
+  }
   if (search?.rating)
     return {
       step: 'show',
@@ -122,4 +151,12 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
     }
   }
   return { step: 'exit' }
+}
+
+/** The filters' level a search shows. */
+export function filterLevel(search: Search): FilterNavigation {
+  if (!search.editing) return { level: 'closed' }
+  return search.facet === undefined
+    ? { level: 'facets' }
+    : { level: 'facet', facet: search.facet }
 }

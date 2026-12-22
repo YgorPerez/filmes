@@ -7,8 +7,16 @@ type Shown = {
   person?: string
   section?: string
   film?: { id: string; kind?: string }
-  search?: { query?: string; filters?: unknown }
+  search?: {
+    query?: string
+    filters?: unknown
+    editing?: boolean
+    facet?: string
+  }
 }
+
+/** The filters' two screens over Explorar (#2770): the facets, then one. */
+const FILTERS_PATH = '/explorar/filtros'
 
 /** Her pages under Você that the TV and the avatar menu open. */
 const SECTIONS: Readonly<Record<string, string>> = {
@@ -49,6 +57,13 @@ export function screenPath(
       if (screen.film)
         return (
           (screen.film.kind === 'show' ? '/serie/' : '/filme/') + screen.film.id
+        )
+      if (screen.search?.editing && screen.search.filters)
+        return (
+          FILTERS_PATH +
+          (screen.search.facet === undefined
+            ? ''
+            : '/' + encodeURIComponent(screen.search.facet))
         )
       if (screen.search)
         return television && !screen.search.filters ? '/buscar' : '/explorar'
@@ -119,6 +134,8 @@ export function linkPlace(link: string): Place | null {
   if (rest.length > 1) return null
   const [sub] = rest
   if (second === undefined) return PAGES[first] ?? null
+  // The filters have no link of their own: Explorar, where they open.
+  if (first === 'explorar' && second === 'filtros') return { page: 'explore' }
   if (first === 'filme' || first === 'serie') {
     if (!/^tt\d{7,10}$/.test(second)) return null
     const prefix = '/' + first + '/' + second

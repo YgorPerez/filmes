@@ -34,11 +34,57 @@ void test('a title page goes back to the page under it', () => {
   })
 })
 
+void test('a facet goes back to the facets, keeping what she chose (#2770)', () => {
+  const draft = { filters: { genero: 'drama' }, found: [] }
+  const search = { query: '', filters: {}, editing: true, draft }
+  assert.deepEqual(
+    backStep({ ...home, search: { ...search, facet: 'genero' } }, true),
+    { step: 'show', to: { ...home, search: { ...search, facet: undefined } } },
+  )
+})
+
+void test('a facet a chip of Explorar opened goes back to Explorar (#2770)', () => {
+  const search = {
+    query: '',
+    filters: {},
+    editing: true,
+    facet: 'genero',
+    straight: true,
+    draft: { filters: { genero: 'drama' }, found: [] },
+  }
+  assert.deepEqual(backStep({ ...home, search }, true), {
+    step: 'show',
+    to: {
+      ...home,
+      search: {
+        ...search,
+        editing: false,
+        facet: undefined,
+        straight: undefined,
+        draft: undefined,
+      },
+    },
+  })
+})
+
 void test('Explorar closes the filters, then the rating, then the search', () => {
   const results = { query: '', filters: { genero: 'drama' } }
+  const draft = { filters: { genero: 'drama,horror' }, found: [] }
   assert.deepEqual(
-    backStep({ ...home, search: { ...results, editing: true } }, true),
-    { step: 'show', to: { ...home, search: { ...results, editing: false } } },
+    backStep({ ...home, search: { ...results, editing: true, draft } }, true),
+    {
+      step: 'show',
+      to: {
+        ...home,
+        search: {
+          ...results,
+          editing: false,
+          facet: undefined,
+          straight: undefined,
+          draft: undefined,
+        },
+      },
+    },
   )
   assert.deepEqual(
     backStep({ ...home, search: { ...results, rating: 'tt9000102' } }, true),

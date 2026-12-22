@@ -26,6 +26,28 @@ void test('Início, Explorar and a title page sit on the site paths', () => {
   )
 })
 
+void test('the filters are two pages over Explorar, the facets and one facet (#2770)', () => {
+  const search = { query: '', filters: {}, editing: true }
+  assert.equal(screenPath({ ...shelf, search }, false), '/explorar/filtros')
+  assert.equal(
+    screenPath({ ...shelf, search: { ...search, facet: 'genero' } }, true),
+    '/explorar/filtros/genero',
+  )
+  const opened = routeMove(['/', '/explorar'], '/explorar/filtros')
+  const facet = routeMove(opened.stack, '/explorar/filtros/genero')
+  assert.equal(facet.move, 'push')
+  assert.deepEqual(routeMove(facet.stack, '/explorar/filtros'), {
+    move: 'pop',
+    stack: ['/', '/explorar', '/explorar/filtros'],
+  })
+  assert.deepEqual(routeMove(facet.stack, '/explorar').stack, [
+    '/',
+    '/explorar',
+  ])
+  // A link to them opens Explorar.
+  assert.deepEqual(linkPlace('/explorar/filtros/genero'), { page: 'explore' })
+})
+
 void test('the TV keeps its Buscar on a path of its own', () => {
   const search = { ...shelf, search: { query: 'duna' } }
   assert.equal(screenPath(search, true), '/buscar')
