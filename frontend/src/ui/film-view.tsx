@@ -38,7 +38,8 @@ import {
   FilmHeader,
   FilmHeaderSkeleton,
 } from './ds/film-header'
-import { Hint, PageHeader, ScreenBackLink } from './ds/page-head'
+import { Hint, PageHeader } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { noteWithConfidence, ratingText } from './ds/nota'
 import { sessionSourceText, ownSourceText } from './account-labels'
 import {
