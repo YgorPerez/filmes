@@ -6,9 +6,7 @@ import { clearGallery, switchKind } from './title-search.ts'
 
 // What the app's two filter screens show (#2770, spec #2709 D7): the facets,
 // each with a line of what it has on, and one facet's values, included or
-// excluded. The same choices the panel of every filter made
-// (`DiscoveryFilters`), split in two levels; client-safe, so the node tests
-// read it.
+// excluded; client-safe, so the node tests read it.
 
 /** What a value press needs besides the facet: Incluir/Excluir, and the
  * kind's memory for a switch of Tipo (#2714). */

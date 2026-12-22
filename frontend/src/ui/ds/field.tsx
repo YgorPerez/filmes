@@ -1,6 +1,7 @@
 import {
   useId,
   type InputHTMLAttributes,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
@@ -84,6 +85,7 @@ export function TextField({
   error?: string
   /** A drawn icon at the start (the search's lens). */
   icon?: IconName
+  ref?: Ref<HTMLInputElement>
 }) {
   const id = useId()
   return (

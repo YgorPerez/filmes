@@ -1,7 +1,9 @@
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-/** The catalog and playback keep the room dark. All other surfaces follow
- * the current Pessoa, falling back to the host's live color scheme. */
+/** The catalog, playback and the Casa's way in (`/perfis`: the login, who
+ * watches, a PIN) keep the room dark, so picking a person never flashes.
+ * All other surfaces, the settings among them, follow the current Pessoa,
+ * falling back to the host's live color scheme. */
 export function viewerTheme(viewing: boolean, preference?: ThemePreference) {
   if (viewing) return 'dark'
   return preference === 'system' ? undefined : preference

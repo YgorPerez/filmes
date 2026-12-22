@@ -6,6 +6,7 @@
   "exports": {
     "./app-links": "./app-links.ts",
     "./cut-game": "./cut-game.ts",
+    "./discovery": "./discovery.ts",
     "./playback-terms-copy": "./playback-terms-copy.ts",
     "./playback-outcome": "./playback-outcome.ts",
     "./episode-marks": "./episode-marks.ts",
