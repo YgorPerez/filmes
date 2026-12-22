@@ -147,16 +147,57 @@ function chooseFile(files: FileRow[], source: Link) {
   return fail('no_source')
 }
 const jobs = new Map<string, { expires: number; id: Promise<string> }>()
-async function add(key: string, signal: AbortSignal, hash: string) {
-  const { data: result, status } = await call(
-    key,
-    signal,
-    'add',
-    'torrents/addMagnet',
-    {
-      magnet: 'magnet:?xt=urn:btih:' + hash,
-    },
+/** How long an add waits after each 429: Real-Debrid asks for fewer requests,
+ * it does not refuse the account (#2697). */
+const RATE_WAITS_MS = [1000, 2000, 4000]
+const REFUSAL_MS = 6 * 3600000
+/** The torrents Real-Debrid refused to add as restricted, by account and hash:
+ * asking again gets the same answer and spends the rate limit (#2697). */
+const refusals = new Map<string, { expires: number; error: ProviderFailure }>()
+
+/** Whether the wait ended before the request was cancelled or ran out. */
+function waited(ms: number, signal: AbortSignal) {
+  if (signal.aborted) return Promise.resolve(false)
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const cancel = () => resolve(false)
+  const timer = setTimeout(() => resolve(true), ms)
+  signal.addEventListener('abort', cancel, { once: true })
+  return promise.finally(() => {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
+  })
+}
+
+async function addMagnet(key: string, signal: AbortSignal, hash: string) {
+  const fields = { magnet: 'magnet:?xt=urn:btih:' + hash }
+  for (let i = 0; ; i++) {
+    try {
+      return await call(key, signal, 'add', 'torrents/addMagnet', fields)
+    } catch (error) {
+      const wait = RATE_WAITS_MS[i]
+      const limited =
+        error instanceof ProviderFailure && error.upstreamStatus === 429
+      if (!limited || wait === undefined || !(await waited(wait, signal)))
+        throw error
+    }
+  }
+}
+
+function rememberRefusal(ref: string, error: unknown) {
+  if (
+    !(error instanceof ProviderFailure) ||
+    error.message !== 'no_source' ||
+    !restrictedFile(error)
   )
+    return
+  const now = Date.now()
+  for (const [id, r] of refusals) if (r.expires <= now) refusals.delete(id)
+  if (refusals.size < 4096)
+    refusals.set(ref, { expires: now + REFUSAL_MS, error })
+}
+
+async function add(key: string, signal: AbortSignal, hash: string) {
+  const { data: result, status } = await addMagnet(key, signal, hash)
   if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
     throw new ProviderFailure('provider_unavailable', 'add/malformed', status)
   return result.id
@@ -166,13 +207,11 @@ async function job(key: string, source: Link, signal: AbortSignal) {
     'SHA-256',
     new TextEncoder().encode(key),
   )
-  const ref =
-    Buffer.from(digest).toString('hex') +
-    ':' +
-    source.hash +
-    ':' +
-    String(source.index)
+  const torrent = Buffer.from(digest).toString('hex') + ':' + source.hash
+  const ref = torrent + ':' + String(source.index)
   const now = Date.now()
+  const refusal = refusals.get(torrent)
+  if (refusal && refusal.expires > now) throw refusal.error
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
   if (active) return active.id
@@ -183,6 +222,7 @@ async function job(key: string, source: Link, signal: AbortSignal) {
     return await id
   } catch (error) {
     jobs.delete(ref)
+    rememberRefusal(torrent, error)
     throw error
   }
 }

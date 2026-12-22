@@ -665,7 +665,6 @@ test.each([
   [400, 38, 'provider_unavailable', undefined],
   [401, 24, 'invalid_key', 24],
   [403, 35, 'provider_denied', 35],
-  [429, 24, 'provider_unavailable', 24],
 ] as const)(
   'HTTP %i with provider code %s stops at the first candidate',
   async (status, error_code, error, upstreamCode) => {
@@ -1364,4 +1363,75 @@ test('While Real-Debrid still fetches a file, a device that plays it itself gets
   expect(await play(step)).toMatchObject({
     advance: { next: 1, reason: 'preparing' },
   })
+})
+
+/** Runs the play while its waits pass at once. */
+async function withoutWaiting<T>(play: () => Promise<T>) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  let done = false
+  const playing = play().finally(() => (done = true))
+  while (!done) await vi.advanceTimersByTimeAsync(1000)
+  return playing
+}
+
+function magnetAnswers(answer: (call: number) => Response | undefined) {
+  const asked = stub()
+  const base = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) =>
+    input.endsWith('/addMagnet')
+      ? (answer(++calls) ?? base(input, init))
+      : base(input, init),
+  )
+  return { asked, calls: () => calls }
+}
+const limited = () => Response.json({ error_code: 34 }, { status: 429 })
+
+test('A rate limit waits and opens the same file (#2697)', async () => {
+  const { calls } = magnetAnswers((n) => (n < 3 ? limited() : undefined))
+  const opened = await withoutWaiting(() =>
+    resolveAddon(film, 'limited', pt, allow),
+  )
+  expect(opened).toMatchObject({ next: 1, skipped: 0 })
+  expect(calls()).toBe(3)
+})
+
+test('A rate limit that does not pass ends the play as an outage (#2697)', async () => {
+  const { calls } = magnetAnswers(limited)
+  expect(
+    await withoutWaiting(() => resolveAddon(film, 'limited-on', pt, allow)),
+  ).toMatchObject({ error: 'provider_unavailable', upstreamStatus: 429 })
+  expect(calls()).toBe(4)
+})
+
+test('A play cancelled during the wait asks nothing more (#2697)', async () => {
+  const controller = new AbortController()
+  const { calls } = magnetAnswers(() => {
+    controller.abort()
+    return limited()
+  })
+  const options = { ...pt, signal: controller.signal }
+  await resolveAddon(film, 'limited-off', options, allow)
+  expect(calls()).toBe(1)
+})
+
+test('The next play skips a torrent Real-Debrid refused, for that account only (#2697)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const { calls } = magnetAnswers((n) =>
+    n === 1 ? Response.json({ error_code: 35 }, { status: 451 }) : undefined,
+  )
+  const step = () => ({ ...pt, step: true, failedFiles: new Set<string>() })
+  const first = await resolveAddon(film, 'refused', step(), allow)
+  expect(first).toMatchObject({ advance: { reason: 'file_restricted' } })
+  const again = await resolveAddon(film, 'refused', step(), allow)
+  expect(again).toMatchObject({ advance: { reason: 'file_restricted' } })
+  expect(calls()).toBe(1)
+  expect(await resolveAddon(film, 'another', step(), allow)).toMatchObject({
+    next: 1,
+  })
+  expect(calls()).toBe(2)
 })
