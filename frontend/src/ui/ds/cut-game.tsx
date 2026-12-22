@@ -2,6 +2,7 @@ import {
   useEffect,
   useEffectEvent,
   useRef,
+  type RefObject,
   useState,
   useSyncExternalStore,
 } from 'react'
@@ -45,6 +46,66 @@ function interactive(target: EventTarget | null) {
   )
 }
 
+/** A tap or click on the loading screen, or Space anywhere but on a
+ * control, marks the cut. */
+function useCutInput(
+  marker: RefObject<HTMLDivElement | null>,
+  attempt: () => void,
+  off: boolean,
+) {
+  const act = useEffectEvent(attempt)
+  useEffect(() => {
+    if (off) return
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== ' ' || interactive(event.target)) return
+      // The player's own Space would pause the video under the loading screen.
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) act()
+    }
+    const press = (event: PointerEvent) => {
+      if (event.isPrimary && !interactive(event.target)) act()
+    }
+    const area = marker.current?.closest('[data-cut-area]') ?? document
+    window.addEventListener('keydown', key, true)
+    area.addEventListener('pointerdown', press as EventListener)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      area.removeEventListener('pointerdown', press as EventListener)
+    }
+  }, [marker, off])
+}
+
+/** The ruler's ticks, the target and the marker, which the game moves. */
+function CutRuler({
+  band,
+  marker,
+}: {
+  band: number
+  marker: RefObject<HTMLDivElement | null>
+}) {
+  const width = band * 100
+  return (
+    <div aria-hidden className="relative h-6 w-full">
+      <div className="absolute inset-0 flex items-center justify-between">
+        {TICKS.map((tick) => (
+          <span key={tick} className="h-1.5 w-0.5 bg-line-strong" />
+        ))}
+      </div>
+      <div
+        className="absolute inset-y-1.5 rounded-sm bg-mark"
+        style={{ left: `${50 - width / 2}%`, width: `${width}%` }}
+      />
+      <div
+        ref={marker}
+        data-cut-marker
+        className="absolute inset-y-0 w-1 -translate-x-1/2 bg-fg outline-2 outline-canvas"
+        style={{ left: 'calc(var(--cut, 0) * 100%)' }}
+      />
+    </div>
+  )
+}
+
 /** The game, with the ruler, the target and the moving marker. `now` gives
  * the clock in milliseconds; a story fixes it. */
 export function CutGame({
@@ -56,7 +117,6 @@ export function CutGame({
 }) {
   const reduced = useReducedMotion()
   const clock = useEffectEvent(() => now())
-  const save = useEffectEvent((value: number) => record.write(value))
   // The game starts with the loading screen.
   const [round, setRound] = useState(() => cutStart(now(), record.read()))
   const [text, setText] = useState(
@@ -78,57 +138,21 @@ export function CutGame({
     return () => cancelAnimationFrame(frame)
   }, [round, reduced])
 
-  useEffect(() => {
-    if (reduced) return
-    const attempt = () => {
-      const result = cutAttempt(round, clock())
-      if (result.round.record > round.record) save(result.round.record)
-      setRound(result.round)
-      setText(cutText(result))
-    }
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== ' ' || interactive(event.target)) return
-      // The player's own Space would pause the video under the loading screen.
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) attempt()
-    }
-    const press = (event: PointerEvent) => {
-      if (event.isPrimary && !interactive(event.target)) attempt()
-    }
-    const area = marker.current?.closest('[data-cut-area]') ?? document
-    window.addEventListener('keydown', key, true)
-    area.addEventListener('pointerdown', press as EventListener)
-    return () => {
-      window.removeEventListener('keydown', key, true)
-      area.removeEventListener('pointerdown', press as EventListener)
-    }
-  }, [round, reduced])
+  const attempt = () => {
+    const result = cutAttempt(round, now())
+    if (result.round.record > round.record) record.write(result.round.record)
+    setRound(result.round)
+    setText(cutText(result))
+  }
+  useCutInput(marker, attempt, reduced)
 
   if (reduced) return null
-  const band = round.band * 100
   return (
     <div className="flex w-full max-w-[16rem] flex-col items-center gap-3 pt-3 select-none">
       <p aria-live="polite" className="text-body-m font-semibold">
         {text}
       </p>
-      <div aria-hidden className="relative h-6 w-full">
-        <div className="absolute inset-0 flex items-center justify-between">
-          {TICKS.map((tick) => (
-            <span key={tick} className="h-1.5 w-0.5 bg-line-strong" />
-          ))}
-        </div>
-        <div
-          className="absolute inset-y-1.5 rounded-sm bg-mark"
-          style={{ left: `${50 - band / 2}%`, width: `${band}%` }}
-        />
-        <div
-          ref={marker}
-          data-cut-marker
-          className="absolute inset-y-0 w-1 -translate-x-1/2 bg-fg outline-2 outline-canvas"
-          style={{ left: 'calc(var(--cut, 0) * 100%)' }}
-        />
-      </div>
+      <CutRuler band={round.band} marker={marker} />
     </div>
   )
 }
