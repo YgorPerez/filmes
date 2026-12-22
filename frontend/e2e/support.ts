@@ -215,8 +215,11 @@ export async function pastSignUpStep(page: Page) {
     (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
   )
   if (new URL(page.url()).pathname !== '/aceite') return
-  await page.getByLabel('Tenho 18 anos ou mais.').check()
-  await page.getByLabel(/Li e aceito os Termos de Uso/u).check()
+  await reactHydrated(page.getByRole('button', { name: 'Continuar' }))
+  await page.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' }).check()
+  await page
+    .getByRole('checkbox', { name: /Li e aceito os Termos de Uso/u })
+    .check()
   await page.getByRole('radio', { name: /^Perfil público/u }).check()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.waitForURL((url) => url.pathname !== '/aceite')
@@ -433,12 +436,16 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
+  // An earlier refusal stays on the page until the form is sent: it answers
+  // nothing here, and must not hide the question that comes beside it.
+  const alerts = page.getByRole('alert')
+  const old = (await alerts.count()) ? await alerts.first().textContent() : null
   const posted = Promise.race([
     page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
-    page
-      .getByRole('alert')
+    alerts
       // The choice is an alert too. It still needs a click before the form posts.
       .filter({ hasNotText: 'Continuar nela ou abrir outra?' })
+      .filter(old ? { hasNotText: old } : {})
       .first()
       .waitFor()
       .then(() => false),

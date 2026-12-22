@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { LANGUAGES } from '@filmes/finder/settings'
-import { buttonClass } from './ds/button-class'
+import { Button } from './ds/button'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // Her subtitle languages in order (#2047, map #2041): the first is the
@@ -9,7 +9,6 @@ import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 const NAMES = new Map(LANGUAGES)
 const nameOf = (language: string) => NAMES.get(language) ?? language
-const hiddenIf = (hidden: boolean) => (hidden ? ' invisible' : '')
 
 function Language({
   language,
@@ -29,28 +28,28 @@ function Language({
       <span className="flex-1">
         {index + 1}. {name}
       </span>
-      <button
+      <Button
         type="button"
         aria-label={`Subir ${name}`}
         disabled={index === 0}
         onClick={up}
         // Out of sight where it can't act, keeping the row's columns (a
         // faded button reads as a broken one).
-        className={buttonClass({ variant: 'quiet' }) + hiddenIf(index === 0)}
+        variant="quiet"
+        className={index === 0 ? 'invisible' : undefined}
       >
         Subir
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
         aria-label={`Remover ${name}`}
         disabled={list.length === 1}
         onClick={() => set(list.toSpliced(index, 1))}
-        className={
-          buttonClass({ variant: 'quiet' }) + hiddenIf(list.length === 1)
-        }
+        variant="quiet"
+        className={list.length === 1 ? 'invisible' : undefined}
       >
         Remover
-      </button>
+      </Button>
     </li>
   )
 }

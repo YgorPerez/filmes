@@ -1439,7 +1439,29 @@ export function mergeRequestDraft(
   return { ...draft, controls }
 }
 
+/** What the post carries beside the request: the step it left from and the
+ * note it came from. */
+const POST_ONLY = new Set(['passo', 'nota'])
+
+/** What the form holds, to save as a draft: its fields, and the values that
+ * a control of ours only gives as the form is read (`controlValues`), like the
+ * list filters, Parecido com and the running time (#2870). */
 export function controlsOf(form: HTMLFormElement): StoredControl[] {
+  const fields = fieldControls(form)
+  const held = fields.filter((field) => field.checked !== false)
+  const given = [...new FormData(form)].flatMap(([name, value]) => {
+    if (typeof value !== 'string' || POST_ONLY.has(name)) return []
+    const at = held.findIndex(
+      (field) => field.name === name && field.value === value,
+    )
+    if (at < 0) return [{ name, value }]
+    held.splice(at, 1)
+    return []
+  })
+  return [...fields, ...given]
+}
+
+function fieldControls(form: HTMLFormElement): StoredControl[] {
   return Array.from(form.elements).flatMap((element) => {
     if (
       !(element instanceof HTMLInputElement) &&
@@ -1466,17 +1488,21 @@ export function controlsOf(form: HTMLFormElement): StoredControl[] {
   })
 }
 
+function byName(controls: readonly StoredControl[]) {
+  const groups = new Map<string, StoredControl[]>()
+  for (const control of controls) {
+    const group = groups.get(control.name) ?? []
+    group.push(control)
+    groups.set(control.name, group)
+  }
+  return groups
+}
+
 export function restoreControls(
   form: HTMLFormElement,
   controls: readonly StoredControl[],
 ): void {
-  const byName = new Map<string, StoredControl[]>()
-  for (const control of controls) {
-    const group = byName.get(control.name) ?? []
-    group.push(control)
-    byName.set(control.name, group)
-  }
-  for (const [name, saved] of byName) {
+  for (const [name, saved] of byName(controls)) {
     const fields = Array.from(form.elements).filter(
       (
         element,
@@ -1505,7 +1531,9 @@ export function restoreControls(
         const entry = saved[index]
         if (entry) {
           field.value = entry.value
-          field.checked = entry.checked ?? true
+          // A click, not `checked`: shadcn's Checkbox draws what its hidden
+          // input hears.
+          if (field.checked !== (entry.checked ?? true)) field.click()
         }
       }
     } else if (fields[0] instanceof HTMLSelectElement && fields[0].multiple) {

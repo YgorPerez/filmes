@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
@@ -1026,10 +1027,9 @@ function VlcOptions({
             Áudio em {spokenLabel([options.language])} não confirmado. Talvez
             você precise escolher a faixa no VLC.
           </p>
-          <select
+          <NativeSelect
             ref={picker}
             aria-label="Fonte para o VLC"
-            className="min-h-11 w-full min-w-0 bg-raised"
             disabled={checking}
             value={selected}
             onChange={(e) => {
@@ -1038,11 +1038,11 @@ function VlcOptions({
             }}
           >
             {options.files.map((d, i) => (
-              <option key={d.fileId} value={i}>
+              <NativeSelectOption key={d.fileId} value={i}>
                 {sourceLabel(d)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           <VlcGuidance resume={confirmed} />
           <span role="status">{status}</span>
           <button
@@ -1933,8 +1933,12 @@ function Media({
     source.fileId,
     player.cacheScope,
     Boolean(source.local && !source.file),
-    // A container or an audio the browser may not open (#2764).
-    source.container === 'direct' ? player.fileStart : undefined,
+    // A container or an audio the browser may not open (#2764), or a link
+    // whose first track may not be hers (#2879).
+    source.container === 'direct' || source.converted
+      ? player.fileStart
+      : undefined,
+    source.converted,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -2000,6 +2004,7 @@ function useCommittedSource(
   scope: string,
   torrent: boolean,
   fileStart: FileStart | undefined,
+  converted: Source['converted'],
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
@@ -2018,7 +2023,7 @@ function useCommittedSource(
       const stop = keepsStart(video, url)
         ? undefined
         : afterWorker({ url, fileId, scope, torrent }, () =>
-            startFile(video, url, fileStart),
+            startFile(video, url, fileStart, converted),
           )
       return () => {
         stop?.()
@@ -2026,7 +2031,7 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart],
+    [attach, url, fileId, scope, torrent, fileStart, converted],
   )
 }
 

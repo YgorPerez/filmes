@@ -1,9 +1,9 @@
+import { FormButton } from './shadcn/button'
 import { createPortal } from 'react-dom'
 import { APP_PAGE } from '#/content/offline-path'
 import { useRouter } from '@tanstack/react-router'
 import { useRouteContext } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { formButtonClass } from './ds/button-class'
 
 const playingSheet = () =>
   document.querySelector('dialog[open]:has([data-playing], [data-player])')
@@ -164,9 +164,9 @@ export default function NavigationRecovery() {
           ? 'A página está demorando.'
           : 'O tempo de espera acabou.'}
       </p>
-      <button
+      <FormButton
         type="button"
-        className={formButtonClass()}
+
         onClick={() => {
           if (!destination) return status?.retry()
           window.stop()
@@ -175,14 +175,10 @@ export default function NavigationRecovery() {
         }}
       >
         Tentar de novo
-      </button>
-      <button
-        type="button"
-        className={formButtonClass({ variant: 'option' })}
-        onClick={back}
-      >
+      </FormButton>
+      <FormButton type="button" variant="option" onClick={back}>
         {status?.slow || sheet ? 'Cancelar' : 'Voltar'}
-      </button>
+      </FormButton>
     </div>
   )
   return sheet ? createPortal(alert, sheet) : alert

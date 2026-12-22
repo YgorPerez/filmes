@@ -1,16 +1,26 @@
 // A file the browser may not open plays from its start through the page's own
 // reader (#2764, map #2761): an MKV with Dolby sound, or one whose first
-// track is not in her language. The video is copied and only Dolby sound is
-// converted (embedded-audio-stream.ts, loaded for such a file alone). What
-// the browser plays by itself stays with it, and so does a file this page
+// track is not in her language. The video is copied, unless the browser has
+// no decoder for it (#2878), and only Dolby sound is converted
+// (embedded-audio-stream.ts, loaded for such a file alone). A Real-Debrid
+// link, which no page may read, comes converted by it (converted-stream.ts).
+// What the browser plays by itself stays with it, and so does a file this page
 // cannot read.
 
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
-import type { EmbeddedFile, EmbeddedPlayback } from './embedded-audio-stream'
+import type { Conversion } from '@filmes/finder/converted-file'
+import { pictureTooSlow } from '@filmes/finder/picture-conversion'
+import type { EmbeddedFile, EmbeddedPlayback } from './embedded-file'
+import { openTracks } from './open-file'
 
-/** Where a play starts, and the languages she wants to hear. */
-export type FileStart = () => { time: number; languages: readonly string[] }
+/** Where a play starts, the languages she wants to hear, and what hears that
+ * the file has hers and only another plays here (#2904). */
+export type FileStart = () => {
+  time: number
+  languages: readonly string[]
+  unheard?: (language: string) => void
+}
 
 /** The file's track in the first of `languages` it has, the dialogue ahead of
  * a commentary; else its first. */
@@ -52,24 +62,62 @@ class Start {
     private readonly video: HTMLVideoElement,
     readonly url: string,
     private readonly from: FileStart,
+    private readonly converted?: Conversion,
   ) {}
 
   async open() {
-    const file = await import('./embedded-audio-stream')
-      .then((stream) => stream.openFile(new URL(this.url, location.href).href))
-      .catch(() => undefined)
-    if (this.stopped) return file?.dispose()
-    const track = file && startTrack(file.tracks, this.from().languages)
-    if (!file || !track) return this.asItIs()
-    this.file = file
-    if (track !== file.tracks[0] || track.converts) {
-      if (!(await this.play(track.id))) this.asItIs()
+    // Likely in her language: the browser has it while the server answers.
+    if (this.converted?.oneLanguage) return this.openAtOnce(this.converted)
+    const read = await this.read()
+    if (this.stopped) return
+    if (!read) return this.asItIs()
+    if (read.needed) {
+      if (!(await this.play(read.track))) this.asItIs()
       return
     }
     // The browser may still not open the container: then the page reads it.
-    this.asItIs(
-      () => void this.play(track.id).then((played) => played || this.fail()),
-    )
+    this.asItIs(() => void this.takeOver(read.track))
+  }
+
+  /** The browser plays the link from now on; the page takes it over once it
+   * learns that the browser cannot play it, or plays another language. */
+  private async openAtOnce({ ask }: Conversion) {
+    let refused = false
+    const reading = ask()
+    this.asItIs(() => {
+      refused = true
+      void this.read().then((read) =>
+        read ? this.takeOver(read.track) : this.fail(),
+      )
+    })
+    if (!(await reading) || refused || this.stopped) return
+    const read = await this.read()
+    if (!read?.needed || refused || this.stopped) return
+    this.native.abort()
+    if (!(await this.play(read.track))) this.asItIs()
+  }
+
+  /** The track to start on, and whether only the page can play it. */
+  private async read() {
+    const file = await openTracks(
+      new URL(this.url, location.href).href,
+      this.converted,
+    ).catch(() => undefined)
+    if (this.stopped) {
+      file?.dispose()
+      return undefined
+    }
+    const track = file && startTrack(file.tracks, this.from().languages)
+    if (!file || !track) return undefined
+    this.file = file
+    // A browser without the picture's decoder may play the sound alone.
+    const needed =
+      track !== file.tracks[0] || track.converts || file.pictureConverts
+    return { track: track.id, needed }
+  }
+
+  private async takeOver(track: number) {
+    if (!(await this.play(track))) this.fail()
   }
 
   /** The browser plays the file; `refused` hears that it cannot. */
@@ -97,8 +145,14 @@ class Start {
   private async play(track: number, time = this.from().time) {
     this.track = track
     try {
-      const playback = await this.file!.start(this.video, track, time, () =>
-        this.fail(),
+      const playback = await this.file!.start(
+        this.video,
+        track,
+        time,
+        (reason) => {
+          if (reason === 'slow') pictureTooSlow()
+          if (!this.leaveConverter(track)) this.fail()
+        },
       )
       if (this.stopped) playback.stop()
       else {
@@ -111,6 +165,29 @@ class Start {
       this.track = undefined
       return this.stopped
     }
+  }
+
+  /** Real-Debrid's converter gave nothing of `track`: the browser plays the
+   * link itself when it can, in the file's first language (#2904). */
+  private leaveConverter(track: number) {
+    const { video, file } = this
+    const first = file?.tracks[0]
+    if (
+      !this.converted ||
+      !first ||
+      first.converts ||
+      file.pictureConverts ||
+      video.readyState !== HTMLMediaElement.HAVE_NOTHING
+    )
+      return false
+    this.pause()
+    this.track = undefined
+    delete video.dataset.audioTrack
+    const wanted = file.tracks.find(({ id }) => id === track)?.language
+    if (wanted && languageBase(wanted) !== languageBase(first.language ?? ''))
+      this.from().unheard?.(languageBase(wanted))
+    this.asItIs()
+    return true
   }
 
   /** The player hears it as any file that broke. */
@@ -153,9 +230,10 @@ export function startFile(
   video: HTMLVideoElement,
   url: string,
   from: FileStart,
+  converted?: Conversion,
 ) {
   starts.get(video)?.stop()
-  const start = new Start(video, url, from)
+  const start = new Start(video, url, from, converted)
   starts.set(video, start)
   void start.open()
 }

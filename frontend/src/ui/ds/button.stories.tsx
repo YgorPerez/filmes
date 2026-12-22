@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { Button, IconButton, BusyLabel } from './button'
+import { FormButton, Button, IconButton, BusyLabel } from './button'
 import { dark, light } from './theme-decorators'
-import { formButtonClass } from './button-class'
 import { PlayIcon } from './icons'
 import { Chip, TriChip } from './chip'
 import { useState } from 'react'
@@ -93,6 +92,25 @@ export const ButtonLarge: ButtonStory = {
   args: { ...buttonMeta.args, size: 'lg' },
 }
 
+/** A filter's chip (#2870): the seat takes its colours from its state. */
+export const ButtonSeat: ButtonStory = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="seat">Anos 80</Button>
+      <Button size="seat" selected aria-pressed>
+        Anos 90
+      </Button>
+      <Button size="seat" excluded>
+        Sem terror
+      </Button>
+      <Button size="seat-dense">2024</Button>
+    </div>
+  ),
+  parameters: buttonMeta.parameters,
+  decorators: buttonMeta.decorators,
+  args: buttonMeta.args,
+}
+
 /** Disabled, the primary is neutral, never a faded velvet that reads as
  * the light velvet of a choice (#1350). */
 export const ButtonDisabled: ButtonStory = {
@@ -157,13 +175,9 @@ const busyLabelMeta = {
     pending: 'Salvando…',
   },
   render: (args) => (
-    <button
-      type="button"
-      disabled={args.busy}
-      className={formButtonClass({ variant: 'option' })}
-    >
+    <FormButton type="button" disabled={args.busy} variant="option">
       <BusyLabel {...args} />
-    </button>
+    </FormButton>
   ),
 } satisfies Meta<typeof BusyLabel>
 

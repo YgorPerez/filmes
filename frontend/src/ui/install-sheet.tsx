@@ -1,5 +1,5 @@
 import { ApkLink, useStableApk } from './finder-apk'
-import { AppLink } from './ds/button'
+import { Button, AppLink } from './ds/button'
 import {
   lazy,
   Suspense,
@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { type InstallPath, useInstallPath } from './page-pending'
 import { hasPendingEdits, subscribeEdits } from '#/content/edits'
@@ -86,16 +85,16 @@ function AndroidInstall({
         Baixar o Finder para Android
       </ApkLink>
       {dismissible && (
-        <button
+        <Button
           type="button"
-          className={buttonClass({ variant: 'quiet' })}
+          variant="quiet"
           onClick={() => {
             setLater(true)
             sayLater(dismissed)
           }}
         >
           Agora não
-        </button>
+        </Button>
       )}
     </Tag>
   )
@@ -144,20 +143,12 @@ function InstallInvitePanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onInstall}
-            className={buttonClass({ variant: 'secondary' })}
-          >
+          <Button type="button" onClick={onInstall} variant="secondary">
             {COPY.action}
-          </button>
-          <button
-            type="button"
-            onClick={onLater}
-            className={buttonClass({ variant: 'quiet' })}
-          >
+          </Button>
+          <Button type="button" onClick={onLater} variant="quiet">
             {COPY.invite.later}
-          </button>
+          </Button>
         </div>
       </div>
     </aside>

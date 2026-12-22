@@ -1,6 +1,6 @@
+import { Button } from './ds/button'
 import { openStorage } from './billboard-marks'
 import { useSyncExternalStore } from 'react'
-import { buttonClass } from './ds/button-class'
 
 const key = 'finder.release'
 const releases = [
@@ -63,9 +63,9 @@ export function News() {
     >
       <h2 className="text-title-s">Novidades do Finder</h2>
       <History since={since} />
-      <button
+      <Button
         type="button"
-        className={buttonClass({ variant: 'secondary' })}
+        variant="secondary"
         onClick={() => {
           try {
             openStorage()?.setItem(key, String(current))
@@ -76,7 +76,7 @@ export function News() {
         }}
       >
         Entendi
-      </button>
+      </Button>
     </section>
   )
 }

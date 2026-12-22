@@ -12,9 +12,8 @@ import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import type { GallerySearch } from '@filmes/finder/filter-query'
 import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
 import { ARRIVALS_HREF, releasesHref } from '#/content/paths'
-import { AppLink } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon } from './ds/icons'
 
@@ -89,9 +88,6 @@ function ChipRow({ children }: { children: ReactNode }) {
  * chips flow in the row's own lines. */
 const GROUP = 'flex gap-2 min-[560px]:contents'
 
-const CHIP =
-  'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-
 /** A chip that leads somewhere: on, on the velvet's tint with a check. */
 export function ChipLink({
   href,
@@ -117,12 +113,11 @@ export function ChipLink({
           go()
         })
       }
-      className={cx(
-        CHIP,
-        on
-          ? 'border-brand bg-brand-tint font-bold text-fg'
-          : 'border-line-strong bg-raised text-fg transition-colors duration-(--duration-state) hover:border-fg',
-      )}
+      className={buttonClass({
+        size: 'seat',
+        selected: on,
+        className: 'shrink-0',
+      })}
     >
       {on && <Icon name="check" size={16} />}
       {children}
@@ -235,20 +230,17 @@ export function FiltersButton({
   onOpen: () => void
 }) {
   return (
-    <button
+    <Button
       type="button"
       onClick={onOpen}
-      className={cx(
-        'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        on > 0
-          ? 'border-brand bg-brand-tint font-bold text-fg'
-          : 'border-line-strong bg-raised text-fg hover:border-fg',
-      )}
+      size="seat"
+      selected={on > 0}
+      className="shrink-0"
     >
       <Icon name="filter" size={18} />
       {EXPLORE_WORDS.filters}
       {on > 0 && <span className="tabular-nums">· {on}</span>}
-    </button>
+    </Button>
   )
 }
 

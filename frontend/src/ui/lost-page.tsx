@@ -1,3 +1,4 @@
+import { ShadcnButton as Button } from './shadcn/button'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
@@ -39,9 +40,9 @@ export function Page({
 export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <Page title={FAILED.title} lead={FAILED.lead}>
-      <button type="button" onClick={onRetry} className={buttonClass()}>
+      <Button type="button" onClick={onRetry}>
         {FAILED.retry}
-      </button>
+      </Button>
       <Link to="/" className={buttonClass({ variant: 'secondary' })}>
         {FAILED.home}
       </Link>

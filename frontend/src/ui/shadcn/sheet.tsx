@@ -10,6 +10,8 @@ import { cn } from './utils'
 // colours' bridge) reaches it, the `::backdrop` is the dimmed room, and the
 // phone's Back closes it as Esc does, through the dialog's `cancel`, which
 // Base UI never sees. The look and the sizes are `ds/sheet.tsx`'s.
+// `ModalContent` is the same popup without the sheet's moves, for a
+// question or a page over the page (`ds/modal.tsx`, #2870).
 
 export type SheetSize = 'page' | 'auto' | 'tall' | 'full' | 'center'
 
@@ -52,24 +54,22 @@ function ShadcnSheet({
   )
 }
 
-/** The `<dialog>` of the sheet, kept in the page while closed, so what it
- * holds keeps its state; `showModal` opens it. It comes a render after the
- * host it is portalled into: `ref` says when. A tap on the dimmed room (the
- * dialog itself, outside its panel) closes it. */
-function SheetContent({
-  ref,
-  onCancel,
-  size,
-  bridge,
-  ...props
-}: Omit<SheetPrimitive.Popup.Props, 'ref' | 'render' | 'className'> & {
+type ModalPopupProps = Omit<
+  SheetPrimitive.Popup.Props,
+  'ref' | 'render' | 'className'
+> & {
   ref: Ref<HTMLDialogElement>
   onCancel: () => void
-  size: SheetSize
-  /** Inside, the old pieces' colour names read as the room's
-   * (`ds/bridge.css`). */
-  bridge: boolean
-}) {
+}
+
+/** The modal `<dialog>`, kept in the page while closed, so what it holds
+ * keeps its state; `showModal` opens it. It comes a render after the host
+ * it is portalled into: `ref` says when. */
+function ModalPopup({
+  ref,
+  onCancel,
+  ...props
+}: ModalPopupProps & { className: string }) {
   // An element, not a ref: the portal waits for it (`null`), where a ref
   // still empty when the portal looks would send it to the body.
   const [host, setHost] = useState<HTMLDivElement | null>(null)
@@ -88,30 +88,82 @@ function SheetContent({
             <dialog
               {...popup}
               // Esc and the phone's Back: the parent decides, so the sheet
-              // stays controlled.
+              // stays controlled. One modal closes at a time: the one
+              // under it does not hear of it.
               onCancel={(event) => {
                 event.preventDefault()
+                event.stopPropagation()
                 onCancel()
               }}
             />
           )}
-          data-slot="sheet-content"
-          data-size={size}
-          className={cn(
-            'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
-            bridge && 'ds-bridge',
-            PLACE[size],
-          )}
           // `useModal` gives the focus and takes it back, as it always did.
           initialFocus={false}
           finalFocus={false}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) onCancel()
-          }}
           {...props}
         />
       </SheetPrimitive.Portal>
     </div>
+  )
+}
+
+/** The sheet's dialog. A tap on the dimmed room (the dialog itself,
+ * outside its panel) closes it. */
+function SheetContent({
+  onCancel,
+  size,
+  bridge,
+  ...props
+}: ModalPopupProps & {
+  size: SheetSize
+  /** Inside, the old pieces' colour names read as the room's
+   * (`ds/bridge.css`). */
+  bridge: boolean
+}) {
+  return (
+    <ModalPopup
+      data-slot="sheet-content"
+      data-size={size}
+      className={cn(
+        'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
+        bridge && 'ds-bridge',
+        PLACE[size],
+      )}
+      onCancel={onCancel}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onCancel()
+      }}
+      {...props}
+    />
+  )
+}
+
+export type ModalLook = 'confirm' | 'question' | 'reading' | 'cover'
+
+/** What each modal looks like and where it sits. */
+const LOOK: Record<ModalLook, string> = {
+  confirm:
+    'fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl backdrop:bg-black/50',
+  question:
+    'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center backdrop:bg-black/50',
+  reading:
+    'm-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-xl backdrop:bg-raised',
+  cover:
+    'fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-canvas p-lg backdrop:bg-canvas',
+}
+
+/** A modal's dialog, still where it is as it opens. Only its own buttons,
+ * Esc and Back close it: a tap outside does nothing. */
+function ModalContent({
+  look,
+  ...props
+}: ModalPopupProps & { look: ModalLook }) {
+  return (
+    <ModalPopup
+      data-slot="modal-content"
+      className={cn('text-fg focus-visible:outline-none', LOOK[look])}
+      {...props}
+    />
   )
 }
 
@@ -128,4 +180,4 @@ function SheetFooter({ className, ...props }: ComponentProps<'footer'>) {
   )
 }
 
-export { ShadcnSheet, SheetContent, SheetFooter }
+export { ModalContent, ShadcnSheet, SheetContent, SheetFooter }

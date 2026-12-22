@@ -1,4 +1,4 @@
-import { formButtonClass } from './ds/button-class'
+import { FormButton } from './shadcn/button'
 import { OFFLINE, type SLOW } from './account-labels'
 import { TAB_HREFS } from './came-from'
 import { PAGE_TITLE } from './ds/page-title'
@@ -32,15 +32,10 @@ export function OfflinePage({
             </p>
           </div>
           <form method="get" className="flex flex-wrap gap-sm">
-            <button type="submit" className={formButtonClass()}>
-              {copy.retry}
-            </button>
-            <button
-              type="button"
-              className={formButtonClass({ variant: 'option' })}
-            >
+            <FormButton type="submit">{copy.retry}</FormButton>
+            <FormButton type="button" variant="option">
               Voltar
-            </button>
+            </FormButton>
           </form>
         </main>
       </SkipTarget>

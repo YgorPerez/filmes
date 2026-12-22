@@ -1,3 +1,6 @@
+import { Textarea } from './shadcn/textarea'
+import { Modal } from './ds/modal'
+import { SessionButton } from './session-button'
 import type {
   Billboard as BillboardModel,
   BillboardFilm,
@@ -50,14 +53,13 @@ import {
   storedMarks,
 } from './billboard-marks'
 import { chipMoods, InReplyForm } from './household-settings'
-import { FIELD, buttonClass, PRESSED_PILL } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { Option, MarkText } from './ds/option'
-import { AppLink } from './ds/button'
+import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
 import { InlineIcon, Icon } from './ds/icons'
 import { groupReasons, groupWhy } from '@filmes/finder/session-view'
-import { useModal } from './ds/sheet-behaviour'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './account-labels'
@@ -284,12 +286,11 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
           {ASK.request}{' '}
           <span className="font-normal text-fg-2">{ASK.requestHint}</span>
         </span>
-        <textarea
+        <Textarea
           id="pedido-novo"
           rows={2}
           value={marks.addition}
           onChange={(e) => onAddition(e.target.value)}
-          className={FIELD}
         />
       </label>
     </section>
@@ -370,20 +371,18 @@ function SendButton({
   ready: boolean
 }) {
   return (
-    <button
+    <SessionButton
       id={SEND_ID}
       type="submit"
+      variant="send"
       aria-busy={sending || undefined}
       disabled={!ready && !sending}
-      className={buttonVariants({
-        className:
-          'shrink-0 disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
-      })}
+      className="shrink-0"
     >
       {/* No pulsing line under the words (#1449): the bar's status line
           says what runs, and the line read as an underline. */}
       {sending ? reply.sending : reply.send}
-    </button>
+    </SessionButton>
   )
 }
 
@@ -439,21 +438,17 @@ function Unread({ unread }: { unread: Unread }) {
           : reply.unread(unread.words)}
       </p>
       <div className="flex flex-wrap justify-end gap-sm">
-        <button
-          type="button"
-          onClick={unread.onEdit}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <SessionButton type="button" onClick={unread.onEdit} variant="option">
           {reply.edit}
-        </button>
-        <button
+        </SessionButton>
+        <SessionButton
           type="submit"
           name="confirmar"
           value="sim"
-          className={buttonVariants(toRequest ? { variant: 'option' } : {})}
+          {...(toRequest ? { variant: 'option' } : {})}
         >
           {reply.sendAnyway}
-        </button>
+        </SessionButton>
         {toRequest && (
           <AppLink href={editRequest} className={buttonVariants()}>
             {reply.editRequest}
@@ -482,21 +477,12 @@ function Exclusion({
         {reply.understoodFilters(filters)}
       </p>
       <div className="flex flex-wrap justify-end gap-sm">
-        <button
-          type="button"
-          onClick={unread.onEdit}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <SessionButton type="button" onClick={unread.onEdit} variant="option">
           {reply.edit}
-        </button>
-        <button
-          type="submit"
-          name="confirmar"
-          value="filtros"
-          className={buttonVariants()}
-        >
+        </SessionButton>
+        <SessionButton type="submit" name="confirmar" value="filtros">
           {reply.applyExclusion(excluded)}
-        </button>
+        </SessionButton>
       </div>
     </div>
   )
@@ -609,25 +595,18 @@ function Toggle({
 }: {
   pressed: boolean
   onChange: (pressed: boolean) => void
-  /** The Trocar and Já vi row's tighter pill, the same width pressed or
-   * not: 16px a side, and pressed 8px a side around the smaller ✓ and
-   * its gap, so the ✓ and the word never touch the outline (#272, #277,
-   * #1093, #1238). */
+  /** The Trocar and Já vi row's tighter pill. */
   compact?: boolean
+  /** On a card, where the row is a side note: no fill, small words. */
   subtle?: boolean
   children: ReactNode
 }) {
   return (
-    <button
+    <SessionButton
       type="button"
       aria-pressed={pressed}
       onClick={() => onChange(!pressed)}
-      className={buttonVariants({
-        variant: 'option',
-        className: compact
-          ? `gap-0.5 px-2xl aria-pressed:px-sm ${subtle ? 'border-line bg-transparent text-control-s' : ''}`
-          : `gap-sm ${PRESSED_PILL}`,
-      })}
+      variant={subtle ? 'toggle-subtle' : compact ? 'toggle-compact' : 'toggle'}
     >
       {pressed && (
         <CartazIcon
@@ -636,7 +615,7 @@ function Toggle({
         />
       )}
       <MarkText>{children}</MarkText>
-    </button>
+    </SessionButton>
   )
 }
 
@@ -681,7 +660,7 @@ function SeenNote({
           })
         }
       />
-      <textarea
+      <Textarea
         rows={1}
         placeholder={copy.thought(who)}
         aria-label={copy.thoughtLabel(who, position, kind)}
@@ -692,7 +671,6 @@ function SeenNote({
             thoughts: { ...marks.thoughts, [person.slug]: e.target.value },
           })
         }
-        className={FIELD}
       />
     </div>
   )
@@ -759,14 +737,13 @@ function Comment({
     if (opened) field.current?.focus()
   }, [opened])
   return (
-    <textarea
+    <Textarea
       ref={field}
       rows={1}
       placeholder={copy.comment}
       aria-label={copy.commentLabel(position, kind)}
       value={comment}
       onChange={(e) => onChange(e.target.value)}
-      className={FIELD}
     />
   )
 }
@@ -860,12 +837,6 @@ function SeenChoices({ film, people, marks, onChange }: MarksProps) {
 }
 
 /** The look of "Já vi ▾": an option, chosen once someone is marked. */
-const SEEN_OPENER = buttonVariants({
-  variant: 'option',
-  className:
-    'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg',
-})
-
 /** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
  * option that opens the sheet with Todos first and then each Presente, so
  * the card's actions stay in one row. Its face says how many are marked. */
@@ -896,18 +867,18 @@ function SeenGroup(props: MarksProps) {
   const n = marks.seen.length
   return (
     <>
-      <button
+      <SessionButton
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         data-chosen={n > 0 || undefined}
         onClick={() => setOpen(true)}
-        className={SEEN_OPENER}
+        variant="opener"
       >
         {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
         <span>{copy.seenCount(n)}</span>
         <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
-      </button>
+      </SessionButton>
       {open && (
         <Sheet
           open
@@ -949,17 +920,15 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
   const [opened, setOpened] = useState(false)
   if (!opened && marks.comment === '')
     return (
-      <button
+      <SessionButton
         type="button"
         aria-expanded={false}
         onClick={() => setOpened(true)}
-        className={buttonVariants({
-          variant: 'link',
-          className: 'self-start',
-        })}
+        variant="link"
+        className="self-start"
       >
         {BILLBOARD.marks.openComment}
-      </button>
+      </SessionButton>
     )
   return (
     <Comment
@@ -1729,53 +1698,44 @@ function BillboardCard({
 function GroupExplanation({ film }: { film: BillboardFilm }) {
   const session = useContext(GroupSession)
   const [open, setOpen] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useModal(dialog, open)
   if (!session) return null
   return (
     <>
-      <button
+      <Button
         type="button"
-        className={buttonClass({
-          variant: 'secondary',
-          className:
-            // Its own size: stretched, it was a 250px box (#2832).
-            'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2 min-[560px]:self-start min-[560px]:justify-self-start',
-        })}
+        variant="secondary"
+        className={
+          // Its own size: stretched, it was a 250px box (#2832).
+          'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2 min-[560px]:self-start min-[560px]:justify-self-start'
+        }
         onClick={() => setOpen(true)}
       >
         {groupWhy}
-      </button>
-      {open && (
-        <dialog
-          ref={dialog}
-          aria-label={groupWhy}
-          tabIndex={-1}
-          onCancel={(event) => {
-            event.preventDefault()
-            setOpen(false)
-          }}
-          className="m-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-xl text-fg backdrop:bg-raised"
-        >
-          <div className="flex flex-col gap-lg">
-            <button
-              type="button"
-              className={buttonClass({ variant: 'secondary' })}
-              onClick={() => setOpen(false)}
-            >
-              Voltar ao Cartaz
-            </button>
-            <h2 className="text-title-l">{film.title}</h2>
-            <h3 className="text-title-m">{groupWhy}</h3>
-            {groupReasons(film, session).map((line) => (
-              <p className="text-body-m" key={line}>
-                {line}
-              </p>
-            ))}
-            <GroupDetails film={film} />
-          </div>
-        </dialog>
-      )}
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        look="reading"
+        label={groupWhy}
+      >
+        <div className="flex flex-col gap-lg">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setOpen(false)}
+          >
+            Voltar ao Cartaz
+          </Button>
+          <h2 className="text-title-l">{film.title}</h2>
+          <h3 className="text-title-m">{groupWhy}</h3>
+          {groupReasons(film, session).map((line) => (
+            <p className="text-body-m" key={line}>
+              {line}
+            </p>
+          ))}
+          <GroupDetails film={film} />
+        </div>
+      </Modal>
     </>
   )
 }
@@ -1955,15 +1915,15 @@ function RemovedStrip({
                       <span className="text-fg-2"> ({film.tag})</span>
                     )}
                   </span>
-                  <button
+                  <SessionButton
                     type="button"
                     aria-pressed={on}
                     aria-label={REMOVED.bringBackLabel(film.title)}
                     onClick={() => onChange(toggled(bringBack, film.id))}
-                    className={buttonVariants({ variant: 'option' })}
+                    variant="option"
                   >
                     {on ? REMOVED.brought : REMOVED.bringBack}
-                  </button>
+                  </SessionButton>
                 </li>
               )
             })}

@@ -1,3 +1,5 @@
+import { Modal } from './ds/modal'
+import { SessionButton } from './session-button'
 import {
   missingOf,
   type SessionView as SessionViewModel,
@@ -148,7 +150,7 @@ type SessionDeleteProps = {
 
 /** `action`, where the form posts (`sessionDeletePath`). */
 function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
   const heading = useId()
   const description = useId()
   const { onSubmit, busy, failed } = useMutationSubmit()
@@ -158,17 +160,18 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
         type="button"
         // Destructive: danger's red, last in the menu (#934).
         className={cx(MENU_ROW, 'text-error')}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => setOpen(true)}
       >
         {/* The bin of every Excluir (#1231), not a ×, which closes (#1298). */}
         <Icon name="trash" size={20} className="shrink-0" />
         Excluir
       </button>
-      <dialog
-        ref={dialog}
-        aria-labelledby={heading}
-        aria-describedby={description}
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        look="confirm"
+        labelledBy={heading}
+        describedBy={description}
       >
         <MutationForm
           submit={sessionDeletionSubmit}
@@ -187,12 +190,9 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
           {hasFacts && <FactsChoice />}
           <p className="text-caption text-fg-2">O app não desfaz a exclusão.</p>
           <PostFailed failed={failed} />
-          <DeleteActions
-            busy={busy !== null}
-            onCancel={() => dialog.current?.close()}
-          />
+          <DeleteActions busy={busy !== null} onCancel={() => setOpen(false)} />
         </MutationForm>
-      </dialog>
+      </Modal>
     </>
   )
 }
@@ -229,21 +229,17 @@ function DeleteActions({
 }) {
   return (
     <div className="flex flex-wrap justify-end gap-sm">
-      <button
+      <SessionButton
         type="button"
-        className={buttonVariants({ variant: 'option' })}
+        variant="option"
         onClick={onCancel}
         disabled={busy}
       >
         Cancelar
-      </button>
-      <button
-        type="submit"
-        className={buttonVariants({ variant: 'commit' })}
-        disabled={busy}
-      >
+      </SessionButton>
+      <SessionButton type="submit" variant="commit" disabled={busy}>
         Excluir Sessão
-      </button>
+      </SessionButton>
     </div>
   )
 }

@@ -82,7 +82,7 @@ import {
 } from './explore-header'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
-import { buttonClass, CHOSEN_PRESSED, MENU_LABEL } from './ds/button-class'
+import { buttonClass, MENU_LABEL } from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
@@ -233,13 +233,15 @@ export function QuickMenu<S = GallerySearch>({
 }: QuickMenuProps<S>) {
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
+  const size = dense ? 'seat-dense' : 'seat'
   const text = shortWords ?? words ?? chipWords(name, on, single)
   return (
     <>
       {onPhone && (
         <PhoneChip
           onOpen={onPhone}
-          look={chipLook(dense, on.length > 0)}
+          size={size}
+          on={on.length > 0}
           text={text}
         />
       )}
@@ -249,8 +251,11 @@ export function QuickMenu<S = GallerySearch>({
         align={end ? 'end' : 'start'}
         triggerClassName={cx(
           'group',
-          chipLook(dense, on.length > 0),
-          dense && 'min-w-0',
+          buttonClass({
+            size,
+            selected: on.length > 0,
+            className: 'max-w-full',
+          }),
           onPhone && 'max-[900px]:hidden',
         )}
         trigger={
@@ -259,7 +264,7 @@ export function QuickMenu<S = GallerySearch>({
             <Icon
               name="chevronDown"
               size={16}
-              className="shrink-0 transition-transform duration-(--duration-state) group-data-popup-open:rotate-180"
+              className="-ml-0.5 shrink-0 transition-transform duration-(--duration-state) group-data-popup-open:rotate-180"
             />
           </>
         }
@@ -276,34 +281,28 @@ export function QuickMenu<S = GallerySearch>({
 /** Under 900px, a chip that opens its facet's screen (#2717). */
 function PhoneChip({
   onOpen,
-  look,
+  size,
+  on,
   text,
 }: {
   onOpen: () => void
-  look: string
+  size: 'seat' | 'seat-dense'
+  on: boolean
   text: string
 }) {
   return (
-    <button
+    <Button
       type="button"
       onClick={onOpen}
-      className={cx(look, 'min-[900px]:hidden')}
+      size={size}
+      selected={on}
+      className="max-w-full min-[900px]:hidden"
     >
       <span className="max-w-[24ch] truncate">{text}</span>
-      <Icon name="chevronRight" size={16} className="shrink-0" />
-    </button>
+      <Icon name="chevronRight" size={16} className="-ml-0.5 shrink-0" />
+    </Button>
   )
 }
-
-/** A quick chip's box: on the velvet's tint with its filter on. */
-const chipLook = (dense: boolean, active: boolean) =>
-  cx(
-    'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
-    dense ? 'px-2' : 'px-3',
-    active
-      ? 'border-brand bg-brand-tint font-bold text-fg'
-      : 'border-line-strong bg-raised text-fg hover:border-fg',
-  )
 
 function QuickChoices<S>({
   choices,
@@ -649,14 +648,15 @@ function NominateRows({
         {GALLERY.nominate}
       </p>
       {sessions.map((session) => (
-        <button
+        <Button
           key={session.id}
           type="button"
           onClick={() => onNominate(session.id)}
-          className={MENU_ACTION}
+          variant="secondary"
+          className="min-h-12"
         >
           {GALLERY.nominateTo(weekdayDate(session.date), session.others)}
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -683,7 +683,7 @@ const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
 type Mark = number | 'seen' | null
 
 /** A row of the card's ⋯ menu: the sheet's buttons, as on Início. */
-const MENU_ACTION = cx(buttonClass({ variant: 'secondary' }), 'min-h-12')
+const MENU_ACTION = buttonClass({ variant: 'secondary', className: 'min-h-12' })
 
 /** A film only an imported list has (#566): the menu says the service to
  * remove it at. */
@@ -714,15 +714,16 @@ function WantToWatch({
   const on = list === 'filmes'
   if (!onList || (list !== null && !on) || (rated && !on)) return null
   return (
-    <button
+    <Button
       type="button"
       aria-pressed={on}
       onClick={onList}
-      className={cx(MENU_ACTION, CHOSEN_PRESSED)}
+      variant="choice"
+      className="min-h-12"
     >
       {on && <Icon name="check" size={18} />}
       {GALLERY.wantToWatch}
-    </button>
+    </Button>
   )
 }
 
@@ -739,30 +740,32 @@ function SeenAction({
   const { seen, live } = useContext(PosterActions)!
   if (seen.undoOf(film).length > 0)
     return (
-      <button
+      <Button
         type="button"
         onClick={() => {
           close()
           void seen.undo(film)
         }}
-        className={MENU_ACTION}
+        variant="secondary"
+        className="min-h-12"
       >
         {GALLERY.undo}
-      </button>
+      </Button>
     )
   if (!live.seen) return null
   return (
-    <button
+    <Button
       type="button"
       aria-label={GALLERY.seenButton(film.title, mark)}
       onClick={() => {
         close()
         seen.setOpen(film)
       }}
-      className={MENU_ACTION}
+      variant="secondary"
+      className="min-h-12"
     >
       {GALLERY.seenAction}
-    </button>
+    </Button>
   )
 }
 

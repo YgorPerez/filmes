@@ -10,10 +10,13 @@ import { cn } from './utils'
 function Input({
   className,
   lens = false,
+  code,
   ...props
 }: ComponentProps<'input'> & {
   /** Room at the start for a drawn icon (the search's lens). */
   lens?: boolean
+  /** A join code, spaced and in capitals; `display` is the big one. */
+  code?: 'text' | 'display'
 }) {
   return (
     <input
@@ -22,6 +25,8 @@ function Input({
         'block min-h-12 w-full',
         FIELD_BOX,
         lens && 'pl-10',
+        code && 'tracking-widest uppercase',
+        code === 'display' && 'text-display font-stretch-condensed',
         className,
       )}
       {...props}

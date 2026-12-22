@@ -1,7 +1,7 @@
+import { Button } from './ds/button'
 import { useState } from 'react'
 import { Sheet } from './ds/sheet'
 import { Icon, type IconName } from './ds/icons'
-import { buttonClass } from './ds/button-class'
 import type { StepsPath } from './page-pending'
 const COPY = {
   sheet: {
@@ -145,13 +145,9 @@ function CopyLink({ href }: { href: string }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={copy}
-        className={buttonClass({ variant: 'secondary', size: 'lg' })}
-      >
+      <Button type="button" onClick={copy} variant="secondary" size="lg">
         {COPY.copyLink}
-      </button>
+      </Button>
       <p role="status" className="text-body-m text-fg-2">
         {copied ? COPY.copied : ''}
       </p>

@@ -22,7 +22,6 @@ import {
 import { titlePath } from '#/content/paths'
 import type { HistoryCard } from '#/platform/lists'
 import { shortDate, YOU_BACK } from './dates'
-import { buttonClass } from './ds/button-class'
 import { EmptyState, Notice, Alert } from './ds/notice'
 import { TextArea, TextField } from './ds/field'
 import { Poster } from './ds/poster'
@@ -33,7 +32,7 @@ import {
   CollapsibleTrigger,
 } from './shadcn/collapsible'
 import { WATCH_HISTORY } from './social-labels'
-import { BusyLabel } from './ds/button'
+import { Button, BusyLabel } from './ds/button'
 import { type MorePages, LoadMoreFoot, PagedList, SpoilerFold } from './feed'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
@@ -353,12 +352,6 @@ function Names({
   )
 }
 
-const EDIT_TRIGGER = buttonClass({ variant: 'quiet', className: '-ml-2' })
-const REMOVE_TRIGGER = buttonClass({
-  variant: 'quiet',
-  className: 'text-error',
-})
-
 /** Editar or Apagar: the triggers stay side by side, and the open form
  * takes the whole width under them. */
 function Fold({
@@ -374,10 +367,11 @@ function Fold({
     <Collapsible className="contents">
       <CollapsibleTrigger
         render={
-          <button
-            type="button"
-            className={danger ? REMOVE_TRIGGER : EDIT_TRIGGER}
-          />
+          danger ? (
+            <Button variant="remove" />
+          ) : (
+            <Button variant="quiet" className="-ml-2" />
+          )
         }
       >
         {label}
@@ -425,17 +419,13 @@ function EditFold({
               <AppFields item={item} />
             )}
             <div>
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ variant: 'secondary' })}
-              >
+              <Button type="submit" disabled={busy} variant="secondary">
                 <BusyLabel
                   busy={busy}
                   label={edit.save}
                   pending={edit.saving}
                 />
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -525,17 +515,13 @@ function SessionFold({ item }: { item: HistoryCard }) {
             </div>
             <p className="text-caption text-fg-2">{edit.sessionHint}</p>
             <div>
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ variant: 'secondary' })}
-              >
+              <Button type="submit" disabled={busy} variant="secondary">
                 <BusyLabel
                   busy={busy}
                   label={edit.save}
                   pending={edit.saving}
                 />
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -568,17 +554,13 @@ function RemoveFold({
               {origin === 'trakt' ? remove.confirmTrakt : remove.confirm}
             </p>
             <div>
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({ variant: 'danger' })}
-              >
+              <Button type="submit" disabled={busy} variant="danger">
                 <BusyLabel
                   busy={busy}
                   label={remove.button}
                   pending={remove.pending}
                 />
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -635,14 +617,14 @@ function SeriesHistory({ series }: { series: readonly HistorySeries[] }) {
                 >
                   <p className="text-meta text-ink-2">{episodeLabel(mark)}</p>
                   {mark.editable && (
-                    <button
+                    <Button
                       type="button"
-                      className={buttonClass({ variant: 'secondary' })}
+                      variant="secondary"
                       disabled={status === 'busy'}
                       onClick={() => void remove(mark.episode)}
                     >
                       Desmarcar {mark.code ?? mark.title}
-                    </button>
+                    </Button>
                   )}
                 </div>
               ))}

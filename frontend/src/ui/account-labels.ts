@@ -15,7 +15,6 @@ import {
 } from '#/content/person-action'
 import { listed, MONTHS } from './dates'
 import { ratingFromFive } from './ds/nota'
-import { buttonClass } from './ds/button-class'
 import type { Bonus } from '@filmes/engine'
 import { HOME } from './session-actions'
 
@@ -893,10 +892,6 @@ const REQUIRED: Record<string, string> = {
   nome: 'Falta o nome.',
   ano: 'Falta o ano em que nasceu.',
 }
-
-/** A row's small text action (Editar, Tirar on Você disse, #1456): the
- * design system's quiet button, no box, 44px tall. */
-export const ROW_ACTION = buttonClass({ variant: 'quiet' })
 
 /** Como o app escolhe (#1000): the screen's words. Each control has its
  * label and one short line that says what it does. */

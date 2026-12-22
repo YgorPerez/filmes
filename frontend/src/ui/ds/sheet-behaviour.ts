@@ -4,6 +4,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useLayoutEffect,
+  useState,
 } from 'react'
 
 // What the sheet (`sheet.tsx`) does besides drawing itself: open as a modal and give the focus back to what opened
@@ -12,7 +13,7 @@ import {
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
  * away, back to what had it before, unless the closing put it elsewhere. */
-export function useModal(
+function useModal(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
   first?: RefObject<HTMLElement | null>,
@@ -45,6 +46,22 @@ export function useModal(
       if (lost && opener?.isConnected) opener.focus({ preventScroll: true })
     }
   }, [ref, open, first])
+}
+
+/** `useModal` for a dialog that comes a render after the piece that draws
+ * it (`shadcn/sheet.tsx`): `place` is the dialog's ref. */
+export function usePlacedModal(
+  open: boolean,
+  first?: RefObject<HTMLElement | null>,
+) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [placed, setPlaced] = useState(false)
+  useModal(ref, open && placed, first)
+  const place = (dialog: HTMLDialogElement | null) => {
+    ref.current = dialog
+    setPlaced(dialog !== null)
+  }
+  return { ref, place }
 }
 
 /** How far down, as a share of the sheet's height, a drag closes it; a
