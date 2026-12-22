@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { GALLERY_RATING } from './gallery-query'
 import { buttonVariants } from './session-actions'
-import { SheetHeader } from './ds/sheet'
+import { SheetHeader } from './ds/sheet-header'
 import { RatingEnds } from './rating-scale'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film

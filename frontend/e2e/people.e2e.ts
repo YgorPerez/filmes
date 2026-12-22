@@ -381,7 +381,7 @@ test('the Dono adds a Dono, who logs in with her e-mail', async ({
   await loginAsBruno(page)
   const form = await createForm(page)
   await form.getByLabel('Nome').fill('Farias')
-  await form.getByLabel(/^É Dono/).check()
+  await form.getByRole('checkbox', { name: /^É Dono/ }).check()
   await form.getByLabel(/^E-mail do Google/).fill('Farias@Example.org')
   await form.getByRole('button', { name: 'Acrescentar' }).click()
   await expect(page).toHaveURL(/\/pessoas\/farias\?feito=criada$/)

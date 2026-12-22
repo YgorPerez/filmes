@@ -2,12 +2,9 @@ import type { ListState } from '#/content/gallery-search'
 import {
   type FilterGroup,
   type FilterOption,
-  FilterSheet,
   FilterBand,
   type OtherChip,
 } from './ds/filter-sheet'
-import { Segmented } from './ds/segmented'
-import { SEEN_AND_RATING } from './session-actions'
 import {
   lazy,
   Suspense,
@@ -48,6 +45,12 @@ const PHONE = '(width < 900px)'
  * stays out of the pages that never filter (#2717). */
 const FilterPages = lazy(async () => ({
   default: (await import('./ds/filter-pages')).FilterPages,
+}))
+
+/** The sheet, read when she first opens it: Base UI's Dialog and the
+ * segmented control stay out of the screens until then (#2747). */
+const FilterSheet = lazy(async () => ({
+  default: (await import('./ds/filter-sheet-panel')).FilterSheet,
 }))
 
 /** The history entries each level holds: Back pops one (#2717). */
@@ -328,6 +331,9 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
   const sheet = useFilterSheet({ applied, count: props.count })
   const levels = useFilterLevels(sheet, props.pages === true, onApply)
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
+  // Once opened, the sheet stays in the page, closed, as every sheet does.
+  const [opened, setOpened] = useState(false)
+  if (sheet.open && !levels.paged && !opened) setOpened(true)
   const draftList = listOf(sheet.draft)
   const open = (facet?: string) => {
     setRemoved(null)
@@ -363,14 +369,18 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
           />
         </Suspense>
       )}
-      <FilterSheet
-        {...shared}
-        open={sheet.open && !levels.paged}
-        onClose={sheet.close}
-        groups={groups(draftList)}
-        extra={!levels.paged && extra?.(sheet.draft, sheet.setDraft)}
-        size={props.sheet?.size}
-      />
+      {opened && (
+        <Suspense fallback={null}>
+          <FilterSheet
+            {...shared}
+            open={sheet.open && !levels.paged}
+            onClose={sheet.close}
+            groups={groups(draftList)}
+            extra={!levels.paged && extra?.(sheet.draft, sheet.setDraft)}
+            size={props.sheet?.size}
+          />
+        </Suspense>
+      )}
       <UndoToast
         removed={removed}
         onUndo={(before) => onApply(before)}
@@ -408,58 +418,6 @@ function UndoToast<T>({
     </ToastRegion>
   )
 }
-
-// "Já vi?" and "Classificação" (#1294): one block in the Galeria's Filtros and in Ajustar, in the same place and the
-// same order, so the two sheets ask them alike. Each screen gives its own choice of what was seen (the Galeria's is
-// hers, a Sessão's is everyone's) and its own rating field (the Galeria's "Classificação até", a Sessão's child), or,
-// where the rating lives elsewhere, the line that says where.
-
-type SeenChoice<V extends string> = {
-  readonly label: string
-  readonly options: readonly { value: V; label: string }[]
-  readonly value: V
-  readonly onChange: (value: V) => void
-  /** The form field, when the choice goes in a form. */
-  readonly name?: string
-}
-
-export function SeenAndRating<V extends string>({
-  seen,
-  rating,
-}: {
-  /** None where the screen has no Pessoa to see (the rating mode). */
-  seen?: SeenChoice<V>
-  /** The rating field, or a line that says where it is. */
-  rating: ReactNode
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={SEEN_AND_RATING.label}
-      className="flex flex-col gap-3"
-    >
-      {seen && (
-        <Segmented
-          label={seen.label}
-          showLabel
-          name={seen.name}
-          options={seen.options}
-          value={seen.value}
-          onChange={seen.onChange}
-        />
-      )}
-      {rating}
-    </div>
-  )
-}
-
-/** The rating's line where the rating is another control's. */
-export const RatingElsewhere = ({ children }: { children: ReactNode }) => (
-  <div className="font-ui text-fg">
-    <p className="mb-1 text-control-s">{SEEN_AND_RATING.rating}</p>
-    <p className="text-caption text-fg-2">{children}</p>
-  </div>
-)
 
 // The toggle triplo (#1543): a filter of three states right in the filter row, one tap each and no menu ("Tanto faz ·
 // Já vi · Não vi"). Each state is a link, so a state is an address (a new tab opens it); with `go`, a tap stays on

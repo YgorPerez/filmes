@@ -68,12 +68,8 @@ import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { useDetailsMenu } from './ds/dismiss'
-import {
-  SeenAndRating,
-  ListFilterControls,
-  useLearned,
-  TriToggle,
-} from './list-filters'
+import { ListFilterControls, useLearned, TriToggle } from './list-filters'
+import { SeenAndRating } from './seen-and-rating'
 import { ServiceLogo } from './explore-tabs'
 import {
   ExploreHeader,

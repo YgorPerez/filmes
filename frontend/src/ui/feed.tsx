@@ -33,7 +33,7 @@ import {
   excerpt,
   SPOILER,
 } from './social-labels'
-import { SegmentedLinks } from './ds/segmented'
+import { SegmentedLinks } from './ds/segmented-links'
 import { LinkList } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
@@ -815,11 +815,11 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
 export function FeedSkeleton() {
   return (
     <SocialPage title={FEED.title} lead={FEED.lead} busy>
-      <Skeleton className="h-12 w-full rounded-md" />
+      <Skeleton shape="md" className="h-12 w-full" />
       <div className="flex flex-col">
         {[0, 1, 2].map((row) => (
           <div key={row} className="flex gap-3 border-t border-line py-3.5">
-            <Skeleton className="aspect-[2/3] w-16 shrink-0 rounded-sm" />
+            <Skeleton shape="sm" className="aspect-[2/3] w-16 shrink-0" />
             <div className="flex flex-1 flex-col gap-1">
               <SkeletonText width="45%" className="text-caption" />
               <SkeletonText width="70%" className="text-title-s" />

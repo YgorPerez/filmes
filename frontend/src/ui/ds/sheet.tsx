@@ -1,8 +1,6 @@
-import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { IconButton } from './button'
-import { cx } from './cx'
-import { ShadcnSheet, SheetContent, SheetFooter } from '../shadcn/sheet'
-import { useDragClose, useModal } from './sheet-behaviour'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import type { SheetSize } from '../shadcn/sheet'
+import { onDemand } from './on-demand'
 
 // The sheet (#986, #1342): the one layer the design system has, the one every screen's sheet is. On the phone it
 // rises from the bottom, never taller than 85% of the screen, with a handle on top: `auto` as tall as its content (a
@@ -10,10 +8,10 @@ import { useDragClose, useModal } from './sheet-behaviour'
 // 900px, `auto` sits in the middle and `tall` and `full` are a panel on the right, so the results stay in view.
 // Only `page` fills every viewport: a playing title sheet expands at its canonical URL so the video stays mounted.
 // `center` (Explorar's Mais filtros, #1478) is `tall` on the phone and a wide box in the middle from 900px, with no
-// panel's scrollbar beside the page's. It is shadcn's Sheet (`shadcn/sheet.tsx`) on the native modal `<dialog>`: the
+// panel's scrollbar beside the page's. It is shadcn's Sheet (`shadcn/sheet.tsx`, drawn in `sheet-dialog.tsx`) on the native modal `<dialog>`: the
 // focus stays in it and goes back to what opened it, Esc and the phone's Back close it, and the page behind does not
-// scroll (`ds/tokens.css`). It closes by its X, by a tap in the dimmed room and by dragging its top down. The house lights go down behind it (the scrim fades in); with reduced
-// motion it just shows.
+// scroll (`ds/tokens.css`). It closes by its X, by a tap in the dimmed room and by
+// dragging its top down. The house lights go down behind it (the scrim fades in); with reduced motion it just shows.
 //
 // The header holds the close button, the title (on two lines at most, never cut short on one, #1590) and one optional
 // action (Limpar tudo); the body scrolls on its own, under the header, so the X and the handle stay in view. The
@@ -21,9 +19,13 @@ import { useDragClose, useModal } from './sheet-behaviour'
 // too, in Chrome's `overflow: auto`, and take the header off the top (#1590). `scrollSheetTo` scrolls the body alone.
 // The footer stays at the foot, above the phone's safe area.
 
-import type { SheetSize } from '../shadcn/sheet'
+//
+// Base UI's Dialog is not in the page until it is needed (#2747): a sheet that never opened renders nothing, and its
+// module (`sheet-dialog.tsx`) loads the first time one opens, or sooner, at the first press of a button on a page
+// that has a sheet, since a sheet opens from a button. Once open, the sheet stays in the page while closed, so what
+// it holds keeps its state.
 
-type SheetProps = {
+export type SheetProps = {
   open: boolean
   onClose: () => void
   /** The sheet's name, in its header. Without it, `labelledBy` names the
@@ -48,155 +50,41 @@ type SheetProps = {
   children: ReactNode
 }
 
-/** The panel's height, under the dialog's. */
-const HEIGHT: Record<SheetSize, string> = {
-  page: 'h-dvh',
-  auto: 'max-h-[85dvh]',
-  tall: 'h-[85dvh] min-[900px]:h-dvh',
-  full: 'h-dvh',
-  center: 'h-[85dvh] min-[900px]:h-[min(85dvh,720px)]',
+const dialog = onDemand(async () => (await import('./sheet-dialog')).default)
+
+/** Loads the open sheet's module; a sheet that opens after it is drawn at
+ * once. */
+export const preloadSheet = dialog.preload
+
+export function Sheet(props: SheetProps) {
+  // Fixed when it first opens: at once, or after its module arrives.
+  const [drawn, setDrawn] = useState(() => drawing(props.open))
+  if (drawn === null && props.open) setDrawn(drawing(true))
+  usePreloadOnPress(drawn === null)
+  if (drawn === null) return null
+  return dialog.draw(drawn === 'now', props, null)
 }
 
-export function Sheet({
-  open,
-  onClose,
-  title,
-  labelledBy,
-  description,
-  size = 'auto',
-  dark = false,
-  bridge = false,
-  initialFocus,
-  ...panel
-}: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const heading = useId()
-  const describing = useId()
-  // The dialog comes a render after the sheet (`shadcn/sheet.tsx`).
-  const [placed, setPlaced] = useState(false)
-  useModal(ref, open && placed, initialFocus)
-  const drag = useDragClose(ref, onClose)
-  return (
-    <ShadcnSheet open={open} onClose={onClose}>
-      <SheetContent
-        ref={(dialog) => {
-          ref.current = dialog
-          setPlaced(dialog !== null)
-        }}
-        onCancel={onClose}
-        // Focusable from the script, never by Tab.
-        tabIndex={-1}
-        aria-labelledby={title === undefined ? labelledBy : heading}
-        aria-describedby={description === undefined ? undefined : describing}
-        size={size}
-        bridge={bridge}
-        data-theme={dark ? 'dark' : undefined}
-      >
-        <div className={cx('flex flex-col', HEIGHT[size])}>
-          <SheetTop
-            onClose={onClose}
-            title={title}
-            heading={heading}
-            action={panel.action}
-            drag={drag}
-          />
-          {/* Focusable, so a keyboard scrolls it even when nothing in it
-              takes the focus. */}
-          <div
-            tabIndex={0}
-            data-sheet-body=""
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-          >
-            {description !== undefined && (
-              <p
-                id={describing}
-                className="mb-5 text-body-m text-pretty text-fg-2"
-              >
-                {description}
-              </p>
-            )}
-            {panel.children}
-          </div>
-          {panel.footer && <SheetFooter>{panel.footer}</SheetFooter>}
-        </div>
-      </SheetContent>
-    </ShadcnSheet>
-  )
-}
+const drawing = (open: boolean) =>
+  open ? (dialog.isLoaded() ? 'now' : 'loading') : null
 
-/** The sheet's top, what a finger drags down: the handle (on a phone)
- * and the header, with the X, the title and the action. */
-function SheetTop({
-  onClose,
-  title,
-  heading,
-  action,
-  drag,
-}: {
-  onClose: () => void
-  title: string | undefined
-  heading: string
-  action: ReactNode
-  drag: ReturnType<typeof useDragClose>
-}) {
-  return (
-    <div
-      {...drag}
-      className="shrink-0 touch-none border-b border-line select-none"
-    >
-      <SheetHeader
-        onClose={onClose}
-        title={title}
-        heading={heading}
-        action={action}
-      />
-    </div>
-  )
-}
-
-/** Every sheet's header (#1650): the handle on a phone, then the X at the
- * start, the title (on two lines at most) and one optional action. The
- * Sheet's own, and the rating strip's at the foot of Dar notas. */
-export function SheetHeader({
-  onClose,
-  closeLabel = 'Fechar',
-  title,
-  heading,
-  action,
-}: {
-  onClose: () => void
-  closeLabel?: string
-  /** Without it, an empty room keeps the action at the end. */
-  title?: ReactNode
-  /** The heading's id, the dialog's name. */
-  heading: string
-  action?: ReactNode
-}) {
-  return (
-    <>
-      <div
-        aria-hidden="true"
-        className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong min-[900px]:hidden"
-      />
-      <header className="flex min-h-14 items-center gap-1 px-1 py-1">
-        <IconButton
-          className="size-12 shrink-0"
-          icon="close"
-          label={closeLabel}
-          onClick={onClose}
-        />
-        {title === undefined ? (
-          <span className="flex-1" />
-        ) : (
-          <h2
-            id={heading}
-            className="line-clamp-2 min-w-0 flex-1 text-title-m text-balance"
-          >
-            {title}
-          </h2>
-        )}
-        {action}
-      </header>
-    </>
-  )
+/** Starts loading the open sheet at the first press of a button, the
+ * intent that comes before a sheet opens. */
+function usePreloadOnPress(waiting: boolean) {
+  useEffect(() => {
+    if (!waiting) return
+    const press = (event: Event) => {
+      if (!(event.target instanceof Element)) return
+      if (event.target.closest('button, [role="button"]') === null) return
+      void dialog.preload()
+      stop()
+    }
+    const stop = () => {
+      document.removeEventListener('pointerdown', press, true)
+      document.removeEventListener('keydown', press, true)
+    }
+    document.addEventListener('pointerdown', press, true)
+    document.addEventListener('keydown', press, true)
+    return stop
+  }, [waiting])
 }

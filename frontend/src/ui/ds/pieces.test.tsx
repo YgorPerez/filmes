@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, afterEach, expect, it, vi } from 'vite-plus/test'
+import { describe, afterEach, beforeAll, expect, it, vi } from 'vite-plus/test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from './button'
@@ -16,7 +16,7 @@ import {
 import { Poster } from './poster'
 import { FinderCard, FinderCardSkeleton } from './finder-card'
 import { formatNota } from './nota'
-import { Sheet } from './sheet'
+import { preloadSheet, Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'
 import { Specimen, ThemeFrame } from './theme-frame'
 import { TabBar } from './tab-bar'
@@ -272,6 +272,9 @@ describe('pieces', () => {
   })
 
   describe('design system pieces, fifth part', () => {
+    // The open sheet's module, loaded as a press on a page would.
+    beforeAll(preloadSheet)
+
     it('closes a sheet on Esc and on a tap in the dimmed room, not inside', () => {
       const onClose = vi.fn<() => void>()
       render(
@@ -327,6 +330,8 @@ describe('pieces', () => {
   })
 
   describe('design system pieces, sixth part', () => {
+    beforeAll(preloadSheet)
+
     it('gives the focus back to what opened it once it closes (#1342)', () => {
       const sheet = (open: boolean) => (
         <>

@@ -1524,12 +1524,12 @@ export function PairwiseSkeleton() {
       <SkeletonText width="45%" className="text-display" />
       <SkeletonText width="30%" className="text-caption" />
       <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
-        <Skeleton className="aspect-[2/3] rounded-md" />
-        <Skeleton className="aspect-[2/3] rounded-md" />
+        <Skeleton shape="md" className="aspect-[2/3]" />
+        <Skeleton shape="md" className="aspect-[2/3]" />
       </div>
       <div className="flex flex-wrap gap-md">
-        <Skeleton className="h-11 w-32 rounded-md" />
-        <Skeleton className="h-11 w-32 rounded-md" />
+        <Skeleton shape="md" className="h-11 w-32" />
+        <Skeleton shape="md" className="h-11 w-32" />
       </div>
     </div>
   )

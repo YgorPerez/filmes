@@ -114,6 +114,7 @@ import {
 import type { MyPrograms } from '#/platform/operations'
 import type { SessionPreset } from '#/platform/sessions'
 import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './billboard-lines'
+import { Checkbox } from './shadcn/checkbox'
 
 // A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation under it, whose button is the danger one.
 // A danger outline on every row of Quem está, the Coleção and Queremos ver read as alarm; the colour waits for the
@@ -1965,12 +1966,7 @@ export function HouseholdList({
 function PersonBox({ person }: { person: HouseholdPerson }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input
-        type="checkbox"
-        name="pessoas"
-        value={person.person}
-        className="size-6 shrink-0 accent-ink"
-      />
+      <Checkbox name="pessoas" value={person.person} />
       <span className="font-semibold">{person.name}</span>
     </label>
   )
@@ -2545,13 +2541,7 @@ function TvPairingForm({
           <HouseholdPicker households={households} />
           {!phone && (
             <label className="flex min-h-touch cursor-pointer items-center gap-md">
-              <input
-                type="checkbox"
-                name="receptor"
-                value="sim"
-                defaultChecked
-                className="size-6 shrink-0 accent-ink"
-              />
+              <Checkbox name="receptor" value="sim" defaultChecked />
               É uma Android TV ou Fire TV Stick e pode receber comandos após
               confirmação na tela.
             </label>
