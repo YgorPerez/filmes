@@ -49,7 +49,7 @@ import {
   ProfileSearch,
 } from './feed'
 import { SkeletonText, Skeleton } from './ds/skeleton'
-import type { ScreenBack } from './ds/page-head'
+import type { ScreenBack } from './ds/screen-back-link'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'

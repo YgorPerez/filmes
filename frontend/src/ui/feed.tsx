@@ -39,7 +39,7 @@ import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
-import { ScreenBackLink } from './ds/page-head'
+import { ScreenBackLink } from './ds/screen-back-link'
 import { Landing } from './landing'
 
 // The foot of a list that grows as it scrolls (#894): the button that asks for the next page by hand (by keyboard, or
