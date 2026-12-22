@@ -102,9 +102,6 @@
   --text-sticker--line-height: 1;
   --text-sticker--font-weight: 800;
   --text-sticker--letter-spacing: 0.06em;
-  --text-title: 19px;
-  --text-title--line-height: 1.2;
-  --text-title--font-weight: 700;
   /* A name on a row: a film in a compact list, a Pessoa, the Dono in the
    * avatar menu. The row sets its line height. */
   --text-row-title: 15px;

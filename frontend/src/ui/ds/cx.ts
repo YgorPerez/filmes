@@ -88,7 +88,6 @@ export const TOKENS = {
     'price',
     'price-compact',
     'sticker',
-    'title',
     'row-title',
     'step-title',
     'step-title-small',
