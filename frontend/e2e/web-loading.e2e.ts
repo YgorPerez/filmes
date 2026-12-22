@@ -75,10 +75,15 @@ async function gates(page: Page, match: (body: string) => boolean) {
   let gate: PromiseWithResolvers<void> | null = null
   await page.route('**/_serverFn/**', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
-    const response = await route.fetch()
-    const body = await response.text()
-    if (gate && match(body)) await gate.promise
-    await route.fulfill({ response, body })
+    // A read the page gave up on (it left, or read again) is let go.
+    try {
+      const response = await route.fetch()
+      const body = await response.text()
+      if (gate && match(body)) await gate.promise
+      await route.fulfill({ response, body })
+    } catch {
+      await route.abort().catch(() => undefined)
+    }
   })
   return {
     shut: () => {
