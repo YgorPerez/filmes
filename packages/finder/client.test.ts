@@ -7,6 +7,7 @@ import {
   phoneAction,
   afterViewing,
   updateLibrary,
+  freeSpaceText,
   libraryGroups,
   discoveryViewers,
   screenNavigation,
@@ -364,6 +365,13 @@ await test('download availability distinguishes inaccessible storage from insuff
   assert.equal(await client(-1).downloadSpace(), 'unsupported')
   assert.equal(await client(1024).downloadSpace(), 'full')
   assert.equal(await client(500000000).downloadSpace(), 500000000)
+})
+
+await test('the room left reads in GB from 1 GB up, rounded down', () => {
+  assert.equal(freeSpaceText(48_000_000_000), '48 GB livres')
+  assert.equal(freeSpaceText(1_590_000_000), '1,5 GB livres')
+  assert.equal(freeSpaceText(1_000_000_000), '1 GB livres')
+  assert.equal(freeSpaceText(999_999_999), '999 MB livres')
 })
 
 await test('an offline phone with downloads starts at local profiles', async () => {
