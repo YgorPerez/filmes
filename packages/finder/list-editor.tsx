@@ -31,13 +31,13 @@ export function CreateList({
   }
   return (
     <View className="gap-2">
-      <Text className={body}>Criando como {actor}</Text>
       {title === null ? (
-        <Choice onPress={() => setTitle('')}>
-          <Text className={label}>Nova Lista</Text>
+        <Choice primary onPress={() => setTitle('')}>
+          <Text className={primaryLabel}>Nova Lista</Text>
         </Choice>
       ) : (
         <>
+          <Text className={body}>Criando como {actor}</Text>
           <Field title="Título" value={title} change={setTitle} limit={100} />
           {state === 'busy' ? (
             <Busy />
@@ -197,7 +197,7 @@ export function ListEditor({
           </Text>
         </Choice>
         <Choice selected={ranked} onPress={() => change({ ranked: !ranked })}>
-          <Text className={label}>Numerada</Text>
+          <Text className={label}>{ranked ? '✓ ' : ''}Numerada</Text>
         </Choice>
       </View>
       {view.list.visibility === 'public' &&

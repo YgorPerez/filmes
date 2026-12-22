@@ -1,7 +1,8 @@
 import { Text } from 'react-native'
 import { Choice, label } from './access'
-import { body, heading } from './cinema'
+import { body } from './cinema'
 import { DownloadAction, DownloadDestination } from './downloads'
+import { PageTitle } from './page-parts'
 import { HOUSEHOLD } from './story-household'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -23,9 +24,7 @@ const press = () => undefined
 function Downloads({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television}>
-      <Text accessibilityRole="header" className={heading}>
-        Downloads
-      </Text>
+      <PageTitle>Downloads</PageTitle>
       <DownloadDestination client={downloads} television={television} />
       <DownloadAction
         client={downloads}
