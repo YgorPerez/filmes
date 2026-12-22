@@ -1217,7 +1217,7 @@ function CardDetails({
           tabIndex={-1}
           title={shown}
           original={original}
-          titleClassName="font-display text-title outline-none"
+          titleClassName="font-display text-title-m outline-none"
         />
       </div>
       <Meta

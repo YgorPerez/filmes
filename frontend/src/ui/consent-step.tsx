@@ -5,6 +5,7 @@ import { Alert } from './ds/notice'
 import { Option, OptionHint } from './ds/option'
 import { buttonClass } from './ds/button-class'
 import { AppLink } from './ds/button'
+import { Icon } from './ds/icons'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
@@ -217,8 +218,9 @@ function DataRights() {
         </a>
         <a
           href={CONSENT_DELETION_PAGE}
-          className={buttonClass({ variant: 'quiet' })}
+          className={buttonClass({ variant: 'danger' })}
         >
+          <Icon name="trash" size={20} />
           Excluir minha conta
         </a>
       </div>

@@ -19,14 +19,17 @@ import {
 } from '#/content/gallery-search'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
 import { Alert, PlainNotice } from './ds/notice'
-import { Slip, PageHead } from './ds/page-head'
+import { PageHead, PageHeader } from './ds/page-head'
+import { Panel } from './ds/panel'
+import type { ScreenBack } from './ds/screen-back-link'
+import { Input } from './shadcn/input'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
-import { Logo } from './ds/logo'
+import { TextColumn } from './legal-page'
 import { FormButton as Button } from './shadcn/button'
 import { HouseholdSignIn } from '@filmes/finder/screens'
-import { FIELD, buttonClass, formButtonClass } from './ds/button-class'
+import { FIELD, buttonClass } from './ds/button-class'
 import type {
   ClaimLinkClosed,
   ClaimLinkRead,
@@ -288,26 +291,24 @@ export function TraktScreen({
   inApp?: boolean
 }) {
   const body = (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl py-3xl">
-      {inApp && (
-        <a
-          href={`${MY_TASTE}/importar`}
-          className={formButtonClass({
-            variant: 'option',
-            className: 'self-start',
-          })}
-        >
-          {TRAKT.back}
-        </a>
-      )}
-      <h1 className="font-display text-counter-title">{TRAKT.heading}</h1>
+    <main
+      className={`mx-auto flex w-full max-w-page flex-col gap-6 px-4 pb-10 min-[900px]:pt-6 ${inApp ? 'pt-2' : 'pt-6'}`}
+    >
+      <PageHeader
+        title={TRAKT.heading}
+        back={
+          inApp
+            ? { href: `${MY_TASTE}/importar`, label: TRAKT.back }
+            : undefined
+        }
+      />
       {error && <Alert>{TRAKT.errors[error]}</Alert>}
-      <Slip id="trakt-history" title={TRAKT.title}>
-        <div className="flex flex-col items-start gap-lg">
+      <Panel id="trakt-history" title={TRAKT.title}>
+        <div className="flex flex-col items-start gap-3 text-body-m">
           <TraktBody page={page} />
         </div>
-      </Slip>
-      <p className="text-meta text-ink-2">{TRAKT.notEndorsed}</p>
+      </Panel>
+      <p className="text-caption text-fg-2">{TRAKT.notEndorsed}</p>
     </main>
   )
   if (inApp) return body
@@ -322,10 +323,7 @@ function TraktBody({ page }: { page: TraktPage }) {
     return (
       <>
         <p>{TRAKT.login}</p>
-        <a
-          href="/auth/google"
-          className={formButtonClass({ variant: 'primary' })}
-        >
+        <a href="/auth/google" className={buttonClass()}>
           {TRAKT.google}
         </a>
       </>
@@ -346,21 +344,21 @@ function TraktBody({ page }: { page: TraktPage }) {
         <form
           action={TRAKT_CONNECT}
           method="post"
-          className="flex w-full flex-col items-start gap-lg"
+          className="flex w-full flex-col items-start gap-3"
         >
           <TraktConsent />
-          <label className="flex min-h-touch w-full cursor-pointer items-center gap-md rounded-field bg-surface-2 px-lg py-sm">
+          <label className="flex min-h-touch w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
             <input
               type="checkbox"
               name="consentir"
               value="sim"
               required
-              className="size-5 shrink-0 accent-ink"
+              className="size-5 shrink-0 accent-brand"
             />
             <span>{TRAKT.consent}</span>
           </label>
           <Button type="submit">{TRAKT.connect}</Button>
-          <p className="text-meta text-ink-2">{TRAKT.after}</p>
+          <p className="text-caption text-fg-2">{TRAKT.after}</p>
         </form>
       )}
     </>
@@ -370,11 +368,11 @@ function TraktBody({ page }: { page: TraktPage }) {
 /** What the connection reads and what it sends, apart (#274). */
 function TraktConsent() {
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-3">
       {TRAKT.does.map(({ title, items }) => (
-        <div key={title} className="flex flex-col gap-2xs">
-          <p className="font-display text-field-label">{title}</p>
-          <ul className="flex list-disc flex-col gap-2xs pl-2xl text-evidence">
+        <div key={title} className="flex flex-col gap-1">
+          <p className="font-semibold">{title}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-4">
             {items.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -391,6 +389,7 @@ const CLAIM_KEEPER = {
   title: (name: string) => `Entregar ${name}`,
   lead: (name: string) =>
     `Um link para ${name} entrar com a própria conta Google e ficar com a Pessoa, as Notas e as Sessões. Você continua cuidando desta Pessoa.`,
+  link: 'Link de entrega',
   rules: 'O link vale uma vez, por 7 dias. Fazer outro desliga o anterior.',
   create: 'Criar link',
   createAgain: 'Criar outro link',
@@ -489,19 +488,22 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
   const { live } = page.state
   const action = claimKeeperActionPath(slug)
   return (
-    <Slip id="link-de-reivindicacao" title="Link" lead={CLAIM_KEEPER.rules}>
+    <Panel
+      id="link-de-reivindicacao"
+      title={CLAIM_KEEPER.link}
+      lead={CLAIM_KEEPER.rules}
+    >
       {page.address && (
-        <div className="flex flex-col gap-sm">
+        <div className="flex flex-col gap-2">
           <p>{CLAIM_KEEPER.fresh}</p>
-          <input
+          <Input
             readOnly
             aria-label={CLAIM_KEEPER.fresh}
             value={page.address}
-            className="w-full rounded-field border border-rule bg-surface-2 px-md py-sm font-mono text-meta"
           />
         </div>
       )}
-      <p className="text-ink-2">
+      <p className="text-body-m text-fg-2">
         {live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}
       </p>
       <div className="flex flex-wrap gap-md">
@@ -526,7 +528,7 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
           </MutationForm>
         )}
       </div>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -542,15 +544,11 @@ export function ClaimLanding({
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="bg-case">
-        <p className="mx-auto flex min-h-[56px] max-w-[464px] items-center px-2xl text-case-ink">
-          <Logo variant="bar" height={24} />
-        </p>
-      </header>
-      <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">
+      <BrandBar column="max-w-[464px]" />
+      <main className="mx-auto w-full max-w-[464px] px-4 py-8 sm:pt-14">
         <section
           aria-labelledby="reivindicar"
-          className="flex flex-col gap-2xl rounded-panel border border-rule bg-surface p-2xl text-ink sm:p-3xl"
+          className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
         >
           <LandingBody chave={chave} link={link} refusal={refusal} />
         </section>
@@ -569,7 +567,10 @@ function LandingBody({
   refusal?: ClaimRefusal
 }) {
   const title = (text: string) => (
-    <h1 id="reivindicar" className="font-display text-counter-title">
+    <h1
+      id="reivindicar"
+      className="text-display text-balance font-stretch-condensed"
+    >
       {text}
     </h1>
   )
@@ -577,7 +578,7 @@ function LandingBody({
     return (
       <>
         {title(CLAIM_LANDING.closedTitle)}
-        <Alert className="bg-surface">{CLAIM_LANDING.unavailable}</Alert>
+        <Alert>{CLAIM_LANDING.unavailable}</Alert>
       </>
     )
   if (link.status !== 'valid' || chave === null)
@@ -593,7 +594,7 @@ function LandingBody({
         </p>
         <AppLink
           href="/entrar"
-          className={formButtonClass({ variant: 'option' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {CLAIM_LANDING.enter}
         </AppLink>
@@ -603,13 +604,13 @@ function LandingBody({
     <>
       {title(CLAIM_LANDING.title(link.name))}
       {refusal ? (
-        <Alert className="bg-surface">{CLAIM_LANDING.refusals[refusal]}</Alert>
+        <Alert>{CLAIM_LANDING.refusals[refusal]}</Alert>
       ) : (
         <p className="text-balance">{CLAIM_LANDING.lead(link.name)}</p>
       )}
       <AppLink
         href={claimLoginPath(chave)}
-        className={formButtonClass({ className: 'sm:self-start' })}
+        className={buttonClass({ className: 'sm:self-start' })}
       >
         {CLAIM_LANDING.google}
       </AppLink>
@@ -712,7 +713,7 @@ function Notice({ text }: { text: string }) {
       <AppLink
         key={match.index}
         href={url}
-        className="tap-target text-ink-2 underline underline-offset-2 hover:text-ink"
+        className="tap-target text-fg-2 underline underline-offset-2 hover:text-fg"
       >
         {url}
       </AppLink>,
@@ -721,54 +722,64 @@ function Notice({ text }: { text: string }) {
   }
   parts.push(text.slice(last))
   return (
-    <p className="text-source text-pretty break-words text-ink-2">{parts}</p>
+    <p className="text-caption text-pretty break-words text-fg-2">{parts}</p>
   )
 }
 
+/** A link alone on its line, in a 44px row (#2837). */
 const CREDITS_LINK =
-  'tap-target text-ink-2 underline underline-offset-2 hover:text-ink'
+  'inline-flex min-h-11 items-center self-start text-fg-2 underline underline-offset-2 hover:text-fg'
 
 /** The page itself, the column under the bar. */
-export function Credits({ credits }: { credits: readonly Credit[] }) {
+export function Credits({
+  credits,
+  back,
+}: {
+  credits: readonly Credit[]
+  /** Você, for a Dono. */
+  back?: ScreenBack | undefined
+}) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <PageHead title={CREDITS_PAGE.title} lead={CREDITS_PAGE.lead} />
-      <ul aria-label={CREDITS_PAGE.sources} className="flex flex-col gap-xl">
+    <TextColumn
+      title={CREDITS_PAGE.title}
+      lead={CREDITS_PAGE.lead}
+      back={back}
+      className="gap-6"
+    >
+      <ul aria-label={CREDITS_PAGE.sources} className="flex flex-col gap-4">
         {credits.map(({ source, url, notice }) => (
           <li
             key={source}
-            className="flex flex-col gap-xs border-t border-rule pt-lg"
+            className="flex flex-col gap-1 border-t border-line pt-2"
           >
-            <h2 className="font-display text-row-title">
-              {/* A 44px target that takes the line's height in the layout,
-                  so the name sits on its line. */}
+            <h2 className="text-title-m">
               <AppLink
                 href={url}
-                className="tap-target -my-[11px] inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+                className="inline-flex min-h-11 items-center text-fg underline underline-offset-3"
               >
                 {source === 'TMDB' ? <TmdbLogo /> : source}
               </AppLink>
             </h2>
-            <p className="text-pretty text-ink-2">{CREDIT_USES[source]}</p>
+            <p className="text-pretty text-fg-2">{CREDIT_USES[source]}</p>
             {notice && <Notice text={notice} />}
           </li>
         ))}
       </ul>
-      <AppLink href={NOTICES_PATH} className={`self-start ${CREDITS_LINK}`}>
+      <AppLink href={NOTICES_PATH} className={CREDITS_LINK}>
         {CREDITS_PAGE.notices}
       </AppLink>
       <section
         aria-labelledby="codigo-fonte"
-        className="flex flex-col gap-xs border-t border-rule pt-lg"
+        className="flex flex-col gap-1.5 border-t border-line pt-4"
       >
-        <h2 id="codigo-fonte" className="font-display text-row-title">
+        <h2 id="codigo-fonte" className="text-title-m">
           {CREDITS_PAGE.source}
         </h2>
-        <p className="text-pretty text-ink-2">{CREDITS_PAGE.sourceText}</p>
-        <AppLink href={SOURCE_URL} className={`self-start ${CREDITS_LINK}`}>
+        <p className="text-pretty text-fg-2">{CREDITS_PAGE.sourceText}</p>
+        <AppLink href={SOURCE_URL} className={CREDITS_LINK}>
           {CREDITS_PAGE.sourceLink}
         </AppLink>
       </section>
-    </main>
+    </TextColumn>
   )
 }
