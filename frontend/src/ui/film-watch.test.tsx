@@ -576,7 +576,7 @@ it.each(['restricted', 'missing', 'unreadable'])(
       expect(result.current.replacement?.source.next).toBe(next)
       expect(result.current.audioResults[next]).toBe('pending')
       expect(result.current.recovering).toBe(
-        `Procurando em alemão, ${next - 1} de 5`,
+        `Procurando em 5 fontes em alemão ao mesmo tempo · ${next - 2} ${next === 3 ? 'descartada' : 'descartadas'}`,
       )
       const video = document.createElement('video')
       if (next === 5)
@@ -988,7 +988,9 @@ it('counts the files in her language and goes on in another when she asks (#2703
   await act(async () => {
     void result.current.play(0)
   })
-  expect(result.current.recovering).toBe('Procurando em alemão, 2 de 3')
+  expect(result.current.recovering).toBe(
+    'Procurando em 3 fontes em alemão ao mesmo tempo · 1 descartada',
+  )
   avoiding = true
   await act(async () => result.current.watchAnotherLanguage?.())
   expect(asked.at(-1)).toMatchObject({ avoidAudio: 'de', from: 0 })

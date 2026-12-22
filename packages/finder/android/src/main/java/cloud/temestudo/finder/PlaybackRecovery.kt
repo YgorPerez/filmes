@@ -8,9 +8,20 @@ package cloud.temestudo.finder
 internal object PlaybackRecovery {
     fun attemptNote(n: Int) = "Tentando fonte compatível · tentativa $n"
 
-    /** The files in the wanted language, while the play tries them (#2703): "Procurando em alemão, 4 de 15". */
-    fun languageNote(code: String, tried: Int, total: Int) =
-        "Procurando em ${inSentence(code)}, ${minOf(tried + 1, total)} de $total"
+    /**
+     * The files in the wanted language, searched side by side (#2703, #2801):
+     * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas".
+     */
+    fun languageNote(code: String, tried: Int, total: Int): String {
+        val discarded = minOf(tried, total)
+        return "Procurando em $total ${if (total == 1) "fonte" else "fontes"} em ${inSentence(code)}" +
+            (if (total == 1) "" else " ao mesmo tempo") +
+            when (discarded) {
+                0 -> ""
+                1 -> " · 1 descartada"
+                else -> " · $discarded descartadas"
+            }
+    }
 
     /** None of them opened: which language plays instead, when the file says it. */
     fun missedNote(code: String, playing: String?) = "Nenhuma fonte abriu em ${inSentence(code)}. " +

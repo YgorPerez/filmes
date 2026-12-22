@@ -3,11 +3,16 @@ import { withObserver } from '@filmes/engine/sqlite-observer'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   accountShelves,
+  type AdminJobs,
   castVotes,
   choiceSettingsSet,
+  makeAdminJobs,
   makeEngine,
   recommendSession,
+  shelfPage,
   tvPosition,
+  type Vars,
+  warmHomes,
   watchlistAdd,
 } from '../../src/index.ts'
 import { type Fixture, useFixture } from '../fixture.ts'
@@ -17,8 +22,8 @@ import { viewingFixture } from './support.ts'
 // The home's shelves (#2632): one computation per Pessoa while her taste
 // data stays the same, shared by the loads that ask meanwhile.
 
-const homeEngine = (vars: ReturnType<typeof useFixture>['vars']) => {
-  const engine = makeEngine(vars)
+const homeEngine = (vars: Vars, options?: Pick<AdminJobs, 'home'>) => {
+  const engine = makeEngine(vars, options)
   onTestFinished(() => engine.dispose())
   let computed = 0
   const load = async (person: string) => {
@@ -101,10 +106,11 @@ test('a Session of others costs no computation, and each change in hers does', a
   expect(home.computed()).toBe(3)
 })
 
-test('new settings show at once, even when they land while the old shelves are computed', async () => {
+test('new settings show at once, even when they land while the old home is computed', async () => {
   const f = useFixture()
+  const before = await homeEngine(f.vars).load('bruno')
   const home = homeEngine(f.vars)
-  const [before, saved] = await Promise.all([
+  const [, saved] = await Promise.all([
     home.load('bruno'),
     home.engine.run(
       choiceSettingsSet({
@@ -194,4 +200,78 @@ test('with many Notas, other requests get a turn while the taste sample is read,
     ['tt9005501', { value: 3.8, confidence: 0.43 }],
     ['tt9004803', { value: 2.65, confidence: 0.43 }],
   ])
+})
+
+/** A home whose rows come from the worker thread, as in the app, and what
+ * was asked of it. */
+const workerHome = (vars: Vars) => {
+  const jobs = makeAdminJobs(vars)
+  onTestFinished(() => jobs.dispose())
+  const asked: Parameters<AdminJobs['home']>[0][] = []
+  const home = homeEngine(vars, {
+    home: (request) => {
+      asked.push(request)
+      return jobs.home(request)
+    },
+  })
+  return { ...home, asked }
+}
+
+test('the worker thread gives the same home, in one job, and its shelves serve the pages', async () => {
+  const f = useFixture()
+  const home = workerHome(f.vars)
+  const rows = await home.load('bruno')
+  expect(rows).toEqual(await homeEngine(f.vars).load('bruno'))
+  await home.load('bruno')
+  const page = await home.engine.run(
+    shelfPage({ person: 'bruno', shelf: 'para-voce' }),
+  )
+  expect(page).toEqual(
+    await f.run(shelfPage({ person: 'bruno', shelf: 'para-voce' })),
+  )
+  expect(home.asked).toEqual([{ person: 'bruno', shelves: true, shows: {} }])
+})
+
+test('new settings ask the worker again, and the old shelves are gone', async () => {
+  const f = useFixture()
+  const home = workerHome(f.vars)
+  await home.load('bruno')
+  await home.engine.run(
+    choiceSettingsSet({
+      person: 'bruno',
+      settings: { film: { min_rating: 9 } },
+    }),
+    { owner: 'bruno' },
+  )
+  expect(await home.load('bruno')).toEqual(
+    await homeEngine(f.vars).load('bruno'),
+  )
+})
+
+test("a failed job is the home's error, and the next load asks again", async () => {
+  const f = useFixture()
+  const jobs = makeAdminJobs(f.vars)
+  onTestFinished(() => jobs.dispose())
+  let failing = true
+  const { engine } = homeEngine(f.vars, {
+    home: async (request) =>
+      failing
+        ? { exitCode: 1, output: { error: { code: 'internal', message: 'x' } } }
+        : jobs.home(request),
+  })
+  const failed = await engine.run(accountShelves('bruno'))
+  expect(failed).toMatchObject({ output: { error: { message: 'x' } } })
+  failing = false
+  expect((await engine.run(accountShelves('bruno'))).exitCode).toBe(0)
+})
+
+test('the homes made ahead are the ones of who was active last, and cost their first load nothing', async () => {
+  const f = useFixture()
+  const home = workerHome(f.vars)
+  const warmed = await home.engine.run(warmHomes)
+  expect(warmed).toEqual({ exitCode: 0, output: home.asked.length })
+  const people = home.asked.map((request) => request.person)
+  expect(people).toContain('bruno')
+  await home.load('bruno')
+  expect(home.asked).toHaveLength(people.length)
 })
