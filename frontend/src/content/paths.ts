@@ -446,8 +446,8 @@ export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`
 
-/** The home with her Prateleiras drawn by the server (#1280): the
- * browser without the script cannot take them streamed in. */
+/** The home with her Prateleiras drawn by the server (#1280), where
+ * "Tentar novamente" leads when none came. */
 export const SHELVES_NOW_PATH = '/?prateleiras=agora'
 
 /** The path whose tab the bar marks: another Pessoa's queue (`?de=`, from her import page) is hers, under Pessoas, though
@@ -951,8 +951,8 @@ export const filmRatingPath = (film: string) =>
 export const tmdbFilmUrl = (tmdbId: number) =>
   `https://www.themoviedb.org/movie/${tmdbId}`
 
-// Meu gosto's parts (#926, map #919). Meu gosto holds only her taste, in two tabs, each a link (`?aba=`) that works
-// without the JavaScript (#1419, map #1209): Gosto is the page as it opens; O que você disse holds what she said of
+// Meu gosto's parts (#926, map #919). Meu gosto holds only her taste, in two tabs, each a link (`?aba=`) (#1419, map
+// #1209): Gosto is the page as it opens; O que você disse holds what she said of
 // her taste (the Vetos, the Declarados and the Relatos), where the Ajustes were until they went into Como o app
 // escolhe (#1300). Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
 // browsers' Avisos, who keeps her, whom she blocks and, last, Excluir minha conta) are pages of their own, reached

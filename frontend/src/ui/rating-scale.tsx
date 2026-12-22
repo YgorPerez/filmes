@@ -22,7 +22,7 @@ const RATING_SCALE = {
 // Two ways in. With `name`, the cells are radios of a form that posts before the JavaScript (`formValue` gives each
 // one's value, `none` adds the "sem Nota" option). With `onRate`, they are buttons that rate on a tap, `value`
 // pressed. With `submit` (#970), they are the form's submit buttons, each posting its Nota as that field: one tap
-// rates, with or without the JavaScript. A checked "sem Nota" takes the one chosen look, the velvet outline on the
+// rates. A checked "sem Nota" takes the one chosen look, the velvet outline on the
 // light velvet (#1350, #1423), and the filled velvet stays the screen's action.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const

@@ -1296,12 +1296,10 @@ function FilmPageActions({
         address={address}
         login={login}
         action={action}
-        hydrated={hydrated}
         panel={panel}
         toggle={toggle}
         extra={extra}
       />
-      {!hydrated && <ShareField url={address} />}
       <FilmActionStatus
         notice={notice}
         refusal={refusal}
@@ -1328,13 +1326,12 @@ function FilmPageActions({
   )
 }
 
-/** Quero ver, Vi, Compartilhar (once the page runs its script) and Mais. */
+/** Quero ver, Vi, Compartilhar and Mais. */
 function ActionRow({
   page,
   address,
   login,
   action,
-  hydrated,
   panel,
   toggle,
   extra,
@@ -1343,14 +1340,11 @@ function ActionRow({
   address: string
   login: string
   action: string
-  hydrated: boolean
   extra: string
 } & ReturnType<typeof useRowPanel>) {
   const { viewer } = page
   return (
-    <div
-      className={`grid items-start gap-1 ${hydrated ? 'grid-cols-4' : 'grid-cols-3'}`}
-    >
+    <div className="grid grid-cols-4 items-start gap-1">
       <WantAction viewer={viewer} action={action} login={login} />
       <SeenToggle
         viewer={viewer}
@@ -1359,15 +1353,13 @@ function ActionRow({
         open={panel === 'seen'}
         onToggle={() => toggle('seen')}
       />
-      {hydrated && (
-        <ShareButton
-          url={address}
-          title={page.title}
-          text={page.title}
-          icon={<Icon name="share" size={20} />}
-          className={ROW_ACTION}
-        />
-      )}
+      <ShareButton
+        url={address}
+        title={page.title}
+        text={page.title}
+        icon={<Icon name="share" size={20} />}
+        className={ROW_ACTION}
+      />
       <button
         type="button"
         aria-expanded={panel === 'more'}
@@ -1715,7 +1707,7 @@ function FilmWhy({
     declared,
     vetoPending,
   )
-  // Without the JavaScript, "Agora não" does nothing: both stay.
+  // Before the JavaScript, "Agora não" does nothing: both stay.
   const showVeto = vetoPending && (declared !== null || skipped || !live)
   const side = sideOfRating(rating)
   return (
@@ -2071,26 +2063,11 @@ function FilmLinks({
 }
 
 // What the film's page has that the Galeria's sheet does not (#1175): under the title, the shortcuts to its sections
-// and the share button; and, for whoever opens it without a Conta, the way in where her own part would be. All of it
-// works without the JavaScript: the shortcuts are anchors, the share button is then a field with the link, and each
-// action is a link to `/entrar`, which comes back to the page.
+// and the share button; and, for whoever opens it without a Conta, the way in where her own part would be: each action
+// is a link to `/entrar`, which comes back to the page.
 
 const SHORTCUT =
   'inline-flex min-h-11 items-center rounded-sm px-2 text-control-s text-brand-ink no-underline underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
-
-/** The link to select by hand, while there is no JavaScript to share or copy it. */
-function ShareField({ url }: { url: string }) {
-  return (
-    <label className="flex basis-full flex-col gap-1 text-caption text-fg-2">
-      {FILM_PAGE.shareField}
-      <input
-        readOnly
-        value={url}
-        className="min-h-11 w-full rounded-md border border-line-strong bg-raised px-3 text-body-m text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-      />
-    </label>
-  )
-}
 
 function focusSection(button: HTMLButtonElement, section: FilmSection) {
   const target = button
@@ -2116,7 +2093,6 @@ function FilmShortcuts({
   /** The film's title, which the share sheet says. */
   title: string
 }) {
-  const hydrated = useHydrated()
   return (
     <div className="-mt-4 flex flex-wrap items-start gap-x-2 gap-y-1">
       {sections.length > 0 && (
@@ -2147,7 +2123,7 @@ function FilmShortcuts({
           </ul>
         </nav>
       )}
-      {!url ? null : hydrated ? (
+      {url && (
         <div className="ml-auto">
           <ShareButton
             url={url}
@@ -2156,8 +2132,6 @@ function FilmShortcuts({
             className={buttonClass({ variant: 'secondary' })}
           />
         </div>
-      ) : (
-        <ShareField url={url} />
       )}
     </div>
   )
@@ -2801,7 +2775,7 @@ function WhyLines({
 }
 
 /** "Como chegamos nisso" under her Nota prevista, folded (#2153): the
- * sentences the phone and the TV say too, without JavaScript. */
+ * sentences the phone and the TV say too. */
 function TitleBreakdown({ breakdown }: { breakdown: PredictionBreakdownView }) {
   return (
     <details className="group text-evidence">
@@ -2922,7 +2896,7 @@ function FilmViewSkeleton() {
 // that goes elsewhere (the Diário, a new Sessão) goes there. The film's own page, read ahead when "Abrir página" came
 // into view (`client-links.ts`), is read again after each answer, so it opens with what the sheet just did (#1039). A
 // name in it leads to `/nome/<QID>`, and Back opens the sheet again on the same film (#1534, `film-sheet-back.ts`).
-// Without the JavaScript the poster is a link to the page.
+// Before the JavaScript the poster is a link to the page.
 
 type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
 

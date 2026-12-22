@@ -235,7 +235,7 @@ type ActionFormProps = {
   className?: string
   busy?: string
   /** The field the server refused, when this form came back refused
-   * without the JavaScript (#273): marked from the start. */
+   * from a plain post (#273): marked from the start. */
   problem?: FieldProblem | null
   /** After a post that went through, before the page reloads: an edit
    * closes (#330). */
@@ -507,7 +507,7 @@ function useRemoveAsking(onAsking: ((asking: boolean) => void) | undefined) {
   return { asking, toggle, confirm, ask, keep }
 }
 
-/** A form that opens on demand, as a `<details>`: no JavaScript needed. */
+/** A form that opens on demand, as a `<details>`. */
 export function Disclosure({
   id,
   summary,

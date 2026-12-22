@@ -41,7 +41,7 @@ export const Route = createFileRoute('/participar/')({
         : undefined,
   }),
   // Her Quem já viu? is a Recomendação of its own (#1059): the first load
-  // and the page without the JavaScript wait for it, on the server, in
+  // and the page before the JavaScript wait for it, on the server, in
   // the loader's data, there at hydration; in the
   // browser, a tap on her name shows her films first, and the screen asks
   // for it once the page is in. Once she pressed Pronto, the grid waits

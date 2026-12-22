@@ -2,13 +2,13 @@
 // films, as Bruno: a genre from the chip menus and "Não vi" narrow it and go
 // into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
-// opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
+// opens the film's page. The rating mode (#569) and the poster's
 // Já vi (#562), "Quero ver" (#566) and Indicação (#567) write for Pessoas
 // of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personView, recommend, recommendSession } from '@filmes/engine'
-import { type Locator, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -47,9 +47,6 @@ const posters = (page: Page) =>
     .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
     .getByRole('listitem')
 
-/** The plain form of the filters, before the script (#989). */
-const filters = (page: Page) => page.getByRole('search', { name: 'Filtros' })
-
 /** The filter sheet (#989): "Filtros" in the rating mode, "Mais filtros"
  * on Explorar (#1478). */
 const sheet = (page: Page, name = 'Filtros') =>
@@ -80,18 +77,6 @@ async function pick(page: Page, menu: string, choice: string) {
   }).toPass()
   await link.click()
 }
-
-/** A plain form's way of a value (`Incluir Drama`, a three-way radio,
- * #1294): it is drawn by its label. */
-const box = (page: Page, name: string) =>
-  filters(page)
-    .locator('label')
-    .filter({ has: page.getByRole('radio', { name }) })
-
-/** The "Não vi" of a segmented control: its radio is hidden under the
- * label, which takes the tap. */
-const notSeen = (scope: Locator) =>
-  scope.locator('label').filter({ hasText: /^Não vi$/ })
 
 /** Bruno gave a Nota to O Farol de Areia, a Drama: "Não vi" leaves it out. */
 const farolIsOut = (page: Page) =>
@@ -966,59 +951,6 @@ test('a poster nominates a film for her open Session', async ({
   // Her own Indicação names her "você" (#935).
   await page.goto(`/sessoes/${opened.session.id}`)
   await expect(page.getByText('indicado por você')).toBeVisible()
-})
-
-test.describe('without JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test(
-    'the first 125 kB of HTML include quick filters and a film link',
-    { tag: '@layout' },
-    async ({ page }, info) => {
-      await loginAsBruno(page)
-      // One second of uncompressed HTML at 1 Mbps. Hold the rest back
-      // to exercise the controls independently of the full filter form.
-      await page.route('**/explorar', async (route) => {
-        const html = await (await route.fetch()).body()
-        await route.fulfill({
-          contentType: 'text/html',
-          body: html.subarray(0, 125_000),
-        })
-      })
-      await page.goto('/explorar')
-      await snap(page, info, 'early')
-      await expect(
-        page.locator('details[name="explorar-filtros"] > summary').first(),
-      ).toBeVisible()
-      await expect(
-        posters(page).first().locator('a[href^="/filme/"]').first(),
-      ).toBeVisible()
-      await page
-        .locator('details[name="explorar-filtros"] > summary')
-        .first()
-        .click()
-      await expect(
-        page.getByRole('link', { name: 'Drama', exact: true }),
-      ).toBeVisible()
-    },
-  )
-
-  test('the filters are a form', async ({ page }) => {
-    await loginAsBruno(page)
-    await page.goto('/explorar')
-
-    await page.getByText('Mais filtros', { exact: true }).click()
-    // A group of more than 8 values is a fold of its own (#1294).
-    await filters(page).locator('summary', { hasText: 'Gênero' }).click()
-    await box(page, 'Incluir Drama').click()
-    await notSeen(filters(page)).click()
-    await filters(page).getByRole('button', { name: 'Aplicar filtros' }).click()
-
-    // Drama's own field says "só" (#1294); the Galeria reads it as genero.
-    await expect(page).toHaveURL(/\/explorar\?.*genero(~|%7E)Drama=so/)
-    await expect(page).toHaveURL(/visto=nao/)
-    await farolIsOut(page)
-  })
 })
 
 test('Avaliar records a saga and refreshes the child’s Nota count', async ({

@@ -78,7 +78,7 @@ import type { QueueActionCommand } from './operations'
 
 // The list filters of the filter sheet (#989, map #985) as fields of a form or of an address: each list filter of the
 // engine (`ListFilters`, #988) is two fields, the values to include and the values to exclude, each a repeated field
-// or a comma list. A GET form with no JavaScript sends them as they are, and the sheet's state (`FilterState`, a
+// or a comma list. A GET form sends them as they are, and the sheet's state (`FilterState`, a
 // value per group set to `include` or `exclude`) reads and writes the same fields. The Galeria and Nova Sessão name
 // some fields apart: Nova Sessão's `idioma` and `servico` were taken before (the Restrição of the language and Só o
 // que temos), and its Clima, tag and person fields are the Restrições that were there (`so-climas`, `so-tags`,

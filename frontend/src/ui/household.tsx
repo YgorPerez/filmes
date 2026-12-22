@@ -117,7 +117,7 @@ import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './billboard-lines'
 
 // A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation under it, whose button is the danger one.
 // A danger outline on every row of Quem está, the Coleção and Queremos ver read as alarm; the colour waits for the
-// step that removes. Without the JavaScript, the fold is a plain <details> and the form inside it a plain post.
+// step that removes. Before the JavaScript, the fold is a plain <details> and the form inside it a plain post.
 
 function RemoveFold({
   label,
