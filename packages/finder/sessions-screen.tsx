@@ -40,7 +40,11 @@ export function SessionsScreen(props: SessionsScreenProps) {
   const { access, back, open } = props
   const list = useRead(useCallback(() => access.sessions(), [access]))
   return (
-    <ScrollView contentContainerClassName="gap-4">
+    <ScrollView
+      // The app's frame gives the margin; the ring needs its room (#2709).
+      className="-mx-5"
+      contentContainerClassName="gap-4 px-5 py-1"
+    >
       <BackLink preferred={false} label="Início" onPress={back} />
       <PageTitle>Sessões</PageTitle>
       <AskFilm {...props} />

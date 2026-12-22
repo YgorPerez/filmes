@@ -175,13 +175,17 @@ export function SessionScreen(props: SessionScreenProps) {
       // The app's frame already gives the margin (#2885); this scroll
       // takes it over, so the posters still reach the screen's edges.
       className={choosing ? undefined : '-mx-5'}
-      contentContainerClassName={choosing ? 'flex-1' : 'gap-4 px-5'}
+      contentContainerClassName={choosing ? 'flex-1' : 'gap-4 px-5 py-1'}
     >
       {!choosing &&
         (!view?.shared || billboard || !view.canVote || view.matches) && (
           // The Sessão's own next step takes the TV's focus once it shows.
           <BackLink
-            preferred={!view || (view.shared && !view.canVote && !view.tonight)}
+            // A boolean always: without one BackLink takes the focus (#2709).
+            preferred={
+              !view ||
+              (!!view.shared && !view.canVote && !view.tonight && !view.matches)
+            }
             label={backLabel}
             onPress={back}
           />
@@ -349,10 +353,11 @@ function SessionBody({
           </PageTitle>
           <Text className={body}>{sharedVoting.count(turn.films.length)}</Text>
           <Choice
+            primary
             preferred
             onPress={() => void act(voter.person, 'begin', film.id)}
           >
-            <Text className={label}>Sou {voter.name}, começar</Text>
+            <Text className={primaryLabel}>Sou {voter.name}, começar</Text>
           </Choice>
           {replay}
           <Choice quiet onPress={() => setBillboard(true)}>

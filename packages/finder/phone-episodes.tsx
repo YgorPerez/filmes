@@ -100,7 +100,7 @@ export function SeasonSelector({
             ))}
           </ScrollView>
           <Choice quiet onPress={() => open(false)}>
-            <Text className={link}>Fechar temporadas</Text>
+            <Text className={link + ' text-center'}>Fechar temporadas</Text>
           </Choice>
         </View>
       )}

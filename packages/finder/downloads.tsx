@@ -393,7 +393,7 @@ export function DownloadAction({
                   </Text>
                 </Choice>
                 <Choice quiet onPress={cancel}>
-                  <Text className={label}>Cancelar</Text>
+                  <Text className={label + ' text-center'}>Cancelar</Text>
                 </Choice>
               </View>
             </ScrollView>

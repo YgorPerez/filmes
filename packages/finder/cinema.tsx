@@ -914,10 +914,19 @@ export function Catalog({
             <Text className={body}>
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
-            {retry && recovery !== 'pending' && (
+            {retry && (tv || recovery !== 'pending') && (
               <View className={tv ? 'items-start' : undefined}>
-                <Button variant="primary" focusable onPress={retry}>
-                  <Words>Tentar novamente</Words>
+                {/* The TV's remote stays here while it tries: with no
+                    shelves there is nothing else on the page to stand on. */}
+                <Button
+                  variant="primary"
+                  focusable
+                  hasTVPreferredFocus={tv}
+                  onPress={recovery === 'pending' ? undefined : retry}
+                >
+                  <Words>
+                    {recovery === 'pending' ? 'Tentando…' : 'Tentar novamente'}
+                  </Words>
                 </Button>
               </View>
             )}
@@ -1070,6 +1079,10 @@ export function Catalog({
                           hasTVPreferredFocus={landing}
                           onFocus={(event) => {
                             last.current = event.currentTarget as ViewNode
+                            // The title she finished left Continuar
+                            // assistindo with its row: the card that took
+                            // the focus may be out of sight (#2709).
+                            if (landing) page.bring(last.current)
                             show({ id: item.id, row: row.key })
                             leaveCards(false)
                             expand(false)

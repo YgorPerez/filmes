@@ -374,6 +374,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val appeared = active && !prepared
         this.playing = playing && active
         prepared = active
+        finished = active && !playing && duration > 0 && at >= duration - END_MS
         displayAction(this.playing)
         bar.isEnabled = duration > 0 && active
         if (bar.max != duration) {
@@ -389,7 +390,9 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         if (this.playing != was && shown) scheduleHide()
     }
 
-    private val paused get() = prepared && !playing
+    /** At the title's end the controls stay, for play watches it again: it is over, not paused. */
+    private var finished = false
+    private val paused get() = prepared && !playing && !finished
 
     /** The transport and the bottom band need a title; the pause screen shows once the controls fade. */
     private fun bands() {
@@ -414,7 +417,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     val captionBottom get() = if (shown && height > 0) bottom.height.toFloat() / height else 0f
     val shown get() = chrome.visibility == VISIBLE
 
-    private val hideLater = Runnable { if (prepared && !panel.isOpen) hide(idle = true) }
+    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished) hide(idle = true) }
 
     private fun scheduleHide() {
         removeCallbacks(hideLater)
@@ -545,6 +548,11 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         removeCallbacks(hidePreview)
         removeCallbacks(rest)
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** How near the end counts as the end: the last frame may stop a moment short. */
+        const val END_MS = 500
     }
 
     private fun time(ms: Int): String {

@@ -200,7 +200,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val warmup by lazy {
         TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
             val asking = FinderRequests(LiveSocket.http, store)
-            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }) { body ->
+            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }, asking::cancelResolution) { body ->
                 store.deviceToken()?.let { asking.resolve(it, body) }
             }
         }

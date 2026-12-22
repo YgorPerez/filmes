@@ -20,8 +20,12 @@ class SourceWarmupTest {
     private var list: JSONObject? = null
     /** Runs a search only when the test says so. */
     private val jobs = ArrayDeque<Runnable>()
-    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }) {
+    private var stops = 0
+    /** What she does while the resolver looks. */
+    private var meanwhile = {}
+    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { stops++ }) {
         asked += it
+        meanwhile()
         list
     }
 
@@ -63,6 +67,15 @@ class SourceWarmupTest {
         run()
         assertEquals(listOf('b'), removed())
         assertEquals(1, fake.stops)
+    }
+
+    @Test fun leavingThePageDuringTheSearchStopsIt() {
+        list = answer(file('b', 1, "de"))
+        meanwhile = { warmup.leave() }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(1, stops)
+        assertTrue(created().isEmpty())
     }
 
     @Test fun anotherTitleKeepsOnlyWhatItSharesWithTheLast() {
