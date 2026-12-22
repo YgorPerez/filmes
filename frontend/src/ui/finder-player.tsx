@@ -2010,11 +2010,11 @@ function useCommittedSource(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
       if (!video) return attached
+      const unreadable = Boolean(converted)
+      const file = { url, fileId, scope, torrent, unreadable }
       if (!fileStart) {
         if (video.getAttribute('src') === url) return attached
-        const stop = afterWorker({ url, fileId, scope, torrent }, () =>
-          video.setAttribute('src', url),
-        )
+        const stop = afterWorker(file, () => video.setAttribute('src', url))
         return () => {
           stop()
           attached?.()
@@ -2022,9 +2022,7 @@ function useCommittedSource(
       }
       const stop = keepsStart(video, url)
         ? undefined
-        : afterWorker({ url, fileId, scope, torrent }, () =>
-            startFile(video, url, fileStart, converted),
-          )
+        : afterWorker(file, () => startFile(video, url, fileStart, converted))
       return () => {
         stop?.()
         attached?.()
@@ -2035,51 +2033,82 @@ function useCommittedSource(
   )
 }
 
+type WorkerFile = {
+  url: string
+  fileId?: string
+  scope: string
+  torrent: boolean
+  /** A Real-Debrid link: it never lets a page read it (#2879). */
+  unreadable: boolean
+}
+
+/** Whether the page may read the link, as the service worker's cache needs. */
+async function readable(url: URL, signal: AbortSignal) {
+  try {
+    const { ok, body } = await fetch(url, {
+      headers: { Range: 'bytes=0-0' },
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+    })
+    void body?.cancel().catch(() => undefined)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 /** Starts once the service worker knows the file, or at once when it has
- * nothing to do with it; gives what cancels a start still waiting. */
-function afterWorker(
-  {
-    url,
-    fileId,
-    scope,
-    torrent,
-  }: { url: string; fileId?: string; scope: string; torrent: boolean },
-  start: () => void,
-) {
+ * nothing to do with it; gives what cancels a start still waiting. The
+ * browser reads a link the page may not read by itself from its first byte:
+ * it refuses the next range of one whose start the worker fetched. */
+function afterWorker(file: WorkerFile, start: () => void) {
+  const { url, fileId, scope, torrent, unreadable } = file
   const worker = navigator.serviceWorker?.controller
   const resolved = new URL(url, location.href)
+  const outside = !torrent && resolved.origin !== location.origin
   if (
     !worker ||
     !fileId ||
-    (!torrent &&
-      resolved.protocol !== 'https:' &&
-      resolved.origin !== location.origin)
+    (outside && (unreadable || resolved.protocol !== 'https:'))
   ) {
     start()
     return () => undefined
   }
-  // Do not let the first range outrun registration. An older worker
-  // may not understand the message, so never block playback on it.
-  const channel = new MessageChannel()
-  const stop = () => {
-    channel.port1.close()
-    window.clearTimeout(deadline)
+  const left = new AbortController()
+  const { signal } = left
+  const register = () => {
+    // Do not let the first range outrun registration. An older worker
+    // may not understand the message, so never block playback on it.
+    const channel = new MessageChannel()
+    const ready = () => {
+      if (signal.aborted) return
+      left.abort()
+      start()
+    }
+    const deadline = window.setTimeout(ready, 250)
+    signal.addEventListener('abort', () => {
+      channel.port1.close()
+      window.clearTimeout(deadline)
+    })
+    channel.port1.onmessage = ready
+    try {
+      worker.postMessage(
+        { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
+        [channel.port2],
+      )
+    } catch {
+      ready()
+    }
   }
-  const ready = () => {
-    stop()
-    start()
-  }
-  const deadline = window.setTimeout(ready, 250)
-  channel.port1.onmessage = ready
-  try {
-    worker.postMessage(
-      { type: 'finder-video', url: resolved.href, scope, fileId, torrent },
-      [channel.port2],
-    )
-  } catch {
-    ready()
-  }
-  return stop
+  if (outside)
+    void readable(resolved, signal).then((ok) => {
+      if (signal.aborted) return
+      if (ok) register()
+      else start()
+    })
+  else register()
+  return () => left.abort()
 }
 
 /** The media events of an element built before React put it in the page. */

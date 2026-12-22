@@ -8,8 +8,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { createContext, use, type JSX, type ReactNode } from 'react'
-import { OutsideShell } from '../outside-shell'
-import { AppShell, type ShellOwner } from '../shell'
+import { AppShell, OpenShell, type ShellOwner } from '../shell'
 
 // The frame of a screen's Web story (`Screens/<Screen>/Web`, #2723): the
 // page's piece, fed by props, at the screen's address under a router, in the
@@ -57,7 +56,12 @@ function framed(frame: Frame, path: string, children: ReactNode) {
         {children}
       </AppShell>
     )
-  if (frame === 'visitor') return <OutsideShell>{children}</OutsideShell>
+  if (frame === 'visitor')
+    return (
+      <OpenShell owner={null} path={path}>
+        {children}
+      </OpenShell>
+    )
   return children
 }
 

@@ -47,7 +47,7 @@ async function playFile(
     await route.fulfill({
       json: {
         ...original,
-        url: `http://localhost:${GOOGLE_PORT}/${file}`,
+        url: new URL(file, `http://localhost:${GOOGLE_PORT}/`).href,
         remux,
         originalAudio: language && [language],
         sourceDetails: undefined,
@@ -751,3 +751,37 @@ test('while the converter is out, the link plays as the browser plays it, and th
   expect(searches).toBe(1)
   await expect(page.getByText(/alemão/i).first()).toBeVisible()
 })
+
+for (const converted of [undefined, ['en']])
+  test(`a link no page may read is fetched by the browser alone, never by the service worker (${converted ? 'Real-Debrid' : 'any other'})`, async ({
+    page,
+    context,
+  }) => {
+    // The browser refuses the middle of such a file to a page whose service
+    // worker fetched its start (Opaque Response Blocking).
+    const media = 'https://media.example/audio-tracks.mkv'
+    const readers: string[] = []
+    await context.route(media, async (route) => {
+      const request = route.request()
+      const by = request.serviceWorker() ? 'worker' : request.resourceType()
+      readers.push(by)
+      if (by !== 'media') return route.abort()
+      const response = await route.fetch({
+        url: `http://localhost:${GOOGLE_PORT}/no-cors/audio-tracks.mkv`,
+      })
+      await route.fulfill({ response })
+    })
+    await loginAsBruno(page)
+    await page.waitForFunction(() => navigator.serviceWorker.controller)
+    const video = await playFile(page, media, {
+      language: 'en',
+      position: 7000,
+      remux: true,
+      converted,
+    })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(9)
+    expect(readers).toContain('media')
+    expect(readers).not.toContain('worker')
+  })

@@ -23,6 +23,16 @@ test(
   async ({ page }) => {
     // Hoje is open (#2063): its Entrar comes back to it.
     await page.goto('/')
+    // The bar and the page share one left edge.
+    const mark = await page
+      .getByRole('banner')
+      .getByRole('link')
+      .first()
+      .boundingBox()
+    const title = await page
+      .getByRole('heading', { name: /^Entre e o Finder/ })
+      .boundingBox()
+    expect(mark!.x).toBeCloseTo(title!.x, 0)
     await page
       .getByRole('banner')
       .getByRole('link', { name: 'Entrar', exact: true })
