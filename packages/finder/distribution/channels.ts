@@ -62,6 +62,20 @@ function history(channel: string): Release[] {
   const file = join(root, channel, 'versions.json')
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
 }
+/** The certificate the app checks its updates with (#2757): public, and the
+ * build needs it, so the source archive carries it. */
+const CERTIFICATE = /^([^/]+\/)?packages\/finder\/certs\/updates\.pem$/
+
+/** Whether `path` in the archive is that certificate, byte for byte: any other
+ * file under its name could be a key. */
+function isCertificate(archive: string, path: string) {
+  return (
+    CERTIFICATE.test(path) &&
+    execFileSync('tar', ['xzOf', archive, '--', path]).equals(
+      readFileSync(new URL('../certs/updates.pem', import.meta.url)),
+    )
+  )
+}
 function stage() {
   const folder = join(lock, 'release')
   mkdirSync(folder)
@@ -93,10 +107,11 @@ function stage() {
       'Missing license or attribution',
     )
   assert(
-    !entries.some((path) =>
-      /(^|\/)(\.env(\..*)?|local\.properties|[^/]+\.(jks|keystore|p12|pem|key))$/i.test(
-        path,
-      ),
+    !entries.some(
+      (path) =>
+        /(^|\/)(\.env(\..*)?|local\.properties|[^/]+\.(jks|keystore|p12|pem|key))$/i.test(
+          path,
+        ) && !isCertificate(archive, path),
     ),
     'Review private files in source archive',
   )

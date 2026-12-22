@@ -6,11 +6,14 @@
 //   node frontend/scripts/app-update.ts publish <dir>   (VPS_* as for vps.ts)
 //
 // `prepare` writes `<dir>/update.json`: the manifest the site serves
-// (`frontend/src/platform/app-updates.ts`) without its URLs, with an id
-// taken from the files, so the same JS is the same update. `publish` sends
-// it only when the VPS serves another one.
+// (`frontend/src/platform/app-updates.ts`) without its URLs, with the hash of
+// its JS and assets in `content`. `publish` sends it only when the update the
+// VPS serves has other content. The id and the date are new at each `prepare`:
+// the app takes only an update newer than the one it runs, and keeps the date
+// of an id it already has, so JS that comes back in a revert is a new update
+// (#2867).
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,16 +56,16 @@ function asset(dir: string, path: string, contentType: string, ext: string) {
   }
 }
 
-/** An id in the shape of a UUID, from what the app would download. */
-function idOf(hashes: readonly string[]) {
-  const hex = createHash('sha256').update(hashes.join('\n')).digest('hex')
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `4${hex.slice(13, 16)}`,
-    `${((Number.parseInt(hex[16] ?? '0', 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}`,
-    hex.slice(20, 32),
-  ].join('-')
+/** What the export holds, the same for the same source. The bundle counts by
+ * its name, where Metro puts the md5 of the JS (`entry-<md5>.hbc`): Hermes
+ * writes a random temporary path into the bytecode, so its bytes differ at
+ * each export. */
+function contentOf(bundle: string, assets: readonly string[]) {
+  if (!/-[0-9a-f]{32}\.\w+$/.test(bundle))
+    throw new Error(`The bundle ${bundle} has no hash of its JS in its name.`)
+  return createHash('sha256')
+    .update([bundle, ...assets].join('\n'))
+    .digest('hex')
 }
 
 type Update = ReturnType<typeof prepareUpdate>
@@ -82,7 +85,11 @@ export function prepareUpdate(dir: string, runtime: string, now = new Date()) {
     ),
   )
   const update = {
-    id: idOf([runtime, launchAsset.hash, ...files.map((f) => f.hash)]),
+    id: randomUUID(),
+    content: contentOf(
+      bundle,
+      files.map((f) => f.hash),
+    ),
     createdAt: now.toISOString(),
     runtimeVersion: runtime,
     launchAsset,
@@ -92,8 +99,16 @@ export function prepareUpdate(dir: string, runtime: string, now = new Date()) {
   return update
 }
 
+/** The update the VPS serves in `folder`, if any. */
+function served(vps: Vps, folder: string) {
+  const json = vps.run(
+    `cat "${folder}/$(cat "${folder}/current" 2>/dev/null)/update.json" 2>/dev/null || true`,
+  )
+  return json.trim() ? (JSON.parse(json) as Partial<Update>) : null
+}
+
 /** Sends the update prepared in `dir` and makes it the one served, unless
- * it already is. */
+ * the one served has the same JS and assets. */
 export function publishUpdate({
   dir,
   vps,
@@ -105,14 +120,14 @@ export function publishUpdate({
   say: (line: string) => void
   paths?: VpsPaths
 }) {
-  const { id, runtimeVersion: runtime } = JSON.parse(
-    readFileSync(join(dir, 'update.json'), 'utf8'),
-  ) as Update
-  const current = vps
-    .run(`cat "${updatesFolder(runtime, paths)}/current" 2>/dev/null || true`)
-    .trim()
-  if (current === id) {
-    say(`Update ${id} is already live for runtime ${runtime}.`)
+  const {
+    id,
+    content,
+    runtimeVersion: runtime,
+  } = JSON.parse(readFileSync(join(dir, 'update.json'), 'utf8')) as Update
+  const live = served(vps, updatesFolder(runtime, paths))
+  if (live?.content === content) {
+    say(`Update ${live.id} is already live for runtime ${runtime}.`)
     return
   }
   const scratch = mkdtempSync(join(tmpdir(), 'app-update-'))
