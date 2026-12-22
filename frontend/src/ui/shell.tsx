@@ -159,7 +159,12 @@ export function OpenShell({
   signIn?: string | true
   children: ReactNode
 }) {
-  if (!owner) return <OutsideShell signIn={signIn}>{children}</OutsideShell>
+  if (!owner)
+    return (
+      <OutsideShell signIn={signIn} column={FRAME}>
+        {children}
+      </OutsideShell>
+    )
   return (
     <AppShell owner={owner} path={path} alert={alert}>
       {children}
