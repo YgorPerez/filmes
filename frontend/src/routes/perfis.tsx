@@ -983,6 +983,10 @@ function Picker({
       avatar={({ avatar, name }) => (
         <Avatar large person={{ ...avatar, color: avatar.color ?? 0, name }} />
       )}
+      actorClass={buttonClass({
+        variant: 'secondary',
+        className: `self-start ${CHOSEN_PRESSED}`,
+      })}
       secondary={buttonClass({ variant: 'quiet', className: 'self-start' })}
       primary={buttonClass({ className: 'self-start' })}
     >
