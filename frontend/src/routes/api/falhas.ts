@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 async function handle({ request }: { request: Request }) {
-  const { serveFailureReports } = await import('#/platform/failure-reports')
+  const { serveFailureReports } = await import('#/platform/operations')
   return serveFailureReports(request)
 }
 

@@ -66,6 +66,17 @@ export interface TitleSpan {
   readonly seasons: number | null
 }
 
+/** A title's name as the app shows it, and its year; undefined for one the
+ * Catálogo does not have. */
+export const titleAndYear = (db: Connection, film: string) =>
+  Effect.map(
+    db.get(
+      `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+      film,
+    ),
+    (row) => row && { title: text(row, 'titulo'), year: numOrNull(row, 'ano') },
+  )
+
 /** The span of title `id`, of `kind`. */
 export const titleSpan = (
   db: Connection,

@@ -1,6 +1,6 @@
 import type { SQLOutputValue } from 'node:sqlite'
 import { Clock, Effect } from 'effect'
-import { displayTitleSql } from '../catalog/title.ts'
+import { titleAndYear } from '../catalog/search.ts'
 import {
   accountById,
   accountByPerson,
@@ -12,7 +12,7 @@ import { requireAdmin } from '../households/playback-gate.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
-import { numOrNull, text } from '../sqlite/row.ts'
+import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { failureReportOf, type FailureReport } from './fields.ts'
 import { withReports } from './store.ts'
@@ -67,7 +67,10 @@ export interface KeptReport {
   readonly at: string
   /** The name of the Conta's Pessoa; null for someone without a Conta. */
   readonly account: string | null
-  readonly title: { readonly name: string; readonly year: number | null } | null
+  readonly title: {
+    readonly title: string
+    readonly year: number | null
+  } | null
   readonly report: FailureReport
 }
 
@@ -76,27 +79,19 @@ const accountName = Effect.fnUntraced(function* (id: string) {
   return account && (yield* readPersonBySlug(account.person)).name
 })
 
-const titleOf = Effect.fnUntraced(function* (film: string) {
-  const sqlite = yield* Sqlite
-  const row = yield* sqlite.read((db) =>
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
-      film,
-    ),
-  )
-  return row ? { name: text(row, 'titulo'), year: numOrNull(row, 'ano') } : null
-})
-
 const read = Effect.fnUntraced(function* (
   row: Readonly<Record<string, SQLOutputValue>>,
 ) {
   const report = JSON.parse(text(row, 'report')) as FailureReport
   const account = row['account']
+  const { film } = report
+  const sqlite = yield* Sqlite
   const kept: KeptReport = {
     id: Number(row['id']),
     at: text(row, 'at'),
     account: typeof account === 'string' ? yield* accountName(account) : null,
-    title: report.film === undefined ? null : yield* titleOf(report.film),
+    title:
+      (film && (yield* sqlite.read((db) => titleAndYear(db, film)))) || null,
     report,
   }
   return kept

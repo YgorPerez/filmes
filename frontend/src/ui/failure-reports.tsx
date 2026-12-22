@@ -33,7 +33,7 @@ function titleOf({ title, report }: KeptReport) {
   const { season, episode } = report
   const code =
     season !== undefined && episode !== undefined && `T${season}E${episode}`
-  return [title?.name ?? report.film ?? COPY.noTitle, code]
+  return [title?.title ?? report.film ?? COPY.noTitle, code]
     .filter(Boolean)
     .join(' ')
 }

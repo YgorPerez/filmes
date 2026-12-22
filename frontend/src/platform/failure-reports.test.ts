@@ -19,7 +19,7 @@ import {
   appFailureReport,
   appFailureReports,
   serveFailureReports,
-} from './failure-reports'
+} from './operations'
 import { serveHouseholdLogin } from './households'
 import * as owners from './owners'
 

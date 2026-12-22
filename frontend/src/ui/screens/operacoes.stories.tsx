@@ -23,7 +23,7 @@ const FAILED: KeptReport = {
   id: 12,
   at: '2026-11-20T23:41:00Z',
   account: 'Bruno',
-  title: { name: 'Cidade de Vidro', year: 2012 },
+  title: { title: 'Cidade de Vidro', year: 2012 },
   report: {
     client: 'site',
     operation: 'playback',

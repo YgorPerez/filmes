@@ -70,7 +70,7 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
   expect(kept).toMatchObject({
     id,
     account: 'Lia Nova',
-    title: { name: 'Maré Baixa' },
+    title: { title: 'Maré Baixa' },
     report: { ...REPORT, position: 755 },
   })
   expect(await f.ok(failureReports, {}, admin)).toEqual([kept])
