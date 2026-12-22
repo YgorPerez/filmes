@@ -435,8 +435,9 @@ export function authorizedPages(
       ) {
         const done = await request(action, body)
         const film = body.film
+        const viewers = body.viewers as readonly { person: string }[]
         await Promise.all(
-          body.viewers.map(({ person }) => cache.forgetTitle(person, film)),
+          viewers.map(({ person }) => cache.forgetTitle(person, film)),
         )
         return done
       }
