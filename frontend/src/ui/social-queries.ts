@@ -173,7 +173,7 @@ const feedQuery = () =>
     (page: FeedScreenPage) => page.next,
   )
 
-/** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page into its query and the people search for `pessoa`.
+/** Amigos' loader (#1456): the Feed's first page into its query and the people search for `pessoa`.
  * The engine that cannot run is the page that failed to open, with nothing kept. */
 export async function loadFeed(
   client: QueryClient,

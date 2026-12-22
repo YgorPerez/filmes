@@ -367,7 +367,7 @@ A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título es
 
 ### Segmentado de links: `segmented-links.tsx`
 
-O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Nota prevista): diz a atual com `aria-current`. A mesma forma do segmentado, cada opção com 44px.
+O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Nota prevista): diz a atual com `aria-current`. A mesma forma do segmentado, cada opção com 44px. Uma opção pode levar a conta do que guarda depois do nome ("Você disse 2", #2834).
 
 ### Prateleira: `shelf-row.tsx`
 

@@ -231,10 +231,10 @@ export const readArrivalsPage = createServerFn({ method: 'GET' })
     return appArrivalsPage(context.owner.person, data.before)
   })
 
-// The Feed (#599): `/feed`, and "Carregar mais" asking for the next page. Shared by the page and the server, so
+// The Feed (#599): Amigos' Seguindo, and "Carregar mais" asking for the next page. Shared by the page and the server, so
 // nothing here imports the engine outside a handler.
 
-/** `?antes=` of `/feed`: the `next` of the page before, as the engine gave
+/** The Feed's cursor: the `next` of the page before, as the engine gave
  * it; anything else is the first page. */
 export const feedBefore = (value: unknown): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined

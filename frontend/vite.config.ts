@@ -242,9 +242,11 @@ export default defineConfig({
                 // popovers, menus and comboboxes that load on demand (#2745) share:
                 // a chunk of its own, so a first popover on Início never fetches
                 // the Friends screen, and the Friends screen none of the popovers.
+                // The data attributes are what those pieces read of the tooltip and the
+                // collapsible: in another chunk, this one imports it back and breaks initialization.
                 {
                   name: 'floating',
-                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes))/,
+                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
                   minShareCount: 2,
                   priority: 7,
                 },

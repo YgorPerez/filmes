@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { smallTapTargets } from '#/platform/storybook/tap-targets'
 import { PublicStatsScreen } from '../stats'
 import { PublicShell } from '../shell'
 import { onScreen, STORY_OWNER } from './screen.fixture'
@@ -19,4 +21,11 @@ export default {
   args: { handle: 'olga', page: PUBLIC_STATS, kind: 'films' },
 } satisfies Meta<typeof PublicStatsScreen>
 
-export const Web: StoryObj<typeof PublicStatsScreen> = {}
+/** The same column as her own page, every row that opens a film 44px
+ * (#2835). */
+export const Web: StoryObj<typeof PublicStatsScreen> = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement).getByRole('main')
+    await expect(smallTapTargets(page)).toEqual([])
+  },
+}

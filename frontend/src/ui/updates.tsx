@@ -3,7 +3,8 @@ import { useRouter } from '@tanstack/react-router'
 import { syncingEdits, hasPendingEdits } from '#/content/edits'
 import { submitting } from './mutation-submit'
 import { buttonClass } from './ds/button-class'
-import { WebVersion, News } from './releases'
+import { FoldRow } from './ds/fold-row'
+import { WEB_VERSION, History, News } from './releases'
 
 const failed = 'Não foi possível verificar. Tente de novo com conexão.'
 const blocked =
@@ -90,6 +91,8 @@ async function apply(
   return ''
 }
 
+/** What is new, the releases so far and, last on Você, the version in one
+ * quiet line with the check beside it (#2834). */
 export function Updates() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -103,23 +106,35 @@ export function Updates() {
       .finally(() => setBusy(false))
   }
   return (
-    <section aria-label="Atualizações" className="grid gap-sm text-body-m">
+    <section
+      aria-label="Atualizações"
+      className="ds-bridge flex flex-col gap-sm text-body-m"
+    >
       <News />
-      <WebVersion />
+      <FoldRow summary="Histórico de versões" rule={false}>
+        <History />
+      </FoldRow>
       {waiting && (
         <p>
           Atualização pronta. Ela será aplicada quando você fechar todas as abas
           e abrir o Finder de novo.
         </p>
       )}
-      <button
-        type="button"
-        disabled={busy}
-        className={buttonClass({ variant: 'secondary' })}
-        onClick={update}
-      >
-        {waiting ? 'Atualizar agora' : 'Verificar atualizações'}
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <p className="text-caption text-fg-2">{WEB_VERSION}</p>
+        <button
+          type="button"
+          disabled={busy}
+          className={
+            waiting
+              ? buttonClass({ variant: 'secondary' })
+              : buttonClass({ variant: 'quiet', className: '-mx-2' })
+          }
+          onClick={update}
+        >
+          {waiting ? 'Atualizar agora' : 'Verificar atualizações'}
+        </button>
+      </div>
       <p role="status">{message}</p>
     </section>
   )
