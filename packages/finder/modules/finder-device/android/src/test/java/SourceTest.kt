@@ -1210,7 +1210,8 @@ class SourceTest {
         assertEquals(1, phone.resolutions)
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Paused: a playing title may already be in its credits at READY, which saves the completion once more.
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun reconnectAfterExpiryRecoversOnlyGroupHistoryOnce() {
         intent.putExtra("post", true)
         openEpisode()

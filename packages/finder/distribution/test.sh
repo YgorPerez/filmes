@@ -20,7 +20,12 @@ XML
 }
 mkdir -p "$work/files/lib/"{armeabi-v7a,arm64-v8a}
 touch "$work/files/lib/"{armeabi-v7a,arm64-v8a}/libfixture.so
-tar czf "$work/source.tar.gz" -C .. LICENSE NOTICE
+# The app's public certificate goes along at its own path (#2867).
+finder="$work/tree/packages/finder"
+mkdir -p "$finder/certs"
+cp ../LICENSE ../NOTICE "$finder"
+cp ../certs/updates.pem "$finder/certs"
+tar czf "$work/source.tar.gz" -C "$work/tree" packages
 fixture 1085 previous
 fixture 1086 previous
 stage() {
@@ -57,6 +62,23 @@ grep -q '1086/source.tar.gz' "$root/teste/index.html"
 grep -q '1087/Finder.apk' "$root/teste/index.html"
 fixture 1088 other
 if stage 1088 2>/dev/null; then exit 1; fi
+# Any other *.pem, and any other content under the certificate's name, stops.
+fixture 1088 previous
+refuses() {
+  tar czf "$work/private.tar.gz" -C "$work/tree" packages
+  if node channels.ts test "$root" "$work/1085.apk" "$work/1088.apk" "$work/private.tar.gz" 2> "$work/refusal"; then exit 1; fi
+  grep -q 'Review private files' "$work/refusal"
+  test ! -e "$root/1088"
+}
+cp ../certs/updates.pem "$finder/certs/other.pem"
+refuses
+rm "$finder/certs/other.pem"
+cp ../certs/updates.pem "$finder/updates.pem"
+refuses
+rm "$finder/updates.pem"
+openssl genpkey -algorithm RSA -out "$finder/certs/updates.pem" 2>/dev/null
+refuses
+fixture 1088 other
 fixture 1089 other
 if node channels.ts test "$root" "$work/1088.apk" "$work/1089.apk" "$work/source.tar.gz" 2>/dev/null; then exit 1; fi
 cmp "$work/1087.apk" "$root/teste/Finder.apk"

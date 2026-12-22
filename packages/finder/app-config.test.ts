@@ -1,6 +1,20 @@
 import { strict as assert } from 'node:assert'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 import { LINK_HOST } from './app-links.ts'
@@ -92,6 +106,160 @@ await test('the app takes signed updates from the site, and none without the cer
     codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
   })
   assert.equal(config.updates?.enabled, existsSync('certs/updates.pem'))
+})
+
+const run = promisify(execFile)
+const MODULE = 'modules/finder-device/android'
+
+/** Runs `work` in `packages/finder` of a clean checkout of what is here: the
+ * files git knows, in a repository of its own, with the packages installed. */
+async function inCheckout<T>(work: (app: string) => Promise<T>) {
+  const root = mkdtempSync(join(tmpdir(), 'finder-runtime-'))
+  try {
+    const repository = join(process.cwd(), '../..')
+    const { stdout } = await run(
+      'git',
+      [
+        'ls-files',
+        '-z',
+        '-co',
+        '--exclude-standard',
+        '--',
+        'packages/finder',
+        'frontend/public/brand',
+        'frontend/scripts/finder-assets.ts',
+        'frontend/src/fonts',
+        'frontend/src/ui/ds/icons.tsx',
+      ],
+      { cwd: repository },
+    )
+    for (const path of stdout.split('\0').filter(Boolean))
+      if (existsSync(join(repository, path)))
+        cpSync(join(repository, path), join(root, path))
+    await run('git', ['init', '-q'], { cwd: root })
+    const app = join(root, 'packages/finder')
+    symlinkSync(join(process.cwd(), 'node_modules'), join(app, 'node_modules'))
+    return await work(app)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+/** The runtime version `app-update.yml` exports an update for. */
+async function exported(app: string) {
+  const { stdout } = await run(
+    'node_modules/.bin/expo-updates',
+    ['runtimeversion:resolve', '--platform', 'android'],
+    { cwd: app, maxBuffer: 64 * 1024 * 1024 },
+  )
+  return JSON.parse(stdout) as {
+    runtimeVersion: string
+    fingerprintSources: { filePath?: string }[]
+  }
+}
+
+/** The runtime version Gradle writes into the APK, by the script
+ * expo-updates' Gradle plugin runs. */
+async function built(app: string) {
+  const assets = join(app, '.expo/apk')
+  mkdirSync(assets, { recursive: true })
+  await run(
+    process.execPath,
+    [
+      'node_modules/expo-updates/utils/build/createUpdatesResources.js',
+      'android',
+      app,
+      assets,
+      'only-fingerprint',
+    ],
+    { cwd: app, maxBuffer: 64 * 1024 * 1024 },
+  )
+  return readFileSync(join(assets, 'fingerprint'), 'utf8')
+}
+
+const changed = (change: (app: string) => void) =>
+  inCheckout(async (app) => {
+    change(app)
+    return (await exported(app)).runtimeVersion
+  })
+
+const append = (path: string, text: string) => (app: string) =>
+  appendFileSync(join(app, path), text)
+
+const replace = (path: string, from: string, to: string) => (app: string) => {
+  const text = readFileSync(join(app, path), 'utf8')
+  assert.ok(text.includes(from), `${path} has ${from}`)
+  writeFileSync(join(app, path), text.replace(from, to))
+}
+
+const ICONS = '../../frontend/src/ui/ds/icons.tsx'
+
+await test('the APK and the update of one commit have one runtime version, before and after a prebuild (#2867)', async () => {
+  const [clean, prebuilt] = await Promise.all([
+    inCheckout(exported),
+    inCheckout(async (app) => {
+      await run(
+        'node_modules/.bin/expo',
+        ['prebuild', '--clean', '--platform', 'android', '--no-install'],
+        { cwd: app, env: { ...process.env, EXPO_NO_GIT_STATUS: '1', CI: '1' } },
+      )
+      assert.ok(existsSync(join(app, 'android/app/build.gradle')))
+      return {
+        apk: await built(app),
+        update: (await exported(app)).runtimeVersion,
+      }
+    }),
+  ])
+  assert.match(clean.runtimeVersion, /^[0-9a-f]{40}$/)
+  assert.deepEqual(prebuilt, {
+    apk: clean.runtimeVersion,
+    update: clean.runtimeVersion,
+  })
+  const hashed = clean.fingerprintSources.map((source) => source.filePath)
+  for (const path of [
+    MODULE,
+    'plugins',
+    'certs',
+    'download-options.json',
+    'player-timing.json',
+    '../../frontend/src/fonts/archivo-latin-500.ttf',
+    '../../frontend/scripts/finder-assets.ts',
+    '../../frontend/public/brand/finder.svg',
+  ])
+    assert.ok(hashed.includes(path), path)
+})
+
+await test('only what the APK compiles or carries moves the runtime version (#2867)', async () => {
+  const [before, same, ...moved] = await Promise.all([
+    changed(() => {}),
+    changed((app) => {
+      replace('package.json', '"test": "', '"test": "true && ')(app)
+      append(`${MODULE}/src/test/java/UpdateTest.kt`, '// more\n')(app)
+      append(
+        `${MODULE}/src/test/java/AnotherTest.kt`,
+        'class AnotherTest\n',
+      )(app)
+      append('another.test.ts', '\n')(app)
+      append('.gitignore', '/more/\n')(app)
+      // An icon only the site draws.
+      replace(ICONS, 'M12 5.5v13M5.5 12h13', 'M12 5v14M5 12h14')(app)
+    }),
+    changed(
+      append(
+        `${MODULE}/src/main/java/cloud/temestudo/finder/Updates.kt`,
+        '// more\n',
+      ),
+    ),
+    changed(append('plugins/finder-app.gradle', '// more\n')),
+    changed((app) => {
+      mkdirSync(join(app, MODULE, 'engine/more'), { recursive: true })
+      append(`${MODULE}/engine/more/another.patch`, '+more\n')(app)
+    }),
+    // Hoje's icon, which the APK carries as a PNG.
+    changed(replace(ICONS, 'M14.5 6.5v2', 'M14.5 6v2')),
+  ])
+  assert.equal(same, before)
+  assert.equal(new Set([before, ...moved]).size, 1 + moved.length)
 })
 
 /** The verified https filters expo prebuild writes (#2756): a link to the
