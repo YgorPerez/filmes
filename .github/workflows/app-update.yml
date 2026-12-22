@@ -1,11 +1,12 @@
-# Each push to master that touches the Finder app publishes its JS as an
-# update over the air (#2757, map #2752): `expo export`, keyed by the
+# Each push to master publishes the Finder app's JS as an update over the air
+# (#2757, map #2752) once its Deploy ended well, so new JS never meets the API
+# before it (#2867): `expo export`, keyed by the
 # fingerprint runtime version, goes to the VPS (`frontend/scripts/app-update.ts`)
 # and the site serves it to the APKs built from the same native code
 # (`frontend/src/platform/app-updates.ts`). The site signs it with the key the
 # deploy installs from the FILMES_UPDATES_KEY secret; a native change needs a
-# new APK. The update's id comes from its files, so a push that leaves the JS
-# as it was sends nothing.
+# new APK. A push that leaves the JS as it was sends nothing. A manual run
+# publishes the current master without waiting for a deploy.
 #
 # Without FILMES_UPDATES_KEY or the VPS_* secrets the publish is skipped with
 # a notice, and the workflow ends green. The key comes in through
@@ -13,13 +14,12 @@
 name: App update
 
 'on':
-  push:
+  # No paths: GitHub drops a deploy that waits behind another, and the one
+  # that runs carries the app's changes of both.
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
     branches: [master]
-    paths:
-      - 'packages/finder/**'
-      - 'pnpm-lock.yaml'
-      - 'frontend/scripts/app-update.ts'
-      - '.github/workflows/app-update.yml'
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,11 @@ concurrency:
 jobs:
   # Secrets cannot go in an `if:`. This job says whether they exist.
   secrets:
+    # Not after a deploy run by hand, which may be a rollback.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
@@ -60,7 +65,10 @@ jobs:
       name: production
       url: https://finder.temestudo.cloud
     steps:
+      # The commit that was deployed, which master may have passed.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
