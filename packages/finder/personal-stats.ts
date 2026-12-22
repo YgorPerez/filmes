@@ -26,7 +26,12 @@ export const chosenTitle = (choice: ChosenFilm) => choice.title ?? choice.film
 export const chosenLine = (choices: readonly ChosenFilm[]) =>
   choices.map(chosenTitle).join(' · ')
 
-type ReviewFilm = { title: string | null; rating: number | null }
+type ReviewFilm = {
+  title: string | null
+  rating: number | null
+  /** The cover, sent with the year's highest Notas. */
+  poster?: string | null
+}
 export type PersonalReview = {
   year: number
   name: string
