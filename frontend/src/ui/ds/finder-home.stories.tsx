@@ -127,7 +127,7 @@ export const Active: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('heading', { name: 'Sessão em andamento' }),
+      page.getByRole('heading', { name: 'Sessão de hoje' }),
     ).toBeVisible()
     await expect(page.getByText('Iara e Teo')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
@@ -137,7 +137,7 @@ export const Active: Story = {
         .map((h) => h.textContent)
         .slice(0, 3),
     ).toEqual([
-      'Sessão em andamento',
+      'Sessão de hoje',
       'Continuar assistindo · Iara',
       'Para vocês',
     ])

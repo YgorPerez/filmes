@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
+import { PAGE_TITLE } from './ds/page-title'
 
 // The frame of a page for an address that leads nowhere (`outside-shell.tsx`'s 404) and the error of a page that
 // failed to open, apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).
@@ -25,9 +26,7 @@ export function Page({
   return (
     <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <h1 className="text-display text-balance font-stretch-condensed">
-          {title}
-        </h1>
+        <h1 className={PAGE_TITLE}>{title}</h1>
         <p className="max-w-[60ch] text-pretty text-body-m text-fg-2">{lead}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">{children}</div>
