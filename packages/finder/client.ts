@@ -975,6 +975,14 @@ export function finderClient(request: Request) {
         rating,
       })) as TitleActionDone
     },
+    /** Seen, with no Nota and no date (#2841), as Dar notas' "Vi sem nota". */
+    async seenTitle(person: string, film: string) {
+      return (await request('acao', {
+        person,
+        film,
+        acao: 'vi-sem-nota',
+      })) as TitleActionDone
+    },
     async seasons(
       person: string,
       show: string,
