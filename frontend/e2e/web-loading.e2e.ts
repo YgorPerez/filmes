@@ -13,6 +13,7 @@ import {
   expect,
   loginAsBruno,
   reactHydrated,
+  snap,
   tab,
   test,
 } from './support'
@@ -154,7 +155,7 @@ test(
 test(
   'Explorar opens inside the app shell, from Início and from a Dono page',
   { tag: '@layout' },
-  async ({ page }) => {
+  async ({ page }, info) => {
     await loginAsBruno(page)
     const reads = await gates(page, () => true)
     for (const origin of ['Início', 'Sessões']) {
@@ -170,6 +171,11 @@ test(
         ).toBeVisible()
         await expect(tab(page, 'Início')).toBeVisible()
         await expect(tab(page, 'Explorar')).toBeVisible()
+        await snap(
+          page,
+          info,
+          `explorar-abrindo-${origin === 'Início' ? 'inicio' : 'sessoes'}`,
+        )
       } finally {
         reads.open()
       }
@@ -205,7 +211,7 @@ const gridRead = (route: Route, value: string) =>
 test(
   'a grid read that is slow says so, and one that fails offers Tentar de novo',
   { tag: '@layout' },
-  async ({ page }) => {
+  async ({ page }, info) => {
     await loginAsBruno(page)
     await tab(page, 'Explorar').click()
     const grid = page.getByRole('list', { name: 'Filmes' }).getByRole('link')
@@ -225,6 +231,7 @@ test(
       })
       await expect(retry).toBeVisible()
       await expect(tab(page, 'Explorar')).toBeVisible()
+      await snap(page, info, 'explorar-demorando')
     } finally {
       resolve()
     }
@@ -243,6 +250,7 @@ test(
     await pick(page, 'Onde assistir', 'Netflix')
     await expect(retry).toBeVisible({ timeout: 15_000 })
     await expect(tab(page, 'Explorar')).toBeVisible()
+    await snap(page, info, 'explorar-falhou')
     await expect(page.locator('main[aria-busy="true"]')).toHaveCount(0)
     failing = false
     await retry.click()
