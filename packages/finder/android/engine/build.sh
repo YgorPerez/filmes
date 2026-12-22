@@ -14,7 +14,7 @@ shift
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/source.sh"
 
-stamp="$VERSION $SUM $(sha256sum "$here/engine_jni.c" "$0" "$here/pin.env" "$here/source.sh" "$here"/*.patch | sha256sum | cut -c1-16)"
+stamp="$VERSION $SUM $(sha256sum "$here/engine_jni.c" "$0" "$here/pin.env" "$here/source.sh" "$here"/*.patch "$here"/torrent/*.patch | sha256sum | cut -c1-16)"
 pending=()
 for abi in "$@"; do
   [ "$(cat "$out/.stamp-$abi" 2>/dev/null)" = "$stamp" ] || pending+=("$abi")

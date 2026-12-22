@@ -1,0 +1,27 @@
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -1425,6 +1425,8 @@
+ 	e.warmMoov(idx)          // pre-read the tail so the moov downloads with the front
+ 	e.prefetchNext(idx)      // opportunistically warm the next episode's header (binge UX)
+ 	r := f.NewReader()
++	// Finder (#2818): bytes as they arrive, not once their whole piece is checked.
++	r.SetResponsive()
+ 	r.SetReadahead(e.streamReadahead(cachedSpeed))
+ 	now := time.Now()
+ 	// ctx is the reader's long-lived context: it lives for the reader's
+@@ -1493,6 +1495,7 @@
+ 			return // faststart MP4: index already at the front
+ 		}
+ 		r := f.NewReader()
++		r.SetResponsive()
+ 		defer func() { _ = r.Close() }()
+ 		r.SetReadahead(tailWindowBytes)
+ 		off := f.Length() - tailWindowBytes
+@@ -1573,6 +1576,7 @@
+ // safe default. Reads are bounded by ctx.
+ func needsTailWarm(ctx context.Context, f *torrent.File) bool {
+ 	r := f.NewReader()
++	r.SetResponsive()
+ 	defer func() { _ = r.Close() }()
+ 	r.SetReadahead(256 << 10)
+ 	hdr := make([]byte, 8)

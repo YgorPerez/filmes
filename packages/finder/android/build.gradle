@@ -142,8 +142,7 @@ if (!project.hasProperty('finderNoEngine')) {
     def engineAbis = project.hasProperty('finderEmulator') ? ['x86_64'] : ['armeabi-v7a', 'arm64-v8a']
     def engineOut = file('build/generated/engine')
     def engine = tasks.register('torrentEngine', Exec) {
-        inputs.files('engine/build.sh', 'engine/engine_jni.c', 'engine/pin.env', 'engine/source.sh', 'engine/shared-limits.patch',
-            'engine/waiting-torrents.patch')
+        inputs.dir('engine')
         inputs.property('abis', engineAbis)
         outputs.dir(engineOut)
         commandLine(['engine/build.sh', engineOut.absolutePath] + engineAbis)
