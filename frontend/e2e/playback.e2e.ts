@@ -417,7 +417,9 @@ async function describedSources(
     const response = await route.fetch()
     const json = (await response.json()) as { sources?: number[] }
     const sourceDetails = json.sources?.map((n) => details[n - 1])
-    await route.fulfill({ response, json: { ...json, sourceDetails } })
+    // The described files say nothing of the title's original language.
+    const described = { ...json, originalAudio: undefined, sourceDetails }
+    await route.fulfill({ response, json: described })
   })
 }
 
