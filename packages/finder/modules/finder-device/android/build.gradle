@@ -68,8 +68,8 @@ def windows = System.getProperty('os.name').toLowerCase().contains('windows')
 def shell = { List args -> windows ? ['cmd', '/c'] + args : args }
 def assets = file('build/generated/finder')
 // What the APK carries besides the JavaScript, which Expo's `export:embed`
-// bundles: the fonts, the icons drawn from the site's, the licences, the OTA
-// key and the runtime the JavaScript updates must match.
+// bundles: the fonts, the icons drawn from the site's and the licences. The
+// JavaScript updates are expo-updates' (#2757).
 def finderAssets = tasks.register('finderAssets') {
     outputs.dir(assets)
     outputs.upToDateWhen { false }
@@ -91,24 +91,6 @@ def finderAssets = tasks.register('finderAssets') {
             commandLine shell(['pnpm', 'run', 'finder:assets', assets.absolutePath])
         }.result.get()
         copy { from new File(finder, 'LICENSE'), new File(finder, 'NOTICE'); into assets }
-        def key = System.getenv('FINDER_OTA_PUBLIC') ?: ''
-        if (!(key ==~ /[A-Za-z0-9+\/=]*/)) throw new GradleException('Expected base64 DER public key')
-        new File(assets, 'ota.pub').text = key
-        // Version bumps and JS alone can share a runtime. Native code, the app's
-        // native configuration, packaged assets, the signing pin and dependency
-        // changes require a new APK.
-        def hash = java.security.MessageDigest.getInstance('SHA-256')
-        def inputs = fileTree(projectDir) {
-            include 'src/main/**', 'engine/**', 'build.gradle'
-        }.files + fileTree(new File(finder, 'plugins')).files + fileTree(assets) {
-            exclude 'runtime.txt'
-        }.files + [new File(finder, 'app.config.ts'), new File(finder, '../../pnpm-lock.yaml'), new File(finder, 'player-timing.json')]
-        inputs.sort { it.path }.each { input ->
-            hash.update(relativePath(input).replace('\\', '/').getBytes('UTF-8'))
-            hash.update(java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes))
-        }
-        hash.update(project.hasProperty('finderNoEngine') ? (byte) 0 : (byte) 1)
-        new File(assets, 'runtime.txt').text = hash.digest().encodeHex().toString()
     }
 }
 android.sourceSets.main.assets.srcDir(assets)

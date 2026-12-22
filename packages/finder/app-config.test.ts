@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import config from './app.config.ts'
+import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
@@ -58,4 +58,18 @@ await test('one APK for phone and TV, with the native code in the local module',
   assert.deepEqual(module.android.modules, [
     'cloud.temestudo.finder.FinderDeviceModule',
   ])
+})
+
+await test('the app takes signed updates from the site, and none without the certificate', () => {
+  assert.deepEqual(config.runtimeVersion, { policy: 'fingerprint' })
+  assert.deepEqual(updatesFor(false), { enabled: false })
+  assert.deepEqual(updatesFor(true), {
+    enabled: true,
+    url: 'https://finder.temestudo.cloud/app/atualizacao',
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 0,
+    codeSigningCertificate: './certs/updates.pem',
+    codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+  })
+  assert.equal(config.updates?.enabled, existsSync('certs/updates.pem'))
 })

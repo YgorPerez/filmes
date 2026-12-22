@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-unset FINDER_OTA_KEY FINDER_RELEASE_NOTES
+unset FINDER_RELEASE_NOTES
 cd "$(dirname "$0")"
 export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
 work=$(mktemp -d)
@@ -47,17 +47,10 @@ cmp "$work/source.tar.gz" "$root/teste/source.tar.gz"
 cmp "$work/1086.apk" "$root/teste/Finder.apk"
 test ! -e "$root/estavel"
 node channels.ts promote "$root" "$work/1085.apk" 1086
-mkdir -p "$work/files/assets"
-openssl genrsa -out "$work/key" 2048 2>/dev/null
-export FINDER_OTA_KEY="$work/key" FINDER_RELEASE_NOTES="Busca mais rápida"
-openssl pkey -in "$work/key" -pubout -outform DER | base64 -w0 > "$work/files/assets/ota.pub"
-printf "%064d" 1 > "$work/files/assets/runtime.txt"
-printf "fixture" > "$work/files/assets/index.android.bundle"
+export FINDER_RELEASE_NOTES="Busca mais rápida"
 fixture 1087 previous
 stage 1087
-cmp "$work/files/assets/index.android.bundle" "$root/teste/index.android.bundle"
 grep -q "Busca mais rápida" "$root/teste/versions.json"
-grep -q "teste" "$root/teste/versions.json"
 cmp "$work/1086.apk" "$root/estavel/Finder.apk"
 cmp "$work/1087.apk" "$root/teste/Finder.apk"
 grep -q '1086/source.tar.gz' "$root/teste/index.html"
@@ -78,21 +71,4 @@ printf 'corrupt' >> "$root/teste/Finder.apk"
 if node channels.ts promote "$root" "$work/1085.apk" 1087 2>/dev/null; then exit 1; fi
 cmp "$work/1086.apk" "$root/estavel/Finder.apk"
 cp "$work/1087.apk" "$root/teste/Finder.apk"
-printf 'corrupt' >> "$root/teste/index.android.bundle"
-if node channels.ts promote "$root" "$work/1085.apk" 1087 2>/dev/null; then exit 1; fi
-cmp "$work/1086.apk" "$root/estavel/Finder.apk"
-cp "$work/files/assets/index.android.bundle" "$root/teste/index.android.bundle"
 node channels.ts promote "$root" "$work/1085.apk" 1087
-node --input-type=module - "$root/estavel/versions.json" "$work/files/assets/ota.pub" <<'JS'
-import { readFileSync } from 'node:fs'
-import { verify } from 'node:crypto'
-import assert from 'node:assert/strict'
-const [release] = JSON.parse(readFileSync(process.argv[2]))
-const key = { key: Buffer.from(readFileSync(process.argv[3], 'utf8'), 'base64'), format: 'der', type: 'spki' }
-const {runtime, sha256, signature} = release.estavel
-const bytes = Buffer.from(signature, 'base64')
-for (const channel of ['estavel', 'teste']) {
-  const message = Buffer.from(`finder-v1:${channel}:1087:${runtime}:${sha256}`)
-  assert.equal(verify('sha256', message, key, bytes), channel === 'estavel')
-}
-JS

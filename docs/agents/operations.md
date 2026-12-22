@@ -70,3 +70,13 @@ Compare a saída direta e a atravessada pelo proxy com o diagnóstico dos
 dois players, primeiro com JSON estruturado e depois com HTML sintético.
 Só atribua a perda a uma camada se a mesma resposta controlada mudar ao
 atravessá-la. Não provoque falhas em contas reais nem exponha uma rota de teste.
+
+## Atualizações do app (#2757)
+
+O app do Finder pergunta ao site em `/app/atualizacao` se há atualização para a versão de runtime dele (a impressão digital do código nativo, `runtimeVersion: fingerprint`), no protocolo Expo Updates v1 (`frontend/src/platform/app-updates.ts`). O site lê `FILMES_UPDATES` (`/data/updates` na VPS): `<runtime>/<id>/update.json` com o bundle e os assets, e `<runtime>/current` com o id servido. Sem atualização para aquele runtime, ou sem a chave, a resposta é 204. Os arquivos saem de `/app/atualizacao/arquivos/<runtime>/<id>/…`, só os que o `update.json` lista.
+
+Tudo o que o app recebe é assinado (`rsa-v1_5-sha256`, `keyid` `main`) com a chave de `FILMES_UPDATES_KEY` (`/data/updates.key`, modo 600, dono o usuário do contêiner). O app carrega o certificado em `packages/finder/certs/updates.pem` e recusa o que não estiver assinado por ela; sem o certificado, o app não aceita atualização nenhuma. A chave privada existe só no secret `FILMES_UPDATES_KEY` do GitHub e na VPS: nunca a imprima, nunca a commite, nunca a copie para um log ou comentário. Quem cria o par, grava o secret, põe o certificado no app e dispara o deploy que instala a chave é o Dono, uma vez, com `frontend/scripts/updates-wizard.sh`. O deploy escreve a chave a partir do secret pelo stdin do ssh e a mantém quando o secret está vazio. Trocar a chave faz os APKs instalados recusarem toda atualização até um APK novo, com o certificado novo, substituí-los.
+
+Cada push no `master` que mexe em `packages/finder/**` roda `.github/workflows/app-update.yml`: `expo export`, `frontend/scripts/app-update.ts prepare` (o id vem dos hashes dos arquivos, então o mesmo JavaScript é a mesma atualização) e `publish`, que envia pelo mesmo SSH do deploy só quando a VPS serve outro id, troca o `current` e guarda a atualização anterior. Sem o secret `FILMES_UPDATES_KEY` ou os `VPS_*`, o workflow termina verde com um aviso. Uma mudança nativa gera outra versão de runtime: a atualização só chega aos APKs feitos daquele código nativo, e o app pede um APK novo pelo canal.
+
+Para voltar um runtime ao bundle que veio no APK, grave a data em `/opt/filmes/data/updates/<runtime>/rollback` (`date -u +%FT%TZ > …`, dono `1000:1000`): o site passa a mandar a diretiva `rollBackToEmbedded`, assinada. A próxima publicação para aquele runtime apaga o arquivo.

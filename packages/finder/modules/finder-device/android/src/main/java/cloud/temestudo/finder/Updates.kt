@@ -9,8 +9,7 @@ import java.io.InputStream
 
 data class Update(val code: Int, val sha256: String)
 
-private val Activity.bundles get() = FinderHost.updates
-private val Activity.running get() = bundles?.version ?: BuildConfig.VERSION_CODE
+private val Activity.running get() = BuildConfig.VERSION_CODE
 private val Activity.preferences get() = getSharedPreferences("finder_updates", 0)
 
 private fun JSONArray.summary(from: Int, through: Int) = (0 until length()).mapNotNull {
@@ -110,25 +109,6 @@ fun checkUpdates(
             if (updateChannel(activity) == channel) {
                 val latest = JSONArray(json).getJSONObject(0)
                 activity.preferences.edit().putString("history", json).apply()
-                val bundles = activity.bundles
-                if (bundles != null && bundles.accepts(latest, channel)) {
-                    fun offerPrepared() {
-                        if (updateChannel(activity) == channel) {
-                            offerUpdate(activity, channel, json, manual, true, safe) {
-                                FinderHost.applyUpdate(activity)
-                            }
-                        }
-                    }
-                    if (bundles.prepared(latest, channel)) {
-                        offerPrepared()
-                        return@fetch
-                    }
-                    fetch(activity, "${latest.getInt("code")}/index.android.bundle", manual) bundle@{ input ->
-                        check(bundles.stage(latest, channel, input))
-                        return@bundle { offerPrepared() }
-                    }
-                    return@fetch
-                }
                 offerUpdate(activity, channel, json, manual, safe = safe) { update ->
                     android.widget.Toast.makeText(activity, "Baixando atualização…", android.widget.Toast.LENGTH_LONG).show()
                     fetch(activity, "${update.code}/Finder.apk", true) download@{ apk ->
