@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Platform, Text, View } from 'react-native'
+import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
 import type { PersonalClient } from './personal'
@@ -10,6 +10,7 @@ import {
   type SocialActions,
 } from './social-views'
 import { TextField } from './text-field'
+import { Button } from './ui/button'
 
 // The pieces Você, Amigos and Listas share on the phone (#2155): where a tap goes, a card with its poster, the
 // text field, the loading and failing lines, and the act of an action with what the server says back.
@@ -37,7 +38,11 @@ export type SocialNav = {
   actor: string
   paired?: boolean
   go: (route: SocialRoute) => void
+  /** Opens a title's page, once her shelves are behind it (#2885). */
+  openTitle?: OpenTitle
 }
+
+export type OpenTitle = (id: string) => void
 
 /** A card of the Entrada pessoal: its poster beside its words. */
 export const card = 'flex-row gap-3 rounded-md bg-sunken p-3'
@@ -68,6 +73,7 @@ export function EntryCard({
   text,
   spoiler,
   cover,
+  open,
   children,
 }: {
   headline?: ReactNode
@@ -76,23 +82,55 @@ export function EntryCard({
   text: string | null
   spoiler: boolean
   cover?: ReactNode
+  /** Opens the title: its name is then a button, and its poster takes a
+   * tap (#2885). */
+  open?: () => void
   children?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
+  const words = (
+    <>
+      <Text className={label}>{title}</Text>
+      {details !== '' && <Text className={body}>{details}</Text>}
+    </>
+  )
+  const rest = (
+    <>
+      {text && (!spoiler || shown) && <Text className={body}>{text}</Text>}
+      {text && spoiler && !shown && (
+        <Choice quiet onPress={() => setShown(true)}>
+          <Text className={label}>Mostrar spoiler</Text>
+        </Choice>
+      )}
+      {children}
+    </>
+  )
   return (
     <View className={card}>
-      {cover}
+      {open && cover ? (
+        // Touch only: the name is the one stop of the remote and the reader.
+        <Pressable focusable={false} accessible={false} onPress={open}>
+          {cover}
+        </Pressable>
+      ) : (
+        cover
+      )}
       <View className="flex-1 gap-1">
         {headline}
-        <Text className={label}>{title}</Text>
-        {details !== '' && <Text className={body}>{details}</Text>}
-        {text && (!spoiler || shown) && <Text className={body}>{text}</Text>}
-        {text && spoiler && !shown && (
-          <Choice quiet onPress={() => setShown(true)}>
-            <Text className={label}>Mostrar spoiler</Text>
-          </Choice>
+        {open ? (
+          <Button
+            size="card"
+            focusable
+            accessibilityLabel={title}
+            className="m-[-6px] justify-start gap-1"
+            onPress={open}
+          >
+            {words}
+          </Button>
+        ) : (
+          words
         )}
-        {children}
+        {rest}
       </View>
     </View>
   )

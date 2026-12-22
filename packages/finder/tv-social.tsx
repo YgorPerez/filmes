@@ -23,6 +23,7 @@ import {
   useRead,
   type SocialNav,
   type SocialRoute,
+  type OpenTitle,
 } from './social-parts'
 import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
@@ -60,6 +61,7 @@ function ProfilePage({
   section,
   page,
   open,
+  openTitle,
   back,
 }: {
   create: ReactNode
@@ -67,6 +69,7 @@ function ProfilePage({
   remove: (episode: string) => Promise<void>
   page: TvProfile
   open: (id: string) => void
+  openTitle?: OpenTitle
   back: () => void
 }) {
   const { profile } = page.profile
@@ -114,13 +117,14 @@ function ProfilePage({
             <EpisodeHistory
               series={page.history.series ?? []}
               remove={remove}
+              openTitle={openTitle}
             />
           )}
           {!page.history.series?.length && page.history.items.length === 0 && (
             <Text className={body}>Nenhum registro no Histórico.</Text>
           )}
           {page.history.items.map((watch) => (
-            <WatchCard key={watch.id} watch={watch} />
+            <WatchCard key={watch.id} watch={watch} openTitle={openTitle} />
           ))}
         </>
       )}
@@ -205,12 +209,14 @@ export function TvSocial({
   client,
   person,
   back,
+  openTitle,
 }: {
   origin: string
   section: SocialSection
   client: Reads
   person: string
   back: () => void
+  openTitle?: OpenTitle
 }) {
   const readProfile = useCallback(
     () => client.socialProfile(person, section !== 'preview'),
@@ -278,6 +284,7 @@ export function TvSocial({
           setUpdated({ person, page: await readProfile() })
         }}
         open={setOpened}
+        openTitle={openTitle}
         back={back}
       />
       {section === 'lists' && (
@@ -304,10 +311,12 @@ export function PairedFriends({
   client,
   person,
   back,
+  openTitle,
 }: {
   client: { friends: (person: string) => PersonalClient }
   person: string
   back: () => void
+  openTitle?: OpenTitle
 }) {
   const account = useMemo(() => client.friends(person), [client, person])
   const { value, reload } = useRead(account.profile)
@@ -350,6 +359,7 @@ export function PairedFriends({
     actor: value.profile.name,
     paired: true,
     go: (route) => setStack((routes) => [...routes, route]),
+    openTitle,
   }
   if (top?.kind === 'profile')
     return (

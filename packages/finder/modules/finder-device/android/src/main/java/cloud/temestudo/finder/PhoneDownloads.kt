@@ -299,7 +299,7 @@ class PhoneDownloads(
             bytes = length
             estimated = (length * 1000 / rates.getLong(key, 7_813_449L)).coerceAtLeast(1000)
             started = android.os.SystemClock.elapsedRealtime()
-            report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · ${storageSize(length)} · faltam ≈${estimated / 1000 + 1} s")
+            report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · ${storageSize(length)} · faltam\u00a0≈${estimated / 1000 + 1}\u00a0s")
         }
         FinderRequests(client, device).transfer(token, data.getString("household"), film, pending, ::connected) { value ->
             if (value != last && value in 1..99) {
@@ -310,7 +310,7 @@ class PhoneDownloads(
                 val duration = (estimated * (10 - weight) + projected * weight) / 10
                 val seconds = duration * (100 - value) / 100_000 + 1
                 val percent = 1 + value * 98 / 100
-                report(client, film, "Etapa 2 de 3 · Baixando · ≈$percent% · ${storageSize(bytes)} · faltam ≈$seconds s")
+                report(client, film, "Etapa 2 de 3 · Baixando · ≈$percent% · ${storageSize(bytes)} · faltam\u00a0≈$seconds\u00a0s")
             }
         }
         val elapsed = android.os.SystemClock.elapsedRealtime() - started

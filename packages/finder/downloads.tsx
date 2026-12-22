@@ -132,6 +132,7 @@ export function Library({
   retry,
   discard,
   play,
+  continuing,
   children,
 }: {
   name: string
@@ -141,6 +142,8 @@ export function Library({
   discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
   play: (id: string) => void
+  /** Whether she left this title halfway (#2885). */
+  continuing?: (id: string) => boolean
 }) {
   const [error, fail] = useState('')
   function action(
@@ -185,6 +188,7 @@ export function Library({
           )}
           {group.items.map((film) => {
             const { progress } = film
+            const watch = continuing?.(film.id) ? 'Continuar' : 'Assistir'
             const failed =
               progress === 'failed' ||
               progress === 'unsupported' ||
@@ -214,8 +218,8 @@ export function Library({
                 <View className="flex-row flex-wrap gap-2">
                   {!progress && (
                     <Action
-                      title={'Assistir · ' + film.title}
-                      short="Assistir"
+                      title={watch + ' · ' + film.title}
+                      short={watch}
                       look="play"
                       run={() => play(film.id)}
                     />

@@ -28,6 +28,12 @@ void test('a title page goes back to the page under it', () => {
     step: 'show',
     to: session,
   })
+  // A row of her Histórico (#2885), on the phone and on the TV.
+  const from = { kind: 'you', initial: { person: 'ana', kind: 'history' } }
+  assert.deepEqual(backStep({ ...home, film, from }, true), {
+    step: 'show',
+    to: from,
+  })
   // A title a link opened before her Início came: Início.
   assert.deepEqual(backStep({ ...home, film, pending: true }, true), {
     step: 'home',

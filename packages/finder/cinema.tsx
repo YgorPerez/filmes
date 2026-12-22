@@ -20,7 +20,8 @@ import {
   findNodeHandle,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
-import { useViewport } from './viewport-root'
+import { landFocus } from './tv-focus'
+import { useInsets, useViewport } from './viewport-root'
 import { shelfCardWidth } from './viewport'
 import { Separator } from './ui/separator'
 import {
@@ -35,6 +36,7 @@ import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { SessionListed } from './personal'
 import type { ShelfData } from './client'
+import type { PageFrame } from './page-frame'
 import {
   restoreCard,
   cardActions,
@@ -134,6 +136,7 @@ export function Navigation({
   onLeave?: () => void
 }) {
   const color = useColors()
+  const { bottom } = useInsets()
   const [active, setActive] = useState('')
   // The TV's rail is a column Up and Down walk through: expanded over the
   // first cards, it would otherwise lose Down to a card (#2103).
@@ -177,7 +180,8 @@ export function Navigation({
             }
           : {
               flexDirection: 'row',
-              paddingVertical: 5,
+              paddingTop: 5,
+              paddingBottom: 5 + bottom,
               backgroundColor: color.raised,
             }
       }
@@ -716,10 +720,9 @@ export function CardMenu({
 }) {
   const trigger = useRef<ViewNode>(null)
   const actions = cardActions(film, row)
-  /** Back on the ⋯ when the menu closes, as the D-pad and the reader left it. */
+  /** Back on the ⋯ when the menu closes, as the D-pad left it. */
   function restore() {
-    if (tv) trigger.current?.requestTVFocus()
-    else trigger.current?.focus()
+    landFocus(tv, trigger.current)
   }
   // The menu is React Native Reusables' DropdownMenu (#2748): the ⋯ opens
   // and closes it, and an option, a press outside or Back closes it.
@@ -793,6 +796,7 @@ export function Catalog({
   resume,
   marks,
   menu,
+  frame,
 }: {
   offset: { x: number; y: number; index: number }
   saveOffset: (value: { x: number; y: number; index: number }) => void
@@ -815,6 +819,8 @@ export function Catalog({
   select: (item: Film, row?: string) => void
   marks?: CardMarks
   menu: Destination[]
+  /** The route's scroll, which her lit tab brings to the top (#2885). */
+  frame?: PageFrame
 }) {
   const { width } = useViewport()
   const rows = useMemo(() => {
@@ -980,6 +986,7 @@ export function Catalog({
           </View>
         )}
         <ScrollView
+          ref={frame?.attach}
           contentOffset={{ x: 0, y: !tv && selectedRow ? offset.y : 0 }}
           onScroll={
             tv
@@ -1113,14 +1120,6 @@ export function Catalog({
                         <Pressable
                           testID={'poster/' + index + '/' + item.id}
                           ref={(node) => {
-                            if (
-                              !tv &&
-                              selectedRow &&
-                              node &&
-                              row === initial &&
-                              item === start
-                            )
-                              node.focus()
                             if (node && item === (preview?.film ?? start))
                               last.current = node as ViewNode
                           }}

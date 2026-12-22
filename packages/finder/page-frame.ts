@@ -29,6 +29,9 @@ export function pageFrame() {
           ),
       )
     },
+    top: () => {
+      node?.scrollTo({ y: 0 })
+    },
     end: () => {
       node?.scrollToEnd()
     },
@@ -36,3 +39,18 @@ export function pageFrame() {
 }
 
 export type PageFrame = ReturnType<typeof pageFrame>
+
+let shown: PageFrame | undefined
+
+/** The page she sees, until the cleanup. */
+export function showFrame(frame: PageFrame) {
+  shown = frame
+  return () => {
+    if (shown === frame) shown = undefined
+  }
+}
+
+/** Her lit tab again: the page she sees goes back to its top (#2885). */
+export function toTop() {
+  shown?.top()
+}

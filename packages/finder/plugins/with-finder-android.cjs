@@ -52,8 +52,10 @@ function withManifest(config) {
     )
     // No splash theme and no resize for the keyboard: the activity as it was.
     activity.$['android:theme'] = '@style/AppTheme'
+    // Nor a new activity for the font or the display's size (#2885): React
+    // Native re-lays the page out, and what she had open stays.
     activity.$['android:configChanges'] =
-      'keyboard|keyboardHidden|orientation|screenSize|uiMode'
+      'keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|fontScale|density|uiMode'
     delete activity.$['android:windowSoftInputMode']
     return config
   })

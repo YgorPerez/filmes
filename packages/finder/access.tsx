@@ -1,6 +1,5 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useMemo,
   useEffect,
@@ -13,15 +12,14 @@ import { CHOICE_LABEL, choiceVariant } from './choice-look'
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Dialog, DialogContent } from './ui/dialog'
 import { Text as Words } from './ui/text'
 import { PageTitle, SectionTitle } from './page-parts'
 import { TextField } from './text-field'
-import { theme } from './theme'
 import { ink, body, alert } from './cinema'
 import {
   BackHandler,
   DeviceEventEmitter,
-  Modal,
   ScrollView,
   Text,
   View,
@@ -103,7 +101,6 @@ export function Choice({
   danger = false,
   disabled,
   preferred = false,
-  restore = false,
   width,
   testID,
 }: {
@@ -129,21 +126,12 @@ export function Choice({
    * they are a `Text` of ui/text.tsx without a class. */
   disabled?: boolean
   preferred?: boolean
-  restore?: boolean
   width?: number
 }) {
   const fills = useContext(FillsCell)
-  const focus = useCallback(
-    (node: ViewNode | null) => {
-      node?.focus()
-      if (typeof ref === 'function') return ref(node)
-      if (ref) ref.current = node
-    },
-    [ref],
-  )
   return (
     <Button
-      ref={restore ? focus : ref}
+      ref={ref}
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
@@ -651,6 +639,7 @@ export function WatchTogether({
   viewers: Profile[]
   apply: (viewers: Profile[]) => void
 }) {
+  const color = useColors()
   const [draft, setDraft] = useState<Profile[]>()
   const [locked, setLocked] = useState<Profile>()
   function close() {
@@ -669,14 +658,15 @@ export function WatchTogether({
           </Text>
         </View>
       </Choice>
-      {draft && (
-        <Modal transparent animationType="slide" onRequestClose={close}>
-          <View className="flex-1 justify-end bg-scrim">
-            <ScrollView
-              className="max-h-[84%] rounded-t-[24px] bg-canvas"
-              contentContainerClassName="gap-3 p-5"
-            >
-              {locked ? (
+      <Dialog open={!!draft} onOpenChange={(open) => open || close()}>
+        <DialogContent
+          side="bottom"
+          overlayClassName="bg-scrim opacity-100"
+          className="max-h-[85%] bg-raised"
+        >
+          <ScrollView className="grow-0" contentContainerClassName="gap-3 p-5">
+            {draft &&
+              (locked ? (
                 <PinPrompt
                   profile={locked}
                   television={false}
@@ -741,9 +731,7 @@ export function WatchTogether({
                           <Text
                             className={label}
                             style={{
-                              color: selected
-                                ? theme.color.brandInk
-                                : theme.color.fg,
+                              color: selected ? color.brandInk : color.fg,
                             }}
                           >
                             {selected ? '✓ ' : ''}
@@ -765,11 +753,10 @@ export function WatchTogether({
                     <Text className={link}>Cancelar</Text>
                   </Choice>
                 </>
-              )}
-            </ScrollView>
-          </View>
-        </Modal>
-      )}
+              ))}
+          </ScrollView>
+        </DialogContent>
+      </Dialog>
     </View>
   )
 }

@@ -8,8 +8,6 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.Window
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import cloud.temestudo.finder.device.R
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.react.ReactApplication
@@ -33,7 +31,8 @@ import java.lang.ref.WeakReference
 
 /**
  * What the app's own MainActivity and Application did before Expo generated them (#2754): the artwork cache, the
- * safe area, the TV's focus outline and the rails' D-pad. The JavaScript of an update comes from expo-updates (#2757).
+ * TV's focus outline and the rails' D-pad. The JavaScript of an update comes from expo-updates (#2757), and the
+ * system bars are the JavaScript's to keep clear of (`ViewportRoot`, #2885): no listener here takes their insets.
  */
 object FinderHost {
     @Volatile internal var device: WeakReference<DeviceModule>? = null
@@ -103,11 +102,6 @@ private class FinderActivity : ReactActivityLifecycleListener {
         if ((savedInstanceState != null || intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) &&
             intent.data?.host in setOf("participar", "como-foi")) intent.data = null
         val root = activity.findViewById<View>(android.R.id.content)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, window ->
-            val safe = window.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-            window
-        }
         // The window's size after the landscape player (#2096): React Native 0.88 reads it from the activity itself.
         if (!activity.isTelevision()) return
         // Android TV may move focus before React subscribes to the first row.
