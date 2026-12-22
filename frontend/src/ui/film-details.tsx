@@ -432,17 +432,17 @@ function Cast({
 }) {
   const heading = useId()
   if (cast.length === 0) return null
-  const Label = density === 'full' ? 'h3' : 'p'
+  const Heading = density === 'full' ? 'h3' : 'p'
   return (
     <Carousel>
       <div className="flex flex-col gap-xs">
         <div className="flex items-center justify-between gap-md">
-          <Label
+          <Heading
             id={heading}
             className="font-display text-meta-strong text-ink-2"
           >
             {FILM_DETAILS.cast}
-          </Label>
+          </Heading>
           <div className="flex gap-1">
             <CarouselPrevious />
             <CarouselNext />

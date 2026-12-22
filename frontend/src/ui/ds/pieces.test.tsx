@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, afterEach, expect, it, vi } from 'vite-plus/test'
+import { describe, afterEach, beforeAll, expect, it, vi } from 'vite-plus/test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from './button'
@@ -13,12 +13,13 @@ import {
   FilmRowSkeleton,
   EvidenceText,
 } from './film-header'
-import { Poster, PosterCard, PosterCardSkeleton } from './poster'
+import { Poster } from './poster'
+import { FinderCard, FinderCardSkeleton } from './finder-card'
 import { formatNota } from './nota'
-import { Sheet } from './sheet'
+import { preloadSheet, Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'
 import { Specimen, ThemeFrame } from './theme-frame'
-import { TabBar } from './segmented'
+import { TabBar } from './tab-bar'
 import { dark, light } from './theme-decorators'
 import { Toast, ToastRegion } from './toast'
 
@@ -121,15 +122,21 @@ describe('pieces', () => {
   describe('design system pieces, second part', () => {
     it('shows a card with its seal, and its skeleton', () => {
       render(
-        <PosterCard
-          href="/f"
-          seal="Novo"
-          film={{ title: 'Corra!', year: 2017, runtime: '1h 44' }}
+        <FinderCard
+          seal="Escolha do app"
+          heading="h3"
+          film={{
+            id: 'f',
+            title: 'Corra!',
+            year: 2017,
+            runtimeMinutes: 104,
+          }}
         />,
       )
-      expect(screen.getByRole('link').textContent).toContain('2017 · 1h 44')
-      expect(screen.getByText('Novo')).toBeTruthy()
-      render(<PosterCardSkeleton />)
+      expect(screen.getByRole('heading', { name: 'Corra!' })).toBeTruthy()
+      expect(screen.getByText('Escolha do app')).toBeTruthy()
+      expect(screen.getByText('2017 · 1h44')).toBeTruthy()
+      render(<FinderCardSkeleton />)
     })
 
     it('heads a film page with both Notas and the original title', () => {
@@ -265,6 +272,9 @@ describe('pieces', () => {
   })
 
   describe('design system pieces, fifth part', () => {
+    // The open sheet's module, loaded as a press on a page would.
+    beforeAll(preloadSheet)
+
     it('closes a sheet on Esc and on a tap in the dimmed room, not inside', () => {
       const onClose = vi.fn<() => void>()
       render(
@@ -320,6 +330,8 @@ describe('pieces', () => {
   })
 
   describe('design system pieces, sixth part', () => {
+    beforeAll(preloadSheet)
+
     it('gives the focus back to what opened it once it closes (#1342)', () => {
       const sheet = (open: boolean) => (
         <>

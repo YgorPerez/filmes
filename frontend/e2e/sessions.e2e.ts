@@ -56,6 +56,7 @@ import {
   sessionLinkOn,
   snap,
   test,
+  velvets,
 } from './support'
 
 // Both projects open their Sessions as Bruno on this file's copy, more than
@@ -853,15 +854,13 @@ const openAsBruno = (request: Parameters<typeof recommendSession>[0]) =>
   )
 
 /** Runs `steps` as a Presente with no login, in a context of her own that
- * closes after; she starts at `href` when it is given. `javaScript: false`
- * runs her without it. */
+ * closes after; she starts at `href` when it is given. */
 async function asParticipant(
   browser: Browser,
   href: string | undefined,
   steps: (participant: Page, guest: BrowserContext) => Promise<void>,
-  { javaScript = true }: { javaScript?: boolean } = {},
 ) {
-  const guest = await browser.newContext({ javaScriptEnabled: javaScript })
+  const guest = await browser.newContext()
   try {
     const participant = await guest.newPage()
     if (href !== undefined) await participant.goto(href)
@@ -1153,7 +1152,6 @@ async function asSharedGuest(
     participant: Page,
     guest: { name: string; titles: string[] },
   ) => Promise<void>,
-  options: { javaScript?: boolean } = {},
 ) {
   const { person, name } = await guestOf(info)
   const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
@@ -1163,12 +1161,7 @@ async function asSharedGuest(
     person,
   )
   const guest = { name, titles: opened.films.map((film) => film.title) }
-  await asParticipant(
-    browser,
-    href,
-    (participant) => steps(participant, guest),
-    options,
-  )
+  await asParticipant(browser, href, (participant) => steps(participant, guest))
   return guest
 }
 
@@ -2193,6 +2186,8 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
   await expect(card).toContainText(title)
   const banner = card.getByRole('form', { name: 'Todos toparam: hoje é este?' })
   await snap(page, info, 'sessao-todos-toparam')
+  // Confirmar is the velvet; the head's Votar steps down (#2731).
+  await expect(velvets(page)).toHaveText(['Confirmar'])
 
   await banner.getByRole('button', { name: 'Confirmar' }).click()
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()

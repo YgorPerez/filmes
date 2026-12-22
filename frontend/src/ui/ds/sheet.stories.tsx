@@ -10,6 +10,8 @@ import {
 } from 'storybook/test'
 import { Button } from './button'
 import { Sheet } from './sheet'
+import SheetDialog from './sheet-dialog'
+import { SheetHeader } from './sheet-header'
 import { scrollSheetTo } from './sheet-behaviour'
 import {
   dark,
@@ -18,7 +20,8 @@ import {
   SAMPLE_GROUPS,
   sampleLabel,
 } from './theme-decorators'
-import { FilterSheet, FilterBand } from './filter-sheet'
+import { FilterBand } from './filter-sheet'
+import { FilterSheet } from './filter-sheet-panel'
 import { EMPTY_FILTERS, type FilterState } from './filter-state'
 import { FilterFields } from './filter-fields'
 import { Toast, ToastRegion } from './toast'
@@ -86,6 +89,29 @@ export const SheetPage: SheetStory = {
       await expect(height).toBe(window.innerHeight)
     })
   },
+}
+
+/** The open sheet's own module, the one `Sheet` loads (#2747). */
+export const SheetDialogModule: SheetStory = {
+  render: (args) => <SheetDialog {...args} />,
+  parameters: sheetMeta.parameters,
+  decorators: sheetMeta.decorators,
+  args: sheetMeta.args,
+  play: async () => {
+    await expect(
+      within(document.body).getByRole('dialog', { name: 'Ordenar por' }),
+    ).toBeVisible()
+  },
+}
+
+/** The header alone, as the rating strip of Dar notas draws it. */
+export const SheetHeaderAlone: SheetStory = {
+  render: (args) => (
+    <SheetHeader onClose={args.onClose} title="Dar notas" heading="cabeca" />
+  ),
+  parameters: sheetMeta.parameters,
+  decorators: sheetMeta.decorators,
+  args: sheetMeta.args,
 }
 
 function Opening() {

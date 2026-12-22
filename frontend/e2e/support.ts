@@ -513,7 +513,7 @@ export async function snap(
 }
 
 /** The head's ⋯ once the page has hydrated: a sheet's button (#1533),
- * not the `<details>` of the page without JavaScript. */
+ * not the `<details>` the server draws first. */
 export const sessionMenuButton = (page: Page) =>
   page.locator(
     'button[aria-haspopup="dialog"][aria-label="Mais ações da Sessão"]',
@@ -553,6 +553,11 @@ export async function sessionLinkOn(page: Page): Promise<string> {
   await dialog.getByRole('button', { name: 'Fechar' }).click()
   return new URL(href, page.url()).href
 }
+
+/** The filled velvet buttons and links on the page (The One Velvet Rule,
+ * DESIGN.md): a screen shows one at most (#2731). */
+export const velvets = (page: Page) =>
+  page.locator(':is(a, button)[class~="bg-brand"]:visible')
 
 /** A section of the page by its exact title. */
 export const section = (page: Page, name: string) =>

@@ -96,7 +96,7 @@ import { Panel, ScreenBackLink, Screen } from './ds/page-head'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
 import { guideSteps, isSkipped } from './session-actions'
-import { SegmentedLinks } from './ds/segmented'
+import { SegmentedLinks } from './ds/segmented-links'
 import type {
   Compatibility,
   CompatibilityFilm,
@@ -137,6 +137,7 @@ import {
   type ExportList,
 } from './imports'
 import { PERSON_IMPORTS as COPY, rssUser, type Resolved } from './import-status'
+import { Checkbox } from './shadcn/checkbox'
 
 /** The create form as it comes back: why it was refused, what was typed. */
 export type CreateState = {
@@ -304,18 +305,11 @@ function useCreatePost(refusal: CreateState['refusal']) {
   return { refused, field, alert, fieldProps, ...post }
 }
 
-/** "É Dono", in the kit's 20px box, as the import page's consent
- * (#273). */
+/** "É Dono", in shadcn's Checkbox (#273, #2747). */
 function OwnerBox({ checked }: { checked: boolean | undefined }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input
-        type="checkbox"
-        name="dono"
-        value="sim"
-        defaultChecked={checked}
-        className="size-5 shrink-0 accent-ink"
-      />
+      <Checkbox name="dono" value="sim" defaultChecked={checked} />
       <span className="font-semibold">{PEOPLE.create.owner}</span>
     </label>
   )
@@ -554,7 +548,7 @@ const MY_TASTE_TABS_COPY = {
 } as const
 
 // Meu gosto's tabs (#926, #1419): Gosto and O que você disse (#1300); Dados and Conta are pages of their own, reached
-// from Você. Each tab is a link (`?aba=`), so switching works without the JavaScript, as the Estatísticas' year tabs;
+// from Você. Each tab is a link (`?aba=`), as the Estatísticas' year tabs;
 // with it, the router opens them (`data-route`, #1041). The one open is marked, `aria-current`. A segmented control
 // that scrolls sideways on the phone (#1044): wrapped in two rows, the tabs read as buttons.
 
@@ -2641,7 +2635,8 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="primary">{vetoes.save}</Submit>
+              {/* The page's next step holds the velvet (#2731). */}
+              <Submit variant="commit">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>

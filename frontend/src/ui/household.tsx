@@ -114,10 +114,11 @@ import {
 import type { MyPrograms } from '#/platform/operations'
 import type { SessionPreset } from '#/platform/sessions'
 import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './billboard-lines'
+import { Checkbox } from './shadcn/checkbox'
 
 // A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation under it, whose button is the danger one.
 // A danger outline on every row of Quem está, the Coleção and Queremos ver read as alarm; the colour waits for the
-// step that removes. Without the JavaScript, the fold is a plain <details> and the form inside it a plain post.
+// step that removes. Before the JavaScript, the fold is a plain <details> and the form inside it a plain post.
 
 function RemoveFold({
   label,
@@ -1060,6 +1061,15 @@ async function verifyDebrid(household: string, enabled: boolean) {
   }
   return { status, messages }
 }
+/** What a verified key lets the Casa's devices do. */
+const DebridNotice = () => (
+  <p className="text-meta text-ink-2">
+    Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos à
+    sua conta e consumir sua cota. Use apenas conteúdo autorizado. A chave não é
+    enviada aos add-ons de torrent.
+  </p>
+)
+
 // The Casa's debrid service and key (#1812): the key is write-only, so the
 // page only says which service and since when.
 function RealDebrid({
@@ -1101,12 +1111,12 @@ function RealDebrid({
               ? 'Real-Debrid ativo para esta chave.'
               : 'Chave salva. Falta verificar e ativar a reprodução.')}
       </p>
-      <p className="text-meta text-ink-2">
-        Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar
-        arquivos à sua conta e consumir sua cota. Use apenas conteúdo
-        autorizado. A chave não é enviada aos add-ons de torrent.
-      </p>
-      <Button disabled={busy} onClick={() => void verify(true)}>
+      <DebridNotice />
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() => void verify(true)}
+      >
         {active ? 'Verificar chave' : 'Verificar chave e ativar o Real-Debrid'}
       </Button>
       {active && (
@@ -1956,12 +1966,7 @@ export function HouseholdList({
 function PersonBox({ person }: { person: HouseholdPerson }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input
-        type="checkbox"
-        name="pessoas"
-        value={person.person}
-        className="size-6 shrink-0 accent-ink"
-      />
+      <Checkbox name="pessoas" value={person.person} />
       <span className="font-semibold">{person.name}</span>
     </label>
   )
@@ -2536,13 +2541,7 @@ function TvPairingForm({
           <HouseholdPicker households={households} />
           {!phone && (
             <label className="flex min-h-touch cursor-pointer items-center gap-md">
-              <input
-                type="checkbox"
-                name="receptor"
-                value="sim"
-                defaultChecked
-                className="size-6 shrink-0 accent-ink"
-              />
+              <Checkbox name="receptor" value="sim" defaultChecked />
               É uma Android TV ou Fire TV Stick e pode receber comandos após
               confirmação na tela.
             </label>

@@ -290,7 +290,7 @@ export type Surprise = {
 function DrawingSkeleton() {
   return (
     <div className="grid grid-cols-[96px_1fr] items-start gap-md">
-      <Skeleton className="aspect-[2/3] w-full rounded-sm" />
+      <Skeleton shape="sm" className="aspect-[2/3] w-full" />
       <div className="flex min-w-0 flex-col gap-xs">
         <SkeletonText width="70%" className="text-title-m" />
         <SkeletonText width="90%" />
@@ -857,14 +857,15 @@ const voting = (page: CartazPage) =>
  * the layer outlives the menu that closed. */
 type HeadLayer = 'menu' | 'call' | 'nominate' | null
 
-/** Keep the date and menu together, then the Presentes and the optional vote. */
-function SessionHead({
-  page,
-  onNominated,
-}: {
+type SessionHeadProps = {
   page: CartazPage
   onNominated: (reply: string) => void
-}) {
+  /** A Confirmar over the Cartaz holds the velvet. */
+  confirms: boolean
+}
+
+/** Keep the date and menu together, then the Presentes and the optional vote. */
+function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
   const body = usePageBody()
@@ -887,7 +888,7 @@ function SessionHead({
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
       {page.voteLink && voting(page) && (
-        <VoteButton session={s.id} href={page.voteLink} />
+        <VoteButton session={s.id} href={page.voteLink} outline={confirms} />
       )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
@@ -915,18 +916,28 @@ function SessionHead({
   )
 }
 
-/** Before hydration the link opens her swipe. Kept turns resume on this device. */
-function VoteButton({ session, href }: { session: string; href: string }) {
+/** Before hydration the link opens her swipe. Kept turns resume on this device. Votar is the velvet unless a Confirmar
+ * (`outline`) or the reply's bar has it (#2731). */
+function VoteButton({
+  session,
+  href,
+  outline,
+}: {
+  session: string
+  href: string
+  outline: boolean
+}) {
   const kept = useVotingKept(session)
   return (
     <AppLink
+      data-steps-down="bar"
       href={href}
       onClick={(event) => {
         event.preventDefault()
         openVoting(session)
       }}
       className={buttonVariants({
-        variant: kept ? 'option' : 'primary',
+        variant: kept || outline ? 'option' : 'primary',
         className: 'mt-xs self-start',
       })}
     >
@@ -1961,6 +1972,17 @@ function tonightOf(props: TonightProps) {
   return { attends, waiting, confirm, shown, voted }
 }
 
+/** A Confirmar shows over the Cartaz (`TonightTop`): it is the velvet, and the head's Votar an outline (#2731). */
+function confirming(props: TonightProps) {
+  const { confirm, shown } = tonightOf(props)
+  const { billboard, tonight } = props
+  return (
+    confirm !== null &&
+    !tonight.confirmed &&
+    (shown || billboard.films.some((f) => f.id === tonight.allYes[0]))
+  )
+}
+
 /** The drawn film's poster and Motivo, as its card and section have them (#935); null with nothing drawn. */
 function surpriseLook(
   billboard: TonightProps['billboard'],
@@ -1988,6 +2010,9 @@ function TonightTop(props: TonightProps) {
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
   // Todos toparam the film Hoje é este suggests: one card, one Confirmar (#1036).
   const same = shown && !tonight.confirmed && allYes?.id === tonight.film
+  // Two films, two Confirmar: the match's above is the velvet (#2731).
+  const second =
+    confirm && allYes && !same ? { ...confirm, quiet: true } : confirm
   return (
     <>
       {allYes && !same && (
@@ -2002,7 +2027,7 @@ function TonightTop(props: TonightProps) {
           tonight={tonight}
           waiting={waiting}
           shown
-          confirm={confirm}
+          confirm={second}
           ask={null}
           feedback={feedbackPath(id)}
           allYes={same}
@@ -2181,7 +2206,11 @@ function SessionView({
   const tonight = availableTonight(page, suggest, surprise, { onSubmit, busy })
   return (
     <>
-      <SessionHead page={page} onNominated={setNominated} />
+      <SessionHead
+        page={page}
+        onNominated={setNominated}
+        confirms={tonight !== null && confirming(tonight)}
+      />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
       <SpokenNotice notice={notice} page={page} />
       <ReplyAlerts

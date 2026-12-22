@@ -7,7 +7,7 @@ import { PlayIcon } from './icons'
 import { Chip, TriChip } from './chip'
 import { useState } from 'react'
 import { nextTriState, type TriState } from './filter-state'
-import { ActionHint, PressedPill } from './segmented'
+import { ActionHint, PressedPill } from './segmented-links'
 import { Option, OptionHint } from './option'
 import { OwnerTag } from '../person-parts'
 

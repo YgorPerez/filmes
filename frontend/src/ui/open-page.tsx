@@ -10,9 +10,6 @@ import { PageSkeleton } from './page-skeleton'
 import { LoadFailed } from './lost-page'
 import { useVisitorSignIn, VisitorSignIn } from './visitor-sign-in'
 import { AppLink } from './ds/button'
-import { cx } from './ds/cx'
-import { Icon } from './ds/icons'
-import { POSTER_SLOT } from './ds/button-class'
 
 // The frame of an open page (#2061, map #2059), a page out of the Dono gate that a visitor reads too: Explorar now,
 // Lançamentos and Hoje next. A Dono reads it in the app shell, as under `_owner` (the admin's push strip, the Catálogo
@@ -92,27 +89,33 @@ export function OpenPageFailed() {
   )
 }
 
-/** A visitor's row under a poster of an open page (#2061): Já vi and Quero
- * ver lead to Entrar (`VisitorSignIn`), which comes back to the page. Here, with
+/** A visitor's rows in a poster's ⋯ menu on an open page (#2061, #2718):
+ * Já vi and Quero ver lead to Entrar (`VisitorSignIn`), which comes back to the page. Here, with
  * the frame, so a Dono's Explorar carries none of it. */
-export function VisitorRow({ title }: { title: string }) {
+export function VisitorActions({
+  title,
+  className,
+}: {
+  title: string
+  className?: string
+}) {
   const signIn = useVisitorSignIn() ?? '/entrar'
   return (
-    <div className="-mx-1 mt-auto flex items-center pt-1">
+    <>
       <AppLink
         href={signIn}
         aria-label={`Entre para dizer que já viu ${title}`}
-        className={cx(POSTER_SLOT, 'text-fg-2')}
+        className={className}
       >
-        <Icon name="eye" size={20} />
+        Entre para dizer que já viu
       </AppLink>
       <AppLink
         href={signIn}
         aria-label={`Entre para pôr ${title} na sua lista`}
-        className={cx(POSTER_SLOT, 'ml-auto text-brand-ink')}
+        className={className}
       >
-        <Icon name="bookmark" size={20} />
+        Entre para pôr na sua lista
       </AppLink>
-    </div>
+    </>
   )
 }

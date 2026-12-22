@@ -882,7 +882,7 @@ const SEEN_OPENER = buttonVariants({
 /** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
  * option that opens the sheet with Todos first and then each Presente, so
  * the card's actions stay in one row. Its face says how many are marked.
- * Without the JavaScript, a `<details>` with the same options. */
+ * Before the JavaScript, a `<details>` with the same options. */
 function SeenGroup(props: MarksProps) {
   const { film, people, marks, onChange } = props
   const { marks: copy } = BILLBOARD
@@ -1131,15 +1131,15 @@ export function ChosenReactions({
    * "Sessão contada" (#272, #1043). */
   bare?: boolean
 }) {
-  const Label = level === 3 ? 'h4' : 'h3'
+  const Heading = level === 3 ? 'h4' : 'h3'
   const kind = useTitleKind()
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <Label className="text-control-s text-fg-2 uppercase">
+      <Heading className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
-      </Label>
+      </Heading>
       <Lines reactions={reactions} people={people} />
     </div>
   )

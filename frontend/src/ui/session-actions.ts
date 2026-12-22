@@ -309,10 +309,6 @@ export const HOME = {
 
 export const SHELVES = {
   loading: 'Separando os filmes…',
-  /** Without the script the streamed shelves never show (#1280): the
-   * home again, with them drawn by the server. */
-  noScript: 'Sem JavaScript, as Prateleiras chegam numa página só.',
-  noScriptLink: 'Ver as Prateleiras',
   /** No shelf came because the engine could not
    * rank them now (the log says why). */
   none: 'As Prateleiras não vieram agora. Tente de novo daqui a pouco.',

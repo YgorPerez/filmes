@@ -33,7 +33,7 @@ import {
   excerpt,
   SPOILER,
 } from './social-labels'
-import { SegmentedLinks } from './ds/segmented'
+import { SegmentedLinks } from './ds/segmented-links'
 import { LinkList } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
@@ -815,11 +815,11 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
 export function FeedSkeleton() {
   return (
     <SocialPage title={FEED.title} lead={FEED.lead} busy>
-      <Skeleton className="h-12 w-full rounded-md" />
+      <Skeleton shape="md" className="h-12 w-full" />
       <div className="flex flex-col">
         {[0, 1, 2].map((row) => (
           <div key={row} className="flex gap-3 border-t border-line py-3.5">
-            <Skeleton className="aspect-[2/3] w-16 shrink-0 rounded-sm" />
+            <Skeleton shape="sm" className="aspect-[2/3] w-16 shrink-0" />
             <div className="flex flex-1 flex-col gap-1">
               <SkeletonText width="45%" className="text-caption" />
               <SkeletonText width="70%" className="text-title-s" />
@@ -837,7 +837,7 @@ export function FeedSkeleton() {
 // thought (the Diário's Resenhas became them, #1744), from anyone whose Perfil she sees (`publicWriteups`, #1679), as the
 // Feed's cards: who, the film, the Nota, the text (folded behind its Spoiler), the Curtidas and comments, and the way to the
 // watch's page. "Populares da semana" heads the popular part and "Recentes" the rest. The list grows as it scrolls, like the
-// Feed. The tabs are links (`?aba=resenhas`), working without the JavaScript.
+// Feed. The tabs are links (`?aba=resenhas`).
 
 export type FriendsTab = 'feed' | 'resenhas'
 

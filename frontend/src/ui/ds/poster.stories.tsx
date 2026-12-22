@@ -1,11 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within, waitFor, userEvent } from 'storybook/test'
-import {
-  Poster,
-  PosterCard,
-  PosterCardSkeleton,
-  ShelfRowSkeleton,
-} from './poster'
+import { Poster } from './poster'
+import { CARD_LINK, FinderCard, ShelfRowSkeleton } from './finder-card'
 import { dark, light, SAMPLE_FILMS } from './theme-decorators'
 import { PosterCover, TapeCase } from './film-cover'
 import { TmdbImage } from './tmdb-image'
@@ -78,129 +74,6 @@ export const PosterMissingNarrow: PosterStory = {
     await expect(
       title.getBoundingClientRect().top - (box?.top ?? 0),
     ).toBeLessThanOrEqual(10)
-  },
-}
-
-const posterCardMeta = {
-  title: 'Design system/Poster card',
-  parameters: { axe: true, tapTargets: true },
-  component: PosterCard,
-  args: { film: SAMPLE_FILMS[2]!, href: '#filme', className: 'w-[120px]' },
-  decorators: [light],
-} satisfies Meta<typeof PosterCard>
-
-type PosterCardStory = StoryObj<typeof posterCardMeta>
-
-export const PosterCardCard: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: posterCardMeta.args,
-  play: async ({ canvasElement }) => {
-    const card = within(canvasElement).getByRole('link')
-    await expect(card).toHaveTextContent('Ainda Estou Aqui')
-    await expect(card).toHaveTextContent('previsto 8,9 para você')
-  },
-}
-
-/** With how sure the Nota prevista is (#1702): "previsto 8,9 · 80%". */
-export const PosterCardWithConfidence: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: {
-    ...posterCardMeta.args,
-    film: { ...SAMPLE_FILMS[2]!, confidence: 0.8 },
-  },
-  play: async ({ canvasElement }) => {
-    const card = within(canvasElement).getByRole('link')
-    await expect(card).toHaveTextContent('previsto 8,9 · 80%')
-    await expect(card).toHaveTextContent(
-      'previsto 8,9 para você, 80% de confiança',
-    )
-  },
-}
-
-export const PosterCardWithSeal: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, seal: 'Escolha do app' },
-}
-
-/** A watched mark's Curtidas and comments on the poster's corner (#1681). */
-export const PosterCardWithBadge: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, badge: '♥ 3', facts: '9 de 10' },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
-      '♥ 3',
-    )
-  },
-}
-
-export const PosterCardLongTitle: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, film: SAMPLE_FILMS[12]! },
-}
-
-/** Three across, as the grid at 390px, and their skeletons. */
-export const PosterCardGridDark: PosterCardStory = {
-  parameters: posterCardMeta.parameters,
-  args: posterCardMeta.args,
-  decorators: [dark],
-  render: () => (
-    <div className="grid grid-cols-3 gap-x-3 gap-y-5">
-      {SAMPLE_FILMS.slice(0, 3).map((film, i) => (
-        <PosterCard
-          key={film.id}
-          film={film}
-          href="#"
-          seal={i === 0 ? 'Novo' : undefined}
-        />
-      ))}
-      <PosterCardSkeleton />
-      <PosterCardSkeleton />
-      <PosterCardSkeleton />
-    </div>
-  ),
-}
-
-/** A Lançamento whose original title differs: it sits under the title (#1971). */
-export const PosterCardOriginalTitle: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: {
-    ...posterCardMeta.args,
-    film: {
-      ...SAMPLE_FILMS[2]!,
-      title: 'Guardiões: Hora Final',
-      originalTitle: 'Guardians: Final Hour',
-    },
-    facts: '20 de nov.',
-  },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
-      'Guardians: Final Hour',
-    )
-  },
-}
-
-/** A release out of the Catálogo: its date in place of the year, no link. */
-export const PosterCardNoLink: PosterCardStory = {
-  render: (args) => <posterCardMeta.component {...args} />,
-  parameters: posterCardMeta.parameters,
-  decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, href: undefined, facts: '12 de dez.' },
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(page.queryByRole('link')).toBeNull()
-    await expect(page.getByText('12 de dez.')).toBeVisible()
   },
 }
 
@@ -312,7 +185,11 @@ function Shelf() {
     <ShelfRow title="Para você">
       {SAMPLE_FILMS.slice(0, 6).map((film) => (
         <ShelfItem key={film.id}>
-          <PosterCard film={film} href={`#${film.id}`} />
+          <a href={`#${film.id}`} aria-label={film.title} className={CARD_LINK}>
+            <FinderCard
+              film={{ id: film.id, title: film.title, year: film.year }}
+            />
+          </a>
         </ShelfItem>
       ))}
     </ShelfRow>

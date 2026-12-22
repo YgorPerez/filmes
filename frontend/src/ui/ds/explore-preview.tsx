@@ -3,13 +3,14 @@ import { Button } from './button'
 import { EmptyState } from './notice'
 import { TextField } from './field'
 import { FilterBand } from './filter-sheet'
-import { FilterSheet } from './filter-sheet'
+import { FilterSheet } from './filter-sheet-panel'
 import { activeCount, EMPTY_FILTERS, type FilterState } from './filter-state'
-import { PosterCard, PosterCardSkeleton } from './poster'
+import { cardLabel } from '@filmes/finder/title-card'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './finder-card'
 import { filterSample, SAMPLE_GROUPS, sampleLabel } from './theme-decorators'
 import { Segmented } from './segmented'
 import { SkeletonText } from './skeleton'
-import { TabBar, type Tab } from './segmented'
+import { TabBar, type Tab } from './tab-bar'
 import { Toast, ToastRegion } from './toast'
 
 // The design system at work (#986): a sketch of Explorar at 390px, for the owner's approval before any screen ticket
@@ -144,7 +145,7 @@ function PreviewResults({
           className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6"
         >
           {Array.from({ length: 9 }, (_, i) => (
-            <PosterCardSkeleton key={i} />
+            <FinderCardSkeleton key={i} />
           ))}
         </div>
       ) : films.length === 0 ? (
@@ -163,16 +164,40 @@ function PreviewResults({
         <ul className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6">
           {films.map((film, i) => (
             <li key={film.id}>
-              <PosterCard
-                href={`#${film.id}`}
-                priority={i < 3}
-                seal={i === 0 ? 'Escolha do app' : undefined}
-                film={film}
-              />
+              <SampleCard film={film} first={i === 0} priority={i < 3} />
             </li>
           ))}
         </ul>
       )}
     </>
+  )
+}
+
+/** A sample film on the one title card (#2718): the first is the app's pick. */
+function SampleCard({
+  film,
+  first,
+  priority,
+}: {
+  film: ReturnType<typeof filterSample>[number]
+  first: boolean
+  priority: boolean
+}) {
+  const seal = first ? 'Escolha do app' : undefined
+  // The sample has no confidence: the sketch shows a typical one.
+  const card = {
+    id: film.id,
+    title: film.title,
+    year: film.year,
+    predicted: { value: film.predicted, confidence: 0.8 },
+  }
+  return (
+    <a
+      href={`#${film.id}`}
+      aria-label={[cardLabel(card), seal].filter(Boolean).join(', ')}
+      className={CARD_LINK}
+    >
+      <FinderCard film={card} seal={seal} priority={priority} />
+    </a>
   )
 }

@@ -125,8 +125,7 @@ export function ModerationDialog({
       {/* Neutral text, not the brand's ink: velvet means what she chose,
           and these ask for care (#1366). */}
       <Button
-        variant="quiet"
-        className="text-fg-2 hover:text-fg"
+        variant="neutral"
         {...(icon && { icon })}
         onClick={() => setShown(true)}
         disabled={!live}
@@ -1376,10 +1375,10 @@ export function ProfileSkeleton() {
     <SocialPage title={<SkeletonText width="55%" />} busy>
       <div className="grid grid-cols-4 gap-2">
         {[0, 1, 2, 3].map((tile) => (
-          <Skeleton key={tile} className="h-16 rounded-md" />
+          <Skeleton shape="md" key={tile} className="h-16" />
         ))}
       </div>
-      <Skeleton className="h-11 w-full rounded-md" />
+      <Skeleton shape="md" className="h-11 w-full" />
       <div className="flex flex-col">
         {[0, 1, 2].map((row) => (
           <div

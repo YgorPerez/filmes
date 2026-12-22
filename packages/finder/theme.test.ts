@@ -166,6 +166,8 @@ await test('web shadcn and the app read the same shadcn variables from tokens.cs
   assert.equal(value('color-input'), value('color-line-strong'))
   assert.equal(value('radius'), '12px')
   assert.match(web, /--radius: var\(--radius-md\);/)
+  // The site imports the same lines (#2747).
+  assert.equal(read('../../frontend/src/ui/shadcn/theme.gen.css'), web)
 })
 
 await test('cn keeps a size and a colour of the site scale together', () => {

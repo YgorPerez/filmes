@@ -20,7 +20,7 @@ import { PERSON } from './account-labels'
 import { FIELD, formButtonClass, CHOSEN_PRESSED } from './ds/button-class'
 import { useGetForm, leave } from './mutation-submit'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
-import { ShadcnButton as Button } from './shadcn/button'
+import { FormButton as Button } from './shadcn/button'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, Icon as SagaPickerIcon } from './ds/icons'
 import { Alert, Notice } from './ds/notice'
@@ -288,7 +288,7 @@ function CatalogResults({
 type TagGroup = { key: string; label: string }
 
 /** The tag groups as pills: radios, so the form posts the marked one
- * without the JavaScript. With it, a second tap on the marked one lets it
+ * before the JavaScript. With it, a second tap on the marked one lets it
  * go; before it, "nenhum" does. */
 function GroupPills({
   groups,

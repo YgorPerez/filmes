@@ -470,7 +470,7 @@ function useLiveCount(data: FormData | null, on: boolean, path?: string) {
 // Pedir filme's live count (#1634, map #1503): under each step that narrows the list, and on the Resumo, how many
 // films pass with what is set so far, and the warning when few do, with the steps to loosen. It came back from the
 // Ajustar sheet (#1424) that the steps (#1531) took away. No spinner: the last count stays, in italics, while the
-// next comes. Without the JavaScript there is no count.
+// next comes. Before the JavaScript there is no count.
 
 /** Under this many, the list is short whatever it asks: the count is a
  * bound (the Restrições it cannot read take more out). */

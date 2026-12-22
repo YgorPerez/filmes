@@ -35,7 +35,7 @@ import {
   type NominationSession,
 } from '#/content/gallery-search'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
-import { VisitorRow } from './open-page'
+import { VisitorActions } from './open-page'
 import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
@@ -68,12 +68,8 @@ import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { useDetailsMenu } from './ds/dismiss'
-import {
-  SeenAndRating,
-  ListFilterControls,
-  useLearned,
-  TriToggle,
-} from './list-filters'
+import { ListFilterControls, useLearned, TriToggle } from './list-filters'
+import { SeenAndRating } from './seen-and-rating'
 import { ServiceLogo } from './explore-tabs'
 import {
   ExploreHeader,
@@ -86,18 +82,12 @@ import {
 } from './explore-header'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
-import {
-  buttonClass,
-  MENU_LABEL,
-  MENU_ROW,
-  MENU_PANEL,
-  POSTER_SLOT,
-} from './ds/button-class'
+import { buttonClass, CHOSEN_PRESSED, MENU_LABEL } from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
-import { FinderCard } from './ds/finder-card'
-import { PosterCardSkeleton } from './ds/poster'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
+import { CardMenu } from './ds/card-menu'
 import { takeSheet } from './came-from'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
@@ -224,6 +214,9 @@ type QuickMenuProps<S> = {
   /** A narrower chip that gives way to its row, its words cut short
    * rather than wrapping the row (the Grade de sementes's, #1646). */
   dense?: boolean
+  /** Under 900px the chip is a button that opens this in place of the
+   * menu: Gênero's full screen (spec #2709 D7, #2717). */
+  onPhone?: () => void
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
@@ -240,42 +233,104 @@ export function QuickMenu<S = GallerySearch>({
   hrefOf = galleryHref as (next: S) => string,
   end = false,
   dense = false,
+  onPhone,
 }: QuickMenuProps<S>) {
   const { ref: menuRef, close } = useDetailsMenu()
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
+  const text = shortWords ?? words ?? chipWords(name, on, single)
   return (
-    <details
-      ref={menuRef}
-      name={QUICK_MENUS}
-      className={cx('group min-[560px]:relative', dense && 'min-w-0')}
-    >
-      <QuickSummary
-        dense={dense}
-        active={on.length > 0}
-        label={shortWords ? words : undefined}
-        text={shortWords ?? words ?? chipWords(name, on, single)}
-      />
-      <div
+    <>
+      {onPhone && (
+        <PhoneChip
+          onOpen={onPhone}
+          look={chipLook(dense, on.length > 0)}
+          text={text}
+        />
+      )}
+      <details
+        ref={menuRef}
+        name={QUICK_MENUS}
         className={cx(
-          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
-          end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
+          'group min-[560px]:relative',
+          dense && 'min-w-0',
+          onPhone && 'max-[900px]:hidden',
         )}
       >
-        <QuickChoices
-          name={name}
-          choices={choices}
-          go={go}
-          hrefOf={hrefOf}
-          close={close}
+        <QuickSummary
+          dense={dense}
+          active={on.length > 0}
+          label={shortWords ? words : undefined}
+          text={text}
         />
-        {foot && (
-          <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
-        )}
-      </div>
-    </details>
+        <QuickPanel end={end} foot={foot}>
+          <QuickChoices
+            name={name}
+            choices={choices}
+            go={go}
+            hrefOf={hrefOf}
+            close={close}
+          />
+        </QuickPanel>
+      </details>
+    </>
   )
 }
+
+/** The menu under a chip, and its foot. */
+function QuickPanel({
+  end,
+  foot,
+  children,
+}: {
+  end: boolean
+  foot: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cx(
+        'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
+        end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
+      )}
+    >
+      {children}
+      {foot && <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>}
+    </div>
+  )
+}
+
+/** Under 900px, a chip that opens its facet's screen (#2717). */
+function PhoneChip({
+  onOpen,
+  look,
+  text,
+}: {
+  onOpen: () => void
+  look: string
+  text: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(look, 'min-[900px]:hidden')}
+    >
+      <span className="max-w-[24ch] truncate">{text}</span>
+      <Icon name="chevronRight" size={16} className="shrink-0" />
+    </button>
+  )
+}
+
+/** A quick chip's box: on the velvet's tint with its filter on. */
+const chipLook = (dense: boolean, active: boolean) =>
+  cx(
+    'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+    dense ? 'px-2' : 'px-3',
+    active
+      ? 'border-brand-ink bg-brand-tint text-brand-ink'
+      : 'border-line-strong bg-raised text-fg hover:border-fg',
+  )
 
 function QuickSummary({
   dense,
@@ -289,16 +344,7 @@ function QuickSummary({
   text: string
 }) {
   return (
-    <summary
-      aria-label={label}
-      className={cx(
-        'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
-        dense ? 'px-2' : 'px-3',
-        active
-          ? 'border-brand-ink bg-brand-tint text-brand-ink'
-          : 'border-line-strong bg-raised text-fg hover:border-fg',
-      )}
-    >
+    <summary aria-label={label} className={chipLook(dense, active)}>
       <span className="max-w-[24ch] truncate">{text}</span>
       <Icon
         name="chevronDown"
@@ -356,12 +402,20 @@ function QuickChoices<S>({
   )
 }
 
+/** A list group's chip choices, with "Tanto faz" first. */
+const listOf = (
+  options: GalleryView['options'],
+  search: GallerySearch,
+  group: 'genres' | 'decades',
+) => withAny(search, group, listChoices(options, search, group))
+
 function GalleryQuickFilters({
   options,
   search,
   go,
   hrefOf,
   marks = true,
+  openFacet,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -370,27 +424,22 @@ function GalleryQuickFilters({
   hrefOf?: HrefOf
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
+  /** On a phone, the filters' screen of a facet (#2717). */
+  openFacet: (facet: string) => void
 }) {
   return (
     <>
       <QuickMenu
         name={GALLERY.genre}
-        choices={withAny(
-          search,
-          'genres',
-          listChoices(options, search, 'genres'),
-        )}
+        choices={listOf(options, search, 'genres')}
         single={false}
         go={go}
         hrefOf={hrefOf}
+        onPhone={() => openFacet('genres')}
       />
       <QuickMenu
         name={GALLERY.decade}
-        choices={withAny(
-          search,
-          'decades',
-          listChoices(options, search, 'decades'),
-        )}
+        choices={listOf(options, search, 'decades')}
         single={false}
         go={go}
         hrefOf={hrefOf}
@@ -626,16 +675,9 @@ function useGalleryFilters(
   return { flags, groupsOf, namedOf, learn, count }
 }
 
-// The Galeria's Indicação (#567): in a poster's "…" menu, one row per open Session where she is a Presente, which
+// The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
 // nominates the film for it (#506); with no open Session, "Nova Sessão com este", the form with the Parecido filled
 // (#473), a link that works without the script.
-
-/** What a poster's menu needs for the Indicação. */
-interface NominateMenu {
-  readonly sessions: ReadonlyArray<NominationSession>
-  /** Nominates it for a Session; none before the script. */
-  readonly onNominate?: (session: string) => void
-}
 
 /** The menu's rows: a Session each, or "Nova Sessão com este". */
 function NominateRows({
@@ -650,13 +692,17 @@ function NominateRows({
 }) {
   if (sessions.length === 0)
     return (
-      <AppLink href={newSessionLike(film.id)} className={MENU_ROW}>
+      <AppLink href={newSessionLike(film.id)} className={MENU_ACTION}>
         {GALLERY.newSessionLike}
       </AppLink>
     )
   if (!onNominate) return null
   return (
-    <div role="group" aria-labelledby={`indicar-${film.id}`}>
+    <div
+      role="group"
+      aria-labelledby={`indicar-${film.id}`}
+      className="flex flex-col gap-2"
+    >
       <p id={`indicar-${film.id}`} className={MENU_LABEL}>
         {GALLERY.nominate}
       </p>
@@ -665,7 +711,7 @@ function NominateRows({
           key={session.id}
           type="button"
           onClick={() => onNominate(session.id)}
-          className={MENU_ROW}
+          className={MENU_ACTION}
         >
           {GALLERY.nominateTo(weekdayDate(session.date), session.others)}
         </button>
@@ -674,27 +720,14 @@ function NominateRows({
   )
 }
 
-// A poster of the Galeria (#556, #562, redrawn in #992): the poster card of
-// the design system that opens the film's page (`/filme/<id>`), the "Já vi"
-// seal with her Nota, and under it the one-tap "Já vi", which opens the
-// 1–10 strip (`Sheet`, at the foot of the screen), "Desfazer" for what
-// she has just said, "Quero ver" (#566; a bookmark beside "Já vi" and a
-// seal on the poster since #1043), and the "…" menu, where the Indicação
-// (#567, `NominateRows`) joins "Abrir a página do filme". The strip needs the script, as the rating
-// mode's does (#569): without it, no "Já vi"; the menu is a `<details>` and
-// works, opening under the "…" (`sideOf`). "Já vi", "Desfazer" and "…" are
-// each a 44px tall target (#931). With the JavaScript, a tap on
-// the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
-// without it, the page. Since #1368 every card has the same three slots,
-// icons whatever its state, so a row of the grid lines its actions up on
-// one line, 38px wide each to fit a narrow card: Já vi (the eye in every
-// view since #1651; her Nota is the seal's), which "Desfazer" takes the
-// place of while there is something to take back; the bookmark, filled
-// while the film is on a list and the only mark of it (#1651: no seal on
-// the poster repeats it; a film only an imported list has keeps its
-// filled bookmark, which does nothing); and the "…". Under the Nota
-// prevista order, a line under the facts says it and how sure it is,
-// "previsto 8,5 · 80%" (#1702).
+// A poster of the Galeria (#556, #562, redrawn in #992): the one title
+// card (`FinderCard`, #2718) that opens the film's page (`/filme/<id>`),
+// with the "Já vi" seal and her Nota, and Início's ⋯ menu over its corner
+// (`CardMenu`) in place of the row of icons it had under it. The menu
+// holds "Já vi", which opens the 1–10 strip (`Sheet`, at the foot of the
+// screen), "Desfazer" for what she has just said, "Quero ver" (#566) and
+// the Indicação (#567, `NominateRows`). With the JavaScript, a tap on the
+// poster opens the film's sheet over the grid (#990, `FilmSheetHost`).
 
 /** A poster's width on the Galeria's grid (2 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -707,21 +740,23 @@ const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
 
 type Mark = number | 'seen' | null
 
+/** A row of the card's ⋯ menu: the sheet's buttons, as on Início. */
+const MENU_ACTION = cx(buttonClass({ variant: 'secondary' }), 'min-h-12')
+
 /** A film only an imported list has (#566): the menu says the service to
  * remove it at. */
 function ImportedList({ list }: { list: string | null }) {
   if (list === null || list === 'filmes') return null
   return (
-    <p className="flex flex-col px-3 py-2">
+    <p className="flex flex-col py-1">
       <span className="text-control-m text-fg">{GALLERY.onImported(list)}</span>
       <span className="text-caption text-fg-2">{GALLERY.removeAt(list)}</span>
     </p>
   )
 }
 
-/** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
- * beside "Já vi", a toggle for her Lista do Finder, filled while on it.
- * A film only an imported list has gets none: the menu says where to
+/** "Quero ver" (#566): a toggle for her Lista do Finder, pressed while on
+ * it. A film only an imported list has gets none: the menu says where to
  * take it off. */
 function WantToWatch({
   list,
@@ -735,108 +770,99 @@ function WantToWatch({
   onList?: () => void
 }) {
   const on = list === 'filmes'
-  if ((list !== null && !on) || (on && !onList))
-    // An imported list's film, or hers before the script: the slot stays,
-    // the bookmark filled, the only mark of the list on the card (#1651),
-    // and the "…" says where to take an imported one off.
-    return (
-      <span className={cx(POSTER_SLOT, 'cursor-default text-fg-2')}>
-        <Icon name="bookmark" size={20} filled />
-        <span className="sr-only">{GALLERY.onMyList}</span>
-      </span>
-    )
-  if (!onList) return null
-  if (rated && !on) return null
+  if (!onList || (list !== null && !on) || (rated && !on)) return null
   return (
-    <>
-      <button
-        type="button"
-        aria-pressed={on}
-        aria-label={GALLERY.wantToWatch}
-        onClick={onList}
-        className={cx(POSTER_SLOT, 'text-brand-ink')}
-      >
-        <Icon name="bookmark" size={20} filled={on} />
-      </button>
-      {on && <span className="sr-only">{GALLERY.onMyList}</span>}
-    </>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onList}
+      className={cx(MENU_ACTION, CHOSEN_PRESSED)}
+    >
+      {on && <Icon name="check" size={18} />}
+      {GALLERY.wantToWatch}
+    </button>
   )
 }
 
-/** Where the menu opens, under the "…" (#970). Below 560px, across the
- * whole grid (the `<ul>` is its containing block, the poster is not
- * positioned there), so no poster's menu runs past the screen at 360px
- * and its long rows wrap. From 560px, on the poster: from its left edge
- * on the left half of the row (4 columns, 5 from 1040px, as `Grid` lays
- * them), from its right edge on the right half. */
-function sideOf(n: number) {
-  const left = (columns: number) =>
-    ((n - 1) % columns) + 1 <= Math.ceil(columns / 2)
-  return [
-    'max-[559px]:inset-x-0',
-    left(4)
-      ? 'min-[560px]:max-[1039px]:left-0'
-      : 'min-[560px]:max-[1039px]:right-0',
-    left(5) ? 'min-[1040px]:left-0' : 'min-[1040px]:right-0',
-  ].join(' ')
-}
+type PosterState = GalleryPosterProps & { mark: Mark; open: boolean }
 
-type ActionsProps = {
-  film: GalleryFilm
-  n: number
-  list: string | null
-  nominate?: NominateMenu
-}
-
-/** The "…" menu. It closes once a row acted (#1043); while closed, its
- * rows are not there at all, so nothing nameless sits in the card. */
-function Actions({ film, n, list, nominate }: ActionsProps) {
-  const { ref: menuRef, close } = useDetailsMenu()
-  const [open, setOpen] = useState(false)
-  const live = useHydrated()
-  const onNominate = nominate?.onNominate
-  return (
-    <details
-      ref={menuRef}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary
-        className={cx(
-          POSTER_SLOT,
-          'list-none text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden',
-        )}
+/** Já vi, which opens the 1–10 strip at the foot of the screen, or
+ * Desfazer while there is something to take back. Either closes the
+ * menu. */
+function SeenAction({
+  film,
+  mark,
+  close,
+}: Pick<PosterState, 'film' | 'mark'> & { close: () => void }) {
+  const { seen, live } = useContext(PosterActions)!
+  if (seen.undoOf(film).length > 0)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          close()
+          void seen.undo(film)
+        }}
+        className={MENU_ACTION}
       >
-        <Icon name="more" size={22} />
-        <span className="sr-only">{GALLERY.actions}</span>
-      </summary>
-      {(open || !live) && (
-        <div
-          className={cx(
-            'absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80',
-            MENU_PANEL,
-            sideOf(n),
-          )}
-        >
-          <ImportedList list={list} />
-          {nominate && (
-            <NominateRows
-              film={film}
-              sessions={nominate.sessions}
-              onNominate={
-                onNominate &&
-                ((session) => {
-                  close()
-                  onNominate(session)
-                })
-              }
+        {GALLERY.undo}
+      </button>
+    )
+  if (!live.seen) return null
+  return (
+    <button
+      type="button"
+      aria-label={GALLERY.seenButton(film.title, mark)}
+      onClick={() => {
+        close()
+        seen.setOpen(film)
+      }}
+      className={MENU_ACTION}
+    >
+      {GALLERY.seenAction}
+    </button>
+  )
+}
+
+/** The card's ⋯ menu (#2718), the same as Início's: Ver detalhes, then
+ * Já vi, Quero ver and the Indicação (#567); a visitor's rows go to
+ * Entrar. */
+function PosterMenu({ film, mark }: PosterState) {
+  const { lists, live, sessions, nominations } = useContext(PosterActions)!
+  const visitor = useVisitorSignIn() !== null
+  const list = lists.listOf(film)
+  return (
+    <CardMenu film={{ ...film, seen: mark }} row="explorar" href={pathOf(film)}>
+      {(close) =>
+        visitor ? (
+          <VisitorActions title={film.title} className={MENU_ACTION} />
+        ) : (
+          <>
+            <SeenAction film={film} mark={mark} close={close} />
+            <WantToWatch
+              list={list}
+              rated={typeof mark === 'number'}
+              onList={live.list ? () => void lists.toggle(film) : undefined}
             />
-          )}
-          <AppLink href={pathOf(film)} className={MENU_ROW}>
-            {GALLERY.openFilm}
-          </AppLink>
-        </div>
-      )}
-    </details>
+            <ImportedList list={list} />
+            {sessions && (
+              <NominateRows
+                film={film}
+                sessions={sessions}
+                onNominate={
+                  live.nominate
+                    ? (session) => {
+                        close()
+                        void nominations.nominate(film, session)
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </>
+        )
+      }
+    </CardMenu>
   )
 }
 
@@ -848,65 +874,6 @@ type GalleryPosterProps = {
   originalTitle?: string | null
 }
 
-type PosterState = GalleryPosterProps & { mark: Mark; open: boolean }
-
-/** Já vi, or Desfazer while there is something to take back, the
- * bookmark and the "…" menu, under the card. */
-function Row({ film, n, mark, open }: PosterState) {
-  const { seen, lists, live, sessions, nominations } =
-    useContext(PosterActions)!
-  const list = lists.listOf(film)
-  if (useVisitorSignIn() !== null) return <VisitorRow title={film.title} />
-  return (
-    // At the card's foot: a one-line title and a two-line one leave the
-    // row's actions on one line across the grid (#1297).
-    <div className="-mx-1 mt-auto flex items-center pt-1">
-      {seen.undoOf(film).length > 0 ? (
-        <button
-          type="button"
-          onClick={() => void seen.undo(film)}
-          aria-label={GALLERY.undo}
-          className={cx(POSTER_SLOT, 'text-fg')}
-        >
-          <Icon name="undo" size={20} />
-        </button>
-      ) : (
-        live.seen && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={GALLERY.seenButton(film.title, mark)}
-            onClick={() => seen.setOpen(film)}
-            className={cx(POSTER_SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
-          >
-            <Icon name="eye" size={20} />
-          </button>
-        )
-      )}
-      <span className="ml-auto flex items-center">
-        <WantToWatch
-          list={list}
-          rated={typeof mark === 'number'}
-          onList={live.list ? () => void lists.toggle(film) : undefined}
-        />
-        <Actions
-          film={film}
-          n={n}
-          list={list}
-          nominate={
-            sessions && {
-              sessions,
-              onNominate: live.nominate
-                ? (session) => void nominations.nominate(film, session)
-                : undefined,
-            }
-          }
-        />
-      </span>
-    </div>
-  )
-}
-
 export function GalleryPoster(props: GalleryPosterProps) {
   const { seen } = useContext(PosterActions)!
   const state = {
@@ -915,12 +882,9 @@ export function GalleryPoster(props: GalleryPosterProps) {
     open: seen.open?.id === props.film.id,
   }
   return (
-    <div
-      id={props.anchor}
-      className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
-    >
+    <div id={props.anchor} className="relative min-w-0 font-ui text-fg">
       <GalleryPosterLink {...state} />
-      <Row {...state} />
+      <PosterMenu {...state} />
     </div>
   )
 }
@@ -943,7 +907,7 @@ function GalleryPosterLink({
       aria-label={[cardLabel(card), originalTitle, date]
         .filter(Boolean)
         .join(', ')}
-      className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      className={CARD_LINK}
     >
       <FinderCard
         film={card}
@@ -1469,7 +1433,7 @@ function PendingResults({ label }: { label: string }) {
       </p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
         {Array.from({ length: 9 }, (_, i) => (
-          <PosterCardSkeleton key={i} />
+          <FinderCardSkeleton key={i} />
         ))}
       </div>
     </section>
@@ -1599,7 +1563,7 @@ export function CatalogFilters({
               <>
                 {!sagas && <GalleryTitleSearch field={field} />}
                 {!sagas && (
-                  <FiltersButton on={filtersOn(search)} onOpen={open} />
+                  <FiltersButton on={filtersOn(search)} onOpen={() => open()} />
                 )}
                 <ModeOf search={search} rating={rating} />
               </>
@@ -1612,10 +1576,12 @@ export function CatalogFilters({
               options,
               marks: flags.marks,
               band,
+              openFacet: open,
             })}
           />
         )}
         sheet={QUICK_SHEET}
+        pages
         listOf={galleryListState}
         withList={withListState}
         count={count}
@@ -1667,10 +1633,12 @@ function catalogRow({
   options,
   marks,
   band,
+  openFacet,
 }: Pick<CatalogFiltersProps, 'search' | 'onSearch' | 'rating' | 'arrivals'> & {
   options: GalleryView['options']
   marks: boolean
   band: ReactNode
+  openFacet: (facet: string) => void
 }) {
   const sagas = rating?.lead.current === true
   const hrefOf = rating?.hrefOf ?? galleryHref
@@ -1703,6 +1671,7 @@ function catalogRow({
         go={onSearch}
         hrefOf={rating?.hrefOf}
         marks={marks}
+        openFacet={openFacet}
       />
     ),
     sort: !sagas && (

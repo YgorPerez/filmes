@@ -27,6 +27,7 @@ import {
   tab,
   test,
   pastSignUpStep,
+  velvets,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -158,6 +159,14 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await section.getByLabel('Chave do serviço').fill('fixture-token')
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(section).toContainText('Falta verificar')
+  await snap(page, info, 'casa-debrid-verificar', section)
+  // A check inside its section, never the Casa's velvet (#2731).
+  await expect(
+    section.getByRole('button', {
+      name: 'Verificar chave e ativar o Real-Debrid',
+    }),
+  ).not.toHaveClass(/\bbg-brand\b/)
+  expect(await velvets(page).count()).toBeLessThanOrEqual(1)
   await page.route('**/api/tv/verificar', (route) =>
     route.fulfill({ json: { status: 'valid' } }),
   )
@@ -331,7 +340,7 @@ test('the TV QR survives Google login and the Casa can disconnect the TV', async
   await pastSignUpStep(page)
   await expect(page.getByLabel('Código da TV')).toHaveValue(code)
   await expect(
-    page.getByLabel('É uma Android TV ou Fire TV Stick'),
+    page.getByRole('checkbox', { name: 'É uma Android TV ou Fire TV Stick' }),
   ).toBeChecked()
   await page
     .getByRole('combobox', { name: 'Casa' })

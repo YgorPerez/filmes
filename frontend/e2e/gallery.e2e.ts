@@ -8,7 +8,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personView, recommend, recommendSession } from '@filmes/engine'
-import { type Page } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -47,6 +47,19 @@ const posters = (page: Page) =>
     .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
     .getByRole('listitem')
 
+/** A poster's ⋯ menu (#2718): Já vi, Quero ver and the Indicação live
+ * there, as on Início. Before the page hydrates, the button does nothing. */
+async function cardMenu(page: Page, poster: Locator) {
+  const menu = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('link', { name: 'Ver detalhes' }) })
+  await expect(async () => {
+    await poster.getByRole('button', { name: /^Opções: / }).click()
+    await expect(menu).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return menu
+}
+
 /** The filter sheet (#989): "Filtros", the search row's button (#2715). */
 const sheet = (page: Page, name = 'Filtros') =>
   page.getByRole('dialog', { name })
@@ -60,9 +73,28 @@ async function openSheet(page: Page, name = 'Filtros') {
   }).toPass()
 }
 
-/** A chip of Explorar's bar opens its menu, whose choice is a link (#1478):
- * it works before the page hydrates too. */
+/** Under 900px the filters are full screens (#2717). */
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 900
+
+/** A chip of Explorar's bar opens its menu, whose choice is a link (#1478).
+ * On the phone Gênero opens its facet's screen, where a value goes in the
+ * draft and Ver N títulos applies it. */
 async function pick(page: Page, menu: string, choice: string) {
+  if (menu === 'Gênero' && onPhone(page)) {
+    const chip = page
+      .locator('[data-chip-row]')
+      .getByRole('button', { name: /^Gênero/ })
+    const facet = sheet(page, 'Gênero')
+    await reactHydrated(chip)
+    await expect(async () => {
+      await chip.click()
+      await expect(facet).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await facet.getByRole('button', { name: new RegExp(`^${choice}`) }).click()
+    await facet.getByRole('button', { name: /^Ver \d+/ }).click()
+    await expect(facet).toBeHidden()
+    return
+  }
   const summary = page
     .locator('details[name="explorar-filtros"] > summary')
     .filter({ hasText: new RegExp(`^${menu}`) })
@@ -245,9 +277,9 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(resultCount(page)).not.toHaveText(String(catalogSize))
-  const seen = posters(page)
-    .first()
-    .getByRole('link', { name: /^Entre para dizer que já viu / })
+  const seen = (await cardMenu(page, posters(page).first())).getByRole('link', {
+    name: /^Entre para dizer que já viu /,
+  })
   await expect(seen).toHaveAttribute(
     'href',
     '/entrar?voltar=%2Fexplorar%3Fgenero%3DDrama',
@@ -683,13 +715,12 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const title = label.replace(/ \(\d{4}\).*$/, '')
-  // Before the page hydrates, the poster has no Já vi yet.
-  await expect(async () => {
-    await poster.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
-      timeout: 1000,
-    })
-  }).toPass()
+  await (
+    await cardMenu(page, poster)
+  )
+    .getByRole('button', { name: /^Já vi/ })
+    .click()
+  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   await page.getByRole('button', { name: 'Nota 8' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
@@ -697,10 +728,13 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   ).toBeVisible({
     timeout: 15_000,
   })
-  await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   await snap(page, info, 'galeria-ja-vi')
+  const undo = (await cardMenu(page, poster)).getByRole('button', {
+    name: 'Desfazer',
+  })
+  await expect(undo).toBeVisible()
   await page.context().setOffline(true)
-  await poster.getByRole('button', { name: 'Desfazer' }).click()
+  await undo.click()
   const pending = page.getByRole('complementary', {
     name: 'Alterações pendentes',
   })
@@ -745,12 +779,12 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   await expect(vila).toHaveCount(1)
   await snap(page, info, 'galeria-series')
 
-  await expect(async () => {
-    await vila.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
-      timeout: 1000,
-    })
-  }).toPass()
+  await (
+    await cardMenu(page, vila)
+  )
+    .getByRole('button', { name: /^Já vi/ })
+    .click()
+  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   await page.getByRole('button', { name: 'Nota 9' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
@@ -815,23 +849,23 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const poster = posters(page).first()
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
-  const toggle = poster.getByRole('button', { name: 'Quero ver' })
-  // Before the page hydrates, there is no toggle yet.
-  await expect(toggle).toBeVisible()
+  const toggle = (await cardMenu(page, poster)).getByRole('button', {
+    name: 'Quero ver',
+  })
   await toggle.click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
     timeout: 15_000,
   })
-  await expect(poster.getByText('Na minha lista')).toBeVisible()
   await snap(page, info, 'galeria-quero-ver')
 
   await page.goto('/explorar?lista=sim')
   await expect(posters(page)).toHaveCount(1)
   const listed = posters(page).first()
   await expect(listed.getByRole('link', { name: label })).toBeVisible()
-  const off = listed.getByRole('button', { name: 'Quero ver' })
-  await expect(off).toBeVisible()
+  const off = (await cardMenu(page, listed)).getByRole('button', {
+    name: 'Quero ver',
+  })
   await off.click()
   await expect(off).toHaveAttribute('aria-pressed', 'false', {
     timeout: 15_000,
@@ -873,13 +907,11 @@ test('a poster nominates a film for her open Session', async ({
   // The grid grows as it scrolls: down to the film.
   await scrollUntil(page, () => expect(poster).toBeVisible({ timeout: 500 }))
   await poster.scrollIntoViewIfNeeded()
-  const row = poster.getByRole('button', { name: /^Sessão de / })
-  // Before the page hydrates, the menu has no Session rows yet.
-  await expect(async () => {
-    await poster.locator('summary').click()
-    await expect(row).toBeVisible({ timeout: 1000 })
-  }).toPass()
-  await row.click()
+  await (
+    await cardMenu(page, poster)
+  )
+    .getByRole('button', { name: /^Sessão de / })
+    .click()
   // The redo is a commit to filmes-dados: slow on a busy machine.
   await expect(notice(page)).toHaveText(/ entrou na Sessão\.$/, {
     timeout: 15_000,
@@ -958,16 +990,12 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   const other = await context.newPage()
   for (const tab of [page, other]) {
     await tab.goto('/explorar?visto=nao')
-    const seen = posters(tab)
-      .first()
+    await (
+      await cardMenu(tab, posters(tab).first())
+    )
       .getByRole('button', { name: /^Já vi/ })
-    await reactHydrated(seen)
-    await expect(async () => {
-      await seen.click()
-      await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
-        timeout: 1000,
-      })
-    }).toPass()
+      .click()
+    await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   }
   await context.setOffline(true)
   await Promise.all([
@@ -1030,7 +1058,7 @@ test(
   { tag: '@layout' },
   async ({ page }) => {
     await loginAsBruno(page)
-    await page.goto('/explorar?q=ca&ordem=nota')
+    await page.goto('/explorar?q=ci&ordem=ano')
     await reactHydrated(
       page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
     )
@@ -1038,14 +1066,14 @@ test(
       page.getByRole('navigation', { name: 'Destaques' }),
     ).toHaveCount(0)
     await pick(page, 'Gênero', 'Drama')
-    await expect(page).toHaveURL(/q=ca&genero=Drama&ordem=nota$/)
+    await expect(page).toHaveURL(/q=ci&genero=Drama&ordem=ano$/)
     await page.goto('/explorar?genero=Comedy')
     await openSheet(page, 'Filtros')
     const more = sheet(page, 'Filtros')
     await more.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
     await expect(more).toBeHidden()
     await page.goto('/explorar')
-    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
+    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=ano$/)
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
     await expect(page).toHaveURL(/explorar\?tipo=serie$/)
     const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
@@ -1059,7 +1087,7 @@ test(
     await page.getByRole('link', { name: 'Filmes', exact: true }).click()
     await expect(page).toHaveURL(/explorar\?tipo=filme$/)
     await page.getByRole('link', { name: 'Todos', exact: true }).click()
-    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=nota$/)
+    await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=ano$/)
   },
 )
 
@@ -1071,16 +1099,22 @@ test(
     await page.goto('/explorar')
     await openSheet(page, 'Filtros')
     const more = sheet(page, 'Filtros')
-    const award = more.getByRole('button', { name: /^Palma de Ouro/ })
+    // On the phone the values are on the facet's own screen (#2717).
+    const facet = onPhone(page) ? sheet(page, 'Prêmio') : more
+    if (onPhone(page))
+      await more.getByRole('button', { name: /^Prêmio/ }).click()
+    const award = facet.getByRole('button', { name: /^Palma de Ouro/ })
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'include')
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'none')
-    await more.getByText('Excluir', { exact: true }).click()
+    await facet.getByText('Excluir', { exact: true }).click()
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'exclude')
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'none')
+    if (onPhone(page))
+      await facet.getByRole('button', { name: 'Voltar' }).click()
     const age = more.getByLabel('Classificação até')
     await age.selectOption('12')
     await expect(age).toHaveValue('12')
@@ -1178,5 +1212,88 @@ test(
       page.getByText('Nenhum título com esses filtros'),
     ).toBeVisible()
     await snap(page, info, 'empty-search')
+  },
+)
+
+// Spec #2709 D7 (#2717): on the phone the filters are two full screens,
+// the facets with what each has on and one facet with its values; Voltar
+// goes up one level and the foot's Ver N títulos applies the draft. The
+// Gênero chip opens straight into its facet. From 900px the centered sheet
+// stays, with the facets' values in it.
+test(
+  'on the phone the filters open full screen, one screen per facet',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    await loginAsBruno(page)
+    // Not the bare address, which brings back the last filters.
+    await page.goto('/explorar?ordem=ano')
+    await openSheet(page, 'Filtros')
+    const facets = sheet(page, 'Filtros')
+    const size = page.viewportSize()!
+    const box = await facets.boundingBox()
+    if (!isMobile) {
+      expect(box!.width).toBeLessThan(size.width)
+      await expect(
+        facets.getByRole('button', { name: /^Palma de Ouro/ }),
+      ).toBeVisible()
+      return
+    }
+    expect(box).toEqual({ x: 0, y: 0, width: size.width, height: size.height })
+    await snap(page, info, 'filtros-facetas')
+
+    // The browser's Back pops a level too, and stays on Explorar.
+    await facets.getByRole('button', { name: /^Gênero/ }).click()
+    const genre = sheet(page, 'Gênero')
+    await expect(genre).toBeVisible()
+    await page.goBack()
+    await expect(facets).toBeVisible()
+    await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
+
+    await facets.getByRole('button', { name: /^Gênero/ }).click()
+    const drama = genre.getByRole('button', { name: /^Drama/ })
+    await drama.click()
+    await expect(drama).toHaveAttribute('data-state', 'include')
+    await snap(page, info, 'filtros-genero')
+    await genre.getByRole('button', { name: 'Voltar' }).click()
+    await expect(
+      facets.getByRole('button', { name: /^Gênero.*Drama/ }),
+    ).toBeVisible()
+    await facets.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
+    await expect(facets).toBeHidden()
+    await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
+    // The levels left no entry behind: one Back is the page before.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
+    await page.goForward()
+    await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
+  },
+)
+
+// The Gênero chip goes straight to its facet on the phone (#2717), and Back
+// still shows the facets; Limpar there takes the facet's values out.
+test(
+  'on the phone the Gênero chip opens its facet, and Back shows the facets',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the desktop keeps the chip menu')
+    await loginAsBruno(page)
+    await page.goto('/explorar?genero=Drama&ordem=ano')
+    const facets = sheet(page, 'Filtros')
+    const genre = sheet(page, 'Gênero')
+    const drama = genre.getByRole('button', { name: /^Drama/ })
+    const chip = page
+      .locator('[data-chip-row]')
+      .getByRole('button', { name: /^Gênero/ })
+    await reactHydrated(chip)
+    await chip.click()
+    await expect(genre).toBeVisible()
+    await genre.getByRole('button', { name: 'Limpar' }).click()
+    await expect(drama).toHaveAttribute('data-state', 'none')
+    await page.goBack()
+    await expect(facets).toBeVisible()
+    await facets.getByRole('button', { name: 'Fechar' }).click()
+    await expect(facets).toBeHidden()
+    await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
+    await expect(chip).toBeFocused()
   },
 )

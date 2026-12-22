@@ -30,9 +30,12 @@ import { RowCover } from './row-cover'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { FinderCard } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
-import { PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
+import {
+  FinderCard,
+  FinderCardSkeleton,
+  ShelfRowSkeleton,
+} from './ds/finder-card'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
@@ -88,8 +91,8 @@ const Guide = import.meta.env.SSR
 /** The page's title, what a request gives back, and "Pedir filme", the
  * one velvet button, full width under the thumb, the one way in: the
  * Dica's link went with the step-by-step flow (#1480). With tonight's Sessão above (#1417), the velvet is its way
- * back, and this one is an outline. */
-function Ask({ another = false }: { another?: boolean }) {
+ * back, and on the first visit it is the guide's Dar notas (#1109, #2731): there this one is an outline. */
+function Ask({ secondary = false }: { secondary?: boolean }) {
   const { ask } = HOME
   return (
     <section aria-labelledby="pedir" className="flex flex-col gap-4">
@@ -103,7 +106,7 @@ function Ask({ another = false }: { another?: boolean }) {
       <AppLink
         href={NEW_SESSION}
         className={buttonClass({
-          variant: another ? 'secondary' : 'primary',
+          variant: secondary ? 'secondary' : 'primary',
           size: 'lg',
           className: PAGE_ACTION,
         })}
@@ -379,7 +382,7 @@ function GrowingRow({
       ))}
       {row.busy && (
         <ShelfItem>
-          <PosterCardSkeleton />
+          <FinderCardSkeleton />
           <span role="status" className="sr-only">
             {SHELVES.loadingMore}
           </span>
@@ -447,33 +450,16 @@ function SeeAllCard({ shelf }: { shelf: ShelfView }) {
 }
 
 /** While the engine ranks them: the shelves' shape, and a line for the
- * screen reader. Without the script the rows never stream in (#1280): no
- * shape then, but the way to the home with them drawn by the server. */
+ * screen reader. */
 function ShelvesLoading() {
   return (
-    <>
-      <div
-        aria-busy="true"
-        className="hidden flex-col gap-8 font-ui scripting:flex"
-      >
-        <p role="status" className="sr-only">
-          {SHELVES.loading}
-        </p>
-        <ShelfRowSkeleton />
-        <ShelfRowSkeleton />
-      </div>
-      <noscript>
-        <p className="flex flex-col items-start gap-3 font-ui text-body-m text-fg-2">
-          {SHELVES.noScript}
-          <AppLink
-            href={SHELVES_NOW_PATH}
-            className={buttonClass({ variant: 'secondary' })}
-          >
-            {SHELVES.noScriptLink}
-          </AppLink>
-        </p>
-      </noscript>
-    </>
+    <div aria-busy="true" className="flex flex-col gap-8 font-ui">
+      <p role="status" className="sr-only">
+        {SHELVES.loading}
+      </p>
+      <ShelfRowSkeleton />
+      <ShelfRowSkeleton />
+    </div>
   )
 }
 
@@ -737,7 +723,7 @@ export function Home(given: HomeProps) {
     return (
       <FirstVisit home={home} setup={setup} name={name}>
         {recommendation}
-        <Ask />
+        <Ask secondary />
         {catalog}
       </FirstVisit>
     )
@@ -754,7 +740,7 @@ export function Home(given: HomeProps) {
       ) : (
         recommendation
       )}
-      <Ask another={tonight !== null} />
+      <Ask secondary={tonight !== null} />
       {catalog}
       <HomeStaleSessions home={home} />
       {/* Tonight's card above already shows it (#1417). */}
