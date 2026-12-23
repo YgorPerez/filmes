@@ -326,9 +326,18 @@ test('the admins are told of a new failure and of one that came back, with its t
     },
   ])
   expect(await told({ version: V3 })).toEqual([])
+})
 
-  // Where the hourly routine left it (#2933).
-  pushed.length = 0
+test('the admins are told where the hourly routine left a failure, and how the fix of an app went out', async () => {
+  const f = useFixture()
+  const ana = await asAdmin(f)
+  await f.ok(subscribePush(ana.owner!, browser(ana.owner!)))
+  const pushed: unknown[] = []
+  const send: NotificationSend = async ({ title, body }) => {
+    pushed.push({ title, body })
+    return 'sent'
+  }
+  await keep(f, { version: V3 })
   const left = await f.ok(
     setFailureState(1, { state: 'not_repeated', lacking: ['file', 'device'] }),
     {},
@@ -338,7 +347,7 @@ test('the admins are told of a new failure and of one that came back, with its t
   expect(pushed).toMatchObject([
     {
       title: 'Falha não repetida: media_error_4',
-      body: `No site, versão ${V3}. Corrigida em ${V1}. Falta: o arquivo, o aparelho`,
+      body: `No site, versão ${V3}. Falta: o arquivo, o aparelho`,
     },
   ])
 

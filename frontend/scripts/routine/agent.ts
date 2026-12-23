@@ -91,6 +91,38 @@ export type AgentRun = {
   claude?: string
 }
 
+const COMMAND = [
+  'node',
+  '/opt/routine/relay.ts',
+  '/door/model',
+  String(PORT),
+  '/opt/routine/claude',
+  '--print',
+  '--output-format',
+  'json',
+  '--json-schema',
+  JSON.stringify(SCHEMA),
+  '--strict-mcp-config',
+  '--no-session-persistence',
+  // The sandbox is what holds it, not a list of commands.
+  '--dangerously-skip-permissions',
+  '--model',
+  'opus',
+  '--tools',
+  'Bash,Edit,Read,Write',
+]
+
+const ENV = {
+  ANTHROPIC_BASE_URL: `http://127.0.0.1:${PORT}`,
+  CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER,
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  DISABLE_AUTOUPDATER: '1',
+  FILMES_FAILURES_DIR: `${HOME}/case`,
+  HTTPS_PROXY: `http://127.0.0.1:${PORT}`,
+  NO_PROXY: 'localhost,127.0.0.1',
+  NODE_USE_ENV_PROXY: '1',
+}
+
 function promptOf(report: number, evidence: string, feedback: string | null) {
   const instructions = readFileSync(
     join(import.meta.dirname, 'prompt.md'),
@@ -131,36 +163,8 @@ export async function runAgent({
   })
   try {
     const { output } = await runInSandbox(sandbox, {
-      command: [
-        'node',
-        '/opt/routine/relay.ts',
-        '/door/model',
-        String(PORT),
-        '/opt/routine/claude',
-        '--print',
-        '--output-format',
-        'json',
-        '--json-schema',
-        JSON.stringify(SCHEMA),
-        '--strict-mcp-config',
-        '--no-session-persistence',
-        // The sandbox is what holds it, not a list of commands.
-        '--dangerously-skip-permissions',
-        '--model',
-        'opus',
-        '--tools',
-        'Bash,Edit,Read,Write',
-      ],
-      env: {
-        ANTHROPIC_BASE_URL: `http://127.0.0.1:${PORT}`,
-        CLAUDE_CODE_OAUTH_TOKEN: PLACEHOLDER,
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        DISABLE_AUTOUPDATER: '1',
-        FILMES_FAILURES_DIR: `${HOME}/case`,
-        HTTPS_PROXY: `http://127.0.0.1:${PORT}`,
-        NO_PROXY: 'localhost,127.0.0.1',
-        NODE_USE_ENV_PROXY: '1',
-      },
+      command: COMMAND,
+      env: ENV,
       readable: [
         [join(import.meta.dirname, 'relay.ts'), '/opt/routine/relay.ts'],
         [realpathSync(claude), '/opt/routine/claude'],

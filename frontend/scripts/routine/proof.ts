@@ -75,6 +75,24 @@ const cat = ['cat', RESULTS]
 const packageOf = (path: string) =>
   /^(frontend|packages\/[^/]+)\//.exec(path)?.[1] ?? '.'
 
+const kotlinRunner = (kotlin: readonly string[]): Runner => ({
+  cwd: 'packages/finder',
+  command: [
+    'bash',
+    '-c',
+    'pnpm run prebuild && cd android && exec ./gradlew --offline --no-daemon -PfinderNoEngine :finder-device:testDebugUnitTest "$@"',
+    'gradle',
+    ...kotlin.flatMap((name) => ['--tests', `*.${name}`]),
+  ],
+  env: { JAVA_HOME: '/usr/lib/jvm/java-21-openjdk-amd64' },
+  read: [
+    'bash',
+    '-c',
+    `cat modules/finder-device/android/build/test-results/testDebugUnitTest/TEST-*.xml`,
+  ],
+  parse: junit,
+})
+
 /** What runs these files, one entry for each command. */
 function runnersFor(paths: readonly string[]): Runner[] {
   const of = (kind: string) => paths.filter((path) => runnerOf(path) === kind)
@@ -125,24 +143,7 @@ function runnersFor(paths: readonly string[]): Runner[] {
       parse: playwright,
     })
   const kotlin = of('kotlin').map((file) => basename(file, '.kt'))
-  if (kotlin.length > 0)
-    runners.push({
-      cwd: 'packages/finder',
-      command: [
-        'bash',
-        '-c',
-        'pnpm run prebuild && cd android && exec ./gradlew --offline --no-daemon -PfinderNoEngine :finder-device:testDebugUnitTest "$@"',
-        'gradle',
-        ...kotlin.flatMap((name) => ['--tests', `*.${name}`]),
-      ],
-      env: { JAVA_HOME: '/usr/lib/jvm/java-21-openjdk-amd64' },
-      read: [
-        'bash',
-        '-c',
-        `cat modules/finder-device/android/build/test-results/testDebugUnitTest/TEST-*.xml`,
-      ],
-      parse: junit,
-    })
+  if (kotlin.length > 0) runners.push(kotlinRunner(kotlin))
   return runners
 }
 

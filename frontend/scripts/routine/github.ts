@@ -110,6 +110,71 @@ const appUpdated =
     )
   }
 
+type Gh = (...args: string[]) => Promise<string>
+
+/** Opens the PR of `branch`, or finds the one a run that died opened. */
+const openPr =
+  (gh: Gh) => async (branch: string, title: string, body: string) => {
+    const known = JSON.parse(
+      await gh(
+        'pr',
+        'list',
+        '-R',
+        REPO,
+        '--head',
+        branch,
+        '--state',
+        'all',
+        '--json',
+        'number',
+      ),
+    ) as { number: number }[]
+    if (known[0]) return known[0].number
+    const url = await gh(
+      'pr',
+      'create',
+      '-R',
+      REPO,
+      '--base',
+      'master',
+      '--head',
+      branch,
+      '--title',
+      title,
+      '--body',
+      body,
+    )
+    return Number(/\/pull\/(\d+)$/.exec(url)?.[1])
+  }
+
+const readPr =
+  (gh: Gh) =>
+  async (number: number): Promise<Published> => {
+    const pr = JSON.parse(
+      await gh(
+        'pr',
+        'view',
+        String(number),
+        '-R',
+        REPO,
+        '--json',
+        'number,state,author,baseRefName,headRefName,headRefOid,isCrossRepository,isDraft,mergeable,mergeCommit',
+      ),
+    ) as Rollup
+    return {
+      number: pr.number,
+      state: pr.state,
+      author: pr.author.login,
+      base: pr.baseRefName,
+      branch: pr.headRefName,
+      head: pr.headRefOid,
+      fork: pr.isCrossRepository,
+      draft: pr.isDraft,
+      mergeable: pr.mergeable,
+      merge: pr.mergeCommit?.oid ?? null,
+    }
+  }
+
 export function makeGitHub(execute: Execute = run) {
   const gh = async (...args: string[]) => {
     const { stdout } = await execute('gh', args, {
@@ -128,69 +193,11 @@ export function makeGitHub(execute: Execute = run) {
 
   return {
     token: () => tokenOf(execute),
+    open: openPr(gh),
+    read: readPr(gh),
     checks: checksOf(api),
     suiteAfterMerge: suiteAfterMerge(runs),
     appUpdated: appUpdated(runs),
-
-    /** Opens the PR of `branch`, or finds the one a run that died opened. */
-    open: async (branch: string, title: string, body: string) => {
-      const known = JSON.parse(
-        await gh(
-          'pr',
-          'list',
-          '-R',
-          REPO,
-          '--head',
-          branch,
-          '--state',
-          'all',
-          '--json',
-          'number',
-        ),
-      ) as { number: number }[]
-      if (known[0]) return known[0].number
-      const url = await gh(
-        'pr',
-        'create',
-        '-R',
-        REPO,
-        '--base',
-        'master',
-        '--head',
-        branch,
-        '--title',
-        title,
-        '--body',
-        body,
-      )
-      return Number(/\/pull\/(\d+)$/.exec(url)?.[1])
-    },
-
-    read: async (number: number): Promise<Published> => {
-      const pr = JSON.parse(
-        await gh(
-          'pr',
-          'view',
-          String(number),
-          '-R',
-          REPO,
-          '--json',
-          'number,state,author,baseRefName,headRefName,headRefOid,isCrossRepository,isDraft,mergeable,mergeCommit',
-        ),
-      ) as Rollup
-      return {
-        number: pr.number,
-        state: pr.state,
-        author: pr.author.login,
-        base: pr.baseRefName,
-        branch: pr.headRefName,
-        head: pr.headRefOid,
-        fork: pr.isCrossRepository,
-        draft: pr.isDraft,
-        mergeable: pr.mergeable,
-        merge: pr.mergeCommit?.oid ?? null,
-      }
-    },
 
     /** The end of what the failed jobs of a commit said. */
     failedLogs: async (commit: string) => {
