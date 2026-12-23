@@ -346,7 +346,7 @@ function youOf(
         value: predicted.value,
         confidence: predicted.confidence,
         caption: FILM_PAGE.predicted(
-          predicted.text,
+          predicted.value,
           predicted.raters,
           predicted.confidence,
         ),

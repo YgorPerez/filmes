@@ -13,7 +13,8 @@ import { phoneRead, pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, FillsCell, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import { ReadingRow, SectionTitle } from './page-parts'
-import { RatingScale } from './rating-scale'
+import { Stars, StarScale } from './star-scale'
+import { predictedCaption } from './stars'
 import { FilmIdentity, type Film } from './screens'
 import { decimalText } from './title-card.ts'
 import { titleFacts } from './title-facts'
@@ -143,11 +144,14 @@ function Scores({
           accessibilityLabel={predicted.caption}
           className="shrink"
         >
-          <Text className="text-title-m text-mark-ink">
-            {decimalText(predicted.value)}
-          </Text>
+          <Stars
+            rating={predicted.value}
+            predicted
+            className="text-title-m"
+            size={18}
+          />
           <Text className={small}>
-            previsto · {Math.round(predicted.confidence * 100)}%
+            {predictedCaption(predicted.confidence)}
           </Text>
         </View>
       )}
@@ -355,14 +359,16 @@ export function TitleSections({
         </Text>
       )}
       {you?.rating != null && (
-        <Text className="text-title-s text-fg">
-          {you.derived
-            ? 'Nota calculada pelos episódios'
-            : group
-              ? 'Nota de ' + name
-              : 'Sua nota'}{' '}
-          · {you.rating}/10
-        </Text>
+        <Stars
+          rating={you.rating}
+          lead={
+            (you.derived
+              ? 'Nota calculada pelos episódios'
+              : group
+                ? 'Nota de ' + name
+                : 'Sua nota') + ' ·'
+          }
+        />
       )}
       {you?.facts?.map((fact) => (
         <Text key={fact} className={quiet}>
@@ -479,7 +485,8 @@ function Rating({
         </Text>
       </Choice>
       {editing && (
-        <RatingScale
+        <StarScale
+          title="Sua nota"
           rating={rating}
           choose={(value) => {
             void save(value).then((ok) => {
@@ -644,8 +651,10 @@ function Friends({ page }: { page: TitlePage }) {
         <View key={entry.id} className="gap-0.5">
           <Text className={text}>
             {TITLE_PAGE.friendSaw(person.name, entry.rewatched)}
-            {entry.rating !== null && ` · ${entry.rating}/10`}
           </Text>
+          {entry.rating !== null && (
+            <Stars rating={entry.rating} className="text-body-m" size={14} />
+          )}
           {entry.writeup && (
             <Text numberOfLines={3} className={quiet}>
               {entry.spoiler ? TITLE_PAGE.spoiler : entry.writeup}

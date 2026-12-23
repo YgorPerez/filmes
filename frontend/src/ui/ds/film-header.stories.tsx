@@ -55,7 +55,7 @@ export const FilmHeaderHeader: FilmHeaderStory = {
     await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
       'Ainda Estou Aqui',
     )
-    await expect(page.getByText('previsto')).toBeVisible()
+    await expect(page.getByText('pra você')).toBeVisible()
   },
 }
 

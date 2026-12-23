@@ -37,7 +37,7 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
   await vi.click()
   await page
     .getByRole('region', { name: 'O que fazer com este filme' })
-    .getByRole('button', { name: 'Nota 9', exact: true })
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
     .click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),

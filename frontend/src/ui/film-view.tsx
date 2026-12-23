@@ -41,7 +41,8 @@ import {
 } from './ds/film-header'
 import { Hint, PageHeader } from './ds/page-head'
 import { ScreenBackLink } from './ds/screen-back-link'
-import { noteWithConfidence, ratingText } from './ds/nota'
+import { Stars, StarScale } from './ds/star-scale'
+import { noteWithConfidence } from './ds/nota'
 import { sessionSourceText, ownSourceText } from './account-labels'
 import {
   buttonClass,
@@ -95,7 +96,6 @@ import {
 import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
-import { RatingScale } from './rating-scale'
 import { FilmPlayer, FilmWatchForm, PLAY_WIDTH } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
@@ -115,6 +115,7 @@ import {
   TITLE_PAGE,
   breakdownLines,
 } from '@filmes/finder/title-page'
+import { meanStarsLabel, starsLabel } from '@filmes/finder/stars'
 import { scoreOf, strongestLine } from '#/content/player-details'
 import { ServiceLogo } from './explore-tabs'
 import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
@@ -325,7 +326,7 @@ const FRIENDS_WATCHED = {
   /** "esta série" on a Série de TV's page (#1043). */
   empty: (kind: 'film' | 'show' = 'film') =>
     `Ninguém que você segue registrou ${kind === 'show' ? 'esta série' : 'este filme'}.`,
-  average: (n: number) => `Média dos amigos: ${ratingText(n)}`,
+  average: (n: number) => `Média dos amigos: ${meanStarsLabel(n)}`,
 } as const
 
 // "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film page: the public Listas that hold the film, the ones
@@ -532,11 +533,8 @@ function Friend({ friend }: { friend: FriendWatched }) {
         )}
       </p>
       {entry.rating !== null && (
-        <p
-          aria-label={FEED.ratingLabel(entry.rating)}
-          className="text-control-s text-fg tabular-nums"
-        >
-          {FEED.rating(entry.rating)}
+        <p className="text-control-s text-fg">
+          <Stars rating={entry.rating} />
         </p>
       )}
       {entry.writeup !== null && (
@@ -1221,12 +1219,13 @@ function RatingForm({
     >
       {(busy) => (
         <>
-          <RatingScale
+          <StarScale
             label={
               rating
                 ? rating.id.startsWith('notas_de_episodios:')
-                  ? 'Nota calculada pelos episódios: ' + rating.text
-                  : FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
+                  ? 'Nota calculada pelos episódios: ' +
+                    starsLabel(rating.value)
+                  : FILM_ACTIONS.ratingNow(rating.value, shortDate(rating.date))
                 : FILM_ACTIONS.yourRating
             }
             submit="nota"
@@ -1528,7 +1527,7 @@ function SeenFace({
           <>
             {' '}
             · <span className="sr-only">Nota </span>
-            {viewer.rating.value.toLocaleString('pt-BR')}/10
+            <Stars rating={viewer.rating.value} />
           </>
         )}
       </span>
@@ -2797,7 +2796,7 @@ function WhyLines({
         {viewer.predicted && (
           <p className="text-caption text-fg-2">
             {FILM_PAGE.predicted(
-              viewer.predicted.text,
+              viewer.predicted.value,
               viewer.predicted.raters,
               viewer.predicted.confidence,
             )}

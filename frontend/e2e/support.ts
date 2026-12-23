@@ -5,7 +5,7 @@
 // wrote or to prepare what a screen needs.
 
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -27,6 +27,15 @@ export { expect, test }
 /** The fixture copy of the running test's file: its `config/`, `data/`
  * and database. */
 export const engineRoot = (): string => serverOf(test.info().file).engine
+
+/** Changes a file the workers of one e2e file share, whole at every moment:
+ * `writeFileSync` empties it first, and a worker that reads it then writes
+ * the empty text back (#3019). */
+function replaceFile(file: string, text: string) {
+  const next = join(engineRoot(), `edit-${process.pid}`)
+  writeFileSync(next, text)
+  renameSync(next, file)
+}
 
 /** How long a write waits for the server's lock, as the engine's own. */
 const BUSY_TIMEOUT_MS = 5000
@@ -294,7 +303,7 @@ export function makeBrunoAdmin() {
   const file = join(engineRoot(), 'data/people/bruno.md')
   const text = readFileSync(file, 'utf8')
   if (!/^admin: true$/m.test(text))
-    writeFileSync(file, text.replace(/^---\n/, '---\nadmin: true\n'))
+    replaceFile(file, text.replace(/^---\n/, '---\nadmin: true\n'))
 }
 
 /** Lets a Conta keep `open` Sessions open on the copy, for a file whose
@@ -303,7 +312,7 @@ export function makeBrunoAdmin() {
 export function roomForOpenSessions(open: number) {
   const file = join(engineRoot(), 'config/limits.toml')
   const text = readFileSync(file, 'utf8')
-  writeFileSync(
+  replaceFile(
     file,
     text.replace(/^open_sessions = \d+$/m, `open_sessions = ${open}`),
   )

@@ -46,7 +46,7 @@ import {
   PreferredInApp,
 } from './continue-in-app'
 import { PlayIcon } from './ds/icons'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
@@ -139,7 +139,7 @@ function ViewingPrompt({
           <ViewerRating
             viewer={viewing.viewer}
             scale={(label) => (
-              <RatingScale
+              <StarScale
                 label={label}
                 onRate={(rating) => void viewing.record(rating)}
               />
@@ -297,7 +297,7 @@ export function AfterFilm(props: FilmPlayerProps) {
           <details>
             <summary>Contar como foi</summary>
             <div inert={status === 'saving'}>
-              <RatingScale
+              <StarScale
                 label={'Nota de ' + viewer.name}
                 onRate={(rating) => void tell(rating)}
               />

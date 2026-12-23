@@ -1,16 +1,18 @@
 import { FilmIdentity } from '@filmes/finder/screens'
+import { predictedCaption } from '@filmes/finder/stars'
 import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Poster } from './poster'
-import { formatConfidence, formatNota } from './nota'
+import { formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
 import { Icon } from './icons'
+import { Stars } from './star-scale'
 
 // The head of a film's page (#986), the screen the owner found "horrible" on the phone: one column at 390px with
 // nothing side by side that does not fit. The poster beside the title block, the title condensed and large, the
-// original title when it differs, a line of facts, then the two Notas as plain numbers with their source (the IMDb's
-// and the one the app predicts for whoever looks, "previsto", in amber with no star, #1422). Under it, the actions in
+// original title when it differs, a line of facts, then the two Notas with their source: the IMDb's, out of 10, and the
+// one the app predicts for whoever looks, in stars and in amber ("pra você", #2939). Under it, the actions in
 // one row: one primary, the rest secondary. Then the synopsis, which reads at body size.
 //
 // With a backdrop (#990), the still runs edge to edge behind the top and fades into the room: the one tone transition
@@ -40,32 +42,19 @@ type FilmHeaderFilm = {
   synopsisLang?: string
 }
 
-function Score({
+/** The IMDb's note, out of 10, which leads to its page. */
+function Imdb({
   value,
   label,
-  mark = false,
   href,
-  srLabel,
 }: {
   value: number
   label: string
-  mark?: boolean
   href?: string | null
-  /** What a screen reader hears after the number. */
-  srLabel?: string
 }) {
   const body = (
     <>
-      <span
-        className={
-          mark
-            ? 'text-title-m text-mark-ink tabular-nums'
-            : 'text-title-m tabular-nums'
-        }
-      >
-        {formatNota(value)}
-        {srLabel && <span className="sr-only"> {srLabel}</span>}
-      </span>
+      <span className="text-title-m tabular-nums">{formatNota(value)}</span>
       <span className="text-caption text-fg-2">{label}</span>
     </>
   )
@@ -114,27 +103,24 @@ function Scores({ film }: { film: FilmHeaderFilm }) {
   return (
     <div className="flex gap-5 pt-3">
       {film.imdb != null && (
-        <Score
+        <Imdb
           value={film.imdb}
           label={film.imdbVotes ? `IMDb · ${film.imdbVotes}` : 'IMDb'}
           href={film.imdbHref}
         />
       )}
       {film.predicted != null && (
-        <Score
-          value={film.predicted}
-          label={
-            film.predictedConfidence == null
-              ? 'previsto'
-              : `previsto · ${formatConfidence(film.predictedConfidence)}`
-          }
-          srLabel={
-            film.predictedConfidence == null
-              ? 'previsto para você'
-              : `previsto para você, ${formatConfidence(film.predictedConfidence)} de confiança`
-          }
-          mark
-        />
+        <div className="flex flex-col">
+          <Stars
+            rating={film.predicted}
+            predicted
+            confidence={film.predictedConfidence}
+            className="text-title-m"
+          />
+          <span aria-hidden="true" className="text-caption text-fg-2">
+            {predictedCaption(film.predictedConfidence)}
+          </span>
+        </div>
       )}
     </div>
   )
