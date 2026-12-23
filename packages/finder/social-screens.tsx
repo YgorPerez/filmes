@@ -3,8 +3,9 @@ import { Platform, ScrollView, Text, View } from 'react-native'
 import { Choice, dangerLabel, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { More } from './card-menu'
-import { dayText, followWords } from './personal'
-import { ListRows } from './personal-lists'
+import { shortDate } from './dates'
+import { followWords } from './personal'
+import { ProfileLists } from './personal-lists'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import {
   Busy,
@@ -47,7 +48,8 @@ function Follow({
   }
   return (
     <View className="gap-2">
-      <Text className={body}>Agindo como {nav.actor}</Text>
+      {/* A device many share says who follows. */}
+      {nav.paired && <Text className={body}>Agindo como {nav.actor}</Text>}
       {words.state && <Text className={body}>{words.state}</Text>}
       <Choice primary={!following} onPress={() => void toggle()}>
         <Text className={following ? label : primaryLabel}>{words.action}</Text>
@@ -291,16 +293,13 @@ function ProfileBody({
         />
       )}
       {lists && (
-        <View className="gap-2">
-          <SectionTitle>Listas</SectionTitle>
-          <ListRows
-            open={(list) =>
-              nav.go({ kind: 'list', id: list.id, owner: list.owner })
-            }
-            lists={view.lists}
-            owner={view.profile.name}
-          />
-        </View>
+        <ProfileLists
+          lists={view.lists}
+          covers={view.listCovers}
+          open={(list) =>
+            nav.go({ kind: 'list', id: list.id, owner: list.owner })
+          }
+        />
       )}
       {!lists && !counts.history && !counts.shows && (
         <Text className={body}>{PROFILE_WORDS.nothingYet}</Text>
@@ -365,7 +364,7 @@ export function FollowsScreen({
           <ListRow
             key={person.handle}
             title={person.name}
-            detail={`desde ${dayText(person.since)}`}
+            detail={`desde ${shortDate(person.since)}`}
             onPress={() => nav.go({ kind: 'profile', handle: person.handle })}
           />
         ))}
@@ -440,7 +439,7 @@ export function ReactionsScreen({
         <EntryCard
           key={said.id}
           title={said.name}
-          details={dayText(said.written)}
+          details={shortDate(said.written)}
           text={said.text}
           spoiler={false}
         >

@@ -480,7 +480,7 @@ export function FeedList({
         renderItem={(item) => <FeedRow item={item} onHeart={onHeart} />}
         label={FEED.title}
         className="flex flex-col border-b border-line"
-        itemClassName="flex gap-3 border-t border-line py-3.5"
+        itemClassName="flex gap-3 border-t border-line py-3.5 first:border-t-0"
         estimateRow={CARD_ROW}
         more={more}
         hasMore={next !== null}
@@ -505,19 +505,21 @@ function FeedRow({ item, onHeart }: { item: FeedCard; onHeart?: OnHeart }) {
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <AppLink
-        href={href}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="block w-16 shrink-0 self-start"
-      >
-        <Poster
-          src={item.poster}
-          title={film.title}
-          sizes="64px"
-          className="rounded-sm"
-        />
-      </AppLink>
+      {item.kind !== 'list' && (
+        <AppLink
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="block w-16 shrink-0 self-start"
+        >
+          <Poster
+            src={item.poster}
+            title={film.title}
+            sizes="64px"
+            className="rounded-sm"
+          />
+        </AppLink>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
           <Person item={item} /> <When item={item} />
@@ -531,7 +533,7 @@ function FeedRow({ item, onHeart }: { item: FeedCard; onHeart?: OnHeart }) {
           </AppLink>
         </h2>
         {item.kind === 'list' ? (
-          <List item={item} />
+          <List item={item} href={href} />
         ) : (
           <Said
             rating={item.watch.rating}
@@ -556,6 +558,10 @@ const Person = ({ item }: { item: FeedCard }) => (
   </AppLink>
 )
 
+/** A row of up to 5 posters under a headline. */
+const ROW = 'grid max-w-[560px] grid-cols-5 gap-2'
+const ROW_SIZES = '(min-width: 600px) 106px, 18vw'
+
 /** What she saw close together (#2960): a row of posters, whose last place opens the rest. */
 function Block({
   item,
@@ -572,13 +578,13 @@ function Block({
         <Person item={item} />
       </h2>
       <p className="text-caption text-fg-2 tabular-nums">{blockWhen(item)}</p>
-      <ul className="grid max-w-[560px] grid-cols-5 gap-2 pt-2">
+      <ul className={cx(ROW, 'pt-2')}>
         {shown.map((watch) => (
           <li key={watch.id}>
             <WatchTile
               handle={item.person.handle}
               watch={watch}
-              sizes="(min-width: 600px) 106px, 18vw"
+              sizes={ROW_SIZES}
             />
           </li>
         ))}
@@ -660,7 +666,7 @@ function Answers({
   )
   const said = `${FEED_ITEM.heart}, ${FEED_ITEM.hearts(hearts)}`
   return (
-    <div className="flex flex-wrap items-center gap-x-2">
+    <div className="flex flex-wrap items-center">
       {hearted === undefined ? (
         <p className="inline-flex min-h-touch min-w-touch items-center gap-1.5 text-caption text-fg-2 tabular-nums">
           {heart}
@@ -820,7 +826,15 @@ export function Company({ company }: { company: FeedCompany }) {
   return line === null ? null : <p className="text-caption text-fg-2">{line}</p>
 }
 
-function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
+/** What a Lista has: how many films, what she wrote of it and the posters of
+ * the first ones, in the places of a block's row. */
+function List({
+  item,
+  href,
+}: {
+  item: Extract<FeedCard, { kind: 'list' }>
+  href: string
+}) {
   const { list } = item
   return (
     <>
@@ -834,9 +848,22 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
         </p>
       )}
       {list.preview.length > 0 && (
-        <p className="line-clamp-2 text-caption text-fg-2">
-          {list.preview.map((film) => film.title).join(' · ')}
-        </p>
+        <AppLink
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className={cx(ROW, 'pt-1')}
+        >
+          {list.preview.map((film) => (
+            <Poster
+              key={film.film}
+              src={film.poster}
+              title={film.title}
+              sizes={ROW_SIZES}
+              className="rounded-sm"
+            />
+          ))}
+        </AppLink>
       )}
     </>
   )
@@ -916,9 +943,14 @@ export function WriteupsList({
           return (
             <>
               {heading !== null && (
-                <h3 className="pt-4 pb-1 text-title-s">{heading}</h3>
+                <h3 className="pt-4 text-title-s">{heading}</h3>
               )}
-              <div className="flex gap-3 border-t border-line py-3.5">
+              <div
+                className={cx(
+                  'flex gap-3 border-line py-3.5',
+                  heading === null && 'border-t',
+                )}
+              >
                 <FeedRow item={item} onHeart={onHeart} />
               </div>
             </>
@@ -1044,7 +1076,7 @@ export function FriendsLanding({
  * which Você's rows no longer hold. */
 function FriendsMenu({ person }: { person: string }) {
   return (
-    <div className="absolute top-0 right-11">
+    <div className="absolute top-0 right-[33px]">
       <RowMenu label={friends.more}>
         {[
           [`${perfil(person)}/seguindo`, friends.following],
@@ -1098,7 +1130,8 @@ function SearchFold({
         onClick={() => {
           asked.current = true
         }}
-        className="absolute top-0 right-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
+        // The glyph, not its 44px, ends on the margin.
+        className="absolute top-0 -right-[11px] flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
       >
         <Icon name="search" size={22} className="group-open:hidden" />
         <Icon name="close" size={22} className="hidden group-open:inline" />

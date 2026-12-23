@@ -198,6 +198,7 @@ function Read({
             },
           }}
           target={entry.target}
+          own={edit !== undefined}
           title={titled(entry)}
         />
       )}

@@ -17,6 +17,7 @@ import type { BlockHeadView, BlockWatchView } from './social-views'
 import { Stars } from './star-scale'
 import { starsLabel } from './stars'
 import { Button } from './ui/button'
+import { useWideRow } from './use-wide-row'
 
 // A block of the Feed (#2960): what one Pessoa saw close together, a row of
 // posters on her card in Amigos, whose last place opens the page of all of
@@ -30,8 +31,11 @@ export const blockWhen = ({ from, to, source }: BlockHeadView) =>
 function WatchPoster({
   watch,
   nav,
+  small = false,
   children,
 }: {
+  /** In a phone's row of five. */
+  small?: boolean
   watch: BlockWatchView
   nav: SocialNav
   children?: ReactNode
@@ -40,7 +44,10 @@ function WatchPoster({
   const { openTitle } = nav
   const drawn = (
     <>
-      <Artwork film={{ id: film, title, poster }} lettering>
+      <Artwork
+        film={{ id: film, title, poster }}
+        lettering={small ? 'small' : true}
+      >
         {/* A title on no poster is the colour of the card. */}
         {!poster && (
           <View className="absolute inset-0 rounded-sm border border-line" />
@@ -83,11 +90,12 @@ export function BlockRow({
   nav: SocialNav
 }) {
   const { shown, rest } = blockRow(block.films, block.watches)
+  const wide = useWideRow()
   return (
     <View className="mx-[-6px] max-w-[560px] flex-row">
       {shown.map((watch) => (
         <View key={watch.id} className={CELL}>
-          <WatchPoster watch={watch} nav={nav} />
+          <WatchPoster watch={watch} nav={nav} small={!wide} />
         </View>
       ))}
       {rest > 0 && (

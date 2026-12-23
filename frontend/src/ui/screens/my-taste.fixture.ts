@@ -1,6 +1,7 @@
 // Bruno's Meu gosto for the screen stories (#2723): his page, his
 // Moderação and what each part of Meu gosto loads besides, as the loader
 // gives them (`my-taste-queries.ts`), with films of the e2e's fixture.
+import { POSTERS } from './social-samples.fixture'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
 import type { PersonPage } from '#/platform/people'
@@ -58,14 +59,24 @@ const PAGE: PersonPage = {
   ],
   ratings: [
     {
-      filmId: 'tt0317248',
-      title: 'Cidade de Deus',
+      filmId: 'tt9000101',
+      title: 'O Farol de Areia',
       originalTitle: null,
-      rating: 5,
-      date: '2026-09-01',
-      source: 'letterboxd',
+      rating: 4.5,
+      date: '2026-11-18',
+      source: 'notas no site',
       kind: 'rating',
-      factId: 'nota-1',
+      factId: 'nota-4',
+    },
+    {
+      filmId: 'tt9000601',
+      title: 'Milagres de Domingo',
+      originalTitle: null,
+      rating: 3.5,
+      date: '2026-11-02',
+      source: 'notas no site',
+      kind: 'rating',
+      factId: 'nota-3',
     },
     {
       filmId: 'tt0140888',
@@ -73,9 +84,19 @@ const PAGE: PersonPage = {
       originalTitle: null,
       rating: 4,
       date: '2026-09-03',
-      source: 'site',
+      source: 'notas no site',
       kind: 'rating',
       factId: 'nota-2',
+    },
+    {
+      filmId: 'tt0317248',
+      title: 'Cidade de Deus',
+      originalTitle: null,
+      rating: 5,
+      date: '2026-09-01',
+      source: 'Letterboxd do Bruno',
+      kind: 'rating',
+      factId: 'nota-1',
     },
   ],
   tagGroups: [{ key: 'genero', label: 'Gênero' }],
@@ -151,14 +172,26 @@ const film = (n: number) => ({
   year: 1996 + (n % 24),
 })
 
+/** Their posters; some have none. */
+export const ratingPosters = async (ids: readonly string[]) =>
+  Object.fromEntries(
+    ids.map((id) => [
+      id,
+      POSTERS[
+        ['tt9000101', 'tt9000601'][(Number(id.slice(2)) % 8) - 2] ?? ''
+      ] ?? null,
+    ]),
+  )
+
 const RATINGS: NonNullable<PersonPage['ratings']> = Array.from(
   { length: 67 },
   (_, n) => ({
     ...film(n),
     originalTitle: null,
     rating: 5 - (n % 7) / 2,
-    date: `2026-0${1 + (n % 9)}-1${n % 10}`,
-    source: n % 3 === 0 ? 'site' : 'letterboxd',
+    // The newest first, as the engine gives them.
+    date: new Date(Date.UTC(2026, 10, 18 - n * 5)).toISOString().slice(0, 10),
+    source: n % 3 === 0 ? 'notas no site' : 'Letterboxd do Bruno',
     kind: 'rating',
     factId: `nota-${n}`,
   }),

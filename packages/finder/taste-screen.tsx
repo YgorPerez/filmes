@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, Platform, View } from 'react-native'
 import { Choice } from './access'
+import { Artwork } from './cinema'
 import type { finderClient, TasteChange, TasteItem, TasteView } from './client'
 import {
   BackLink,
@@ -16,12 +17,11 @@ import {
 import { SearchField } from './search-field'
 import { Busy, Failed } from './social-parts'
 import { StarScale } from './star-scale'
-import { starsLabel } from './stars'
 import { TASTE_GROUPS, TASTE_WORDS } from './taste-words'
 import { Text } from './ui/text'
 
 type Client = Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'>
-type Title = { target: string; title: string }
+type Title = { target: string; title: string; poster?: string | null }
 type Change = { target: string; action: TasteChange }
 type Request = { change?: Change; query?: string }
 /** Meu gosto, or a page it opens. */
@@ -35,17 +35,57 @@ const PAGE_TITLES: Record<Page, string> = {
 
 const muted = 'text-body-m text-fg-2'
 
+/** What a title says beside its Nota, which the stars draw. */
 function details(item: TasteItem) {
   return [
     item.favorite && 'Favorito',
     item.veto && 'Veto · ' + item.veto,
-    item.rating != null &&
-      (item.derived ? 'Nota calculada pelos episódios' : 'Sua nota') +
-        ' · ' +
-        starsLabel(item.rating),
+    item.derived && 'Nota calculada pelos episódios',
   ]
     .filter(Boolean)
-    .join('  ·  ')
+    .join(' · ')
+}
+
+type Posters = TasteView['posters']
+
+/** A title as a row, with its poster; a group of them has none. */
+function TitleRow({
+  title,
+  item,
+  posters = {},
+  detail,
+  onPress,
+}: {
+  title: Title
+  /** What she said of it. */
+  item?: TasteItem
+  posters?: Posters
+  detail?: string
+  onPress: () => void
+}) {
+  const { target } = title
+  return (
+    <ListRow
+      title={title.title}
+      detail={detail}
+      rating={item?.rating}
+      leading={
+        target.startsWith('tt') && (
+          <View className="w-12">
+            <Artwork
+              film={{
+                id: target,
+                title: title.title,
+                poster: title.poster ?? posters[target] ?? null,
+              }}
+              lettering="small"
+            />
+          </View>
+        )
+      }
+      onPress={onPress}
+    />
+  )
 }
 
 /** Her taste, the search, and the last thing that did not go through, to try again. */
@@ -87,7 +127,13 @@ function useTaste(client: Client, person: string, name: string) {
     try {
       if (request.query) {
         const films = await client.search(person, request.query)
-        setResults(films.map((f) => ({ target: f.id, title: f.title })))
+        setResults(
+          films.map((f) => ({
+            target: f.id,
+            title: f.title,
+            poster: f.poster,
+          })),
+        )
       } else {
         keep(await client.tasteView(person, request.change))
         if (request.change) setNotice('Alteração salva para ' + name + '.')
@@ -157,15 +203,17 @@ export function TasteScreen({
   const from = selected ? PAGE_TITLES[page] : TASTE_WORDS.title
   return (
     <View className="gap-6">
-      <View className="gap-1">
+      <View className="gap-4">
         {/* Keyed: the TV's focus lands on it as each page opens. */}
         <BackLink
           key={page + (selected?.target ?? '')}
           label={inside ? from : 'Você'}
           onPress={inside ? leave : () => !busy && back()}
         />
-        <PageTitle>{selected?.title ?? PAGE_TITLES[page]}</PageTitle>
-        <Text className={muted}>{name}</Text>
+        <View className="gap-1">
+          <PageTitle>{selected?.title ?? PAGE_TITLES[page]}</PageTitle>
+          <Text className={muted}>{name}</Text>
+        </View>
       </View>
       {busy && <Busy />}
       {retry && (
@@ -251,9 +299,10 @@ function Overview({
         {vetoes.length === 0 && <Text className={muted}>{words.empty}</Text>}
         <RowGroup>
           {vetoes.map((item) => (
-            <ListRow
+            <TitleRow
               key={item.target}
-              title={item.title}
+              title={item}
+              posters={view.posters}
               detail={item.veto}
               onPress={() => open('taste', item)}
             />
@@ -336,7 +385,8 @@ function Lines({ lines, television }: { lines: Line[]; television: boolean }) {
     <View>
       {shown.map(({ title, detail, aside }, index) => (
         <View key={index} className={index > 0 ? 'border-t border-line' : ''}>
-          <ReadingRow television={television} className="py-2">
+          {/* The ring's 3px go back to the margin. */}
+          <ReadingRow television={television} className="mx-[-3px] py-2">
             <View className="flex-row items-center gap-3">
               <View className="flex-1 gap-0.5">
                 <Text>{title}</Text>
@@ -409,10 +459,11 @@ function Titles({
       {rows.length > 0 && (
         <RowGroup>
           {rows.slice(0, limit).map((row) => (
-            <ListRow
+            <TitleRow
               key={row.target}
-              title={row.title}
-              detail={'favorite' in row ? details(row) : null}
+              title={row}
+              {...('favorite' in row && { item: row, detail: details(row) })}
+              posters={taste.view?.posters}
               onPress={() => open(row)}
             />
           ))}
@@ -439,6 +490,7 @@ function TitlePart({
 }) {
   const current = items.find((item) => item.target === title.target)
   const favorites = items.filter((item) => item.favorite).length
+  const said = current && details(current)
   const change = (text: string, action: TasteChange) => (
     <Choice key={text} onPress={() => act(action)}>
       <Text>{text}</Text>
@@ -457,10 +509,11 @@ function TitlePart({
     )
   return (
     <View className="items-start gap-3">
-      <Text className={muted}>
-        {(current && details(current)) || 'Sem Favorito, Veto ou Nota.'}
-      </Text>
-      <StarScale rating={current?.rating} choose={act} />
+      {!!said && <Text className={muted}>{said}</Text>}
+      {/* The whole width: narrower, its first star leaves the margin. */}
+      <View className="self-stretch">
+        <StarScale rating={current?.rating} choose={act} />
+      </View>
       {current?.editable && change('Tirar nota', 'clear')}
       {current?.veto
         ? change('Tirar Veto', 'unveto')

@@ -69,7 +69,7 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   // A retry may find her following already.
   await page.goto(`/u/${writer.slug}`)
   await expect(
-    page.getByText(`Agindo como ${reader.name}`, { exact: true }),
+    page.getByRole('button', { name: /^(Seguir|Deixar de seguir)$/ }),
   ).toBeVisible()
   const leave = page.getByRole('button', { name: 'Deixar de seguir' })
   if (await leave.isVisible()) {
