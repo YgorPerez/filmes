@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   EXPLORE_ROW,
   highlightChoices,
@@ -24,22 +31,25 @@ import { choosePosterSize, usePosterRoom, usePosterSize } from './poster-grid'
 
 // Explorar's header (#2715, spec #2709 D5 and D6): at most two rows over
 // the results. The first is the search, the Filtros button with how many
-// filters are on, Ordenar (#2942: the order and the size of the posters, in
-// view whatever the chips do), and the quiet way to Dar notas and back; the
-// second is
-// one row of chips, in the order every client draws it (`EXPLORE_ROW`):
+// filters are on, and Ordenar (#2942: the order and the size of the posters,
+// in view whatever the chips do); the second is Dar notas, or the way back
+// from it (#2970), and one row of chips, in the order every client draws it
+// (`EXPLORE_ROW`):
 // the kind, the Destaques (Lançamentos, Chegou with a Casa that has
 // Serviços, then the shelves), the quick filters and the chips of
-// what is on. Lançamentos and Chegou show their lists under the same
-// header. The page's name is for a screen reader: no big heading takes a
+// what is on. Every Destaque keeps every button of it, in its place
+// (#2970): Lançamentos and Chegou show their lists under the same header. The page's name is for a screen reader: no big heading takes a
 // row.
 
-/** The two rows: `search` the first, `row` the chips of each part. */
+/** The two rows: `search` the first, `row` the chips of each part, after
+ * `rate`, Dar notas (none for a visitor). */
 export function ExploreHeader({
   search,
+  rate,
   row,
 }: {
   search: ReactNode
+  rate?: ReactNode
   row: Partial<Record<ExploreRowPart, ReactNode>>
 }) {
   return (
@@ -52,7 +62,7 @@ export function ExploreHeader({
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them. */}
       <div className="sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter">
-        <ChipRow>
+        <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>
           ))}
@@ -62,14 +72,51 @@ export function ExploreHeader({
   )
 }
 
+/** How wide the fade of an edge that hides chips is: the picked chip stands
+ * clear of it. */
+const FADE = 12
+
+/** The chips that are on: a kind or a Destaque (a link), then a quick
+ * filter with a value. */
+const PICKED = '[aria-current], [data-on]'
+
+/** Keeps the chip she picked whole in the row (#2970): on coming in, the
+ * Destaque or the kind that is on; then each one that turns on, whether she
+ * taps it half out of sight or its words grow. Her own scroll stays. */
+function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
+  const before = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const row = ref.current
+    if (!row) return
+    const on = [...row.querySelectorAll<HTMLElement>(PICKED)].filter(
+      (chip) => chip.offsetWidth > 0,
+    )
+    const was = before.current
+    before.current = new Set(on.map((chip) => chip.textContent))
+    const picked = was
+      ? on.find((chip) => !was.has(chip.textContent))
+      : on.findLast((chip) => chip.getAttribute('aria-current') === 'page')
+    if (!picked) return
+    const chip = (picked.closest('a, button') ?? picked).getBoundingClientRect()
+    const room = row.getBoundingClientRect()
+    const past = chip.right + FADE - room.right
+    const short = chip.left - FADE - room.left
+    // The start wins where the chip is wider than the row.
+    if (short < 0) row.scrollLeft += short
+    else if (past > 0) row.scrollLeft += Math.min(past, short)
+  })
+}
+
 /** The row of chips. On the phone it is one row that scrolls sideways
- * (#1558); from 560px it wraps. The scroller is not positioned: a chip's
- * menu, absolute, takes the outer box as its containing block, so the
+ * (#1558); from 560px it has no box, and its chips wrap after `lead`, Dar
+ * notas (#2970), which on the phone stays in place while they scroll. The scroller is not positioned: a
+ * chip's menu, absolute, takes the outer box as its containing block, so the
  * scroller never clips it. An edge that hides more chips fades (#1594), so
  * a chip cut there reads as more to scroll; while a menu is open the mask
  * comes off, since it would cut the menu too. */
-function ChipRow({ children }: { children: ReactNode }) {
+function ChipRow({ lead, children }: { lead: ReactNode; children: ReactNode }) {
   const { ref, edges } = useHiddenEdges<HTMLDivElement>(true)
+  usePickedInSight(ref)
   const [menu, setMenu] = useState(false)
   useEffect(() => {
     const row = ref.current
@@ -80,13 +127,22 @@ function ChipRow({ children }: { children: ReactNode }) {
     return () => row.removeEventListener('toggle', toggled, true)
   }, [ref])
   return (
-    <div className="relative">
+    <div className="relative flex items-start gap-1 min-[560px]:flex-wrap min-[560px]:gap-2 min-[560px]:py-2">
+      {lead && (
+        <div className="shrink-0 empty:hidden max-[559px]:py-2">{lead}</div>
+      )}
       <div
         ref={ref}
         data-chip-row=""
         data-more={edges ?? undefined}
-        style={menu ? undefined : fadeOf(edges)}
-        className="flex items-start gap-2 overflow-x-auto py-2 [scrollbar-width:none] max-[559px]:-mx-gutter max-[559px]:px-gutter max-[559px]:[&>*]:shrink-0 min-[560px]:flex-wrap min-[560px]:overflow-visible"
+        style={menu ? undefined : fadeOf(edges, `${FADE}px`)}
+        className={cx(
+          'flex min-w-0 flex-1 items-start gap-2 overflow-x-auto py-2 [scrollbar-width:none] max-[559px]:-mr-gutter max-[559px]:pr-gutter max-[559px]:[&>*]:shrink-0 min-[560px]:contents',
+          // The room of a chip's focus ring, which the row would cut.
+          lead
+            ? 'max-[559px]:pl-1'
+            : 'max-[559px]:-ml-gutter max-[559px]:pl-gutter',
+        )}
       >
         {children}
       </div>
@@ -266,7 +322,15 @@ type OrdersProps<S> = {
  * beside them from 560px, on the velvet's tint when it is not the first. It
  * opens "Ordenar e exibir", the order and then the size of the posters. An
  * order closes it; a size leaves it open, to try another. */
-export function DisplayButton<S>({ choices, hrefOf, go }: OrdersProps<S>) {
+export function DisplayButton<S>({
+  choices,
+  hrefOf,
+  go,
+  sizes = true,
+}: OrdersProps<S> & {
+  /** Off for a list with no grid of posters (Chegou). */
+  sizes?: boolean
+}) {
   const now = choices.find((choice) => choice.on) ?? choices[0]
   if (!now) return null
   return (
@@ -293,10 +357,30 @@ export function DisplayButton<S>({ choices, hrefOf, go }: OrdersProps<S>) {
       {(close) => (
         <>
           <Orders choices={choices} hrefOf={hrefOf} go={go} close={close} />
-          <PosterSizes />
+          {sizes && <PosterSizes />}
         </>
       )}
     </Popover>
+  )
+}
+
+/** Ordenar over a list with one order of its own (#2970): it says which. */
+export function OwnOrder({
+  order,
+  href,
+  sizes,
+}: {
+  order: string
+  /** The list's own address. */
+  href: string
+  sizes?: boolean
+}) {
+  return (
+    <DisplayButton
+      choices={[{ key: 'own', label: order, on: true, next: href }]}
+      hrefOf={(next) => next}
+      sizes={sizes}
+    />
   )
 }
 
@@ -354,28 +438,52 @@ function PosterSizes() {
   )
 }
 
-/** Explorar and Dar notas (#1803), one quiet link in the search row to the
- * other mode with the same search, filters and order; its words show from
- * 560px, the icon alone on the phone. */
-export function ModeLink({
-  to,
+/** Dar notas, first in the chip row (#2970): the star in the velvet of her
+ * own Notas; while she rates, the way back. */
+const rateLook = (rating: boolean) => ({
+  className: buttonClass({ variant: 'secondary', className: RATE }),
+  children: rating ? (
+    EXPLORE_WORDS.backToExplore
+  ) : (
+    <>
+      <Icon name="star" size={18} className="text-brand-ink" />
+      {EXPLORE_WORDS.rate}
+    </>
+  ),
+})
+
+const RATE = 'px-3 text-control-s whitespace-nowrap'
+
+/** Explorar and Dar notas (#1803), a link from each to the other with the
+ * same search, filters and order; `rating`, while in Dar notas. */
+export function RateLink({
   href,
+  rating = false,
 }: {
-  /** The mode it leads to. */
-  to: 'explore' | 'rate'
   href: string
+  rating?: boolean
 }) {
-  const words = to === 'rate' ? EXPLORE_WORDS.rate : EXPLORE_WORDS.backToExplore
+  return <AppLink href={href} {...rateLook(rating)} />
+}
+
+/** The same button where Dar notas is no page of its own but a state of the
+ * grid: the Casa's Explorar, for the one who chooses (`name`). */
+export function RateToggle({
+  name,
+  rating,
+  onToggle,
+}: {
+  name: string
+  rating: boolean
+  onToggle: () => void
+}) {
+  const words = rating ? EXPLORE_WORDS.backToExplore : EXPLORE_WORDS.rate
   return (
-    <AppLink
-      href={href}
-      aria-label={words}
-      className={buttonClass({ variant: 'quiet', className: 'shrink-0' })}
-    >
-      <Icon name={to === 'rate' ? 'star' : 'explore'} size={18} />
-      <span aria-hidden="true" className="max-[559px]:hidden">
-        {words}
-      </span>
-    </AppLink>
+    <Button
+      type="button"
+      aria-label={`${words} · ${name}`}
+      onClick={onToggle}
+      {...rateLook(rating)}
+    />
   )
 }

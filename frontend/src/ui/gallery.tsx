@@ -73,10 +73,10 @@ import { ServiceLogo } from './explore-tabs'
 import {
   DisplayButton,
   ExploreHeader,
+  RateLink,
   FiltersButton,
   HighlightChips,
   KindChips,
-  ModeLink,
   ShelfChips,
   ChipLink,
 } from './explore-header'
@@ -254,7 +254,7 @@ export function QuickMenu<S = GallerySearch>({
         )}
         trigger={
           <>
-            <span className="max-w-[24ch] truncate">{text}</span>
+            <ChipText on={on.length > 0}>{text}</ChipText>
             <Icon
               name="chevronDown"
               size={16}
@@ -269,6 +269,16 @@ export function QuickMenu<S = GallerySearch>({
         )}
       </Menu>
     </>
+  )
+}
+
+/** A chip's words, marked while it has a value on: Explorar's row keeps the
+ * one she picks in sight (`usePickedInSight`). */
+function ChipText({ on, children }: { on: boolean; children: string }) {
+  return (
+    <span data-on={on || undefined} className="max-w-[24ch] truncate">
+      {children}
+    </span>
   )
 }
 
@@ -292,7 +302,7 @@ function PhoneChip({
       selected={on}
       className="max-w-full min-[900px]:hidden"
     >
-      <span className="max-w-[24ch] truncate">{text}</span>
+      <ChipText on={on}>{text}</ChipText>
       <Icon name="chevronRight" size={16} className="-ml-0.5 shrink-0" />
     </Button>
   )
@@ -877,7 +887,7 @@ export function useTitleSearch(
 // on. Ordenar (#2942), beside Filtros, holds the order and the size of the
 // posters. The filters live in the address, so a filtered
 // Galeria is a link, and a change applies at once. Over the covers, the
-// people the search finds; beside the count, Dar notas, and under the
+// people the search finds, and under the
 // Nota prevista order, which films it ranks. The grid grows
 // as it scrolls (#894): the next page comes when its end nears the
 // screen, and only the rows near the screen are drawn. "Mais filmes" at
@@ -1303,9 +1313,8 @@ type CatalogFiltersProps = {
     keep: Record<string, string>
     hrefOf: HrefOf
     lead: LeadShelf
-    /** Explorar's address of the query, when she rates for herself: the
-     * search row's way back (#1803). */
-    explore?: string
+    /** Explorar's address of the query: the way back (#1803). */
+    explore: string
   }
   gallery: GalleryView
   search: GallerySearch
@@ -1314,10 +1323,10 @@ type CatalogFiltersProps = {
 }
 
 /** Explorar's header (#2715), Dar notas' too: the search with Filtros and
- * Ordenar and the mode's link, then one row of chips (`ExploreHeader`): the
+ * Ordenar, then the mode's link and one row of chips (`ExploreHeader`): the
  * kind, the Destaques, the quick filters and what is on. In Dar notas the
- * Sagas shelf leads the Destaques, and with it open the row has only
- * them. */
+ * Sagas shelf leads the Destaques; with it open the row has no filter, as
+ * under any Destaque that is a list of its own. */
 export function CatalogFilters({
   rating,
   gallery,
@@ -1329,38 +1338,33 @@ export function CatalogFilters({
   const apply = onSearch ?? (() => undefined)
   const field = useTitleSearch(search, (next) => apply(next, true))
   const { options } = gallery
-  const { flags, groupsOf, learn, count } = useGalleryFilters(
-    options,
-    search,
-    rating?.person,
-  )
-  const sagas = rating?.lead.current === true
+  const visitor = useVisitorSignIn() !== null
   return (
     <>
-      <ListFilterControls
-        applied={search}
-        groups={groupsOf}
-        inline
-        opener={(open, _on, band) => (
+      <GalleryFilters
+        options={options}
+        search={search}
+        onSearch={apply}
+        rating={rating}
+        opener={(open, band) => (
           <ExploreHeader
             search={
               <>
-                {!sagas && <GalleryTitleSearch field={field} />}
-                {!sagas && (
-                  <>
-                    <FiltersButton
-                      on={filtersOn(search)}
-                      onOpen={() => open()}
-                    />
-                    <GalleryDisplay
-                      search={search}
-                      go={onSearch}
-                      hrefOf={rating?.hrefOf}
-                    />
-                  </>
-                )}
-                <ModeOf search={search} rating={rating} />
+                <GalleryTitleSearch field={field} />
+                <FiltersButton on={filtersOn(search)} onOpen={() => open()} />
+                <GalleryDisplay
+                  search={search}
+                  go={onSearch}
+                  hrefOf={rating?.hrefOf}
+                />
               </>
+            }
+            rate={
+              rating ? (
+                <RateLink href={rating.explore} rating />
+              ) : (
+                !visitor && <RateLink href={rateModeHref(search)} />
+              )
             }
             row={catalogRow({
               search,
@@ -1368,50 +1372,11 @@ export function CatalogFilters({
               rating,
               arrivals,
               options,
-              marks: flags.marks,
+              marks: !visitor,
               band,
               openFacet: open,
             })}
           />
-        )}
-        sheet={EXPLORE_SHEET}
-        pages
-        listOf={galleryListState}
-        withList={withListState}
-        count={count}
-        onApply={apply}
-        onFound={learn}
-        noun={nounOf(search)}
-        on={filtersOn}
-        others={(applied) =>
-          otherChips(applied, options.topRated.size, !rating)
-        }
-        more={moreOn}
-        // Dar notas lists what she has not seen, whatever she clears.
-        clear={(draft) => ({
-          ...unfiltered(draft),
-          ...(rating && draft.visto && { visto: draft.visto }),
-        })}
-        quick={(draft, set, openFacet) => (
-          <GalleryQuickFilters
-            options={options}
-            search={draft}
-            go={set}
-            hrefOf={rating?.hrefOf}
-            marks={flags.marks}
-            openFacet={openFacet}
-            everyFacet
-          />
-        )}
-        extra={(draft, set) => (
-          <>
-            <Extras search={draft} set={set} marks={flags} />
-            <GalleryOfferFilters
-              search={draft}
-              set={set}
-              services={flags.marks}
-            />
-          </>
         )}
       />
       {children}
@@ -1419,23 +1384,90 @@ export function CatalogFilters({
   )
 }
 
-/** The mode's link in the search row: Dar notas from Explorar, and back
- * when she rates for herself; a visitor has none (#2061). */
-function ModeOf({
-  search,
-  rating,
-}: Pick<CatalogFiltersProps, 'search' | 'rating'>) {
-  const visitor = useVisitorSignIn() !== null
-  const mode = rating
-    ? rating.explore !== undefined && (
-        <ModeLink to="explore" href={rating.explore} />
-      )
-    : !visitor && <ModeLink to="rate" href={rateModeHref(search)} />
-  return mode && <div className="ml-auto flex">{mode}</div>
+/** What the Galeria offers before its options are here. */
+const NO_OPTIONS: GalleryView['options'] = {
+  genres: [],
+  countries: [],
+  languages: [],
+  moods: [],
+  services: [],
+  curatedLists: [],
+  awards: [],
+  topRated: { size: 0, minVotes: 0 },
+  tags: [],
+  serviceRow: [],
 }
 
-/** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, the
- * Destaques alone. */
+/** The Galeria's Filtros over `search`: `opener` draws the header, whose
+ * button opens them. Chegou has them too (#2970), read when she asks, and
+ * what she picks there opens the Galeria. */
+export function GalleryFilters({
+  options = NO_OPTIONS,
+  search,
+  onSearch,
+  rating,
+  opener,
+}: {
+  options?: GalleryView['options']
+  search: GallerySearch
+  onSearch: (next: GallerySearch) => void
+  rating?: Pick<NonNullable<CatalogFiltersProps['rating']>, 'person' | 'hrefOf'>
+  opener: (open: (facet?: string) => void, band: ReactNode) => ReactNode
+}) {
+  const { flags, groupsOf, learn, count } = useGalleryFilters(
+    options,
+    search,
+    rating?.person,
+  )
+  return (
+    <ListFilterControls
+      applied={search}
+      groups={groupsOf}
+      inline
+      opener={(open, _on, band) => opener(open, band)}
+      sheet={EXPLORE_SHEET}
+      pages
+      listOf={galleryListState}
+      withList={withListState}
+      count={count}
+      onApply={onSearch}
+      onFound={learn}
+      noun={nounOf(search)}
+      on={filtersOn}
+      others={(applied) => otherChips(applied, options.topRated.size, !rating)}
+      more={moreOn}
+      // Dar notas lists what she has not seen, whatever she clears.
+      clear={(draft) => ({
+        ...unfiltered(draft),
+        ...(rating && draft.visto && { visto: draft.visto }),
+      })}
+      quick={(draft, set, openFacet) => (
+        <GalleryQuickFilters
+          options={options}
+          search={draft}
+          go={set}
+          hrefOf={rating?.hrefOf}
+          marks={flags.marks}
+          openFacet={openFacet}
+          everyFacet
+        />
+      )}
+      extra={(draft, set) => (
+        <>
+          <Extras search={draft} set={set} marks={flags} />
+          <GalleryOfferFilters
+            search={draft}
+            set={set}
+            services={flags.marks}
+          />
+        </>
+      )}
+    />
+  )
+}
+
+/** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, no
+ * filter, and each kind leads back to the grid. */
 function catalogRow({
   search,
   onSearch,
@@ -1455,8 +1487,8 @@ function catalogRow({
   const hrefOf = rating?.hrefOf ?? galleryHref
   const lead = rating?.lead
   return {
-    kinds: !sagas && (
-      <KindChips search={search} hrefOf={hrefOf} go={onSearch} />
+    kinds: (
+      <KindChips search={search} none={sagas} hrefOf={hrefOf} go={onSearch} />
     ),
     // A title search has no Destaques on the web, as before.
     highlights: !search.q && (

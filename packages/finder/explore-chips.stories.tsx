@@ -1,13 +1,17 @@
 import { Text, View } from 'react-native'
-import { Choice, label, link } from './access'
+import { Choice, label } from './access'
 import { TitleCard } from './cinema'
-import { DisplayChip, ExploreChips, FiltersChip } from './explore-chips'
+import {
+  DisplayChip,
+  ExploreChips,
+  FiltersChip,
+  RateChip,
+} from './explore-chips'
 import {
   EXPLORE_HIGHLIGHTS,
   exploreChrome,
   type ExploreOptions,
 } from './explore-chrome'
-import { EXPLORE_WORDS } from './explore-words'
 import type { Filters } from './discovery'
 import { gallerySearch } from './filter-query'
 import { FILMS } from './story-films'
@@ -20,10 +24,10 @@ import { pageWidth, posterGrid } from './viewport'
 import { useViewport } from './viewport-root'
 
 // Explorar on the phone and the TV (#2716, spec #2709 D5): two rows over
-// the cards, as `explore-screen.tsx` lays them out. The search with Filtros,
-// Ordenar (#2942) and the quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
-// the Destaques, the quick filters and what is on. Lançamentos
-// and Chegou show the Destaque on, with no filter of the Galeria. In her shell, on
+// the cards, as `explore-screen.tsx` lays them out. The search with Filtros
+// and Ordenar (#2942), then the chip row, which Dar notas opens (#2970), in
+// `EXPLORE_ROW`'s order: the kind, the Destaques, the quick filters and what
+// is on. Lançamentos and Chegou keep every one of these buttons. In her shell, on
 // the Explorar tab (#2723). On the TV, the search is a button until she
 // searches; then it is the field with Buscar beside it.
 
@@ -61,10 +65,12 @@ function Explore({
   filters,
   television,
   size = 'medium',
+  rating = false,
 }: {
   filters: Filters
   television: boolean
   size?: PosterSize
+  rating?: boolean
 }) {
   const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
@@ -110,16 +116,10 @@ function Explore({
         <FiltersChip filters={filters} onPress={press} />
         <DisplayChip
           sort={chrome.sort}
+          destaque={filters.destaque}
           television={television}
           onPress={() => openFacet('ordem')}
         />
-        {!highlight && (
-          <Choice quiet compact={!television} onPress={press}>
-            <Text className={link}>
-              {television ? EXPLORE_WORDS.rate : '★'}
-            </Text>
-          </Choice>
-        )}
       </View>
       <ExploreChips
         chrome={chrome}
@@ -128,6 +128,14 @@ function Explore({
         open={press}
         facet={openFacet}
         television={television}
+        lead={
+          <RateChip
+            name="Iara"
+            rating={rating}
+            television={television}
+            onPress={press}
+          />
+        }
       />
       <View className="flex-row flex-wrap gap-3">
         {FILMS.map((film) => (
@@ -181,9 +189,42 @@ export const TVSearching = {
   render: () => <Explore filters={{ ...FILTERED, q: 'farol' }} television />,
 }
 
+/** Every button of the header is there, whole, in any Destaque, and so is
+ * the chip that is on (#2970). */
+const wholeHeader =
+  (chip: string, mode = 'Dar notas, Iara') =>
+  async ({ canvas }: Play) => {
+    const row = canvas.getByLabelText(mode).getBoundingClientRect()
+    for (const name of [mode, /^Filtros/, /^Ordenar e exibir/, chip]) {
+      const seen = () => {
+        const box = canvas.getByLabelText(name).getBoundingClientRect()
+        const start = name === chip ? row.right : 0
+        return box.left >= start && box.right <= window.innerWidth
+      }
+      for (let n = 0; n < 20 && !seen(); n++)
+        await new Promise((done) => setTimeout(done, 50))
+      if (!seen()) throw new Error(`${String(name)} is cut`)
+    }
+  }
+
 export const PhoneReleases = {
   ...phone,
   render: () => <Explore filters={RELEASES} television={false} />,
+  play: wholeHeader('Lançamentos, ligado'),
+}
+
+export const PhoneTopRated = {
+  ...phone,
+  render: () => <Explore filters={{ maior_nota: 'sim' }} television={false} />,
+  play: wholeHeader('Os 250 de maior nota, ligado'),
+}
+
+export const PhoneRating = {
+  ...phone,
+  render: () => (
+    <Explore filters={{ tipo: 'anime' }} television={false} rating />
+  ),
+  play: wholeHeader('Anime, ligado', 'Voltar ao Explorar, Iara'),
 }
 
 export const TVReleases = {
@@ -194,17 +235,19 @@ export const TVReleases = {
 export const PhoneArrivals = {
   ...phone,
   render: () => <Explore filters={ARRIVALS} television={false} />,
+  play: wholeHeader('Chegou, ligado'),
 }
 
 export const TVArrivals = {
   ...tv,
   render: () => <Explore filters={ARRIVALS} television />,
+  play: wholeHeader('Chegou, ligado'),
 }
 
 type Play = {
   canvas: {
     getByText: (text: RegExp) => HTMLElement
-    getByLabelText: (text: string) => HTMLElement
+    getByLabelText: (text: string | RegExp) => HTMLElement
   }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }

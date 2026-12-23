@@ -159,21 +159,10 @@ export const BRING_TASTE = {
       csv: { name: 'Outro CSV', hint: 'uma planilha de qualquer lugar' },
     }) satisfies Record<ImportSource, { name: string; hint: string }>,
   sourcesLabel: 'De onde trazer',
-  /** On Avaliar, the folded line over the sources (#1596). */
-  fold: 'Trazer de outro site',
+  /** On Avaliar, the link to the import page and its sources (#2970). */
+  link: 'Trazer de outro site',
   /** On the home, under the sources: the rating mode is the button below. */
   orRate: 'Não usa nenhum desses? Dê nota ao que você já viu.',
-  /** On Avaliar, above the grid. */
-  orRateBelow: (name: string, self: boolean) =>
-    self
-      ? 'Não usa nenhum desses? Dê nota abaixo ao que você já viu.'
-      : `Não usa nenhum desses? Dê nota abaixo ao que ${name} já viu.`,
-  /** Once she has a Nota or an import: one discreet line. */
-  line: (name: string, self: boolean) =>
-    self
-      ? 'Usa outro site de filmes? Dá para trazer o seu histórico de lá.'
-      : `${name} usa outro site de filmes? Dá para trazer o histórico de lá.`,
-  lineLink: 'Importar',
 } as const
 
 // Where each step of the setup guide stands, for the home (`home-parts.tsx`) and Meu gosto (`person.tsx`). Code, not

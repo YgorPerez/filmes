@@ -59,17 +59,20 @@ export function FilterSections({
             onAll={onAll && (() => onAll(group.id))}
           />
         ))}
-      <section aria-labelledby="mais-filtros">
-        <h3 id="mais-filtros" className={TITLE}>
-          {EXPLORE_WORDS.moreFilters}
-          {more > 0 && (
-            <span className="text-caption text-fg-2">
-              {FILTER_WORDS.moreOn(more)}
-            </span>
-          )}
-        </h3>
-        {children}
-      </section>
+      {/* A list with no facet, the Lançamentos, has Rápidos alone. */}
+      {groups.length > 0 && (
+        <section aria-labelledby="mais-filtros">
+          <h3 id="mais-filtros" className={TITLE}>
+            {EXPLORE_WORDS.moreFilters}
+            {more > 0 && (
+              <span className="text-caption text-fg-2">
+                {FILTER_WORDS.moreOn(more)}
+              </span>
+            )}
+          </h3>
+          {children}
+        </section>
+      )}
     </div>
   )
 }

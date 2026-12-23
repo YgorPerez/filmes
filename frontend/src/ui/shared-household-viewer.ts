@@ -15,4 +15,7 @@ export function activeViewer(selected?: SharedSelection | null) {
 export const GridRating = createContext<{
   chooser?: { person: string; name: string }
   ask?: SharedHouseholdAsk
+  /** Dar notas, the header's button (#2970), over the grid's taps. */
+  rating?: boolean
+  setRating?: (on: boolean) => void
 }>({})

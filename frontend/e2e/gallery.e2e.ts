@@ -419,7 +419,9 @@ test('Dar notas keeps both an unrestricted grid and an explicit Já vi filter', 
   await expect(
     page.getByRole('button', { name: 'Tirar Já vi? Não' }),
   ).toHaveCount(0)
-  await expect(page.getByText('Avaliando como Bruno')).toBeVisible()
+  await expect(
+    page.getByText('Mais 9 notas e a gente começa a acertar'),
+  ).toBeVisible()
   await explore.click()
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(
@@ -1224,7 +1226,9 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explorar')
     // Spec #2709 D6: the search row, then the chip row, then the posters.
     const search = await page.getByRole('search').boundingBox()
-    const chips = await page.locator('[data-chip-row]').boundingBox()
+    // From 560px the row has no box of its own: its chips wrap with Dar notas.
+    const row = page.locator('[data-chip-row]')
+    const chips = await (onPhone(page) ? row : row.locator('..')).boundingBox()
     const poster = await posters(page).first().boundingBox()
     expect(search && chips && poster).toBeTruthy()
     if (!search || !chips || !poster) return
@@ -1300,6 +1304,140 @@ test(
         'ordenar' + (path.includes('avaliar') ? '-notas' : ''),
       )
     }
+  },
+)
+
+// #2970: one header for every Destaque. The search, Filtros, Ordenar and
+// Dar notas (Voltar ao Explorar while she rates) stay where they are,
+// whatever list is under them, and the chip she picked is whole.
+test(
+  'the header keeps its place in every Destaque, with the picked chip whole and posters on the first screen',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const phone = page.viewportSize()!.width < 560
+    if (phone) await page.setViewportSize({ width: 390, height: 844 })
+    const spots: Record<string, number>[] = []
+    for (const [path, picked, name] of [
+      ['/explorar', 'Todos', 'plain'],
+      ['/explorar?tipo=anime', 'Anime', 'anime'],
+      ['/explorar?destaque=lancamentos', 'Lançamentos', 'lancamentos'],
+      ['/explorar?destaque=chegou', 'Chegou', 'chegou'],
+      ['/explorar?maior_nota=sim', 'Os 250 de maior nota', 'maior-nota'],
+      ['/explorar?avaliar=1', 'Todos', 'notas'],
+      ['/explorar?avaliar=1&sagas=sim', 'Sagas', 'notas-sagas'],
+      [
+        '/explorar?avaliar=1&maior_nota=sim',
+        'Os 250 de maior nota',
+        'notas-maior-nota',
+      ],
+    ] as const) {
+      await page.goto(path)
+      const rate = page.getByRole('link', {
+        name: path.includes('avaliar') ? 'Voltar ao Explorar' : 'Dar notas',
+        exact: true,
+      })
+      await reactHydrated(orderButton(page))
+      const [search, filters, order, mode] = await Promise.all(
+        [
+          page.getByRole('searchbox').first(),
+          page.getByRole('button', { name: /^Filtros/ }),
+          orderButton(page),
+          rate,
+        ].map((each) => each.boundingBox()),
+      )
+      spots.push({
+        top: Math.round(search!.y),
+        left: Math.round(search!.x),
+        filters: Math.round(filters!.y),
+        order: Math.round(order!.y),
+        end: Math.round(order!.x + order!.width),
+        rate: Math.round(mode!.y),
+        rateLeft: Math.round(mode!.x),
+      })
+      const row = page.locator('[data-chip-row]')
+      const chip = row.getByRole('link', { name: picked, exact: true })
+      await expect(chip).toHaveAttribute('aria-current', 'page')
+      await expect
+        .poll(async () => {
+          const [inside, box] = await Promise.all([
+            // From 560px the row has no box of its own, and the chips wrap.
+            (phone ? row : row.locator('..')).boundingBox(),
+            chip.boundingBox(),
+          ])
+          return (
+            box!.x >= inside!.x &&
+            box!.x + box!.width <= inside!.x + inside!.width
+          )
+        })
+        .toBe(true)
+      if (path === '/explorar?avaliar=1' && phone) {
+        const posters = page
+          .getByRole('list', { name: 'Filmes' })
+          .getByRole('button')
+        for (const n of [0, 1, 2])
+          await expect(posters.nth(n)).toBeInViewport({ ratio: 1 })
+      }
+      await snap(page, info, `cabecalho-${name}`)
+    }
+    for (const spot of spots) expect(spot).toEqual(spots[0])
+  },
+)
+
+test(
+  'a chip picked half out of sight comes whole into the row',
+  { tag: '@layout' },
+  async ({ page }) => {
+    test.skip(page.viewportSize()!.width >= 560, 'the row wraps there')
+    await loginAsBruno(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/explorar')
+    const row = page.locator('[data-chip-row]')
+    const chip = row.getByRole('link', { name: 'Criterion', exact: true })
+    await reactHydrated(chip)
+    const inside = (await row.boundingBox())!
+    // Half of it past the row's end.
+    await row.evaluate((element) => (element.scrollLeft = 0))
+    const start = (await chip.boundingBox())!
+    await row.evaluate(
+      (element, by) => (element.scrollLeft = by),
+      start.x + start.width / 2 - (inside.x + inside.width),
+    )
+    await chip.dispatchEvent('click')
+    await expect(chip).toHaveAttribute('aria-current', 'page')
+    await expect
+      .poll(async () => {
+        const box = (await chip.boundingBox())!
+        return box.x + box.width <= inside.x + inside.width
+      })
+      .toBe(true)
+  },
+)
+
+// Filtros in a Destaque of its own (#2970): the Lançamentos' own filters
+// there; in Chegou, which has none, the Galeria's, which leave it.
+test(
+  'Filtros in Lançamentos filters them, and in Chegou leads to the Galeria',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?destaque=lancamentos')
+    await openSheet(page)
+    const panel = sheet(page)
+    await snap(page, info, 'filtros-lancamentos')
+    await panel.getByRole('link', { name: 'Já vi', exact: true }).click()
+    await panel.getByRole('button', { name: /^(Ver|Nenhum)/ }).click()
+    await expect(page).toHaveURL(/destaque=lancamentos&visto=sim$/)
+    await expect(page.getByRole('button', { name: /^Filtros/ })).toContainText(
+      '1',
+    )
+
+    await page.goto('/explorar?destaque=chegou')
+    await openSheet(page)
+    await panel.getByRole('button', { name: 'Drama', exact: true }).click()
+    await snap(page, info, 'filtros-chegou')
+    await panel.getByRole('button', { name: /^Ver \d+/ }).click()
+    await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   },
 )
 

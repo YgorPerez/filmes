@@ -5,17 +5,17 @@ import { useEffect, useRef, useState } from 'react'
 
 type Edges = 'start' | 'end' | 'both'
 
-const FADE = '2rem'
-const FADES: Record<Edges, string> = {
-  start: `linear-gradient(to right, transparent, black ${FADE})`,
-  end: `linear-gradient(to left, transparent, black ${FADE})`,
-  both: `linear-gradient(to right, transparent, black ${FADE}, black calc(100% - ${FADE}), transparent)`,
+const FADES: Record<Edges, (fade: string) => string> = {
+  start: (fade) => `linear-gradient(to right, transparent, black ${fade})`,
+  end: (fade) => `linear-gradient(to left, transparent, black ${fade})`,
+  both: (fade) =>
+    `linear-gradient(to right, transparent, black ${fade}, black calc(100% - ${fade}), transparent)`,
 }
 
 /** The mask of a scrolling row whose `edges` hide more: also the Cartaz's
  * Já vi row (#1093). */
-export const fadeOf = (edges: Edges | null) =>
-  edges ? { maskImage: FADES[edges] } : undefined
+export const fadeOf = (edges: Edges | null, fade = '2rem') =>
+  edges ? { maskImage: FADES[edges](fade) } : undefined
 
 /** Which edges of a scrolling track hide views, kept as it scrolls and
  * resizes; the current view scrolled into sight first. Nothing before the

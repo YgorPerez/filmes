@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -134,6 +134,7 @@ function Casa({
   const router = useRouter()
   const { pessoa, explorar, filme, continuar } = search
   const { selected } = data
+  const [rating, setRating] = useState(false)
   useRememberViewers(data.household, selected)
   return (
     <>
@@ -143,7 +144,9 @@ function Casa({
           data-theme="dark"
           className={`flex flex-col bg-canvas text-fg scheme-dark ${filme ? 'gap-6' : 'gap-4'}`}
         >
-          <GridRating value={{ chooser: activeViewer(selected), ask }}>
+          <GridRating
+            value={{ chooser: activeViewer(selected), ask, rating, setRating }}
+          >
             <Browser
               selected={selected}
               query={explorar}

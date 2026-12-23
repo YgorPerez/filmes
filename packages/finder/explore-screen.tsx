@@ -1,7 +1,7 @@
 // Explorar and Buscar: the search, the chips and the results.
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label, link } from './access'
+import { Choice, label } from './access'
 import { button } from './app-buttons'
 import { device, liveClient } from './app-device'
 import { type ShelfScreen } from './app-screens'
@@ -10,7 +10,12 @@ import { highlightVisit } from './catalog-memory'
 import { CardMenu, type Hold } from './card-menu'
 import { TitleCard } from './cinema'
 import { discoveryStatus, type Filters } from './discovery'
-import { DisplayChip, ExploreChips, FiltersChip } from './explore-chips'
+import {
+  DisplayChip,
+  ExploreChips,
+  FiltersChip,
+  RateChip,
+} from './explore-chips'
 import { EXPLORE_WORDS } from './explore-words'
 import { viewerFilters } from './filter-fields'
 import { GridRating } from './grid-rating'
@@ -230,9 +235,10 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         draft: undefined,
       },
     })
-  // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros,
-  // Ordenar (#2942) and the quiet Dar notas, then the chip row. No Voltar (Back and the
-  // tabs leave), no big heading and no count line over the cards.
+  // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
+  // and Ordenar (#2942), then the chip row, which Dar notas opens (#2970).
+  // No Voltar (Back and the tabs leave), no big heading and no count line
+  // over the cards.
   return (
     <>
       {kept && (device.television || offline) && (
@@ -310,29 +316,11 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         {filters && status && (
           <DisplayChip
             sort={search.results?.chrome?.sort}
+            destaque={filters.destaque}
             television={device.television}
             preferred={returned === SORT_FACET}
             onPress={() => editFilters(SORT_FACET)}
           />
-        )}
-        {filters && rater && !search.status && !filters.destaque && (
-          <Choice
-            quiet
-            compact={!device.television}
-            selected={!!rating}
-            accessibilityLabel={
-              (rating ? 'Concluir' : EXPLORE_WORDS.rate) + ', ' + rater.name
-            }
-            onPress={() => (rating ? back() : rate())}
-          >
-            <Text className={rating ? label : link}>
-              {rating
-                ? 'Concluir'
-                : device.television
-                  ? EXPLORE_WORDS.rate
-                  : '★'}
-            </Text>
-          </Choice>
         )}
       </View>
       {search.filters && (
@@ -374,6 +362,17 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               filters={search.filters}
               facet={editFilters}
               highlight={highlight}
+              picked={search.highlight}
+              lead={
+                rater && (
+                  <RateChip
+                    name={rater.name}
+                    rating={!!rating}
+                    television={device.television}
+                    onPress={() => (rating ? back() : rate())}
+                  />
+                )
+              }
               apply={(next, key) =>
                 discoverFilms(
                   screen,

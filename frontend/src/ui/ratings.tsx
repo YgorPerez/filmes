@@ -34,7 +34,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { MY_TASTE } from '#/content/paths'
+import { importsPath, MY_TASTE } from '#/content/paths'
 import type {
   SearchAnswer,
   GalleryView,
@@ -86,9 +86,9 @@ import {
   ActionTextField,
 } from './person-parts'
 import { buttonClass } from './ds/button-class'
+import { cx } from './ds/cx'
 import { BACK_TO_EXPLORE } from './dates'
 import { useHydrated as useRouterHydrated } from '@tanstack/react-router'
-import { BringTaste } from './install-sheet'
 import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
@@ -1393,43 +1393,42 @@ function Grid({
 const progressOf = (view: Page, given: number) =>
   GALLERY_RATING.progress(view.rated, view.needed, view.self, given)
 
-/** Whose taste, and the count of her Notas while nothing waits for Pronto:
- * with a draft, the count goes into the bar at the foot. Its line keeps
- * its room, hidden: with the grid in the first screen (#1596) the page
- * sits at its top, where scroll anchoring cannot hold the poster she just
- * graded in place (#968). */
-function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
+/** The one line between the header and the posters (#2970): whose taste,
+ * when it is not hers, how many Notas are missing, and the way to bring them
+ * from another site (#1538), whose page has every source. While something
+ * waits for Pronto the count is in the bar at the foot, and here it keeps
+ * its room, hidden: with the grid in the first screen (#1596) the page sits
+ * at its top, where scroll anchoring cannot hold the poster she just graded
+ * in place (#968). */
+function RatingLine({ view, drafting }: { view: Page; drafting: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      <p className="text-title-m">{GALLERY_RATING.as(view.name)}</p>
-      <p
-        className={`text-body-m text-fg-2 tabular-nums ${drafting ? 'invisible' : ''}`}
-        aria-hidden={drafting || undefined}
+    <div className="flex items-center gap-3 text-caption text-fg-2">
+      <div className="min-w-0 flex-1">
+        {!view.self && (
+          <p className="text-control-m text-fg">
+            {GALLERY_RATING.as(view.name)}
+          </p>
+        )}
+        <p
+          className={cx('tabular-nums', drafting && 'invisible')}
+          aria-hidden={drafting || undefined}
+        >
+          {progressOf(view, 0)}
+        </p>
+        <p className="hidden min-[560px]:keyboard:block">
+          {GALLERY_RATING.keys}
+        </p>
+      </div>
+      <AppLink
+        href={importsPath(view.person, view.self)}
+        className={buttonClass({
+          variant: 'quiet',
+          className: '-mr-2 shrink-0',
+        })}
       >
-        {drafting ? '\u00a0' : progressOf(view, 0)}
-      </p>
+        {BRING_TASTE.link}
+      </AppLink>
     </div>
-  )
-}
-
-/** The way to bring her taste from another site (#1538): the folded
- * sources while she has nothing, then one line. With the ruler's minimum
- * of Notas (#1652) the line folds too, as the sources do: she needs it
- * less, and it pushed the grid down. */
-function BringLine({ view }: { view: Page }) {
-  const line = (
-    <BringTaste
-      person={view.person}
-      name={view.name}
-      self={view.self}
-      open={view.rated === 0 && !view.imported}
-    />
-  )
-  if (view.rated < view.needed) return line
-  return (
-    <FoldRow id="trazer-gosto" summary={BRING_TASTE.fold}>
-      {line}
-    </FoldRow>
   )
 }
 
@@ -1623,31 +1622,13 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** Dar notas' header (#1977): the way back only for a page she really
- * came from (Meu gosto) or the Pessoa she rates for, and the mode's lead.
- * The search row under it holds the link back to Explorar (#2715). */
-function RatingHeader({
-  view,
-  search,
-}: Pick<RatingPageProps, 'view' | 'search'>) {
+/** The way back (#1977), only for a page she really came from (Meu gosto) or
+ * the Pessoa she rates for: the row's own button leads to Explorar. */
+function RatingBack({ view }: Pick<RatingPageProps, 'view'>) {
   const back = useBack(ratingBack(view))
   const toExplore =
     back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
-  return (
-    <>
-      {!toExplore && <ScreenBackLink back={back} />}
-      {/* The mode's lead, and on a keyboard its keys. */}
-      <p className="text-caption text-fg-2">
-        {search.sagas === 'sim'
-          ? GALLERY_RATING.sagasLead
-          : GALLERY_RATING.lead}
-        <span className="hidden min-[560px]:keyboard:inline">
-          {' '}
-          {GALLERY_RATING.keys}
-        </span>
-      </p>
-    </>
-  )
+  return toExplore ? null : <ScreenBackLink back={back} />
 }
 
 /** Dar notas' addresses for `search` (#1977): its filters, with the
@@ -1700,7 +1681,7 @@ function RatingFilters({
           todos: '1',
           ...(search.pessoa && { pessoa: search.pessoa }),
         },
-        ...(view.self && { explore: exploreModeHref(search) }),
+        explore: exploreModeHref(search),
         lead: {
           label: GALLERY_RATING.sagas,
           href: ratingModeHref(nav.sagaSearch),
@@ -1725,12 +1706,11 @@ function RatingPage(props: RatingPageProps) {
   const nav = ratingNav(search, props.onSearch)
   return (
     <Column>
-      <RatingHeader view={view} search={search} />
-      <Whose view={view} drafting={drafting} />
-      <BringLine view={view} />
-      {view.askAge && <AgeAsk view={view} />}
-      <Answer search={search} />
+      <RatingBack view={view} />
       <RatingFilters {...props} nav={nav} />
+      <Answer search={search} />
+      <RatingLine view={view} drafting={drafting} />
+      {view.askAge && <AgeAsk view={view} />}
       {search.sagas === 'sim' ? (
         sagas
       ) : (

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard, MarkedCards } from './home'
@@ -16,6 +16,7 @@ import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { cardLabel } from '@filmes/finder/home'
 import { starsAmount, starsText } from '@filmes/finder/stars'
 import { titleFacts } from '@filmes/finder/title-facts'
@@ -28,14 +29,18 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { usePosterImage } from './poster-grid'
 import { GalleryPoster, QuickMenu, type Choice } from './gallery'
-import { TriToggle } from './list-filters'
+import { ListFilterControls, TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
+import { readReleases } from '#/content/gallery'
+import { rateModeHref } from '#/content/gallery-search'
 import {
   DisplayButton,
   ExploreHeader,
+  FiltersButton,
   HighlightChips,
   KindChips,
+  RateLink,
 } from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 
@@ -385,6 +390,61 @@ function OwnerFilters({
   )
 }
 
+/** How many of the Lançamentos' filters are on: each value of a list, and
+ * each of the others; the order is none. */
+const releasesOn = (search: ReleasesSearch) =>
+  Object.entries(search).flatMap(([name, value]) =>
+    name === 'ordem' ? [] : String(value).split(','),
+  ).length
+
+const countReleases = async (search: ReleasesSearch) =>
+  (await readReleases({ data: search }))?.items.length ?? null
+
+const NO_LISTS = { listOf: () => ({}), groups: () => [] }
+
+/** The Lançamentos' own Filtros (#2970): the row's quick filters over a
+ * draft, as Rápidos; they have no other. */
+function ReleasesSheet({
+  page,
+  search,
+  go,
+  visitor,
+  children,
+}: {
+  page: ReleasesPage | null
+  search: ReleasesSearch
+  go: Go
+  visitor: boolean
+  children: (open: () => void) => ReactNode
+}) {
+  return (
+    <ListFilterControls
+      {...NO_LISTS}
+      applied={search}
+      withList={(value) => value}
+      count={countReleases}
+      onApply={go}
+      onFound={() => undefined}
+      on={releasesOn}
+      clear={({ ordem }) => (ordem === undefined ? {} : { ordem })}
+      sheet={{ title: EXPLORE_WORDS.filters, size: 'center' }}
+      pages
+      inline
+      opener={(open) => children(() => open())}
+      quick={(draft, set) =>
+        page && (
+          <ReleasesFilters
+            page={page}
+            search={draft}
+            go={set}
+            visitor={visitor}
+          />
+        )
+      }
+    />
+  )
+}
+
 /** The Lançamentos' orders: a visitor's has no Nota prevista (#2062). */
 const ORDERS = ['popularidade', 'data', 'nota'] as const
 const VISITOR_ORDERS = ['popularidade', 'data'] as const
@@ -635,7 +695,7 @@ function FilteredEmpty({
 }
 
 /** The Lançamentos as a Destaque of Explorar (#2715): under its header,
- * the box searching their titles, the kinds leading to the Galeria, the
+ * the box searching their titles, their own Filtros, the kinds leading to the Galeria, the
  * Destaques with Lançamentos on and their filters, Ordenar beside the box; then Nos
  * cinemas and Chegando. */
 export function Releases({
@@ -657,43 +717,54 @@ export function Releases({
   const visitor = useVisitorSignIn() !== null
   return (
     <>
-      <ExploreHeader
-        search={
-          <>
-            <search className="min-w-0 flex-1">
-              <TextField
-                type="search"
-                label={RELEASES.search}
-                hideLabel
-                placeholder={RELEASES.placeholder}
-                icon="search"
-                autoComplete="off"
-                value={query}
-                onChange={(event) => setQuery(event.currentTarget.value)}
-              />
-            </search>
-            <ReleasesDisplay
-              search={search}
-              go={onSearch}
-              orders={visitor ? VISITOR_ORDERS : ORDERS}
-            />
-          </>
-        }
-        row={{
-          kinds: <KindChips none />,
-          highlights: (
-            <HighlightChips current="lancamentos" arrivals={arrivals} />
-          ),
-          quick: page && (
-            <ReleasesFilters
-              page={page}
-              search={search}
-              go={onSearch}
-              visitor={visitor}
-            />
-          ),
-        }}
-      />
+      <ReleasesSheet
+        page={page}
+        search={search}
+        go={(next) => onSearch?.(next)}
+        visitor={visitor}
+      >
+        {(open) => (
+          <ExploreHeader
+            search={
+              <>
+                <search className="min-w-0 flex-1">
+                  <TextField
+                    type="search"
+                    label={RELEASES.search}
+                    hideLabel
+                    placeholder={RELEASES.placeholder}
+                    icon="search"
+                    autoComplete="off"
+                    value={query}
+                    onChange={(event) => setQuery(event.currentTarget.value)}
+                  />
+                </search>
+                <FiltersButton on={releasesOn(search)} onOpen={open} />
+                <ReleasesDisplay
+                  search={search}
+                  go={onSearch}
+                  orders={visitor ? VISITOR_ORDERS : ORDERS}
+                />
+              </>
+            }
+            rate={!visitor && <RateLink href={rateModeHref({})} />}
+            row={{
+              kinds: <KindChips none />,
+              highlights: (
+                <HighlightChips current="lancamentos" arrivals={arrivals} />
+              ),
+              quick: page && (
+                <ReleasesFilters
+                  page={page}
+                  search={search}
+                  go={onSearch}
+                  visitor={visitor}
+                />
+              ),
+            }}
+          />
+        )}
+      </ReleasesSheet>
       {page === null ? (
         <div role="alert">
           <EmptyState icon="alert" title={RELEASES.failed}>

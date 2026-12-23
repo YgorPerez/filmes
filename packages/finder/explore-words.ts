@@ -79,6 +79,8 @@ export const EXPLORE_WORDS = {
    * and, with a Casa that has Serviços, Chegou. */
   releases: 'Lançamentos',
   arrivals: 'Chegou',
+  /** The order each of them has of its own (#2970), under Ordenar. */
+  ownOrder: { lancamentos: 'Popularidade', chegou: 'Chegou por último' },
   /** Chegou with nothing in it, on the phone and the TV (#2868). */
   noArrivals:
     'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',

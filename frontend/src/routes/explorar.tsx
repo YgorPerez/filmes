@@ -1,6 +1,10 @@
 import { catalogPreferences } from '#/ui/catalog-preferences'
-import { lazy, Suspense, useEffect } from 'react'
-import { type QueryClient, useQuery } from '@tanstack/react-query'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query'
 import {
   createFileRoute,
   redirect,
@@ -391,6 +395,13 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
 function ArrivalsRoute() {
   const navigate = useNavigate({ from: Route.fullPath })
   const list = useListPages(arrivalsQuery())
+  // Filtros over Chegou are the Galeria's (#2970): their options come with
+  // its first page, read once she opens them.
+  const [filtering, setFiltering] = useState(false)
+  const gallery = useInfiniteQuery({
+    ...galleryQuery({}, Route.useRouteContext().owner?.person),
+    enabled: filtering,
+  }).data?.pages[0]
   const read = list.pages.filter((page) => page !== null)
   const first = read[0]
   return (
@@ -404,6 +415,8 @@ function ArrivalsRoute() {
         }}
         more={list}
         onSearch={(next) => void navigate({ search: next })}
+        options={gallery?.options}
+        onFilters={() => setFiltering(true)}
       />
     </FilmSheetHost>
   )

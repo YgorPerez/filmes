@@ -13,7 +13,6 @@ import { hasPendingEdits, subscribeEdits } from '#/content/edits'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/gallery-search'
 import { BRING_TASTE } from './session-actions'
-import { FoldRow } from './ds/fold-row'
 
 const COPY = {
   action: 'Instalar o app',
@@ -153,44 +152,5 @@ export function BringTasteSources({
       </ul>
       <p className="text-body-m text-pretty text-fg-2">{orRate}</p>
     </>
-  )
-}
-
-/** Avaliar's head (#1538): while she has no Nota and no import, one line,
- * "Trazer de outro site", that opens on every source (#1596: the seven
- * cards above the grid pushed the first poster a third of the way down);
- * after, one discreet line to the import page. */
-export function BringTaste({
-  person,
-  name,
-  self,
-  open,
-}: Whose & {
-  /** No Nota and no import yet. */
-  open: boolean
-}) {
-  if (!open)
-    return (
-      <p className="text-body-m text-pretty text-fg-2">
-        {BRING_TASTE.line(name, self)}{' '}
-        <AppLink
-          href={importsPath(person, self)}
-          className="text-fg underline underline-offset-3"
-        >
-          {BRING_TASTE.lineLink}
-        </AppLink>
-      </p>
-    )
-  return (
-    <FoldRow id="trazer-gosto" summary={BRING_TASTE.fold}>
-      <p className="text-body-m text-pretty text-fg-2">
-        {BRING_TASTE.text(name, self)}
-      </p>
-      <BringTasteSources
-        person={person}
-        self={self}
-        orRate={BRING_TASTE.orRateBelow(name, self)}
-      />
-    </FoldRow>
   )
 }

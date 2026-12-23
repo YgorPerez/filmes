@@ -1,6 +1,7 @@
 import type { Filters, Group } from '@filmes/finder/discovery'
 import { pick } from '@filmes/finder/discovery'
 import {
+  EXPLORE_HIGHLIGHTS,
   filtersOn,
   moreOn,
   otherChips,
@@ -29,7 +30,14 @@ import {
 import { TitleSearch, titleFilters } from '@filmes/finder/title-search'
 import type { ExploreHeadProps } from '@filmes/finder/web-discovery'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  use,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { TriChip } from './ds/chip'
 import { IconButton } from './ds/button'
@@ -44,11 +52,14 @@ import {
   FiltersButton,
   HighlightChips,
   KindChips,
+  OwnOrder,
+  RateToggle,
   ShelfChips,
 } from './explore-header'
 import { QuickMenu } from './gallery'
 import { GALLERY, labelIn } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
+import { GridRating } from './shared-household-viewer'
 
 // Explorar's header in a Casa session (#2831): the site's own two rows and
 // Filtros sheet, over the chips and the filters the server sends the phone
@@ -514,12 +525,38 @@ function casaChips(
   )
 }
 
+/** Ordenar, or in Lançamentos the order they have (#2970); a group has
+ * none. */
 function CasaDisplay({
   sort,
-  ...served
+  filters,
+  hrefOf,
+  served,
 }: Partial<Pick<ExploreChrome, 'sort'>> &
-  ReturnType<typeof useCasaSearch>['served']) {
-  return sort ? <DisplayButton choices={sort.choices} {...served} /> : null
+  Pick<ExploreHeadProps, 'filters' | 'hrefOf'> &
+  Pick<ReturnType<typeof useCasaSearch>, 'served'>) {
+  if (sort) return <DisplayButton choices={sort.choices} {...served} />
+  const own = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
+  return (
+    own && (
+      <OwnOrder order={EXPLORE_WORDS.ownOrder[own]} href={hrefOf(filters)} />
+    )
+  )
+}
+
+/** Dar notas for the one who chooses, over this page's own grid. */
+function CasaRate() {
+  const { chooser, rating = false, setRating } = use(GridRating)
+  return (
+    chooser &&
+    setRating && (
+      <RateToggle
+        name={chooser.name}
+        rating={rating}
+        onToggle={() => setRating(!rating)}
+      />
+    )
+  )
 }
 
 export function CasaExploreHead(props: ExploreHeadProps) {
@@ -540,12 +577,16 @@ export function CasaExploreHead(props: ExploreHeadProps) {
           search={
             <>
               <Search filters={filters} go={open} />
-              {!filters.destaque && (
-                <FiltersButton on={on} onOpen={() => openSheet()} />
-              )}
-              <CasaDisplay sort={chrome?.sort} {...casa.served} />
+              <FiltersButton on={on} onOpen={() => openSheet()} />
+              <CasaDisplay
+                sort={chrome?.sort}
+                filters={filters}
+                hrefOf={props.hrefOf}
+                served={casa.served}
+              />
             </>
           }
+          rate={<CasaRate />}
           row={headerRow(props, casa, band, openSheet)}
         />
       )}
