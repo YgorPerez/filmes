@@ -2415,13 +2415,11 @@ function Skin(props: Props & StyledChoice) {
   const step = useLoading(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
-  const small = useSmallPicture(frame)
-  const languageNotice = !preview &&
-    !step &&
-    !player.recovering &&
-    !notice.text && (
-      <LanguageNotice player={player} embedded={embedded} under={small} />
-    )
+  const wanted = useLanguageNotice(frame, {
+    player,
+    embedded,
+    waits: Boolean(preview || step || player.recovering || notice.text),
+  })
   useEffect(() => {
     if (!preview) reveal(frame)
   }, [frame, preview])
@@ -2471,13 +2469,13 @@ function Skin(props: Props & StyledChoice) {
                 embedded={embedded}
               />
               <SwitchNotice text={notice.text} />
-              {!small && languageNotice}
+              {wanted.over}
               <Shortcuts />
               <StatusAnnouncer />
             </>
           )}
         </Container>
-        {small && languageNotice}
+        {wanted.under}
       </Player>
     </I18nProvider>
   )
@@ -2504,6 +2502,21 @@ function useSmallPicture(frame: HTMLElement | null) {
     }
   }, [frame])
   return small
+}
+
+/** The notice of the language she wanted, over the picture or under it; it
+ * waits while something else is said there. */
+function useLanguageNotice(
+  frame: HTMLElement | null,
+  {
+    waits,
+    ...props
+  }: { player: PlayerControls; embedded: EmbeddedAudio; waits: boolean },
+) {
+  const under = useSmallPicture(frame)
+  if (waits) return {}
+  const notice = <LanguageNotice {...props} under={under} />
+  return under ? { under: notice } : { over: notice }
 }
 
 const NOTICE_MS = 4000
