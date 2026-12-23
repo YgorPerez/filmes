@@ -37,9 +37,6 @@ function Aparelho({ television }: { television: boolean }) {
         disconnect={press}
         network={async () => ({ pending: false })}
       />
-      <Choice quiet onPress={press}>
-        <Text className={body}>Versões e atualizações</Text>
-      </Choice>
     </ScreenFrame>
   )
 }

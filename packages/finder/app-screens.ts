@@ -65,6 +65,8 @@ export type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Sobre o Finder (#2945), back to Você or to the page before it. */
+  | { kind: 'about'; back: Screen }
   | { kind: 'import'; menu: Menu; profile: Profile }
   | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */

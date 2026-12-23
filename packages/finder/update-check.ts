@@ -1,26 +1,22 @@
 import { AppState } from 'react-native'
-import * as Updates from 'expo-updates'
+import { checkApk, checkForUpdate } from './app-update'
 
-// The app checks the site for an update at every cold start (`updates` in
-// app.config.ts, #2757). A TV or a phone left open for days would never
-// start cold, so on coming back to the front, at most once an hour, it also
-// asks and downloads; the update starts at the next launch, never in the
-// middle of a film.
+// The app checks the site for its JavaScript at every cold start (`updates`
+// in app.config.ts, #2757), and here for its APK. A TV or a phone left open
+// for days would never start cold, so on coming back to the front, at most
+// once an hour, it asks for both and downloads the JavaScript; the update
+// starts at the next launch or on her tap, never in the middle of a film.
 
 const HOUR = 60 * 60 * 1000
 let checkedAt = Date.now()
 
-async function check() {
-  checkedAt = Date.now()
-  try {
-    const { isAvailable } = await Updates.checkForUpdateAsync()
-    if (isAvailable) await Updates.fetchUpdateAsync()
-  } catch {
-    // Offline, or the site is down: the next start asks again.
-  }
-}
+/** Offline, or the site is down: the next start asks again. */
+const later = () => undefined
 
-if (Updates.isEnabled)
-  AppState.addEventListener('change', (state) => {
-    if (state === 'active' && Date.now() - checkedAt > HOUR) void check()
-  })
+void checkApk().catch(later)
+
+AppState.addEventListener('change', (state) => {
+  if (state !== 'active' || Date.now() - checkedAt <= HOUR) return
+  checkedAt = Date.now()
+  void checkForUpdate().catch(later)
+})

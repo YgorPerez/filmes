@@ -53,11 +53,8 @@ test(
     ).toBeVisible()
     await expect(you.getByText('bruno@example.org')).toBeVisible()
     await expect(
-      you.getByRole('link', { name: /^Política de privacidade/ }),
-    ).toHaveAttribute('href', '/privacidade')
-    await expect(
-      you.getByRole('link', { name: /^Termos de uso/ }),
-    ).toHaveAttribute('href', '/termos')
+      you.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toHaveAttribute('href', '/voce/sobre')
     await you.getByRole('button', { name: 'Sair' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
     await page.goto('/')
@@ -237,14 +234,14 @@ test('a visitor opens the Termos de uso from Entrar and from its footer, with no
   await expect(page).toHaveURL(/\/termos$/)
 })
 
-// The texts under Você lead back to it (#2837); a visitor has no Você.
-test('a Dono goes back to Você from the Termos de uso; a visitor sees no way there', async ({
+// The texts under Sobre o Finder lead back to it (#2837, #2945); a visitor has none.
+test('a Dono goes back to Sobre o Finder from the Termos de uso; a visitor sees no way there', async ({
   page,
 }) => {
   await page.goto('/termos')
   const back = page
     .getByRole('main')
-    .getByRole('link', { name: 'Você', exact: true })
+    .getByRole('link', { name: 'Sobre o Finder', exact: true })
   await expect(
     page.getByRole('heading', { level: 1, name: 'Termos de uso' }),
   ).toBeVisible()
@@ -252,9 +249,9 @@ test('a Dono goes back to Você from the Termos de uso; a visitor sees no way th
 
   await page.goto('/entrar')
   await loginAs(page, 'vera@example.org')
-  await page.goto('/voce')
+  await page.goto('/voce/sobre')
   await page.getByRole('link', { name: /^Termos de uso/ }).click()
   await expect(page).toHaveURL(/\/termos$/)
   await back.click()
-  await expect(page).toHaveURL(/\/voce$/)
+  await expect(page).toHaveURL(/\/voce\/sobre$/)
 })
