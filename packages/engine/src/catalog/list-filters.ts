@@ -1105,6 +1105,18 @@ function wrongValues(
   )
 }
 
+/** What is wrong with the filters of one value: the offers, the age rating
+ * and the Nota. */
+function wrongSingle({ offerTypes, maxAgeRating, belowRating }: ListFilters) {
+  if (offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
+    return `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`
+  if (maxAgeRating !== undefined && !CLASSIND_BADGES.includes(maxAgeRating))
+    return `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`
+  if (belowRating !== undefined && !(belowRating >= 0 && belowRating <= 10))
+    return 'a nota do IMDb vai de 0 a 10'
+  return undefined
+}
+
 /** Fails `invalid_usage` on a value of the wrong shape: a decade that is
  * not a year ending in 0, an item that is not a QID, a service that is not
  * a provider id, an empty name. The names a config or the vocabulary must
@@ -1113,22 +1125,8 @@ export const checkListFilters = (
   filters: ListFilters,
 ): Effect.Effect<void, EngineError> =>
   Effect.gen(function* () {
-    if (filters.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
-      return yield* listFiltersInvalid(
-        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
-      )
-    if (
-      filters.maxAgeRating !== undefined &&
-      !CLASSIND_BADGES.includes(filters.maxAgeRating)
-    )
-      return yield* listFiltersInvalid(
-        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
-      )
-    if (
-      filters.belowRating !== undefined &&
-      !(filters.belowRating >= 0 && filters.belowRating <= 10)
-    )
-      return yield* listFiltersInvalid('a nota do IMDb vai de 0 a 10')
+    const single = wrongSingle(filters)
+    if (single !== undefined) return yield* listFiltersInvalid(single)
     for (const side of [filters.include, filters.exclude]) {
       if (side === undefined) continue
       for (const field of LIST_FILTER_FIELDS) {
@@ -1296,6 +1294,21 @@ const fieldClause = (
     }
   })
 
+/** The top 250, without them, and below a Nota do IMDb. */
+function ratingClauses(filters: ListFilters, weights: Weights): Clause[] {
+  const top = topRatedClause(weights)
+  return [
+    ...(filters.topRated === true ? [top] : []),
+    ...(filters.notTopRated === true
+      ? [{ sql: `NOT (${top.sql})`, params: top.params }]
+      : []),
+    // A title with no Nota is not below any.
+    ...(filters.belowRating !== undefined
+      ? [{ sql: 'f.nota_imdb < ?', params: [filters.belowRating] }]
+      : []),
+  ]
+}
+
 /** The SQL tests of the filters over `filmes f`, to AND with the others,
  * and the services part (null with no service asked). Fails as
  * `checkListFilters` and on a name outside the vocabulary or the config. */
@@ -1326,15 +1339,7 @@ export const listFilterClauses = (
         clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
       }
     }
-    if (filters.topRated === true || filters.notTopRated === true) {
-      const top = topRatedClause((yield* Environment).weights)
-      if (filters.topRated === true) clauses.push(top)
-      if (filters.notTopRated === true)
-        clauses.push({ sql: `NOT (${top.sql})`, params: top.params })
-    }
-    if (filters.belowRating !== undefined)
-      // A title with no Nota is not below any.
-      clauses.push({ sql: 'f.nota_imdb < ?', params: [filters.belowRating] })
+    clauses.push(...ratingClauses(filters, (yield* Environment).weights))
     if (filters.maxAgeRating !== undefined)
       clauses.push({
         sql: AGE_RATING_SQL,

@@ -207,32 +207,17 @@ function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
       )
     )
   }
-  const watchlist = alone ? groupOf('lista')?.title : undefined
-  const topLabel = groupOf('maior_nota')?.options[0]?.label
-  const top = topRatedChoice(draft, 0)
   const year = alone ? groupOf('ano') : undefined
   return (
     <>
       {select('votos')}
       {select('classificacao')}
-      <div className="flex flex-wrap gap-2">
-        {watchlist && (
-          <TriChip
-            label={watchlist}
-            state={draft.lista === 'sim' ? 'include' : 'none'}
-            onCycle={() =>
-              change({ lista: draft.lista === 'sim' ? undefined : 'sim' })
-            }
-          />
-        )}
-        {topLabel && (
-          <TriChip
-            label={topLabel}
-            state={top.state}
-            onCycle={() => set(top.next)}
-          />
-        )}
-      </div>
+      <ExtraMarks
+        draft={draft}
+        set={set}
+        watchlist={alone ? groupOf('lista')?.title : undefined}
+        topLabel={groupOf('maior_nota')?.options[0]?.label}
+      />
       {year && (
         <Segmented
           label={year.title}
@@ -245,6 +230,44 @@ function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
       )}
       {serviceOn(draft) && <Offers groups={groups} draft={draft} set={set} />}
     </>
+  )
+}
+
+/** Na minha lista, on and off, and the Top 250, with three taps (#3173). */
+function ExtraMarks({
+  draft,
+  set,
+  watchlist,
+  topLabel,
+}: Pick<Draft, 'draft' | 'set'> & {
+  watchlist: string | undefined
+  topLabel: string | undefined
+}) {
+  const top = topRatedChoice(draft, 0)
+  return (
+    <div className="flex flex-wrap gap-2">
+      {watchlist && (
+        <TriChip
+          label={watchlist}
+          state={draft.lista === 'sim' ? 'include' : 'none'}
+          onCycle={() =>
+            set(
+              gallerySearch({
+                ...draft,
+                lista: draft.lista === 'sim' ? undefined : 'sim',
+              }),
+            )
+          }
+        />
+      )}
+      {topLabel && (
+        <TriChip
+          label={topLabel}
+          state={top.state}
+          onCycle={() => set(top.next)}
+        />
+      )}
+    </div>
   )
 }
 
