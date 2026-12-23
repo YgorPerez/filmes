@@ -338,8 +338,10 @@ export default defineConfig({
                   includeDependenciesRecursively: true,
                 },
                 {
+                  // The card of the last Sessão is on almost every Início (#2944):
+                  // in the same file, it costs no request of its own.
                   name: 'home',
-                  test: /\/routes\/index\.tsx\?/,
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },
