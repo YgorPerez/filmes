@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
+import { cn } from './cn'
 import { Choice, label, link } from './access'
 import { heading } from './cinema'
 import type { Filters, Group, Option } from './discovery'
@@ -16,6 +17,7 @@ import {
   toggleRow,
   type ValueContext,
 } from './filter-facets'
+import { CYCLE_WORDS, stateWord } from './filter-cycle'
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
@@ -23,16 +25,16 @@ import { pageFrame } from './page-frame'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { Text as Words } from './ui/text'
 import { Separator } from './ui/separator'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 // The filters on the phone and the TV (#2770, spec #2709 D7): two full
 // screens, each a route of its own over Explorar (`/explorar/filtros` and
 // `/explorar/filtros/<faceta>`). The first lists the facets, each with a line
-// of what it has on; a facet's screen has its values as chips, Incluir/
-// Excluir, a field that narrows a long list or finds what a large one does
-// not list (people, tags). Back goes up one level (back.ts). The foot keeps
-// the screen's one velvet, Ver N títulos, live as she chooses, and a quiet
-// Limpar for what the screen shows. The TV has the same two levels on the
+// of what it has on; a facet's screen has its values as chips, each press a
+// step of the cycle (#2941: include, exclude, off), and a field that narrows
+// a long list or finds what a large one does not list (people, tags). Back
+// goes up one level (back.ts). The foot keeps the screen's one velvet, Ver N
+// títulos, live as she chooses, the cycle's rule over it, and a quiet Limpar
+// for what the screen shows. The TV has the same two levels on the
 // D-pad: no Voltar (the remote's Back), and the focus lands back on the
 // facet she left.
 
@@ -178,7 +180,14 @@ const plain = (text: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
-/** One facet's screen: Incluir/Excluir, its field, and every value. */
+/** A value's words on its chip's fill. */
+const VALUE_WORDS = {
+  none: label,
+  include: label,
+  exclude: 'text-title-s text-on-excluded',
+}
+
+/** One facet's screen: its field, and every value. */
 function FacetPage({
   group,
   draft,
@@ -187,7 +196,6 @@ function FacetPage({
   change,
   find,
 }: FilterScreenProps & { group: Group }) {
-  const [excluding, setExcluding] = useState(false)
   const [narrow, setNarrow] = useState('')
   const lookup = useLookup(group, find)
   const found = [...draft.found, ...lookup.found]
@@ -198,7 +206,7 @@ function FacetPage({
   const press = (value: string) => {
     const pressed = lookup.found.find((o) => o.value === value)
     change(
-      chooseValue(group, draft.filters, value, { ...context, excluding }),
+      chooseValue(group, draft.filters, value, context),
       pressed && !draft.found.some((o) => o.value === value)
         ? [...draft.found, pressed]
         : undefined,
@@ -206,27 +214,6 @@ function FacetPage({
   }
   return (
     <>
-      {group.exclude && (
-        <ToggleGroup
-          type="single"
-          value={excluding ? 'exclude' : 'include'}
-          onValueChange={(value) => {
-            if (value) setExcluding(value === 'exclude')
-          }}
-          accessibilityLabel={WORDS.selection}
-        >
-          <ToggleGroupItem
-            value="include"
-            accessibilityLabel={WORDS.include}
-            hasTVPreferredFocus={television}
-          >
-            <Text className={excluding ? label : link}>{WORDS.include}</Text>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="exclude" accessibilityLabel={WORDS.exclude}>
-            <Text className={excluding ? link : label}>{WORDS.exclude}</Text>
-          </ToggleGroupItem>
-        </ToggleGroup>
-      )}
       {group.lookup ? (
         <>
           <SearchField
@@ -264,34 +251,34 @@ function FacetPage({
       )}
       <View className="flex-row flex-wrap gap-2">
         {values.map((v, index) => (
-          <Choice
+          <Button
             key={v.value}
-            compact={!television}
+            size="seat"
+            className="flex-row gap-1.5"
+            focusable
             selected={v.state === 'include'}
             excluded={v.state === 'exclude'}
-            preferred={television && !group.exclude && index === 0}
+            hasTVPreferredFocus={television && index === 0}
             onPress={() => press(v.value)}
-            accessibilityLabel={
-              v.state === 'exclude'
-                ? v.label + ', excluído'
-                : v.state === 'include'
-                  ? v.label + ', incluído'
-                  : v.label
-            }
+            accessibilityState={{ selected: v.state === 'include' }}
+            accessibilityLabel={v.label + stateWord(v.state)}
+            // The chip keeps the focus, and only its name says the new state.
+            accessibilityLiveRegion="polite"
           >
+            {v.state !== 'none' && (
+              <Text className={VALUE_WORDS[v.state]}>
+                {v.state === 'exclude' ? '⊘' : '✓'}
+              </Text>
+            )}
             <Text
-              className={
-                v.state === 'exclude'
-                  ? 'text-title-s text-on-excluded line-through'
-                  : v.state === 'include'
-                    ? link
-                    : label
-              }
+              className={cn(
+                VALUE_WORDS[v.state],
+                v.state === 'exclude' && 'line-through',
+              )}
             >
-              {v.state === 'exclude' ? '⊘ ' : v.state === 'include' ? '✓ ' : ''}
               {v.label}
             </Text>
-          </Choice>
+          </Button>
         ))}
       </View>
     </>
@@ -341,34 +328,41 @@ function Foot({
   const words = WORDS.apply(total, upTo)
   return (
     <View
-      className="flex-row items-center gap-2 border-t border-line bg-raised px-4 py-3"
+      className="gap-2 border-t border-line bg-raised px-4 py-3"
       style={television ? { paddingHorizontal: 48 } : undefined}
     >
-      {on && (
-        <Choice
-          quiet
-          onPress={() =>
-            change(
-              group
-                ? clearFacet(group, draft.filters, context)
-                : clearAll(draft.filters),
-            )
-          }
-        >
-          <Text className={link}>{WORDS.clear}</Text>
-        </Choice>
+      {group?.exclude && (
+        <Text className="text-center text-caption text-fg-2">
+          {television ? CYCLE_WORDS.remoteHint : CYCLE_WORDS.hint}
+        </Text>
       )}
-      <View className="flex-1">
-        <Button
-          variant="primary"
-          focusable
-          disabled={total === 0}
-          accessibilityLabel={total === null ? words + ', contando' : words}
-          accessibilityState={{ disabled: total === 0, busy: total === null }}
-          onPress={apply}
-        >
-          <Words>{words}</Words>
-        </Button>
+      <View className="flex-row items-center gap-2">
+        {on && (
+          <Choice
+            quiet
+            onPress={() =>
+              change(
+                group
+                  ? clearFacet(group, draft.filters, context)
+                  : clearAll(draft.filters),
+              )
+            }
+          >
+            <Text className={link}>{WORDS.clear}</Text>
+          </Choice>
+        )}
+        <View className="flex-1">
+          <Button
+            variant="primary"
+            focusable
+            disabled={total === 0}
+            accessibilityLabel={total === null ? words + ', contando' : words}
+            accessibilityState={{ disabled: total === 0, busy: total === null }}
+            onPress={apply}
+          >
+            <Words>{words}</Words>
+          </Button>
+        </View>
       </View>
     </View>
   )

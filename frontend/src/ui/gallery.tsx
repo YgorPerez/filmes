@@ -1,3 +1,4 @@
+import { stateWord } from '@filmes/finder/filter-cycle'
 import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
@@ -182,8 +183,8 @@ function GalleryOfferFilters({
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
 // small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, the toggle triplo right in the row (#1543:
-// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value turned on
-// or off, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
+// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value one step
+// along the cycle, #2941, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
 // velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
 // without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
 // each one.
@@ -335,8 +336,21 @@ function QuickChoices<S>({
               className="size-6"
             />
           )}
-          <span className="flex-1">{choice.label}</span>
+          <span className="flex-1">
+            <span
+              className={cx(
+                choice.state === 'exclude' &&
+                  'text-fg-2 line-through decoration-2',
+              )}
+            >
+              {choice.label}
+            </span>
+            {choice.state && (
+              <span className="sr-only">{stateWord(choice.state)}</span>
+            )}
+          </span>
           {choice.on && <Icon name="check" size={16} />}
+          {choice.state === 'exclude' && <Icon name="exclude" size={16} />}
         </MenuLink>
       ))}
     </>
@@ -580,7 +594,6 @@ const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
 
 /** Explorar's sheet: what the quick chips do not hold, centered. */
 const QUICK_SHEET = {
-  toggle: true,
   title: EXPLORE_WORDS.filters,
   size: 'center',
   upTo: (draft: GallerySearch) =>

@@ -1,10 +1,13 @@
+import { CYCLE_WORDS, nextTriState } from '@filmes/finder/filter-cycle'
+import type { TriState } from '@filmes/finder/filter-cycle'
+
 const number = (n: number) => n.toLocaleString('pt-BR')
 
 export const FILTER_SHEET = {
   title: 'Filtros',
   clearAll: 'Limpar tudo',
   clearGroup: 'Limpar',
-  hint: 'Um toque inclui, outro exclui, três voltam ao normal.',
+  hint: CYCLE_WORDS.hint,
   included: 'Incluído',
   excluded: 'Excluído',
   counting: 'Contando…',
@@ -40,7 +43,7 @@ export const FILTER_SHEET = {
 // included and the ones she excluded. A value that is in neither is "nothing", the default. A tap moves a chip one
 // step along the seat map: free, mine (included), taken (excluded), free again.
 
-export type TriState = 'include' | 'exclude' | 'none'
+export { nextTriState, type TriState }
 
 /** Per group, per value: included or excluded. Absent is `none`. */
 export type FilterState = Readonly<
@@ -48,13 +51,6 @@ export type FilterState = Readonly<
 >
 
 export const EMPTY_FILTERS: FilterState = {}
-
-/** The next state of a chip on a tap. */
-export function nextTriState(state: TriState): TriState {
-  if (state === 'none') return 'include'
-  if (state === 'include') return 'exclude'
-  return 'none'
-}
 
 export function stateOf(
   filters: FilterState,
@@ -86,35 +82,30 @@ export const tapValue = (
   group: {
     readonly id: string
     readonly includeOnly?: boolean
-    readonly selection?: 'include' | 'exclude'
   },
   filters: FilterState,
   value: string,
 ) =>
-  cycle(
-    filters,
-    group.id,
-    value,
-    group.includeOnly ? 'include' : group.selection,
-  )
+  group.includeOnly
+    ? setState(
+        filters,
+        group.id,
+        value,
+        stateOf(filters, group.id, value) === 'none' ? 'include' : 'none',
+      )
+    : cycle(filters, group.id, value)
 
 /** One tap on a chip. */
 export function cycle(
   filters: FilterState,
   group: string,
   value: string,
-  selection?: 'include' | 'exclude',
 ): FilterState {
-  const current = stateOf(filters, group, value)
   return setState(
     filters,
     group,
     value,
-    selection
-      ? current === 'none'
-        ? selection
-        : 'none'
-      : nextTriState(current),
+    nextTriState(stateOf(filters, group, value)),
   )
 }
 
