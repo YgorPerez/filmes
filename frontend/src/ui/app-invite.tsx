@@ -1,10 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
-import {
-  AppleSteps,
-  InstallSheet,
-  loadInstallSheet,
-  STEPS_LEAD,
-} from './apple-install'
+import { AppleSteps, InstallSheet } from './apple-install'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
@@ -53,30 +48,42 @@ function useFreeMoment(ready: boolean) {
   const [free, setFree] = useState(false)
   useEffect(() => {
     if (!ready || free) return
-    let timer: number | undefined
-    const start = () => {
-      timer = window.setInterval(() => {
-        if (!busy()) setFree(true)
-      }, LOOK_MS)
-    }
-    let gone = false
     // Loaded first, so the sheet is there the moment it opens and nothing
     // else can open in between. Without network, no invite on this visit.
-    loadInstallSheet().then(
+    let loaded = false
+    import('./ds/sheet-dialog').then(
       () => {
-        if (!gone) start()
+        loaded = true
       },
       () => {},
     )
-    return () => {
-      gone = true
-      window.clearInterval(timer)
-    }
+    const timer = window.setInterval(() => {
+      if (loaded && !busy()) setFree(true)
+    }, LOOK_MS)
+    return () => window.clearInterval(timer)
   }, [ready, free])
   return free
 }
 
 const takeFocus = (node: HTMLElement | null) => node?.focus()
+
+/** How this phone installs it: the APK, or the way to the steps. */
+function Install({ path, onSteps }: { path: InvitePath; onSteps: () => void }) {
+  if (path === 'android')
+    return (
+      <>
+        <ApkLink className={buttonClass({ variant: 'primary', size: 'lg' })}>
+          {COPY.install}
+        </ApkLink>
+        <p className="text-center text-caption text-fg-2">{COPY.apkHint}</p>
+      </>
+    )
+  return (
+    <Button type="button" size="lg" onClick={onSteps}>
+      {path === 'ios' ? COPY.install : COPY.browser}
+    </Button>
+  )
+}
 
 /** The sheet as it shows; `AppInvite` runs it. */
 export function AppInviteSheet({
@@ -101,7 +108,6 @@ export function AppInviteSheet({
       onClose={onClose}
       title={COPY.title}
       initialFocus={words}
-      description={steps ? STEPS_LEAD[path] : undefined}
     >
       <div className="flex flex-col gap-section">
         {steps ? (
@@ -124,26 +130,11 @@ export function AppInviteSheet({
             comes back by the same link until she says no. */}
         {(!steps || path === 'in-app-ios') && (
           <div className="flex flex-col gap-2">
-            {path === 'android' && (
-              <>
-                <ApkLink
-                  className={buttonClass({ variant: 'primary', size: 'lg' })}
-                >
-                  {COPY.install}
-                </ApkLink>
-                <p className="text-center text-caption text-fg-2">
-                  {COPY.apkHint}
-                </p>
-              </>
-            )}
-            {path !== 'android' && !steps && (
-              <Button
-                type="button"
-                size="lg"
-                onClick={() => setHref(window.location.href)}
-              >
-                {path === 'ios' ? COPY.install : COPY.browser}
-              </Button>
+            {!steps && (
+              <Install
+                path={path}
+                onSteps={() => setHref(window.location.href)}
+              />
             )}
             <Button type="button" variant="quiet" size="lg" onClick={onLater}>
               {COPY.later}

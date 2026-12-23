@@ -4,7 +4,7 @@ import { Icon, type IconName } from './ds/icons'
 import type { StepsPath } from './page-pending'
 
 /** What to do, in a sentence, over the steps. */
-export const STEPS_LEAD: Record<StepsPath, string> = {
+const STEPS_LEAD: Record<StepsPath, string> = {
   ios: 'No Safari do iPhone ou do iPad, são três toques.',
   'in-app-ios':
     'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
@@ -12,8 +12,7 @@ export const STEPS_LEAD: Record<StepsPath, string> = {
 
 /** The open sheet, without `ds/sheet.tsx`: that one shares a file with the
  * social screens, which the invite would bring to a phone's first page. */
-export const loadInstallSheet = () => import('./ds/sheet-dialog')
-export const InstallSheet = lazy(loadInstallSheet)
+export const InstallSheet = lazy(() => import('./ds/sheet-dialog'))
 
 const COPY = {
   title: 'Instalar o app',
@@ -166,6 +165,7 @@ function CopyLink({ href }: { href: string }) {
 export function AppleSteps({ path, href }: { path: StepsPath; href: string }) {
   return (
     <div className="flex flex-col gap-6">
+      <p className="text-body-m text-pretty text-fg-2">{STEPS_LEAD[path]}</p>
       {path === 'in-app-ios' && <CopyLink href={href} />}
       {instructions[path]}
     </div>
@@ -182,12 +182,7 @@ export default function AppleInstall({
   onClose: () => void
 }) {
   return (
-    <InstallSheet
-      open={!!href}
-      onClose={onClose}
-      title={COPY.title}
-      description={STEPS_LEAD[path]}
-    >
+    <InstallSheet open={!!href} onClose={onClose} title={COPY.title}>
       <AppleSteps path={path} href={href} />
     </InstallSheet>
   )
