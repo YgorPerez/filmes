@@ -23,6 +23,7 @@ import {
   ownerOf,
   type OAuthServer,
 } from './owners'
+import { failureLinks } from '../../server/failure-link'
 import { appAdminJobs, appEngine } from './engine'
 import { servePersonal } from './finder-personal'
 import { serverEnv } from './server-env'
@@ -64,6 +65,7 @@ export function mcpHandler(
       owner,
       account,
       admin: adminOf(ctx.authInfo),
+      failureLinks: failureLinks(engine(), { owner, account }),
       ...(adminJobs && { adminJobs: adminJobs() }),
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),

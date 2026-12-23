@@ -1,0 +1,64 @@
+# The whole suite after each merge to `master`, the e2e included, beside the
+# deploy and without holding it: a PR runs only what its diff affects and no
+# e2e (`pr.yml`). A newer merge cancels the older run, since the new one tests
+# both (#3001, the owner's decision of 2026-12-22).
+#
+# A red run opens one issue with the label `master-red`, or comments on the
+# open one, with the PRs merged since the last green run; the first green one
+# closes it (`.github/scripts/nightly-issue.ts`). The site does not roll back
+# by itself.
+name: Master
+
+'on':
+  push:
+    branches: [master]
+    # A docs-only commit has nothing to test.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: master
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    # What the called jobs ask for: GitHub refuses the call without it.
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/pr.yml
+
+  issue:
+    needs: suite
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Open, comment or close
+        env:
+          KIND: master
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          SUITE: ${{ needs.suite.result }}
+        run: node .github/scripts/nightly-issue.ts
