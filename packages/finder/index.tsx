@@ -3,6 +3,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { type ReactNode, useState } from 'react'
+import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WatchTogether } from './access'
 import { device, client } from './app-device'
@@ -197,8 +198,12 @@ function Finder({ children }: { children: ReactNode }) {
           />
         )}
       <WaysOut value={{ home: leaveUnopened, downloads }}>
-        <Routes value={routes}>{children}</Routes>
-        {transient && !inShell && <Transient>{transient}</Transient>}
+        {/* An absolute page ignores the padding that keeps clear of the
+         * system bars: this box is already inside it (#3170). */}
+        <View className="flex-1">
+          <Routes value={routes}>{children}</Routes>
+          {transient && !inShell && <Transient>{transient}</Transient>}
+        </View>
       </WaysOut>
       <Questions />
     </Palette>
