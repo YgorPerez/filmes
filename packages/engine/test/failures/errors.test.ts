@@ -78,7 +78,8 @@ test('the page’s report and the server’s of the same request are one Falha, 
     request: REQUEST,
     version: V1,
   }
-  const server = await keep(f, SERVER)
+  // The server runs it inside her request, and it still says nobody.
+  const server = await keep(f, SERVER, as)
   expect(server.news).not.toBeNull()
   const met = await keep(f, page, as)
   expect(met).toMatchObject({ failure: server.failure, news: null })
