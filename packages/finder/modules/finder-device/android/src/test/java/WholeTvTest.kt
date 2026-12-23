@@ -5,6 +5,7 @@ import java.io.Closeable
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.cert.CertificateException
@@ -17,7 +18,6 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
@@ -80,14 +80,21 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
         return SSLContext.getInstance("TLS").apply { init(factory.keyManagers, arrayOf(trust), null) }
     }
 
-    private fun listen(host: String, port: Int, known: (X509Certificate) -> Boolean, serve: (SSLSocket) -> Unit): SSLServerSocket {
-        val server = context(known).serverSocketFactory.createServerSocket() as SSLServerSocket
+    /**
+     * TLS over a plain socket it accepted, with a name for the phone: a server socket of Conscrypt looks the name up
+     * inside java.net, which the JDK refuses, and calls that a bad certificate.
+     */
+    private fun listen(host: String, port: Int, known: (X509Certificate) -> Boolean, serve: (SSLSocket) -> Unit): ServerSocket {
+        val tls = context(known).socketFactory
+        val server = ServerSocket()
         server.reuseAddress = true
         server.bind(InetSocketAddress(InetAddress.getByName(host), port))
-        server.needClientAuth = true
         thread(isDaemon = true) {
             while (!server.isClosed) {
-                val socket = runCatching { server.accept() as SSLSocket }.getOrNull() ?: break
+                val plain = runCatching { server.accept() }.getOrNull() ?: break
+                val socket = tls.createSocket(plain, "phone", plain.port, true) as SSLSocket
+                socket.useClientMode = false
+                socket.needClientAuth = true
                 open += socket
                 thread(isDaemon = true) { runCatching { socket.use(serve) }.onFailure { ends += it.stackTraceToString() } }
             }
