@@ -175,7 +175,10 @@ try {
       await browser.send('Target.closeTarget', { targetId: other })
     }
     // An 8 minute clip: past Chrome's stricter timers for a page hidden 5 min.
-    if (only === 'long') await away('hidden tab 6 min', 360_000, leave, back)
+    if (only === 'long') {
+      await away('hidden tab 6 min', 360_000, leave, back)
+      throw 'done'
+    }
     await away('hidden tab 8 s', 8000, leave, back)
     await away('hidden tab 25 s', 25_000, leave, back)
     await away('hidden while held by a stall', 3000, leave, back, `lab.film.test({type: 'stall', on: true}); new Promise((r) => setTimeout(r, 1500))`, `lab.film.test({type: 'stall', on: false})`)
