@@ -256,5 +256,11 @@ test.describe('without it', () => {
       page.getByRole('link', { name: 'Instalar o Motor' }),
     ).toBeVisible({ timeout: 15_000 })
     await expect(offer).toHaveCount(0)
+    await snap(
+      page,
+      info,
+      'extension-declined',
+      page.locator('video').locator('../..'),
+    )
   })
 })
