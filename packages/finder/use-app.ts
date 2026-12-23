@@ -78,8 +78,10 @@ import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { optionRowLabel } from './player-options'
+import { similarPicks, type Picks } from './request-guide'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type ProfileSection } from './profile-sections'
+import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
@@ -868,6 +870,18 @@ export function useApp() {
   const preference =
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
+  /** Pedir filme, back to `back`. */
+  function ask(back: ShelfScreen, picks?: Picks) {
+    void open(
+      async () => ({
+        kind: 'ask',
+        access: await sessionAccess(back),
+        back,
+        picks,
+      }),
+      pageOpening('ask', 'text'),
+    )
+  }
   /** What each tab opens (#2755); the router follows to its path. */
   function tabActions(shell: ShelfScreen) {
     return {
@@ -890,16 +904,7 @@ export function useApp() {
           pageOpening('sessions', 'list'),
         )
       },
-      ask: () => {
-        void open(
-          async () => ({
-            kind: 'ask',
-            access: await sessionAccess(shell),
-            back: shell,
-          }),
-          pageOpening('ask', 'text'),
-        )
-      },
+      ask: () => ask(shell),
       friends: () => {
         interrupt()
         setScreen({ kind: 'friends', back: shell })
@@ -911,6 +916,9 @@ export function useApp() {
       },
     }
   }
+  /** Pedir filme for more like the title of `screen`. */
+  const askSimilar = (screen: ShelfScreen, film: Film) =>
+    ask(screen, similarPicks(film))
   /** A title with no card to bring its name: the page itself says it. `from`:
    * the page Back returns to. */
   function openTitle(
@@ -1112,6 +1120,7 @@ export function useApp() {
     pageRoom: (layout: PageLayout) =>
       pageRoom(pageWidth(width, rail), device.television, layout),
     navigation,
+    askSimilar,
     askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
     offline,
     open,

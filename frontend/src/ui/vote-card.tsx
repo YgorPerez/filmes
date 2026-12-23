@@ -119,7 +119,7 @@ export function VoteCard({
           reason through the gap (#1298). */}
       <div
         style={behind ? { opacity: behind.progress } : undefined}
-        className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-fg"
+        className="absolute inset-x-0 bottom-0 flex items-end gap-md vote-shade px-2xl pt-28 pb-2xl text-left text-fg"
       >
         <CardText
           film={film}

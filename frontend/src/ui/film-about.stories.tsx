@@ -6,6 +6,7 @@ import {
   FilmSynopsis,
   FilmViewWatch,
 } from './film-about'
+import milagres from './fixture-posters/tt9000601.svg?url'
 import { FILM_PAGE } from './screens/title-samples.fixture'
 
 // What the title is (#2974): the synopsis, Onde assistir, its collections,
@@ -78,6 +79,14 @@ export const CollectionsPrizesAndCritics: Story = {
           },
         ],
       }}
+      related={[
+        {
+          heading: 'Série: Trilogia da Maré',
+          films: [
+            { id: 'tt9000601', title: 'Milagres de Domingo', poster: milagres },
+          ],
+        },
+      ]}
     />
   ),
 }

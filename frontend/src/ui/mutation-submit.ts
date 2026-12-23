@@ -45,10 +45,22 @@ function sameMatches(
   }
 }
 
+/** An action on a title answers at `/filme/<id>`, which sends a series on to
+ * its `/serie/<id>` without what the action did (#2948): from that page, the
+ * answer is the page itself. */
+function onSeries(to: string, here: string) {
+  const [film, series] = ['/filme/', '/serie/']
+  const id = here.startsWith(series) ? here.slice(series.length) : null
+  return id && to.startsWith(`${film}${id}?`)
+    ? series + to.slice(film.length)
+    : to
+}
+
 async function navigateAfterMutation(
   router: ReturnType<typeof useRouter>,
-  to: string,
+  answer: string,
 ) {
+  const to = onSeries(answer, router.state.location.pathname)
   const stays =
     new URL(to, window.location.origin).pathname ===
     router.state.location.pathname

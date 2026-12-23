@@ -9,6 +9,7 @@ import {
 } from './client'
 import { type HouseholdHome } from './household-page'
 import { type opening, type Opening, type Tab } from './loading'
+import { type Picks } from './request-guide'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -63,12 +64,15 @@ export type Screen =
   | { kind: 'friends'; back: ShelfScreen }
   /** The open Sessões (#2172), back to the home. */
   | SessionsScreen
-  /** Pedir filme (#2956), back to the Sessões it opened from, or the home. */
+  /** Pedir filme (#2956), back to the Sessões it opened from, or the home, or
+   * the title it asks for more like (#2978). */
   | {
       kind: 'ask'
       access: SessionAccess
       back: ShelfScreen
       list?: SessionsScreen
+      /** What it asks from the start (#2978). */
+      picks?: Picks
     }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {
@@ -149,8 +153,9 @@ export type Screen =
       failedShelves?: boolean
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
-      /** The Histórico whose row opened this title (#2885). */
-      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' }>
+      /** What opened this title: the Histórico with it in a row (#2885), or
+       * the page of another (#2978). */
+      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
       target: boolean
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false

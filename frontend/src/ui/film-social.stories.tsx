@@ -14,7 +14,6 @@ const meta = {
   component: FriendsWatched,
   decorators: [dark],
   args: {
-    kind: 'film',
     friends: {
       film: 'tt9000101',
       average: 8.5,

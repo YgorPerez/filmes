@@ -4,9 +4,11 @@ import {
   type FilmNotice,
   REWATCH_STATEMENT,
 } from '#/content/person-action'
+import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer } from '@filmes/engine'
+import { onOwnList } from './film-marks'
 import { ownSourceText } from './account-labels'
 
 /** A film or a Série de TV. */
@@ -25,11 +27,8 @@ export const FILM_ACTIONS = {
    * change it (#923, #1087): the one line that says it. */
   ratingNow: (value: number, date: string) =>
     `Sua nota: ${starsLabel(value)} · ${date}`,
-  /** Under the scale (#970): a tap gives the Nota. */
-  rateHint: 'Toque na estrela, ou na metade dela, para gravar.',
-  want: 'Quero ver',
-  unwant: 'Tirar da minha lista',
-  logWatch: 'Registrar que vi',
+  list: CARD_MENU.list,
+  seen: CARD_MENU.seen,
   /** After a Nota (#1542): the sheet's name, and the field's under the
    * Nota. */
   why: 'Quer dizer por quê?',
@@ -69,10 +68,6 @@ export const FILM_ACTIONS = {
     contra: 'contra',
   } satisfies Record<StatementSide, string>,
   state: 'Gravar no meu gosto',
-  similar: {
-    film: 'Nova Sessão parecida com este',
-    show: 'Nova Sessão parecida com esta',
-  } satisfies ByKind,
   trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   letterboxd: 'Abrir no Letterboxd',
@@ -154,47 +149,8 @@ export const FILM_PAGE = {
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o Finder sabe',
-  /** The shortcuts under the title (#1175), and each section's name. */
-  shortcuts: 'Nesta página',
-  sections: {
-    watch: 'Onde assistir',
-    synopsis: 'Sinopse',
-    cast: 'Elenco',
-    details: 'Ficha',
-    why: 'Por que',
-  },
-  /** Where her part would be, with no Conta (#1175): each action says
-   * what it does, and leads to Entrar and back. */
-  signIn: {
-    lead: {
-      film: 'Com uma conta, o Finder diz por que este filme pode ser para você e guarda o que você acha dele.',
-      show: 'Com uma conta, o Finder diz por que esta série pode ser para você e guarda o que você acha dela.',
-    },
-    enter: 'Entrar',
-    actions: [
-      {
-        label: 'Quero ver',
-        does: {
-          film: 'Entre para guardar o filme na sua lista.',
-          show: 'Entre para guardar a série na sua lista.',
-        },
-      },
-      {
-        label: 'Dar nota',
-        does: {
-          film: 'Entre para dar de meia a 5 estrelas: é por elas que o Finder aprende o seu gosto.',
-          show: 'Entre para dar de meia a 5 estrelas: é por elas que o Finder aprende o seu gosto.',
-        },
-      },
-      {
-        label: 'Já vi',
-        does: {
-          film: 'Entre para marcar que você já viu este filme.',
-          show: 'Entre para marcar os episódios que você já viu.',
-        },
-      },
-    ],
-  },
+  /** The tabs' name, for a screen reader (#2975). */
+  parts: 'Partes da página',
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
@@ -220,7 +176,8 @@ export function viewerFacts(viewer: FilmPageViewer): string[] {
       : []
   return [
     ...seen,
-    ...(viewer.watchlist
+    // On her own Lista, Minha lista pressed says it.
+    ...(viewer.watchlist && !onOwnList(viewer)
       ? [
           FILM_PAGE.watchlist(
             ownSourceText(viewer.watchlist.source) ?? viewer.watchlist.source,

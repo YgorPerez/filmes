@@ -8,7 +8,7 @@ import {
 } from '@filmes/finder/title-page'
 import { useContext, useId } from 'react'
 import { whyTitle, FILM_PAGE } from './film-declared'
-import { SECTION_IDS, SECTION_SCROLL } from './film-sections'
+import { SECTION_IDS } from './film-sections'
 import { EloGroups } from './film-evidence'
 import { PredictionBreakdownLoader } from './film-loaders'
 
@@ -49,7 +49,7 @@ export function WhyLines({
     <section
       id={SECTION_IDS.why}
       aria-labelledby={id}
-      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+      className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-1">
         <h2 id={id} className="text-title-m">

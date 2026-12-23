@@ -421,34 +421,20 @@ function quickChip(
   }
 }
 
-/** The row's quick chips over another query: Filtros' Rápidos (#2969) say
- * of its draft what the row says once it applies. `labelOf` names a value on
- * that the chip does not list. */
+/** Filtros' Rápidos (#2969) from the row's quick chips: Nota mínima and Já
+ * vi, over the draft, saying of it what the row says once it applies. The
+ * others are main facets, open as chips right under Rápidos (#3131). */
 export function quickOver(
   chips: readonly ExploreQuickChip[],
   search: GallerySearch,
-  labelOf: (group: QuickGroup, value: string) => string,
 ): ExploreQuickChip[] {
-  const listed = (group: QuickGroup, was: readonly ExploreChoice[]) => {
-    const state = galleryListState(search)[group] ?? {}
-    const values = was.filter((c) => !c.any)
-    const missing = Object.keys(state)
-      .filter((key) => !values.some((c) => c.key === key))
-      .map((key) => ({ key, label: labelOf(group, key) }))
-    const choices = [...missing, ...values].map((choice) => ({
-      ...choice,
-      on: state[choice.key] === 'include',
-      state: state[choice.key] ?? ('none' as const),
-      next: cycled(search, group, choice.key),
-    }))
-    return group === 'services' ? choices : withAny(search, group, choices)
-  }
-  const over = ({ id, choices }: ExploreQuickChip) => {
-    if (id === 'rating') return ratingChoices(search)
-    if (id === 'seen') return seenChoices(search)
-    return listed(id, choices)
-  }
-  return chips.map((chip) => quickChip({ ...chip, choices: over(chip) }))
+  return chips.flatMap((chip) => {
+    if (chip.id === 'rating')
+      return quickChip({ ...chip, choices: ratingChoices(search) })
+    if (chip.id === 'seen')
+      return quickChip({ ...chip, choices: seenChoices(search) })
+    return []
+  })
 }
 
 /** The quick chips: Gênero, Década, Nota mínima and, for a Pessoa, Onde

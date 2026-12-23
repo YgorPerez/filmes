@@ -32,11 +32,20 @@ function TabsList({
 function TabsTrigger({
   className,
   children,
+  line = false,
   ...props
 }: React.ComponentProps<typeof TabsTriggerPrimitive> & {
   children?: React.ReactNode
+  /** Words over a line, as the title page's row, not buttons (#2975). */
+  line?: boolean
 }) {
   const { value } = useTabsRoot()
+  if (line)
+    return (
+      <LineTrigger open={value === props.value} {...props}>
+        {children}
+      </LineTrigger>
+    )
   const look = choiceLook({
     compact: false,
     quiet: false,
@@ -54,6 +63,36 @@ function TabsTrigger({
       >
         {look.face && <View className={look.face} />}
         {children}
+      </TabsTriggerPrimitive>
+    </TextClassContext.Provider>
+  )
+}
+
+/** The open one stands on the velvet; the ring is the TV's focus. */
+function LineTrigger({
+  open,
+  children,
+  ...props
+}: React.ComponentProps<typeof TabsTriggerPrimitive> & {
+  open: boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <TextClassContext.Provider
+      value={cn('text-title-s', open ? 'text-fg' : 'text-fg-2')}
+    >
+      <TabsTriggerPrimitive
+        focusable
+        className="ml-[-9px] min-h-[50px] justify-center rounded-md border-[3px] border-transparent px-1.5 focus:border-fg active:bg-lifted"
+        {...props}
+      >
+        {children}
+        <View
+          className={cn(
+            'absolute inset-x-1.5 bottom-0 h-[3px]',
+            open && 'bg-brand',
+          )}
+        />
       </TabsTriggerPrimitive>
     </TextClassContext.Provider>
   )

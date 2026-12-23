@@ -1,19 +1,16 @@
 import type { FilmPage, FilmDetails, FilmPageViewer } from '@filmes/engine'
-import { hasDetails } from './ficha-words'
+import { SEASONS_ANCHOR } from '#/content/person-action'
+import { titleTabs, type TitleTab } from '@filmes/finder/title-page'
 
-// The sections of a title's page that its shortcuts lead to (#1175): each one's anchor, and which of them a page has.
-// Code, not a component.
+// The parts of a title's page an address leads to (#1175, #2975): each tab's anchor and each section's, and the tab a
+// section is in. Code, not a component.
 
-/** The anchors, in the order the shortcuts show them. */
-const FILM_SECTIONS = ['watch', 'synopsis', 'why', 'cast', 'details'] as const
-
-export type FilmSection = (typeof FILM_SECTIONS)[number]
+type FilmSection = 'watch' | 'synopsis' | 'why' | 'details'
 
 /** Each section's `id` on the page: the address says it in Portuguese. */
 export const SECTION_IDS: Record<FilmSection, string> = {
   watch: 'onde-assistir',
   synopsis: 'sinopse',
-  cast: 'elenco',
   details: 'ficha',
   why: 'por-que',
 }
@@ -22,9 +19,30 @@ export const SECTION_IDS: Record<FilmSection, string> = {
  * (#1534): the Cartaz's card opens the sheet on it. */
 export const PEOPLE_SECTION_ID = 'fatos-de-cada-um'
 
-/** A section a shortcut scrolls to stops under the bar that stays at the
- * top from 900px. */
-export const SECTION_SCROLL = 'scroll-mt-4 min-[900px]:scroll-mt-20'
+/** Each tab's part of the page. */
+export const TAB_IDS: Record<TitleTab, string> = {
+  episodes: 'episodios',
+  about: 'sobre',
+  cast: 'elenco',
+  similar: 'parecidos',
+}
+
+/** The tab `id` is in, or null for one no tab knows. An episode's is its IMDb
+ * id. */
+export function tabOfAnchor(id: string): TitleTab | null {
+  const own = (Object.keys(TAB_IDS) as TitleTab[]).find(
+    (tab) => TAB_IDS[tab] === id,
+  )
+  if (own) return own
+  if (id === SEASONS_ANCHOR || /^tt\d+$/.test(id)) return 'episodes'
+  return Object.values(SECTION_IDS).includes(id) || id === PEOPLE_SECTION_ID
+    ? 'about'
+    : null
+}
+
+/** The tabs `page` has, with that many Parecidos; it opens on the first. */
+export const tabsOf = (page: FilmPage, similar: number) =>
+  titleTabs({ kind: page.kind, cast: page.details.cast.length, similar })
 
 // The Tag Genome's tags that name a prize or a list (`config/tag_labels.toml`): on a page with "Prêmios e listas",
 // the Ficha leaves them to it (#1297).
@@ -44,15 +62,3 @@ export const hasWhy = (
   viewer: FilmPageViewer | null,
 ): viewer is FilmPageViewer =>
   viewer !== null && (viewer.lines.length > 0 || viewer.predicted !== null)
-
-/** The sections `page` has, so no shortcut leads nowhere. */
-export const sectionsOf = (page: FilmPage): FilmSection[] => {
-  const has: Record<FilmSection, boolean> = {
-    watch: true,
-    synopsis: Boolean(page.synopsis),
-    cast: page.details.cast.length > 0,
-    details: hasDetails(fichaOf(page)),
-    why: hasWhy(page.viewer),
-  }
-  return FILM_SECTIONS.filter((section) => has[section])
-}

@@ -37,3 +37,74 @@ export async function saveEpisodes(
     return { receipt, failed: 'refresh' } as const
   }
 }
+
+/** The words of an episode's ⋯ and of its sheet (#2977), the same on the
+ * site, the phone and the TV. */
+export const EPISODE_MENU = {
+  more: (code: string | null) => 'Mais sobre ' + (code ?? 'este episódio'),
+  toPhone: 'Baixar no celular',
+  toTv: 'Baixar nesta TV',
+  close: 'Fechar',
+} as const
+
+/** What the ⋯'s place holds: the menu, or, where one thing alone applies, that
+ * thing (D37): Vi até aqui itself, or the synopsis opened in the card. */
+export function episodeOffer({
+  more,
+  mark,
+  cut,
+}: {
+  /** Her own file and the downloads: an episode that plays has both. */
+  more: boolean
+  mark: boolean
+  /** The card shows only the start of the synopsis. */
+  cut: boolean
+}) {
+  if (more || (mark && cut)) return 'menu'
+  if (mark) return 'mark'
+  return cut ? 'synopsis' : undefined
+}
+
+/** What the last change to her history waits for. */
+export type MarkStep = 'saving' | 'retry' | 'refresh'
+export type EpisodeMark = MarkStep | 'mark' | 'undo'
+
+export const MARK_WORDS: Record<EpisodeMark, string> = {
+  mark: 'Vi até aqui',
+  undo: 'Desfazer Vi até aqui',
+  saving: 'Salvando…',
+  retry: 'Não foi possível salvar. Tentar de novo',
+  refresh: 'Salvo. Atualizar a página',
+}
+
+/** The same beside the episode's name, where there is less room. */
+export const MARK_SHORT: Record<EpisodeMark, string> = {
+  ...MARK_WORDS,
+  undo: 'Desfazer',
+  retry: 'Tentar de novo',
+  refresh: 'Atualizar',
+}
+
+/** What one button of an episode does with her history: it marks up to here,
+ * takes that back, and says in its own place how that goes. While a change
+ * waits, only the episode she pressed has it. */
+export function episodeMark(
+  episode: string,
+  {
+    watched,
+    undo,
+    pressed,
+    step,
+  }: {
+    watched: readonly string[]
+    /** Up to where the last mark went, while it can be taken back. */
+    undo?: string
+    /** The episode of the last change. */
+    pressed?: string
+    step?: MarkStep
+  },
+): EpisodeMark | undefined {
+  if (step) return episode === pressed ? step : undefined
+  if (episode === undo) return 'undo'
+  return watched.includes(episode) ? undefined : 'mark'
+}

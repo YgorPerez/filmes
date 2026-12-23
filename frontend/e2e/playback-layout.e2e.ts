@@ -65,6 +65,85 @@ test(
   },
 )
 
+test(
+  'an episode plays in its picture and moves nothing around it',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await keepPositionsInPage(page)
+    await page.goto('/serie/tt9050703')
+    const card = page.locator('[id="tt9050732"]')
+    const start = card.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.scrollIntoViewIfNeeded()
+    await snap(page, info, 'episode-card')
+    // Against the card's own top: the page may scroll to the video.
+    const around = () =>
+      card.evaluate((li) => {
+        const at = li.getBoundingClientRect()
+        const picture = li
+          .querySelector('video, button[aria-label^="Reproduzir"]')!
+          .getBoundingClientRect()
+        return [
+          picture.left - at.left,
+          picture.top - at.top,
+          picture.width,
+          picture.height,
+          li.querySelector('h3')!.getBoundingClientRect().top - at.top,
+          at.height,
+          li.closest('ul')!.getBoundingClientRect().height,
+        ].map(Math.round)
+      })
+    const before = await around()
+    await start.click()
+    const video = page.getByLabel('Reprodução de T1E2')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    expect(await around()).toEqual(before)
+    await snap(page, info, 'episode-card-playing')
+    const whole = () => page.evaluate(() => Boolean(document.fullscreenElement))
+    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+    await expect.poll(whole).toBe(true)
+    await page.getByRole('button', { name: 'Sair da tela cheia' }).press('f')
+    await expect.poll(whole).toBe(false)
+    await expect.poll(around).toEqual(before)
+  },
+)
+
+test(
+  'an episode waits while she reads another tab, and goes on when she is back',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await keepPositionsInPage(page)
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.locator('video')
+    const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused)
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(time).toBeGreaterThan(0)
+    const tabs = page.getByRole('tablist', { name: 'Partes da página' })
+    await tabs.getByRole('tab', { name: 'Sobre' }).click()
+    await expect(video).toBeHidden()
+    await expect.poll(paused).toBe(true)
+    const left = await time()
+    await tabs.getByRole('tab', { name: 'Episódios' }).click()
+    await expect(video).toBeVisible()
+    await expect.poll(paused).toBe(false)
+    expect(await time()).toBeGreaterThanOrEqual(left)
+
+    // One she paused herself stays paused.
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    await tabs.getByRole('tab', { name: 'Sobre' }).click()
+    await tabs.getByRole('tab', { name: 'Episódios' }).click()
+    await expect(video).toBeVisible()
+    expect(await paused()).toBe(true)
+  },
+)
+
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
   page,
 }, info) => {
@@ -346,6 +425,27 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(opener).toBeFocused()
+})
+
+test('turning the phone keeps the place in an open episode menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  await page.getByRole('button', { name: 'Episódios', exact: true }).click()
+  const menu = page.getByRole('dialog', { name: 'Episódios' })
+  const current = menu.getByRole('button', { name: /T1E2/ })
+  await expect(current).toBeFocused()
+  // Upright, the side panel is a sheet: a new dialog, out of the picture.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('dialog.finder-player-sheet')).toBeVisible()
+  await expect(current).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('combobox', { name: 'Temporada' })).toBeFocused()
 })
 
 for (const episode of [true, false])

@@ -30,9 +30,7 @@ test('a Nota is an entry she edits and removes in her Diário', async ({
 
   // A Nota on the film's page is an entry.
   await page.goto('/filme/tt9000101')
-  const vi = page.getByRole('button', { name: 'Vi', exact: true })
-  await reactHydrated(vi)
-  await vi.click()
+  await reactHydrated(page.getByRole('button', { name: 'Já vi', exact: true }))
   await page
     .getByRole('region', { name: 'O que fazer com este filme' })
     .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })

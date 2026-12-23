@@ -5,7 +5,7 @@ import {
   TITLE_HEADERS,
 } from '#/content/film-page'
 import { signInPath, titlePath } from '#/content/paths'
-import { readShowDone, showSearch } from '#/content/person-action'
+import { filmSearch, readShowDone, showSearch } from '#/content/person-action'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'
@@ -17,7 +17,11 @@ import { noindexPreviewHead } from '#/ui/route-head'
 // what it did in the query (`showSearch`). Outside `_owner` (#1175), as
 // the film's: a visitor reads the Catálogo's part, and it is `noindex`.
 export const Route = createFileRoute('/serie/$id')({
-  validateSearch: showSearch,
+  // What the last marking of an episode did, or the last action on the title.
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...showSearch(search),
+    ...filmSearch(search),
+  }),
   loader: async ({ params, context: { owner, queryClient } }) => {
     const [{ page, view, preview }, [alert, origin]] = await Promise.all([
       readTitleBundle({ data: { id: params.id, includeFriends: false } }),
@@ -75,13 +79,17 @@ function ShowNotFound() {
 
 function ShowRoute() {
   const { page, view, alert, origin } = Route.useLoaderData()
+  const search = Route.useSearch()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
         view={view}
-        done={readShowDone(Route.useSearch())}
+        notice={search.feito}
+        refusal={search.erro}
+        undoUntil={search.ate}
+        done={readShowDone(search)}
         address={`${origin}${path}`}
         visitor={!owner}
       />

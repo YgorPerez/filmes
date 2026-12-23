@@ -2,7 +2,7 @@ import { NOTICES } from 'virtual:third-party-notices'
 import type { Notice } from '../../scripts/third-party-notices'
 import { CREDITS_PATH } from '#/content/paths'
 import { AppLink } from './ds/button'
-import { TextColumn } from './legal-page'
+import { ENTRIES, TextColumn } from './legal-page'
 
 // `/creditos/bibliotecas` (#2591): the libraries the player loads only when a file needs them, each with its license
 // text word for word, as the build found it in the installed package (`scripts/third-party-notices.ts`). A binary
@@ -87,13 +87,8 @@ function Entry({ notice, nested }: { notice: Notice; nested?: boolean }) {
 /** The page itself, the column under the bar. */
 export function ThirdPartyNotices() {
   return (
-    <TextColumn
-      title={PAGE.title}
-      lead={PAGE.lead}
-      back={BACK}
-      className="gap-6"
-    >
-      <ul aria-label={PAGE.libraries} className="flex flex-col gap-4">
+    <TextColumn title={PAGE.title} lead={PAGE.lead} back={BACK}>
+      <ul aria-label={PAGE.libraries} className={ENTRIES}>
         {NOTICES.map((notice) => (
           <Entry key={notice.name} notice={notice} />
         ))}

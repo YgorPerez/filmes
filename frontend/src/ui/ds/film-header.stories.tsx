@@ -28,12 +28,10 @@ const filmHeaderMeta = {
       imdb: 8.2,
       imdbVotes: '120 mil votos',
       predicted: 8.9,
-      synopsis:
-        'Rio de Janeiro, 1971. Eunice Paiva vê a vida da família virar quando o marido, o ex-deputado Rubens Paiva, é levado pelos militares e não volta.',
     },
-    actions: (
+    children: (
       <>
-        <Button icon="bookmark">Quero ver</Button>
+        <Button size="lg">Assistir</Button>
         <Button variant="secondary" icon="eye">
           Já vi
         </Button>

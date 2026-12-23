@@ -132,7 +132,7 @@ export function AccountDeletionScreen({
 }) {
   const errorId = useId()
   return (
-    <Screen title={ACCOUNT_DELETION.title} back={back}>
+    <Screen beside title={ACCOUNT_DELETION.title} back={back}>
       {deletion === null ? (
         <Alert>{ACCOUNT_DELETION.unavailable}</Alert>
       ) : (
