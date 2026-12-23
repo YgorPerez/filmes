@@ -92,7 +92,12 @@ export const readFailureReport = createServerFn({ method: 'GET' })
     return appFailureReport(data)
   })
 
-export const FAILURE_CLIENTS = { site: 'Site', phone: 'Celular', tv: 'TV' }
+export const FAILURE_CLIENTS = {
+  site: 'Site',
+  phone: 'Celular',
+  tv: 'TV',
+  server: 'Servidor',
+}
 
 /** Where a Falha stands. */
 export const failureState = ({ state, fixedIn }: Failure) =>
@@ -122,8 +127,9 @@ export const NO_ACCOUNT = 'Sem Conta'
 
 /** The title a report is about, with its episode: "Cidade de Vidro T1E2". */
 export function failureTitle({ title, report }: KeptReport) {
-  const { film, season, episode } = report
-  const name = title?.title ?? film ?? 'Título desconhecido'
+  const { film, season, episode, operation } = report
+  const none = operation === 'playback' ? 'Título desconhecido' : 'Sem título'
+  const name = title?.title ?? film ?? none
   return season === undefined || episode === undefined
     ? name
     : `${name} T${season}E${episode}`
