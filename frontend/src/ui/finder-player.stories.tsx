@@ -66,7 +66,15 @@ const player = {
     undo: idle,
     again: idle,
   },
-  fileStart: () => ({ time: 0, languages: [], unheard: () => undefined }),
+  fileStart: () => ({
+    time: 0,
+    languages: [],
+    unheard: idle,
+    plays: idle,
+    note: idle,
+  }),
+  note: idle,
+  audioChosen: idle,
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {

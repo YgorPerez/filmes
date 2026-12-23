@@ -53,6 +53,9 @@ type State = {
   /** The track being tried. */
   switching?: number
   failure?: string
+  /** What came of the last track she chose (#2926): another one goes on when
+   * it `failed`. */
+  outcome?: { language?: string; failed?: SwitchFailure | 'restored' }
 }
 
 export type EmbeddedAudio = State & {
@@ -161,11 +164,21 @@ class EmbeddedSession {
   private guard(video: HTMLVideoElement) {
     const failed = (event: Event) => {
       event.stopImmediatePropagation()
-      this.set({ failure: RESTORED })
+      this.lost()
       this.restore(video)
     }
     video.addEventListener('error', failed, true)
     this.stopGuard = () => video.removeEventListener('error', failed, true)
+  }
+
+  /** The track that was on the screen stopped. */
+  private lost() {
+    const { tracks, playing, switching } = this.state
+    const track = tracks.find(({ id }) => id === (switching ?? playing))
+    this.set({
+      failure: RESTORED,
+      outcome: { language: track?.language, failed: 'restored' },
+    })
   }
 
   /** Gives the element its own file back where it was. */
@@ -190,7 +203,7 @@ class EmbeddedSession {
     const track = tracks.find((item) => item.id === id)
     void this.attempt(video, file, id)
       .then(() => {
-        this.set({ playing: id })
+        this.set({ playing: id, outcome: { language: track?.language } })
         if (track && this.file === file)
           this.tell(
             switchNotice({ kind: 'audio', label: embeddedLabel(track) }),
@@ -201,6 +214,11 @@ class EmbeddedSession {
         this.set({
           failure:
             error instanceof Restored ? RESTORED : FAILURES[reason ?? 'format'],
+          outcome: {
+            language: track?.language,
+            failed:
+              error instanceof Restored ? 'restored' : (reason ?? 'format'),
+          },
         })
       })
       .finally(() => this.set({ switching: undefined }))
@@ -226,7 +244,7 @@ class EmbeddedSession {
     this.guard(video)
     try {
       this.playback = await file.play(video, id, time, () => {
-        this.set({ failure: RESTORED })
+        this.lost()
         this.restore(video)
       })
     } catch {

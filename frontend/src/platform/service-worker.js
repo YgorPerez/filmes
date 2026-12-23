@@ -33,6 +33,14 @@ self.addEventListener('message', (event) => {
     event.ports[0]?.postMessage('ready')
     return
   }
+  if (event.data?.type === 'finder-video-said') {
+    const video = videos.get(event.source?.id)
+    const held = video?.url === event.data.url
+    event.ports[0]?.postMessage(
+      held ? (video.answered ? 'answered' : 'idle') : 'none',
+    )
+    return
+  }
   if (event.data === 'finder-slow') {
     hand(event)
     return
@@ -81,11 +89,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (changesPerson(request, url)) for (const id of slow.keys()) drop(id)
   if (request.method !== 'GET') return
+  const video = videos.get(event.clientId)
   if (url.origin === self.location.origin && TORRENT.test(url.pathname)) {
+    if (video?.url === request.url) video.answered = true
     event.respondWith(torrentFile(event, url))
     return
   }
-  const video = videos.get(event.clientId)
   if (
     video &&
     request.destination === 'video' &&
@@ -95,6 +104,7 @@ self.addEventListener('fetch', (event) => {
     video.url === request.url &&
     request.headers.has('range')
   ) {
+    video.answered = true
     event.respondWith(videoRange(request, video))
     return
   }

@@ -21,6 +21,13 @@ const COPY = {
 const CLIENTS = { site: 'Site', phone: 'Celular', tv: 'TV' }
 const OPERATIONS = { playback: 'Reprodução' }
 
+const CACHES = {
+  answered: 'respondeu ao player',
+  idle: 'tinha o arquivo e não foi usado',
+  none: 'não tinha o arquivo',
+  silent: 'não respondeu',
+}
+
 const joined = (parts: readonly (string | number | null | undefined)[]) =>
   parts.filter((p) => p !== undefined && p !== null && p !== '').join(' ')
 
@@ -52,6 +59,18 @@ function Facts({ facts }: { facts: readonly [string, ReactNode][] }) {
 const gigabytes = (bytes: number) =>
   `${(bytes / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
 
+type FileLink = NonNullable<NonNullable<FailureReport['file']>['link']>
+
+const linkOutcome = (link: FileLink) =>
+  [
+    link.readable ? 'o player pôde ler' : 'o player não pôde ler',
+    link.status && `HTTP ${link.status}`,
+    link.type,
+    link.readable && (link.ranges ? 'aceita trechos' : 'não aceita trechos'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
 function FileFacts({ file }: { file: NonNullable<FailureReport['file']> }) {
   return (
     <Facts
@@ -70,6 +89,9 @@ function FileFacts({ file }: { file: NonNullable<FailureReport['file']> }) {
         ['Legendas', file.subtitles?.join(', ')],
         ['Veio de', joined([file.provider, file.route])],
         ['Torrent', joined([file.infoHash, file.fileIndex])],
+        ['Link depois da falha', file.link && linkOutcome(file.link)],
+        // On the site, the service worker keeps the video.
+        ['Cache do vídeo', file.link?.cache && CACHES[file.link.cache]],
         ['Id', file.id],
       ]}
     />
@@ -99,6 +121,8 @@ function Steps({ steps }: { steps: NonNullable<FailureReport['steps']> }) {
               step.duration ? `${step.duration} ms` : undefined,
               step.format === 'none' ? undefined : step.format,
               step.origin,
+              step.language,
+              step.position === undefined ? undefined : clock(step.position),
             ]
               .filter(Boolean)
               .join(' · ')}

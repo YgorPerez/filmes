@@ -11,7 +11,12 @@ import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { Conversion } from '@filmes/finder/converted-file'
 import { pictureTooSlow } from '@filmes/finder/picture-conversion'
-import type { EmbeddedFile, EmbeddedPlayback } from './embedded-file'
+import {
+  failureOf,
+  type EmbeddedFile,
+  type EmbeddedPlayback,
+  type SwitchFailure,
+} from './embedded-file'
 import { openTracks } from './open-file'
 
 /** Where a play starts, the languages she wants to hear, and what hears that
@@ -20,6 +25,14 @@ export type FileStart = () => {
   time: number
   languages: readonly string[]
   unheard?: (language: string) => void
+  /** Hears the language of the track that starts, when it is known. */
+  plays?: (language?: string) => void
+  /** Hears each step of the page's own reading (#2926). */
+  note?: (step: {
+    step: string
+    reason: string
+    [more: string]: string
+  }) => void
 }
 
 /** The file's track in the first of `languages` it has, the dialogue ahead of
@@ -92,6 +105,7 @@ class Start {
     })
     if (!(await reading) || refused || this.stopped) return
     const read = await this.read()
+    if (read && !read.needed) this.plays(read.track)
     if (!read?.needed || refused || this.stopped) return
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
@@ -139,7 +153,24 @@ class Start {
         signal,
       })
     }
+    this.plays(this.file?.tracks[0]?.id)
     video.setAttribute('src', this.url)
+  }
+
+  private plays(track?: number) {
+    if (track === undefined) return
+    const playing = this.file?.tracks.find(({ id }) => id === track)
+    this.from().plays?.(playing?.language)
+  }
+
+  private note(reason: string, origin?: SwitchFailure) {
+    const format = this.converted ? 'server' : 'device'
+    this.from().note?.({
+      step: 'conversion',
+      reason,
+      format,
+      ...(origin && { origin }),
+    })
   }
 
   private async play(track: number, time = this.from().time) {
@@ -150,6 +181,7 @@ class Start {
         track,
         time,
         (reason) => {
+          this.note('failed', reason)
           if (reason === 'slow') pictureTooSlow()
           if (!this.leaveConverter(track)) this.fail()
         },
@@ -157,11 +189,14 @@ class Start {
       if (this.stopped) playback.stop()
       else {
         this.playback = playback
+        this.note('started')
+        this.plays(track)
         // The subtitle sync by the audio reads this track (#2641).
         this.video.dataset.audioTrack = String(track)
       }
       return true
-    } catch {
+    } catch (error) {
+      this.note('failed', failureOf(error, 'format').reason)
       this.track = undefined
       return this.stopped
     }

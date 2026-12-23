@@ -1,0 +1,57 @@
+import type { FailureFile } from './failure-report'
+
+type Link = NonNullable<FailureFile['link']>
+
+/** Reads the first byte of a file's link, as the page: whether it may, and
+ * what came. Nothing of the address is in the answer. */
+export async function readLink(url: string, signal?: AbortSignal) {
+  const limit = AbortSignal.timeout(4000)
+  try {
+    const { status, headers, body } = await fetch(url, {
+      headers: { Range: 'bytes=0-0' },
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: signal ? AbortSignal.any([signal, limit]) : limit,
+    })
+    void body?.cancel().catch(() => undefined)
+    const [type] = (headers.get('content-type') ?? '').split(';')
+    return {
+      readable: true,
+      status,
+      type: type!.trim().toLowerCase() || undefined,
+      ranges: status === 206,
+    } satisfies Link
+  } catch {
+    return { readable: false } satisfies Link
+  }
+}
+
+/** What the service worker, which keeps the video on the device, did with the
+ * file at `url`. One from before this question says nothing. */
+function askCache(url: string) {
+  return new Promise<Link['cache']>((done) => {
+    const worker = navigator.serviceWorker?.controller
+    if (!worker) return done(undefined)
+    const { port1, port2 } = new MessageChannel()
+    const finish = (said: Link['cache']) => {
+      window.clearTimeout(quiet)
+      port1.close()
+      done(said)
+    }
+    const quiet = window.setTimeout(() => finish('silent'), 1000)
+    port1.onmessage = ({ data }) => finish(data as Link['cache'])
+    try {
+      worker.postMessage({ type: 'finder-video-said', url }, [port2])
+    } catch {
+      finish('silent')
+    }
+  })
+}
+
+/** What came of the link of a file that failed (#2926). */
+export async function testLink(url: string): Promise<Link> {
+  const { href } = new URL(url, location.href)
+  // Asked first: the next file takes this one's place in the cache.
+  const [cache, read] = await Promise.all([askCache(href), readLink(href)])
+  return { ...read, cache }
+}

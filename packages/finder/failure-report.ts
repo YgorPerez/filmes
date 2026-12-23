@@ -12,6 +12,10 @@ export type FailureStep = {
   reason?: string
   format?: string
   origin?: string
+  /** The audio or subtitle a `track` step turned to; `off` for none. */
+  language?: string
+  /** In seconds. */
+  position?: number
 }
 
 /** The file that was playing or that she chose. */
@@ -27,11 +31,28 @@ export type FailureFile = {
   subtitles?: string[]
   provider?: string
   route?: 'debrid' | 'torrent'
+  /** What came of reading its link once, after it failed (#2926). */
+  link?: {
+    /** The player may read what the link answers. */
+    readable: boolean
+    status?: number
+    /** Its content type. */
+    type?: string
+    /** A part of the file can be asked for. */
+    ranges?: boolean
+    /** What the client's own video cache did for the player: `answered` its
+     * reads, `idle` with the file and no read, `none` without the file (never
+     * given it, or lost it), `silent` when it does not say. Absent when the
+     * client has none running. */
+    cache?: 'answered' | 'idle' | 'none' | 'silent'
+  }
 }
 
 export type Failure = {
   operation: 'playback'
-  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`. */
+  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`;
+   * or what went wrong with no error: `media_silent`, `seek_elsewhere`,
+   * `wrong_audio`, `wrong_subtitle` (#2926). */
   code: string
   status?: number
   film?: string

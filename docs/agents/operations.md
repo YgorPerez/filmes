@@ -54,6 +54,11 @@ A duração em ms mede o pedido até a leitura da resposta. Status zero indica
 que não há status HTTP disponível. Não exporte HAR, corpos, exceções, URLs,
 identificadores, dados de reprodução ou credenciais.
 
+Na web, `diagnostics()` mostra só esses eventos. O Relatório de falha leva
+também até 24 passos do player (`source`, `link`, `cache`, `conversion`,
+`track`, `seek`, `recovery`, `link_test`), que `playbackTrace` guarda numa
+lista à parte (#2926).
+
 Nas falhas de chamada ao Real-Debrid, o resolver pode devolver o cabeçalho
 `Finder-Resolver`. O campo `origin` guarda só a operação (`add`, `info`,
 `select` ou `link`) e a categoria (`rejected` para HTTP sem sucesso,
