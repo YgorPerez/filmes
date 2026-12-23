@@ -108,7 +108,7 @@ await test('Filtros opens on Rápidos and the main facets, the others under Mais
   const screen = firstScreen(groups, draft, [], chips)
   assert.deepEqual(
     screen.quick.map((chip) => chip.text),
-    ['Gênero: Drama', 'Década', 'Nota 7+', 'Onde assistir', 'Já vi'],
+    ['Nota 7+', 'Já vi'],
   )
   assert.deepEqual(
     screen.main.map((g) => g.key),
@@ -121,7 +121,10 @@ await test('Filtros opens on Rápidos and the main facets, the others under Mais
   assert.equal(screen.more, 2)
   // In a group, "Só o que ninguém viu" is a switch, no quick filter.
   const together = firstScreen(groups, { grupo: 'p2' }, [], chips)
-  assert.equal(together.quick.length, 4)
+  assert.deepEqual(
+    together.quick.map((chip) => chip.id),
+    ['rating'],
+  )
   assert.deepEqual(
     together.rows.map((row) => row.key),
     ['pais', 'visto'],
