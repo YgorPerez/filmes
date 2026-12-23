@@ -6,6 +6,8 @@ import {
   type ShowProgressView,
 } from '@filmes/finder/title-page'
 import { Button } from './ds/button'
+import { HEAD_ACTION } from './ds/button-class'
+import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 
 /** The header and the episode rows share a single player selection. */
@@ -31,12 +33,13 @@ export function useShowControls(
     seasons,
     selection,
     controls: available.length > 0 && (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cx('flex flex-wrap items-center gap-2', HEAD_ACTION)}>
         {play && (
           // The screen's one velvet until an episode is open: its row
           // then carries the play action (#2719, One Velvet Rule).
           <Button
             variant={selection[0] ? 'secondary' : 'primary'}
+            className="min-h-control-lg grow"
             onClick={() => {
               selection[1]({ id: play.item.episode })
               reveal(play.item.episode)
@@ -49,6 +52,7 @@ export function useShowControls(
         {caughtUp && <p className="text-body-m">{caughtUpLabel}</p>}
         <Button
           variant={play ? 'secondary' : 'primary'}
+          className={play ? 'min-h-control-lg' : 'min-h-control-lg grow'}
           onClick={() => reveal()}
         >
           {chooseEpisode}

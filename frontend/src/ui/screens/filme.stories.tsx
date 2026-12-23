@@ -32,7 +32,7 @@ export const ComFonte: StoryObj<typeof FilmScreen> = {
   play: async ({ canvas, userEvent }) => {
     const own = () => canvas.getByText('Usar arquivo ou link próprio')
     await expect(own()).not.toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Mais' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Mais opções' }))
     await expect(own()).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: 'Baixar no celular' }),

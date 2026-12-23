@@ -1,12 +1,13 @@
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
+import type { ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
 import { FactsAgeRating } from './film-details'
 import { FilmHeader } from './ds/film-header'
 import { scoreOf, strongestLine } from '#/content/player-details'
 import { AppLink } from './ds/button'
 import { signInPath, titlePath } from '#/content/paths'
-import { buttonClass } from './ds/button-class'
-import { PLAY_WIDTH, FilmPlayer } from './film-watch'
+import { buttonClass, HEAD_ACTION } from './ds/button-class'
+import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
 
 const factsOf = (page: FilmPage) =>
@@ -46,22 +47,37 @@ const headerFilm = (page: FilmPage) => ({
   predictedConfidence: page.viewer?.predicted?.confidence ?? null,
 })
 
-/** The top of the page: the art, the title, the facts and the two Notas. */
+/** The page's first screen (#2948): the art, the title, the facts and the
+ * two Notas, then Assistir, her marks and her stars. */
 export function FilmHead({
   page,
   heading,
+  top,
+  column,
+  children,
 }: {
   page: FilmPage
   /** The title's: `h1` on the page, `h2` in the sheet. */
   heading: 'h1' | 'h2'
+  /** The page's top row. */
+  top?: ReactNode
+  /** The page's column, where the art runs as wide as the window; a
+   * sheet's art runs past the gutter around it. */
+  column?: string
+  /** What she does with the title. */
+  children?: ReactNode
 }) {
   return (
     <FilmHeader
       as={heading}
-      bleed
+      bleed={column === undefined}
+      column={column}
+      top={top}
       film={headerFilm(page)}
       badge={<FactsAgeRating details={page.details} />}
-    />
+    >
+      {children}
+    </FilmHeader>
   )
 }
 
@@ -89,7 +105,7 @@ type FilmWatchProps = {
   page: FilmPage
   /** The title's own page (an address to share), where Assistir takes the column's width. */
   paged: boolean
-  /** Mais, where the page's player puts what is not Assistir. */
+  /** The ⋯, where the page's player puts what is not Assistir. */
   extras?: HTMLElement | null
 }
 
@@ -106,7 +122,8 @@ export function FilmWatch(props: FilmWatchProps) {
         href={signInPath(titlePath(page.id, 'film'))}
         className={buttonClass({
           variant: paged ? 'primary' : 'secondary',
-          className: PLAY_WIDTH,
+          size: 'lg',
+          className: HEAD_ACTION,
         })}
       >
         <PlayIcon />
@@ -128,7 +145,8 @@ function FilmPlayback({
         <summary
           className={buttonClass({
             variant: 'secondary',
-            className: `list-none ${PLAY_WIDTH}`,
+            size: 'lg',
+            className: `list-none ${HEAD_ACTION}`,
           })}
         >
           <PlayIcon />

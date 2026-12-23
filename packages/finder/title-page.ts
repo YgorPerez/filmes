@@ -371,8 +371,14 @@ export const TITLE_PAGE = {
     veto: 'Nunca mais',
     unveto: (text: string) => `Tirar o Veto “${text}”`,
   },
+  /** The ⋯ with the title's rare actions. */
+  more: 'Mais opções',
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
+
+/** A menu exists only for three actions or more (map #2937, D37); fewer are
+ * written out. */
+export const inMenu = (actions: number) => actions >= 3
 
 export function titleShortcuts(page: TitlePage) {
   return (['watch', 'why', 'cast', 'ficha'] as const).filter(

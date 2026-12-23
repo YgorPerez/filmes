@@ -1306,10 +1306,10 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
     ),
   ).toMatchObject([{ watched: '2026-11-20', rating: 4.5 }])
   await page.reload()
-  // The Nota is on Vi (#1975); the scale under it stays folded.
   await expect(
-    page.getByRole('button', { name: /^Vi .*Nota 4,5 de 5 estrelas/ }),
+    page.getByRole('button', { name: 'Já vi', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText(/Sua nota: 4,5 de 5 estrelas/)).toBeVisible()
 })
 
 test('native subtitles follow the profile, and skipping a Nota keeps the Assistida', async ({
@@ -5684,10 +5684,9 @@ function linkLeaks(page: Page) {
   return leaked
 }
 
-/** Opens "Usar arquivo ou link próprio", under Mais. */
+/** Opens "Usar arquivo ou link próprio", in the ⋯. */
 async function ownMedia(page: Page) {
-  // Under Mais on the film's page (#2829).
-  const more = page.getByRole('button', { name: 'Mais', exact: true })
+  const more = page.getByRole('button', { name: 'Mais opções' })
   await reactHydrated(more)
   if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })

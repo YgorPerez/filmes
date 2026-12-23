@@ -4,6 +4,7 @@ import {
   type FilmNotice,
   REWATCH_STATEMENT,
 } from '#/content/person-action'
+import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer } from '@filmes/engine'
@@ -25,11 +26,8 @@ export const FILM_ACTIONS = {
    * change it (#923, #1087): the one line that says it. */
   ratingNow: (value: number, date: string) =>
     `Sua nota: ${starsLabel(value)} · ${date}`,
-  /** Under the scale (#970): a tap gives the Nota. */
-  rateHint: 'Toque na estrela, ou na metade dela, para gravar.',
-  want: 'Quero ver',
-  unwant: 'Tirar da minha lista',
-  logWatch: 'Registrar que vi',
+  list: CARD_MENU.list,
+  seen: CARD_MENU.seen,
   /** After a Nota (#1542): the sheet's name, and the field's under the
    * Nota. */
   why: 'Quer dizer por quê?',
@@ -173,7 +171,7 @@ export const FILM_PAGE = {
     enter: 'Entrar',
     actions: [
       {
-        label: 'Quero ver',
+        label: CARD_MENU.list,
         does: {
           film: 'Entre para guardar o filme na sua lista.',
           show: 'Entre para guardar a série na sua lista.',

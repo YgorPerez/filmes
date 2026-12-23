@@ -50,7 +50,7 @@ import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, HEAD_ACTION } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
 import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
@@ -340,12 +340,8 @@ function ViewingOutcome({
 const readSpeech: SpeechReader = (request) =>
   import('./speech-reading').then((reading) => reading.readSpeech(request))
 
-/** Assistir's width on a title's page: the phone's whole column, and a
- * button's own from the tablet up. */
-export const PLAY_WIDTH = 'w-full min-[560px]:max-w-88'
-
 /** What the player offers besides Assistir, in `slot` when the page gives
- * one (its Mais, #2829: null until it is drawn), else under the player. */
+ * one (its ⋯, #2948: null until it is drawn), else under the player. */
 function Extras({
   slot,
   children,
@@ -421,8 +417,12 @@ export function FilmPlayer({
         {...removal}
       />
       <Extras slot={extras}>
-        <SuppliedMedia playing={source?.url} supply={player.supply} />
-        <PhoneDownload {...props} />
+        <SuppliedMedia
+          playing={source?.url}
+          supply={player.supply}
+          menu={!!extras}
+        />
+        <PhoneDownload {...props} menu={!!extras} />
       </Extras>
       {/* The player's own notice says the same while it is open (#3004). */}
       {!player.languageElsewhere && (
@@ -458,7 +458,13 @@ export function FilmPlayer({
 
 /** Where play starts and, for her own film, Remover de Continuar
  * assistindo (#2030): once removed, it plays from the start. */
-function PhoneDownload(props: FilmPlayerProps) {
+function PhoneDownload({
+  menu,
+  ...props
+}: FilmPlayerProps & {
+  /** In the page's ⋯, a row of it. */
+  menu: boolean
+}) {
   return (
     <PairedDownload
       season={props.episode?.season}
@@ -470,11 +476,19 @@ function PhoneDownload(props: FilmPlayerProps) {
         props.shared?.session,
       ])}
       button={(label, run) => (
-        <Button variant="secondary" onClick={run}>
+        <Button
+          variant={menu ? 'menu' : 'secondary'}
+          icon={menu ? 'install' : undefined}
+          onClick={run}
+        >
           {label}
         </Button>
       )}
-      message={(text) => <p role="status">{text}</p>}
+      message={(text) => (
+        <p role="status" className={menu ? 'px-3 py-2' : undefined}>
+          {text}
+        </p>
+      )}
       request={async (body) => {
         const { household, person, film, episode, shared } = props
         const result = await fetch(
@@ -672,14 +686,20 @@ function PlayRow({
           </Button>
         </>
       ) : (
-        <Button className={fullWidth ? PLAY_WIDTH : undefined} onClick={play}>
-          <PlayIcon />
-          {start
-            ? 'Continuar de ' + clockText(start)
-            : episode
-              ? episodePlayLabel({ code: episode })
-              : 'Assistir filme'}
-        </Button>
+        <div className={fullWidth ? HEAD_ACTION : 'contents'}>
+          <Button
+            size={fullWidth ? 'lg' : 'md'}
+            className={fullWidth ? 'w-full' : undefined}
+            onClick={play}
+          >
+            <PlayIcon />
+            {start
+              ? 'Continuar de ' + clockText(start)
+              : episode
+                ? episodePlayLabel({ code: episode })
+                : 'Assistir filme'}
+          </Button>
+        </div>
       )}
       {onRemove && (
         <RemoveFromContinue

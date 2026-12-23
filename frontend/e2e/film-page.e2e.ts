@@ -79,7 +79,7 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
   ).toBeVisible()
 })
 
-test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Notas has it', async ({
+test('Bruno wants a film from its page, rates it, and Meu gosto → Notas has it', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
@@ -88,35 +88,30 @@ test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Not
   await page.goto('/filme/tt9001801')
 
   const you = page.getByRole('region', { name: 'Você e este filme' })
-  const vi = you.getByRole('button', { name: 'Vi', exact: true })
-  await reactHydrated(vi)
-  await expect(vi).toHaveAttribute('aria-pressed', 'false')
-  await vi.click()
-  await expect(you.getByRole('button', { name: 'Já vi' })).toBeVisible()
-  await vi.click()
-  await expect(vi).toHaveAttribute('aria-expanded', 'false')
-  await page.reload()
-  await expect(vi).toHaveAttribute('aria-pressed', 'false')
-  await reactHydrated(vi)
-  await you.getByRole('button', { name: 'Quero ver' }).click()
+  const seen = you.getByRole('button', { name: 'Já vi' })
+  await expect(seen).toHaveAttribute('aria-pressed', 'false')
+  const list = you.getByRole('button', { name: 'Minha lista' })
+  await reactHydrated(list)
+  await list.click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Na sua lista para ver.' }),
   ).toBeVisible()
-  await expect(you.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  const similar = you.getByRole('link', {
+  await expect(list).toHaveAttribute('aria-pressed', 'true')
+  // What is rare is in the ⋯ at the top (#2948).
+  const similar = page.getByRole('link', {
     name: 'Nova Sessão parecida com este',
   })
   await expect(similar).toBeHidden()
-  await you.getByRole('button', { name: 'Mais', exact: true }).click()
+  await page.getByRole('button', { name: 'Mais opções' }).click()
   await expect(similar).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Nunca mais' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(similar).toBeHidden()
 
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
   })
-  await vi.click()
   await actions
     .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
     .click()
@@ -124,9 +119,7 @@ test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Not
   await expect(
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),
   ).toBeVisible()
-  await expect(
-    you.getByRole('button', { name: /Vi .*Nota 3,5 de 5 estrelas/ }),
-  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText(/Sua nota: 3,5 de 5 estrelas/)).toBeVisible()
   await expect(
     actions.getByRole('button', { name: '3,5 de 5 estrelas', exact: true }),
@@ -137,7 +130,7 @@ test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Not
   await expect(page.getByText('sua nota 3,5 de 5 estrelas')).toBeVisible()
 })
 
-test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
+test('Não vi: Já vi taps off a seen film, and Desfazer brings it back', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
@@ -148,9 +141,8 @@ test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
   })
-  const vi = you.getByRole('button', { name: /^Vi/ })
+  const vi = you.getByRole('button', { name: 'Já vi' })
   await reactHydrated(vi)
-  await vi.click()
   await actions
     .getByRole('button', { name: '3 de 5 estrelas', exact: true })
     .click()
@@ -170,9 +162,8 @@ test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
   await expect(
     page.getByRole('status').filter({ hasText: 'Desfeito' }),
   ).toBeVisible()
-  await expect(
-    you.getByRole('button', { name: /Vi .*Nota 3 de 5 estrelas/ }),
-  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(vi).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText(/Sua nota: 3 de 5 estrelas/)).toBeVisible()
 })
 
 test('Não vi: Desfazer goes when the server’s hold does, not 10 seconds after the page', async ({
@@ -200,12 +191,10 @@ test('Não vi: a Já visto from an import stays, and the page names it', async (
   await page.goto('/filme/tt9000101')
   const vi = page
     .getByRole('region', { name: 'Você e este filme' })
-    .getByRole('button', { name: /^Vi/ })
-  await reactHydrated(vi)
-  await expect(vi).toHaveAttribute('aria-expanded', 'false')
-  await vi.click()
+    .getByRole('button', { name: 'Já vi' })
   await expect(page.getByText(/Você viu por Letterboxd do Bruno/)).toBeVisible()
   await expect(vi).toHaveAttribute('aria-pressed', 'true')
+  await expect(vi).toBeDisabled()
   await snap(page, info, 'filme-visto-fora')
 })
 
@@ -240,9 +229,8 @@ test('she sees whom she follows on the film and logs that she saw it', async ({
   await expect(friends.getByText('4 de 5 estrelas')).toBeVisible()
   await snap(page, info, 'filme-amigos')
 
-  const vi = page.getByRole('button', { name: 'Vi', exact: true })
+  const vi = page.getByRole('button', { name: 'Já vi', exact: true })
   await reactHydrated(vi)
-  await vi.click()
   await page.getByText('Registrar no diário', { exact: true }).click()
   const diary = page.getByRole('form', {
     name: 'Quando você viu e o que achou',
@@ -281,16 +269,15 @@ test('an action in the Galeria sheet shows on the page it opens, which goes back
     .click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('link', { name: 'Abrir página' })).toBeVisible()
-  await sheet.getByRole('button', { name: 'Quero ver' }).click()
+  await sheet.getByRole('button', { name: 'Minha lista' }).click()
   await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
   await sheet.getByRole('link', { name: 'Abrir página' }).click()
 
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
   const you = page.getByRole('region', { name: 'Você e este filme' })
-  await expect(you.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(
+    you.getByRole('button', { name: 'Minha lista' }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await snap(page, info, 'filme-depois-da-folha')
 
   const back = page.locator('a[data-back]')
@@ -327,7 +314,7 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
 
   await page
     .getByRole('region', { name: 'Você e este filme' })
-    .getByRole('link', { name: 'Vi', exact: true })
+    .getByRole('link', { name: 'Já vi', exact: true })
     .click()
   await expect(page).toHaveURL(/\/entrar\?voltar=%2Ffilme%2Ftt9000101$/)
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
@@ -335,9 +322,7 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await page.getByRole('button', { name: 'Continuar' }).click()
   await pastSignUpStep(page)
   await expect(page).toHaveURL(/\/filme\/tt9000101$/)
-  await expect(
-    page.getByRole('button', { name: /Vi .*Nota 5 de 5 estrelas/ }),
-  ).toBeVisible()
+  await expect(page.getByText(/Sua nota: 5 de 5 estrelas/)).toBeVisible()
   await expect(page.locator('#por-que')).toBeVisible()
 })
 
@@ -349,9 +334,7 @@ test('a saved offline rating synchronizes on reconnect and survives reload', asy
   await addOwner('Nadia', 'nadia@example.org')
   await loginAs(page, 'nadia@example.org')
   await page.goto('/filme/tt9000403')
-  const vi = page.getByRole('button', { name: 'Vi', exact: true })
-  await reactHydrated(vi)
-  await vi.click()
+  await reactHydrated(page.getByRole('button', { name: 'Já vi', exact: true }))
   await context.setOffline(true)
   await page
     .getByRole('button', { name: '4 de 5 estrelas', exact: true })
@@ -374,9 +357,7 @@ test('logout lets her cancel or discard a pending watch', async ({
   await addOwner('Lucia', 'lucia@example.org')
   await loginAs(page, 'lucia@example.org')
   await page.goto('/filme/tt9000403')
-  const vi = page.getByRole('button', { name: 'Vi', exact: true })
-  await reactHydrated(vi)
-  await vi.click()
+  await reactHydrated(page.getByRole('button', { name: 'Já vi', exact: true }))
   await context.setOffline(true)
   await page.getByRole('button', { name: 'Já vi', exact: true }).click()
   const pending = page.getByRole('complementary', {
@@ -419,3 +400,64 @@ test('logout lets her cancel or discard a pending watch', async ({
   await loginAs(page, 'lucia@example.org')
   await expect(pending).toHaveCount(0)
 })
+
+// #2948: what she came for is in the first screen of a phone, above the
+// tab bar, whatever the length of the title.
+for (const [kind, path, play] of [
+  ['film', '/filme/tt9000101', /^(Assistir|Continuar)/],
+  ['show', '/serie/tt9050703', /^(Assistir|Continuar)/],
+] as const)
+  test(
+    `the first screen of a ${kind} at 390×844 holds the title, Assistir, Minha lista, Já vi and the stars`,
+    { tag: '@layout' },
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await loginAsBruno(page)
+      await page.goto(path)
+      const title = page.getByRole('heading', { level: 1 })
+      const stars = page.getByRole('group', { name: /^Sua nota/ })
+      await reactHydrated(page.getByRole('button', { name: 'Já vi' }))
+      const parts = [
+        title,
+        page.getByText(play).first(),
+        page.getByRole('button', { name: 'Minha lista' }),
+        page.getByRole('button', { name: 'Já vi' }),
+        stars.getByRole('button', { name: '5 de 5 estrelas', exact: true }),
+      ]
+      const fold = () =>
+        page
+          .getByRole('navigation', { name: 'Principal' })
+          .evaluate((bar) => bar.getBoundingClientRect().top)
+      for (const [lines, name] of [
+        [1, kind === 'film' ? 'O Farol de Areia' : 'Estação Norte'],
+        [3, 'A Longa Noite em que Ninguém Viu a Luz'],
+      ] as const) {
+        // The Catálogo of the fixture has no title of three lines: the
+        // heading's own words are swapped, in its own type and column.
+        await title.evaluate((heading, text) => {
+          const words = document
+            .createTreeWalker(heading, NodeFilter.SHOW_TEXT)
+            .nextNode()
+          if (words) words.nodeValue = text
+        }, name)
+        expect(
+          await title.evaluate((heading) => {
+            const range = document.createRange()
+            range.selectNodeContents(heading)
+            return Math.round(
+              range.getBoundingClientRect().height /
+                Number.parseFloat(getComputedStyle(heading).lineHeight),
+            )
+          }),
+        ).toBe(lines)
+        expect(await page.evaluate(() => scrollY)).toBe(0)
+        for (const part of parts) {
+          await expect(part).toBeVisible()
+          const box = await part.boundingBox()
+          expect(box!.y).toBeGreaterThanOrEqual(0)
+          expect(box!.y + box!.height).toBeLessThanOrEqual(await fold())
+        }
+        await snap(page, info, `primeira-tela-${kind}-${lines}`)
+      }
+    },
+  )

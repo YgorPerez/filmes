@@ -2,6 +2,7 @@ import { FilmIdentity } from '@filmes/finder/screens'
 import { evidenceInStars } from '@filmes/engine/star-wording'
 import { predictedCaption } from '@filmes/finder/stars'
 import { AppLink } from './button'
+import { HEAD_ACTION } from './button-class'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Poster } from './poster'
@@ -10,16 +11,15 @@ import { Skeleton, SkeletonText } from './skeleton'
 import { Icon } from './icons'
 import { Stars } from './stars'
 
-// The head of a film's page (#986), the screen the owner found "horrible" on the phone: one column at 390px with
-// nothing side by side that does not fit. The poster beside the title block, the title condensed and large, the
-// original title when it differs, a line of facts, then the two Notas with their source: the IMDb's, out of 10, and the
-// one the app predicts for whoever looks, in stars and in amber ("pra você", #2939). Under it, the actions in
-// one row: one primary, the rest secondary. Then the synopsis, which reads at body size.
+// The first screen of a title's page (#986, #2948; DESIGN.md, Cabeçalho do filme): the poster beside the title, both
+// from the same line, the original title when it differs, a line of facts, then the two Notas with their source: the
+// IMDb's, out of 10, and the one the app predicts for whoever looks, in stars and in amber ("pra você", #2939). What
+// she does with the title follows inside it (`children`): Assistir, then her marks and her stars.
 //
-// With a backdrop (#990), the still runs edge to edge behind the top and fades into the room: the one tone transition
-// DESIGN.md allows (The No Shadow Rule). The poster and the title sit on its faded foot, so the title always reads on
-// the room's own tone. The header bleeds past its parent's 16px gutter (`bleed`) for that. Its sizes follow its own
-// box (a container query), so the desktop's side sheet keeps the phone's.
+// The still runs edge to edge. On a phone it fades into the room before the title starts, so a title of any length
+// reads on the room's own tone; on the page, from 58rem, it fills the band and thins out to the left, where the words
+// stand, as Início's hero (#2943). Both are the tone transitions DESIGN.md allows (The No Shadow Rule). The sizes follow
+// the header's own box (container queries), so the desktop's side sheet keeps the phone's.
 
 type FilmHeaderFilm = {
   title: string
@@ -38,9 +38,6 @@ type FilmHeaderFilm = {
   predicted?: number | null
   /** How sure the Nota prevista is, 0 to 1 (#1702). */
   predictedConfidence?: number | null
-  synopsis?: string | null
-  /** The synopsis' language when it is not Portuguese. */
-  synopsisLang?: string
 }
 
 /** The IMDb's note, out of 10, which leads to its page. */
@@ -72,29 +69,21 @@ function Imdb({
   )
 }
 
-/** The still behind the head, fading into the room. `w-full`: from the ratio
- * alone, the height's cap would narrow it too (569px of a 1040px head). */
-function Backdrop({ src }: { src: string }) {
+/** The still behind the head. `below` leaves the page's top row on the room. */
+function Backdrop({ src, below }: { src: string; below: boolean }) {
   return (
-    <div
+    <img
+      src={src}
+      alt=""
       aria-hidden="true"
       data-testid="film-backdrop"
-      className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 w-full overflow-hidden"
-      style={{
-        maskImage:
-          'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
-        WebkitMaskImage:
-          'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
-      }}
-    >
-      <img
-        src={src}
-        alt=""
-        decoding="async"
-        fetchPriority="high"
-        className="size-full object-cover opacity-80"
-      />
-    </div>
+      decoding="async"
+      fetchPriority="high"
+      className={cx(
+        'film-still absolute inset-x-0 -z-10 w-full object-cover',
+        below ? 'top-13 @min-[58rem]/head:top-0' : 'top-0',
+      )}
+    />
   )
 }
 
@@ -129,87 +118,110 @@ function Scores({ film }: { film: FilmHeaderFilm }) {
 
 type FilmHeaderProps = {
   film: FilmHeaderFilm
-  /** The row of actions: one primary, the rest secondary. */
-  actions?: ReactNode
+  /** The way back and the rare actions, over the art. */
+  top?: ReactNode
+  /** Assistir, her marks and her stars. */
+  children?: ReactNode
   /** The age rating's seal, beside the facts. */
   badge?: ReactNode
   /** The title's heading: `h1` on a page, `h2` inside a sheet. */
   as?: 'h1' | 'h2'
-  /** Run the backdrop past the parent's 16px gutter. */
+  /** Run the backdrop past the parent's 16px gutter: a sheet's. */
   bleed?: boolean
-  className?: string
+  /** Around the words: the page's column, when the header is as wide as
+   * the window. */
+  column?: string
 }
+
+/** The poster and the words; what follows runs under both on a phone, and
+ * beside the poster on a wide page. */
+const GRID =
+  'grid grid-cols-[7.5rem_minmax(0,1fr)] content-start items-start gap-4 @min-[35rem]/head:grid-cols-[11.25rem_minmax(0,1fr)] @min-[58rem]/head:grid-cols-[14rem_minmax(0,34rem)] @min-[58rem]/head:gap-x-8'
+
+/** Under a phone's art; on a wide page, over it. */
+const UNDER_ART =
+  'pt-28 @min-[35rem]/head:pt-44 @min-[58rem]/head:min-h-112 @min-[58rem]/head:pt-10'
+
+/** With no art, a step under the page's top row. */
+const NO_ART = 'pt-3 @min-[58rem]/head:pt-10'
+
+const REST =
+  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2'
 
 export function FilmHeader({
   film,
-  actions,
+  top,
+  children,
   badge,
   as: Heading = 'h1',
   bleed = false,
-  className,
+  column,
 }: FilmHeaderProps) {
   const backdrop = film.backdropUrl ?? null
   return (
     <header
       className={cx(
-        '@container relative isolate font-ui text-fg',
+        '@container/head relative isolate font-ui text-fg',
         bleed && '-mx-4 px-4',
-        backdrop !== null && 'pt-28 @min-[35rem]:pt-44',
-        className,
       )}
     >
-      {backdrop !== null && <Backdrop src={backdrop} />}
-      <div className="flex gap-4">
-        <Poster
-          src={film.posterUrl}
-          fraction={film.fraction}
-          title={film.title}
-          sizes="(min-width: 900px) 180px, 120px"
-          priority
-          className="w-30 shrink-0 self-end border border-line @min-[40rem]:w-45"
-        />
-        <FilmIdentity film={film} heading={Heading} badge={badge}>
-          <Scores film={film} />
-        </FilmIdentity>
+      {backdrop !== null && <Backdrop src={backdrop} below={!!top} />}
+      <div className={column}>
+        {top}
+        <div className={cx(GRID, backdrop === null ? NO_ART : UNDER_ART)}>
+          <Poster
+            src={film.posterUrl}
+            fraction={film.fraction}
+            title={film.title}
+            sizes="(min-width: 928px) 224px, (min-width: 600px) 180px, 120px"
+            priority
+            className="border border-line @min-[58rem]/head:row-span-2"
+          />
+          <FilmIdentity film={film} heading={Heading} badge={badge}>
+            <Scores film={film} />
+          </FilmIdentity>
+          {children && <div className={REST}>{children}</div>}
+        </div>
       </div>
-      {actions && <div className="mt-4 flex gap-2 *:flex-1">{actions}</div>}
-      {film.synopsis && (
-        <p
-          lang={film.synopsisLang}
-          className="mt-4 max-w-[65ch] text-body-l text-pretty text-fg"
-        >
-          {film.synopsis}
-        </p>
-      )}
     </header>
   )
 }
 
-export function FilmHeaderSkeleton() {
+/** The head while the title comes, with the room of what she does with it. */
+export function FilmHeaderSkeleton({
+  top,
+  column,
+}: Pick<FilmHeaderProps, 'top' | 'column'>) {
   return (
-    <div aria-hidden="true" className="@container">
-      <div className="flex gap-4">
-        <Skeleton
-          shape="md"
-          className="aspect-[2/3] w-30 shrink-0 @min-[40rem]:w-45"
-        />
-        <div className="flex flex-1 flex-col justify-end">
-          <SkeletonText width="90%" className="text-display" />
-          <SkeletonText width="60%" className="text-display" />
-          <SkeletonText width="70%" className="mt-2 text-caption" />
-          <div className="mt-3 flex gap-5">
-            <Skeleton className="h-10 w-16" />
-            <Skeleton className="h-10 w-16" />
+    <div className="@container/head">
+      <div className={column}>
+        {top}
+        <div aria-hidden="true" className={cx(GRID, UNDER_ART)}>
+          <Skeleton
+            shape="md"
+            className="aspect-[2/3] @min-[58rem]/head:row-span-2"
+          />
+          <div className="flex flex-col">
+            <SkeletonText width="90%" className="text-display" />
+            <SkeletonText width="70%" className="mt-2 text-caption" />
+            <div className="mt-3 flex gap-5">
+              <Skeleton className="h-10 w-16" />
+              <Skeleton className="h-10 w-16" />
+            </div>
+          </div>
+          <div className={REST}>
+            <div className={HEAD_ACTION}>
+              <Skeleton shape="md" className="h-control-lg" />
+            </div>
+            <div className={cx('grid grid-cols-2 gap-2', HEAD_ACTION)}>
+              <Skeleton shape="md" className="h-control" />
+              <Skeleton shape="md" className="h-control" />
+            </div>
+            <SkeletonText width="5rem" className="text-control-m" />
+            <Skeleton shape="md" className="h-11 max-w-70" />
           </div>
         </div>
       </div>
-      <div className="mt-4 flex gap-2">
-        <Skeleton shape="md" className="h-11 flex-1" />
-        <Skeleton shape="md" className="h-11 flex-1" />
-      </div>
-      <SkeletonText width="100%" className="mt-4 text-body-l" />
-      <SkeletonText width="95%" className="text-body-l" />
-      <SkeletonText width="60%" className="text-body-l" />
     </div>
   )
 }

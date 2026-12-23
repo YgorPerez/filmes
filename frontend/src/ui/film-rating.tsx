@@ -4,6 +4,7 @@ import { StarScale } from './ds/star-scale'
 import { starsLabel } from '@filmes/finder/stars'
 import { FILM_ACTIONS, type Kind, declaredOf } from './film-declared'
 import { shortDate } from './dates'
+import { derived } from './film-marks'
 import {
   type FilmNotice,
   VETO_OFFER_MAX,
@@ -37,7 +38,7 @@ export function RatingForm({
           <StarScale
             label={
               rating
-                ? rating.id.startsWith('notas_de_episodios:')
+                ? derived(rating)
                   ? 'Nota calculada pelos episódios: ' +
                     starsLabel(rating.value)
                   : FILM_ACTIONS.ratingNow(rating.value, shortDate(rating.date))
@@ -46,7 +47,6 @@ export function RatingForm({
             submit="nota"
             value={rating?.value ?? null}
             disabled={busy}
-            hint={FILM_ACTIONS.rateHint}
           />
         </>
       )}

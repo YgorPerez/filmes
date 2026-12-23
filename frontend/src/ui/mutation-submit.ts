@@ -44,6 +44,17 @@ function sameMatches(
   }
 }
 
+/** An action on a title answers at `/filme/<id>`, which sends a series on to
+ * its `/serie/<id>` without what the action did (#2948): from that page, the
+ * answer is the page itself. */
+function onSeries(to: string, here: string) {
+  const [film, series] = ['/filme/', '/serie/']
+  const id = here.startsWith(series) ? here.slice(series.length) : null
+  return id && to.startsWith(`${film}${id}?`)
+    ? series + to.slice(film.length)
+    : to
+}
+
 async function navigateAfterMutation(
   router: ReturnType<typeof useRouter>,
   to: string,
@@ -107,7 +118,10 @@ export function useMutationSubmit(
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
     if (!router) return window.location.assign(to)
-    await navigateAfterMutation(router, to)
+    await navigateAfterMutation(
+      router,
+      onSeries(to, router.state.location.pathname),
+    )
     const loaded = router.state.matches.every(
       (match) => match.status !== 'error',
     )

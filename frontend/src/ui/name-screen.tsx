@@ -84,7 +84,7 @@ type Order = 'newest' | 'votes'
 /** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "Nova Sessão com" her. */
 function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
-  const { back } = useTitleBack(visitor)
+  const back = useTitleBack(visitor)
   return (
     <>
       <PageHeader
