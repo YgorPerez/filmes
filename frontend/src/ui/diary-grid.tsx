@@ -33,11 +33,6 @@ import { HEAD_ACTION, LATEST_GRID } from './profile-top'
 // are. An entry far from the screen keeps its place and is not drawn (`content-visibility`), so a Diário of thousands
 // scrolls as one of ten, and stays one list to the keyboard and to a search in the page.
 
-/** The Nota of an entry, beside its day. */
-export function EntryStars({ rating }: { rating: number }) {
-  return <Stars rating={rating} className="font-semibold text-fg" />
-}
-
 /** The pages read so far, as one. */
 export type DiaryView = {
   series?: readonly HistorySeries[]
@@ -54,7 +49,7 @@ type Opens =
 
 /** The room around a card for its focus ring, which the box of an undrawn entry would cut. */
 const ITEM =
-  '-m-1 min-w-0 scroll-mt-4 p-1 [contain-intrinsic-height:auto_13rem] [content-visibility:auto]'
+  '-m-1 min-w-0 scroll-mt-4 p-1 [contain-intrinsic-height:auto_12.5rem] [content-visibility:auto]'
 
 const CARD =
   'group flex w-full cursor-pointer flex-col gap-1.5 rounded-md text-left font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
@@ -84,7 +79,9 @@ function Card({
         className="flex h-[1lh] items-center gap-x-2 overflow-hidden text-caption whitespace-nowrap text-fg-2 tabular-nums"
       >
         {item.day !== null && <span>{day(item.day)}</span>}
-        {item.rating !== null && <EntryStars rating={item.rating} />}
+        {item.rating !== null && (
+          <Stars rating={item.rating} className="font-semibold text-fg" />
+        )}
         {(item.visibility === 'private' || item.hidden) && (
           <Icon name="lock" size={14} className="ml-auto shrink-0" />
         )}

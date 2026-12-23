@@ -13,7 +13,6 @@ import {
   type HistoryWarning,
 } from '#/content/person-action'
 import type { HistoryCard } from '#/platform/lists'
-import { shortDate } from './dates'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
@@ -22,9 +21,9 @@ import { Option } from './ds/option'
 import { Poster } from './ds/poster'
 import { Sheet } from './ds/sheet'
 import { StarScale } from './ds/star-scale'
-import { EntryStars } from './diary-grid'
 import { SpoilerFold } from './feed'
 import { PostAnswers, ValidatedForm } from './post-form'
+import { WatchMeta } from './watch-meta'
 
 // An entry of her Diário (#2983), in the sheet its poster opens: the day, where it came from, her Nota, what she wrote,
 // and what she may do with it. A watch of the app has Editar (its day, Nota, "já tinha visto", "o que achou", spoiler
@@ -102,7 +101,12 @@ function Entry({
               {item.originalTitle}
             </p>
           )}
-          <Facts item={item} />
+          <WatchMeta
+            watch={item}
+            noDay="sem data"
+            source={DIARY.source(item.source.kind)}
+            hidden={!!item.hidden}
+          />
           <AppLink
             href={titlePath(item.film, item.kind)}
             className={buttonClass({ variant: 'quiet', className: '-ml-2' })}
@@ -164,28 +168,6 @@ function OwnActions({ item }: { item: HistoryCard }) {
         <RemoveForm item={item} origin={origin} />
       )}
     </div>
-  )
-}
-
-/** The day, where it came from, her Nota, "revisto" and "só você". */
-function Facts({ item }: { item: HistoryCard }) {
-  return (
-    <p className="flex flex-wrap gap-x-3 font-ui text-caption text-fg-2 tabular-nums">
-      <span>{item.day === null ? 'sem data' : shortDate(item.day)}</span>
-      <span>{DIARY.source(item.source.kind)}</span>
-      {item.rating !== null && <EntryStars rating={item.rating} />}
-      {item.rewatch && <span>{DIARY.rewatch}</span>}
-      {item.visibility === 'private' && (
-        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
-          {DIARY.onlyYou}
-        </span>
-      )}
-      {item.hidden && (
-        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
-          {DIARY.hidden}
-        </span>
-      )}
-    </p>
   )
 }
 
