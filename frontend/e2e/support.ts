@@ -76,8 +76,7 @@ export async function engineRun<A>(
 }
 
 /** A watch of hers with the film page's Nota (#1742), once: a retry finds
- * her Histórico already holding the film and writes nothing. In place of
- * a Diário entry (#1744). */
+ * her Diário already holding the film and writes nothing. */
 export async function writeWatch(
   slug: string,
   watch: {

@@ -56,9 +56,9 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await expect(
       anonymous.getByText('O farol no fim, e a areia.'),
     ).toBeVisible()
-    // The public watch, in the Histórico section.
+    // The public watch, in the Diário section.
     await expect(
-      anonymous.getByRole('link', { name: 'O Farol de Areia (2012)' }),
+      anonymous.getByRole('link', { name: /^O Farol de Areia/ }),
     ).toHaveAttribute('href', /^\/u\/[^/]+\/historico\/[^/]+$/)
     await expect(anonymous.getByText(/dormi no meio/)).toHaveCount(0)
     await expect(anonymous.getByRole('link', { name: 'Entrar' })).toBeVisible()
