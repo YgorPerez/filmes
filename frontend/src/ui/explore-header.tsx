@@ -15,6 +15,7 @@ import {
   type ExploreRowPart,
   type HighlightTarget,
 } from '@filmes/finder/explore-chrome'
+import { useRouter } from '@tanstack/react-router'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { posterChoices } from '@filmes/finder/poster-size'
 import type { GallerySearch } from '@filmes/finder/filter-query'
@@ -84,7 +85,9 @@ const PICKED = '[aria-current], [data-on]'
  * Destaque or the kind that is on; then each one that turns on, whether she
  * taps it half out of sight or its words grow. Her own scroll stays. */
 function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
+  const router = useRouter({ warn: false })
   const before = useRef<Set<string> | null>(null)
+  const latest = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const row = ref.current
     if (!row) return
@@ -97,14 +100,31 @@ function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
       ? on.find((chip) => !was.has(chip.textContent))
       : on.findLast((chip) => chip.getAttribute('aria-current') === 'page')
     if (!picked) return
-    const chip = (picked.closest('a, button') ?? picked).getBoundingClientRect()
-    const room = row.getBoundingClientRect()
-    const past = chip.right + FADE - room.right
-    const short = chip.left - FADE - room.left
-    // The start wins where the chip is wider than the row.
-    if (short < 0) row.scrollLeft += short
-    else if (past > 0) row.scrollLeft += Math.min(past, short)
+    latest.current = picked
+    bringWhole(row, picked)
   })
+  // Once the new address rendered, the router puts back what she had
+  // scrolled, this row too: the chip comes whole again after it.
+  useEffect(
+    () =>
+      router?.subscribe('onRendered', () => {
+        if (ref.current && latest.current?.isConnected)
+          bringWhole(ref.current, latest.current)
+        latest.current = null
+      }),
+    [router, ref],
+  )
+}
+
+/** Scrolls `row` just enough for the chip of `picked` to be whole. */
+function bringWhole(row: HTMLElement, picked: HTMLElement) {
+  const chip = (picked.closest('a, button') ?? picked).getBoundingClientRect()
+  const room = row.getBoundingClientRect()
+  const past = chip.right + FADE - room.right
+  const short = chip.left - FADE - room.left
+  // The start wins where the chip is wider than the row.
+  if (short < 0) row.scrollLeft += short
+  else if (past > 0) row.scrollLeft += Math.min(past, short)
 }
 
 /** The row of chips. On the phone it is one row that scrolls sideways
