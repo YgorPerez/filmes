@@ -95,21 +95,7 @@ export function SuppliedMedia({
             Um arquivo deste aparelho ou um link https que você pode acessar.
             Ele toca só aqui: o Finder não guarda nem envia o arquivo ou o link.
           </p>
-          <label className="flex flex-col gap-1">
-            Arquivo deste aparelho
-            <input
-              type="file"
-              accept="video/*,.mkv"
-              disabled={checking}
-              onChange={(event) => {
-                const chosen = event.currentTarget.files?.[0]
-                event.currentTarget.value = ''
-                // Closing the picker without a file changes nothing.
-                if (chosen)
-                  void check({ kind: 'file', src: URL.createObjectURL(chosen) })
-              }}
-            />
-          </label>
+          <FileField checking={checking} check={check} />
           <LinkForm
             checking={checking}
             check={check}
@@ -127,14 +113,37 @@ export function SuppliedMedia({
   )
 }
 
+type Checks = {
+  checking: boolean
+  check: (supplied: Supplied) => Promise<void>
+}
+
+function FileField({ checking, check }: Checks) {
+  return (
+    <label className="flex flex-col gap-1">
+      Arquivo deste aparelho
+      <input
+        type="file"
+        accept="video/*,.mkv"
+        disabled={checking}
+        onChange={(event) => {
+          const chosen = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          // Closing the picker without a file changes nothing.
+          if (chosen)
+            void check({ kind: 'file', src: URL.createObjectURL(chosen) })
+        }}
+      />
+    </label>
+  )
+}
+
 function LinkForm({
   checking,
   check,
   refuse,
   cancel,
-}: {
-  checking: boolean
-  check: (supplied: Supplied) => Promise<void>
+}: Checks & {
   refuse: (said: Said) => void
   cancel: () => void
 }) {

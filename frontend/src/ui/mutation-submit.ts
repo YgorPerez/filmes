@@ -57,8 +57,9 @@ function onSeries(to: string, here: string) {
 
 async function navigateAfterMutation(
   router: ReturnType<typeof useRouter>,
-  to: string,
+  answer: string,
 ) {
+  const to = onSeries(answer, router.state.location.pathname)
   const stays =
     new URL(to, window.location.origin).pathname ===
     router.state.location.pathname
@@ -118,10 +119,7 @@ export function useMutationSubmit(
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
     if (!router) return window.location.assign(to)
-    await navigateAfterMutation(
-      router,
-      onSeries(to, router.state.location.pathname),
-    )
+    await navigateAfterMutation(router, to)
     const loaded = router.state.matches.every(
       (match) => match.status !== 'error',
     )
