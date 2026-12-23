@@ -1257,7 +1257,7 @@ test(
     await apply.click()
     await expect(filters).toBeHidden()
     await expect(page).toHaveURL(
-      /genero=Drama%2CComedy&decada=2010&nota=6&visto=nao&ordem=ano$/,
+      /genero=Drama%2CComedy&decada=2010&ordem=ano&visto=nao&nota=6$/,
     )
     await expect(chip(row, 'Gênero · 2')).toBeVisible()
     await expect(chip(row, 'Década: anos 2010')).toBeVisible()
