@@ -50,19 +50,19 @@ const REPORT = {
 const FIX: Change[] = ['', '.test'].map((kind) => ({
   status: 'M',
   mode: '100644',
-  path: `frontend/src/ui/finder-player${kind}.tsx`,
+  path: kind ? 'frontend/e2e/player.e2e.ts' : 'frontend/src/ui/player.tsx',
   added: 'the fix',
 }))
 const VAULT = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 
 const GREEN = [
   'plan',
+  'auto-fix',
   'check-app',
+  'build',
+  'report',
   'check-engine',
   'stories',
-  'e2e 1/3',
-  'e2e 2/3',
-  'e2e 3/3',
 ].map((name) => ({
   name,
   app: 'github-actions',
@@ -158,6 +158,8 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     /** The commits the live one contains. */
     contained: [] as string[],
     checks: GREEN,
+    suite: 'green' as 'green' | 'red' | 'waiting',
+    masterRed: false,
     changes: FIX,
     proof: { tests: ['plays'], problems: [], native: false } as Proof,
   }
@@ -215,6 +217,8 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
         pr.merge = 'merge-1'
         return ''
       },
+      masterRed: async () => at.masterRed,
+      suiteAfterMerge: async () => at.suite,
       appUpdated: async () => true,
     },
     agent,
@@ -403,6 +407,35 @@ test('red checks go back to the agent twice, and then the PR waits for the owner
   deployed(p)
   expect(await p.run()).toBe(0)
   expect(await p.stateOf(id)).toEqual(['fixed', FIXED_IN, []])
+})
+
+test('a red suite after the merge holds "corrigida" and tells the owner; a red master holds the next merge', async () => {
+  const p = await pc(useFixture())
+  const { failure: id } = await p.keep()
+  deployed(p)
+  p.at.suite = 'waiting'
+  expect(await p.run()).toBe(0)
+  expect(await p.stateOf(id)).toEqual(['investigating', null, []])
+  p.at.suite = 'red'
+  for (let i = 0; i < 2; i++) expect(await p.run()).toBe(0)
+  expect(await p.stateOf(id)).toEqual(['investigating', null, ['owner']])
+  expect(p.app.told).toHaveLength(1)
+
+  // Repaired by a later commit, which has the merge too.
+  p.at.suite = 'green'
+  expect(await p.run()).toBe(0)
+  expect(await p.stateOf(id)).toEqual(['fixed', FIXED_IN, []])
+
+  const q = await pc(useFixture())
+  await q.keep()
+  deployed(q)
+  q.at.masterRed = true
+  expect(await q.run()).toBe(0)
+  expect(q.state.jobs()).toMatchObject([{ phase: 'proposed' }])
+  expect(q.done.some((line) => line.startsWith('merge'))).toBe(false)
+  q.at.masterRed = false
+  expect(await q.run()).toBe(0)
+  expect(q.state.jobs()).toEqual([])
 })
 
 test('a commit the routine did not push is never merged', async () => {

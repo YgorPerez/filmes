@@ -168,6 +168,29 @@ export function makeGitHub(execute: Execute = run) {
         commit,
       ),
 
+    /** Whether the owner's `master` waits for a repair. */
+    masterRed: async () =>
+      (await api<unknown[]>('issues?labels=master-red&state=open&per_page=1'))
+        .length > 0,
+
+    /** What the suite of `master` said of a commit that has the merge. A
+     * newer merge cancels the older run, and its own tests both. */
+    suiteAfterMerge: async (
+      workflow: 'master.yml' | 'finder.yml',
+      contains: (commit: string) => Promise<boolean>,
+    ): Promise<'green' | 'red' | 'waiting'> => {
+      const ran = (
+        await runs(
+          `workflows/${workflow}/runs?branch=master&event=push&status=completed&per_page=20`,
+        )
+      ).filter(({ conclusion }) => conclusion !== 'cancelled')
+      const has = await inTurn(ran, ({ head_sha: sha }) => contains(sha))
+      const ours = ran.filter((_, i) => has[i])
+      if (ours.some(({ conclusion }) => conclusion === 'success'))
+        return 'green'
+      return ours.length > 0 ? 'red' : 'waiting'
+    },
+
     /** Whether the app's JavaScript of a deploy that has `commit` went out:
      * the update runs once that deploy ended. */
     appUpdated: async (contains: (deployed: string) => Promise<boolean>) => {

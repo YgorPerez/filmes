@@ -17,7 +17,8 @@ const change = (path: string, over: Partial<Change> = {}): Change => ({
   ...over,
 })
 const FIX = change('frontend/src/ui/finder-player.tsx')
-const TEST = change('frontend/src/ui/finder-player.test.tsx')
+const UNIT = change('frontend/src/ui/finder-player.test.tsx')
+const TEST = change('frontend/e2e/player.e2e.ts')
 
 test('the routine publishes changes to the product and its tests, and to nothing that decides, builds or instructs', () => {
   expect(changeProblems([FIX, TEST])).toEqual([])
@@ -60,7 +61,15 @@ test('the routine publishes changes to the product and its tests, and to nothing
 })
 
 test('a fix has a test, and no test is deleted, turned off or a link', () => {
-  expect(changeProblems([FIX])).toEqual(['no test changed'])
+  expect(changeProblems([FIX])).toHaveLength(2)
+  // No PR runs the e2e, so a fix of the site brings its own.
+  expect(changeProblems([FIX, UNIT])).toHaveLength(1)
+  expect(
+    changeProblems([
+      change('packages/engine/src/failures/join.ts'),
+      change('packages/engine/test/failures/failures.test.ts'),
+    ]),
+  ).toEqual([])
   expect(changeProblems([TEST])).toEqual(['nothing but tests changed'])
   for (const over of [
     { status: 'D' },
@@ -106,12 +115,12 @@ const checks = (...names: string[]): Check[] => [
 ]
 const ALL = [
   'plan',
+  'auto-fix',
   'check-app',
+  'build',
+  'report',
   'check-engine',
   'stories',
-  'e2e 1/3',
-  'e2e 2/3',
-  'e2e 3/3',
 ]
 
 test('green is every expected check, passed; a missing, skipped or running one is waited for', () => {
@@ -129,6 +138,17 @@ test('green is every expected check, passed; a missing, skipped or running one i
   expect(checksState(other({ conclusion: 'skipped' }), site).state).toBe(
     'waiting',
   )
+  // The plan leaves some out, and never `plan` itself.
+  expect(
+    checksState(
+      checks(...ALL).map((check) =>
+        ['check-engine', 'stories'].includes(check.name)
+          ? { ...check, conclusion: 'skipped' }
+          : check,
+      ),
+      site,
+    ).state,
+  ).toBe('green')
   expect(checksState(other({ app: 'someone' }), site).state).toBe('waiting')
   expect(
     checksState(other({ status: 'in_progress', conclusion: null }), site).state,

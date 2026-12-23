@@ -9,6 +9,9 @@ import { inTurn, type Repository } from './workspace.ts'
 
 const MINUTE = 60_000
 const RESULTS = '/tmp/results'
+/** Runs with every fix of what the site serves: no e2e runs again until it is
+ * merged. */
+const SMOKE = 'login.e2e.ts'
 
 type Results = Map<string, 'passed' | 'failed'>
 
@@ -235,8 +238,12 @@ export async function prove(
     throw new Error('the clone is not at the commit the fix started from')
   const runners = runnersFor(paths)
   const sides = [before, after]
+  const served = paths.some((path) => !path.startsWith('packages/finder/'))
+  const withSmoke = runnersFor([
+    ...new Set([...paths, `frontend/e2e/${SMOKE}`]),
+  ])
   const [was, is] = (await inTurn(sides, (side) =>
-    resultsOf(side, runners),
+    resultsOf(side, side === after && served ? withSmoke : runners),
   )) as [Ran, Ran]
   const tests = [...is.results]
     .filter(
@@ -246,6 +253,8 @@ export async function prove(
   const problems: string[] = []
   if ([...is.results.values()].includes('failed'))
     problems.push(`a test fails with the fix:\n${is.said}`)
+  if (served && ![...is.results.keys()].some((name) => name.startsWith(SMOKE)))
+    problems.push(`${SMOKE} did not run with the fix:\n${is.said}`)
   if (tests.length === 0)
     problems.push(
       `no test failed before the fix and passes after it. Before:\n${was.said}`,

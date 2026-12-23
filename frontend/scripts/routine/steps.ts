@@ -331,7 +331,7 @@ async function mergeGreen(
   job: Job,
   pr: Published,
 ): Promise<Next | null> {
-  if (world.state.paused) return 'later'
+  if (world.state.paused || (await world.github.masterRed())) return 'later'
   const { pr: number, branch, head, proof } = job
   const problems = [
     ...mergeProblems(pr, { pr: number!, branch, head: head!, proof }, OWNER),
@@ -375,25 +375,39 @@ async function liveVersion(world: World, job: Job, byUpdate: boolean) {
   return byUpdate && !(await github.appUpdated(has)) ? null : version
 }
 
+/** The suite that runs after the merge, the app's too when it changed. */
+async function suiteOf(world: World, job: Job, app: boolean) {
+  const has = (commit: string) => world.workspace.isAncestor(job.merge!, commit)
+  const said = await Promise.all(
+    (app
+      ? (['master.yml', 'finder.yml'] as const)
+      : (['master.yml'] as const)
+    ).map((workflow) => world.github.suiteAfterMerge(workflow, has)),
+  )
+  if (said.includes('red')) return 'red'
+  return said.includes('waiting') ? 'waiting' : 'green'
+}
+
 async function confirm(world: World, job: Job): Promise<Next> {
   const paths = (await world.workspace.changes(job.base!, job.fix!)).map(
     ({ path }) => path,
   )
+  const app = paths.some((path) => path.startsWith('packages/finder/'))
   const byUpdate =
-    (job.client === 'phone' || job.client === 'tv') &&
-    !job.native &&
-    paths.some((path) => path.startsWith('packages/finder/'))
+    (job.client === 'phone' || job.client === 'tv') && !job.native && app
   return until(world, async () => {
-    job.version = await liveVersion(world, job, byUpdate)
+    const suite = await suiteOf(world, job, app)
+    if (suite === 'green') job.version = await liveVersion(world, job, byUpdate)
     if (job.version !== null) {
       job.phase = job.native ? 'release' : 'fixed'
       return 'on'
     }
-    if (isLate(world, job) && !job.told) {
+    if ((suite === 'red' || isLate(world, job)) && !job.told) {
       await tell(world, job.failure, 'investigating', ['owner'])
       job.told = true
     }
-    return null
+    // Hers to repair: a later run looks for a green suite again.
+    return suite === 'red' ? 'later' : null
   })
 }
 

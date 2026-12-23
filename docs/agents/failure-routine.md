@@ -26,23 +26,23 @@ Ela precisa de:
 
 `steps.ts` tem um passo por fase, e `state.ts` guarda a fase em `jobs/<falha>.json` antes de cada passo. A execução seguinte continua da fase gravada.
 
-| Fase            | O que acontece                                                                     | Quem confere                                      |
-| --------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `investigating` | O agente repete e corrige, até 3 rodadas por execução e 3 execuções                | `gate.ts` (`changeProblems`, `leaks`), `proof.ts` |
-| `proved`        | Push do commit provado e PR; com código nativo, a trava do APK e a versão nova     | `finder-release.ts`                               |
-| `proposed`      | Espera os checks e mescla                                                          | `checksState`, `mergeProblems`                    |
-| `merged`        | Espera o site dizer uma versão que contém o merge (`x-finder-version` em `/saude`) | git e `check-live.ts`                             |
-| `release`       | APK em `teste` e depois em `estavel`                                               | `release.sh`                                      |
-| `fixed`         | Marca a Falha como corrigida nessa versão e avisa                                  |                                                   |
-| `blocked`       | O PR espera o Dono mesclar ou fechar                                               |                                                   |
+| Fase            | O que acontece                                                                                                                                                                                                | Quem confere                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `investigating` | O agente repete e corrige, até 3 rodadas por execução e 3 execuções                                                                                                                                           | `gate.ts` (`changeProblems`, `leaks`), `proof.ts`      |
+| `proved`        | Push do commit provado e PR; com código nativo, a trava do APK e a versão nova                                                                                                                                | `finder-release.ts`                                    |
+| `proposed`      | Espera os checks e mescla, se não há issue `master-red` aberta                                                                                                                                                | `checksState`, `mergeProblems`                         |
+| `merged`        | Espera a suíte do `master` ficar verde num commit que contém o merge, e o site dizer uma versão que o contém (`x-finder-version` em `/saude`). A suíte vermelha avisa o Dono e segura o `fixed` até uma verde | `suiteAfterMerge` (`github.ts`), git e `check-live.ts` |
+| `release`       | APK em `teste` e depois em `estavel`                                                                                                                                                                          | `release.sh`                                           |
+| `fixed`         | Marca a Falha como corrigida nessa versão e avisa                                                                                                                                                             |                                                        |
+| `blocked`       | O PR espera o Dono mesclar ou fechar                                                                                                                                                                          |                                                        |
 
 ## O que a segura
 
 O `master` não tem proteção no GitHub, então cada garantia está no script:
 
 - **O agente não tem com o que publicar.** Ele roda no bubblewrap (`sandbox.ts`), sem rede, sem os arquivos do usuário, sem login e sem MCP. A única saída é o `gateway.ts`: a API do modelo, com o login posto do lado de fora, e o host do arquivo do caso. O que ele escreve fica numa camada sobre o clone.
-- **O script não acredita no agente.** Ele roda os testes da correção no commit de base e na correção, e exige um que falhou antes e passa depois. Lê do git o que mudou e recusa o que sai de `ALLOWED` (`gate.ts`): workflows, scripts, configs, pacotes e documentos esperam o Dono.
-- **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS` ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
+- **O script não acredita no agente.** Ele roda os testes da correção no commit de base e na correção, e exige um que falhou antes e passa depois. O PR não roda e2e (#3001), então uma correção em `frontend/src` ou `frontend/server` precisa de um e2e próprio, que roda aqui com o `login.e2e.ts` antes do PR. Lê do git o que mudou e recusa o que sai de `ALLOWED` (`gate.ts`): workflows, scripts, configs, pacotes e documentos esperam o Dono.
+- **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
 - **O texto do relatório é prova.** Ele entra no prompt entre as marcas do `show --fenced`, e só as palavras fixas da resposta do agente mudam o que o script faz.
 
 ## Lançar um APK à mão

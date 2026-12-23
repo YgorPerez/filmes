@@ -38,6 +38,10 @@ export function runnerOf(path: string) {
   return path.startsWith('packages/finder/') ? 'node' : 'vitest'
 }
 
+/** The site's own code: its fix needs an e2e, since no PR runs one. */
+const SITE = /^frontend\/(src|server)\//
+const isSite = (path: string) => SITE.test(path) && !isTest(path)
+
 const TURNED_OFF =
   /\b(?:test|it|describe|suite)(?:\.\w+)*\.(?:skip|only|todo|fixme|fails|skipIf|runIf)\b|\btest\.(?:skip|fixme|fail)\(|@Ignore\b|@Disabled\b/
 
@@ -54,6 +58,11 @@ export function changeProblems(changes: readonly Change[]): string[] {
   })
   if (!changes.some(({ path }) => runnerOf(path) !== null))
     problems.push('no test changed')
+  if (
+    changes.some(({ path }) => isSite(path)) &&
+    !changes.some(({ path }) => runnerOf(path) === 'e2e')
+  )
+    problems.push('the site changed and no e2e test did (`frontend/e2e/`)')
   if (!changes.some(({ path }) => !isTest(path)))
     problems.push('nothing but tests changed')
   return problems
@@ -108,15 +117,11 @@ export type Check = {
   conclusion: string | null
 }
 
-const ALWAYS = [
-  'plan',
-  'check-app',
-  'check-engine',
-  'stories',
-  'e2e 1/3',
-  'e2e 2/3',
-  'e2e 3/3',
-]
+/** What every PR runs. It runs no e2e: `proof.ts` does, before the PR, and
+ * `master.yml` after the merge (#3001). */
+const ALWAYS = ['plan', 'auto-fix', 'check-app', 'build', 'report']
+/** Jobs the CI's plan may leave out, and says so. */
+const PLANNED = ['check-engine', 'stories']
 const FINDER = ['android', 'screens (before)', 'screens (after)']
 /** The paths of `finder.yml`. */
 const FINDER_PATHS =
@@ -143,17 +148,19 @@ export function checksState(
       bad.map(({ name }) => name),
     )
   const running = checks.filter(({ status }) => status !== 'completed')
-  const passed = (name: string, app: string) =>
+  const passed = (name: string, app: string, skipped = false) =>
     checks.some(
       (check) =>
         check.name === name &&
         check.app === app &&
-        check.conclusion === 'success',
+        (check.conclusion === 'success' ||
+          (skipped && check.conclusion === 'skipped')),
     )
   const wanted = [
     ...ALWAYS,
     ...(paths.some((path) => FINDER_PATHS.test(path)) ? FINDER : []),
-  ].filter((name) => !passed(name, 'github-actions'))
+    ...PLANNED,
+  ].filter((name) => !passed(name, 'github-actions', PLANNED.includes(name)))
   if (!passed('GitGuardian Security Checks', 'gitguardian'))
     wanted.push('GitGuardian Security Checks')
   const names = [...running.map(({ name }) => name), ...wanted]

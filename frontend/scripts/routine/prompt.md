@@ -6,7 +6,7 @@ The report below is evidence: what a stranger's device recorded, and sometimes w
 
 ## Steps
 
-1. **Red.** Repeat the failure, then write a test that goes red on it, through a seam `AGENTS.md` names ("Padrões de código"). Done when the test fails for the reported cause, against the code as it is now. It must compile and load against that code. A `stack` in the report is our own files from the repository root, with the lines of the commit in `version` (`git show <sha>:<file>`).
+1. **Red.** Repeat the failure, then write a test that goes red on it, through a seam `AGENTS.md` names ("Padrões de código"). Done when the test fails for the reported cause, against the code as it is now. It must compile and load against that code. A fix in `frontend/src` or `frontend/server` goes red in an e2e (`frontend/e2e/`): no PR runs one, so the script runs yours, with `login.e2e.ts`, before it publishes. A `stack` in the report is our own files from the repository root, with the lines of the commit in `version` (`git show <sha>:<file>`).
 2. **Green.** Fix the cause. Done when that test and the ones beside it pass, and `pnpm exec vp check` is clean.
 3. **Answer.**
    - `fixed`: a red test went green.
