@@ -895,10 +895,17 @@ const ACTION_ROWS = {
 
 /** "Relatar problema" (#2928), last: a report is about what is on the screen,
  * so the film stops there while she writes. */
-const reportRow = (video: HTMLVideoElement | null): MenuRow => ({
+const reportRow = (
+  video: HTMLVideoElement | null,
+  show: (sheet: ReactNode) => void,
+): MenuRow => ({
   label: 'Relatar problema',
   render: ({ className, children }) => (
-    <ReportProblem className={className} onPress={() => video?.pause()}>
+    <ReportProblem
+      className={className}
+      onPress={() => video?.pause()}
+      show={show}
+    >
       {children}
     </ReportProblem>
   ),
@@ -917,6 +924,9 @@ type PanelProps = Pick<
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
+  /** Draws the sheet of "Relatar problema" outside the panel, which a turned
+   * phone draws again from nothing, her words with it. */
+  report: (sheet: ReactNode) => void
   onClose: () => void
 }
 
@@ -952,7 +962,7 @@ function Panel(props: PanelProps) {
     return (
       <PlayerMenu
         title={optionsLabel}
-        rows={[...rows, reportRow(video)]}
+        rows={[...rows, reportRow(video, props.report)]}
         busy={player.pending}
         onClose={onClose}
       />
@@ -2341,6 +2351,7 @@ function PlaybackControls({
     advance,
   )
   const [panel, setPanel] = useState<PanelKind>()
+  const [report, setReport] = useState<ReactNode>()
   const opener = useRef<HTMLElement | null>(null)
   return (
     <>
@@ -2379,8 +2390,10 @@ function PlaybackControls({
             setPanel(undefined)
             opener.current?.focus()
           }}
+          report={setReport}
         />
       )}
+      {report}
     </>
   )
 }

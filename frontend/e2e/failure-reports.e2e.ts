@@ -24,11 +24,15 @@ test.beforeAll(() => {
   makeBrunoAdmin()
 })
 
-/** The number of the last report the server kept. */
-function newestReport() {
+/** The number of the last report the server kept of `film`: another test may
+ * send one of its own meanwhile. */
+function newestReport(film: string) {
   const db = new DatabaseSync(`${engineRoot()}/filmes-reports.sqlite`)
   try {
-    return Number(db.prepare('SELECT MAX(id) AS id FROM reports').get()?.id)
+    const last = db.prepare(
+      `SELECT MAX(id) AS id FROM reports WHERE report ->> '$.film' = ?`,
+    )
+    return Number(last.get(film)?.id)
   } finally {
     db.close()
   }
@@ -98,7 +102,9 @@ test('a play that fails is a failure in Operações, with its report: Conta, tit
   const row = section(page, 'Relatórios').getByRole('listitem').first()
   await expect(row).toContainText('Bruno')
   await snap(page, info, 'operacoes-falha')
-  await row.getByRole('link').click()
+  await section(page, 'Relatórios')
+    .locator(`a[href="/operacoes/relatorios/${newestReport('tt9000301')}"]`)
+    .click()
 
   await expect(page).toHaveURL(/\/operacoes\/relatorios\/\d+$/)
   const what = section(page, 'O que falhou')
@@ -191,7 +197,7 @@ test('the case of #2919: a link the page may not read, whose start the service w
   expect(readers).toContain('worker')
   expect(readers).toContain('media')
 
-  await page.goto(`/operacoes/relatorios/${newestReport()}`)
+  await page.goto(`/operacoes/relatorios/${newestReport('tt9000302')}`)
   const file = section(page, 'Arquivo')
   await expect(file).toContainText('o player não pôde ler')
   await expect(file).toContainText('respondeu ao player')
@@ -390,6 +396,13 @@ test('from the player’s Opções a problem goes with the file and the last ste
   await page.keyboard.type('fim da legenda some k')
   await expect(text).toHaveValue('fim da legenda some k')
   expect(await muted()).toBe(before)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  // Turning the phone draws the panel again: her words stay.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 600, height: 900 })
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.setViewportSize(size)
+  await expect(text).toHaveValue('fim da legenda some k')
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
   await sheet.getByText('Arquivo e últimos passos').click()
   await expect(sheet).toContainText('Mare.Baixa.2012.1080p.WEB-DL.mkv')
