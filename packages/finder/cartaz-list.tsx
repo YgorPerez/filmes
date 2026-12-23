@@ -112,6 +112,7 @@ function EditedCartaz({
         editor={editor}
         access={access}
         draft={draft}
+        tv={list.tv}
       />
     </>
   )

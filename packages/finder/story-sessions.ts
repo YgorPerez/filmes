@@ -1,7 +1,7 @@
 // The Sessões the screen stories read (#2723): a Casa's access that answers
 // from memory, with no server, and the Presentes of one Sessão.
 import type { SessionListed } from './personal'
-import type { RequestGuide } from './request-guide'
+import type { AskedRequest, RequestGuide } from './request-guide'
 import type { SessionAccess } from './session-access'
 import type { TellFilm } from './tell'
 import type { SessionMember, SessionView } from './session-view'
@@ -55,6 +55,21 @@ const GUIDE: RequestGuide = {
   ],
 }
 
+/** The current request of the Sessão in the stories, for Editar o pedido. */
+const ASKED: AskedRequest = {
+  version: 1,
+  fields: {
+    climas: ['leve'],
+    'sem-climas': ['tenso'],
+    duracao: ['155'],
+    'sem-lento': ['sim'],
+    servico: ['8'],
+    com: ['Q36970'],
+  },
+  labels: { Q36970: 'Fernanda Montenegro' },
+  words: 'algo leve pra hoje',
+}
+
 const tellFilm = ({ id, title, year, poster }: TellFilm): TellFilm => ({
   id,
   title,
@@ -77,7 +92,7 @@ export function storySessions({
 }: {
   listed?: SessionListed[]
   view?: SessionView
-  /** Pedir filme is refused with this code. */
+  /** Pedir filme or Editar o pedido is refused with this code. */
   refused?: string
 }): SessionAccess {
   return {
@@ -99,7 +114,10 @@ export function storySessions({
     sessions: async () => listed,
     read: async (_id, revision) =>
       view && revision !== view.revision ? view : null,
-    edit: done,
+    edit: async () => {
+      if (refused) throw new Error(refused)
+    },
+    asked: async () => ASKED,
     vote: done,
     confirmTonight: done,
     guide: async () => GUIDE,

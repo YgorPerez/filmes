@@ -36,11 +36,6 @@ export const controlValues =
     return () => form.removeEventListener('formdata', add)
   }
 
-export const SEEN_AND_RATING = {
-  label: 'Já vistos e classificação',
-  rating: 'Classificação',
-}
-
 // The Hoje screens' buttons in the Sala de cinema (#991, DESIGN.md
 // Buttons), under the names the screens already used: `primary` and `big`
 // are the screen's one velvet button (`big` the whole width, 52px);
