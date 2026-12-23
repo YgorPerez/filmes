@@ -6,6 +6,7 @@ import {
   type AdminJobs,
   castVotes,
   choiceSettingsSet,
+  filmPage,
   makeAdminJobs,
   makeEngine,
   recommendSession,
@@ -13,6 +14,8 @@ import {
   tvPosition,
   type Vars,
   warmHomes,
+  warmOtherHomes,
+  warmTastes,
   watchlistAdd,
 } from '../../src/index.ts'
 import { type Fixture, useFixture } from '../fixture.ts'
@@ -274,4 +277,61 @@ test('the homes made ahead are the ones of who was active last, and cost their f
   expect(people).toContain('bruno')
   await home.load('bruno')
   expect(home.asked).toHaveLength(people.length)
+})
+
+test('the homes left are made after those, and no first load is left to compute (#3168)', async () => {
+  const f = useFixture()
+  // Seven Pessoas with a taste, two past the five made first.
+  using db = new DatabaseSync(f.database)
+  db.exec(`INSERT INTO watchlist (fato_id, pessoa, filme_id, data, fonte)
+    SELECT 'watchlist:' || slug, slug, 'tt9000303', '2026-01-01', 'Pessoa' FROM pessoas
+    WHERE slug NOT IN (SELECT pessoa FROM watchlist)`)
+  const home = workerHome(f.vars)
+  await home.engine.run(warmHomes)
+  const first = home.asked.map((request) => request.person)
+  expect(first).toHaveLength(5)
+  const others = await home.engine.run(warmOtherHomes)
+  const later = home.asked.slice(5).map((request) => request.person)
+  expect(others).toEqual({ exitCode: 0, output: later.length })
+  expect(later.length).toBeGreaterThan(0)
+  expect(new Set([...first, ...later]).size).toBe(home.asked.length)
+  await home.load(later[0]!)
+  expect(home.asked).toHaveLength(5 + later.length)
+})
+
+test('the taste neighbours read after the start serve the first title page (#3168)', async () => {
+  const f = useFixture()
+  manyNotas(f)
+  const vars = { ...f.vars, ...tasteWeights(f, 5, 5) }
+  let reads = 0
+  await withObserver(
+    {
+      gitFork() {},
+      opened(_, db) {
+        const prepare = db.prepare.bind(db)
+        db.prepare = (sql) => {
+          const statement = prepare(sql)
+          if (!sql.includes('WHERE g.filme_id IN')) return statement
+          const all = statement.all.bind(statement)
+          return Object.assign(statement, {
+            all: (...params: never[]) => {
+              reads += 1
+              return all(...params)
+            },
+          })
+        }
+      },
+    },
+    async () => {
+      const page = filmPage({ id: 'tt9001904', viewer: 'bruno' })
+      const cold = await homeEngine(vars).engine.run(page)
+      expect(reads).toBeGreaterThan(0)
+
+      const { engine } = homeEngine(vars)
+      expect((await engine.run(warmTastes)).exitCode).toBe(0)
+      reads = 0
+      expect(await engine.run(page)).toEqual(cold)
+      expect(reads).toBe(0)
+    },
+  )
 })

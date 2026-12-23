@@ -1102,7 +1102,6 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectSidePanel(page, info, frame)
   await expectHeadStays(page)
 
-  await page.setViewportSize({ width: 390, height: 844 })
   await row.getByRole('button', { name: 'Tela cheia' }).click()
   await expect
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
@@ -1238,6 +1237,178 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   await page.clock.runFor(1000)
   expect(await inFullscreen(page)).toBe(false)
   expect((await video.boundingBox())?.height).toBeLessThan(390)
+})
+
+/** A phone whose browser turns the page when it is asked to hold it sideways,
+ * as Chrome does on Android; `refuses`, one that says no. */
+async function stubTurning(page: Page, refuses = false) {
+  const asked: string[] = []
+  await page.exposeFunction('turnPhone', async (to: string) => {
+    asked.push(to)
+    if (refuses) return
+    await page.setViewportSize(
+      to === 'landscape'
+        ? { width: 844, height: 390 }
+        : { width: 390, height: 844 },
+    )
+  })
+  await page.addInitScript((refuses) => {
+    const { turnPhone } = window as unknown as {
+      turnPhone: (to: string) => Promise<void>
+    }
+    Object.assign(ScreenOrientation.prototype, {
+      lock: async (to: string) => {
+        await turnPhone(to)
+        if (refuses) throw new DOMException('No', 'NotSupportedError')
+      },
+      unlock: () => void turnPhone('released'),
+    })
+  }, refuses)
+  return asked
+}
+
+/** Opens a film on an upright phone, playing. */
+async function playUpright(page: Page) {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const video = await startFilm(page, await filmPage(page))
+  return { video, frame: video.locator('..') }
+}
+
+test('Tela cheia turns the phone sideways and leaving lets it go; full screen by turning holds nothing @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'Only a phone turns')
+  const asked = await stubTurning(page)
+  const { video, frame } = await playUpright(page)
+
+  await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => asked).toEqual(['landscape'])
+  await expect
+    .poll(() => video.boundingBox())
+    .toEqual({ x: 0, y: 0, width: 844, height: 390 })
+  expect(await inFullscreen(page)).toBe(true)
+  await snap(page, info, 'fullscreen-turned', frame)
+  await frame.getByRole('button', { name: 'Sair da tela cheia' }).click()
+  await expect.poll(() => asked).toEqual(['landscape', 'released'])
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+  await expect
+    .poll(async () => (await video.boundingBox())?.width)
+    .toBeLessThanOrEqual(390)
+  await expect(video).toHaveJSProperty('paused', false)
+
+  // The phone's own way out leaves it too, without the button.
+  await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => asked.length).toBe(3)
+  await page.evaluate(() => document.exitFullscreen())
+  await expect.poll(() => asked.at(-1)).toBe('released')
+  await expect
+    .poll(async () => (await video.boundingBox())?.width)
+    .toBeLessThanOrEqual(390)
+
+  // Turned by hand, nothing is held, so turning it upright leaves.
+  const before = asked.length
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+  expect(asked).toHaveLength(before)
+})
+
+test('a phone that refuses to turn still goes to full screen, and nothing else changes @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'Only a phone turns')
+  const asked = await stubTurning(page, true)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const { video, frame } = await playUpright(page)
+  await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => asked).toEqual(['landscape'])
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await expect(video).toHaveJSProperty('paused', false)
+  expect(await video.boundingBox()).toMatchObject({ width: 390, height: 844 })
+  await snap(page, info, 'fullscreen-refused', frame)
+  await frame.getByRole('button', { name: 'Sair da tela cheia' }).click()
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+  expect(asked).toEqual(['landscape'])
+  expect(errors).toEqual([])
+})
+
+test('play and the two jumps sit at the picture’s centre, upright, sideways and in full screen @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'Under a mouse they are in the bar')
+  const { video, frame } = await playUpright(page)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const centre = async (part: Locator) => {
+    const box = (await part.boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const expectCentred = async (name: string) => {
+    await snap(page, info, 'centre-' + name, frame)
+    const picture = await centre(frame)
+    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
+    expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
+    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
+    // Play covers none of the bar under it.
+    const bar = (await frame.locator('[data-controls-bottom]').boundingBox())!
+    const middle = (await frame
+      .locator('[data-controls-middle]')
+      .boundingBox())!
+    expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
+  }
+  await expectCentred('upright')
+  await page.setViewportSize({ width: 360, height: 780 })
+  await expectCentred('narrow')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expectCentred('sideways')
+  await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await expectCentred('fullscreen')
+})
+
+test('on an upright phone the subtitle keeps the picture’s width with a panel open @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'The phone’s layout')
+  const { video, frame } = await playUpright(page)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
+    track.addCue(
+      new VTTCue(0, 60, 'Você disse que ninguém mais\nlembrava do farol.'),
+    )
+    track.mode = 'showing'
+  })
+  const lines = frame.locator('[data-cue-area]')
+  const expectWhole = async (name: string) => {
+    await frame.getByRole('button', { name: 'Opções' }).click()
+    await expect(page.getByRole('dialog', { name: 'Opções' })).toBeVisible()
+    const box = (await frame.boundingBox())!
+    await expect
+      .poll(async () => Math.round((await lines.boundingBox())?.width ?? 0))
+      .toBe(Math.round(box.width))
+    // Read over the panel, never under it.
+    const panel = (await page.getByRole('dialog').boundingBox())!
+    await expect
+      .poll(async () => {
+        const line = (await lines.boundingBox())!
+        return line.y + line.height
+      })
+      .toBeLessThanOrEqual(panel.y)
+    await snap(page, info, 'subtitle-panel-' + name, frame)
+    await page.keyboard.press('Escape')
+  }
+  await expectWhole('inline')
+  await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await expectWhole('fullscreen')
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({

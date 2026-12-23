@@ -1,9 +1,11 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
+import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
 import { pageFailed, watchPage } from './ui/page-failures'
+import { watchOpeningsOf } from './ui/page-openings'
 import { PageSkeleton } from './ui/page-skeleton'
 import { routeTree } from './routeTree.gen'
 
@@ -14,6 +16,7 @@ import { routeTree } from './routeTree.gen'
 // (#894), in the routes' context: a loader fills it on the server, the page
 // arrives with its data, and the browser keeps the client from then on.
 export function getRouter() {
+  if (!import.meta.env.SSR) arrive()
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -55,7 +58,10 @@ export function getRouter() {
   // the browser kept (#984). The page keeps where it is; each navigation
   // after sets this again (`resetScroll`).
   router._scroll.n = false
-  if (!import.meta.env.SSR) watchPage(router)
+  if (!import.meta.env.SSR) {
+    watchPage(router)
+    watchOpeningsOf(router, queryClient)
+  }
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
 }

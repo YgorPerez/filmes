@@ -231,6 +231,8 @@ export const filmViewQuery = (id: string) =>
     queryKey: ['filme', id],
     queryFn: (): Promise<FilmViewData> =>
       readTitleBundle({ data: { id, includeFriends: true } }),
+    // The film's sheet is a screen: one slow to open is a Falha (#3167).
+    meta: { screen: true },
   })
 
 /** What an action's answer says (a film action's notice or refusal, a

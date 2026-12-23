@@ -17,7 +17,13 @@ import { Screen } from './ds/page-head'
 import { Item, Items, Section } from './section-parts'
 import { Meta } from './meta-line'
 import { Facts, FileFacts, Steps } from './report-facts'
-import { browserOf, OPERATIONS, whatFacts, whereFacts } from './report-values'
+import {
+  browserOf,
+  OPERATIONS,
+  tookText,
+  whatFacts,
+  whereFacts,
+} from './report-values'
 
 // The Falhas on Operações (#2927), one of them, at `/operacoes/falhas/<n>`, and one of its Relatórios (#2924), at `/operacoes/relatorios/<n>`.
 
@@ -94,7 +100,9 @@ export function FailuresSection({
                   shortDate(failure.lastOn),
                 ]}
               />
-              {failure.at && <Meta parts={[failure.at]} />}
+              {(failure.at ?? failure.route) && (
+                <Meta parts={[failure.at ?? failure.route ?? null]} />
+              )}
               <Meta parts={[failureVersions(failure)]} />
             </Item>
           ))}
@@ -121,6 +129,7 @@ export function FailureScreen({
             ['Estado', failureState(failure)],
             ['O quê', OPERATIONS[failure.operation]],
             ['Código', failure.code],
+            ['Página', failure.route],
             ['Cliente', FAILURE_CLIENTS[failure.client]],
             ['Motor', failure.engine],
             ['No código', failure.at],
@@ -152,6 +161,7 @@ export function FailureScreen({
                   dateTime(kept.at),
                   kept.account ?? NO_ACCOUNT,
                   browserOf(kept.report),
+                  tookText(kept.report),
                 ]}
               />
             </Item>

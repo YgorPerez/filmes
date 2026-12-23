@@ -147,6 +147,24 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     ).toBe(`// asset ${SHA_2}\n`)
   })
 
+  it('the new app warms up with a quarter of the CPU weight, and has all of it when Nginx passes to it (#3168)', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    vps.calls()
+
+    vps.publish(SHA_2)
+
+    const calls = vps.calls()
+    expect(
+      calls.find((call) => call.startsWith('docker run -d --name filmes-app-')),
+    ).toContain('--cpu-shares 256')
+    const whole = calls.indexOf(
+      'docker update --cpu-shares 1024 filmes-app-next',
+    )
+    expect(whole).toBeGreaterThan(-1)
+    expect(whole).toBeLessThan(calls.indexOf('systemctl reload nginx'))
+  })
+
   it('the third deploy goes back to the first port and deletes the images before the previous one', () => {
     const vps = aVps()
     vps.publish(SHA_1)

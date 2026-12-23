@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { listRead } from './app-openings'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import { Cartaz } from './cartaz-list'
@@ -139,7 +140,9 @@ export function SessionScreen(props: SessionScreenProps) {
       )
       return before === generation.current ? next : null
     }, show)
-    readSessionScreen(read, id).then(
+    const asked = readSessionScreen(read, id)
+    const leave = listRead(asked)
+    asked.then(
       (first) => first && show(first),
       () => fail(true),
     )
@@ -147,6 +150,7 @@ export function SessionScreen(props: SessionScreenProps) {
       if (follow.following()) void follow.check()
     }, followEvery(tv))
     return () => {
+      leave()
       follow.stop()
       clearInterval(timer)
     }
