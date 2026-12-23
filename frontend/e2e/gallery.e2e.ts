@@ -8,7 +8,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personView, recommend, recommendSession } from '@filmes/engine'
-import { type Locator, type Page } from '@playwright/test'
+import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -543,6 +543,23 @@ test('the rating mode writes five Notas in one Pronto', async ({
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
 })
 
+/** Four stars on the open strip by keyboard (#2964): an arrow goes from the
+ * heading onto the stars and walks them half by half. */
+async function giveFourByKeyboard(page: Page, info: TestInfo) {
+  const half = (stars: string) =>
+    page
+      .getByRole('dialog', { name: /^Nota de / })
+      .getByRole('button', { name: `${stars} de 5 estrelas`, exact: true })
+  await page.keyboard.press('ArrowRight')
+  await expect(half('0,5')).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await expect(half('4,5')).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await snap(page, info, 'galeria-avaliar-estrelas')
+  await page.keyboard.press('Enter')
+}
+
 test('the Nota sheet opens film details and returns with its draft', async ({
   page,
 }, info) => {
@@ -561,20 +578,7 @@ test('the Nota sheet opens film details and returns with its draft', async ({
     })
   }).toPass()
 
-  // By keyboard (#2964): an arrow goes from the heading onto the stars and
-  // walks them half by half.
-  const half = (stars: string) =>
-    page
-      .getByRole('dialog', { name: /^Nota de / })
-      .getByRole('button', { name: `${stars} de 5 estrelas`, exact: true })
-  await page.keyboard.press('ArrowRight')
-  await expect(half('0,5')).toBeFocused()
-  await page.keyboard.press('End')
-  await page.keyboard.press('ArrowLeft')
-  await expect(half('4,5')).toBeFocused()
-  await page.keyboard.press('ArrowLeft')
-  await snap(page, info, 'galeria-avaliar-estrelas')
-  await page.keyboard.press('Enter')
+  await giveFourByKeyboard(page, info)
   await posters.nth(1).click()
   await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   const nota = page.getByRole('dialog', { name: /^Nota de / })
