@@ -1336,8 +1336,8 @@ test(
     await expect
       .poll(async () => {
         const last = before
-        before = await seen()
         const down = await page.evaluate(() => window.scrollY)
+        before = await seen()
         return down >= 600 && before.top === last.top
       })
       .toBe(true)
@@ -1366,7 +1366,11 @@ test(
       await expect(card.locator('[data-card-caption]')).toBeHidden()
       // The ⋯ has no caption to stand in: a long press opens the sheet, and
       // the keyboard still finds the ⋯, on the poster.
+      const dots = page.getByRole('button', { name: /^Opções: / }).first()
+      await expect(dots).toHaveCSS('opacity', '0')
       const sheet = page.getByRole('dialog')
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await expect(card).toBeInViewport()
       const box = (await card.boundingBox())!
       const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
       const touch = await page.context().newCDPSession(page)
@@ -1381,9 +1385,7 @@ test(
       })
       await page.keyboard.press('Escape')
       await expect(sheet).toBeHidden()
-      const dots = page.getByRole('button', { name: /^Opções: / }).first()
-      await expect(dots).toHaveCSS('opacity', '0')
-      await card.focus()
+      await card.getByRole('link').first().focus()
       await page.keyboard.press('Tab')
       await expect(dots).toBeFocused()
       await expect(dots).toHaveCSS('opacity', '1')

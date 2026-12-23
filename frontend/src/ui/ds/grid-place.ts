@@ -48,22 +48,35 @@ export function takePlace(list: Element | null) {
   return place
 }
 
-/** The frames an item has to come back and settle in. */
-const TRIES = 40
+/** The frames an item has to come back and settle in, and how many of them
+ * still: a slow phone measures the rows a few frames after it draws them. */
+const TRIES = 90
+const STILL = 15
 
-/** Scrolls until `find`'s element stands at `top` for a few frames: the rows
- * over it are measured as they are drawn. */
+/** What says she is moving the page herself. */
+const HERS = ['wheel', 'touchmove', 'keydown'] as const
+
+/** Scrolls until `find`'s element stands still at `top`: the rows over it are
+ * measured as they are drawn. Her own scroll ends it. */
 export function holdPlace(find: () => Element | null | undefined, top: number) {
   let still = 0
   let left = TRIES
+  const hers = new AbortController()
+  for (const event of HERS)
+    window.addEventListener(event, () => hers.abort(), {
+      passive: true,
+      signal: hers.signal,
+    })
   const step = () => {
+    if (hers.signal.aborted) return
     const item = find()
     const off = item?.isConnected
       ? item.getBoundingClientRect().top - top
       : undefined
     if (off !== undefined && Math.abs(off) >= 1) window.scrollBy(0, off)
     still = off !== undefined && Math.abs(off) < 1 ? still + 1 : 0
-    if (still < 4 && left-- > 0) requestAnimationFrame(step)
+    if (still < STILL && left-- > 0) requestAnimationFrame(step)
+    else hers.abort()
   }
   step()
 }
