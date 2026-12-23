@@ -88,6 +88,14 @@ const fileName: Read<string> = (value) => {
   return clean.split(/[/\\]/).at(-1)?.trim().slice(0, 200) || undefined
 }
 
+/** A device's maker and model, as its system names them. */
+const model: Read<string> = (value) =>
+  typeof value === 'string' &&
+  /^[\w() .+/-]{1,60}$/.test(value) &&
+  withoutSecrets(value) === value
+    ? value.trim() || undefined
+    : undefined
+
 /** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
  * long as a key. */
 const code = matching(/^(?=.{1,64}$)[a-z\d]{1,15}(?:[_/.-][a-z\d]{1,15})*$/)
@@ -167,6 +175,8 @@ const report = shape({
   subtitle: language,
   device: shape({
     kind: oneOf(['phone', 'tablet', 'tv', 'desktop']),
+    /** The app's only (#2930): a browser does not know it. */
+    model,
     network: oneOf(['wifi', 'cellular', 'wired', 'unknown']),
     browser: code,
     browserVersion: numbers,

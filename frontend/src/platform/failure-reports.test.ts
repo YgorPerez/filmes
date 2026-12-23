@@ -228,6 +228,97 @@ test('a paired device reads and changes the strip and the switch of the profile 
   })
 })
 
+test('a paired device reports for the profile in use, under her switch, and is never unpaired by the answer', async () => {
+  const fixture = useFixture()
+  const { send, kept } = await site(fixture)
+  const { partial, complete } = await protectedPair(fixture)
+  const device = partial.split('.').slice(0, 2).join('.')
+  const report = {
+    ...REPORT,
+    client: 'tv',
+    version: '1106',
+    code: 'media_decoder_init_failed',
+    device: {
+      kind: 'tv',
+      model: 'Google Chromecast HD',
+      system: 'android',
+      systemVersion: '14',
+    },
+    file: { infoHash: 'a'.repeat(40), fileIndex: 2 },
+  }
+  let film = 100
+  /** Another title each time: equal ones only count. */
+  const from = async (token: string, ...watchers: string[]) => {
+    const said = { ...report, film: `tt9000${++film}` }
+    const answer = await send(
+      { watchers, report: said },
+      // As the app sends it: no page, no Origin.
+      { origin: '', authorization: 'Bearer ' + token },
+    )
+    return { status: answer.status, kept: (await kept())[0] }
+  }
+  const leaves = async (token: string, who: string) => {
+    const asked = await serveFailureReports(
+      new Request(`${tvOrigin}/api/falhas?quem=${who}`, {
+        headers: { authorization: 'Bearer ' + token },
+      }),
+    )
+    return [asked.status, await asked.json()]
+  }
+  const both = await complete('0456')
+  expect(await from(both, 'bruno', 'iara')).toMatchObject({
+    status: 204,
+    kept: { account: 'Bruno', report: { ...report, film: 'tt9000101' } },
+  })
+  // Her PIN was not given here, or she is of another Casa: no name.
+  expect(await from(device, 'bruno')).toMatchObject({
+    status: 204,
+    kept: { account: null },
+  })
+  expect(await from(both, 'vera')).toMatchObject({
+    status: 204,
+    kept: { account: null },
+  })
+  expect(await leaves(both, 'bruno')).toEqual([200, { automatic: true }])
+  await fixture.ok(
+    setFailureReportChoice({ person: 'bruno', automatic: false }),
+  )
+  // Her switch holds with or without her PIN.
+  for (const token of [both, device]) {
+    expect(await leaves(token, 'bruno')).toEqual([200, { automatic: false }])
+    expect((await from(token, 'bruno')).status).toBe(403)
+  }
+  // Signed out, or never paired: refused, never with what unpairs the app.
+  for (const token of [`${tvCasa}.${'x'.repeat(43)}`, 'nobody', '']) {
+    expect((await from(token, 'bruno')).status).toBe(403)
+    expect(await leaves(token, 'bruno')).toEqual([200, { automatic: false }])
+  }
+  expect(await kept()).toHaveLength(3)
+})
+
+test('a phone signed in to her Conta reports as she does on the site', async () => {
+  const { send, kept } = await site(useFixture())
+  const auth = vi.spyOn(owners, 'authFromEnvironment').mockReturnValue({
+    oauth: {
+      verifyAccessToken: async (token: string) => ({
+        token,
+        clientId: 'phone',
+        scopes: [token === 'phone' ? 'finder' : 'mcp'],
+        extra: { owner: tvOwner },
+      }),
+    },
+  } as unknown as ReturnType<typeof owners.authFromEnvironment>)
+  onTestFinished(() => auth.mockRestore())
+  const status = async (token: string) => {
+    const report = { ...REPORT, client: 'phone' }
+    const headers = { origin: '', authorization: 'Bearer ' + token }
+    return (await send({ watchers: [], report }, headers)).status
+  }
+  expect(await status('phone')).toBe(204)
+  expect(await status('assistant')).toBe(403)
+  expect(await kept()).toMatchObject([{ account: 'Bruno' }])
+})
+
 test('only a page of this site sends one, in a form the engine takes and not too long', async () => {
   const { send, logIn, kept } = await site(useFixture())
   logIn()
@@ -236,7 +327,6 @@ test('only a page of this site sends one, in a form the engine takes and not too
     (await send(...sent)).status
   expect(await status(body, { origin: 'https://other.example' })).toBe(403)
   expect(await status(body, { 'sec-fetch-site': 'cross-site' })).toBe(403)
-  expect(await status(body, { authorization: 'Bearer casa.token' })).toBe(401)
   expect(await status('not json')).toBe(400)
   expect(await status([])).toBe(400)
   expect(await status({ watchers: [], report: { code: 'x' } })).toBe(400)

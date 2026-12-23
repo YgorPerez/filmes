@@ -156,6 +156,19 @@ test('a fixed failure comes back only with a report of a later version', async (
   expect(await state()).toBe('returned')
 })
 
+test('the app’s versions are numbers, so 1000 is later than 999', async () => {
+  const f = useFixture()
+  const app = { client: 'tv', device: undefined }
+  const { failure: id } = await keep(f, { ...app, version: '999' })
+  const admin = await asAdmin(f)
+  await f.ok(setFailureState(id, { state: 'fixed', version: '999' }), {}, admin)
+  expect((await keep(f, { ...app, version: '998' })).news).toBeNull()
+  expect((await keep(f, { ...app, version: '1000' })).news).toMatchObject({
+    state: 'returned',
+    fixedIn: '999',
+  })
+})
+
 test('only an admin reads the failures or sets a state, one of the known, and `fixed` says where', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

@@ -102,10 +102,17 @@ import {
   casaWatchers,
   defaultsChoices,
   parseHouseholdDefaults,
+  reportingDevice,
   householdDefaultsFromEngine,
   type DefaultsChoices,
 } from './households'
-import { clientIpHash, requestLimit, type Owner } from './owners'
+import {
+  authFromEnvironment,
+  clientIpHash,
+  FINDER_SCOPE,
+  requestLimit,
+  type Owner,
+} from './owners'
 import { ownerAuthor } from './people'
 import { spoiledOnFailure, visitorCache } from './open-page'
 import { visitorHome } from './visitor-home'
@@ -1185,9 +1192,31 @@ export async function servePlaybackToggle(
 /** A report is small: 40 steps and a file's name. */
 const MAX_BYTES = 32_768
 
-/** Who sends a report: the login, or the profiles a Casa's browser names,
- * once checked. A name from anyone else is only a claim. */
-async function senderOf(request: Request, owner: Owner | null, said: unknown) {
+/** Who asks: a login of the site or of the phone (her `finder` token), or a
+ * paired device by its Casa's token (#2930); neither for a visitor. A token of
+ * nobody is a refusal: its report would be kept as a stranger's. */
+async function senderOf(request: Request) {
+  const sent = request.headers.get('authorization')
+  if (sent === null) return { ...(await identity(request)), device: undefined }
+  const token = /^Bearer ([\w.-]+)$/i.exec(sent)?.[1] ?? ''
+  const phone = token.includes('.')
+    ? null
+    : await authFromEnvironment()
+        .oauth?.verifyAccessToken(token)
+        .catch(() => null)
+  if (phone?.scopes.includes(FINDER_SCOPE) && phone.extra?.['owner'])
+    return { owner: phone.extra['owner'] as Owner, device: undefined }
+  const device = await reportingDevice(token)
+  return device instanceof Response ? device : { owner: null, device }
+}
+
+/** Who was watching: the login, or the profiles a Casa's device names, once
+ * checked. A name from anyone else is only a claim. */
+async function watchersOf(
+  request: Request,
+  { owner, device }: Exclude<Awaited<ReturnType<typeof senderOf>>, Response>,
+  said: unknown,
+) {
   const watchers = Array.isArray(said)
     ? said
         .slice(0, 20)
@@ -1196,13 +1225,15 @@ async function senderOf(request: Request, owner: Owner | null, said: unknown) {
             typeof w === 'string' && /^[a-z\d-]{1,100}$/.test(w),
         )
     : []
-  return owner
-    ? // On her own login, whoever else she names only matters if a child.
-      {
-        watchers: [owner.person, ...watchers],
-        as: { owner: owner.person },
-      }
-    : { watchers: await casaWatchers(request, watchers), as: undefined }
+  if (owner)
+    // On her own login, whoever else she names only matters if a child.
+    return {
+      watchers: [owner.person, ...watchers],
+      as: { owner: owner.person },
+    }
+  return device
+    ? device.watchers(watchers)
+    : { watchers: await casaWatchers(request, watchers) }
 }
 
 /** Whether a client may send on its own what failed: the server takes
@@ -1210,10 +1241,16 @@ async function senderOf(request: Request, owner: Owner | null, said: unknown) {
  * again as each report arrives. */
 async function reportsLeave({
   watchers,
+  asked = watchers,
   as,
-}: Awaited<ReturnType<typeof senderOf>>) {
+}: {
+  watchers: string[]
+  /** Whose switch counts, when not only theirs. */
+  asked?: string[]
+  as?: { owner: string }
+}) {
   if (serverEnv().FILMES_FAILURE_REPORTS !== 'on') return false
-  const leave = await appEngine().run(failureReportsLeave(watchers), as)
+  const leave = await appEngine().run(failureReportsLeave(asked), as)
   if (leave.exitCode === 0) return leave.output
   logEngineError(leave)
   return false
@@ -1222,7 +1259,8 @@ async function reportsLeave({
 const HOUR = 3_600_000
 
 /** What one device may send: a client's address and the Conta logged in on
- * it, since a phone's address may be shared by many. In memory only. */
+ * it, or the Casa's device, since a phone's address may be shared by many. In
+ * memory only. */
 const deviceLimit = requestLimit({ max: 30, windowMs: HOUR, waitMs: HOUR })
 
 async function bodyOf(request: Request) {
@@ -1249,25 +1287,26 @@ function withTorrent(report: unknown) {
  * the query (`quem`, one each). `POST`: one report, with
  * who was watching (`watchers`) beside it (`report`). */
 export async function serveFailureReports(request: Request) {
-  const { owner, origin } = await identity(request)
+  const from = await senderOf(request)
   if (request.method === 'GET') {
+    if (from instanceof Response) return reply({ automatic: false })
     const said = new URL(request.url).searchParams.getAll('quem')
     return reply({
-      automatic: await reportsLeave(await senderOf(request, owner, said)),
+      automatic: await reportsLeave(await watchersOf(request, from, said)),
     })
   }
-  // A device's token has no reader here yet (#2930): without one, its
-  // report would be kept as a stranger's.
-  if (request.headers.has('authorization'))
-    return reply({ error: 'unauthorized' }, 401)
-  if (!fromThisSite(request, origin)) return reply({}, 403)
-  const device = `${clientIpHash(request)} ${owner?.person ?? ''}`
+  if (from instanceof Response) return from
+  // No page can make a browser send a token of the app.
+  if ('origin' in from && !fromThisSite(request, from.origin))
+    return reply({}, 403)
+  const who = from.owner?.person ?? from.device?.id ?? ''
+  const device = `${clientIpHash(request)} ${who}`
   if (deviceLimit.waiting(device, Date.now()))
     return reply({ error: 'busy' }, 429)
   deviceLimit.count(device, Date.now())
   const body = await bodyOf(request)
   if (!body) return invalid()
-  const sender = await senderOf(request, owner, body.watchers)
+  const sender = await watchersOf(request, from, body.watchers)
   if (!(await reportsLeave(sender))) return reply({ error: 'reports_off' }, 403)
   const kept = await appEngine().run(
     keepFailureReport({
