@@ -99,8 +99,8 @@ async function labelsOf(engine: Engine, fields: Record<string, string[]>) {
       ...(fields[exclude] ?? []),
       ...((group === 'tags' && fields.tags) || []),
     ])
-    return [...values].map(async (value) =>
-      (await find(engine, value)).filter(([id]) => id === value),
+    return [...values].map((value) =>
+      find(engine, value).then((found) => found.filter(([id]) => id === value)),
     )
   })
   const [cards, named] = await Promise.all([

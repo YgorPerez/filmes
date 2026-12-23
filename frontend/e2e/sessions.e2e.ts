@@ -2402,7 +2402,7 @@ test('Editar o pedido saved with no change keeps every value (#2980)', async ({
   const id = await openIdAsBruno({
     attendees: ['bruno', 'iara'],
     count: 3,
-    request: 'algo bom',
+    request: 'tudo de uma vez',
     moods: ['leve'],
     onlyMoods: ['leve'],
     noMoods: ['tenso'],
