@@ -94,6 +94,46 @@ function usePageShowControls(page: FilmPage, view: TitlePage | null) {
   )
 }
 
+/** What she reads of the title: the synopsis, "Por que" and the rest. */
+function Reading({
+  page,
+  view,
+  done,
+  people,
+  show,
+}: {
+  page: FilmPage
+  view: TitlePage | null
+  done?: ShowDone
+  people?: ReactNode
+  show: ReturnType<typeof usePageShowControls>
+}) {
+  return (
+    <div className={READ}>
+      <FilmSynopsis page={page} />
+      {hasWhy(page.viewer) && (
+        <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
+      )}
+      {people}
+      {page.kind === 'show' && (
+        <ShowSeasons
+          show={show}
+          page={page}
+          done={done}
+          viewerProgress={view?.progress}
+        />
+      )}
+      {view?.friends && (
+        <FriendsWatched friends={view.friends} kind={page.kind} />
+      )}
+      {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
+      <FilmCollectionsAndReviews page={page} />
+      <FilmViewDetails details={fichaOf(page)} />
+      <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+    </div>
+  )
+}
+
 export function FilmView({
   page,
   view = null,
@@ -135,30 +175,13 @@ export function FilmView({
             <OwnPart page={page} address={address} notice={own.notice} />
             <FilmViewWatch providers={view?.watch ?? null} />
           </div>
-          <div className={READ}>
-            <FilmSynopsis page={page} />
-            {hasWhy(page.viewer) && (
-              <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
-            )}
-            {session?.people}
-            {page.kind === 'show' && (
-              <ShowSeasons
-                show={show}
-                page={page}
-                done={done}
-                viewerProgress={view?.progress}
-              />
-            )}
-            {view?.friends && (
-              <FriendsWatched friends={view.friends} kind={page.kind} />
-            )}
-            {view?.social && (
-              <FilmSocial social={view.social} kind={page.kind} />
-            )}
-            <FilmCollectionsAndReviews page={page} />
-            <FilmViewDetails details={fichaOf(page)} />
-            <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
-          </div>
+          <Reading
+            page={page}
+            view={view}
+            done={done}
+            people={session?.people}
+            show={show}
+          />
         </div>
       </div>
     </article>
