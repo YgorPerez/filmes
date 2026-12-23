@@ -215,7 +215,12 @@ test('the phone hears where the TV is, on connecting and on change', async () =>
   const { tv, phone } = await controlled()
   const field = { secret: true, numeric: true, label: 'PIN' }
   const volume = { fixed: false, level: 3, max: 15, muted: false }
-  tv.say({ type: 'screen', at: 'app', field: { ...field, value: '12' }, volume })
+  tv.say({
+    type: 'screen',
+    at: 'app',
+    field: { ...field, value: '12' },
+    volume,
+  })
   const screen = { type: 'screen', at: 'app', field, volume }
   expect(await phone.next('screen')).toEqual(screen)
   phone.say({ type: 'control', id: 'tv-da-sala' })
