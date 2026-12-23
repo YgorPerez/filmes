@@ -1,0 +1,213 @@
+// What `failures.ts` says of a Relatório de falha (#2932): what of it this PC can repeat, and the part that may go
+// to the public repository. Pure: the machine and the report come from the caller.
+
+import type { FailureReport } from '@filmes/engine'
+import { AUDIO_LANGUAGES } from '@filmes/engine'
+import { languageBase } from '@filmes/finder/source-details'
+
+/** What this PC has to repeat a failure with. */
+export type Machine = {
+  /** Installed browsers by engine, with their version. */
+  browsers: Partial<
+    Record<'blink' | 'gecko' | 'webkit', { name: string; version: string }>
+  >
+  system: string
+  /** The Android emulators, by name. */
+  emulators: readonly string[]
+  /** The checkout's commit. */
+  commit: string
+}
+
+/** One thing of the report that this PC does not have. */
+export type Unmatched = {
+  what: string
+  reported: string | null
+  here: string | null
+}
+
+/** The report's play, over a title of the fixture. */
+export type Play = {
+  page: string
+  target: { film: string; season?: number; episode?: number }
+  /** In seconds. */
+  position: number
+  /** The languages chosen, as the Perfil de reprodução names them. */
+  audio?: (typeof AUDIO_LANGUAGES)[number]
+  subtitle?: (typeof AUDIO_LANGUAGES)[number]
+  browser: string | null
+}
+
+const known = (language: string | undefined) =>
+  language === undefined
+    ? undefined
+    : AUDIO_LANGUAGES.find((l) => languageBase(l) === languageBase(language))
+
+export const playOf = (report: FailureReport, machine: Machine): Play => {
+  const episode = report.episodeId !== undefined || report.season !== undefined
+  const audio = known(report.audio)
+  const subtitle = known(report.subtitle)
+  return {
+    page: episode ? '/serie/tt9050703' : '/filme/tt9000102',
+    target: episode
+      ? { film: 'tt9050703', season: 1, episode: 2 }
+      : { film: 'tt9000102' },
+    position: report.position ?? 0,
+    ...(audio && { audio }),
+    ...(subtitle && { subtitle }),
+    browser: browserFor(report, machine)?.name ?? null,
+  }
+}
+
+const browserFor = ({ client, device }: FailureReport, machine: Machine) =>
+  client === 'site'
+    ? machine.browsers[device?.engine as keyof Machine['browsers']]
+    : undefined
+
+/** The browser of a report of the site, or the emulator of the app's. */
+function clientGaps(report: FailureReport, machine: Machine): Unmatched[] {
+  const { client, device = {} } = report
+  if (client !== 'site') {
+    const emulator = machine.emulators.find(
+      (name) => /tv/i.test(name) === (client === 'tv'),
+    )
+    // The local site plays the file; the app's own player is another.
+    return [{ what: 'app', reported: client, here: emulator ?? null }]
+  }
+  const here = browserFor(report, machine)
+  const reported = [device.browser, device.browserVersion]
+    .filter(Boolean)
+    .join(' ')
+  const same =
+    here !== undefined &&
+    here.name === device.browser &&
+    device.browserVersion !== undefined &&
+    here.version.split('.')[0] === device.browserVersion.split('.')[0]
+  return same
+    ? []
+    : [
+        {
+          what: 'browser',
+          reported: reported || null,
+          here: here ? `${here.name} ${here.version}` : null,
+        },
+      ]
+}
+
+function deviceGaps(
+  { client, device = {}, version }: FailureReport,
+  machine: Machine,
+): Unmatched[] {
+  const gaps: Unmatched[] = []
+  if (device.system !== machine.system)
+    gaps.push({
+      what: 'system',
+      reported:
+        [device.system, device.systemVersion].filter(Boolean).join(' ') || null,
+      here: machine.system,
+    })
+  if (device.kind !== 'desktop')
+    gaps.push({
+      what: 'device',
+      reported: device.kind ?? null,
+      here: 'desktop',
+    })
+  if (device.network === 'cellular')
+    gaps.push({ what: 'network', reported: 'cellular', here: 'this PC’s' })
+  const commit = client === 'site' ? version?.split('-')[1] : undefined
+  if (!commit || !machine.commit.startsWith(commit))
+    gaps.push({
+      what: 'version',
+      reported: version ?? null,
+      here: machine.commit.slice(0, 9),
+    })
+  return gaps
+}
+
+function trackGaps(report: FailureReport): Unmatched[] {
+  return (['audio', 'subtitle'] as const).flatMap((what) => {
+    const reported = report[what]
+    return reported === undefined || known(reported) !== undefined
+      ? []
+      : [{ what, reported, here: null }]
+  })
+}
+
+function sourceGaps({ file, steps = [] }: FailureReport): Unmatched[] {
+  const gaps: Unmatched[] = []
+  if (file?.route === 'torrent')
+    gaps.push({ what: 'route', reported: 'torrent', here: 'debrid' })
+  if (steps.some((s) => s.step === 'conversion'))
+    gaps.push({ what: 'conversion', reported: 'asked', here: null })
+  return gaps
+}
+
+/** What the prepared case does not repeat, for the reader to weigh. */
+export const unmatchedOf = (
+  report: FailureReport,
+  machine: Machine,
+): Unmatched[] => [
+  ...clientGaps(report, machine),
+  ...deviceGaps(report, machine),
+  ...trackGaps(report),
+  ...sourceGaps(report),
+]
+
+const line = (label: string, values: readonly unknown[]) => {
+  const said = values.filter((v) => v !== undefined && v !== false)
+  return said.length > 0
+    ? [`- ${label}: ${said.map((v) => `\`${String(v)}\``).join(' ')}`]
+    : []
+}
+
+type Step = NonNullable<FailureReport['steps']>[number]
+
+const stepLine = (s: Step) =>
+  `  - ${[
+    s.ago !== undefined && `-${(s.ago / 1000).toFixed(1)} s`,
+    ...[s.step, s.reason, s.format, s.origin, s.language, s.status].map(
+      (v) => v !== undefined && `\`${v}\``,
+    ),
+    s.duration !== undefined && `${s.duration} ms`,
+  ]
+    .filter((v) => v !== false)
+    .join(' ')}`
+
+/** The technical part, for an issue or a PR. Each field is named here, so one
+ * that the report gains stays private until someone adds it. Never the title,
+ * the Conta, the file's name, hash or size, nor the time. */
+export function publicSummary({
+  id,
+  failure,
+  report,
+}: {
+  id: number
+  failure: number
+  report: FailureReport
+}): string {
+  const { device = {}, file = {}, steps = [] } = report
+  return [
+    `Failure ${failure}, report ${id}`,
+    '',
+    ...line('What', [report.operation, report.code, report.status]),
+    ...line('Client', [report.client, report.version]),
+    ...line('Browser', [device.browser, device.browserVersion, device.engine]),
+    ...line('System', [device.system, device.systemVersion]),
+    ...line('Device', [device.kind, device.network]),
+    ...line('File', [file.container, file.codec, file.resolution]),
+    ...line('Source', [file.provider, file.route]),
+    ...line('Audio in the file', file.audio ?? []),
+    ...line('Subtitles in the file', file.subtitles ?? []),
+    ...line('Position', [
+      report.position !== undefined && `${report.position} s`,
+    ]),
+    ...line('Chosen audio', [report.audio]),
+    ...line('Chosen subtitle', [report.subtitle]),
+    ...(file.link
+      ? line(
+          'Link',
+          Object.entries(file.link).map(([name, value]) => `${name}=${value}`),
+        )
+      : []),
+    ...(steps.length > 0 ? ['- Last steps:', ...steps.map(stepLine)] : []),
+  ].join('\n')
+}

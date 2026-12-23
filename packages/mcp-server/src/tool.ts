@@ -72,6 +72,19 @@ export const withFilmFacts = <F extends { readonly id: string }>(
 // `export default defineTool({...})`, listed in `tools/index.ts`. A tool is
 // only data and an engine operation; the server (`server.ts`) runs it.
 
+/** A temporary link to the file of a Relatório de falha (#2932), which only
+ * the app can ask the Casa's debrid for. A refusal says why in a word. */
+export interface FailureLinks {
+  /** The link encrypted with `key`, and the ticket that deletes it. */
+  readonly open: (
+    file: { infoHash: string; fileIndex?: number; name?: string },
+    key: string,
+  ) => Promise<{ link: string; ticket: string } | { error: string }>
+  readonly close: (
+    ticket: string,
+  ) => Promise<{ deleted: true } | { error: string }>
+}
+
 /** What the server gives a tool besides its input. */
 export interface ToolContext {
   /** Sends a progress notification, when the client asked for them (a
@@ -85,6 +98,9 @@ export interface ToolContext {
    * runs in the app; absent otherwise (stdio), where they run on the
    * engine. */
   readonly adminJobs?: AdminJobs
+  /** The links `failure_link` opens and deletes, when the server runs in
+   * the app. */
+  readonly failureLinks?: FailureLinks
 }
 
 export interface Tool<Input extends z.ZodObject = z.ZodObject> {
