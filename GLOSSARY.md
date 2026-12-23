@@ -182,6 +182,17 @@ Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O Q
 **Controle remoto** [controller, `Controller`]:
 Um celular ou navegador autorizado pela TV para comandar a reprodução de uma Casa. A aprovação vale durante a exibição [viewing, `Viewing`] para os mesmos Presentes. A TV que pode receber comandos é o receptor [target, `target`].
 
+**Conectar celular** [`invite`, `claim`]:
+A TV mostra um QR com um código de um uso só, que vence em minutos. O celular da mesma Casa que o lê [claim, `claim`] vira um controle remoto dela, sem aprovação na TV (#3034).
+_Evitar_: parear o celular, Receber do celular
+
+**Controle lembrado** [remembered remote, `RememberedRemote`, `remotes`]:
+Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados". Vale para uma Casa (#3034).
+_Evitar_: celular pareado, controle aprovado
+
+**QR do Finder** [Finder QR, `FinderQr`]:
+Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`tv`), o de Conectar celular (`control`), o da autorização de administração (`admin`) e o Link da Sessão (`session`). O leitor do app recusa qualquer outro (#3034).
+
 **TV pareada** [TV device, `TvDevice`, `deviceToken`]:
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
