@@ -41,6 +41,7 @@ import {
 } from '../people/Person.ts'
 import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
 import { pyRound, pyIsoDate } from '../compat/text.ts'
+import { warmTaste } from '../recommendation/similarity.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
 import {
@@ -1053,32 +1054,61 @@ export const accountShelves = Effect.fnUntraced(function* (person: string) {
   })
 })
 
-/** How many homes are computed ahead: each costs some 20 s of the VPS's one
- * vCPU, and the first ones hold the deploy's swap. */
-const WARM_HOMES = 5
+/** How many homes are computed before the deploy's swap: each costs some
+ * 13 s of the VPS's one vCPU, and these hold it. */
+const HOMES_BEFORE_SWAP = 5
 
-/** The Pessoas who last gave a Nota, listed or watched a film. */
+/** The Pessoas with a taste, who last gave a Nota, listed or watched a film
+ * first. */
 const RECENT_TASTE = `SELECT pessoa FROM (
     SELECT pessoa, data FROM notas
     UNION ALL SELECT pessoa, data FROM watchlist
     UNION ALL SELECT pessoa, data FROM ja_visto
-  ) GROUP BY pessoa ORDER BY max(data) DESC, pessoa LIMIT ?`
+  ) GROUP BY pessoa ORDER BY max(data) DESC, pessoa`
 
-/** Computes today's home rows of the Pessoas most active, one at a time
- * (#2795), so their first load finds them ready. One whose rows fail is
- * skipped. Gives how many homes are ready. */
-export const warmHomes = Effect.gen(function* () {
+const recentTaste = Effect.gen(function* () {
+  const rows = yield* (yield* Sqlite).read((db) => db.all(RECENT_TASTE))
+  return rows.map((row) => text(row, 'pessoa'))
+})
+
+/** Computes today's home rows of `people`, one at a time (#2795), so their
+ * first load finds them ready. One whose rows fail is skipped. Gives how
+ * many homes are ready. */
+const warmHomesOf = Effect.fnUntraced(function* (people: readonly string[]) {
   const { today } = yield* Run
-  const people = yield* (yield* Sqlite).read((db) =>
-    db.all(RECENT_TASTE, WARM_HOMES),
-  )
   let ready = 0
-  for (const row of people) {
+  for (const person of people) {
     const titles = Effect.gen(function* () {
-      const viewer = yield* resolvePerson(text(row, 'pessoa'))
+      const viewer = yield* resolvePerson(person)
       return yield* homeTitles(viewer, profileLimit(viewer, today))
     })
     if (yield* Effect.isSuccess(titles)) ready++
+  }
+  return ready
+})
+
+/** The homes of the Pessoas most active, before the swap. */
+export const warmHomes = Effect.flatMap(recentTaste, (people) =>
+  warmHomesOf(people.slice(0, HOMES_BEFORE_SWAP)),
+)
+
+/** The homes left, once the app serves (#3168): a release empties the
+ * cache, and each of these Pessoas waited some 20 s for her rows after it. */
+export const warmOtherHomes = Effect.flatMap(recentTaste, (people) =>
+  warmHomesOf(people.slice(HOMES_BEFORE_SWAP)),
+)
+
+/** Reads each Pessoa's taste neighbours on the app's own thread (#3168):
+ * the homes read them in the worker's, which ends with the job, and her
+ * first title page then read them again. Gives how many were read. */
+export const warmTastes = Effect.gen(function* () {
+  const { today } = yield* Run
+  const { weights } = yield* Environment
+  const sqlite = yield* Sqlite
+  let ready = 0
+  for (const person of yield* recentTaste) {
+    const read = sqlite.read((db) => warmTaste(db, person, weights, today))
+    if (yield* Effect.isSuccess(read)) ready++
   }
   return ready
 })
@@ -1087,14 +1117,15 @@ export const warmHomes = Effect.gen(function* () {
  * backup and the evening's last Nota. */
 const WARM_HOUR = 5
 
-/** `warmHomes` every day at 05:00, forever, each in a request of its own;
- * `report` hears how many are ready. */
+/** Every home, and the taste neighbours, every day at 05:00, forever, each
+ * day in a request of its own; `report` hears how many homes are ready. */
 export const warmHomesDaily = (report: (ready: number) => void) =>
   Effect.forever(
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       yield* sleepWithoutHolding(delayToHour(now, WARM_HOUR))
-      yield* warmHomes.pipe(
+      yield* warmTastes.pipe(
+        Effect.andThen(Effect.flatMap(recentTaste, warmHomesOf)),
         Effect.provide(Run.layer),
         Effect.map(report),
         Effect.catchCause((cause) =>
