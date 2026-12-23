@@ -659,8 +659,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão ou um filme, com um tipo: o Lembrete, o Convite ou o Chegou. Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou, que não é de Sessão, guarda na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`) ou a página do filme (`film`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão ou um filme, com um tipo: o Lembrete, o Convite ou o Chegou. Um quarto tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou, que não é de Sessão, guarda na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`) ou a página do filme (`film`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:

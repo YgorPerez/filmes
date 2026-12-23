@@ -11,7 +11,7 @@ import { SqliteError } from '../sqlite/Sqlite.ts'
 // deletes what expired before it reads or writes, and so does the process once an hour, so nothing outlives its
 // time on a quiet server. `secure_delete` zeroes the bytes.
 
-/** How many days a report is kept, the day it came included. */
+/** How many days a report is kept, the day it failed included. */
 const KEPT_DAYS = 30
 
 /** Append a migration; never edit an applied one. During a deploy the image
@@ -60,6 +60,20 @@ const MIGRATIONS: readonly string[] = [
   'ALTER TABLE failures ADD COLUMN lacking TEXT',
   // Whether the server itself or a Conta ever reported it (#2923).
   'ALTER TABLE failures ADD COLUMN vouched INTEGER NOT NULL DEFAULT 0',
+  // The last day the admins were told of it; null while its last news was told to nobody.
+  `
+  ALTER TABLE failures ADD COLUMN told_on TEXT;
+  UPDATE failures SET told_on = first_on;
+  `,
+  // Every request the server failed, also the ones that only counted: the page's report of each finds its Falha.
+  `
+  CREATE TABLE requests (
+    request TEXT PRIMARY KEY,
+    failure INTEGER NOT NULL,
+    day TEXT NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX requests_day ON requests (day);
+  `,
 ]
 
 const open = (path: string) => {
@@ -74,10 +88,15 @@ const open = (path: string) => {
   return db
 }
 
-const expire = (db: DatabaseSync, today: string) =>
-  db
-    .prepare('DELETE FROM reports WHERE day <= date(?, ?)')
-    .run(today, `-${KEPT_DAYS} days`)
+/** A report's `day` is the one it failed on, also for one that waited on the
+ * device. */
+const expire = (db: DatabaseSync, today: string) => {
+  for (const table of ['reports', 'requests'])
+    db.prepare(`DELETE FROM ${table} WHERE day <= date(?, ?)`).run(
+      today,
+      `-${KEPT_DAYS} days`,
+    )
+}
 
 /** `run` on the reports kept today and the Falhas, in one write transaction,
  * and `after` once it is committed. All synchronous. */

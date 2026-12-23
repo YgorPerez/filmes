@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { failedRequest } from './error-facts.ts'
-import { WAITING, type PageFailure } from './failure-report.ts'
+import {
+  describePlaying,
+  receiveFailures,
+  reportFailure,
+  WAITING,
+  type PageFailure,
+} from './failure-report.ts'
 import { browserOf, siteFailures } from './web-failure-report.ts'
 
 const AGENTS: [agent: string, (string | undefined)[]][] = [
@@ -63,7 +69,8 @@ function device() {
   const kept = new Map<string, string>()
   const state = {
     online: true,
-    automatic: true,
+    /** null while the server cannot tell. */
+    automatic: true as boolean | null,
     status: 204,
     who: 'lia' as string | undefined,
     took: [] as { watchers: string[]; report: Record<string, unknown> }[],
@@ -80,7 +87,11 @@ function device() {
   const fetch = (_: string, init?: { body: string }) => {
     if (!state.online) return Promise.reject(new TypeError('Failed to fetch'))
     if (!init)
-      return Promise.resolve(Response.json({ automatic: state.automatic }))
+      return Promise.resolve(
+        state.automatic === null
+          ? Response.json({ automatic: false }, { status: 503 })
+          : Response.json({ automatic: state.automatic }),
+      )
     if (state.status === 204)
       state.took.push(JSON.parse(init.body) as (typeof state.took)[number])
     return Promise.resolve(new Response(null, { status: state.status }))
@@ -95,6 +106,8 @@ function device() {
     waiting: () =>
       JSON.parse(kept.get(WAITING) ?? '[]') as Record<string, unknown>[],
     flush: reports.flush,
+    send: reports.send,
+    leave: (rows: object[]) => void kept.set(WAITING, JSON.stringify(rows)),
     /** Reports a failure and waits until it left or waits. */
     fail: async (failure: PageFailure) => {
       reports.send(failure, [])
@@ -158,6 +171,62 @@ void test('a server that is busy keeps it waiting, and one that refuses it does 
   state.status = 400
   await flush()
   assert.deepEqual(waiting(), [])
+})
+
+void test('while the server cannot say whether it may leave it waits, and a no deletes it', async () => {
+  const { fail, state, waiting, flush } = device()
+  state.automatic = null
+  await fail({ operation: 'page', error: at(OURS) })
+  assert.equal(waiting().length, 1)
+  state.automatic = false
+  await flush()
+  assert.deepEqual(waiting(), [])
+  assert.deepEqual(state.took, [])
+})
+
+void test('what a page that could not load this left is told as any other error, or dropped', async () => {
+  const { flush, leave, state, waiting } = device()
+  const row = (error: Error, when: number) => ({
+    at: when,
+    version: 'V1',
+    who: 'lia',
+    watchers: [],
+    failure: { operation: 'page', route: '/' },
+    raw: { name: error.name, message: error.message, stack: error.stack },
+  })
+  const now = Date.now()
+  leave([
+    row(at(OURS), now),
+    row(at('chrome-extension://abc/x.js:1:1'), now + 1),
+    row(at(OURS, new DOMException('stopped', 'AbortError')), now + 2),
+    { ...row(at(OURS), now + 3), raw: undefined },
+    row(at(OURS), now + 4),
+  ])
+  await flush()
+  assert.equal(state.took.length, 1)
+  assert.partialDeepStrictEqual(state.took[0]?.report, {
+    code: 'type_error',
+    reason: 'not_a_function',
+    times: 2,
+    stack: ['film-AbCdEf12.js:1:20'],
+  })
+  assert.doesNotMatch(JSON.stringify(state.took), /raw|is not a function/)
+  assert.deepEqual(waiting(), [])
+})
+
+void test('nothing is said while a file of her own is on the player', async () => {
+  const { send, state, flush } = device()
+  const stop = receiveFailures({ leaves: async () => true, send })
+  const error = () => reportFailure({ operation: 'page', error: at(OURS) })
+  const close = describePlaying(() => null)
+  error()
+  await flush()
+  assert.deepEqual(state.took, [])
+  close()
+  error()
+  await flush()
+  stop()
+  assert.equal(state.took.length, 1)
 })
 
 void test('only the newest 20 wait', async () => {

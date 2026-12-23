@@ -349,7 +349,7 @@ test('what this PC cannot match is said: the file, the browser, the app, the dev
   const asked = realDebrid({ status: 'error' })
   const phone = {
     client: 'phone',
-    version: '2.0.0',
+    version: '1100',
     audio: 'pol',
     device: {
       kind: 'phone',
@@ -367,7 +367,7 @@ test('what this PC cannot match is said: the file, the browser, the app, the dev
     { what: 'system', reported: 'android 16.0', here: 'linux' },
     { what: 'device', reported: 'phone', here: 'desktop' },
     { what: 'network', reported: 'cellular', here: 'this PC’s' },
-    { what: 'version', reported: '2.0.0', here: COMMIT },
+    { what: 'version', reported: '1100', here: COMMIT },
     { what: 'audio', reported: 'pol', here: null },
     { what: 'conversion', reported: 'asked', here: null },
     { what: 'file', reported: 'no_source', here: null },

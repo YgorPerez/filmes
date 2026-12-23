@@ -85,17 +85,6 @@ export type PageFailure = {
   stack?: string[]
 }
 
-/** Where `error` came from: each built file with its line and column, the
- * innermost first, and nothing of what the error says. */
-export function stackOf(error: unknown): string[] {
-  const { stack, message } = (error ?? {}) as Partial<Error>
-  return (
-    String(stack)
-      .replace(String(message), '')
-      .match(/[\w.$~-]+\.m?js:\d+:\d+/g) ?? []
-  ).slice(0, 12)
-}
-
 /** Who was watching, by slug: only the server says whose report it is. */
 export type FailureReceiver = {
   /** Whether a report about `watchers` may leave on its own. */
@@ -129,6 +118,9 @@ export type WaitingFailure = {
     }
   /** How many times it failed. */
   times?: number
+  /** The error of a page that could not load what tells it: this device's
+   * alone, until the next page takes its facts and deletes it. */
+  raw?: unknown
 }
 
 /** What a page knows of itself as something fails: its route, with the
@@ -138,20 +130,20 @@ export type FailurePage = {
   who?: string | undefined
 }
 
-/** A failure ready to wait. Of an `error` only the place goes. */
+/** A failure ready to wait, with its `error` left out. */
 export function waitingOf(
-  { error, ...said }: PageFailure | (Failure & { error?: undefined }),
+  failed: PageFailure | (Failure & { error?: undefined }),
   watchers: readonly string[],
   version: string,
   { who, route }: FailurePage,
 ): WaitingFailure {
-  const place = error !== undefined && { code: 'error', stack: stackOf(error) }
+  const { error: _, ...said } = failed
   return {
     at: Date.now(),
     version,
     who,
     watchers,
-    failure: { route, ...place, ...said },
+    failure: { route, ...said },
   }
 }
 
@@ -175,13 +167,14 @@ export const saveWaiting = (failures: WaitingFailure[]) =>
   localStorage.setItem(WAITING, JSON.stringify(failures.slice(-20)))
 
 /** Says that something failed. It never waits, throws or answers, so what
- * failed goes on the same whether or not a report leaves. */
+ * failed goes on the same whether or not a report leaves. With a file of her
+ * own on the player, nothing at all is said (#2923). */
 export function reportFailure(
   failure: Failure | PageFailure,
   watchers: readonly string[] = [],
 ) {
   try {
-    receive?.send(failure, watchers)
+    if (playingNow() !== null) receive?.send(failure, watchers)
   } catch {
     /* A report that fails is not a failure to report. */
   }

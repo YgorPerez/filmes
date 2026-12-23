@@ -1838,10 +1838,30 @@ const siteLinkGuesses = attemptLimit(SITE_LINK_GUESSES)
  * Nginx takes from `CF-Connecting-IP` only on a connection from Cloudflare
  * (`nginx/cloudflare-ips.conf`, #893). Without the header (no Nginx in
  * front), one bucket. */
-export function clientIpHash(request: Request) {
+export const clientIpHash = (request: Request) => hash(clientIp(request))
+
+function clientIp(request: Request) {
   const forwarded = request.headers.get('x-forwarded-for') ?? ''
-  const ip = forwarded.split(',').at(-1)?.trim() || 'local'
-  return hash(ip)
+  return forwarded.split(',').at(-1)?.trim() || 'local'
+}
+
+/** As `clientIpHash`, with an IPv6 address counted by its /64: that is what
+ * one connection is given, and it may write from any address in it. */
+export function clientNetworkHash(request: Request) {
+  const ip = clientIp(request)
+  // `::ffff:203.0.113.7` is an IPv4 one.
+  if (!ip.includes(':') || ip.includes('.'))
+    return hash(ip.split(':').at(-1) ?? ip)
+  const [start = [], end = []] = ip
+    .split('::')
+    .map((part) => part.split(':').filter(Boolean))
+  const zeros = Array.from<string>({
+    length: Math.max(0, 8 - start.length - end.length),
+  }).fill('0')
+  const network = [...start, ...zeros, ...end]
+    .slice(0, 4)
+    .map((group) => parseInt(group, 16))
+  return hash(network.join(':'))
 }
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
@@ -1928,6 +1948,11 @@ export class Auth {
     const row = db.session(sessionHash, this.now())
     if (!row) return null
     return { email: row.email, account: row.account, hash: sessionHash }
+  }
+
+  /** Whether the browser brings a login's cookie, live or not. */
+  bringsLogin(request: Request) {
+    return Boolean(readCookie(request, this.sessionName))
   }
 
   confirmed(request: Request, scope: string) {

@@ -83,21 +83,26 @@ test('the page’s report and the server’s of the same request are one Falha, 
   expect(server.news).not.toBeNull()
   const met = await keep(f, page, as)
   expect(met).toMatchObject({ failure: server.failure, news: null })
-  const again = REQUEST.replace('0', '1')
-  // Within minutes the server's only counts, and the page still finds it.
-  expect(await keep(f, { ...SERVER, request: again })).toMatchObject({
-    id: server.id,
-  })
-  expect(await keep(f, { ...page, request: again }, as)).toMatchObject({
-    failure: server.failure,
-  })
+  // Within minutes the server's only count, and the page of each finds it, in
+  // any order.
+  const again = ['1', '2'].map((n) => REQUEST.replace('0', n))
+  for (const request of again)
+    expect(await keep(f, { ...SERVER, request })).toMatchObject({
+      id: server.id,
+    })
+  for (const request of again)
+    expect(await keep(f, { ...page, request }, as)).toMatchObject({
+      failure: server.failure,
+      news: null,
+    })
+  expect(await f.ok(failures, {}, admin)).toHaveLength(1)
   expect(await f.ok(failure(server.failure), {}, admin)).toMatchObject({
     client: 'server',
-    count: 2,
+    count: 3,
     accounts: 1,
     reports: [
       { account: 'Lia Nova', report: { client: 'site' } },
-      { account: null, report: { client: 'server', request: again } },
+      { account: null, report: { client: 'server' } },
     ],
   })
 })

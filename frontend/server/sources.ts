@@ -4,7 +4,7 @@ import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { withPublicTrackers } from './live-seeds'
-import { playbackFile } from './playback-file'
+import { playbackFile, rememberListing } from './playback-file'
 import type { PlaybackRoute, Standing } from './playback-aggregates'
 import {
   AddonFailure,
@@ -122,7 +122,9 @@ export async function discover(
   }
   if (!replies.some((r) => r.status === 'fulfilled'))
     throw new AddonFailure('addon_unavailable')
-  return [...found.values()].map(withPublicTrackers)
+  const streams = [...found.values()].map(withPublicTrackers)
+  rememberListing(media.film, streams)
+  return streams
 }
 
 export type Ranking = {

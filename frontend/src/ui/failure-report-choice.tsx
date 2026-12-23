@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FailureReportChoice } from '@filmes/engine'
+import { SETTINGS } from '@filmes/finder/settings'
 import { saveFailureReportChoice } from '#/content/failure-reports'
 import { ownerQuery, type ownerView } from '#/content/owner'
 import { ACCOUNT_PAGE } from '#/content/paths'
@@ -118,8 +119,8 @@ export function FailureReportSwitch({
   return (
     <Panel
       id={SWITCH_SPOT}
-      title="Relatórios de falha"
-      lead="Quando um filme não abre ou algo quebra, o Finder manda um relatório ao nosso servidor, com o título, o arquivo, o aparelho e os últimos passos, para a gente repetir a falha e consertar. Só a administração lê, e ele é apagado em 30 dias."
+      title={SETTINGS.reports.title}
+      lead={SETTINGS.reports.lead}
     >
       {on === undefined ? (
         <Alert>Não deu para ler esta escolha agora. Recarregue a página.</Alert>

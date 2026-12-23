@@ -4806,22 +4806,47 @@ function browserProfiles({ access }: SharedSession) {
   return appEngine().run(sharedProfiles(access, [...access.proofs.values()]))
 }
 
-/** The profiles of the Casa's browser among `people`, for a Relatório de
- * falha (#2924): none unless every one is of this Casa and unlocked here, and
- * null for a browser with no Casa. */
-export async function casaWatchers(request: Request, people: string[]) {
+/** Who was watching on a Casa's browser or device, for a Relatório de falha. */
+export type ReportViewers = {
+  /** The ones the report may name: none unless every one is of this Casa and
+   * unlocked here. */
+  watchers: string[]
+  /** Whose switches must all be on (#2923): hers though she is locked, and
+   * everyone's when nobody is named, since any of them may be there. None can
+   * say for someone who is not of this Casa. */
+  asked: string[] | null
+}
+
+function reportViewers(
+  people: string[],
+  roster: readonly { person: string; locked?: boolean }[],
+): ReportViewers {
+  const known = selectedProfiles(people, roster)
+  const asked = people.length > 0 ? known : roster
+  return {
+    watchers: known?.some((p) => p.locked === true) === false ? people : [],
+    asked: asked && asked.map((p) => p.person),
+  }
+}
+
+/** Who was watching on a Casa's browser (#2924), among the slugs it says:
+ * null for a browser with no Casa, `unknown` when its session is gone or the
+ * engine cannot say. */
+export async function householdViewers(
+  request: Request,
+  people: string[],
+): Promise<ReportViewers | 'unknown' | null> {
+  if (!readCookie(request, cookie)) return null
   const entry = sharedSession(request)
-  if (!entry) return null
-  const roster = await browserProfiles(entry)
-  if (roster.exitCode !== 0) return []
-  const watchers = selectedProfiles(people, roster.output.profiles)
-  return watchers?.some((p) => p.locked) === false ? people : []
+  const roster = entry && (await browserProfiles(entry))
+  return roster?.exitCode === 0
+    ? reportViewers(people, roster.output.profiles)
+    : 'unknown'
 }
 
 /** The device a Casa's token is of, for a Relatório de falha of the app
- * (#2930), and who was watching among the slugs it says. Someone locked still
- * counts for the switch (`asked`), and leaves no name. The refusal is never a
- * 401 or a 410: either would unpair the device. */
+ * (#2930), and who was watching among the slugs it says. The refusal is never
+ * a 401 or a 410: either would unpair the device. */
 export async function reportingDevice(token: string) {
   if (!deviceBearer('', token)) return forbidden()
   const paired = await appEngine().run(tvProfiles(token))
@@ -4830,16 +4855,7 @@ export async function reportingDevice(token: string) {
       ? response({ error: 'unavailable' }, 503)
       : forbidden()
   const { id, profiles } = paired.output
-  return {
-    id,
-    watchers(people: string[]) {
-      const known = selectedProfiles(people, profiles)
-      return {
-        watchers: known?.some((p) => p.locked) === false ? people : [],
-        asked: people.filter((p) => profiles.some((q) => q.person === p)),
-      }
-    },
-  }
+  return { id, viewers: (people: string[]) => reportViewers(people, profiles) }
 }
 
 function selectProfiles(entry: SharedSession, primary: string) {

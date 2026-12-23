@@ -854,6 +854,8 @@ const Limits = Schema.Struct({
   sign_ups: Schema.Struct({ per_hour_per_ip: Positive }),
   failure_reports: Schema.Struct({
     new_failures_per_day: Positive,
+    nameless_failures_per_day: Positive,
+    nameless_pushes_per_day: Positive,
     kept: Positive,
     images_kept: Positive,
   }),
