@@ -8,7 +8,7 @@ import {
 } from '@filmes/finder/you-words'
 import { AppLink, Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
 import { ABOUT } from '@filmes/finder/about-words'
@@ -37,7 +37,10 @@ const { you } = TAB_LANDINGS
 const opened = new Map<string, string>()
 function useRowFocus(page: string) {
   const router = useRouter()
-  useEffect(() => {
+  // While the next page's code loads, React hides this one, which drops the
+  // focus. Back then shows it again without mounting it, and only a layout
+  // effect runs again there (#3013).
+  useLayoutEffect(() => {
     const entry = router.state.location.state.__TSR_key
     if (!entry) return
     const key = `${page} ${entry}`

@@ -310,3 +310,28 @@ test(
     await expect(grid.first()).toBeVisible()
   },
 )
+
+test('Back from a page whose code never came keeps the focus on the link she opened', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  const review = page.getByRole('link', { name: /^Retrospectiva/ })
+  await reactHydrated(review)
+  const { promise, resolve } = Promise.withResolvers<void>()
+  await page.route('**/assets/**', async (route) => {
+    await promise
+    await route.continue()
+  })
+  try {
+    await review.press('Enter')
+    await expect(page).toHaveURL(/\/retrospectiva\/\d{4}/)
+    // Você is hidden, not gone, so she comes back to the same one.
+    await expect(review).toBeHidden()
+    await page.goBack()
+    await expect(review).toBeFocused()
+  } finally {
+    resolve()
+  }
+  await page.unrouteAll({ behavior: 'wait' })
+})

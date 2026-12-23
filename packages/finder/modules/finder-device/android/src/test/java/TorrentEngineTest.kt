@@ -37,6 +37,16 @@ class FakeEngine : EngineServer {
     var lost = false
     var stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
 
+    /** The app's client, for which a read that goes unanswered has already run out of time: no test waits on the clock (#3027). */
+    val client = OkHttpClient.Builder().addInterceptor { chain ->
+        chain.proceed(chain.request()).also {
+            if (it.header(UNANSWERED) != null) {
+                it.close()
+                throw java.io.InterruptedIOException("timeout")
+            }
+        }
+    }.build()
+
     init {
         http.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -52,10 +62,10 @@ class FakeEngine : EngineServer {
                     path.endsWith("/known.json") -> MockResponse().setBody("""{"metaInfo":"6465","peers":["203.0.113.7:6881"]}""")
                     path.startsWith("/proxy/stream") -> relay(request)
                     path.matches(Regex("/[0-9a-f]{40}/\\d+")) ->
-                        if (late-- > 0) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+                        if (late-- > 0) MockResponse().setHeader(UNANSWERED, true)
                         else if (path[1] in silent) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
                         else if (endless && !request.getHeader("Range").orEmpty().startsWith("bytes=0-"))
-                            MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
+                            MockResponse().setHeader(UNANSWERED, true)
                         else MockResponse().setResponseCode(206).setBody("video")
                             .apply { length?.let { setHeader("Content-Range", "bytes 0-4/$it") } }
                     else -> MockResponse().setResponseCode(404)
@@ -91,13 +101,15 @@ class FakeEngine : EngineServer {
     }
 
     fun paths() = synchronized(requests) { requests.map { it.method + " " + it.path } }
+
+    private companion object { const val UNANSWERED = "X-Unanswered" }
 }
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class TorrentEngineTest {
     private val fake = FakeEngine()
-    private val engine = TorrentEngine(fake, OkHttpClient())
+    private val engine = TorrentEngine(fake, fake.client)
     private val hash = "a".repeat(40)
     private val tracker = "udp://tracker.opentrackr.org:1337/announce"
 
@@ -296,34 +308,32 @@ class TorrentEngineTest {
 
     /** #2780: the player reads the index at the end before it shows anything. */
     @Test fun aTorrentThatSendsOnlyTheStartOfItsVideoIsUnavailable() {
-        val impatient = TorrentEngine(fake, OkHttpClient(), silentMs = 200)
-        val url = impatient.open(torrent())
+        val url = engine.open(torrent())
         fake.length = 1_000_000
-        impatient.bothEnds(url)
+        engine.bothEnds(url)
         fun ranges() = fake.requests.mapNotNull { it.getHeader("Range") }
         assertEquals(listOf("bytes=0-65535", "bytes=934464-999999"), ranges())
         // One that takes over also gives the place where the video stopped (#2819).
-        impatient.bothEnds(url, at = 0.5)
+        engine.bothEnds(url, at = 0.5)
         assertEquals("bytes=500000-565535", ranges().last())
         fake.endless = true
-        assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) }
+        assertThrows(TorrentUnavailable::class.java) { engine.bothEnds(url) }
         // The start, once read, is not asked for again.
         assertEquals(3, ranges().count { it == "bytes=0-65535" })
     }
 
     @Test fun aTorrentOnItsWayIsWaitedForLongerThanASilentOne() {
-        val impatient = TorrentEngine(fake, OkHttpClient(), silentMs = 200)
-        val url = impatient.open(torrent())
+        val url = engine.open(torrent())
         fake.late = 2
-        impatient.bothEnds(url)
+        engine.bothEnds(url)
         assertEquals(3, fake.paths().count { it == "GET /$hash/2" })
         fake.late = 2
         fake.stats = """{"peers":1,"downloadSpeed":0}"""
-        assertThrows(TorrentQuiet::class.java) { impatient.bothEnds(url) }
+        assertThrows(TorrentQuiet::class.java) { engine.bothEnds(url) }
         assertEquals(4, fake.paths().count { it == "GET /$hash/2" })
         fake.late = 2
         fake.stats = """{"peers":0,"downloadSpeed":0}"""
-        assertFalse(assertThrows(TorrentUnavailable::class.java) { impatient.bothEnds(url) } is TorrentQuiet)
+        assertFalse(assertThrows(TorrentUnavailable::class.java) { engine.bothEnds(url) } is TorrentQuiet)
     }
 
     @Test fun aTorrentWithoutMetadataOrTheFileIsUnavailableAndNothingStaysOpen() {
