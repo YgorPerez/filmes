@@ -71,6 +71,19 @@ function Row({ row, open }: { row: MenuRow; open: () => void }) {
 
 const visible = (element: HTMLElement) => element.getClientRects().length > 0
 
+/** Whether the focused control answers the key itself: a select, or a slider's
+ * arrows, which the player's hotkeys must not take either. */
+function keepsKey(event: KeyboardEvent) {
+  const { target } = event
+  if (target instanceof HTMLSelectElement) return true
+  const slides =
+    target instanceof HTMLInputElement &&
+    target.type === 'range' &&
+    event.key.startsWith('Arrow')
+  if (slides) event.stopPropagation()
+  return slides
+}
+
 /** The arrows as a remote's D-pad: up and down along the menu, right into a
  * row's submenu, left back out of it. Handled here, before the player's
  * hotkeys (which seek and change the volume on the arrows) see them. */
@@ -81,7 +94,7 @@ function menuKeys(
 ) {
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
-    if (target instanceof HTMLSelectElement) return
+    if (keepsKey(event)) return
     if (view() !== undefined) {
       if (event.key !== 'ArrowLeft' && event.key !== 'Backspace') return
       event.preventDefault()
