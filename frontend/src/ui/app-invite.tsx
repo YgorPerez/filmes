@@ -43,6 +43,9 @@ function busy() {
 
 const LOOK_MS = 500
 
+/** The same module as `InstallSheet`'s. */
+const loadSheet = () => import('./ds/sheet-dialog')
+
 /** True from the first moment nothing is in the way, once `ready`. */
 function useFreeMoment(ready: boolean) {
   const [free, setFree] = useState(false)
@@ -51,7 +54,7 @@ function useFreeMoment(ready: boolean) {
     // Loaded first, so the sheet is there the moment it opens and nothing
     // else can open in between. Without network, no invite on this visit.
     let loaded = false
-    import('./ds/sheet-dialog').then(
+    loadSheet().then(
       () => {
         loaded = true
       },
