@@ -1773,14 +1773,12 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
       >
         Ajustar reprodução
       </AppLink>
-      {!own && (
-        <AppLink
-          href={myProfilePathOf(page.person)}
-          className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
-        >
-          Avatar e PIN
-        </AppLink>
-      )}
+      <AppLink
+        href={myProfilePathOf(page.person)}
+        className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+      >
+        Avatar e PIN
+      </AppLink>
     </div>
   )
 }
