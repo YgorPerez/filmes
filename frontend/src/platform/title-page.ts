@@ -26,6 +26,7 @@ import type {
   TitleYou,
   WatchOffers,
 } from '@filmes/finder/title-page'
+import { firstNames } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
@@ -168,6 +169,15 @@ const row = (
     ? [{ label: list.length > 1 ? many : one, value: names(list) }]
     : []
 
+/** A role of more people than its row shows names each of them (#2975). */
+const withNames = (
+  rows: FichaRow[],
+  list: readonly { readonly name: string }[],
+): FichaRow[] =>
+  firstNames(list).more > 0
+    ? rows.map((r) => ({ ...r, names: list.map(({ name }) => name) }))
+    : rows
+
 const CREW = [
   'director',
   'writer',
@@ -186,8 +196,11 @@ function fichaOf(details: FilmDetails): FichaRow[] {
     ...row(FILM_DETAILS.countries, details.countries),
     ...row(FILM_DETAILS.languages, details.originalLanguages),
     ...CREW.flatMap((role) =>
-      row(
-        [FILM_DETAILS.crew[role], FILM_DETAILS.crew[role]],
+      withNames(
+        row(
+          [FILM_DETAILS.crew[role], FILM_DETAILS.crew[role]],
+          details.crew[role],
+        ),
         details.crew[role],
       ),
     ),

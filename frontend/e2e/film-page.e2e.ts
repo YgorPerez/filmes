@@ -6,9 +6,11 @@
 // there. Opened from a Cartaz, the way back names the Sessão (#1087).
 // Logged out (#1175), the page shows the Catálogo's part, `noindex`, with
 // the share link; an action leads to Entrar and back.
+// Its tabs (#2975): they stay at the top, and Back finds the tab and the place.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { recommendSession } from '@filmes/engine'
+import type { Locator, Page } from '@playwright/test'
 import {
   addOwner,
   engineRun,
@@ -286,6 +288,177 @@ test('an action in the Galeria sheet shows on the page it opens, which goes back
   await expect(page).toHaveURL(/\/explorar$/)
 })
 
+/** The row of tabs in the page, or in the sheet over it. */
+const tabsIn = (within: Page | Locator) =>
+  within.getByRole('tablist', { name: 'Partes da página' })
+
+const topOf = (it: Locator) =>
+  it.evaluate((node) => Math.round(node.getBoundingClientRect().top))
+
+/** The site's bar is over the page on a desktop, and a phone's is below. */
+const underBar = (project: string) => (project === 'desktop' ? 64 : 0)
+
+/** The fixture's film with four people in its cast. */
+const FICHA = 'tt9055801'
+
+test(
+  'the tabs stay at the top as she reads, and Back returns to hers, where she was',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    // A short window: the fixture's cast fits a taller one.
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: 440,
+    })
+    await page.goto(`/filme/${FICHA}`)
+    const tabs = tabsIn(page)
+    const about = tabs.getByRole('tab', { name: 'Sobre' })
+    const cast = tabs.getByRole('tab', { name: 'Elenco' })
+    await expect(about).toHaveAttribute('aria-selected', 'true')
+    await reactHydrated(about)
+    const top = underBar(info.project.name)
+
+    await page.locator('#ficha').scrollIntoViewIfNeeded()
+    await page.locator('#ficha').evaluate((node) => node.scrollIntoView())
+    await expect.poll(() => topOf(tabs)).toBe(top)
+
+    // Another part starts at its own beginning, under the tabs.
+    await cast.click()
+    await expect(page).toHaveURL(new RegExp(`/filme/${FICHA}#elenco$`))
+    await expect(page.locator('#ficha')).toBeHidden()
+    expect(await topOf(tabs)).toBe(top)
+    const person = page.locator('#elenco').getByRole('link').first()
+    await expect(person).toBeInViewport()
+
+    // Clear of the tabs: Back brings into view the name she followed.
+    await page.evaluate(() => window.scrollBy(0, 5))
+    const place = await page.evaluate(() => window.scrollY)
+    await person.click()
+    await expect(page).toHaveURL(/\/nome\//)
+    await page.goBack()
+    await expect(cast).toHaveAttribute('aria-selected', 'true')
+    await expect(person).toBeVisible()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(place)
+
+    // Changing tabs is not a page: one more Back leaves the film.
+    await about.click()
+    await expect(page).toHaveURL(new RegExp(`/filme/${FICHA}$`))
+    await cast.click()
+    await page.goBack()
+    await expect(page).not.toHaveURL(new RegExp(FICHA))
+  },
+)
+
+test('the keyboard walks the tabs, and what it focuses is never under them', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 440 })
+  await page.goto(`/filme/${FICHA}`)
+  const tabs = tabsIn(page)
+  const about = tabs.getByRole('tab', { name: 'Sobre' })
+  const cast = tabs.getByRole('tab', { name: 'Elenco' })
+  await reactHydrated(about)
+  await about.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(cast).toBeFocused()
+  await expect(cast).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Tab')
+  await expect(page.locator('#elenco').getByRole('link').first()).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('ArrowRight')
+  await expect(about).toBeFocused()
+
+  // Down to the end of the part and back up, a control at a time.
+  const last = page.locator('#sobre').locator('a, button').last()
+  await last.focus()
+  const edge = underBar(info.project.name) + 48
+  for (let at = 0; at < 12; at += 1) {
+    await page.keyboard.press('Shift+Tab')
+    const { top, part } = await page.evaluate(() => ({
+      top: document.activeElement!.getBoundingClientRect().top,
+      part: Boolean(document.activeElement!.closest('#sobre')),
+    }))
+    if (!part) break
+    expect(Math.ceil(top)).toBeGreaterThanOrEqual(edge)
+  }
+})
+
+test('a link to a section opens the tab it is in', async ({ page }, info) => {
+  await loginAsBruno(page)
+  const tab = (name: string) => tabsIn(page).getByRole('tab', { name })
+  const stuck = underBar(info.project.name)
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 440 })
+
+  await page.goto(`/filme/${FICHA}#elenco`)
+  await expect(tab('Elenco')).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(() => topOf(tabsIn(page))).toBe(stuck)
+  await expect(
+    page.locator('#elenco').getByRole('link').first(),
+  ).toBeInViewport()
+
+  await page.goto('/creditos')
+  await page.goto(`/filme/${FICHA}#ficha`)
+  await expect(tab('Sobre')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#ficha')).toBeInViewport()
+  expect(await topOf(page.locator('#ficha'))).toBeGreaterThanOrEqual(stuck + 48)
+})
+
+test(
+  'in the sheet, the tabs stay under its header, and Back returns to hers',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: 560,
+    })
+    await page.goto('/explorar?q=ficha')
+    const poster = page.getByRole('link', { name: 'Ficha Completa (2019)' })
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog')
+    const tabs = tabsIn(sheet)
+    await expect(tabs).toBeVisible()
+    const body = sheet.locator('[data-sheet-body]')
+    const gap = async () => (await topOf(tabs)) - (await topOf(body))
+    await body.evaluate((node) => (node.scrollTop = node.scrollHeight))
+    await expect.poll(gap).toBe(0)
+    await snap(page, info, 'folha-abas-presas')
+
+    await tabs.getByRole('tab', { name: 'Elenco' }).click()
+    expect(await gap()).toBe(0)
+    // The address is still Explorar's, with no tab in it.
+    expect(new URL(page.url()).hash).toBe('')
+    const person = sheet.locator('#elenco').getByRole('link').first()
+    await expect(person).toBeInViewport()
+    await person.click()
+    await expect(page).toHaveURL(/\/nome\//)
+    await page.goBack()
+    await expect(tabs.getByRole('tab', { name: 'Elenco' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(person).toBeInViewport()
+    expect(await gap()).toBe(0)
+  },
+)
+
+test('she reads the synopsis before Onde assistir', async ({ page }) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000601')
+  await expect(page.locator('#sobre')).toBeVisible()
+  const order = await page
+    .locator('#sobre [id]')
+    .evaluateAll((nodes) => nodes.map((node) => node.id))
+  const known = ['sinopse', 'por-que', 'onde-assistir', 'ficha']
+  expect(order.filter((id) => known.includes(id))).toEqual(
+    known.filter((id) => order.includes(id)),
+  )
+  expect(order).toContain('ficha')
+})
+
 test('a visitor reads the Catálogo’s part, and an action leads to Entrar and back', async ({
   page,
 }, info) => {
@@ -304,9 +477,8 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   expect(html).toContain('<meta name="robots" content="noindex"')
   expect(html).not.toMatch(/bruno/i)
   await expect(page.getByText(/Sua nota|Nota prevista/)).toHaveCount(0)
-  await expect(
-    page.getByRole('navigation', { name: 'Nesta página' }),
-  ).toHaveCount(0)
+  // Its fixture has no cast: one part alone takes no tabs.
+  await expect(tabsIn(page)).toHaveCount(0)
   await expect(page.locator('#ficha')).toBeVisible()
   // The button is the hydrated page's; before it, the field with the link.
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()

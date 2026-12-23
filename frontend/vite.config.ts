@@ -256,7 +256,7 @@ export default defineConfig({
                 // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-card|film-(?:about|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|film-marks)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:episode-card|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -284,7 +284,7 @@ export default defineConfig({
                 // and that loop breaks initialization.
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,

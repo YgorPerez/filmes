@@ -3,7 +3,6 @@ import { signInPath, titlePath } from '#/content/paths'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FilmActionStatus, FilmActions, FilmDiary } from './film-actions'
-import { FilmShortcuts } from './film-shortcuts'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
 import {
   type FilmNotice,
@@ -95,23 +94,21 @@ export function OwnActions({
   )
 }
 
-/** Under the first screen: the diary of a watch and why she rated it so, the
- * shortcuts, and what the app knows she did with the title. */
+/** Under the first screen, over the tabs: the diary of a watch and why she
+ * rated it so, and what the app knows she did with the title. */
 export function OwnPart({
-  address,
   page,
   notice,
-}: Pick<OwnPartProps, 'page' | 'address' | 'notice'>) {
+}: Pick<OwnPartProps, 'page' | 'notice'>) {
   const { viewer } = page
-  if (!viewer) return <FilmShortcuts page={page} address={address} />
+  if (!viewer) return null
   // On a show, her progress says what she watched, beside the seasons.
   const facts = viewerFacts(
     page.kind === 'show' ? { ...viewer, seen: null } : viewer,
   )
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 empty:hidden">
       <FilmDiary page={{ ...page, viewer }} notice={notice} />
-      <FilmShortcuts page={page} address={address} />
       <ViewerFacts facts={facts} />
       <Reviews statements={viewer.statements} />
     </div>

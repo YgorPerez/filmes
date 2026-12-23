@@ -113,7 +113,7 @@
 
 /* The expanded sheet has a persistent header of its own. */
 dialog[data-size='page'] [data-player]:not(:fullscreen) {
-  --player-room: 6rem;
+  --player-room: calc(6rem + var(--tabs-room, 0px));
   scroll-margin-block: 0;
 }
 [data-player][data-expanded] {

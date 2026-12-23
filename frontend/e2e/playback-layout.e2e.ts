@@ -111,6 +111,39 @@ test(
   },
 )
 
+test(
+  'an episode waits while she reads another tab, and goes on when she is back',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await loginAsBruno(page)
+    await keepPositionsInPage(page)
+    await page.goto('/serie/tt9050703')
+    const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.click()
+    const video = page.locator('video')
+    const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused)
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    await expect.poll(time).toBeGreaterThan(0)
+    const tabs = page.getByRole('tablist', { name: 'Partes da página' })
+    await tabs.getByRole('tab', { name: 'Sobre' }).click()
+    await expect(video).toBeHidden()
+    await expect.poll(paused).toBe(true)
+    const left = await time()
+    await tabs.getByRole('tab', { name: 'Episódios' }).click()
+    await expect(video).toBeVisible()
+    await expect.poll(paused).toBe(false)
+    expect(await time()).toBeGreaterThanOrEqual(left)
+
+    // One she paused herself stays paused.
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    await tabs.getByRole('tab', { name: 'Sobre' }).click()
+    await tabs.getByRole('tab', { name: 'Episódios' }).click()
+    await expect(video).toBeVisible()
+    expect(await paused()).toBe(true)
+  },
+)
+
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
   page,
 }, info) => {

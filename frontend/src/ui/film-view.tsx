@@ -1,23 +1,17 @@
 import type { FilmPage } from '@filmes/engine'
-import type { TitlePage } from '@filmes/finder/title-page'
+import type { TitlePage, TitleTab } from '@filmes/finder/title-page'
 import type { ShowDone } from '#/content/person-action'
 import { type ReactNode, useState } from 'react'
 import { useShowControls } from './show-controls'
 import { FilmHeaderSkeleton } from './ds/film-header'
 import { FilmHead, FilmWatch } from './film-head'
 import { OwnActions, OwnPart, type OwnPartProps } from './film-own-part'
-import {
-  FilmViewWatch,
-  FilmSynopsis,
-  FilmCollectionsAndReviews,
-  FilmLinks,
-} from './film-about'
-import { hasWhy, fichaOf } from './film-sections'
 import { FILM_PAGE } from './film-declared'
-import { WhyLines } from './film-reasons'
+import { FilmAboutTab } from './film-about-tab'
+import { PageCast } from './film-cast'
 import { ShowSeasons } from './film-seasons'
-import { FriendsWatched, FilmSocial } from './film-social'
-import { FilmViewDetails } from './film-details'
+import { FilmTabPanel, FilmTabs } from './film-tabs'
+import { useTitleTabs } from './title-tabs'
 import { SkeletonText } from './ds/skeleton'
 import { cx } from './ds/cx'
 import { FilmMore, TitleTop } from './film-more'
@@ -31,19 +25,15 @@ import { hasMenu } from './film-marks'
 //    duration, genres, the ClassInd seal) and the two Notas; then Assistir,
 //    Minha lista, Já vi and her stars, all in the thumb's reach. What she
 //    seldom does is in the ⋯ at its top;
-// 2. the diary of a watch, the shortcuts, and what the app knows she did
-//    with the film;
-// 3. Onde assistir, the synopsis, and "Por que" with every line of her
-//    Evidência (#472);
-// 4. then the rest: the seasons of a show (#529), Amigos que viram (#600),
-//    the Listas it is in and whose Favoritos (#1174),
-//    what she thinks in words, the film series, the prizes and lists, the
-//    critics, the Ficha técnica (#570), and the film elsewhere.
+// 2. the diary of a watch and what the app knows she did with it;
+// 3. the tabs (#2975), which stay at the top, and the part one of them opens:
+//    Episódios, a series' seasons (#529), which it opens on; Sobre, what a
+//    film opens on (`film-about-tab`); and Elenco.
 //
 // Each part is a file of its own (#2974), and this one only puts them in order: `film-head`, `film-more` (the ⋯),
-// `film-own-part` (with `film-actions`, `film-rating` and `film-shortcuts`), `film-about`, `film-reasons`,
-// `film-seasons`, `film-social`, `film-details` (the Ficha, with `film-cast`). What opens the page around it:
-// `film-screen`, `film-sheet`, `session-film-sheet`.
+// `film-own-part` (with `film-actions` and `film-rating`), `film-tabs`, `film-seasons`, `film-about-tab` (with
+// `film-about`, `film-reasons`, `film-social` and the Ficha of `film-details`), `film-cast`. What opens the page around
+// it: `film-screen`, `film-sheet`, `session-film-sheet`.
 
 export type FilmViewProps = OwnPartProps & {
   /** The title page's view model (#2153), the app's too: Onde assistir,
@@ -56,6 +46,8 @@ export type FilmViewProps = OwnPartProps & {
   heading?: 'h1' | 'h2'
   /** The way back, at the top of the page. */
   back?: ReactNode
+  /** The tab it opens on, when not its first. */
+  tab?: TitleTab
   /** Opened from a Session (#1534): the night's actions (`top`), right under Assistir, and each Presente's Evidência
    * (`people`), after "Por que". */
   session?: { top?: ReactNode; people?: ReactNode }
@@ -64,20 +56,11 @@ export type FilmViewProps = OwnPartProps & {
 /** The page's column; the art alone runs past it, as wide as the window. */
 const PAGE = 'mx-auto w-full max-w-page px-gutter min-[900px]:max-w-wide'
 
-// From a 56rem column (the page from 900px, never the Galeria's sheet, #1360), two columns under the head: her part
-// and Onde assistir at the left, in a 20rem column, so every button of hers is in one grid of that width; the
-// synopsis, "Por que", the Ficha and the rest at the right. Under it, the two wrappers are `contents`: the phone
-// reads the same one column, in the same order.
-const COLUMNS =
-  'flex flex-col gap-section @min-[56rem]:grid @min-[56rem]:grid-cols-[20rem_minmax(0,1fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-10 @min-[56rem]:gap-y-0'
-
-const SIDE =
-  'contents @min-[56rem]:flex @min-[56rem]:flex-col @min-[56rem]:gap-section'
-
-const READ =
-  'contents @min-[56rem]:flex @min-[56rem]:min-w-0 @min-[56rem]:flex-col @min-[56rem]:gap-section'
-
-function usePageShowControls(page: FilmPage, view: TitlePage | null) {
+function usePageShowControls(
+  page: FilmPage,
+  view: TitlePage | null,
+  open: () => void,
+) {
   const playback = page.viewer?.episodePlayback
   return useShowControls(
     playback
@@ -91,46 +74,7 @@ function usePageShowControls(page: FilmPage, view: TitlePage | null) {
       ...view.viewerProgress,
       interrupted: playback?.interrupted,
     },
-  )
-}
-
-/** What she reads of the title: the synopsis, "Por que" and the rest. */
-function Reading({
-  page,
-  view,
-  done,
-  people,
-  show,
-}: {
-  page: FilmPage
-  view: TitlePage | null
-  done?: ShowDone
-  people?: ReactNode
-  show: ReturnType<typeof usePageShowControls>
-}) {
-  return (
-    <div className={READ}>
-      <FilmSynopsis page={page} />
-      {hasWhy(page.viewer) && (
-        <WhyLines viewer={page.viewer} breakdown={view?.you?.breakdown} />
-      )}
-      {people}
-      {page.kind === 'show' && (
-        <ShowSeasons
-          show={show}
-          page={page}
-          done={done}
-          viewerProgress={view?.progress}
-        />
-      )}
-      {view?.friends && (
-        <FriendsWatched friends={view.friends} kind={page.kind} />
-      )}
-      {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
-      <FilmCollectionsAndReviews page={page} />
-      <FilmViewDetails details={fichaOf(page)} />
-      <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
-    </div>
+    open,
   )
 }
 
@@ -141,19 +85,22 @@ export function FilmView({
   heading = 'h1',
   address,
   back,
+  tab,
   session,
   ...own
 }: FilmViewProps) {
-  const show = usePageShowControls(page, view)
-  const [extras, mediaSlot] = useState<HTMLElement | null>(null)
   const paged = address !== undefined
+  const parts = useTitleTabs(page, { paged, first: tab })
+  const show = usePageShowControls(page, view, () => parts.choose('episodes'))
+  const [extras, mediaSlot] = useState<HTMLElement | null>(null)
+  const column = paged ? PAGE : undefined
   const more = paged && hasMenu(page, address)
   return (
     <article className="flex flex-col gap-section font-ui text-fg">
       <FilmHead
         page={page}
         heading={heading}
-        column={paged ? PAGE : undefined}
+        column={column}
         top={
           (back || more) && (
             <TitleTop back={back}>
@@ -169,19 +116,30 @@ export function FilmView({
         {session?.top}
         <OwnActions key={page.id} {...own} address={address} page={page} />
       </FilmHead>
-      <div className={cx('@container', paged && PAGE)}>
-        <div className={COLUMNS}>
-          <div className={SIDE}>
-            <OwnPart page={page} address={address} notice={own.notice} />
-            <FilmViewWatch providers={view?.watch ?? null} />
-          </div>
-          <Reading
-            page={page}
-            view={view}
-            done={done}
-            people={session?.people}
-            show={show}
-          />
+      <div className={cx('empty:hidden', column)}>
+        <OwnPart page={page} notice={own.notice} />
+      </div>
+      <div>
+        <FilmTabs {...parts} column={column} linked={paged} />
+        <div className={column}>
+          <FilmTabPanel
+            {...parts}
+            name="episodes"
+            className="[--tabs-room:3rem]"
+          >
+            <ShowSeasons
+              show={show}
+              page={page}
+              done={done}
+              viewerProgress={view?.progress}
+            />
+          </FilmTabPanel>
+          <FilmTabPanel {...parts} name="about">
+            <FilmAboutTab page={page} view={view} people={session?.people} />
+          </FilmTabPanel>
+          <FilmTabPanel {...parts} name="cast">
+            <PageCast cast={page.details.cast} />
+          </FilmTabPanel>
         </div>
       </div>
     </article>

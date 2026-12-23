@@ -20,6 +20,10 @@ const FILMS = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000201', 'tt9000202']
 const PAGES = [
   '/',
   '/explorar',
+  '/filme/tt9000101',
+  '/filme/tt9055801',
+  '/filme/tt9055801#elenco',
+  '/serie/tt9050703',
   '/diario',
   '/amigos',
   '/listas',

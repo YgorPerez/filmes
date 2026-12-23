@@ -1,7 +1,7 @@
 import { personHref, initialsOf } from './ficha-words'
-import { PageCast } from './film-cast'
-import { hasDetails } from './ficha-words'
-import { SECTION_IDS, SECTION_SCROLL } from './film-sections'
+import { firstNames, moreNames } from '@filmes/finder/title-page'
+import { hasFicha } from './ficha-words'
+import { SECTION_IDS } from './film-sections'
 import type {
   FilmDetails as Details,
   ClassIndRating,
@@ -311,7 +311,11 @@ const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
       ? [
           {
             label: FILM_DETAILS.crew[role],
-            content: <People page={page} list={crew[role]} />,
+            content: page ? (
+              <FewPeople role={FILM_DETAILS.crew[role]} list={crew[role]} />
+            ) : (
+              <People page={false} list={crew[role]} />
+            ),
           },
         ]
       : [],
@@ -554,16 +558,47 @@ export function FilmDetails({
   )
 }
 
+/** Who did a role on the title page: three names, and the others on a tap,
+ * since a series has the directors of all its episodes (#2975). */
+function FewPeople({
+  role,
+  list,
+}: {
+  role: string
+  list: ReadonlyArray<DetailEntity>
+}) {
+  const [all, show] = useState(false)
+  const { shown, more } = firstNames(list)
+  return (
+    <>
+      <People page list={all ? list : shown} />
+      {more > 0 && !all && (
+        <>
+          {' '}
+          <button
+            type="button"
+            aria-label={`${role}: ${moreNames(more)}`}
+            className="tap-target cursor-pointer text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+            onClick={() => show(true)}
+          >
+            {moreNames(more)}
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+
 /** The Ficha técnica of the title page. */
 export function FilmViewDetails({ details }: { details: Details }) {
   const heading = useId()
-  if (!hasDetails(details)) return null
+  if (!hasFicha(details)) return null
   const rows = rowsOf(details, 'page')
   return (
     <section
       id={SECTION_IDS.details}
       aria-labelledby={heading}
-      className={`flex flex-col gap-4 ${SECTION_SCROLL}`}
+      className="flex flex-col gap-4"
     >
       <h2 id={heading} className="text-title-m">
         {FILM_DETAILS.heading}
@@ -581,7 +616,6 @@ export function FilmViewDetails({ details }: { details: Details }) {
           ))}
         </dl>
       )}
-      <PageCast cast={details.cast} />
       {details.tags.length > 0 && (
         <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-1.5">
           {details.tags.map(({ label }) => (

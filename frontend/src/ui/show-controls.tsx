@@ -14,11 +14,14 @@ import { PlayIcon } from './ds/icons'
 export function useShowControls(
   available: readonly { episode: string; code: string | null }[],
   viewerProgress?: ShowProgressView,
+  /** Opens the part of the page the episodes are in. */
+  open?: () => void,
 ) {
   const seasons = useId()
   const selection = useState<{ id: string; household?: string }>()
   const { play, caughtUp } = showAction(available, viewerProgress)
   function reveal(episode?: string) {
+    open?.()
     const section = document.querySelector<HTMLElement>(
       `[data-seasons="${CSS.escape(seasons)}"]`,
     )

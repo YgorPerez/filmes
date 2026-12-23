@@ -1,0 +1,129 @@
+import type { FilmPage } from '@filmes/engine'
+import type { TitleTab } from '@filmes/finder/title-page'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { flushSync } from 'react-dom'
+import { TAB_IDS, tabOfAnchor, tabsOf } from './film-sections'
+import { restoredTab, restorePlace } from './kept-sheet'
+
+// Which part of a title's page is open (#2975, map #2937 D25). On the page the address says it (`#elenco`): a link to a
+// section opens its tab, and Back finds the one she left. A tab replaces the address, so Back never walks through them.
+// In a sheet, whose address is the page's under it, the tab lives in the sheet, and `kept-sheet.ts` keeps it for Back.
+
+const readHash = () => window.location.hash.slice(1)
+const noHash = () => ''
+
+const nothing = () => () => undefined
+
+function subscribeHash(change: () => void) {
+  window.addEventListener('hashchange', change)
+  window.addEventListener('popstate', change)
+  return () => {
+    window.removeEventListener('hashchange', change)
+    window.removeEventListener('popstate', change)
+  }
+}
+
+/** Writes the tab in the address without the router: it would read the page
+ * again for it. The entry's own state stays, and with it her place. */
+function writeHash(hash: string) {
+  const { pathname, search } = window.location
+  History.prototype.replaceState.call(
+    window.history,
+    window.history.state,
+    '',
+    pathname + search + (hash && `#${hash}`),
+  )
+}
+
+const sheetOf = (bar: Element) => bar.closest('[data-sheet-body]')
+
+/** Where the row of tabs sticks, from the top of the window. */
+const edgeOf = (bar: Element) =>
+  sheetOf(bar)?.getBoundingClientRect().top ??
+  parseFloat(getComputedStyle(bar).top)
+
+const isStuck = (bar: Element) =>
+  bar.getBoundingClientRect().top < edgeOf(bar) + 1
+
+const panelOf = (bar: Element, tab: TitleTab) =>
+  bar.parentElement!.querySelector<HTMLElement>(`#${TAB_IDS[tab]}`)
+
+/** Gives a part all the room under the stuck tabs: a short one would let the
+ * page jump back to its top. */
+function hold(bar: HTMLElement, tab: TitleTab) {
+  const panel = panelOf(bar, tab)
+  const height = sheetOf(bar)?.clientHeight ?? window.innerHeight - edgeOf(bar)
+  if (panel) panel.style.minHeight = `${height - bar.offsetHeight}px`
+}
+
+export function useTitleTabs(
+  page: FilmPage,
+  { paged, first }: { paged: boolean; first?: TitleTab },
+) {
+  const tabs = tabsOf(page)
+  const bar = useRef<HTMLDivElement>(null)
+  const [hydrating] = useState(useSyncExternalStore(nothing, isNo, isYes))
+  const address = useSyncExternalStore(subscribeHash, readHash, noHash)
+  const hash = paged ? address : ''
+  const [open, setOpen] = useState<{
+    film: string
+    hash: string
+    tab?: TitleTab | null
+  }>(() => ({
+    film: page.id,
+    hash: '',
+    tab: first ?? (paged ? null : tabOfAnchor(restoredTab(page.id) ?? '')),
+  }))
+  if (open.film !== page.id || open.hash !== hash)
+    setOpen({
+      film: page.id,
+      hash,
+      // An answer comes back with no section: she stays where she was.
+      tab: tabOfAnchor(hash) ?? (open.film === page.id ? open.tab : null),
+    })
+  const tab = open.tab && tabs.includes(open.tab) ? open.tab : tabs[0]!
+  // The browser looked for the section before its tab was open. After that
+  // the router does it, and Back's place comes first.
+  const landed = useRef(!hydrating)
+  useEffect(() => {
+    if (landed.current || !hash) return
+    landed.current = true
+    const [visit] = performance.getEntriesByType('navigation')
+    if (
+      away &&
+      (visit as PerformanceNavigationTiming | undefined)?.type === 'navigate'
+    )
+      document.getElementById(hash)?.scrollIntoView()
+  })
+  // Back gives her place on a page as tall as she left it.
+  const away = tab !== tabs[0]
+  useLayoutEffect(() => {
+    if (away && bar.current) hold(bar.current, tab)
+  }, [away, tab])
+  useEffect(() => {
+    if (!paged && !first) restorePlace(page.id, bar.current)
+  }, [paged, first, page.id])
+  function choose(next: TitleTab) {
+    const to = next === tabs[0] ? '' : TAB_IDS[next]
+    // Before the change: a shorter part would move the page under them.
+    const stuck = bar.current !== null && isStuck(bar.current)
+    if (paged) writeHash(to)
+    if (stuck) hold(bar.current!, next)
+    // Drawn before anything scrolls to what is in it.
+    flushSync(() =>
+      setOpen({ film: page.id, hash: paged ? to : '', tab: next }),
+    )
+    // The part she opens starts right under the tabs.
+    if (stuck) panelOf(bar.current!, next)?.scrollIntoView()
+  }
+  return { tabs, tab, choose, bar }
+}
+
+const isYes = () => true
+const isNo = () => false

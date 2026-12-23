@@ -4,13 +4,15 @@ import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
   actionKeys,
-  titleShortcuts,
+  titleTabs,
   showAction,
   seasonFor,
   seasonStart,
   earlierEpisodes,
   breakdownLines,
   offerGroups,
+  firstNames,
+  moreNames,
   type WatchOffers,
 } from './title-page.ts'
 
@@ -110,21 +112,25 @@ await test('the app reads the title page and runs its actions for the profile', 
   await assert.rejects(client.title('bruno', 'tt0000001'))
 })
 
-await test('shortcuts keep the unavailable offer and omit absent facts and cast', () => {
-  const about = { imdbUrl: 'https://imdb' }
-  assert.deepEqual(titleShortcuts({ id: 'tt9050703', about }), ['watch'])
-  assert.deepEqual(
-    titleShortcuts({
-      id: 'tt9050703',
-      about: {
-        ...about,
-        cast: [{ name: 'Ana' }],
-        ficha: [{ label: 'Ano', value: '2015' }],
-      },
-      you: { whyTitle: 'Por que', why: [], actions: [] },
-    }),
-    ['watch', 'why', 'cast', 'ficha'],
-  )
+await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 3 }), ['about', 'cast'])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 3 }), [
+    'episodes',
+    'about',
+    'cast',
+  ])
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 0 }), ['about'])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 0 }), ['episodes', 'about'])
+})
+
+await test('a row of the Ficha shows three names and says how many wait', () => {
+  const names = ['Ana', 'Bia', 'Caio', 'Davi', 'Eva']
+  assert.deepEqual(firstNames(names), { shown: names.slice(0, 3), more: 2 })
+  assert.deepEqual(firstNames(names.slice(0, 3)), {
+    shown: names.slice(0, 3),
+    more: 0,
+  })
+  assert.equal(moreNames(2), 'mais 2')
 })
 
 await test('show playback identifies the available episode without assuming completion', () => {

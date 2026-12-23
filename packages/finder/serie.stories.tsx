@@ -34,14 +34,14 @@ import {
 } from './title-page'
 import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
-import { catalogLayout, pageWidth } from './viewport'
+import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
 // The page of a series on the phone and the TV (#2723, path `/serie/$id`),
 // in the order of `title-screen.tsx`: the header
 // with her next episode to play, then the page's sections with the
-// episodes among them, and the synopsis last. The episodes are
+// episodes in the tab it opens on. The episodes are
 // `ShowEpisodes` (`show-episodes.tsx`), which reads her
 // history from the server: `Episodes` below draws the same pieces from the
 // story's seasons and history. Continuar T2:E4 and Escolher episódio, on
@@ -87,13 +87,15 @@ function download(target: Season | Episode) {
 function Episodes({
   television,
   viewer,
-  header,
-  actions,
+  layout,
 }: {
   television: boolean
-  header: (play: ReactNode) => ReactNode
+  layout: (parts: {
+    play: ReactNode
+    under: ReactNode
+    episodes: ReactNode
+  }) => ReactNode
   viewer?: ShowProgressView
-  actions: ReactNode
 }) {
   const [current, setCurrent] = useState<number>()
   const progress = SHOW_PROGRESS
@@ -107,103 +109,106 @@ function Episodes({
     next: viewer?.next,
   })!
   const total = SEASONS.reduce((sum, row) => sum + row.episodes.length, 0)
-  return (
-    <>
-      {header(
-        <View className="flex-row flex-wrap items-center gap-2">
-          {primary && (
-            <Choice primary preferred onPress={press}>
-              <PlayLabel>{primary.label}</PlayLabel>
-            </Choice>
-          )}
-          <Choice onPress={press}>
-            <Text className={label}>{chooseEpisode}</Text>
+  return layout({
+    play: (
+      <View className="flex-row flex-wrap items-center gap-2">
+        {primary && (
+          <Choice primary preferred onPress={press}>
+            <PlayLabel>{primary.label}</PlayLabel>
           </Choice>
-        </View>,
-      )}
-      {television && (
-        <>
-          <Text className={label}>Quem está assistindo?</Text>
-          <View className="flex-row flex-wrap gap-2">
-            <View className="p-[13px]">
-              <Text className={label}>✓ {ANA.name}</Text>
-            </View>
-          </View>
-        </>
-      )}
-      <Text accessibilityLiveRegion="polite" className={label}>
-        {progress.name} · {progress.watched.length} de {total} vistos
-        {' · Próximo: ' + progress.next}
-      </Text>
-      {actions}
-      <EpisodePicker
-        seasons={[chosen]}
-        resume={INTERRUPTED.episode}
-        season={(number, rows) => (
-          <View key={number} className="gap-group">
-            <SeasonSelector
-              seasons={SEASONS}
-              chosen={chosen}
-              select={setCurrent}
-              download={download(chosen)}
-            />
-            <SeasonCards
-              key={number}
-              start={
-                viewer &&
-                seasonStart(chosen.episodes, {
-                  interrupted: INTERRUPTED.episode,
-                  next: viewer.next,
-                })
-              }
-            >
-              {rows}
-            </SeasonCards>
-          </View>
         )}
-        row={(item, resumed) => {
-          const watched = progress.watched.includes(item.episode)
-          const next = viewer ? viewer.next === item.code : resumed
-          const mark = !watched && next && (
-            <Choice
-              quiet
-              compact
-              accessibilityLabel={`Vi até aqui, ${item.code}, ${progress.name}`}
-              onPress={press}
-            >
-              <Text className={label}>Vi até aqui</Text>
-            </Choice>
-          )
-          const menu = !watched && !next && (
-            <Choice
-              quiet
-              compact
-              accessibilityLabel={'Mais sobre ' + item.code}
-              onPress={press}
-            >
-              <Text className={label}>•••</Text>
-            </Choice>
-          )
-          return (
-            <PhoneEpisode
-              key={item.episode}
-              preferred={false}
-              item={item.number % 2 ? item : { ...item, still: FILM.backdrop! }}
-              seriesImage={SHOW.backdrop}
-              watched={watched}
-              percent={resumed && resume ? cardInfo(resume).percent : 0}
-              next={next}
-              mark={mark}
-              menu={menu}
-              position={resumed ? INTERRUPTED.position : undefined}
-              play={press}
-              download={download(item)}
-            />
-          )
-        }}
-      />
-    </>
-  )
+        <Choice onPress={press}>
+          <Text className={label}>{chooseEpisode}</Text>
+        </Choice>
+      </View>
+    ),
+    under: television && (
+      <>
+        <Text className={label}>Quem está assistindo?</Text>
+        <View className="flex-row flex-wrap gap-2">
+          <View className="p-[13px]">
+            <Text className={label}>✓ {ANA.name}</Text>
+          </View>
+        </View>
+      </>
+    ),
+    episodes: (
+      <View className="gap-4">
+        <Text accessibilityLiveRegion="polite" className={label}>
+          {progress.name} · {progress.watched.length} de {total} vistos
+          {' · Próximo: ' + progress.next}
+        </Text>
+        <EpisodePicker
+          seasons={[chosen]}
+          resume={INTERRUPTED.episode}
+          season={(number, rows) => (
+            <View key={number} className="gap-group">
+              <SeasonSelector
+                seasons={SEASONS}
+                chosen={chosen}
+                select={setCurrent}
+                download={download(chosen)}
+              />
+              <SeasonCards
+                key={number}
+                start={
+                  viewer &&
+                  seasonStart(chosen.episodes, {
+                    interrupted: INTERRUPTED.episode,
+                    next: viewer.next,
+                  })
+                }
+              >
+                {rows}
+              </SeasonCards>
+            </View>
+          )}
+          row={(item, resumed) => {
+            const watched = progress.watched.includes(item.episode)
+            const next = viewer ? viewer.next === item.code : resumed
+            const mark = !watched && next && (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel={`Vi até aqui, ${item.code}, ${progress.name}`}
+                onPress={press}
+              >
+                <Text className={label}>Vi até aqui</Text>
+              </Choice>
+            )
+            const menu = !watched && !next && (
+              <Choice
+                quiet
+                compact
+                accessibilityLabel={'Mais sobre ' + item.code}
+                onPress={press}
+              >
+                <Text className={label}>•••</Text>
+              </Choice>
+            )
+            return (
+              <PhoneEpisode
+                key={item.episode}
+                preferred={false}
+                item={
+                  item.number % 2 ? item : { ...item, still: FILM.backdrop! }
+                }
+                seriesImage={SHOW.backdrop}
+                watched={watched}
+                percent={resumed && resume ? cardInfo(resume).percent : 0}
+                next={next}
+                mark={mark}
+                menu={menu}
+                position={resumed ? INTERRUPTED.position : undefined}
+                play={press}
+                download={download(item)}
+              />
+            )
+          }}
+        />
+      </View>
+    ),
+  })
 }
 
 function Serie({ television }: { television: boolean }) {
@@ -213,7 +218,7 @@ function Serie({ television }: { television: boolean }) {
     television,
   )
   return (
-    <ScreenFrame television={television} tab="today" layout="film">
+    <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
         title={SHOW.title}
         group={false}
@@ -228,20 +233,23 @@ function Serie({ television }: { television: boolean }) {
         client={client}
         television={television}
         open={press}
+        show
+        synopsis={SHOW.synopsis}
+        room={pageRoom(pageWidth(width, television), television, 'film')}
       >
-        {(page, actions, tabs, more) => (
-          <>
-            {!television && (
-              <View className="flex-row items-center justify-between">
-                <BackLink label="Catálogo" onPress={press} />
-                {more}
-              </View>
-            )}
-            <Episodes
-              television={television}
-              viewer={page?.viewerProgress}
-              header={(play) => (
+        {({ page, actions, more, draw }) => (
+          <Episodes
+            television={television}
+            viewer={page?.viewerProgress}
+            layout={({ play, under, episodes }) =>
+              draw(
                 <>
+                  {!television && (
+                    <View className="flex-row items-center justify-between">
+                      <BackLink label="Catálogo" onPress={press} />
+                      {more}
+                    </View>
+                  )}
                   <TitleHeader
                     film={SHOW}
                     page={page}
@@ -252,17 +260,12 @@ function Serie({ television }: { television: boolean }) {
                     actions={actions}
                   />
                   <ViewingChoices person={ANA.person} request={noChoices} />
-                </>
-              )}
-              actions={tabs}
-            />
-            <Text
-              numberOfLines={television ? 4 : 6}
-              className="text-body-l text-fg"
-            >
-              {SHOW.synopsis}
-            </Text>
-          </>
+                  {under}
+                </>,
+                episodes,
+              )
+            }
+          />
         )}
       </TitleSections>
     </ScreenFrame>

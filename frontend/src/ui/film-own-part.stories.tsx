@@ -4,7 +4,7 @@ import { OwnActions, OwnPart } from './film-own-part'
 import { FILM_PAGE } from './screens/title-samples.fixture'
 
 // Her part of the title page (#2974, #2948): what she does with the title in
-// its first screen, then the diary, the shortcuts to the sections, and what
+// its first screen, then the diary, and what
 // the app knows she did with it.
 
 const meta = {

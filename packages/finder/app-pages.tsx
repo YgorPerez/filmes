@@ -74,7 +74,12 @@ const views: Views = {
 function shelfPage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const { film, search } = screen
   if (editsFilters(search)) return filterPage(app, screen, search)
-  if (film) return titlePage(app, screen, film, frame)
+  if (film)
+    return (
+      <PageFrameContext value={frame}>
+        {titlePage(app, screen, film, frame)}
+      </PageFrameContext>
+    )
   if (search) return explorePage(app, screen, search)
   return homePage(app, screen, frame)
 }
@@ -100,6 +105,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
     (screen.kind === 'start' && screen.shape === 'home') ||
     page === 'shelf' ||
     page === 'filters' ||
+    (screen.kind === 'shelf' && screen.film) ||
     (device.television &&
       page === 'search' &&
       screen.kind === 'shelf' &&

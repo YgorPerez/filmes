@@ -152,15 +152,8 @@ export const FILM_PAGE = {
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o Finder sabe',
-  /** The shortcuts under the title (#1175), and each section's name. */
-  shortcuts: 'Nesta página',
-  sections: {
-    watch: 'Onde assistir',
-    synopsis: 'Sinopse',
-    cast: 'Elenco',
-    details: 'Ficha',
-    why: 'Por que',
-  },
+  /** The tabs' name, for a screen reader (#2975). */
+  parts: 'Partes da página',
   /** Where her part would be, with no Conta (#1175): each action says
    * what it does, and leads to Entrar and back. */
   signIn: {

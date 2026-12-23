@@ -121,7 +121,12 @@ export type WhyLine = {
 }
 
 /** A row of the Ficha técnica in words: "Direção", "Ana Ruiz, Rui Tavares". */
-export type FichaRow = { readonly label: string; readonly value: string }
+export type FichaRow = {
+  readonly label: string
+  readonly value: string
+  /** The names of `value`, when there are more of them than the row shows. */
+  readonly names?: readonly string[]
+}
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
 export type CastEntry = {
@@ -382,12 +387,37 @@ export const TITLE_PAGE = {
  * written out. */
 export const inMenu = (actions: number) => actions >= 3
 
-export function titleShortcuts(page: TitlePage) {
-  return (['watch', 'why', 'cast', 'ficha'] as const).filter(
-    (key) =>
-      key === 'watch' || (key === 'why' ? page.you : page.about[key]?.length),
-  )
+/** The parts of a title's page (map #2937, D25), one at a time under tabs
+ * that stay at its top. */
+export type TitleTab = 'episodes' | 'about' | 'cast'
+
+export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
+  episodes: 'Episódios',
+  about: 'Sobre',
+  cast: 'Elenco',
 }
+
+/** The tabs a title has, in order; it opens on the first. One with nothing
+ * in it is not there. */
+export function titleTabs(title: { kind: 'film' | 'show'; cast: number }) {
+  const has: Record<TitleTab, boolean> = {
+    episodes: title.kind === 'show',
+    about: true,
+    cast: title.cast > 0,
+  }
+  return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
+}
+
+/** A role of the Ficha shows this many names, and the rest on a tap. */
+const FEW_NAMES = 3
+
+export const firstNames = <T>(names: readonly T[]) => ({
+  shown: names.slice(0, FEW_NAMES),
+  more: Math.max(0, names.length - FEW_NAMES),
+})
+
+export const moreNames = (count: number) => `mais ${count}`
+
 export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto'
     ? TITLE_PAGE.actions.unveto(action.text)

@@ -20,16 +20,16 @@ import { SuppliedChoice } from './supplied-choice'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
-import { catalogLayout, pageWidth } from './viewport'
+import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
 // `/filme/$id`), in the order of `title-screen.tsx`: the header with the
 // IMDb's note and the previsto, Assistir, her marks and her stars (#2948),
-// with the rare actions in the ⋯, then the tabs and the page's sections
-// (title-sections.tsx) as the server built them. The phone plays under the
-// header and reads the synopsis after her stars; the TV puts them all beside
+// with the rare actions in the ⋯, then the tabs (title-scroll.tsx) with what
+// they open (title-sections.tsx) as the server built it. The phone plays under
+// the header and reads the synopsis first in Sobre; the TV puts them all beside
 // the poster and offers Baixar no celular.
 
 export default {
@@ -81,7 +81,7 @@ function Filme({ television }: { television: boolean }) {
     television,
   )
   return (
-    <ScreenFrame television={television} tab="today" layout="film">
+    <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
         title={FILM.title}
         group={false}
@@ -95,39 +95,37 @@ function Filme({ television }: { television: boolean }) {
         client={client}
         television={television}
         open={press}
+        room={pageRoom(pageWidth(width, television), television, 'film')}
+        synopsis={television ? null : FILM.synopsis}
       >
-        {(page, actions, tabs, more) => (
-          <>
-            {!television && (
-              <View className="flex-row items-center justify-between">
-                <BackLink label="Catálogo" onPress={press} />
-                {more}
-              </View>
-            )}
-            <TitleHeader
-              film={FILM}
-              page={page}
-              posterWidth={posterWidth}
-              television={television}
-              more={more}
-              actions={actions}
-              play={
-                <Choice primary preferred onPress={press}>
-                  <PlayLabel>
-                    {television ? 'Assistir nesta TV' : 'Assistir'}
-                  </PlayLabel>
-                </Choice>
-              }
-            />
-            {!television && (
-              <Text numberOfLines={6} className="text-body-l text-fg">
-                {FILM.synopsis}
-              </Text>
-            )}
-            <ViewingChoices person={ANA.person} request={noChoices} />
-            {tabs}
-          </>
-        )}
+        {({ page, actions, more, draw }) =>
+          draw(
+            <>
+              {!television && (
+                <View className="flex-row items-center justify-between">
+                  <BackLink label="Catálogo" onPress={press} />
+                  {more}
+                </View>
+              )}
+              <TitleHeader
+                film={FILM}
+                page={page}
+                posterWidth={posterWidth}
+                television={television}
+                more={more}
+                actions={actions}
+                play={
+                  <Choice primary preferred onPress={press}>
+                    <PlayLabel>
+                      {television ? 'Assistir nesta TV' : 'Assistir'}
+                    </PlayLabel>
+                  </Choice>
+                }
+              />
+              <ViewingChoices person={ANA.person} request={noChoices} />
+            </>,
+          )
+        }
       </TitleSections>
     </ScreenFrame>
   )
@@ -137,13 +135,18 @@ type Play = {
   canvas: {
     findByText: (text: string) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
+    getByText: (text: string) => HTMLElement
+    getByRole: (role: string, options?: { name: string }) => HTMLElement
   }
-  userEvent: { click: (element: HTMLElement) => Promise<void> }
+  userEvent: {
+    click: (element: HTMLElement) => Promise<void>
+    keyboard: (keys: string) => Promise<void>
+  }
 }
 
 /** The sections come once the page is read. */
 const sections = async ({ canvas }: Play) => {
-  await canvas.findByText('Parecidos')
+  await canvas.findByText('Onde assistir')
 }
 
 /** A button by its name; the ⋯'s are in a Modal, outside the canvas. */
@@ -190,4 +193,50 @@ export const PhoneMenu = {
   },
 }
 
+/** Elenco in its tab, which stays at the top as she reads on. */
+export const PhoneElenco = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    const row = play.canvas.getByRole('tablist')
+    const scroller = scrollerOf(row)
+    scroller.scrollTop = 700
+    await new Promise(requestAnimationFrame)
+    const top = () =>
+      Math.round(
+        row.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+      )
+    if (top() !== 0) throw new Error(`The tabs are ${top()} from the top`)
+    await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
+    await play.canvas.findByText('Marina Duarte')
+    await new Promise(requestAnimationFrame)
+    if (top() !== 0) throw new Error(`Elenco moved the tabs to ${top()}`)
+    if (play.canvas.getByText('Onde assistir').offsetParent)
+      throw new Error('Sobre still shows under Elenco')
+  },
+}
+
+function scrollerOf(node: HTMLElement): HTMLElement {
+  const parent = node.parentElement!
+  return parent.scrollHeight > parent.clientHeight &&
+    getComputedStyle(parent).overflowY !== 'visible'
+    ? parent
+    : scrollerOf(parent)
+}
+
 export const TV = { ...tv, render: () => <Filme television />, play: sections }
+
+/** The remote opens Elenco and stays on the row of tabs. */
+export const TVElenco = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play) => {
+    await sections(play)
+    const tab = play.canvas.getByRole('tab', { name: 'Elenco' })
+    tab.focus()
+    await play.userEvent.keyboard('{Enter}')
+    await play.canvas.findByText('Marina Duarte')
+    if (document.activeElement !== tab) throw new Error('The focus left Elenco')
+  },
+}

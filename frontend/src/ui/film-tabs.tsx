@@ -1,0 +1,177 @@
+import { TITLE_TABS, type TitleTab } from '@filmes/finder/title-page'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { cx } from './ds/cx'
+import { FILM_PAGE } from './film-declared'
+import { TAB_IDS } from './film-sections'
+import type { useTitleTabs } from './title-tabs'
+
+// The tabs of a title's page (#2975, map #2937 D25), over the part she reads: Episódios, Sobre, Elenco. They stay at the
+// top while she scrolls: under the desktop's bar (`--page-top`, which the shell says), at the very top of a phone, and
+// under the sheet's header. The parts not open stay in the page, hidden, so what she opened in one is as she left it.
+
+type Tabs = ReturnType<typeof useTitleTabs>
+
+/** What a link, a scroll or the keyboard's focus reaches inside a part stops
+ * clear of the tabs over it. */
+const CLEAR =
+  '[&_:is([id],a,button,input,select,textarea,summary)]:scroll-mt-[calc(var(--page-top,0px)+4rem)]'
+
+const step = (key: string, at: number, count: number) => {
+  if (key === 'ArrowRight') return (at + 1) % count
+  if (key === 'ArrowLeft') return (at - 1 + count) % count
+  if (key === 'Home') return 0
+  return key === 'End' ? count - 1 : null
+}
+
+const tabId = (tab: TitleTab) => `${TAB_IDS[tab]}-aba`
+
+/** The row of tabs, as wide as the page around it; `column` holds them.
+ * `linked`: each is a link to its own part, which works before the page is
+ * alive too. None for a title of one part. */
+export function FilmTabs({
+  tabs,
+  tab,
+  choose,
+  bar,
+  column,
+  linked,
+}: Tabs & { column?: string; linked: boolean }) {
+  if (tabs.length < 2) return null
+  const move = (event: KeyboardEvent<HTMLElement>) => {
+    const next = step(event.key, tabs.indexOf(tab), tabs.length)
+    if (next === null) return
+    event.preventDefault()
+    choose(tabs[next]!)
+    document.getElementById(tabId(tabs[next]!))?.focus({ preventScroll: true })
+  }
+  return (
+    <div
+      ref={bar}
+      data-title-tabs=""
+      className={cx(
+        'sticky z-5 border-b border-line bg-canvas',
+        // The sheet's body has a margin around it, which the row covers.
+        linked ? 'top-(--page-top,0px)' : '-top-4 -mx-4 px-4',
+      )}
+    >
+      <div
+        role="tablist"
+        aria-label={FILM_PAGE.parts}
+        className={cx('flex gap-6', column)}
+        onKeyDown={move}
+      >
+        {tabs.map((name) => (
+          <Tab
+            key={name}
+            name={name}
+            open={name === tab}
+            linked={linked}
+            choose={choose}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Tab({
+  name,
+  open,
+  linked,
+  choose,
+}: {
+  name: TitleTab
+  open: boolean
+  linked: boolean
+  choose: (tab: TitleTab) => void
+}) {
+  const props = {
+    id: tabId(name),
+    role: 'tab',
+    'aria-selected': open,
+    'aria-controls': TAB_IDS[name],
+    tabIndex: open ? 0 : -1,
+    className: cx(
+      '-mb-px inline-flex min-h-12 cursor-pointer items-center border-b-[3px] text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+      open
+        ? 'border-brand font-bold text-fg'
+        : 'border-transparent text-fg-2 hover:text-fg',
+    ),
+  } as const
+  if (!linked)
+    return (
+      <button type="button" {...props} onClick={() => choose(name)}>
+        {TITLE_TABS[name]}
+      </button>
+    )
+  return (
+    <a
+      {...props}
+      href={`#${TAB_IDS[name]}`}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return
+        event.preventDefault()
+        choose(name)
+      }}
+    >
+      {TITLE_TABS[name]}
+    </a>
+  )
+}
+
+/** A video in a part she closes waits, and goes on when she comes back: an
+ * episode plays in its card (#2976), and nobody follows one out of sight. One
+ * in a window of its own is still in sight. */
+function useWaitingVideo(open: boolean) {
+  const part = useRef<HTMLDivElement>(null)
+  const waiting = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (open) {
+      const video = waiting.current
+      waiting.current = null
+      if (video?.isConnected) void video.play().catch(() => undefined)
+      return
+    }
+    const video = part.current?.querySelector('video')
+    if (!video || video.paused || video === document.pictureInPictureElement)
+      return
+    video.pause()
+    waiting.current = video
+  }, [open])
+  return part
+}
+
+/** One part of the page: hidden, not gone, while another is open. */
+export function FilmTabPanel({
+  name,
+  tabs,
+  tab,
+  className,
+  children,
+}: Pick<Tabs, 'tabs' | 'tab'> & {
+  name: TitleTab
+  className?: string
+  children: ReactNode
+}) {
+  const open = name === tab
+  const part = useWaitingVideo(open)
+  if (!tabs.includes(name)) return null
+  return (
+    <div
+      ref={part}
+      id={TAB_IDS[name]}
+      hidden={!open}
+      {...(tabs.length > 1 && {
+        role: 'tabpanel',
+        'aria-labelledby': tabId(name),
+      })}
+      className={cx(
+        'scroll-mt-[calc(var(--page-top,0px)+3rem)] pt-6',
+        CLEAR,
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
