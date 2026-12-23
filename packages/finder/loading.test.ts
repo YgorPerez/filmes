@@ -70,8 +70,9 @@ void test('switching profiles drops the viewer before the new roster loads or fa
 void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'shelf' }), 'today')
   assert.equal(screenTab({ kind: 'shelf', search: {} }), 'explore')
-  assert.equal(screenTab({ kind: 'downloads' }), 'download')
-  assert.equal(screenTab({ kind: 'library' }), 'download')
+  // Downloads is a page of Você (#2955).
+  for (const kind of ['downloads', 'library', 'unlock'])
+    assert.equal(screenTab({ kind }), 'you')
   assert.equal(screenTab({ kind: 'menu' }), 'you')
   assert.equal(screenTab({ kind: 'session' }), 'sessions')
   for (const kind of ['sessions', 'friends'] as const) {
@@ -89,14 +90,14 @@ void test('the picker, the login and an error with no page behind have no tabs',
 })
 
 void test('a page on its way lights the tab she tapped', () => {
-  const next = opening({ kind: 'shelf' }, { shape: 'list', tab: 'download' })
+  const next = opening({ kind: 'shelf' }, { shape: 'list', tab: 'you' })
   assert.deepEqual(next, {
     kind: 'start',
     shape: 'list',
     shelves: false,
-    tab: 'download',
+    tab: 'you',
   })
-  assert.equal(screenTab(next), 'download')
+  assert.equal(screenTab(next), 'you')
 })
 
 void test('a page on its way keeps the tab of where she was by default', () => {

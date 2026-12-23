@@ -1,5 +1,4 @@
 import { Text } from 'react-native'
-import { Choice, label } from './access'
 import { body } from './cinema'
 import { Disconnect } from './disconnect'
 import { BackLink, PageTitle } from './page-parts'
@@ -9,7 +8,7 @@ import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 
 // Este aparelho on the phone and the TV (#2723): the highest quality it
-// plays, Downloads, and Sair deste aparelho. Missing here: the device's
+// plays, and Sair deste aparelho. Missing here: the device's
 // name and its rename, and the Cache automático, which `device-screen.tsx` draws
 // with DeviceName and StorageSettings, both its own and not exported.
 
@@ -28,9 +27,6 @@ function Aparelho({ television }: { television: boolean }) {
       <PageTitle>{SETTINGS.device.title}</PageTitle>
       <Text className={body}>{SETTINGS.device.lead}</Text>
       <QualitySettings value={1080} choose={press} />
-      <Choice onPress={press}>
-        <Text className={label}>Downloads</Text>
-      </Choice>
       <Disconnect
         person="ana"
         television={television}
