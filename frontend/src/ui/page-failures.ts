@@ -1,6 +1,7 @@
 import type { AnyRouter } from '@tanstack/react-router'
 import {
   anyWaiting,
+  rawOf,
   readWaiting,
   receiveFailures,
   reportFailure,
@@ -18,12 +19,6 @@ const VERSION = import.meta.env.FINDER_VERSION
 let sender: () => Promise<
   ReturnType<typeof import('@filmes/finder/web-failure-report').siteFailures>
 >
-
-/** An error as JSON keeps it, with what caused it. */
-const plain = (error: unknown): unknown => {
-  const { name, message, stack, cause } = (error ?? {}) as Error
-  return stack && { name, message, stack, cause: plain(cause) }
-}
 
 /** Hears the failures of the page `router` draws. */
 export function watchPage(router: AnyRouter) {
@@ -47,7 +42,7 @@ export function watchPage(router: AnyRouter) {
               ...readWaiting(),
               {
                 ...waitingOf(...said, VERSION, page()),
-                raw: plain((said[0] as PageFailure).error),
+                raw: rawOf((said[0] as PageFailure).error),
               },
             ]),
         )

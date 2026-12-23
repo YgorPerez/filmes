@@ -263,6 +263,11 @@ export interface Fixture {
   ) => Promise<A>
 }
 
+/** The users.sqlite the engine of `fixture.vars` reads: with the documents on
+ * the sqlite store, beside the database on the git one. */
+export const engineUsersDb = (fixture: Fixture) =>
+  onSqlite ? fixture.usersDb : join(fixture.root, 'filmes-users.sqlite')
+
 /** A copy of the built fixture for the current test. */
 export function useFixture(): Fixture {
   return copyFixture(onTestFinished)
@@ -294,7 +299,7 @@ const fixtureVars = (root: string) => {
   const config = join(root, 'config')
   const usersDb = join(root, 'users.sqlite')
   const vars: Vars = {
-    ...(TEST_STORE === 'sqlite' && {
+    ...(onSqlite && {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: usersDb,
     }),
