@@ -4,6 +4,7 @@
   "type": "module",
   "main": "expo-router/entry",
   "exports": {
+    "./about-words": "./about-words.ts",
     "./app-links": "./app-links.ts",
     "./cut-game": "./cut-game.ts",
     "./discovery": "./discovery.ts",
@@ -61,6 +62,7 @@
     "./transfer": "./transfer.ts",
     "./edits": "./edits.ts",
     "./dates": "./dates.ts",
+    "./release-notes": "./release-notes.ts",
     "./filter-navigation": "./filter-navigation.ts"
   },
   "scripts": {

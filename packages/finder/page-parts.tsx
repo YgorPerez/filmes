@@ -68,6 +68,7 @@ export function ListRow({
   ref,
   title,
   detail,
+  aside,
   leading,
   onPress,
   selected,
@@ -79,6 +80,8 @@ export function ListRow({
   ref?: Ref<ViewNode>
   title: string
   detail?: string | null
+  /** A short value at the right, before the arrow: a version. */
+  aside?: string
   /** A picture before the words: an Avatar, a small cover. */
   leading?: ReactNode
   onPress: () => void
@@ -99,7 +102,7 @@ export function ListRow({
       selected={selected}
       hasTVPreferredFocus={preferred}
       accessibilityLabel={
-        accessibilityLabel ?? (detail ? `${title}, ${detail}` : title)
+        accessibilityLabel ?? [title, detail, aside].filter(Boolean).join(', ')
       }
       accessibilityState={{ selected, expanded }}
       onPress={onPress}
@@ -111,6 +114,7 @@ export function ListRow({
           <Text>{title}</Text>
           {detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
+        {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}
         <Text
           accessible={false}
           className={cn(

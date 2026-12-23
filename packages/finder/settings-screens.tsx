@@ -1,3 +1,4 @@
+import { ABOUT } from './about-words'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
@@ -41,6 +42,7 @@ const MENU = {
     household: SETTINGS.household,
     account: SETTINGS.account,
     site: { title: 'No celular' },
+    about: { title: ABOUT.title },
   },
 } as const
 
@@ -57,6 +59,8 @@ export function SettingsMenu({
   rows,
   focus,
   back,
+  notice,
+  version,
   children,
 }: {
   name?: string
@@ -68,6 +72,10 @@ export function SettingsMenu({
   /** The row she came back from. */
   focus?: MenuRow
   back: () => void
+  /** Over the rows: an update that waits. */
+  notice?: ReactNode
+  /** The running version, beside Sobre o Finder (#2945). */
+  version?: string
   /** Trocar perfil and Sair do perfil: actions, not pages. */
   children?: ReactNode
 }) {
@@ -92,6 +100,7 @@ export function SettingsMenu({
       </View>
       {/* Over the 16 the page keeps between its parts. */}
       <View className="mt-4 gap-section">
+        {notice}
         {groups.map(({ title, shown }) => (
           <View key={title} className="gap-2">
             <SectionTitle>{title}</SectionTitle>
@@ -100,6 +109,11 @@ export function SettingsMenu({
                 key={row}
                 title={entry.title}
                 detail={entry.lead}
+                aside={
+                  row === 'about' && version
+                    ? ABOUT.version(version)
+                    : undefined
+                }
                 preferred={row === start}
                 onPress={open}
               />

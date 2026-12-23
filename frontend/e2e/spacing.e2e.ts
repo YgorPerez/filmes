@@ -7,6 +7,7 @@ const SCREENS = [
   '/',
   '/explorar',
   '/voce',
+  '/voce/sobre',
   '/amigos',
   '/filme/tt9000101',
   '/sessoes',

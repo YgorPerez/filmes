@@ -1,10 +1,11 @@
 // Which file draws each screen.
 import { type ReactNode } from 'react'
-import { ScrollView, Text, View } from 'react-native'
-import { Choice } from './access'
+import { ScrollView, View } from 'react-native'
+import { ABOUT } from './about-words'
+import { aboutPage } from './about-screen'
 import { device } from './app-device'
 import { pageOf, layoutOf, type ShelfScreen, type Screen } from './app-screens'
-import { Brand, body } from './cinema'
+import { Brand } from './cinema'
 import { devicePage } from './device-screen'
 import { downloadsPage, unlockPage, libraryPage } from './downloads-screen'
 import { errorPage } from './error-screen'
@@ -15,6 +16,7 @@ import { loginPage, pairPage } from './login-screen'
 import { accountsPage, administrationPage } from './manage-screens'
 import { type PageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
+import { ListRow } from './page-parts'
 import { profilesPage } from './profiles-screen'
 import { sessionsPage, sessionPage } from './session-pages'
 import { titlePage } from './title-screen'
@@ -51,6 +53,7 @@ const views: Views = {
   import: importPage,
   site: sitePage,
   device: devicePage,
+  about: aboutPage,
   accounts: accountsPage,
   administration: administrationPage,
   sessions: sessionsPage,
@@ -120,10 +123,12 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
         <PageFrameContext value={frame}>
           {show(app, screen, frame)}
         </PageFrameContext>
-        {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
-          <Choice quiet onPress={() => device.updates(true)}>
-            <Text className={body}>Versões e atualizações</Text>
-          </Choice>
+        {/* Before her profile there is no Você to reach it from. */}
+        {['login', 'pair', 'error'].includes(screen.kind) && (
+          <ListRow
+            title={ABOUT.title}
+            onPress={() => app.setScreen({ kind: 'about', back: screen })}
+          />
         )}
       </View>
     </ScrollView>

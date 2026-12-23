@@ -1,7 +1,8 @@
 import { Text } from 'react-native'
+import { ABOUT } from './about-words'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
-import { PageTitle } from './page-parts'
+import { ListRow, PageTitle } from './page-parts'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 
@@ -34,9 +35,7 @@ function Erro({ television }: { television: boolean }) {
       <Choice onPress={press}>
         <Text className={label}>Downloads</Text>
       </Choice>
-      <Choice quiet onPress={press}>
-        <Text className={body}>Versões e atualizações</Text>
-      </Choice>
+      <ListRow title={ABOUT.title} onPress={press} />
     </ScreenFrame>
   )
 }

@@ -27,8 +27,7 @@ class FinderDeviceModule : Module() {
         AsyncFunction("pickImport") { promise: ExpoPromise -> bridge.pickImport(promise.react()) }
         AsyncFunction("playSupplied") { link: String?, promise: ExpoPromise -> bridge.playSupplied(link, promise.react()) }
         AsyncFunction("editingForm") { active: Boolean -> bridge.editingForm(active) }
-        AsyncFunction("updateScreen") { safe: Boolean, mounted: Boolean -> bridge.updateScreen(safe, mounted) }
-        AsyncFunction("updates") { manual: Boolean -> bridge.updates(manual) }
+        AsyncFunction("updateScreen") { safe: Boolean -> bridge.updateScreen(safe) }
         AsyncFunction("prepare") { body: String? -> bridge.prepare(body) }
         AsyncFunction("view") { body: String -> bridge.view(body) }
         AsyncFunction("control") { action: String, body: String -> bridge.control(action, body) }
