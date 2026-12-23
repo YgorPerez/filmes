@@ -56,7 +56,7 @@ import {
   RateToggle,
   ShelfChips,
 } from './explore-header'
-import { QuickMenu } from './gallery'
+import { nounOf, QuickMenu } from './gallery'
 import { GALLERY } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 import { GridRating } from './shared-household-viewer'
@@ -93,13 +93,6 @@ const SHEET = {
 
 const serviceOn = (search: GallerySearch) =>
   galleryListState(search).services !== undefined
-
-const nounOf = ({ tipo }: GallerySearch) =>
-  tipo === 'filme'
-    ? undefined
-    : tipo === 'serie'
-      ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-      : { one: 'título', many: 'títulos', none: 'Nenhum título' }
 
 const find = (person: string, field: string, query: string) =>
   lookupOptions({ data: { person, field, query } })

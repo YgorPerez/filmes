@@ -30,7 +30,7 @@ import {
 // The home can add two releases to the 122 films (#2459). Read them
 // before anyone opens Explorar, whose visitor page is cached for 10 min.
 const filmCount = 124
-/** Todos, the default (#2713): the films and the 4 Séries de TV. */
+/** Every kind, the default (#2713): the films and the 4 Séries de TV. */
 const catalogSize = filmCount + 4
 
 test.beforeEach(async ({ request }) => {
@@ -40,8 +40,8 @@ test.beforeEach(async ({ request }) => {
 const resultCount = (page: Page) =>
   page.locator('p[aria-live=polite]').filter({ hasText: /^[\d.]+ títulos?$/ })
 
-/** The grid: Títulos under Todos and Anime, Filmes under Filmes and in
- * the rating mode. */
+/** The grid: Títulos while it mixes films and séries, Filmes under Filmes
+ * and in the rating mode. */
 const posters = (page: Page) =>
   page
     .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
@@ -862,18 +862,21 @@ test('the Séries list the fixture’s shows, and a poster’s stars write a sho
   ).toBeVisible()
 })
 
-// Todos, Filmes, Séries and Anime (#2713): Todos is the default and mixes
-// the kinds, each poster opening its own page; Anime is the fixture's
-// Japanese animation, a film and a show.
-test('Todos mixes films and séries, each poster opens its own page, and Anime picks the anime', async ({
+// Filmes, Séries and Anime (#2713, #3172): no kind on mixes them, each
+// poster opening its own page; Anime is the fixture's Japanese animation, a
+// film and a show.
+test('with no kind on, films and séries mix, each poster opens its own page, and Anime picks the anime', async ({
   page,
 }) => {
   await loginAsBruno(page)
   await page.goto('/explorar?votos=50000')
   const kinds = page.getByRole('navigation', { name: 'Tipo de título' })
-  await expect(
-    kinds.getByRole('link', { name: 'Todos', exact: true }),
-  ).toHaveAttribute('aria-current', 'page')
+  await expect(kinds.getByRole('link')).toHaveText([
+    'Filmes',
+    'Séries',
+    'Anime',
+  ])
+  await expect(kinds.locator('[aria-current]')).toHaveCount(0)
   await expect(posters(page)).toHaveCount(5)
   await expect(
     posters(page).getByRole('link', { name: /^Vila Serena \(2019\)/ }),
@@ -895,6 +898,56 @@ test('Todos mixes films and séries, each poster opens its own page, and Anime p
     posters(page).getByRole('link', { name: /^Lanterna do Vale/ }),
   ).toHaveAttribute('href', '/filme/tt9271301')
 })
+
+// Three taps per kind, and the kinds combine (#3172): the fixture has 4
+// séries, and an anime film and an anime show.
+test(
+  'three taps on a kind include it, exclude it and take it off, and the kinds combine',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar')
+    const kinds = page.getByRole('navigation', { name: 'Tipo de título' })
+    const kind = (name: string, state = '') =>
+      kinds.getByRole('link', { name: new RegExp(`^${name}\\s*${state}$`) })
+    await reactHydrated(kind('Séries'))
+
+    await kind('Séries').click()
+    await expect(kind('Séries', ', incluído')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(resultCount(page)).toHaveText('4 títulos')
+
+    // The union of the included: the anime film comes in.
+    await kind('Anime').click()
+    await expect(page).toHaveURL(/tipo=serie%2Canime$/)
+    await expect(resultCount(page)).toHaveText('5 títulos')
+
+    // Less the excluded, by the keyboard.
+    await kind('Anime', ', incluído').press('Enter')
+    await expect(page).toHaveURL(/tipo=serie&sem-tipo=anime$/)
+    await expect(resultCount(page)).toHaveText('3 títulos')
+    const out = kind('Anime', ', excluído')
+    await expect(out.getByText('Anime')).toHaveCSS(
+      'text-decoration-line',
+      'line-through',
+    )
+    await snap(page, info, 'tipos-serie-sem-anime')
+    await openSheet(page, 'Filtros')
+    await sheet(page, 'Filtros')
+      .getByRole('button', { name: 'Ver 3 séries' })
+      .click()
+
+    // Remembered: back to the combination, not to one kind.
+    await page.goto('/explorar')
+    await expect(page).toHaveURL(/tipo=serie&sem-tipo=anime$/)
+    await reactHydrated(out)
+    await out.click()
+    await expect(page).toHaveURL(/explorar\?tipo=serie$/)
+    await expect(kind('Anime')).toBeVisible()
+  },
+)
 
 // "Minha lista" (#566, #2968): a Dono of this test alone puts the first film of the
 // grid on her Lista do Finder from the poster's sheet; "Na minha
@@ -1145,10 +1198,12 @@ test(
     await expect(page).toHaveURL(/tipo=serie&visto=nao$/)
     await unseen.click()
     await expect(page).toHaveURL(/tipo=serie$/)
-    // Filmes has a slot of its own, apart from Todos (#2713).
-    await page.getByRole('link', { name: 'Filmes', exact: true }).click()
-    await expect(page).toHaveURL(/explorar\?tipo=filme$/)
-    await page.getByRole('link', { name: 'Todos', exact: true }).click()
+    // A combination has a slot of its own, apart from no kind at all
+    // (#2713, #3172).
+    const series = page.getByRole('link', { name: /^Séries/ })
+    await series.click()
+    await expect(page).toHaveURL(/explorar\?sem-tipo=serie$/)
+    await series.click()
     await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=ano$/)
   },
 )
@@ -1343,12 +1398,12 @@ test(
     if (phone) await page.setViewportSize({ width: 390, height: 844 })
     const spots: Record<string, number>[] = []
     for (const [path, picked, name] of [
-      ['/explorar', 'Todos', 'plain'],
-      ['/explorar?tipo=anime', 'Anime', 'anime'],
+      ['/explorar', undefined, 'plain'],
+      ['/explorar?tipo=anime', /^Anime\s*, incluído$/, 'anime'],
       ['/explorar?destaque=lancamentos', 'Lançamentos', 'lancamentos'],
       ['/explorar?destaque=chegou', 'Chegou', 'chegou'],
       ['/explorar?maior_nota=sim', 'Top 250', 'maior-nota'],
-      ['/explorar?avaliar=1', 'Todos', 'notas'],
+      ['/explorar?avaliar=1', undefined, 'notas'],
       ['/explorar?avaliar=1&sagas=sim', 'Sagas', 'notas-sagas'],
       ['/explorar?avaliar=1&maior_nota=sim', 'Top 250', 'notas-maior-nota'],
     ] as const) {
@@ -1376,8 +1431,11 @@ test(
         rateLeft: Math.round(mode!.x),
       })
       const row = page.locator('[data-chip-row]')
-      const chip = row.getByRole('link', { name: picked, exact: true })
-      await expect(chip).toHaveAttribute('aria-current', 'page')
+      // No kind on, no chip on (#3172): the row starts at its first.
+      const chip = picked
+        ? row.getByRole('link', { name: picked, exact: true })
+        : row.getByRole('link').first()
+      if (picked) await expect(chip).toHaveAttribute('aria-current', 'page')
       await expect
         .poll(async () => {
           const [inside, box] = await Promise.all([

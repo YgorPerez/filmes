@@ -1,20 +1,14 @@
-import { discoverySearch, GALLERY_KINDS } from './filter-query.ts'
+import { discoverySearch } from './filter-query.ts'
+import { kindSlot, slotKinds, type KindSlot } from './kind-choices.ts'
 import type { Filters } from './discovery'
 import type { Search } from './title-search'
 
-/** Explorar's kinds as the app keeps them (#2714): Todos, the default,
- * and the three the choice names. */
-export type CatalogKind = 'todos' | (typeof GALLERY_KINDS)[number]
-
-/** Each kind keeps its filters in a slot of its own, as on the web
- * (#2713). The kind she was last on is `kind`: `last` held `filme` for
- * the films' default, which would keep her from Todos. */
-export type CatalogMemory = Partial<Record<CatalogKind, Filters>> & {
-  kind?: CatalogKind
+/** Each combination of kinds keeps its filters in a slot of its own
+ * (#3172), as on the web. The slot she was last on is `kind`: `last` held
+ * `filme` for the films' default, which would keep her from every kind. */
+export type CatalogMemory = Partial<Record<KindSlot, Filters>> & {
+  kind?: KindSlot
 }
-
-export const catalogKind = (filters: Filters): CatalogKind =>
-  GALLERY_KINDS.find((kind) => kind === filters.tipo) ?? 'todos'
 
 function choices(filters: Filters) {
   const { q: _, ...saved } = discoverySearch(filters)
@@ -23,19 +17,21 @@ function choices(filters: Filters) {
   )
 }
 
-/** The filters the kind `target` was left with. The live group always
+/** The filters the slot `target` was left with. The live group always
  * comes from the unlocked profiles. */
 export function restoreCatalog(
   memory: CatalogMemory,
   current: Filters,
-  target = memory.kind ?? 'todos',
+  target: KindSlot = memory.kind ?? 'todos',
 ): Filters {
   const group: Filters = current.grupo ? { grupo: current.grupo } : {}
   return {
     ...choices({
       ...(current.grupo ? {} : memory[target]),
       ...group,
-      tipo: target === 'todos' ? '' : target,
+      tipo: '',
+      'sem-tipo': '',
+      ...slotKinds(target),
     }),
     ...group,
     ...(current.q && { q: current.q }),
@@ -51,10 +47,10 @@ function rememberCatalog(
   if (next.grupo || current.grupo || next.destaque) return memory
   // Out of one, only the kind changes: the slot keeps what it had, and the
   // first filter she touches there writes it.
-  if (current.destaque) return { ...memory, kind: catalogKind(next) }
+  if (current.destaque) return { ...memory, kind: kindSlot(next) }
   const saved = choices(next)
   if (JSON.stringify(saved) === JSON.stringify(choices(current))) return memory
-  const kind = catalogKind(next)
+  const kind = kindSlot(next)
   return { ...memory, kind, [kind]: saved }
 }
 

@@ -574,21 +574,25 @@ describe('paths', () => {
       })
     })
 
-    describe('Todos, Filmes, Séries and Anime (#531, #2713)', () => {
-      it('reads `tipo` as Filmes, Séries or Anime, anything else as Todos', () => {
-        expect(gallerySearch({ tipo: 'serie' })).toEqual({ tipo: 'serie' })
-        expect(gallerySearch({ tipo: 'filme' })).toEqual({ tipo: 'filme' })
-        expect(gallerySearch({ tipo: 'anime' })).toEqual({ tipo: 'anime' })
-        expect(gallerySearch({ tipo: 'episodio' })).toEqual({})
-      })
-
-      it('asks the engine for the kind, every kind without one, and keeps it first in the link, not as a filter', () => {
-        const search = gallerySearch({ tipo: 'serie', genero: 'Drama' })
-        expect(browseRequestOf(search, 'ygor').kind).toBe('show')
-        expect(browseRequestOf({ tipo: 'filme' }, 'ygor').kind).toBe('film')
-        expect(browseRequestOf({ tipo: 'anime' }, 'ygor').kind).toBe('anime')
-        expect(browseRequestOf({}, 'ygor').kind).toBe('all')
-        expect(galleryHref(search)).toBe('/explorar?tipo=serie&genero=Drama')
+    describe('Filmes, Séries and Anime (#531, #2713, #3172)', () => {
+      it('asks the engine for the kinds included and excluded, first in the link and never counted as filters', () => {
+        const search = gallerySearch({
+          tipo: 'serie',
+          'sem-tipo': 'anime',
+          genero: 'Drama',
+        })
+        expect(browseRequestOf(search, 'ygor')).toEqual({
+          kind: 'all',
+          include: { kinds: ['show'], genres: ['Drama'] },
+          exclude: { kinds: ['anime'] },
+          sort: 'votes',
+        })
+        expect(browseRequestOf({ tipo: 'filme' }, 'ygor').include).toEqual({
+          kinds: ['film'],
+        })
+        expect(galleryHref(search)).toBe(
+          '/explorar?tipo=serie&sem-tipo=anime&genero=Drama',
+        )
         expect(filtersOn(search)).toBe(1)
       })
     })

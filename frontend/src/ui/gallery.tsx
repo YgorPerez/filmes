@@ -1,5 +1,11 @@
 import { MAIN_GROUPS } from '@filmes/finder/filter-fields'
 import { stateWord } from '@filmes/finder/filter-cycle'
+import {
+  KIND_WORDS,
+  kindFields,
+  kindSlot,
+  singleKind,
+} from '@filmes/finder/kind-choices'
 import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
@@ -897,40 +903,39 @@ export function useTitleSearch(
 // posters pass under it.
 
 /** The words of the page's kind: films, Séries de TV (#531), or titles
- * under Todos and Anime, which mix both (#2713). */
-const wordsOf = (search: GallerySearch) =>
-  search.tipo === 'serie'
-    ? {
-        list: GALLERY.shows,
-        more: GALLERY.moreShows,
-        empty: GALLERY.showsEmpty,
-        emptyHint: GALLERY.showsEmptyHint,
-      }
-    : search.tipo === 'filme'
-      ? {
-          list: GALLERY.films,
-          more: GALLERY.more,
-          empty: GALLERY.empty,
-          emptyHint: GALLERY.emptyHint,
-        }
-      : {
-          list: search.tipo === 'anime' ? GALLERY.anime : GALLERY.titles,
-          more: GALLERY.moreTitles,
-          empty: GALLERY.titlesEmpty,
-          emptyHint: GALLERY.emptyHint,
-        }
+ * where the kinds on mix both (#2713, #3172). */
+const wordsOf = (search: GallerySearch) => {
+  const kind = singleKind(search)
+  if (kind === 'serie')
+    return {
+      list: KIND_WORDS.serie,
+      more: GALLERY.moreShows,
+      empty: GALLERY.showsEmpty,
+      emptyHint: GALLERY.showsEmptyHint,
+    }
+  if (kind === 'filme')
+    return {
+      list: KIND_WORDS.filme,
+      more: GALLERY.more,
+      empty: GALLERY.empty,
+      emptyHint: GALLERY.emptyHint,
+    }
+  return {
+    list: kindSlot(search) === 'anime' ? KIND_WORDS.anime : GALLERY.titles,
+    more: GALLERY.moreTitles,
+    empty: GALLERY.titlesEmpty,
+    emptyHint: GALLERY.emptyHint,
+  }
+}
 
 /** The filter sheet's count of the page's kind: none for films. */
-const nounOf = (search: GallerySearch) =>
-  search.tipo === 'serie'
+export const nounOf = (search: GallerySearch) => {
+  const kind = singleKind(search)
+  if (kind === 'filme') return undefined
+  return kind === 'serie'
     ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-    : search.tipo === 'filme'
-      ? undefined
-      : { one: 'título', many: 'títulos', none: 'Nenhum título' }
-
-/** The query with only its kind: the plain Galeria of that kind. */
-const kindOnly = (search: GallerySearch): Pick<GallerySearch, 'tipo'> =>
-  search.tipo === undefined ? {} : { tipo: search.tipo }
+    : { one: 'título', many: 'títulos', none: 'Nenhum título' }
+}
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
@@ -1087,7 +1092,9 @@ function Empty({
   const words = wordsOf(search)
   // A search with filters on, nothing left: the search alone (#1478).
   const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
-  const target = searched ? searchOnly(search) : kindOnly(search)
+  // With no filter to drop, what leaves nothing is the kinds (#3172).
+  const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
+  const target = searched ? searchOnly(search) : kinds
   return (
     <EmptyState
       icon={searched ? 'search' : 'filter'}
@@ -1565,11 +1572,10 @@ export function GalleryScreen({
   onRetry,
 }: GalleryScreenProps) {
   if (gallery === null) return <Unavailable onRetry={onRetry} />
-  // The sheet's kind is the title's own: a page under Todos or Anime
-  // holds both (#2713).
+  // The sheet's kind is the title's own: a page may hold both (#2713).
   const kindOf = (id: string) =>
     gallery.films.find((item) => item.id === id)?.kind ??
-    (search.tipo === 'serie' ? 'show' : 'film')
+    (singleKind(search) === 'serie' ? 'show' : 'film')
   return (
     <FilmSheetHost
       sheet={sheet}

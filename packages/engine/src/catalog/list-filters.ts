@@ -912,7 +912,7 @@ export const browseServices: Effect.Effect<
   return [...named].map(([id, name]) => ({ id, name }))
 })
 
-// The list filters (#988, map #985): every filter that takes a list of values (IMDb genre, Clima, tag, country,
+// The list filters (#988, map #985): every filter that takes a list of values (kind, IMDb genre, Clima, tag, country,
 // original language, decade, streaming service, prize, curated list, person, saga, composer and studio) takes them
 // to include and to exclude, in the Galeria (`browseCatalog`) and in the Recomendação (the `list_filters`
 // Restrição). Include is OR within a field and AND across fields: "Drama or Comédia, and from the 1990s". Exclude
@@ -923,8 +923,22 @@ export const browseServices: Effect.Effect<
 // asks TMDB: the Galeria's walk (#559), the Restrição's `resolve`. A film whose offers are unknown (TMDB does not
 // know it, or past the reach) is out of an include and stays under an exclude: nothing says it is on the service.
 
+/** The kinds a list filter takes (#2713, #3172): films, Séries de TV and
+ * the Anime, which is some of both, so "Séries without Anime" is a filter. */
+export const FILTER_KINDS = ['film', 'show', 'anime'] as const
+export type FilterKind = (typeof FILTER_KINDS)[number]
+
+/** Anime (#2713): an IMDb Animation in Japanese or whose País do filme is
+ * Japan, by their Wikidata items. */
+const JAPANESE = 'Q5287'
+const JAPAN = 'Q17'
+const ANIME_SQL = `(f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'Animation')
+  AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
+    OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}')))`
+
 /** The values of each list filter. */
 export interface ListFilter {
+  readonly kinds?: ReadonlyArray<FilterKind>
   /** IMDb genres as `generos_imdb` names them ("Drama"). */
   readonly genres?: ReadonlyArray<string>
   /** Climas of `moods.toml`, by name, by the test of "Só de um Clima"
@@ -1067,7 +1081,12 @@ export const checkListFilters = (
         const values = valuesOf(side, field)
         if (!Array.isArray(values))
           return yield* listFiltersInvalid(`${field}: uma lista de valores`)
-        if (field === 'decades') {
+        if (field === 'kinds') {
+          if (!values.every((kind) => FILTER_KINDS.some((k) => k === kind)))
+            return yield* listFiltersInvalid(
+              `kinds: cada tipo é um de: ${FILTER_KINDS.join(', ')}`,
+            )
+        } else if (field === 'decades') {
           if (
             !values.every(
               (d) =>
@@ -1152,6 +1171,14 @@ const fieldClause = (
   Effect.gen(function* () {
     const { weights } = yield* Environment
     switch (field) {
+      case 'kinds': {
+        const kinds = values.filter((value) => value !== 'anime')
+        const any = [
+          ...(kinds.length > 0 ? [`f.kind IN (${marks(kinds)})`] : []),
+          ...(values.includes('anime') ? [ANIME_SQL] : []),
+        ]
+        return { sql: `(${any.join(' OR ')})`, params: kinds }
+      }
       case 'genres':
         return listClause(
           (m) =>
@@ -1357,12 +1384,19 @@ export const listFilterNames = (
     return names
   })
 
+const KIND_LABELS: Readonly<Record<string, string>> = {
+  film: 'filmes',
+  show: 'séries',
+  anime: 'anime',
+}
+
 /** How one value reads. */
 const valueText = (
   field: ListFilterField,
   value: string | number,
   names: Readonly<Record<string, string>>,
 ): string => {
+  if (field === 'kinds') return KIND_LABELS[String(value)] ?? String(value)
   if (field === 'genres') return genreInPortuguese(String(value))
   if (field === 'decades') return `anos ${String(value)}`
   if (field === 'tags') return tagText({ name: String(value), label: null })

@@ -157,6 +157,51 @@ describe('catalog browse', () => {
       expect(anime.total).toBe(2)
     })
 
+    test('kinds combine: the union of the included ones minus the excluded ones (#3172)', async () => {
+      const fixture = useFixture()
+      const shows = await walk(fixture, { include: { kinds: ['show'] } })
+      const withoutAnime = await walk(fixture, {
+        include: { kinds: ['show'] },
+        exclude: { kinds: ['anime'] },
+      })
+      const showsAndAnime = await walk(fixture, {
+        include: { kinds: ['show', 'anime'] },
+      })
+      const animeShows = await walk(fixture, {
+        include: { kinds: ['anime'] },
+        exclude: { kinds: ['film'] },
+      })
+      const noFilms = await walk(fixture, { exclude: { kinds: ['film'] } })
+      const nothing = await walk(fixture, {
+        exclude: { kinds: ['film', 'show'] },
+      })
+
+      expect(shows.total).toBe(4)
+      expect(shows.ids).toContain('tt9271302')
+      expect(withoutAnime.total).toBe(3)
+      expect(withoutAnime.ids).not.toContain('tt9271302')
+      expect(showsAndAnime.total).toBe(5)
+      expect(showsAndAnime.ids).toContain('tt9271301')
+      expect(animeShows.ids).toEqual(['tt9271302'])
+      expect([...noFilms.ids].sort()).toEqual([...shows.ids].sort())
+      expect(nothing.total).toBe(0)
+    })
+
+    test('one kind joins the included ones, and a kind that does not exist is refused (#3172)', async () => {
+      const fixture = useFixture()
+
+      const films = await fixture.ok(browseCount({}))
+      const without = await fixture.ok(
+        browseCount({ kind: 'film', exclude: { kinds: ['anime'] } }),
+      )
+      const wrong = await fixture.run(
+        browseCatalog({ include: { kinds: ['episode' as 'film'] } }),
+      )
+
+      expect(without.total).toBe(films.total - 1)
+      expect(errorOf(wrong).code).toBe('invalid_usage')
+    })
+
     test('the count of the filter sheet counts every kind', async () => {
       const fixture = useFixture()
 

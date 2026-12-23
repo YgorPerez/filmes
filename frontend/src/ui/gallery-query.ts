@@ -444,7 +444,7 @@ export const GALLERY = {
    * with none on the screen (#2710). */
   slow: 'A busca está demorando.',
   moreShows: 'Mais séries',
-  /** Under Todos and Anime, which mix films and séries (#2713). */
+  /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
   moreTitles: 'Mais títulos',
   titlesEmpty: EXPLORE_WORDS.none,
