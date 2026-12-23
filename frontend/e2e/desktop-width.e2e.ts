@@ -46,45 +46,52 @@ const PAGES = [
   '/privacidade',
 ]
 
-/** How much of the page's height with content has some of it past the
- * middle of the window, how far its text starts from the bar's left edge, and how
- * far it scrolls sideways. */
-const measured = () => {
-  const rects: DOMRect[] = []
-  const lefts: number[] = []
-  for (const el of document.querySelectorAll('#conteudo *')) {
-    if (!el.checkVisibility() || el.closest('.sr-only')) continue
-    if (
-      el.matches('img, svg, input, button') ||
-      getComputedStyle(el).borderBottomWidth !== '0px'
+type Box = { left: number; right: number; top: number; bottom: number }
+
+/** Everything the page draws in its content, the left edge of its texts and
+ * of the bar's logo, and how far it scrolls sideways. */
+const drawn = () => {
+  const content = [...document.querySelectorAll('#conteudo *')].filter(
+    (el) => el.checkVisibility() && !el.closest('.sr-only'),
+  )
+  const texts = content
+    .flatMap((el) => [...el.childNodes])
+    .filter((node) => node.nodeType === 3 && node.nodeValue?.trim())
+    .flatMap((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return [...range.getClientRects()]
+    })
+  const boxes = content
+    .filter(
+      (el) =>
+        el.matches('img, svg, input, button') ||
+        getComputedStyle(el).borderBottomWidth !== '0px',
     )
-      rects.push(el.getBoundingClientRect())
-    for (const node of el.childNodes)
-      if (node.nodeType === 3 && node.nodeValue?.trim()) {
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        rects.push(...range.getClientRects())
-        lefts.push(range.getBoundingClientRect().left)
-      }
-  }
-  const end = Math.max(...rects.map((rect) => rect.bottom))
-  let lines = 0
-  let used = 0
-  for (let y = 0; y < end; y += 8) {
-    const line = rects.filter((rect) => rect.top <= y && rect.bottom > y)
-    if (line.length === 0) continue
-    lines++
-    if (line.some((rect) => rect.right > innerWidth / 2 + 40)) used++
-  }
+    .map((el) => el.getBoundingClientRect())
   const logo = [...document.querySelectorAll('svg')]
     .filter((svg) => !svg.closest('#conteudo') && svg.checkVisibility())
     .map((svg) => svg.getBoundingClientRect())
     .find((rect) => rect.width > 40)
   return {
-    used: used / lines,
-    off: Math.min(...lefts) - (logo?.left ?? 0),
+    rects: [...texts, ...boxes].map((rect): Box => rect.toJSON()),
+    left: Math.min(...texts.map((rect) => rect.left)),
+    bar: logo?.left ?? 0,
     sideways: document.documentElement.scrollWidth - innerWidth,
   }
+}
+
+/** The share of the page's height with content that has some of it past the
+ * middle of the window. */
+function rightShare(rects: Box[], width: number): number {
+  const end = Math.max(...rects.map((rect) => rect.bottom))
+  const lines = Array.from({ length: Math.ceil(end / 8) }, (_, n) =>
+    rects.filter((rect) => rect.top <= n * 8 && rect.bottom > n * 8),
+  ).filter((line) => line.length > 0)
+  const used = lines.filter((line) =>
+    line.some((rect) => rect.right > width / 2 + 40),
+  )
+  return used.length / lines.length
 }
 
 test('no page leaves half of the desktop empty', async ({ page }, info) => {
@@ -114,14 +121,20 @@ test('no page leaves half of the desktop empty', async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 })
       // The columns of a long list follow the window a frame later.
       await expectAll
-        .poll(async () => (await page.evaluate(measured)).used, {
-          message: `${path} at ${width}`,
-          timeout: 3000,
-        })
+        .poll(
+          async () => rightShare((await page.evaluate(drawn)).rects, width),
+          {
+            message: `${path} at ${width}`,
+            timeout: 3000,
+          },
+        )
         .toBeGreaterThanOrEqual(0.5)
-      const { sideways, off } = await page.evaluate(measured)
+      const { sideways, left, bar } = await page.evaluate(drawn)
       // Up to the padding of a card or an avatar's initial.
-      expectAll(Math.abs(off), `${path} at ${width}`).toBeLessThanOrEqual(20)
+      expectAll(
+        Math.abs(left - bar),
+        `${path} at ${width}`,
+      ).toBeLessThanOrEqual(20)
       expectAll(sideways, `${path} at ${width}`).toBeLessThanOrEqual(0)
     }
   }

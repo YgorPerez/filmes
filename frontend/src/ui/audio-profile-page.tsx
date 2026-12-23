@@ -8,7 +8,7 @@ import {
   myProfilePathOf,
 } from '@filmes/finder/settings'
 import { FoldRow } from './ds/fold-row'
-import { Halves } from './ds/page-head'
+import { Halves } from './ds/halves'
 import { Panel } from './ds/panel'
 import { BrowserQuality, BrowserStorage } from './finder-settings'
 import { PreferenceSelect, PreferencesForm } from './preferences-form'

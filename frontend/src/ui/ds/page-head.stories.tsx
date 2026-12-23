@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, within } from 'storybook/test'
-import { Halves, PageHead, PageHeader, Screen } from './page-head'
+import { Halves } from './halves'
+import { PageHead, PageHeader, Screen } from './page-head'
 import { Slip } from './slip'
 import { Panel } from './panel'
 import { ScreenBackLink } from './screen-back-link'

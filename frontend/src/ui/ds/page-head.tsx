@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { type ScreenBack, ScreenBackLink } from './screen-back-link'
 import { cx } from './cx'
-import { BESIDE, COLUMN, COLUMNS, LEVEL, PAGE_TITLE, STAYS } from './page-title'
+import { BESIDE, COLUMN, LEVEL, PAGE_TITLE, STAYS } from './page-title'
 
 // The title and what the page is for, alone: for a page with no way back of its own, or whose frame draws it.
 
@@ -107,24 +107,5 @@ export function Screen({
         )}
       </div>
     </main>
-  )
-}
-
-/** A page's sections in two halves from 900px (`COLUMNS`), one column in the
- * same order below. `className` gives another gap than the page's. */
-export function Halves({
-  className,
-  left,
-  right,
-}: {
-  className?: string
-  left: ReactNode
-  right: ReactNode
-}) {
-  return (
-    <div className={cx(COLUMNS, className)}>
-      <div className={cx(COLUMN, className)}>{left}</div>
-      <div className={cx(COLUMN, className)}>{right}</div>
-    </div>
   )
 }
