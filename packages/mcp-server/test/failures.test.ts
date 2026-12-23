@@ -3,6 +3,7 @@ import { keepFailureReport } from '@filmes/engine'
 import { test } from 'vite-plus/test'
 import { asAdmin, signUp } from '../../engine/test/data/accounts.ts'
 import { useFixture } from '../../engine/test/fixture.ts'
+import { jpeg } from '../../engine/test/failures/jpeg.ts'
 import { connect } from './connect.ts'
 
 // The Falhas' tools (#2932). The command that drives them has its own test, `frontend/scripts/failures.test.ts`.
@@ -13,7 +14,11 @@ test('only an admin’s Conta reads the Falhas, whatever the edge says of her', 
   const fixture = useFixture()
   const { as } = await signUp(fixture, 'lia-sub', 'Lia Nova')
   const { failure, id } = await fixture.ok(
-    keepFailureReport({ watchers: [], report: REPORT }),
+    keepFailureReport({
+      watchers: [],
+      report: REPORT,
+      button: { image: jpeg() },
+    }),
     {},
     as,
   )
@@ -44,7 +49,10 @@ test('only an admin’s Conta reads the Falhas, whatever the edge says of her', 
     [[failure, 'new']],
   )
   assert.equal((await ana.ok('failures', { failure })).reports[0].id, id)
-  assert.equal((await ana.ok('failures', { report: id })).account, 'Lia Nova')
+  const kept = await ana.ok('failures', { report: id })
+  assert.equal(kept.account, 'Lia Nova')
+  // Never the image itself: what a tool answers goes into a prompt.
+  assert.equal(kept.image, true)
   assert.equal(
     (await ana.error('failures', { failure, report: id })).error.code,
     'invalid_usage',
