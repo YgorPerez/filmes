@@ -31,7 +31,7 @@ import {
   nameIn,
   type Member,
 } from './household-settings'
-import { ShareButton } from './film-view'
+import { ShareButton } from './share-button'
 import { Button, AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import {
@@ -96,7 +96,11 @@ import {
   monthName,
   STATS,
 } from '@filmes/finder/stats-words'
-import { hasShows, YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './film-declared'
+import {
+  hasShows,
+  YEAR_IN_REVIEW,
+  YEAR_IN_REVIEW_CARD,
+} from './year-in-review-words'
 import { FilmCover } from './ds/film-cover'
 import { Alert, Alert as GroupStatsAlert } from './ds/notice'
 import { NewSessionLink } from './session-frame'

@@ -18,7 +18,7 @@ import { VOTE_BATCH_SIZE } from '#/content/paths'
 import { useHydrated } from './post-form'
 import type { BillboardPerson } from '@filmes/engine'
 import type { LinkPerson } from '#/platform/session-link'
-import { peekSheet } from './came-from'
+import { peekSheet } from './kept-sheet'
 
 // The group swipe's words on the Link da Sessão (#182, #275). The guest learns what a não does before the first card,
 // not after.
