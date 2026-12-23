@@ -206,7 +206,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Nova Sessão' }))
+  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
   // The Casa is at the top of "Quem vai assistir?" (#1156).
   const casa = page
     .getByRole('region', { name: 'Quem vai assistir?' })
@@ -223,19 +223,18 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
       posts.push(request.url())
   })
   await casa.getByRole('button', { name }).click()
-  // A Casa fills the steps and stays on Quem (#1504), saying so.
+  // A Casa fills the form and stays on Quem (#1504), saying so.
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(
-    page.getByText(`${name} preencheu os passos.`, { exact: false }),
+    page.getByText(`${name} preencheu o pedido.`, { exact: false }),
   ).toBeVisible()
   await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
-  // The Clima and the Limites are steps of their own (#1480).
   await expect(
     // The Clima puxa: the step's hidden box (#1580).
-    page.locator('#passo-clima input[name="climas"][value="leve"]'),
+    page.locator('#pedir-clima input[name="climas"][value="leve"]'),
   ).toBeChecked()
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),

@@ -460,6 +460,7 @@ export function Catalog({
   chooser,
   attendees,
   openSession,
+  ask,
   repeatSession,
   dismissInvitation,
   recovery,
@@ -490,6 +491,8 @@ export function Catalog({
   }
   attendees: string[]
   openSession: (id: string) => void
+  /** Opens Pedir filme. */
+  ask?: () => void
   /** Asks again as that Sessão was asked, and opens the new one. */
   repeatSession: (id: string) => Promise<void>
   chooser: string
@@ -569,7 +572,6 @@ export function Catalog({
     shelf.session ? attendees : hers?.tonight?.people,
   )
   const active = feature?.kind === 'session' ? feature : undefined
-  const request = menu.find((item) => item.id === 'sessions')
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
   const initial = focusRow(rows, selected, selectedRow)
   const start = restoreCard(
@@ -790,9 +792,9 @@ export function Catalog({
               resume={() => resume(hero)}
             />
           )}
-          {request && (
+          {ask && (
             <View className={edge}>
-              <AskFilm ask={request.go} />
+              <AskFilm ask={ask} />
             </View>
           )}
           {rows.map((row, index) => {
@@ -935,7 +937,7 @@ export function Catalog({
                 tv={tv}
                 open={openSession}
                 again={repeatSession}
-                pending={request?.go}
+                pending={menu.find((item) => item.id === 'sessions')?.go}
               />
             </View>
           )}

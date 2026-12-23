@@ -3,7 +3,8 @@ import { Toggle } from './ui/toggle'
 import { useRef, useState, type ReactNode } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Field } from './social-parts'
-import { Guide } from './sessions-screen'
+import { ASK_FILM } from './ask-words'
+import { Guide } from './request-sheet'
 import { guideFields, type Picks } from './request-guide'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
@@ -314,7 +315,7 @@ function RequestForm({
           ),
       )}
       <Choice onPress={() => show(true)}>
-        <Text className={label}>Ajustar pedido</Text>
+        <Text className={label}>{ASK_FILM.more}</Text>
       </Choice>
       {open && (
         <Guide
