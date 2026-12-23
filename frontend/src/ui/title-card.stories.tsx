@@ -40,8 +40,11 @@ const HELD = FULL_SHELF.map((film) => ({ ...film, kind: film.kind ?? 'film' }))
 export const WebShelf: StoryObj<typeof FinderCard> = {
   render: () => (
     <div className="flex flex-col gap-section px-gutter py-4">
-      {[HELD, HELD.toReversed()].map((films, i) => (
-        <ShelfRow key={i} title={i ? 'Para uma noite leve' : 'Para você'}>
+      {[
+        { title: 'Para você', films: HELD },
+        { title: 'Para uma noite leve', films: HELD.toReversed() },
+      ].map(({ title, films }) => (
+        <ShelfRow key={title} title={title}>
           {films.map((film) => (
             <ShelfItem key={film.id}>
               <FilmCard film={film} priority={false} heading="h3" />
