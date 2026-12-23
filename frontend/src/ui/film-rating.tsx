@@ -15,7 +15,8 @@ import {
 import { useState, useId } from 'react'
 import { Sheet } from './ds/sheet'
 import { buttonClass, CHOSEN_CHECKED } from './ds/button-class'
-import { TextField, TextArea } from './ds/field'
+import { TextField } from './ds/field'
+import { TextArea } from './ds/text-area'
 import { Button } from './ds/button'
 import { Icon } from './ds/icons'
 

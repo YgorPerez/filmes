@@ -3,13 +3,11 @@ import {
   type InputHTMLAttributes,
   type Ref,
   type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
 } from 'react'
+import { describedBy, Frame } from './field-frame'
 import { Icon, type IconName } from './icons'
 import { Input } from '../shadcn/input'
-import { Label } from '../shadcn/label'
 import { NativeSelect, NativeSelectOption } from '../shadcn/native-select'
-import { Textarea } from '../shadcn/textarea'
 
 // Fields (#986): a label always above, never a placeholder in its place; the hint under it, then the error, which
 // says what is wrong and how to fix it, with the alert mark (never by colour alone). The box is 48px tall on the
@@ -23,50 +21,8 @@ import { Textarea } from '../shadcn/textarea'
 // `<select>` of its own (#2828): `Select` brings the label, the hint and the error, and `NativeSelect` of
 // `shadcn/native-select.tsx` is the box alone, for a label the screen draws or grouped options.
 //
-// The label, the input, the text area and the select are shadcn's (`shadcn/label.tsx`, `input.tsx`, `textarea.tsx`,
-// `native-select.tsx`).
-
-function Frame({
-  id,
-  label,
-  hint,
-  error,
-  hideLabel = false,
-  children,
-}: {
-  id: string
-  label: string
-  hint?: string
-  error?: string
-  hideLabel?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <div className="font-ui text-fg">
-      <Label htmlFor={id} className={hideLabel ? 'sr-only m-0' : undefined}>
-        {label}
-      </Label>
-      {children}
-      {hint && !error && (
-        <p id={`${id}-hint`} className="mt-1.5 text-caption text-fg-2">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p
-          id={`${id}-error`}
-          className="mt-1.5 flex items-start gap-1 text-caption text-error"
-        >
-          <Icon name="alert" size={16} className="shrink-0" />
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-const describedBy = (id: string, hint?: string, error?: string) =>
-  error ? `${id}-error` : hint ? `${id}-hint` : undefined
+// The label, the input and the select are shadcn's (`shadcn/label.tsx`, `input.tsx`, `native-select.tsx`). The label and
+// what goes under the box are `field-frame.tsx`; a few lines of text are `text-area.tsx`.
 
 export function TextField({
   label,
@@ -113,43 +69,6 @@ export function TextField({
           {...input}
         />
       </div>
-    </Frame>
-  )
-}
-
-/** A few lines of free text (#990): what she thinks of a film. */
-export function TextArea({
-  label,
-  hint,
-  error,
-  className,
-  rows = 3,
-  hideLabel,
-  ...area
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
-  label: string
-  /** Only for the screen reader: a row whose title already says it. */
-  hideLabel?: boolean
-  hint?: string
-  error?: string
-}) {
-  const id = useId()
-  return (
-    <Frame
-      id={id}
-      label={label}
-      hint={hint}
-      error={error}
-      hideLabel={hideLabel}
-    >
-      <Textarea
-        id={id}
-        rows={rows}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
-        className={className}
-        {...area}
-      />
     </Frame>
   )
 }

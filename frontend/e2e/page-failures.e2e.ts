@@ -86,8 +86,8 @@ test('a failure of the server and the page it broke are one failure', async ({
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/voce')
-  const history = page.getByRole('link', { name: /^Histórico/ }).first()
-  await reactHydrated(history)
+  const diary = page.getByRole('link', { name: /^Diário/ }).first()
+  await reactHydrated(diary)
   const db = new DatabaseSync(`${engineRoot()}/filmes.sqlite`)
   const rename = (from: string, to: string) =>
     db.exec(
@@ -96,7 +96,7 @@ test('a failure of the server and the page it broke are one failure', async ({
   rename('filmes', 'filmes_away')
   try {
     const sent = reportSent(page)
-    await history.click()
+    await diary.click()
     expect((await sent).status()).toBe(204)
   } finally {
     rename('filmes_away', 'filmes')

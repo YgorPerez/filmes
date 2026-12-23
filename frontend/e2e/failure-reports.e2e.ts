@@ -11,6 +11,7 @@ import {
   loginAsBruno,
   makeBrunoAdmin,
   openUsersDb,
+  openVia,
   ownName,
   reactHydrated,
   section,
@@ -279,6 +280,10 @@ test('a Conta of before sees the strip once, goes from it to the switch, and off
   await expect(toggle).not.toBeChecked()
   await expect(strip).toBeHidden()
   expect(await automatic()).toBe(false)
+  // Without the strip, the switch has its own row in Ajustes.
+  await openVia(page, 'Você', 'Relatórios de falha')
+  await expect(page).toHaveURL(/\/meu-gosto\/conta#relatorios$/)
+  await expect(toggle).toBeInViewport()
 })
 
 test('with the switch off, she sends a page’s problem with a text and an image, seen before, and an admin reads them @layout', async ({

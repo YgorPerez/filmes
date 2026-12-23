@@ -1742,6 +1742,9 @@ export const serveHouseholdAction = async (
 // they watched (`/api/tv/<action>`).
 
 const invalid = () => response({ error: 'invalid_request' }, 400)
+/** A client's report of how a source played: kept, or no report at all. */
+const outcomeAnswer = (body: unknown) =>
+  recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
 const expired = () => response({ error: 'expired' }, 410)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 const lifetime = 600
@@ -4385,7 +4388,7 @@ const PERSONAL_OWN = new Map<
 >([
   ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
   ['continuar', ownHandoff],
-  ['desfecho', async (_, body) => recordOutcome(body)],
+  ['desfecho', async (_, body) => outcomeAnswer(body)],
 ])
 
 async function personalPlayback(
@@ -4579,7 +4582,7 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      return recordOutcome(await request.json().catch(() => null))
+      return outcomeAnswer(await request.json().catch(() => null))
     },
   ],
 ])
@@ -5579,7 +5582,7 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
-  ['desfecho', (_, body) => recordOutcome(body)],
+  ['desfecho', (_, body) => outcomeAnswer(body)],
   ['conversao', sharedConversion],
   [
     'legendas',

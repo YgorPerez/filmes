@@ -282,6 +282,7 @@ const SETTINGS_ROWS = new Set([
   'Reprodução',
   'Avisos',
   'Conta',
+  'Relatórios de falha',
   'Dados',
   'Operações',
 ])
