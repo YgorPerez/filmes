@@ -280,13 +280,16 @@ export function units(folder: string) {
   }
 }
 
+/** One that is there stays at its commit: only `update` moves it. */
+async function cloned(checkout: string) {
+  if (existsSync(checkout)) return
+  await run('git', ['clone', '--quiet', REPOSITORY, checkout])
+  await run('pnpm', ['install', '--frozen-lockfile'], { cwd: checkout })
+}
+
 async function install(state: State, say: (line: string) => void) {
-  // One that is there stays at its commit: only `update` moves it.
-  for (const checkout of [ownFolder(state.folder), state.at('repo')]) {
-    if (existsSync(checkout)) continue
-    await run('git', ['clone', '--quiet', REPOSITORY, checkout])
-    await run('pnpm', ['install', '--frozen-lockfile'], { cwd: checkout })
-  }
+  await cloned(ownFolder(state.folder))
+  await cloned(state.at('repo'))
   const folder = join(homedir(), '.config', 'systemd', 'user')
   mkdirSync(folder, { recursive: true })
   for (const [name, text] of Object.entries(units(state.folder)))

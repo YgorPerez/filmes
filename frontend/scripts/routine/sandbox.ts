@@ -117,6 +117,21 @@ function android(layer: string) {
 }
 
 /** `bwrap`'s arguments. */
+/** The files of /etc that name the user and the hosts, without this
+ * machine's. */
+function names(layer: string) {
+  const accounts = join(layer, 'passwd')
+  const { uid, gid } = { uid: process.getuid!(), gid: process.getgid!() }
+  writeFileSync(accounts, `agent:x:${uid}:${gid}::${HOME}:/bin/bash\n`)
+  // The app's stand-in servers listen on `localhost`.
+  const hosts = join(layer, 'hosts')
+  writeFileSync(hosts, '127.0.0.1 localhost\n')
+  return [
+    ...pair('--ro-bind', accounts, '/etc/passwd'),
+    ...pair('--ro-bind', hosts, '/etc/hosts'),
+  ]
+}
+
 function sandboxArgs(
   { checkout, layer }: Sandbox,
   {
@@ -132,11 +147,6 @@ function sandboxArgs(
   const temporary = join(layer, 'tmp')
   mkdirSync(home, { recursive: true })
   mkdirSync(temporary, { recursive: true })
-  const accounts = join(layer, 'passwd')
-  const { uid, gid } = { uid: process.getuid!(), gid: process.getgid!() }
-  writeFileSync(accounts, `agent:x:${uid}:${gid}::${HOME}:/bin/bash\n`)
-  const hosts = join(layer, 'hosts')
-  writeFileSync(hosts, '127.0.0.1 localhost\n')
   const node = dirname(realpathSync(process.execPath))
   const corepack = join(homedir(), '.cache', 'node', 'corepack')
   return [
@@ -153,9 +163,7 @@ function sandboxArgs(
       `/${name}`,
     ]),
     ...ETC.flatMap((name) => pair('--ro-bind-try', `/etc/${name}`)),
-    ...pair('--ro-bind', accounts, '/etc/passwd'),
-    // The app's stand-in servers listen on `localhost`.
-    ...pair('--ro-bind', hosts, '/etc/hosts'),
+    ...names(layer),
     ...pair('--ro-bind-try', '/opt/google/chrome'),
     '--proc',
     '/proc',

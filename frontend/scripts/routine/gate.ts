@@ -99,6 +99,7 @@ export function leaks(text: string, { phrases, words }: Secrets) {
   // `watchedByMaria` as it is, and as three words.
   const said = plain(text) + plain(text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 '))
   const together = said.replaceAll(' ', '')
+  const each = new Set(said.split(' '))
   return (
     phrases.some((phrase) => {
       const secret = plain(phrase)
@@ -112,7 +113,7 @@ export function leaks(text: string, { phrases, words }: Secrets) {
             together.includes(joined)))
       )
     }) ||
-    words.some((word) => said.includes(` ${word} `)) ||
+    words.some((word) => each.has(word)) ||
     /real-debrid\.com\/d\//i.test(text) ||
     /[\w.+-]+@(?!example\.|users\.noreply\.)[\w-]+\.[a-z]{2,}/i.test(text)
   )

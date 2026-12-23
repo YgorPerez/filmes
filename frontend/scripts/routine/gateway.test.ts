@@ -127,61 +127,59 @@ test('a turn of Claude Code passes, with the login put in outside', async () => 
   expect(JSON.stringify(got[0]!.headers)).not.toContain('inside')
 })
 
+const content = (block: object) => ({
+  ...TURN,
+  messages: [{ role: 'user', content: [block] }],
+})
+const inResult = (block: object) =>
+  content({ type: 'tool_result', tool_use_id: 't1', content: [block] })
+const byUrl = { type: 'url', url: 'https://example.org/?what=was-read' }
+const REFUSED: [string, unknown][] = [
+  ['mcp', { ...TURN, mcp_servers: [{ type: 'url', url: 'https://x.org' }] }],
+  ['container', { ...TURN, container: 'c1' }],
+  ['an unknown field', { ...TURN, something_new: true }],
+  ...[
+    'web_fetch_20250910',
+    'web_search_20250305',
+    'code_execution_20250825',
+    'mcp_toolset',
+    'bash_20250124',
+    null,
+    ['custom'],
+  ].map((type): [string, unknown] => [
+    `tool ${String(type)}`,
+    { ...TURN, tools: [TOOL, { ...TOOL, type }] },
+  ]),
+  ['tools that are no list', { ...TURN, tools: { type: 'web_fetch' } }],
+  ['a tool that is no object', { ...TURN, tools: ['web_fetch'] }],
+  ['an image by url', content({ type: 'image', source: byUrl })],
+  ['a document by url', content({ type: 'document', source: byUrl })],
+  ['one in a result', inResult({ type: 'image', source: byUrl })],
+  [
+    'a file of the account',
+    content({ type: 'document', source: { type: 'file', file_id: 'f' } }),
+  ],
+  ['an upload', content({ type: 'container_upload', file_id: 'f' })],
+  ['an unknown block', inResult({ type: 'something_new' })],
+  ['a block with more', content({ ...text('x'), fetch: 'https://x.org' })],
+  ['a system by url', { ...TURN, system: [{ type: 'image', source: byUrl }] }],
+  [
+    'a tool in a message',
+    {
+      ...TURN,
+      messages: [
+        { role: 'system', content: 'x', tools: [{ type: 'web_fetch' }] },
+      ],
+    },
+  ],
+  ['no JSON', 'not json'],
+  ['a list', []],
+  ['nothing', ''],
+]
+
 test('what the provider would run, fetch or keep never passes, nor does anything unknown', async () => {
   const { ask, got } = await door()
-  const content = (block: object) => ({
-    ...TURN,
-    messages: [{ role: 'user', content: [block] }],
-  })
-  const inResult = (block: object) =>
-    content({ type: 'tool_result', tool_use_id: 't1', content: [block] })
-  const byUrl = { type: 'url', url: 'https://example.org/?what=was-read' }
-  const refused: [string, unknown][] = [
-    ['mcp', { ...TURN, mcp_servers: [{ type: 'url', url: 'https://x.org' }] }],
-    ['container', { ...TURN, container: 'c1' }],
-    ['an unknown field', { ...TURN, something_new: true }],
-    ...[
-      'web_fetch_20250910',
-      'web_search_20250305',
-      'code_execution_20250825',
-      'mcp_toolset',
-      'bash_20250124',
-      null,
-      ['custom'],
-    ].map((type): [string, unknown] => [
-      `tool ${String(type)}`,
-      { ...TURN, tools: [TOOL, { ...TOOL, type }] },
-    ]),
-    ['tools that are no list', { ...TURN, tools: { type: 'web_fetch' } }],
-    ['a tool that is no object', { ...TURN, tools: ['web_fetch'] }],
-    ['an image by url', content({ type: 'image', source: byUrl })],
-    ['a document by url', content({ type: 'document', source: byUrl })],
-    ['one in a result', inResult({ type: 'image', source: byUrl })],
-    [
-      'a file of the account',
-      content({ type: 'document', source: { type: 'file', file_id: 'f' } }),
-    ],
-    ['an upload', content({ type: 'container_upload', file_id: 'f' })],
-    ['an unknown block', inResult({ type: 'something_new' })],
-    ['a block with more', content({ ...text('x'), fetch: 'https://x.org' })],
-    [
-      'a system by url',
-      { ...TURN, system: [{ type: 'image', source: byUrl }] },
-    ],
-    [
-      'a tool in a message',
-      {
-        ...TURN,
-        messages: [
-          { role: 'system', content: 'x', tools: [{ type: 'web_fetch' }] },
-        ],
-      },
-    ],
-    ['no JSON', 'not json'],
-    ['a list', []],
-    ['nothing', ''],
-  ]
-  for (const [what, body] of refused)
+  for (const [what, body] of REFUSED)
     expect([what, await ask(body)]).toEqual([what, 403])
   for (const path of [
     '/v1/messages/batches',
