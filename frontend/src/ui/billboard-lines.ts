@@ -13,6 +13,7 @@ import type {
 } from '#/content/session-request'
 
 import { ASK_FILM, ASK_REFUSALS, EDIT_REQUEST } from '@filmes/finder/ask-words'
+import { SESSION_LIST } from '@filmes/finder/session-list'
 import {
   sharedVoting,
   missingVotes,
@@ -727,41 +728,8 @@ export const spoken = (label: string, owner?: string): string => {
 export const SESSIONS = {
   /** The way back of a Hoje screen (#991). */
   today: 'Início',
-  unavailable: 'Não deu para abrir as Sessões. O erro ficou registrado.',
+  unavailable: SESSION_LIST.unavailable,
   films,
-
-  list: {
-    title: 'Sessões',
-    create: 'Pedir filme',
-    filters: 'Filtrar Sessões',
-    all: 'Todas',
-    pending: 'Para contar',
-    /** After Excluir (#936). */
-    deleted: 'Sessão excluída.',
-    empty: 'Nenhuma Sessão ainda.',
-    emptyLead:
-      'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
-    emptyAction: 'Pedir filme',
-    pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
-    pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
-    feedback: 'Contar como foi',
-    /** "Viram <title>". */
-    saw: 'Viram',
-    outside: 'Viram um filme fora do Catálogo',
-    nothing: 'Não viram nada',
-    /** A row's state (#272). */
-    /** Her Sessions' Estatísticas (#623). */
-    stats: 'Estatísticas',
-    toTell: 'Para contar',
-    /** Open on the day it was opened: nothing to tell yet (#936). */
-    open: 'Aberta',
-    told: 'Contada',
-    /** After the open Session's first three titles (#272). */
-    more: (count: number) => ` e mais ${count}`,
-    /** The row's caption: who watched, "Você" first (#1427). */
-    who: (you: boolean, others: readonly string[]) =>
-      joinList(you ? ['Você', ...others] : others),
-  },
 
   session: {
     unknown: 'Não encontrei essa Sessão.',

@@ -10,13 +10,14 @@ import type { Invitation } from '@filmes/finder/invitation'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  addToCollection,
+  createHousehold,
   confirmTonight as chooseFilm,
   recordedFeedback,
   billboardModel,
   sessionTonight,
   sessionJoinCode,
   castVotes,
-  createHousehold,
   listSessions,
   personVeto,
   recommend,
@@ -126,7 +127,7 @@ const sessionLinkFor = async (page: Page, person: string) => {
   return href.href
 }
 
-/** The open Session `id` in the list, with the way to its Feedback. */
+/** The open Session `id` in the list, by who is in it and its posters. */
 async function findInList(page: Page, info: TestInfo, id: string) {
   await tab(page, 'Sessões').click()
   const row = page
@@ -135,10 +136,8 @@ async function findInList(page: Page, info: TestInfo, id: string) {
     .filter({
       has: page.locator(`a[href="/sessoes/${id}"]`),
     })
-  await expect(row).toContainText('eu e a Iara')
-  await expect(
-    row.getByRole('link', { name: 'Contar como foi' }),
-  ).toHaveAttribute('href', `/sessoes/${id}/contar`)
+  await expect(row.getByRole('heading', { name: 'Você e Iara' })).toBeVisible()
+  await expect(row).toContainText('Hoje · Aberta')
   await snap(page, info, 'sessoes-lista-com-sessao')
 }
 
@@ -2438,6 +2437,46 @@ test('Editar o pedido saved with no change keeps every value (#2980)', async ({
   const form = await editForm(page, id)
   await expect(form.getByText('Nada mudou ainda.')).toBeVisible()
   await snap(page, info, 'sessao-editar-pedido-cheio')
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
+  await expect(page).toHaveURL(redone(id))
+  expect(await requestAsked(id)).toEqual(before)
+})
+
+test("Editar o pedido saves Só o que temos asked with the Casa's Coleção and no service (#2980)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const casa = 'casa-dos-discos'
+  await engineRun((engine) =>
+    engine.run(
+      createHousehold({ name: 'Casa dos discos', members: ['bruno'] }),
+      { owner: 'bruno' },
+    ),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      addToCollection({
+        household: casa,
+        film: 'tt9000101',
+        format: 'disc',
+      }),
+      { owner: 'bruno' },
+    ),
+  )
+  const id = await openIdAsBruno({
+    attendees: ['bruno'],
+    household: casa,
+    onlyOurs: {},
+  })
+  const before = await requestAsked(id)
+  expect(before.onlyOurs).toEqual({ services: [], household: casa })
+  await loginAsBruno(page)
+  const form = await editForm(page, id)
+  await toStep(page, 'onde')
+  await expect(
+    form.getByText('Só entram os filmes da Coleção da Casa.', { exact: false }),
+  ).toBeVisible()
+  await snap(page, info, 'sessao-editar-pedido-colecao')
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
   await expect(page).toHaveURL(redone(id))
   expect(await requestAsked(id)).toEqual(before)

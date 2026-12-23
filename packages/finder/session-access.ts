@@ -206,12 +206,6 @@ export function personalSessions(
   }
 }
 
-/** "Sessão de 18/12": a Sessão in the list, by the day it was opened. */
-export function sessionDay({ id, date }: SessionListed) {
-  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(date) ?? []
-  return month && day ? `Sessão de ${day}/${month}` : `Sessão ${id}`
-}
-
 /** What Pedir filme still needs, or null when it can ask: the Casa opens a
  * Sessão for two or more (ADR 0014), her Conta for one. */
 export function askHint(attendees: readonly string[], personal: boolean) {

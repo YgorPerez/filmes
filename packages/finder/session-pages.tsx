@@ -15,6 +15,7 @@ export function sessionsPage(
   return (
     <SessionsScreen
       enter={invitation.enter}
+      tv={device.television}
       access={screen.access}
       ask={() =>
         setScreen({

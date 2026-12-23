@@ -757,6 +757,10 @@ export const ONLY_OURS = {
   chip: 'Só o que temos',
   /** Over what Só o que temos holds, never with Tanto faz (#1645). */
   lead: 'Só entram os filmes que esses serviços têm.',
+  /** Instead of `lead`, on the edit of a Session asked with the Casa's
+   * Coleção and no service (#656, #2980). */
+  collectionLead:
+    'Só entram os filmes da Coleção da Casa. Um serviço marcado entra junto.',
   /** Under the chip, with the Casa's services: "Netflix e Max, da Casa do
    * Bruno". */
   fromHousehold: (services: readonly string[], household: string) =>

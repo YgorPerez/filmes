@@ -163,7 +163,7 @@ export default defineConfig({
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
-                  test: /\/ui\/sessions\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  test: /\/ui\/session(?:s|-list)\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },

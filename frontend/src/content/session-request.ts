@@ -648,9 +648,13 @@ const childDraftOf = (form: Filters): number | false | undefined => {
 
 const IMDB_ID = /^tt\d+$/
 
+/** The edit form's mark that Só o que temos is the Casa's Coleção (#656),
+ * so no service is needed. */
+export const OURS_COLLECTION = 'so-a-colecao'
+
 /** Só o que temos (#500): the services marked, or none for the Casa's
- * (`{}`); nothing with the chip off. A value that is not an id is left
- * out. */
+ * (`{}`), or an empty list for its Coleção alone; nothing with the chip
+ * off. A value that is not an id is left out. */
 function onlyOursOf(form: Filters): SessionRequestForm['onlyOurs'] {
   if (!checked(form, 'so-o-que-temos')) return undefined
   const services = [
@@ -660,7 +664,9 @@ function onlyOursOf(form: Filters): SessionRequestForm['onlyOurs'] {
         .map(Number),
     ),
   ]
-  return services.length > 0 ? { services } : {}
+  return services.length > 0 || checked(form, OURS_COLLECTION)
+    ? { services }
+    : {}
 }
 
 /** Só o que temos asked with no service: a refusal unless a Casa gives
@@ -895,6 +901,8 @@ export function parseSessionEdit(
     // is a Painel too, which a redo would otherwise inherit.
     if (asked.panel === undefined && hasPanel(data.filters)) asked.panel = {}
     if (missingServices(asked)) return { refused: 'servicos' }
+    // The Coleção alone: with none named, the engine keeps the Session's.
+    if (asked.onlyOurs?.services?.length === 0) asked.onlyOurs = {}
     return { ok: asked }
   } catch (error) {
     if (error instanceof Refused) return { refused: error.refusal }

@@ -11,7 +11,6 @@ import {
   askHint,
   casaSessions,
   personalSessions,
-  sessionDay,
 } from './session-access.ts'
 
 void test('canceling a PIN or choosing again discards a late profile unlock', async () => {
@@ -184,9 +183,7 @@ void test('a refused Pedir filme names its field, on the Casa as in her Conta (#
   })
 })
 
-void test('a listed Sessão says its day, and Pedir filme waits for enough Presentes (#2172)', () => {
-  assert.equal(sessionDay({ id: 's1', date: '2026-12-18' }), 'Sessão de 18/12')
-  assert.equal(sessionDay({ id: 's1', date: '' }), 'Sessão s1')
+void test('Pedir filme waits for enough Presentes (#2172)', () => {
   // The Casa opens a Sessão for two or more (ADR 0014); her Conta, for one.
   assert.equal(askHint([], true), 'Escolha quem vai ver.')
   assert.equal(askHint(['iara'], true), null)
