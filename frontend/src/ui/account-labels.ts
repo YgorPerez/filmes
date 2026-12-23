@@ -15,6 +15,7 @@ import {
 } from '#/content/person-action'
 import { listed, MONTHS } from './dates'
 import type { Bonus } from '@filmes/engine'
+import { starsAmount } from '@filmes/finder/stars'
 import { HOME } from './session-actions'
 
 export const LOGIN = {
@@ -530,14 +531,12 @@ export const PERSON = {
      * Notas her taste neighbours, chosen without each one, could predict:
      * fewer than her count when no neighbour rated a film (#1420). */
     predictionError: (error: number, films: number, name: string | null) => {
-      const rounded = Math.round(error * 10) / 10
-      const points = rounded < 2 ? 'ponto' : 'pontos'
       const whose = name === null ? '' : ` de ${name}`
       const these =
         films === 1
           ? `Na 1 nota${whose}`
           : `Nas ${films.toLocaleString('pt-BR')} notas${whose}`
-      return `${these} que deu para testar, a previsão errou ${rounded.toLocaleString('pt-BR')} ${points} em média.`
+      return `${these} que deu para testar, a previsão errou ${starsAmount(error)} em média.`
     },
     rate: 'Dar notas',
     // The page's own title (#274, #1301): each app's card brings in and
@@ -1017,11 +1016,7 @@ export const PERSON_CHILD_AGE = {
 } as const
 
 // The words of the Compatibilidade on the Pessoa page (#403): how close each other Pessoa rates the films both rated,
-// and the films where they agree and diverge most, each Nota on the 1 to 10 of the Já vi.
-
-/** "8,5", and "9" for a whole Nota (#1098). */
-const nota = (n: number) =>
-  n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+// and the films where they agree and diverge most, each Nota in stars.
 
 export const COMPATIBILITY = {
   title: 'Compatibilidade',
@@ -1053,9 +1048,6 @@ export const COMPATIBILITY = {
   diverge: 'Discordam em',
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
-  /** Each one's Nota, 1 to 10, as Brazil writes it: "Bruno 9 · Quim 8,5". */
-  ratings: (name: string, mine: number, other: string, theirs: number) =>
-    `${name} ${nota(mine)} · ${other} ${nota(theirs)}`,
 } as const
 
 // "Seu nome" (#926): Meu gosto's Conta and the Guia de início.

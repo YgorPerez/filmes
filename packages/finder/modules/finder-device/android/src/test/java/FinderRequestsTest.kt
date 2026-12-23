@@ -292,7 +292,7 @@ class FinderRequestsTest {
         events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull(dialog)
-        org.robolectric.Shadows.shadowOf(dialog).clickOnItem(8)
+        dialog.window!!.decorView.allViews.single { it.contentDescription == starsLabel(9) }.performClick()
         controller.pause().stop().destroy()
         val reports = mutableListOf<JSONObject>()
         store.sync(token) { reports.add(it); 200 }

@@ -1,10 +1,10 @@
 {
   "readme": "Bundle-size ceilings for frontend/.output/public/assets/ (scripts/bundle-budget.ts); CSS is measured gzipped only. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
-  "reason": "Measured on master merged into spec/2752-expo for its release (2026-12-22). Total JS and chunk count grew with master's WebAssembly HEVC decoder and the converter for it (#2878, #2879, about 600 kB raw, loaded only when a file needs it) and with the spec's shadcn pieces on Base UI (#2747), whose popovers, menus, comboboxes, sheets and phone filters are chunks a page loads when it first opens one. The entry chunk is smaller than on master. CSS only, measured again in map #2937's wave 1 (#2945): the star scale, Início's hero and Sobre o Finder ship while the 1 to 10 scale and the old look they replace still do; #2967 and #2873 remove those and lower it.",
+  "reason": "Measured on master merged into spec/2752-expo for its release (2026-12-22). Total JS and chunk count grew with master's WebAssembly HEVC decoder and the converter for it (#2878, #2879, about 600 kB raw, loaded only when a file needs it) and with the spec's shadcn pieces on Base UI (#2747), whose popovers, menus, comboboxes, sheets and phone filters are chunks a page loads when it first opens one. The entry chunk is smaller than on master. CSS only, measured again in map #2937's wave 1 (#2945): the star scale, Início's hero and Sobre o Finder ship while the old look they replace still does; #2873 removes it and lowers it. #2967 lowered it once the 1 to 10 scale was gone.",
   "ceiling": {
     "totalJsRaw": 6765578,
     "totalJsGzip": 2086669,
-    "totalCssGzip": 26813,
+    "totalCssGzip": 26737,
     "entryJsRaw": 161238,
     "entryJsGzip": 47351,
     "largestJsRaw": 1174532,
