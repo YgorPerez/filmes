@@ -7,6 +7,7 @@ name: Finder client
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
       - 'frontend/src/ui/ds/tokens.css'
+      - '.github/scripts/run-tests.ts'
       - '.github/workflows/finder.yml'
   # A push to master or a spec saves the Gradle cache there, which a PR into
   # that branch can read: GitHub lets a PR read only its own and its base's.
@@ -18,21 +19,25 @@ name: Finder client
       - 'frontend/src/ui/ds/button-class.ts'
       - 'frontend/src/ui/ds/icons.tsx'
       - 'frontend/src/ui/ds/tokens.css'
+      - '.github/scripts/run-tests.ts'
       - '.github/workflows/finder.yml'
 permissions:
   contents: read
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Maven Central throttles GitHub's runners (429) when many PRs build at
     # once: retry with backoff, and download little thanks to the cache.
     env:
       GRADLE_OPTS: >-
         -Dorg.gradle.internal.repository.max.retries=5
         -Dorg.gradle.internal.repository.initial.backoff=2000
+      TEST_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -58,11 +63,48 @@ jobs:
           cache: false
       - name: NDK r27
         run: ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
-      - run: pnpm --filter @filmes/finder test
+      # A failing test runs again alone, and a flaky one gets an issue
+      # (#2999), as in `pr.yml`.
+      - run: >-
+          node .github/scripts/run-tests.ts node --folder packages/finder
+          --name packages/finder --base "$TEST_BASE" --out settled/finder.json
       - run: pnpm --filter @filmes/finder typecheck
       # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
       # the debug APK and runs the module's Kotlin tests.
-      - run: pnpm --filter @filmes/finder apk
+      - run: >-
+          node .github/scripts/run-tests.ts android --base "$TEST_BASE"
+          --out settled/android.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: settled-android
+          path: settled/
+          if-no-files-found: ignore
+          retention-days: 7
+  flaky-issues:
+    needs: android
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: settled-*
+          path: settled
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/flaky-issues.ts settled
   screens:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
