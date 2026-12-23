@@ -45,6 +45,7 @@ import {
   type Conversion,
   type ConvertedFile,
 } from './converted-file'
+import { extensionVersion, neutralLink, offersExtension } from './extension'
 import { convertedPictures } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
 import { forgetLink, keepLink, keptLink, type KeptSource } from './kept-links'
@@ -411,6 +412,13 @@ export function addSubtitles(
   }
 }
 
+/** Where the page reads the bytes of `source`: a Real-Debrid link has no
+ * file name in it when the extension is what lets the page read it. */
+function readAddress({ file, url, converted }: Source) {
+  const address = file ?? url
+  return converted && extensionVersion() ? neutralLink(address) : address
+}
+
 /** The external subtitles of the file the browser plays (the file itself,
  * never the remux playlist): by its hash when the bytes answer a range (the
  * local engine, or a link that allows it), else by the title alone. None
@@ -419,7 +427,7 @@ export async function externalSubtitles(
   props: FilmPlayerProps,
   source: Source,
 ): Promise<FoundSubtitles> {
-  const url = source.file ?? source.url
+  const url = readAddress(source)
   const file = await (
     source.local && !source.file
       ? fileHash(url)
@@ -1642,7 +1650,7 @@ function useSource(
     const { url } = failed
     const file = failed.fileId ?? url
     if (tested.current.get(file)?.url === url) return
-    const link = testLink(url, reportsLeave(watchers()))
+    const link = testLink(url, reportsLeave(watchers()), readAddress(failed))
     tested.current.set(file, { url, link })
     void link.then((read) => {
       if (read)
@@ -3319,8 +3327,9 @@ function browserCapabilities() {
     audio,
     // What the page reads and converts by itself (#2764, file-start.ts).
     repackage: ['mkv'],
-    // Real-Debrid converts what it links to (#2879).
-    convertLinks: !converterRests(),
+    // Real-Debrid converts what it links to (#2879), and with the extension
+    // the page does it (#3116).
+    convertLinks: extensionVersion() !== undefined || !converterRests(),
     // The picture too, where it has the threads for it (#2878).
     convertVideo: convertedPictures().filter((codec) => !video.includes(codec)),
     convertAudio:
@@ -4272,12 +4281,19 @@ export function usePlayer(
       close: () => setUnheard(undefined),
     },
     /** The notice over the picture for that language (#2765): the app on a
-     * phone, the Motor on a computer without it, until she closes it. */
+     * phone, the extension or the Motor on a computer without it, until she
+     * closes it. */
     languageElsewhere:
       wantedElsewhere && !elsewhereClosed
         ? {
             language: wantedElsewhere,
             converter: converterOut,
+            /** The Real-Debrid link that plays, which the page would read
+             * with the extension (#3116). */
+            extension:
+              inFile && shown?.converted && offersExtension(browserStorage())
+                ? shown.url
+                : undefined,
             motor:
               shown?.motorless || (inFile && !shown?.local)
                 ? motorInstallers()[0]?.href

@@ -1,0 +1,270 @@
+import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import { writeExtension } from '@filmes/extension/build'
+import {
+  audioGroup,
+  expectMoving,
+  expectTone,
+  GERMAN,
+  ENGLISH,
+  listen,
+  pauseAt,
+  playFile,
+} from './embedded-audio-support'
+import { GOOGLE_PORT } from './servers'
+import { expect, loginAsBruno, snap, test as base } from './support'
+
+// The Finder's extension (packages/extension, #3116) in the browser: the page
+// reads a Real-Debrid link itself. The extension here is the published one
+// with the test's host in place of the Finder's and Real-Debrid's.
+
+/** Installs the extension; a page opened before it does not hear of it. */
+async function install(context: BrowserContext, folder: string) {
+  // A copy for each browser: two on one folder lose the rules.
+  writeExtension(folder, {
+    site: 'localhost',
+    links: 'localhost',
+    origins: ['http://localhost/*'],
+  })
+  const cdp = await context.browser()!.newBrowserCDPSession()
+  await cdp.send('Extensions.loadUnpacked' as never, { path: folder } as never)
+  await cdp.detach()
+}
+
+const test = base.extend<{ extension: boolean }>({
+  extension: [true, { option: true }],
+  // Only a browser with a profile on the disk takes extensions.
+  context: async ({ baseURL, extension }, provide, info) => {
+    const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } =
+      info.project.use
+    const context = await chromium.launchPersistentContext(
+      info.outputPath('profile'),
+      {
+        viewport,
+        userAgent,
+        isMobile,
+        hasTouch,
+        deviceScaleFactor,
+        baseURL,
+        channel: 'chrome',
+        headless: true,
+        locale: info.project.use.locale,
+        timezoneId: info.project.use.timezoneId,
+        ignoreDefaultArgs: ['--disable-extensions'],
+        args: [
+          ...(info.project.use.launchOptions?.args ?? []),
+          '--enable-unsafe-extension-debugging',
+        ],
+      },
+    )
+    if (extension) await install(context, info.outputPath('extension'))
+    await provide(context)
+    await context.close()
+  },
+})
+
+const DOLBY = 'no-cors/dolby-tracks/A%20Film%20(1920).mkv'
+
+/** What the page asks for: the file by its last name, and the converter. */
+function asked(page: Page) {
+  const seen = { file: [] as string[], converter: 0 }
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.resourceType() === 'fetch' && /\/no-cors\//.test(pathname))
+      seen.file.push(pathname.split('/').at(-1)!)
+    if (pathname.startsWith('/converted/') || pathname.endsWith('/conversao'))
+      seen.converter++
+  })
+  return seen
+}
+
+test('a Dolby track of a Real-Debrid link starts with sound, changes and seeks, and the converter is never asked', async ({
+  page,
+}) => {
+  const seen = asked(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, DOLBY, {
+    language: 'de',
+    position: 5000,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 38))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  const audio = await audioGroup(page)
+  const german = await video.getAttribute('src')
+  await audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }).click()
+  // The list marks it at once: the new stream is what says it changed.
+  await expect(video).not.toHaveAttribute('src', german!)
+  await expect(
+    audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
+  ).toBeChecked()
+  await page.keyboard.press('Escape')
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 10))
+  await expectTone(page, ENGLISH)
+  await expectMoving(video)
+  expect(seen.converter).toBe(0)
+  // A download manager takes an address that ends in the file's name.
+  expect(new Set(seen.file)).toEqual(new Set(['f']))
+})
+
+test('a link the page cannot read goes to the converter, and then to the browser', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.route('**/no-cors/*/f', (route) => route.abort())
+  const seen = asked(page)
+  const options = { language: 'de', remux: true, converted: ['en', 'de'] }
+  const link = 'no-cors/audio-tracks/film.mkv'
+  const video = await playFile(page, link, options)
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  expect(seen.converter).toBeGreaterThan(1)
+  await page.route('**/converted/**', (route) => route.abort())
+  await playFile(page, link, options)
+  await expect(video).toHaveAttribute('src', /film\.mkv$/)
+})
+
+test('a read that fails halfway goes on from the converter, at the same point', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  // The link gives its first half, then answers no more.
+  const half = 300_000
+  await page.route('**/no-cors/*/f', async (route) => {
+    const from = Number(
+      /=(\d+)/.exec(route.request().headers().range ?? '')?.[1] ?? 0,
+    )
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-expose-headers': 'content-range',
+    }
+    if (from >= half) return route.fulfill({ status: 403, headers })
+    const whole = await (await route.fetch({ headers: {} })).body()
+    await route.fulfill({
+      status: 206,
+      headers: {
+        ...headers,
+        'content-range': `bytes ${from}-${half - 1}/${whole.length}`,
+      },
+      body: whole.subarray(from, half),
+    })
+  })
+  const seen = asked(page)
+  const video = await playFile(page, DOLBY, {
+    language: 'de',
+    position: 5000,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await expect.poll(() => seen.converter).toBeGreaterThan(1)
+  expect(seen.file).toContain('f')
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  expect(time).toBeGreaterThan(5)
+  expect(time).toBeLessThan(20)
+  // Nothing of the read that failed answers a seek.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 30))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
+test('another site reads no link', async ({ page, baseURL }) => {
+  const read = (path: string) =>
+    page.evaluate(
+      (url) =>
+        fetch(url).then(
+          (answer) => answer.ok,
+          () => false,
+        ),
+      `http://localhost:${GOOGLE_PORT}/${path}`,
+    )
+  await loginAsBruno(page)
+  expect(await read('no-cors/audio-tracks/f')).toBe(true)
+  // The same server under another host is another site.
+  await page.goto(baseURL!.replace('localhost', '127.0.0.1') + '/robots.txt')
+  // It reads what any site may, so only the link refuses it.
+  expect(await read('audio-tracks.mkv')).toBe(true)
+  expect(await read('no-cors/audio-tracks/f')).toBe(false)
+})
+
+test.describe('without it', () => {
+  test.use({ extension: false })
+
+  test('the notice offers it, and the page opens again with it once installed', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name === 'mobile', 'A phone has the app')
+    await loginAsBruno(page)
+    await page.route('**/converted/**', (route) => route.abort())
+    const video = await playFile(page, DOLBY.replace('dolby', 'audio'), {
+      language: 'de',
+      remux: true,
+      converted: ['en', 'de'],
+    })
+    // Where the page opens again: the server has the minute.
+    const saved = page.waitForRequest(
+      (request) =>
+        request.url().endsWith('/api/tv/posicao') &&
+        Math.round(
+          (request.postDataJSON() as { position: number }).position / 1000,
+        ) === 8,
+    )
+    await pauseAt(video, 8, true)
+    const offer = page.getByRole('link', { name: 'Instalar a extensão' })
+    await expect(offer).toBeVisible({ timeout: 15_000 })
+    await snap(page, info, 'extension-offer', video.locator('../..'))
+    await expect(offer).toHaveAttribute('href', /\/detail\/e2e-extension$/)
+    // The test goes to no store.
+    await offer.evaluate((link) =>
+      link.addEventListener('click', (event) => event.preventDefault()),
+    )
+    await offer.click()
+    await install(context, info.outputPath('extension'))
+    const opened = page.waitForEvent('load')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await opened
+    await saved
+    expect(
+      await page.evaluate(
+        () => document.documentElement.dataset.finderExtension,
+      ),
+    ).toBeTruthy()
+  })
+
+  test('an offer she closes does not come back', async ({ page }, info) => {
+    test.skip(info.project.name === 'mobile', 'A phone has the app')
+    await loginAsBruno(page)
+    await page.route('**/converted/**', (route) => route.abort())
+    const play = () =>
+      playFile(page, 'no-cors/audio-tracks/film.mkv', {
+        language: 'de',
+        remux: true,
+        converted: ['en', 'de'],
+      })
+    await play()
+    const offer = page.getByRole('link', { name: 'Instalar a extensão' })
+    await expect(offer).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Agora não' }).click()
+    await expect(offer).toHaveCount(0)
+    await play()
+    await expect(
+      page.getByRole('link', { name: 'Instalar o Motor' }),
+    ).toBeVisible({ timeout: 15_000 })
+    await expect(offer).toHaveCount(0)
+    await snap(
+      page,
+      info,
+      'extension-declined',
+      page.locator('video').locator('../..'),
+    )
+  })
+})

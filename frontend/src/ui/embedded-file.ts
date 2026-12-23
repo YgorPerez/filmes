@@ -42,10 +42,12 @@ export function failureOf(error: unknown, fallback: SwitchFailure) {
 }
 
 export type EmbeddedFile = {
-  tracks: EmbeddedTrack[]
+  /** Who reads it now: this page, or Real-Debrid's converter. */
+  readonly reader: 'page' | 'converter'
+  readonly tracks: EmbeddedTrack[]
   /** The browser cannot decode the picture as it is: played from the file,
    * it may give the sound alone (#2878). */
-  pictureConverts: boolean
+  readonly pictureConverts: boolean
   /** Plays the video with `track` on `element`, from `time`. Resolves once
    * the element can play there, or rejects and leaves nothing attached;
    * `lost` hears a read that fails after that. */
