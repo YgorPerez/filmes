@@ -55,7 +55,7 @@ internal class TorrentQuiet : TorrentUnavailable("no bytes")
  * what it downloaded, in memory, and shares nothing (#2802). Nothing seeds after playback.
  */
 internal class TorrentEngine(
-    private val server: EngineServer, client: OkHttpClient, private val silentMs: Long = SILENT_MS,
+    private val server: EngineServer, client: OkHttpClient,
     private val memory: TorrentMemory? = null,
     private val later: (Long, () -> Unit) -> Unit = { ms, run -> clock.schedule(run, ms, TimeUnit.MILLISECONDS) },
 ) {
@@ -192,7 +192,7 @@ internal class TorrentEngine(
         val (hash, index) = url.toHttpUrlOrNull()!!.pathSegments
         // A file that played is on its way from the player's own cache, and its torrent has somebody.
         if (memory?.of(hash)?.played?.contains(index.toInt()) == true) return
-        val waiting = http.newBuilder().callTimeout(silentMs, TimeUnit.MILLISECONDS).build()
+        val waiting = http.newBuilder().callTimeout(SILENT_MS, TimeUnit.MILLISECONDS).build()
         /** Reads the start of [range]; the file's length, or null when the engine does not say. */
         fun read(range: String): Long? {
             val request = Request.Builder().url(url).header("Range", "bytes=$range").build()
