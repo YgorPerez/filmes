@@ -1,11 +1,8 @@
 import { SAVE_REFUSALS, listed } from '@filmes/finder/words'
 import { saveEdit } from '#/content/edits'
 import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
-import {
-  filmActionPath,
-  filmSearch,
-  UNSEE_UNDO_MS,
-} from '#/content/person-action'
+import { filmActionPath, UNSEE_UNDO_MS } from '#/content/person-action'
+import { filmSearch } from '#/content/film-search'
 import { newList } from '@filmes/finder/edits'
 import { NEW_LIST } from '@filmes/finder/list-card'
 import { starsLabel } from '@filmes/finder/stars'

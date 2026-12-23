@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readMyModeration } from '#/content/owner'
-import { moderationSearch } from '#/content/person-action'
+import { moderationSearch } from '#/content/moderation-search'
 import { BlockedScreen, BlockedSkeleton, ModerationNotice } from '#/ui/profile'
 
 // Bloqueados, under Amigos (#604; its own screen in #993, map #985): whom
