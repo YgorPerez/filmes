@@ -241,7 +241,15 @@ export default defineConfig({
                   test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
-                // The APK's link is on an Android phone's Início (`install-sheet.tsx`)
+                // The invite and the steps it shows (#2946): one file, that only
+                // a phone not invited yet loads.
+                {
+                  name: 'app-invite',
+                  test: /\/ui\/(?:app-invite|apple-install)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
                 // and in the player. With the `useQuery` it takes along, it stays out
                 // of the other screens' chunks: from there, it brought 1.2 MB of
                 // their code to the first page (#2864).

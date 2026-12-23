@@ -20,6 +20,27 @@ async function saved(page: Page) {
   })
 }
 
+async function serveStableApk(page: Page) {
+  await page.route('**/android/estavel/Finder.apk', (route) =>
+    route.fulfill({
+      contentType: 'application/vnd.android.package-archive',
+      headers: { 'content-length': '12345' },
+    }),
+  )
+}
+
+/** The app invite (#2946). */
+const inviteOf = (page: Page) =>
+  page.getByRole('dialog', { name: 'Instale o Finder' })
+
+/** Everything loaded and five of the page's seconds gone, with no invite. */
+async function noInvite(page: Page) {
+  await page.clock.install()
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.clock.runFor(5000)
+  await expect(inviteOf(page)).toHaveCount(0)
+}
+
 test('Chrome finds nothing that keeps the app from being installed', async ({
   page,
   context,
@@ -436,74 +457,80 @@ test.describe('Android installation', () => {
     await expect(page.getByText('Instalar o app')).toHaveCount(0)
     await expect(page.getByText('Baixar o Finder para Android')).toHaveCount(0)
   })
+  test('the installed web app is offered the APK in Sobre o Finder alone, once its edits are sent', async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'standalone', { value: true }),
+    )
+    await serveStableApk(page)
+    await loginAsBruno(page)
+    await noInvite(page)
+    await page.goto('/voce/sobre')
+    const link = page.getByRole('link', {
+      name: 'Baixar o Finder para Android',
+    })
+    await expect(link).toBeVisible()
+    await page.evaluate(() => {
+      localStorage.setItem('finder.edits.v1.test', '{"person":"other"}')
+      window.dispatchEvent(new Event('finder-edits'))
+    })
+    await expect(link).toHaveCount(0)
+    await page.evaluate(() => {
+      localStorage.removeItem('finder.edits.v1.test')
+      window.dispatchEvent(new Event('finder-edits'))
+    })
+    await expect(link).toBeVisible()
+  })
+
   test(
-    'the installed app waits for edits and remembers a declined migration',
+    'the first visit opens the invite with the stable APK, and no later one does',
     { tag: '@layout' },
     async ({ page }, info) => {
-      await page.addInitScript(() =>
-        Object.defineProperty(navigator, 'standalone', { value: true }),
-      )
-      await page.route('**/android/estavel/Finder.apk', (route) =>
-        route.fulfill({
-          contentType: 'application/vnd.android.package-archive',
-          headers: { 'content-length': '12345' },
-        }),
-      )
+      await serveStableApk(page)
+      await page.goto('/explorar')
+      const invite = inviteOf(page)
+      await expect(invite).toBeVisible()
+      await expect(
+        invite.getByRole('link', { name: 'Instalar o app' }),
+      ).toHaveAttribute('href', '/android/estavel/Finder.apk')
+      await snap(page, info, 'invite-android')
+      await invite.getByRole('button', { name: 'Fechar' }).click()
+      await expect(invite).toHaveCount(0)
+
       await loginAsBruno(page)
-      const link = page.getByRole('link', {
-        name: 'Baixar o Finder para Android',
-      })
-      await expect(link).toBeVisible()
-      await page.evaluate(() => {
-        localStorage.setItem('finder.edits.v1.test', '{"person":"other"}')
-        window.dispatchEvent(new Event('finder-edits'))
-      })
-      await expect(link).toHaveCount(0)
-      await page.evaluate(() => {
-        localStorage.removeItem('finder.edits.v1.test')
-        window.dispatchEvent(new Event('finder-edits'))
-      })
-      await expect(link).toBeVisible()
-      await snap(page, info, 'migration')
-      await page
-        .locator('aside')
-        .filter({ has: link })
-        .getByText('Agora não')
-        .click()
-      await expect(link).toHaveCount(0)
-      const probe = page.waitForResponse((response) =>
-        response.url().endsWith('/android/estavel/Finder.apk'),
-      )
-      await page.goto('/')
-      await probe
-      await expect(link).toHaveCount(0)
-      // Sobre o Finder is the way back to it (#2945).
+      await noInvite(page)
+      await expect(page.getByText('Instalar o app')).toHaveCount(0)
+      // The way back.
       await page.goto('/voce/sobre')
-      await expect(link).toBeVisible()
-    },
-  )
-  test(
-    'offers only a published stable APK',
-    { tag: '@layout' },
-    async ({ page }, info) => {
-      await page.route('**/android/estavel/Finder.apk', (route) =>
-        route.fulfill({
-          contentType: 'application/vnd.android.package-archive',
-          headers: { 'content-length': '12345' },
-        }),
-      )
-      await loginAsBruno(page)
-      await expect(page.getByText('Baixar o Finder para Android')).toBeVisible()
-      await snap(page, info, 'home')
-      await page.goto('/voce/sobre')
-      await expect(page.getByText('Baixar o Finder para Android')).toBeVisible()
-      await snap(page, info, 'settings')
       await expect(
         page.getByRole('link', { name: 'Baixar o Finder para Android' }),
       ).toHaveAttribute('href', '/android/estavel/Finder.apk')
-      await expect(page.getByText('Instalar o app')).toHaveCount(0)
+      await snap(page, info, 'settings')
     },
   )
+
+  test('without a stable APK the invite waits for one', async ({ page }) => {
+    await page.route('**/android/estavel/Finder.apk', (route) =>
+      route.fulfill({ status: 404 }),
+    )
+    await page.goto('/explorar')
+    await noInvite(page)
+    await page.unroute('**/android/estavel/Finder.apk')
+    await serveStableApk(page)
+    await page.reload()
+    await expect(inviteOf(page)).toBeVisible()
+  })
+
+  for (const key of ['finder.android.dismissed', 'filmes:instalar-agora-nao'])
+    test(`whoever said Agora não to the old invite (${key}) is not invited`, async ({
+      page,
+    }) => {
+      await page.addInitScript((k) => localStorage.setItem(k, '1'), key)
+      await serveStableApk(page)
+      await page.goto('/explorar')
+      await noInvite(page)
+    })
 })
 
 test(
@@ -618,8 +645,83 @@ test.describe('Apple installation', () => {
   test('keeps the home screen instructions', async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/voce/sobre')
+    await inviteOf(page).getByRole('button', { name: 'Agora não' }).click()
+    await expect(inviteOf(page)).toHaveCount(0)
     await page.getByRole('button', { name: /Instalar o app/ }).click()
     await expect(page.getByText('Toque em Compartilhar')).toBeVisible()
+  })
+
+  test('the invite shows the steps in the same sheet, once', async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 412, height: 915 })
+    await page.goto('/explorar')
+    const invite = inviteOf(page)
+    await expect(invite).toBeVisible()
+    await snap(page, info, 'invite-iphone')
+    await invite.getByRole('button', { name: 'Instalar o app' }).click()
+    await expect(invite.getByText('Toque em Compartilhar')).toBeVisible()
+    await snap(page, info, 'invite-iphone-steps')
+    await noInvite(page)
+  })
+
+  test('the invite waits for the player, another sheet and the link to a vote', async ({
+    page,
+  }) => {
+    await page.clock.install()
+    for (const waits of ['video', 'dialog'] as const) {
+      await page.addInitScript((tag) => {
+        addEventListener('DOMContentLoaded', () => {
+          const node = document.createElement(tag)
+          node.className = 'in-the-way'
+          node.toggleAttribute('open', true)
+          document.documentElement.append(node)
+        })
+      }, waits)
+    }
+    const invite = inviteOf(page)
+    await page.goto('/participar', { waitUntil: 'networkidle' })
+    await page.evaluate(() =>
+      document.querySelectorAll('.in-the-way').forEach((node) => node.remove()),
+    )
+    await page.clock.runFor(5000)
+    await expect(invite).toHaveCount(0)
+
+    await page.goto('/explorar', { waitUntil: 'networkidle' })
+    for (const tag of ['video', 'dialog']) {
+      await page.clock.runFor(5000)
+      await expect(invite).toHaveCount(0)
+      await page.evaluate(
+        (name) => document.querySelector(`${name}.in-the-way`)!.remove(),
+        tag,
+      )
+    }
+    await page.clock.runFor(1000)
+    await expect(invite).toBeVisible()
+  })
+})
+
+test.describe('inside another app', () => {
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22F76 Instagram 385.0.0.29.74',
+    viewport: { width: 412, height: 915 },
+  })
+  test('the invite points to the browser and comes back until Agora não', async ({
+    page,
+  }, info) => {
+    await page.goto('/explorar')
+    const invite = inviteOf(page)
+    await invite.getByRole('button', { name: 'Abrir no navegador' }).click()
+    await expect(
+      invite.getByRole('button', { name: 'Copiar o link' }),
+    ).toBeVisible()
+    await snap(page, info, 'invite-in-app-steps')
+    await invite.getByRole('button', { name: 'Fechar' }).click()
+    await expect(invite).toHaveCount(0)
+    await page.reload()
+    await invite.getByRole('button', { name: 'Agora não' }).click()
+    await noInvite(page)
   })
 })
 
@@ -629,6 +731,7 @@ test('desktop leaves installation to the browser', async ({
 }) => {
   test.skip(isMobile, 'an Android phone gets the Finder app instead')
   await loginAsBruno(page)
+  await noInvite(page)
   await page.goto('/voce/sobre')
   await reactHydrated(page.getByRole('button', { name: 'Verificar' }))
   await expect(page.getByText('Aplicativo', { exact: true })).toHaveCount(0)
