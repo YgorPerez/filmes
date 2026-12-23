@@ -53,16 +53,30 @@ const repeated = (
   db: DatabaseSync,
   failure: number,
   account: string | null,
-  { film, episodeId }: FailureReport,
+  { client, film, episodeId }: FailureReport,
   since: string,
 ) =>
   db
     .prepare(
       `SELECT id FROM reports WHERE failure = ? AND account IS ? AND at > ?
-         AND report ->> 'film' IS ? AND report ->> 'episodeId' IS ?
+         AND report ->> 'client' = ? AND report ->> 'film' IS ? AND report ->> 'episodeId' IS ?
        ORDER BY id DESC LIMIT 1`,
     )
-    .get(failure, account, since, film ?? null, episodeId ?? null)?.['id']
+    .get(failure, account, since, client, film ?? null, episodeId ?? null)?.[
+    'id'
+  ]
+
+/** The Falha the server already counted for the same request (#2929): the
+ * page only says who met it and where. */
+const ofRequest = (db: DatabaseSync, { client, request }: FailureReport) => {
+  if (client === 'server' || request === undefined) return undefined
+  const failure = db
+    .prepare(`SELECT failure FROM reports WHERE report ->> 'request' = ?`)
+    .get(request)?.['failure']
+  return failure === undefined
+    ? undefined
+    : { failure: Number(failure), news: null }
+}
 
 /** Past `most` reports, the Falha with the most loses its oldest: a flood
  * drops its own. */
@@ -118,17 +132,28 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
     ...(button && { button: true }),
     ...(text && { text }),
   }
-  const account = yield* reporterOf(input.watchers)
+  // The server's own is nobody's, whoever the request was from (#2929).
+  const account =
+    report.client === 'server' ? null : yield* reporterOf(input.watchers)
   const { failure_reports: limits } = yield* accountLimits
   const { today } = yield* Run
   const now = yield* Clock.currentTimeMillis
   const iso = (time: number) => new Date(time).toISOString()
   const kept = yield* withReports(today, (db) => {
-    const joined = joinFailure(db, report, today, limits.new_failures_per_day)
+    const joined =
+      ofRequest(db, report) ??
+      joinFailure(db, report, today, limits.new_failures_per_day)
     if (joined === null) return null
     const since = iso(now - REPEAT_MS)
     const same = repeated(db, joined.failure, account, report, since)
-    if (same !== undefined && !button) return { id: Number(same), ...joined }
+    if (same !== undefined && !button) {
+      // The page's own report of the newest request is on its way.
+      if (report.client === 'server' && report.request)
+        db.prepare(
+          `UPDATE reports SET report = json_set(report, '$.request', ?) WHERE id = ?`,
+        ).run(report.request, same)
+      return { id: Number(same), ...joined }
+    }
     const { lastInsertRowid } = db
       .prepare(
         'INSERT INTO reports (day, at, account, report, failure) VALUES (?, ?, ?, ?, ?)',

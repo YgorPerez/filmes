@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
+import { sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Vitest only needs React and the notices' virtual module (a test that
@@ -43,6 +44,16 @@ const appPlugins = (): PluginOption[] => [
       },
     },
   }),
+  // `src/start.ts` is the server's alone.
+  {
+    name: 'no-start-in-the-browser',
+    enforce: 'pre',
+    applyToEnvironment: ({ name }) => name === 'client',
+    load: {
+      filter: { id: /\/src\/start\.ts$/ },
+      handler: () => 'export const startInstance = undefined',
+    },
+  },
   routePreloads(),
   // The notices page's data, and the build's check that each library the
   // player loads on demand has its notice and stays out of the normal
@@ -69,7 +80,11 @@ const appPlugins = (): PluginOption[] => [
       }
     },
   },
+  // The maps a Relatório de falha reads (#2929), never beside the files.
+  sourceMapFiles(),
   nitro({
+    // The plugin above takes these too.
+    sourcemap: Boolean(process.env.FILMES_SOURCE_MAPS_KEY),
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [

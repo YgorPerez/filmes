@@ -57,7 +57,7 @@ export type Failure = {
   code: string
   status?: number
   /** The site's route (`/filme/$id`), never the address. */
-  page?: string
+  route?: string
   film?: string
   episodeId?: string
   season?: number
@@ -71,11 +71,36 @@ export type Failure = {
   steps?: FailureStep[]
 }
 
+/** What failed outside a play (#2929): an error on a page, or an action the
+ * page did not expect to be refused. */
+export type PageFailure = {
+  operation: 'page' | 'action'
+  /** With no `error`: `refused_403`. */
+  code?: string
+  /** The error itself, which never leaves: `errorFacts` says what goes. */
+  error?: unknown
+  /** The number the server gave the request it failed. */
+  request?: string
+  /** The built files' lines, as `stackOf` gives them. */
+  stack?: string[]
+}
+
+/** Where `error` came from: each built file with its line and column, the
+ * innermost first, and nothing of what the error says. */
+export function stackOf(error: unknown): string[] {
+  const { stack, message } = (error ?? {}) as Partial<Error>
+  return (
+    String(stack)
+      .replace(String(message), '')
+      .match(/[\w.$~-]+\.m?js:\d+:\d+/g) ?? []
+  ).slice(0, 12)
+}
+
 /** Who was watching, by slug: only the server says whose report it is. */
 export type FailureReceiver = {
   /** Whether a report about `watchers` may leave on its own. */
   leaves: (watchers: readonly string[]) => Promise<boolean>
-  send: (failure: Failure, watchers: readonly string[]) => void
+  send: (failure: Failure | PageFailure, watchers: readonly string[]) => void
 }
 
 let receive: FailureReceiver | undefined
@@ -88,11 +113,75 @@ export function receiveFailures(receiver: FailureReceiver) {
   }
 }
 
+/** A failure as it waits on the device (#2929): what a page can say of it
+ * with nothing else loaded. */
+export type WaitingFailure = {
+  /** When it failed. */
+  at: number
+  /** The site's version the page ran. */
+  version: string
+  /** Who was logged in: it goes in her name or not at all. */
+  who?: string | undefined
+  watchers: readonly string[]
+  failure: Pick<PageFailure, 'code' | 'request' | 'stack'> &
+    Omit<Partial<Failure>, 'operation'> & {
+      operation: (Failure | PageFailure)['operation']
+    }
+  /** How many times it failed. */
+  times?: number
+}
+
+/** What a page knows of itself as something fails: its route, with the
+ * parameters' names, and who is logged in. */
+export type FailurePage = {
+  route?: string | undefined
+  who?: string | undefined
+}
+
+/** A failure ready to wait. Of an `error` only the place goes. */
+export function waitingOf(
+  { error, ...said }: PageFailure | (Failure & { error?: undefined }),
+  watchers: readonly string[],
+  version: string,
+  { who, route }: FailurePage,
+): WaitingFailure {
+  const place = error !== undefined && { code: 'error', stack: stackOf(error) }
+  return {
+    at: Date.now(),
+    version,
+    who,
+    watchers,
+    failure: { route, ...place, ...said },
+  }
+}
+
+/** Where they wait; `/entrar`, where every sign-out ends, deletes it. */
+export const WAITING = 'finder.failures'
+
+/** Whether any waits; a browser that keeps nothing has none. */
+export function anyWaiting() {
+  try {
+    return WAITING in localStorage
+  } catch {
+    return false
+  }
+}
+
+export const readWaiting = () =>
+  JSON.parse(localStorage.getItem(WAITING) ?? '[]') as WaitingFailure[]
+
+/** The newest 20 of `failures` wait. */
+export const saveWaiting = (failures: WaitingFailure[]) =>
+  localStorage.setItem(WAITING, JSON.stringify(failures.slice(-20)))
+
 /** Says that something failed. It never waits, throws or answers, so what
  * failed goes on the same whether or not a report leaves. */
-export function reportFailure(...said: Parameters<FailureReceiver['send']>) {
+export function reportFailure(
+  failure: Failure | PageFailure,
+  watchers: readonly string[] = [],
+) {
   try {
-    receive?.send(...said)
+    receive?.send(failure, watchers)
   } catch {
     /* A report that fails is not a failure to report. */
   }
@@ -110,7 +199,10 @@ export async function reportsLeave(watchers: readonly string[]) {
 
 /** What "Relatar problema" (#2928) says of the title that is playing, or that
  * failed to: null when nothing about it may leave (a file of her own). */
-type Playing = () => Parameters<FailureReceiver['send']> | null | undefined
+type Playing = () =>
+  | readonly [failure: Failure, watchers: readonly string[]]
+  | null
+  | undefined
 
 let playing: Playing | undefined
 

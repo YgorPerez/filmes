@@ -327,6 +327,21 @@ describe.skipIf(NO_BASH)('the app address on the VPS (#1807)', () => {
       'APP_ORIGIN=https://finder.temestudo.cloud\n',
     )
   })
+
+  it('gives the app the key of its source maps, keeps it, and refuses one that is none without showing it', () => {
+    const vps = aVps()
+    const sourceMaps = 'k'.repeat(40)
+    vps.publish(SHA_1, undefined, { sourceMaps })
+    vps.publish(SHA_2)
+    expect(vps.envFile('filmes-app')).toContain(
+      `FILMES_SOURCE_MAPS_KEY=${sourceMaps}\n`,
+    )
+    expect(vps.log.join('\n')).not.toContain(sourceMaps)
+    const wrong = "x'; echo"
+    expect(() => vps.publish(SHA_3, undefined, { sourceMaps: wrong })).toThrow(
+      /^(?!.*echo).*FILMES_SOURCE_MAPS_KEY/,
+    )
+  })
 })
 
 describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {

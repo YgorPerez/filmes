@@ -12,10 +12,6 @@ import { lazy, Suspense, useEffect } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
-import {
-  receiveFailures,
-  type FailureReceiver,
-} from '@filmes/finder/failure-report'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
@@ -24,6 +20,7 @@ import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker, titleOf } from '#/ui/page-pending'
+import { sendWaitingFailures } from '#/ui/page-failures'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -34,21 +31,6 @@ import { siteOrigin } from '#/content/site-origin'
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
-
-/** Sends the Relatórios de falha (#2924). It loads only once something
- * failed: it shares a chunk with the player, which no other page needs. */
-const siteReports = async () =>
-  (await import('@filmes/finder/web-failure-report')).siteFailures(
-    import.meta.env.FINDER_VERSION,
-  )
-const failures: FailureReceiver = {
-  leaves: async (watchers) => (await siteReports()).leaves(watchers),
-  send: (...said) =>
-    void siteReports().then(
-      (reports) => reports.send(...said),
-      () => undefined,
-    ),
-}
 
 reportSheet.load = () => import('#/ui/report-problem')
 
@@ -142,7 +124,7 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
-  useEffect(() => receiveFailures(failures), [])
+  useEffect(sendWaitingFailures, [])
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html
@@ -156,7 +138,7 @@ function Root() {
         <Outlet />
         <NavigationRecovery />
         {staticLogin ? (
-          <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {localStorage.removeItem('finder.pages.v1');localStorage.removeItem('finder.failures')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}

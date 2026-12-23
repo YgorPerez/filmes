@@ -5,7 +5,12 @@ import type { ReactNode } from 'react'
 
 export type Fact = readonly [name: string, value: ReactNode]
 
-export const OPERATIONS = { playback: 'Reprodução', page: 'Página' }
+export const OPERATIONS = {
+  playback: 'Reprodução',
+  page: 'Página',
+  action: 'Ação recusada',
+  request: 'Pedido ao servidor',
+}
 
 export const joined = (
   parts: readonly (string | number | null | undefined)[],
@@ -23,9 +28,11 @@ export const clock = (seconds: number) =>
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['O quê', OPERATIONS[report.operation]],
-  ['Página', report.page],
   ['Código', report.code],
+  ['Motivo', report.reason],
+  ['Página', report.route],
   ['HTTP', report.status || undefined],
+  ['Pedido', report.request],
   [
     'Posição',
     report.position === undefined ? undefined : clock(report.position),

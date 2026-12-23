@@ -192,6 +192,9 @@ export interface RunOptions {
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
+  /** Hears the error itself of a run that ends as `internal` (#2929), for
+   * the app's Relatório de falha: the outcome has only its message. */
+  readonly onInternal?: (error: unknown) => void
 }
 
 export interface Engine {
@@ -241,9 +244,15 @@ export const makeEngine = (
           ),
         ),
       )
-      return Exit.isSuccess(exit)
-        ? { exitCode: 0, output: exit.value }
-        : errorOutcome(exit.cause)
+      if (Exit.isSuccess(exit)) return { exitCode: 0, output: exit.value }
+      const outcome = errorOutcome(exit.cause)
+      if (
+        outcome.exitCode !== 0 &&
+        outcome.output.error.code === 'internal' &&
+        !Cause.hasInterruptsOnly(exit.cause)
+      )
+        runOptions.onInternal?.(Cause.squash(exit.cause))
+      return outcome
     },
     dispose: () => runtime.dispose(),
   }

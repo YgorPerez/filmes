@@ -141,7 +141,8 @@ function FailureReports() {
         IP. De um arquivo ou link seu (&quot;Usar arquivo ou link próprio&quot;)
         não sai nada. Num perfil infantil, vão só a parte técnica, o título e o
         arquivo, sem conta, sem dizer que era uma criança e sem texto nem
-        imagem. O de quem não tem conta vai sem nome.
+        imagem. O de quem não tem conta vai sem nome. Quando é o nosso servidor
+        que falha, ele anota só a parte técnica, sem dizer de quem era o pedido.
       </p>
       <p>
         Para desligar os relatórios automáticos em todos os seus aparelhos, use

@@ -45,16 +45,12 @@ const COPY = {
 
 /** What is happening now: the play, or the page. The address stays: it may
  * carry a name or a key. */
-function happening(route: string | undefined) {
+function happening(here: string | undefined) {
   const play = playingNow()
   if (play) return play
-  const page =
-    // The link of `/entrar`, which has no script to open this there.
-    location.hash === REPORT_SPOT
-      ? '/entrar'
-      : // An index route ends in a slash: `/filme/$id/`.
-        route?.replace(/(?<=.)\/$/, '')
-  const failure: Failure = { operation: 'page', code: 'reported', page }
+  // The link of `/entrar`, which has no script to open this there.
+  const route = location.hash === REPORT_SPOT ? '/entrar' : here
+  const failure: Failure = { operation: 'page', code: 'reported', route }
   // Nothing about a file of her own leaves, its title included.
   if (play === null) return [failure, []] as const
   const film = /\btt\d{7,10}\b/.exec(location.href)?.[0]

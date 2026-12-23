@@ -1,3 +1,4 @@
+import type { FailureReport } from '@filmes/engine'
 import type { Failure, KeptReport } from '@filmes/engine'
 import {
   FAILURE_CLIENTS,
@@ -33,7 +34,26 @@ const COPY = {
   noFile: 'Nenhum arquivo chegou a abrir.',
   steps: 'Últimos passos',
   noSteps: 'Nenhum passo registrado.',
+  stack: 'No código',
+  stackLead: 'De onde o erro saiu, do ponto exato para quem o chamou.',
 }
+
+function Stack({ stack }: { stack: NonNullable<FailureReport['stack']> }) {
+  return (
+    <ol className="flex flex-col gap-sm text-meta">
+      {stack.map(({ file, line, column, name }) => {
+        const place = [file, line, column].filter(Boolean).join(':')
+        return (
+          <li key={place} className="flex flex-wrap gap-x-md">
+            {name && <span className="font-semibold">{name}</span>}
+            <span className="break-all">{place}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 const FAILURES = {
   title: 'Falhas',
   lead: 'O que quebrou para quem usa o Finder. Falhas iguais são uma só.',
@@ -73,6 +93,7 @@ export function FailuresSection({
                   shortDate(failure.lastOn),
                 ]}
               />
+              {failure.at && <Meta parts={[failure.at]} />}
               <Meta parts={[failureVersions(failure)]} />
             </Item>
           ))}
@@ -101,6 +122,7 @@ export function FailureScreen({
             ['Código', failure.code],
             ['Cliente', FAILURE_CLIENTS[failure.client]],
             ['Motor', failure.engine],
+            ['No código', failure.at],
             ['Vezes', failure.count],
             ['Contas em 30 dias', failure.accounts],
             ['Primeira versão', failure.firstVersion ?? undefined],
@@ -204,20 +226,29 @@ export function FailureReportScreen({
           ]}
         />
       </Section>
-      <Section id="arquivo" title={COPY.file}>
-        {report.file ? (
-          <FileFacts file={report.file} />
-        ) : (
-          <p className="text-ink-2">{COPY.noFile}</p>
-        )}
-      </Section>
-      <Section id="passos" title={COPY.steps}>
-        {report.steps ? (
-          <Steps steps={report.steps} />
-        ) : (
-          <p className="text-ink-2">{COPY.noSteps}</p>
-        )}
-      </Section>
+      {report.stack && (
+        <Section id="codigo" title={COPY.stack} lead={COPY.stackLead}>
+          <Stack stack={report.stack} />
+        </Section>
+      )}
+      {report.operation === 'playback' && (
+        <>
+          <Section id="arquivo" title={COPY.file}>
+            {report.file ? (
+              <FileFacts file={report.file} />
+            ) : (
+              <p className="text-ink-2">{COPY.noFile}</p>
+            )}
+          </Section>
+          <Section id="passos" title={COPY.steps}>
+            {report.steps ? (
+              <Steps steps={report.steps} />
+            ) : (
+              <p className="text-ink-2">{COPY.noSteps}</p>
+            )}
+          </Section>
+        </>
+      )}
     </Screen>
   )
 }

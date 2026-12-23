@@ -21,7 +21,7 @@ const PAGE = {
   client: 'site',
   operation: 'page',
   code: 'reported',
-  page: '/filme/$id',
+  route: '/filme/$id/',
   film: 'tt9000102',
   device: { browser: 'brave', engine: 'blink' },
 }
