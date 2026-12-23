@@ -9,7 +9,14 @@ import type {
   SessionVote,
 } from '@filmes/finder/session-view'
 import type { CardPrediction } from '@filmes/finder/title-card'
-import { groupReasons } from '@filmes/finder/session-view'
+import {
+  groupReasons,
+  publicReason,
+  sharedLines,
+  strongestLine,
+} from '@filmes/finder/session-view'
+import { evidenceInStars } from '@filmes/engine/star-wording'
+import { sessionSourceText } from '#/ui/account-labels'
 import { catalogDetails } from './title-page'
 import { titleCards } from './title-cards'
 
@@ -27,6 +34,9 @@ export type SessionViewer =
 /** What the engine read of the Sessão. */
 export type SessionSource = {
   readonly billboard: Billboard
+  /** Her own phone, and she is a Presente: the cards say each one's reasons
+   * (#2957). The web's rows read them from the Cartaz itself. */
+  readonly evidence?: boolean
   /** The Presentes who sent no Votos yet (`sessionWaiting`). */
   readonly waiting: readonly string[]
   /** The day it was opened, ISO. */
@@ -73,11 +83,45 @@ function predictionOf(
   return mine && { value: mine.value, confidence: mine.confidence ?? 0 }
 }
 
+type Reasons = Pick<SessionCard, 'reason' | 'why'>
+
+const publicReasons = (film: BillboardFilm): Reasons => {
+  const text = publicReason(film)
+  return text ? { reason: { text } } : {}
+}
+
+/** Each film's reasons for a Presente on her own phone: the Evidência of
+ * each one, as the site's Cartaz has it, and the strongest for the row. */
+function evidenceOf({ films, attendees }: Billboard) {
+  const labels = new Map(attendees.map((p) => [p.slug, p.label]))
+  const named = (slugs: readonly string[]) =>
+    slugs.map((slug) => labels.get(slug) ?? slug)
+  const shared = sharedLines(films)
+  const lineOf = (line: BillboardFilm['lines'][number]) => ({
+    text: evidenceInStars(line.text),
+    who: named(line.people),
+    strength: line.strength,
+    ...(line.source && { source: sessionSourceText(line.source) }),
+    ...(line.against && { against: true as const }),
+  })
+  return (film: BillboardFilm): Reasons => {
+    const strongest = strongestLine(film.lines, shared)
+    return {
+      ...(strongest && { reason: lineOf(strongest) }),
+      why: {
+        lines: film.lines.map(lineOf),
+        withoutFact: named(film.withoutFact),
+      },
+    }
+  }
+}
+
 /** Each film of the list with its title card, on its number. */
 async function cardsOf(
   engine: Engine,
   billboard: Billboard,
   viewer: SessionViewer,
+  reasonsOf: (film: BillboardFilm) => Reasons,
 ): Promise<SessionCard[]> {
   const person = viewer.kind === 'person' ? viewer.person : null
   const cards = await titleCards(
@@ -96,6 +140,7 @@ async function cardsOf(
       {
         ...card,
         number: film.position,
+        ...reasonsOf(film),
         groupTitle: {
           reasons: groupReasons(film, billboard),
           ...(film.synopsis && { synopsis: film.synopsis }),
@@ -190,7 +235,12 @@ export async function sessionView(
   const { billboard, waiting, date } = source
   const waitingSet = new Set(waiting)
   const cards = withVotes(
-    await cardsOf(engine, billboard, viewer),
+    await cardsOf(
+      engine,
+      billboard,
+      viewer,
+      source.evidence ? evidenceOf(billboard) : publicReasons,
+    ),
     source.voter?.votes,
   )
   const tonight = tonightOf(billboard, cards)

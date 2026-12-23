@@ -1209,7 +1209,7 @@ async function expectSwapped(
   [first, second, third]: readonly (string | undefined)[],
 ) {
   const onCartaz = (title?: string) =>
-    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+    page.getByRole('article').filter({ hasText: title })
   await expect(onCartaz(second)).toHaveCount(0)
   await expect(onCartaz(first)).toHaveCount(1)
   await expect(onCartaz(third)).toHaveCount(1)
@@ -1984,7 +1984,7 @@ test(
 
     await page.reload()
     const onCartaz = (title?: string) =>
-      page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+      page.getByRole('article').filter({ hasText: title })
     await expect(onCartaz(first)).toHaveCount(0)
     await expect(onCartaz(second)).toHaveCount(0)
     await expect(onCartaz(third)).toHaveCount(1)
@@ -2373,12 +2373,11 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
   (await openAsBruno(request)).session.id
 
-/** The edit form, reached from the Session page's ⋯ menu ("Editar
- * pedido", #548, #1509), filled with what Session `id` asked: Pedir
+/** The edit form, reached from the Cartaz's head ("Editar pedido",
+ * #548, #2957), filled with what Session `id` asked: Pedir
  * filme's first step (#1504), then its summary (#1481). */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
-  await openSessionMenu(page)
   await page.getByRole('link', { name: 'Editar pedido' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   await expect(

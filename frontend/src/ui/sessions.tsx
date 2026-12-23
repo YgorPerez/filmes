@@ -1079,12 +1079,18 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
   )
 }
 
-/** The ⋯'s rows for a Dono who was there: Editar Presentes, Editar o
- * pedido with the Painel's line, and Desfazer o filme de hoje. */
+/** Editar pedido of an open Session, for a Dono who is in it. */
+const editPathOf = ({ session }: CartazPage) =>
+  session.open && session.attendees.some((attendee) => attendee.owner)
+    ? sessionEditPath(session.id)
+    : null
+
+/** The ⋯'s rows for a Dono who was there: Editar Presentes, the Painel's
+ * line, and Desfazer o filme de hoje. */
 function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
-  const edit = canEditAttendees && s.open ? sessionEditPath(s.id) : null
+  const edit = editPathOf(page)
   return (
     <>
       {canEditAttendees && (
@@ -1098,7 +1104,9 @@ function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
           </AppLink>
         </li>
       )}
-      {edit !== null && (
+      {/* The Cartaz has it beside the request (#2957); here only when the
+          Cartaz could not show. */}
+      {edit !== null && !page.billboard && (
         <li>
           <AppLink href={edit} className={MENU_ROW}>
             <InlineIcon name="tools" />
@@ -1770,6 +1778,7 @@ type SessionBillboardProps = {
   fractions?: Record<string, number>
   id: string
   open: boolean
+  editPath: string | null
   /** The page came back from Enviar: the Cartaz says what changed where it is seen (#934). */
   justSent: boolean
   /** The version her reply answered (#1092). */
@@ -1792,6 +1801,7 @@ function SessionBillboard({
   fractions,
   id,
   open,
+  editPath,
   shelf,
   post,
   sent,
@@ -1817,6 +1827,7 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
+        editPath={editPath}
         // The way in is in the page's head, beside Pessoas (#1453).
         redoSaid={redoSaid}
         legend={false}
@@ -2121,6 +2132,7 @@ function SessionView({
           key={`${shelf?.version}:${sentReplies}`}
           id={s.id}
           open={s.open}
+          editPath={editPathOf(page)}
           shelf={shelf}
           fractions={page.fractions}
           post={{ onSubmit, busy }}
