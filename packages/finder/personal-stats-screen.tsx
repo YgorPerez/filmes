@@ -1,3 +1,4 @@
+import { listRead } from './app-openings'
 import { ReviewStory, HouseholdTotals } from './annual-review'
 import {
   BackLink,
@@ -486,7 +487,9 @@ export function PersonalStatsArea({
         : account!.stats(year, people))
       return { request, kind: 'ready', stats }
     }
-    load().then(
+    const asked = load()
+    const leave = listRead(asked)
+    asked.then(
       (next) => {
         if (!live) return
         if (request.shortcut && next.kind === 'ready') {
@@ -506,6 +509,7 @@ export function PersonalStatsArea({
     )
     return () => {
       live = false
+      leave()
     }
   }, [account, request, fetchStats, fetchReview, fetchHousehold, person])
   // Você's Retrospectiva row opens the review itself, so Voltar goes there.

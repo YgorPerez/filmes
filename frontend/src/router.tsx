@@ -5,6 +5,7 @@ import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
 import { pageFailed, watchPage } from './ui/page-failures'
+import { watchOpeningsOf } from './ui/page-openings'
 import { PageSkeleton } from './ui/page-skeleton'
 import { routeTree } from './routeTree.gen'
 
@@ -57,7 +58,10 @@ export function getRouter() {
   // the browser kept (#984). The page keeps where it is; each navigation
   // after sets this again (`resetScroll`).
   router._scroll.n = false
-  if (!import.meta.env.SSR) watchPage(router)
+  if (!import.meta.env.SSR) {
+    watchPage(router)
+    watchOpeningsOf(router, queryClient)
+  }
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
 }

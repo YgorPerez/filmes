@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Image, Platform, Pressable, Text, View } from 'react-native'
+import { listRead } from './app-openings'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
 import { FEED_ITEM } from './feed-words'
@@ -266,16 +267,19 @@ export function useAct(account: PersonalClient) {
 /** A read, the first on open and again on `reload`. */
 export function useRead<T>(read: () => Promise<T>) {
   const [value, setValue] = useState<T | 'busy' | 'failed' | 'missing'>('busy')
-  const reload = useCallback(() => {
-    void read().then(setValue, (error: unknown) =>
+  const ask = useCallback(() => {
+    const asked = read()
+    void asked.then(setValue, (error: unknown) =>
       setValue(
         error instanceof Object && 'code' in error && error.code === 'missing'
           ? 'missing'
           : 'failed',
       ),
     )
+    return asked
   }, [read])
-  useEffect(reload, [reload])
+  useEffect(() => listRead(ask()), [ask])
+  const reload = useCallback(() => void ask(), [ask])
   return { value, reload, set: setValue }
 }
 
@@ -288,22 +292,23 @@ export function usePages<T>(
   const [pages, setPages] = useState<Page<T> | null>(null)
   const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('busy')
   const fetchPage = useCallback(
-    (shown: Page<T> | null) =>
-      read(shown?.next).then(
+    (shown: Page<T> | null) => {
+      const asked = read(shown?.next)
+      void asked.then(
         (page) => {
           setPages(appendPage(shown, page))
           setStatus('idle')
         },
         () => setStatus('failed'),
-      ),
+      )
+      return listRead(asked)
+    },
     [read],
   )
-  useEffect(() => {
-    void fetchPage(null)
-  }, [fetchPage])
+  useEffect(() => fetchPage(null), [fetchPage])
   const more = () => {
     setStatus('busy')
-    void fetchPage(pages)
+    fetchPage(pages)
   }
   return { pages, status, more }
 }

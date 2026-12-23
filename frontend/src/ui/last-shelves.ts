@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import type { readHomeShelves } from '#/content/gallery'
 import { ownerQuery } from '#/content/owner'
 import type { CardFacts, CardSends } from './card-marks'
+import { listOpening } from './page-openings'
 
 type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 
@@ -31,6 +32,9 @@ export function useLastShelves(
 ) {
   useEffect(() => {
     if (!shelves) return
+    // The ones she saw last are on the page meanwhile.
+    if (shelves instanceof Promise && !keptShelves(client, person))
+      listOpening(shelves)
     // An entry a mutation dropped meanwhile stays dropped: late shelves only
     // reach this one.
     const kept = client.getQueryCache().build<HomeShelves>(client, {
