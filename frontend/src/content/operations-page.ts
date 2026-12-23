@@ -1,4 +1,5 @@
-import type { Failure, FailureLack, KeptReport } from '@filmes/engine'
+import type { Failure, KeptReport } from '@filmes/engine'
+import { fixedInWords, LACK_WORDS } from '@filmes/engine/failure-words'
 import { createServerFn } from '@tanstack/react-start'
 import { consultSql } from './operations'
 import { ownerMiddleware, requireAdmin } from './owner'
@@ -99,40 +100,24 @@ export const FAILURE_CLIENTS = {
   server: 'Servidor',
 }
 
-const LACKS: Readonly<Record<FailureLack, string>> = {
-  file: 'o arquivo',
-  browser: 'o navegador',
-  app: 'o app',
-  device: 'o aparelho',
-  network: 'a rede',
-  account: 'os dados da Conta',
-  server: 'o servidor',
-  steps: 'os passos',
-  owner: 'a sua decisão',
-}
-
 /** What a Falha is called: its code, or that someone told of it (#2928). */
 export const failureName = ({ code, button }: Failure) =>
   button ? 'Problema relatado' : code
 
-/** The version of a fix, with how it went out when the app kept its version
- * code (#2933). */
-const fixedInWords = (version: string | null) =>
-  version?.replace('+update', ' (atualização)').replace('+site', ' (no site)')
-
 /** Where a Falha stands. */
 export const failureState = ({ state, fixedIn, lacking }: Failure) => {
+  const version = fixedInWords(fixedIn ?? '')
   const said = {
     new: 'Nova',
     investigating: 'Em análise',
-    fixed: `Corrigida na versão ${fixedInWords(fixedIn)}`,
+    fixed: `Corrigida na versão ${version}`,
     not_repeated: 'Não deu para repetir',
     ignored: 'Ignorada',
-    returned: `Voltou depois da versão ${fixedInWords(fixedIn)}`,
+    returned: `Voltou depois da versão ${version}`,
   }[state]
   return lacking.length === 0
     ? said
-    : `${said}. Falta: ${lacking.map((word) => LACKS[word]).join(', ')}`
+    : `${said}. Falta: ${lacking.map((word) => LACK_WORDS[word]).join(', ')}`
 }
 
 export const failureTimes = (n: number) => (n === 1 ? '1 vez' : `${n} vezes`)

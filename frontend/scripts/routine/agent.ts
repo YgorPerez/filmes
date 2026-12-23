@@ -1,5 +1,5 @@
-// The agent that repeats and fixes a Falha (#2933). It reads what strangers wrote, so it runs where it can do nothing
-// but change files: no login, no MCP server, no network but the model and the case's file. What it answers is one of
+// The agent that repeats and fixes a Falha (#2933). A stranger decides what it looks at, so it runs where it can do
+// nothing but change files: no login, no MCP server, no network but the model and the case's file. What it answers is one of
 // three words, words of a fixed list, and a text that `gate.ts` reads before anyone else does.
 
 import {
@@ -80,8 +80,8 @@ export type AgentRun = {
   /** Where `failures.ts` prepared the report. */
   folder: string
   report: number
-  /** The report between its tags (`show --fenced`), and what the case could
-   * not match. */
+  /** The report in fields of ours (`evidence.ts`), and what the case could not
+   * match. */
   evidence: string
   /** Why the last try was not published. */
   feedback: string | null

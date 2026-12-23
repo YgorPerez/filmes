@@ -278,11 +278,12 @@ async function news(io: FailuresIo) {
     ({ state }) => state === 'new' || state === 'returned',
   )
   return {
-    new: waiting.map(({ id, state, count, accounts }) => ({
+    new: waiting.map(({ id, state, count, accounts, vouched }) => ({
       failure: id,
       state,
       count,
       accounts,
+      vouched,
     })),
     investigating: failures
       .filter(({ state }) => state === 'investigating')
@@ -471,7 +472,14 @@ function thisMachine(): Machine {
       said(join(sdk, 'emulator', 'emulator'), '-list-avds')
         ?.split('\n')
         .filter((name) => /^[\w.-]+$/.test(name)) ?? [],
-    commit: said('git', 'rev-parse', 'HEAD') ?? '',
+    commit:
+      said(
+        'git',
+        '-C',
+        process.env.FILMES_FAILURES_CHECKOUT ?? REPO,
+        'rev-parse',
+        'HEAD',
+      ) ?? '',
   }
 }
 

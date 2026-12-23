@@ -42,6 +42,15 @@ export function runnerOf(path: string) {
 const SITE = /^frontend\/(src|server)\//
 const isSite = (path: string) => SITE.test(path) && !isTest(path)
 
+/** What a person sees. No check here compares two pictures, so the owner
+ * does. */
+const isScreen = (path: string) =>
+  !isTest(path) && /\.(tsx|css)$|\/res\/.+\.xml$/.test(path)
+
+/** The files that keep a good fix waiting for the owner. */
+export const screensOf = (changes: readonly Change[]) =>
+  changes.map(({ path }) => path).filter(isScreen)
+
 const TURNED_OFF =
   /\b(?:test|it|describe|suite)(?:\.\w+)*\.(?:skip|only|todo|fixme|fails|skipIf|runIf)\b|\btest\.(?:skip|fixme|fail)\(|@Ignore\b|@Disabled\b/
 
@@ -52,6 +61,8 @@ export function changeProblems(changes: readonly Change[]): string[] {
       return [`${path} is outside what the routine may change`]
     if (status !== 'D' && mode !== '100644')
       return [`${path} is not a plain file`]
+    if (/[^\P{Cc}\t\n\r]|\p{Cf}/u.test(added))
+      return [`${path} has bytes or marks that no reader sees`]
     if (!isTest(path)) return []
     if (status === 'D') return [`${path}: a test is deleted`]
     return TURNED_OFF.test(added) ? [`${path}: a test is turned off`] : []
@@ -70,43 +81,76 @@ export function changeProblems(changes: readonly Change[]): string[] {
 
 const plain = (text: string) =>
   ` ${text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+    .normalize('NFKD')
+    .replace(/[\p{M}\p{Cf}]/gu, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()} `
 
-const says = (said: string, words: string) =>
-  words.trim() !== '' && said.includes(words)
+/** What of a report must not be said in public: whole, and word by word. */
+export type Secrets = {
+  phrases: readonly string[]
+  words: readonly string[]
+}
 
 /** Whether `text`, bound for a public place, says one of the `secrets`: what
  * the person watched, who she is, or this machine's user. */
-export function leaks(text: string, secrets: readonly string[]) {
-  const said = plain(text)
+export function leaks(text: string, { phrases, words }: Secrets) {
+  // `watchedByMaria` as it is, and as three words.
+  const said = plain(text) + plain(text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 '))
+  const together = said.replaceAll(' ', '')
   return (
-    secrets.some((secret) => says(said, plain(secret))) ||
+    phrases.some((phrase) => {
+      const secret = plain(phrase)
+      const joined = secret.replaceAll(' ', '')
+      return (
+        joined !== '' &&
+        (said.includes(secret) ||
+          // `theIntouchables`; a short one is inside other words.
+          (joined.length >= 8 &&
+            secret.trim().includes(' ') &&
+            together.includes(joined)))
+      )
+    }) ||
+    words.some((word) => said.includes(` ${word} `)) ||
     /real-debrid\.com\/d\//i.test(text) ||
     /[\w.+-]+@(?!example\.|users\.noreply\.)[\w-]+\.[a-z]{2,}/i.test(text)
   )
 }
 
-/** Every string of a report that is not one of its technical words. */
+/** Words of three letters or more, as `leaks` compares them. */
+const wordsOf = (text: string) =>
+  plain(text)
+    .split(' ')
+    .filter((word) => /\p{L}{3}/u.test(word))
+
+/** Every string of a report that is not one of its technical words: each
+ * title, name and text whole, and each part of a title, of a name and of the
+ * file's name alone. */
 export function privateWords(kept: {
   account: string | null
   title: { title: string } | null
+  titles?: readonly string[]
   report: Record<string, unknown>
-}): string[] {
+}): Secrets {
+  const { film, episodeId, text } = kept.report
   const file = (kept.report.file ?? {}) as Record<string, unknown>
-  const text = kept.report.text
-  return [
+  const strings = (...values: unknown[]) =>
+    values.filter((value) => typeof value === 'string')
+  const named = strings(
     kept.account,
     kept.title?.title,
-    kept.report.film,
-    kept.report.episodeId,
+    ...(kept.titles ?? []),
     file.name,
-    file.infoHash,
-    ...(typeof text === 'string' ? text.split(/[\n.!?]+/) : []),
-  ].filter((word): word is string => typeof word === 'string' && word !== '')
+  )
+  return {
+    phrases: [
+      ...named,
+      ...strings(film, episodeId, file.infoHash),
+      ...strings(text).flatMap((said) => said.split(/[\n.!?]+/)),
+    ],
+    words: [...new Set(named.flatMap(wordsOf))],
+  }
 }
 
 export type Check = {

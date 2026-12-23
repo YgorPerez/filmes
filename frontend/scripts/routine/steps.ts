@@ -2,7 +2,8 @@
 // a part in one of them; the others are this script's, and each looks at the facts again before it acts.
 
 import { join } from 'node:path'
-import type { FailureLack } from '@filmes/engine'
+import type { FailureLack, FailureReport } from '@filmes/engine'
+import { publicSummary } from '../failure-case.ts'
 import type { AgentRun, Outcome } from './agent.ts'
 import {
   changeProblems,
@@ -10,8 +11,11 @@ import {
   leaks,
   mergeProblems,
   privateWords,
+  screensOf,
   type Change,
+  type Secrets,
 } from './gate.ts'
+import { evidenceOf } from './evidence.ts'
 import { OWNER, type GitHub, type Published } from './github.ts'
 import type { Proof } from './proof.ts'
 import type { Release } from '../finder-release.ts'
@@ -23,6 +27,9 @@ const MINUTE = 60_000
 const TRIES = 3
 const ROUNDS = 3
 const RETURNS = 2
+/** Starts of the agent a day for the Falhas that only strangers reported:
+ * anyone can make as many of them as they like. */
+const STRANGERS = 6
 /** How long one run waits for GitHub, and how long before the owner hears. */
 const WAIT_MS = 75 * MINUTE
 const LATE_MS = 6 * 60 * MINUTE
@@ -55,7 +62,13 @@ export type World = {
 /** Goes on at once, waits for the next run, or is over. */
 type Next = 'on' | 'later' | 'over'
 
-type Kept = Parameters<typeof privateWords>[0]
+type Kept = Parameters<typeof privateWords>[0] & { report: FailureReport }
+
+const today = (world: World) => new Date(world.now()).toISOString().slice(0, 10)
+
+/** Whether the agent may start for one: always when someone answers for it. */
+export const mayStart = (world: World, { vouched }: Pick<Job, 'vouched'>) =>
+  vouched || world.state.strangers(today(world)) < STRANGERS
 
 /** What `failures.ts` printed. */
 async function asked(world: World, ...argv: string[]) {
@@ -111,7 +124,12 @@ export async function notRepeated(
 const quoted = (text: string) =>
   `\`\`\`text\n${text.replaceAll('`', '’')}\n\`\`\``
 
-const bodyOf = (summary: string, explanation: string, tests: string[]) =>
+const bodyOf = (
+  summary: string,
+  explanation: string,
+  tests: string[],
+  screens: string[],
+) =>
   [
     '## Problem\n',
     summary,
@@ -120,6 +138,13 @@ const bodyOf = (summary: string, explanation: string, tests: string[]) =>
     '\n## Verification\n',
     'The hourly routine ran these before the fix, where they fail, and after it, where they pass:\n',
     quoted(tests.join('\n')),
+    ...(screens.length > 0
+      ? [
+          '\n## Waits for the owner\n',
+          'It changes what a person sees, and there are no captures here:\n',
+          quoted(screens.join('\n')),
+        ]
+      : []),
     '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)',
   ].join('\n')
 
@@ -128,7 +153,7 @@ async function judged(
   world: World,
   job: Job,
   { explanation }: Outcome,
-  { secrets, summary }: { secrets: string[]; summary: string },
+  { secrets, summary }: { secrets: Secrets; summary: string },
 ): Promise<string | null> {
   const { workspace } = world
   const base = job.base!
@@ -159,33 +184,44 @@ async function judged(
   job.head = fix
   job.proof = { commit: fix, tests: proof.tests }
   job.native = proof.native
-  job.body = bodyOf(summary, explanation, proof.tests)
+  job.screens = screensOf(changes)
+  job.body = bodyOf(summary, explanation, proof.tests, job.screens)
   return null
 }
 
 /** What the agent is given of the report, and what must not leave with it. */
-async function caseOf(world: World, report: string) {
+async function caseOf(world: World, { report: id, failure, base }: Job) {
+  const { workspace } = world
   const { folder, play, playable, untrusted } = JSON.parse(
-    await asked(world, 'prepare', report),
+    await asked(world, 'prepare', String(id)),
   ) as {
     folder: string
     play: object
     playable: boolean
-    untrusted: { unmatched: { what: string; here: string | null }[] }
+    untrusted: { unmatched: { what: string }[] }
   }
   const { data } = (
-    JSON.parse(await asked(world, 'show', report)) as {
+    JSON.parse(await asked(world, 'show', String(id))) as {
       untrusted: { data: Kept }
     }
   ).untrusted
+  const { report, named } = await evidenceOf(data.report, workspace.git, base!)
+  const { phrases, words } = privateWords(data)
+  const common = new Set(await workspace.alreadySays(words, base!))
   return {
     folder,
     known: {
-      secrets: [...privateWords(data), ...world.user],
-      summary: await asked(world, 'summary', report),
+      secrets: {
+        phrases: [...phrases, ...world.user],
+        words: words.filter((word) => !common.has(word)),
+      },
+      summary: publicSummary({ id, failure, report }),
     },
+    // Nothing here is in a stranger's words: `evidence.ts`.
     evidence: [
-      await asked(world, 'show', report, '--fenced'),
+      '```json',
+      JSON.stringify({ ...report, named }, null, 2),
+      '```',
       '',
       `The case here: ${JSON.stringify({ play, playable })}`,
       // Words of `failure-case.ts`, without the report's own beside them.
@@ -215,6 +251,7 @@ async function round(
   { known, ...given }: Awaited<ReturnType<typeof caseOf>>,
   sandbox: AgentRun['sandbox'],
 ): Promise<Next | null> {
+  if (!job.vouched) world.state.countStranger(today(world))
   const outcome = await world.agent({
     ...given,
     sandbox,
@@ -237,16 +274,17 @@ async function round(
 async function investigate(world: World, job: Job): Promise<Next> {
   const { state, workspace } = world
   if (job.tries >= TRIES) return toOwner(world, job)
+  if (!mayStart(world, job)) return 'later'
   job.tries += 1
   state.save(job)
   job.base = await workspace.update(job.base ?? undefined)
   await asked(world, 'state', String(job.failure), 'investigating')
   const [given, sandbox] = await Promise.all([
-    caseOf(world, String(job.report)),
+    caseOf(world, job),
     layerFor(world, job),
   ])
   for (let rounds = 0; rounds < ROUNDS; rounds++) {
-    if (state.paused) return 'later'
+    if (state.paused || !mayStart(world, job)) return 'later'
     const next = await round(world, job, given, sandbox)
     if (next !== null) return next
   }
@@ -257,7 +295,7 @@ async function investigate(world: World, job: Job): Promise<Next> {
  * it needs an APK. */
 async function propose(world: World, job: Job): Promise<Next> {
   if (world.state.paused) return 'later'
-  if (!job.native) world.release.free(holderOf(job))
+  if (!job.native || job.screens.length > 0) world.release.free(holderOf(job))
   else if (job.head === job.fix) {
     const version = await world.release.take(holderOf(job))
     if (version === null) return 'later'
@@ -271,6 +309,8 @@ async function propose(world: World, job: Job): Promise<Next> {
   }
   await world.workspace.push(job.head!, job.branch)
   job.pr ??= await world.github.open(job.branch, job.title, job.body)
+  // The owner looks at a screen before it goes out.
+  if (job.screens.length > 0) return toOwner(world, job)
   job.phase = 'proposed'
   job.since = world.now()
   return 'on'
@@ -492,15 +532,19 @@ export async function advance(world: World, job: Job): Promise<string> {
 
 /** The branch and the title of a new Falha's fix. */
 export const newJob = (
-  failure: number,
-  report: number,
-  client: Job['client'],
-  code: string,
+  {
+    failure,
+    report,
+    client,
+    code,
+    vouched,
+  }: Pick<Job, 'failure' | 'report' | 'client' | 'vouched'> & { code: string },
   now: number,
 ): Job => ({
   failure,
   report,
   client,
+  vouched,
   phase: 'investigating',
   branch: join('routine', `failure-${failure}-${now.toString(36)}`),
   tries: 0,
@@ -510,6 +554,7 @@ export const newJob = (
   fix: null,
   proof: null,
   native: false,
+  screens: [],
   title: `Reported failure ${failure}: fix ${code}`,
   body: '',
   head: null,

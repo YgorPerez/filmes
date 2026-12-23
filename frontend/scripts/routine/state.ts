@@ -30,6 +30,8 @@ export type Job = {
   failure: number
   report: number
   client: Failure['client']
+  /** The server itself or a Conta reported it. */
+  vouched: boolean
   phase: Phase
   branch: string
   /** Runs that started the agent, one that died included. */
@@ -43,6 +45,8 @@ export type Job = {
   proof: Proven['proof']
   /** The fix changes the app's native code. */
   native: boolean
+  /** The files of the fix that change what a person sees. */
+  screens: string[]
   title: string
   body: string
   /** What was pushed: the fix, or the version bump over it. */
@@ -100,6 +104,22 @@ export class State {
   }
   pause = () => writeFileSync(this.at('paused'), '')
   resume = () => rmSync(this.at('paused'), { force: true })
+
+  /** Starts of the agent, on `day`, for what only strangers reported. */
+  strangers(day: string): number {
+    const file = this.at('strangers.json')
+    if (!existsSync(file)) return 0
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as {
+      day: string
+      starts: number
+    }
+    return kept.day === day ? kept.starts : 0
+  }
+  countStranger = (day: string) =>
+    this.write(this.at('strangers.json'), {
+      day,
+      starts: this.strangers(day) + 1,
+    })
 
   private job = (failure: number) => this.at('jobs', `${failure}.json`)
   jobs = (): Job[] =>

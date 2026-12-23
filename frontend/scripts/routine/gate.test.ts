@@ -4,6 +4,8 @@ import {
   checksState,
   leaks,
   mergeProblems,
+  privateWords,
+  screensOf,
   type Change,
   type Check,
   type PullRequest,
@@ -85,7 +87,10 @@ test('a fix has a test, and no test is deleted, turned off or a link', () => {
 })
 
 test('what the report says of a person stays out of what is published', () => {
-  const secrets = ['Jardim Suspenso', 'Lia Nova', 'tt9000301', '']
+  const secrets = {
+    phrases: ['Jardim Suspenso', 'Lia Nova', 'tt9000301', ''],
+    words: [],
+  }
   for (const text of [
     "film('jardim suspenso')",
     'const jardim_suspenso = 1',
@@ -93,10 +98,65 @@ test('what the report says of a person stays out of what is published', () => {
     'imdb tt9000301.',
     'https://real-debrid.com/d/ABC',
     'lia@gmail.com',
+    'jardimSuspenso()',
+    'test("jardimsuspenso")',
+    'Jar\u00addim Sus\u200bpenso',
+    'Ｊａｒｄｉｍ Suspenso',
   ])
     expect([text, leaks(text, secrets)]).toEqual([text, true])
   for (const text of ['jardim', 'bruno@example.org', 'tt90003011', '@finder/x'])
     expect([text, leaks(text, secrets)]).toEqual([text, false])
+})
+
+test('a part of a name, the original title and the file’s name are private too', () => {
+  const secrets = privateWords({
+    account: 'Maria Souza',
+    title: { title: 'Intocáveis' },
+    titles: ['Intocáveis', 'Intouchables'],
+    report: {
+      film: 'tt1675434',
+      file: { name: 'Untouchable.2011.1080p.BluRay-GROUPNAME.mkv' },
+      text: 'It stops. Every time I open it',
+    },
+  })
+  for (const text of [
+    'Maria watched it',
+    'watchedBySouza',
+    'the film intocaveis',
+    'The Intouchables 2011 1080p',
+    'untouchable.mkv',
+    'a release of GroupName',
+    'every time I open it',
+    'tt1675434',
+  ])
+    expect([text, leaks(text, secrets)]).toEqual([text, true])
+  for (const text of ['The player asked twice.', 'mariana', 'It stops at 2011'])
+    expect([text, leaks(text, { ...secrets, phrases: [] })]).toEqual([
+      text,
+      false,
+    ])
+})
+
+test('a change to a screen is told apart, and one with hidden bytes is refused', () => {
+  expect(
+    screensOf(
+      [
+        'frontend/src/ui/finder-player.tsx',
+        'frontend/src/ui/finder-player.ts',
+        'frontend/src/ui/finder-player.test.tsx',
+        'packages/finder/global.css',
+        'packages/finder/modules/finder-device/android/src/main/res/values/strings.xml',
+        'packages/finder/modules/finder-device/android/src/main/java/Player.kt',
+      ].map((path) => change(path)),
+    ),
+  ).toEqual([
+    'frontend/src/ui/finder-player.tsx',
+    'packages/finder/global.css',
+    'packages/finder/modules/finder-device/android/src/main/res/values/strings.xml',
+  ])
+  for (const added of ['a\0b', 'a\u200bb', 'a\u202eb', 'a\u001bb'])
+    expect(changeProblems([FIX, { ...TEST, added }])).toHaveLength(1)
+  expect(changeProblems([FIX, { ...TEST, added: '\ta\r\nb' }])).toEqual([])
 })
 
 const checks = (...names: string[]): Check[] => [

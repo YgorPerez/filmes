@@ -46,11 +46,8 @@ import {
 import { quietSessions } from '../../sessions/redo.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
 import { authorFor } from '../../sessions/directory.ts'
-import type {
-  FailureLack,
-  FailureNews,
-  FailureState,
-} from '../../failures/join.ts'
+import type { FailureNews, FailureState } from '../../failures/join.ts'
+import { fixedInWords, LACK_WORDS } from '../../failures/words.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
 // a day, for each Casa with Serviços, the films on its members' current Watchlists (less what each has seen, as Só
@@ -459,24 +456,6 @@ const FAILURE_TITLES: Readonly<Record<FailureState, string>> = {
   not_repeated: 'Falha não repetida',
   ignored: 'Falha ignorada',
 }
-
-/** What a Falha lacks; Operações says it in the same words. */
-const LACK_WORDS: Readonly<Record<FailureLack, string>> = {
-  file: 'o arquivo',
-  browser: 'o navegador',
-  app: 'o app',
-  device: 'o aparelho',
-  network: 'a rede',
-  account: 'os dados da Conta',
-  server: 'o servidor',
-  steps: 'os passos',
-  owner: 'a sua decisão',
-}
-
-/** The version of a fix, with how it went out when the app kept its version
- * code (`+update`, `+site`); Operações says it in the same words. */
-const fixedInWords = (version: string) =>
-  version.replace('+update', ' (atualização)').replace('+site', ' (no site)')
 
 const failureNotification = (
   {

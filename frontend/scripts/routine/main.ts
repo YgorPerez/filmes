@@ -4,7 +4,8 @@
 //   pnpm failures:routine run       # one run, what the timer does
 //   pnpm failures:routine pause     # nothing new starts, nothing is merged or published; `resume` undoes it
 //   pnpm failures:routine status    # paused or not, the last run, and what waits
-//   pnpm failures:routine install   # its own clone and the systemd units, left off
+//   pnpm failures:routine install   # its two checkouts and the systemd units, left off
+//   pnpm failures:routine update    # what `master` has that it does not run yet; with that commit's sha, moves to it
 //   pnpm failures:routine clean     # deletes the temporary links and folders a run left
 //
 // How it is held, and what each file does: docs/agents/failure-routine.md. It needs `~/.config/filmes/routine.env`
@@ -22,14 +23,16 @@ import {
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
+import type { Failure, KeptReport } from '@filmes/engine'
 import { checkLive } from '../check-live.ts'
 import { releaseHere } from '../finder-release.ts'
 import { runAgent } from './agent.ts'
+import { behind, coming, moveTo } from './own-code.ts'
 import { makeGitHub } from './github.ts'
 import { prove } from './proof.ts'
 import { discard } from './sandbox.ts'
 import { State, type Job, type LastRun } from './state.ts'
-import { advance, newJob, notRepeated, type World } from './steps.ts'
+import { advance, mayStart, newJob, notRepeated, type World } from './steps.ts'
 import { inTurn, run, Workspace } from './workspace.ts'
 
 const SITE = 'finder.temestudo.cloud'
@@ -38,7 +41,7 @@ const UNIT = 'filmes-failures'
 const CONFIG = join(homedir(), '.config', 'filmes', 'routine.env')
 
 type News = {
-  new: { failure: number }[]
+  new: { failure: number; vouched: boolean }[]
   investigating: number[]
 }
 
@@ -57,14 +60,32 @@ async function take(world: World, failure: number): Promise<Job | string> {
   const { data } = (
     JSON.parse(out) as {
       untrusted: {
-        data: { client: Job['client']; code: string; reports: { id: number }[] }
+        data: Pick<Failure, 'client' | 'code'> & {
+          reports: KeptReport[]
+        }
       }
     }
   ).untrusted
-  const [report] = data.reports
+  const { client, code, reports } = data
+  // With no error, all there is to go by is what a person wrote, which no
+  // agent reads. The push that said so already went.
+  if (code === 'reported') {
+    const change = ['state', String(failure), 'not_repeated']
+    const said = await world.failures(...change, '--lacking', 'steps')
+    if (said.exit !== 0) throw new Error(`failures state: exit ${said.exit}`)
+    return 'over'
+  }
+  // A stranger may add to a Falha of someone's: hers is the one read.
+  const known = reports.find(
+    (kept) => kept.account !== null || client === 'server',
+  )
+  const report = known ?? reports[0]
   if (report === undefined) return notRepeated(world, failure, ['steps'])
-  const { client, code } = data
-  return newJob(failure, report.id, client, code, world.now())
+  const vouched = known !== undefined
+  return newJob(
+    { failure, report: report.id, client, code, vouched },
+    world.now(),
+  )
 }
 
 async function clean(world: World) {
@@ -105,9 +126,14 @@ async function work(world: World): Promise<LastRun> {
     await inTurn(state.jobs(), (job) => go(job.failure, async () => job))
     for (;;) {
       if (state.paused) break
-      const next = (await news(world))?.find(
-        ({ failure }) => report.failures[failure] === undefined,
-      )
+      // What someone answers for goes first; the strangers' have a limit.
+      const next = (await news(world))
+        ?.filter(
+          (found) =>
+            report.failures[found.failure] === undefined &&
+            mayStart(world, found),
+        )
+        .sort((a, b) => Number(b.vouched) - Number(a.vouched))[0]
       if (next === undefined) break
       await go(next.failure, () => take(world, next.failure))
     }
@@ -178,7 +204,12 @@ function realWorld(state: State): World {
           process.execPath,
           [command, ...argv],
           {
-            env: { ...process.env, FILMES_FAILURES_DIR: state.at('cases') },
+            env: {
+              ...process.env,
+              FILMES_FAILURES_DIR: state.at('cases'),
+              // The commit the case is repeated at.
+              FILMES_FAILURES_CHECKOUT: workspace.checkout,
+            },
             maxBuffer: 64 * 1024 * 1024,
           },
           (error, stdout) =>
@@ -202,9 +233,16 @@ function realWorld(state: State): World {
   }
 }
 
+/** Where the code of the timer's run is: never in `repo`, which each run
+ * moves to what it merged. */
+const ownFolder = (folder: string) => join(folder, 'own')
+
 /** The unit files. The timer is written, and never enabled here. */
-export function units(checkout: string, folder: string) {
-  const script = join(checkout, 'frontend', 'scripts', 'routine', 'main.ts')
+export function units(folder: string) {
+  const script = join(
+    ownFolder(folder),
+    ...['frontend', 'scripts', 'routine', 'main.ts'],
+  )
   // systemd reads `%` as its own.
   const command = `"${process.execPath}" "${script}"`.replaceAll('%', '%%')
   const service = [
@@ -240,18 +278,35 @@ export function units(checkout: string, folder: string) {
 }
 
 async function install(state: State, say: (line: string) => void) {
-  const checkout = state.at('repo')
-  if (!existsSync(checkout))
+  // One that is there stays at its commit: only `update` moves it.
+  for (const checkout of [ownFolder(state.folder), state.at('repo')]) {
+    if (existsSync(checkout)) continue
     await run('git', ['clone', '--quiet', REPOSITORY, checkout])
-  await run('pnpm', ['install', '--frozen-lockfile'], { cwd: checkout })
+    await run('pnpm', ['install', '--frozen-lockfile'], { cwd: checkout })
+  }
   const folder = join(homedir(), '.config', 'systemd', 'user')
   mkdirSync(folder, { recursive: true })
-  for (const [name, text] of Object.entries(units(checkout, state.folder)))
+  for (const [name, text] of Object.entries(units(state.folder)))
     writeFileSync(join(folder, name), text)
   await run('systemctl', ['--user', 'daemon-reload'])
   say(
     `installed and off. To turn it on: systemctl --user enable --now ${UNIT}.timer`,
   )
+}
+
+const ownCode = (state: State) =>
+  new Workspace(ownFolder(state.folder), makeGitHub().token)
+
+async function update(state: State, commit: string | undefined) {
+  const own = ownCode(state)
+  if (commit === undefined) return coming(own)
+  const release = state.lock()
+  if (release === null) throw new Error('a run is on')
+  try {
+    return { now: await moveTo(own, commit) }
+  } finally {
+    release()
+  }
 }
 
 /** The owner's desktop hears of a run that failed; the site hears nothing. */
@@ -267,6 +322,8 @@ if (import.meta.main) {
   const commands: Record<string, () => Promise<number>> = {
     run: async () => {
       const exit = await runRoutine(world(), say)
+      const late = await behind(ownCode(state)).catch(() => null)
+      if (late) say(`${late} commits behind: pnpm failures:routine update`)
       if (exit !== 0) await warnDesktop()
       return exit
     },
@@ -282,13 +339,19 @@ if (import.meta.main) {
       const jobs = state
         .jobs()
         .map(({ failure, phase, pr, tries }) => ({ failure, phase, pr, tries }))
+      const { paused } = state
+      const late = await behind(ownCode(state)).catch(() => null)
       say(
         JSON.stringify(
-          { paused: state.paused, last: state.last(), jobs },
+          { paused, behind: late, last: state.last(), jobs },
           null,
           2,
         ),
       )
+      return 0
+    },
+    update: async () => {
+      say(JSON.stringify(await update(state, process.argv[3]), null, 2))
       return 0
     },
     install: async () => {
