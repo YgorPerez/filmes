@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -220,6 +221,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     override fun getConstants() = mutableMapOf<String, Any>(
         "practiced" to practice.getBoolean("four-gestures", false),
         "television" to reactApplicationContext.isTelevision(),
+        "lowMemory" to reactApplicationContext.getSystemService(ActivityManager::class.java).isLowRamDevice,
         "origin" to ORIGIN
     )
 

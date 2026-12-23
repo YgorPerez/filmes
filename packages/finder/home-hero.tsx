@@ -7,12 +7,14 @@ import { useState, type ReactNode } from 'react'
 import { Image, TVFocusGuideView, View } from 'react-native'
 import { asset } from './asset'
 import type { CardMarks } from './card-marks'
+import { TrailerPicture, useHeroTrailer } from './hero-trailer'
 import type { ViewNode } from './native-refs'
 import { PlayLabel } from './play-action'
 import type { Film } from './screens'
 import { theme } from './theme'
 import { heroAction, HERO_LIST, titleFacts } from './title-facts'
 import { TITLE_PAGE } from './title-page'
+import { TRAILER_SOUND } from './trailer'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
 import { Text } from './ui/text'
@@ -27,6 +29,9 @@ const dark = (alpha: number) =>
     .padStart(2, '0')
 /** Flat under the words, then out to the right edge. */
 const LEFT = `linear-gradient(to right, ${dark(0.9)} 0%, ${dark(0.9)} 50%, ${dark(0.55)} 68%, ${dark(0)} 100%)`
+const SHADE = (
+  <View className="absolute inset-0" style={{ backgroundImage: LEFT }} />
+)
 const base = (alpha: number) =>
   `linear-gradient(to top, ${dark(alpha)} 0%, ${dark(0)} 100%)`
 
@@ -49,14 +54,24 @@ function place(film: Film, wide: boolean) {
   return film.poster ? 'absolute inset-0' : 'absolute inset-x-0 top-0 h-[62%]'
 }
 
-function HeroPicture({ film, wide }: { film: Film; wide: boolean }) {
+/** The middle of the frame, over the whole band. */
+const TRAILER = 'absolute inset-x-0 top-[-50%] aspect-[16/9]'
+
+function HeroPicture({
+  film,
+  wide,
+  trailer,
+}: {
+  film: Film
+  wide: boolean
+  /** Over the picture, with the dark on it. */
+  trailer?: ReactNode
+}) {
   const [failed, fail] = useState(false)
   const poster = film.poster && large(film.poster)
   const uri = wide ? film.backdrop || poster : poster || film.backdrop
   const alone = wide && !film.backdrop
-  const shade = wide && (
-    <View className="absolute inset-0" style={{ backgroundImage: LEFT }} />
-  )
+  const shade = wide && SHADE
   return (
     <>
       {alone && shade}
@@ -81,6 +96,7 @@ function HeroPicture({ film, wide }: { film: Film; wide: boolean }) {
         />
       )}
       {!alone && shade}
+      {trailer}
     </>
   )
 }
@@ -169,6 +185,7 @@ export function Hero({
   const { wide, height } = heroBox(viewport, tv)
   const facts = titleFacts(film)
   const action = heroAction(film)
+  const trailer = useHeroTrailer(film, tv)
   const alpha = film.poster ? 0.96 : 1
   const words = (
     <>
@@ -197,13 +214,26 @@ export function Hero({
         accessibilityLabel={action.label + ': ' + film.title}
         hasTVPreferredFocus={preferred}
         onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
-        onPress={action.playsAtOnce ? resume : open}
+        onPress={() => {
+          trailer.leave()
+          if (action.playsAtOnce) resume()
+          else open()
+        }}
         className={wide ? 'px-6' : 'min-h-[58px]'}
       >
         <PlayLabel>{action.label}</PlayLabel>
       </Button>
       {marks && (
         <ListButton film={film} row={row} marks={marks} focus={focus} />
+      )}
+      {trailer.sound && (
+        <Button
+          focusable
+          onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
+          onPress={trailer.sound}
+        >
+          <Text>{trailer.loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}</Text>
+        </Button>
       )}
     </View>
   )
@@ -227,6 +257,18 @@ export function Hero({
         key={film.id + film.poster + film.backdrop}
         film={film}
         wide={wide}
+        trailer={
+          trailer.film && (
+            <TrailerPicture
+              film={trailer.film}
+              loud={trailer.loud}
+              started={trailer.started}
+              className={TRAILER}
+            >
+              {SHADE}
+            </TrailerPicture>
+          )
+        }
       />
       {wide ? (
         <View className={tv ? 'py-4 pl-[84px]' : 'px-gutter py-8'}>
