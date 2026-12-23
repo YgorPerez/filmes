@@ -141,12 +141,20 @@ const EDITOR: SessionView['editor'] = {
   ],
 }
 
+const ROOM_REASONS = [
+  'Palma de Ouro em Cannes',
+  'é comédia, o Clima que vocês pediram',
+  'nenhum de vocês viu, e cabe até 1h50',
+  'baseado no livro mais vendido do ano em que saiu, com roteiro da própria autora',
+  'entre os 250 de maior nota',
+]
+
 /** On the TV nobody's taste shows: the row says what the Catálogo knows. */
-const ROOM: SessionCard[] = LONG.map((card) => ({
+const ROOM: SessionCard[] = LONG.map((card, index) => ({
   ...card,
   why: undefined,
   predicted: undefined,
-  reason: { text: 'Palma de Ouro em Cannes' },
+  reason: { text: ROOM_REASONS[index % ROOM_REASONS.length]! },
 }))
 
 const invite = {
@@ -461,6 +469,14 @@ export const PhoneReasons = {
     await says('Você: sem fato sobre este filme')
     await says('Trocar')
   },
+}
+
+/** Every row with its reason and, while she votes, its Sim and Não. */
+export const PhoneVoting = {
+  ...phone,
+  render: () => (
+    <Sessao television={false} view={{ ...LISTED, canVote: true }} />
+  ),
 }
 
 /** The room's screen opens the public facts, never a person's reasons. */

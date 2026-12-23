@@ -111,6 +111,7 @@ import {
 } from './ds/film-header'
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
+import { cx } from './ds/cx'
 import { Poster } from './ds/poster'
 import { BrandBar } from './outside-shell'
 
@@ -1677,6 +1678,38 @@ const toggled = (bringBack: readonly string[], id: string) =>
     ? bringBack.filter((other) => other !== id)
     : [...bringBack, id]
 
+/** One film the Restrições took out, with the way back. */
+function RemovedFilm({
+  film,
+  on,
+  toggle,
+}: {
+  film: NonNullable<BillboardModel['removed']>[number]['films'][number]
+  on: boolean
+  toggle: () => void
+}) {
+  return (
+    <li className="flex items-center justify-between gap-md px-md py-xs">
+      <span className="min-w-0 text-body-m wrap-anywhere">
+        {film.title}
+        {film.tag !== null && (
+          <span className="block text-caption text-fg-2">{film.tag}</span>
+        )}
+      </span>
+      <SessionButton
+        type="button"
+        aria-pressed={on}
+        aria-label={REMOVED.bringBackLabel(film.title)}
+        onClick={toggle}
+        variant="toggle-subtle"
+        className="shrink-0"
+      >
+        {on ? REMOVED.brought : REMOVED.bringBack}
+      </SessionButton>
+    </li>
+  )
+}
+
 function RemovedStrip({
   billboard,
   bringBack,
@@ -1707,34 +1740,14 @@ function RemovedStrip({
               {group.text}
             </h2>
             <ul className="divide-y divide-line rounded-md border border-line bg-raised">
-              {group.films.map((film) => {
-                const on = back.has(film.id)
-                return (
-                  <li
-                    key={film.id}
-                    className="flex items-center justify-between gap-md px-md py-xs"
-                  >
-                    <span className="min-w-0 text-body-m wrap-anywhere">
-                      {film.title}
-                      {film.tag !== null && (
-                        <span className="block text-caption text-fg-2">
-                          {film.tag}
-                        </span>
-                      )}
-                    </span>
-                    <SessionButton
-                      type="button"
-                      aria-pressed={on}
-                      aria-label={REMOVED.bringBackLabel(film.title)}
-                      onClick={() => onChange(toggled(bringBack, film.id))}
-                      variant="toggle-subtle"
-                      className="shrink-0"
-                    >
-                      {on ? REMOVED.brought : REMOVED.bringBack}
-                    </SessionButton>
-                  </li>
-                )
-              })}
+              {group.films.map((film) => (
+                <RemovedFilm
+                  key={film.id}
+                  film={film}
+                  on={back.has(film.id)}
+                  toggle={() => onChange(toggled(bringBack, film.id))}
+                />
+              ))}
             </ul>
           </section>
         ))}
@@ -2309,6 +2322,47 @@ function useRedone(
   }
 }
 
+/** What was asked, with its edit, and the legend, in one row (#934): the films
+ * come first on a phone's screen. The Painel's line is in the page's ⋯
+ * (#1533). */
+function RequestLine({
+  billboard,
+  request,
+  editPath,
+  legend,
+}: {
+  billboard: BillboardModel
+  request: boolean
+  editPath: string | null
+  legend: boolean
+}) {
+  if (!request && !legend) return null
+  return (
+    <div className="flex items-start justify-between gap-md">
+      {request && (
+        <BillboardRequest
+          billboard={billboard}
+          after={
+            editPath !== null && (
+              <AppLink
+                href={editPath}
+                className={buttonVariants({ variant: 'link' })}
+              >
+                {SESSION_EDIT.menu}
+              </AppLink>
+            )
+          }
+        />
+      )}
+      {legend && (
+        <div className="flex shrink-0 items-center gap-sm">
+          <Legend />
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The web: the request beside the legend, what left, the shelf and what
  * comes after it. */
 function PageTop({
@@ -2335,32 +2389,7 @@ function PageTop({
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
       <div className="flex flex-col gap-xs empty:hidden">
-        {/* One row (#934): the films come first on a phone's screen. The
-            Painel's line is in the page's ⋯ (#1533). */}
-        {(request || legend) && (
-          <div className="flex items-start justify-between gap-md">
-            {request && (
-              <BillboardRequest
-                billboard={billboard}
-                after={
-                  editPath !== null && (
-                    <AppLink
-                      href={editPath}
-                      className={buttonVariants({ variant: 'link' })}
-                    >
-                      {SESSION_EDIT.menu}
-                    </AppLink>
-                  )
-                }
-              />
-            )}
-            {legend && (
-              <div className="flex shrink-0 items-center gap-sm">
-                <Legend />
-              </div>
-            )}
-          </div>
-        )}
+        <RequestLine {...{ billboard, request, editPath, legend }} />
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped
@@ -2466,13 +2495,17 @@ type CardsProps = {
 
 const NONE: ReadonlySet<string> = new Set()
 
+/** One block, a hairline between films. On the desktop, in two columns (#2982), an odd one out takes the line. */
+const ROWS =
+  'grid gap-px overflow-hidden rounded-md border border-line bg-line *:bg-raised min-[900px]:grid-cols-2 min-[900px]:*:last:odd:col-span-2'
+
 /** The rows, in one list, or in a list per Motivo when there are sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
   const rows = (films: readonly Film[]) => {
     const shared = grouped ? sharedLines(films) : NONE
     return (
-      <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-raised">
+      <div className={ROWS}>
         {films.map((film) => (
           <FilmRow
             key={film.id}
@@ -2493,14 +2526,16 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
   if (billboard.films.length === 0) return null
   if (!grouped) return rows(billboard.films)
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
+  const halves = halfSections(billboard.sections)
   return (
-    <div className="flex flex-col gap-xl">
-      {billboard.sections.map((section) => {
+    <div className="grid grid-cols-1 gap-xl min-[900px]:grid-cols-2">
+      {billboard.sections.map((section, index) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
         return (
           <Section
             key={section.films[0]}
             section={section}
+            half={halves.has(index)}
             link={sectionLink(films)}
           >
             {rows(films)}
@@ -2511,14 +2546,26 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
   )
 }
 
+/** On the desktop, two sections of one film each that follow one another
+ * share a line (#2982): their places. */
+function halfSections(sections: BillboardModel['sections']) {
+  const halves = new Set<number>()
+  const one = (index: number) => sections[index]?.films.length === 1
+  for (let index = 0; index < sections.length; index++)
+    if (one(index) && one(index + 1)) halves.add(index).add(++index)
+  return halves
+}
+
 /** A section by Motivo (DESIGN.md, Linha do Cartaz): one line of title,
  * "Também ..." when the Motivo was above already (#966), and its rows. */
 function Section({
   section,
+  half,
   link,
   children,
 }: {
   section: BillboardModel['sections'][number]
+  half: boolean
   /** The one elo its films' reasons go through, for the short title. */
   link: LineLink | null
   children: ReactNode
@@ -2527,7 +2574,13 @@ function Section({
   const title = BILLBOARD.section.short(section.title, link)
   const bet = section.kind === 'bet'
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-sm">
+    <section
+      aria-labelledby={id}
+      className={cx(
+        'flex min-w-0 flex-col gap-sm',
+        !half && 'min-[900px]:col-span-2',
+      )}
+    >
       <h2
         id={id}
         className={`scroll-mt-24 text-title-s text-balance ${bet ? 'text-mark-ink' : 'text-fg'}`}

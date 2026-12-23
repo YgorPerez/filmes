@@ -18,6 +18,7 @@ import type {
   ReplayJob,
   OperationsPage,
 } from '#/platform/operations'
+import { cx } from './ds/cx'
 import { Button, AppLink, BusyLabel } from './ds/button'
 import { moderationActionSubmit } from '#/content/lists'
 import type {
@@ -2161,7 +2162,7 @@ export function FeedbackScreen({
   nothing = false,
 }: FeedbackScreenProps) {
   return (
-    <SessionFrame back={FEEDBACK.back} backTo={sessionPath(session)}>
+    <SessionFrame wide back={FEEDBACK.back} backTo={sessionPath(session)}>
       {page === null ? (
         <Alert>{FEEDBACK.unavailable}</Alert>
       ) : page === 'unknown' ? (
@@ -2289,6 +2290,10 @@ function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
   return values
 }
 
+/** From 900px the film chosen stands beside what is told of it (#2982). */
+const BESIDE_FILM =
+  'min-[900px]:grid min-[900px]:grid-cols-[14rem_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12'
+
 function FeedbackForm(props: FeedbackFormProps) {
   const { session, page, film, draft, refusal, correcting } = props
   const pick = useFilmPick(firstChoice(page, film, props.nothing))
@@ -2329,26 +2334,49 @@ function FeedbackForm(props: FeedbackFormProps) {
         </div>
       )}
       <PostFailed failed={failed} />
-      <FilmChoice page={page} pick={pick} />
-      {ready && <EpisodeChoice page={page} show={choice} upTo={props.upTo} />}
-      <Reactions
-        page={page}
-        draft={draft}
-        shown={ready && choice !== NOTHING}
-      />
-      {ready && (
-        <SendButton
-          busy={busy !== null}
-          correcting={correcting}
-          drops={droppedNotes(page, draft, choice, pick.found)}
-        />
-      )}
-      {/* In a correction too, for whoever has no reaction yet (#936). */}
-      {page.quickLinks && page.quickLinks.length > 0 && (
-        <QuickLinks links={page.quickLinks} />
-      )}
-      {page.attendees.length > 1 && <Satisfaction page={page} />}
+      <div className={cx('flex flex-col gap-section', ready && BESIDE_FILM)}>
+        <FilmChoice page={page} pick={pick} />
+        <FilmTold {...props} pick={pick} ready={ready} busy={busy !== null} />
+      </div>
     </MutationForm>
+  )
+}
+
+/** What is told of the film chosen: the episode, the stars, the way out and
+ * each one's link. Nothing until there is one. */
+function FilmTold({
+  page,
+  upTo,
+  draft,
+  correcting,
+  pick: { choice, found },
+  ready,
+  busy,
+}: FeedbackFormProps & {
+  pick: ReturnType<typeof useFilmPick>
+  ready: boolean
+  busy: boolean
+}) {
+  const watched = ready && choice !== NOTHING
+  return (
+    <div className="flex min-w-0 flex-col gap-section">
+      {ready && <EpisodeChoice page={page} show={choice} upTo={upTo} />}
+      <Reactions page={page} draft={draft} shown={watched} />
+      {ready && (
+        <>
+          <SendButton
+            busy={busy}
+            correcting={correcting}
+            drops={droppedNotes(page, draft, choice, found)}
+          />
+          {/* In a correction too, for whoever has no reaction yet (#936). */}
+          {watched && !!page.quickLinks?.length && (
+            <QuickLinks links={page.quickLinks} />
+          )}
+          {page.attendees.length > 1 && <Satisfaction page={page} />}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -2631,7 +2659,7 @@ function Reaction({
   const value = kept?.reaction ?? ''
   const hers = own ? keptRating(value) : null
   return (
-    <fieldset className="group/reaction flex min-w-0 flex-col border-line pt-lg pb-sm first:pt-0 not-first:border-t">
+    <fieldset className="group/reaction flex min-w-0 flex-col border-line py-lg first:pt-0 last:pb-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
           <PersonAvatar
@@ -2648,7 +2676,7 @@ function Reaction({
           {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-xl">
+      <div className="flex flex-wrap items-center gap-sm pt-sm">
         {hers === null && (
           <ReactionPills attendee={attendee} name={name} value={value} />
         )}
@@ -2685,8 +2713,9 @@ function ReactionStars({
   )
 }
 
-const FOLD_LINK =
-  'flex min-h-touch cursor-pointer list-none items-center text-control-s text-fg underline underline-offset-4 [&::-webkit-details-marker]:hidden'
+/** The same pill as `Option`, so what goes with the stars has one shape. */
+const FOLD_PILL =
+  'flex min-h-touch w-fit cursor-pointer list-none items-center rounded-pill border-(length:--border-width-stroke) border-rule-strong bg-surface px-3xl font-display text-control text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden'
 
 /** Under the stars, one line of what she may want and most nights does not:
  * the Relato of another Presente (gostou, neutro, não gostou, #272) in "não
@@ -2706,8 +2735,8 @@ function ReactionPills({
     <>
       {!attendee.owner && (
         <details open={value.startsWith('relato:')} className="open:basis-full">
-          <summary className={FOLD_LINK}>{form.noRatingKnown}</summary>
-          <div className="flex flex-wrap gap-sm pb-sm">
+          <summary className={FOLD_PILL}>{form.noRatingKnown}</summary>
+          <div className="flex flex-wrap gap-sm pt-sm">
             {Object.entries(REPORT_CHOICES).map(([report, label]) => (
               <Option
                 key={report}
@@ -2722,7 +2751,7 @@ function ReactionPills({
           </div>
         </details>
       )}
-      <div className="order-last py-xs group-has-[input[value='']:checked]/reaction:hidden">
+      <div className="order-last group-has-[input[value='']:checked]/reaction:hidden">
         <Option type="radio" name={name} value="" defaultChecked={value === ''}>
           {attendee.owner ? form.noRating : form.none}
         </Option>
@@ -2743,14 +2772,18 @@ function ReactionComment({
   const { form } = FEEDBACK
   return (
     <details open={Boolean(comment)} className="open:basis-full">
-      <summary className={FOLD_LINK}>{form.openComment}</summary>
-      <ActionTextField
-        name={`comentario.${attendee.person}`}
-        label={
-          attendee.owner ? form.ownComment : `${form.comment}: ${attendee.name}`
-        }
-        defaultValue={comment}
-      />
+      <summary className={FOLD_PILL}>{form.openComment}</summary>
+      <div className="pt-sm">
+        <ActionTextField
+          name={`comentario.${attendee.person}`}
+          label={
+            attendee.owner
+              ? form.ownComment
+              : `${form.comment}: ${attendee.name}`
+          }
+          defaultValue={comment}
+        />
+      </div>
     </details>
   )
 }

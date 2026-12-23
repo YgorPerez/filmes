@@ -47,6 +47,8 @@ function NoDrag({ onUnavailable }: EmblaProps) {
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
   on: boolean
+  /** The row was measured: `canPrev` and `canNext` are its own. */
+  measured: boolean
   canPrev: boolean
   canNext: boolean
   prev: () => void
@@ -80,12 +82,17 @@ function useMedia(query: string): boolean {
 
 /** Where the row stands: whether it can go back and forward. */
 function useEnds(api: Api, on: boolean, viewport: HTMLElement | null) {
-  const [ends, setEnds] = useState({ canPrev: false, canNext: false })
+  const [ends, setEnds] = useState({
+    measured: false,
+    canPrev: false,
+    canNext: false,
+  })
   useEffect(() => {
     if (!on || !viewport) return
     if (!api) {
       const update = () =>
         setEnds({
+          measured: true,
           canPrev: false,
           canNext: viewport.scrollWidth > viewport.clientWidth,
         })
@@ -94,7 +101,11 @@ function useEnds(api: Api, on: boolean, viewport: HTMLElement | null) {
       return () => observer.disconnect()
     }
     const update = () =>
-      setEnds({ canPrev: api.canScrollPrev(), canNext: api.canScrollNext() })
+      setEnds({
+        measured: true,
+        canPrev: api.canScrollPrev(),
+        canNext: api.canScrollNext(),
+      })
     update()
     api.on('select', update)
     api.on('reInit', update)
@@ -103,7 +114,7 @@ function useEnds(api: Api, on: boolean, viewport: HTMLElement | null) {
       api.off('reInit', update)
     }
   }, [api, on, viewport])
-  return on ? ends : { canPrev: false, canNext: false }
+  return on ? ends : { measured: false, canPrev: false, canNext: false }
 }
 
 /** Brings the focused card whole into the row. Under Embla, the row moves
@@ -172,7 +183,7 @@ export function Carousel({
   const [active, setActive] = useState(!deferDrag)
   const [api, setApi] = useState<Api>()
   const queueNext = usePendingScroll(api, on)
-  const { canPrev, canNext } = useEnds(api, on, viewport)
+  const ends = useEnds(api, on, viewport)
   const activate = () => {
     if (on) setActive(true)
   }
@@ -194,7 +205,7 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport: setViewport, on, canPrev, canNext, prev, next }}
+      value={{ viewport: setViewport, on, ...ends, prev, next }}
     >
       {on && active && (
         <Suspense fallback={null}>
@@ -319,10 +330,20 @@ export function CarouselItem({
 const ARROW =
   'hidden disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:inline-flex'
 
+/** An arrow's room until the row is measured: one that came later would
+ * push what stands beside it from under a click (#3018). */
+const ArrowRoom = () => (
+  <span
+    aria-hidden="true"
+    className="hidden size-touch pointer-fine:inline-block"
+  />
+)
+
 /** The arrow back, only for a fine pointer, off at the row's start;
  * none while the row fits. */
 export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
-  const { canPrev, canNext, prev } = useCarousel()
+  const { measured, canPrev, canNext, prev } = useCarousel()
+  if (!measured) return <ArrowRoom />
   if (!canPrev && !canNext) return null
   return (
     <IconButton
@@ -337,7 +358,8 @@ export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
 
 /** The arrow forward, only for a fine pointer, off at the row's end. */
 export function CarouselNext({ label = 'Próximos' }: { label?: string }) {
-  const { canPrev, canNext, next } = useCarousel()
+  const { measured, canPrev, canNext, next } = useCarousel()
+  if (!measured) return <ArrowRoom />
   if (!canPrev && !canNext) return null
   return (
     <IconButton

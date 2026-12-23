@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { askMore } from './request-summary'
-import { UNSEEN_SHOWN } from '#/content/session-request'
+import { UNSEEN_SHOWN } from '#/content/request-form'
 
 const CONTEXT = { services: [], similar: [] }
 

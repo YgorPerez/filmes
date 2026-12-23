@@ -2,7 +2,8 @@
 // phone and the TV: each row leads with the poster of the film they saw, who
 // was there and their stars; one not told yet, with its films' posters.
 
-import { partsOf, relativeDay, shortDate } from './dates.ts'
+import { partsOf, shortDate } from './dates.ts'
+import { relativeDay } from './relative-day.ts'
 import type { HomeAttendee } from './home-sessions.ts'
 import { joinNames } from './session-view.ts'
 import type { TellFilm } from './tell.ts'

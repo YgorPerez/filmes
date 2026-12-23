@@ -29,7 +29,8 @@ import type {
   WriteupCard,
   WriteupsScreenPage,
 } from '#/platform/lists'
-import { shortDate, TAB_LANDINGS } from './dates'
+import { shortDate } from './dates'
+import { TAB_LANDINGS } from './tab-landings'
 import { MENU_ROW } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'

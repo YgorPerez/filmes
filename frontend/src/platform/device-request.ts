@@ -19,7 +19,7 @@ import {
   deviceRequestFields,
   parseSessionEdit,
   type SessionRequestEditForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import { SESSION_PARAMS } from '#/content/gallery-search'
 import { invalid, reply } from './app-reply'
 import { titleCards } from './title-cards'

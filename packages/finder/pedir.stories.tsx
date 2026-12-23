@@ -103,6 +103,18 @@ export const PhoneRefused = {
   play: refuse,
 }
 
+/** Its one way back is to the request, where Recomendar is (#2982). */
+export const PhoneRefusedBack = {
+  ...PhoneRefused,
+  play: async (context: Play) => {
+    await refuse(context)
+    await press(context.userEvent)('Voltar ao pedido')
+    await find('[role=button]', 'Recomendar')
+    if (document.body.textContent?.includes('Desde o ano'))
+      throw new Error('It went back to Mais ajustes')
+  },
+}
+
 export const TV = { ...tv, render: () => <Pedir television /> }
 
 export const TVMore = { ...TV, play: openMore }

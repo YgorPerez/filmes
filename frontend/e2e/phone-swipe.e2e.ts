@@ -24,6 +24,7 @@ import {
   ownPerson,
   pastTutorial,
   phoneSwipe,
+  reactHydrated,
   recommendNew,
   expectTouchTarget,
   snap,
@@ -39,6 +40,14 @@ async function recommendWithSwipe(page: Page, count: string) {
   await recommendNew(page, { swipe: true })
   await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
   await expect(phoneSwipe(page)).toBeVisible()
+}
+
+/** Votar over the Cartaz: before the page hydrates it is a link to her own
+ * voting page. */
+async function pressVotar(page: Page) {
+  const votar = page.getByRole('link', { name: 'Votar', exact: true })
+  await reactHydrated(votar)
+  await votar.click()
 }
 
 /** Her answer on the card, once its buttons are on (they are off while
@@ -734,7 +743,7 @@ test('large groups see the real supply and capped goal before starting', async (
     )
     await page.goto('/sessoes/' + session.id)
     await expect(sessionMenuButton(page)).toBeVisible()
-    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    await pressVotar(page)
     await expect(phoneSwipe(page)).toContainText(
       size === 2
         ? '1 filme · aceite se quiser'
@@ -762,7 +771,7 @@ test(
     )
     await page.goto('/sessoes/' + session.id)
     await expect(sessionMenuButton(page)).toBeVisible()
-    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    await pressVotar(page)
     const dialog = phoneSwipe(page)
     await dialog
       .getByRole('button', { name: 'Começar com ' + host.name })
@@ -915,7 +924,7 @@ test('replaying practice during a six-person turn leaves votes, ratings, history
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/sessoes/' + session.id)
   await expect(sessionMenuButton(page)).toBeVisible()
-  await page.getByRole('link', { name: 'Votar', exact: true }).click()
+  await pressVotar(page)
   const dialog = phoneSwipe(page)
   await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
   await pastTutorial(page)
@@ -1175,7 +1184,7 @@ for (const own of [true, false])
       )
       await page.goto('/sessoes/' + session.id)
       await expect(sessionMenuButton(page)).toBeVisible()
-      await page.getByRole('link', { name: 'Votar', exact: true }).click()
+      await pressVotar(page)
       const dialog = phoneSwipe(page)
       await dialog
         .getByRole('button', { name: 'Começar com ' + voter.name })
@@ -1232,7 +1241,7 @@ networkTest(
     )
     await page.goto('/sessoes/' + session.id)
     await expect(sessionMenuButton(page)).toBeVisible()
-    await page.getByRole('link', { name: 'Votar', exact: true }).click()
+    await pressVotar(page)
     const dialog = phoneSwipe(page)
     const choose = (name: string) =>
       dialog.getByRole('button', { name, exact: true, disabled: false }).click()

@@ -24,7 +24,6 @@ import {
   useId,
 } from 'react'
 import {
-  OURS_COLLECTION,
   dropped,
   MY_LISTS,
   reorderFilms,
@@ -34,6 +33,7 @@ import {
   type ListRefusal,
   listEditorPath,
 } from '#/content/session-request'
+import { OURS_COLLECTION } from '#/content/request-form'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/people'
 import { PostAnswers, ValidatedForm } from './post-form'
 import { TextArea, TextField, Choices } from './ds/field'

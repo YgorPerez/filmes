@@ -595,7 +595,7 @@ export function TellScreen({
           </Choice>
         </View>
       )}
-      {form.links && <Links links={form.links} />}
+      {!picking && film && form.links && <Links links={form.links} />}
       {close && (
         <Choice onPress={close}>
           <Text className={label}>Agora não</Text>

@@ -95,13 +95,13 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
   await page.locator(`a[href="/sessoes/${first}/contar"]`).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}/contar$`))
-  await expect(satisfaction(page)).toContainText(
-    'Ninguém deste grupo está atrás dos outros',
-  )
   await snap(page, info, 'feedback-form')
 
   // Bruno and Quim loved the first film; Rosa did not.
   await pickFirstFilm(page)
+  await expect(satisfaction(page)).toContainText(
+    'Ninguém deste grupo está atrás dos outros',
+  )
   await rate(page, 'Você', 10)
   await rate(page, 'Quim', 9)
   await commentOn(page, 'Quim', 'quero ver de novo')
@@ -151,6 +151,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   // The same group again: Rosa left the first Session the least satisfied.
   const next = await openSession(['dono', 'rosa', 'quim'])
   await page.goto(`/sessoes/${next}/contar`)
+  await pickFirstFilm(page)
   await expect(satisfaction(page)).toContainText('Rosa')
   await expect(satisfaction(page)).toContainText(
     /Nas últimas noites, Rosa gostou menos \(deu 1 estrela a .+\)\. A escolha puxa para o lado de Rosa\./,

@@ -1686,7 +1686,7 @@ export function SessionPeople({
   const opens = (person: HeadPerson) =>
     person.self || pages === undefined || pages.includes(person.slug)
   return (
-    <p className="flex items-start gap-sm text-caption text-fg-2">
+    <p className="flex items-center gap-sm text-caption text-fg-2">
       <Avatars people={people} />
       <span className="min-w-0 wrap-anywhere">
         <span className="sr-only">{SESSIONS.session.attendeesLabel} </span>

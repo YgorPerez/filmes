@@ -1,7 +1,8 @@
 # `embeddings run` (#1412) on the GPU machine: WSL2 Ubuntu 26.04, whose
 # python3 is 3.14, and an NVIDIA driver with CUDA 12.8 or later on Windows.
-# torch 2.9 is the first with wheels for Python 3.14; the one PyPI serves
-# for Linux carries CUDA 12.8. Installed and run there on 2026-12-11.
-torch==2.9.1
+# The torch 2.10 PyPI serves for Linux has a wheel for Python 3.14 and carries
+# CUDA 12.8; 2.13 carries CUDA 13. torch 2.9.1 was installed and run there on
+# 2026-12-11.
+torch==2.10.0
 transformers==4.53.2
 sentence-transformers==5.0.0
