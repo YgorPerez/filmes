@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { reportFailure } from '@filmes/finder/failure-report'
 import { ownerQuery } from '#/content/owner'
+import { CONFIRM_PATH } from '#/content/paths'
 
 export type Submit = (address: string, form: FormData) => Promise<object>
 
@@ -126,8 +127,7 @@ export function useMutationSubmit(
   const running = useRef(false)
 
   const go = async (to: string, form: HTMLFormElement) => {
-    if (to.startsWith('/auth/google?confirmar='))
-      return window.location.assign(to)
+    if (to === CONFIRM_PATH) return window.location.assign(to)
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
     if (!router) return window.location.assign(to)
