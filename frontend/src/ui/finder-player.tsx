@@ -108,6 +108,7 @@ import {
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
+  languageBackLabels,
   languageElsewhereLabels,
   languageOfferLabels,
   OTHER_LANGUAGE,
@@ -2447,7 +2448,7 @@ function Skin(props: Props & StyledChoice) {
               />
               <SwitchNotice text={notice.text} />
               {!step && !player.recovering && !notice.text && (
-                <LanguageNotice player={player} />
+                <LanguageNotice player={player} embedded={embedded} />
               )}
               <Shortcuts />
               <StatusAnnouncer />
@@ -2498,22 +2499,54 @@ function useSwitchNotice(source: Source, loading: boolean) {
 /** Over the picture, bottom left, or beside Voltar on a small player: the
  * language she wanted, while another plays. A new file in it comes first
  * (#2704), then where it plays besides this browser (#2765). */
-function LanguageNotice({ player }: { player: PlayerControls }) {
-  const { languageOffer: offer, languageElsewhere: elsewhere } = player
+function LanguageNotice({
+  player,
+  embedded,
+}: {
+  player: PlayerControls
+  embedded: EmbeddedAudio
+}) {
+  const { languageOffer: offer, languageElsewhere: elsewhere, inFile } = player
+  if (inFile) {
+    const { language, track, close } = inFile
+    const id = embedded.switching ?? embedded.playing
+    const heard = embedded.tracks.find((item) => item.id === id)?.language
+    if (heard && languageBase(heard) === language) return null
+    if (track !== undefined)
+      return (
+        <LanguageOffer
+          labels={languageBackLabels(language)}
+          accept={() => embedded.choose(track)}
+          decline={close}
+        />
+      )
+  }
   const plays = player.preferredInApp ?? elsewhere?.motor
   if (elsewhere && plays && (!offer || offer.status === 'ask'))
     return (
       <LanguageElsewhere elsewhere={elsewhere} app={player.preferredInApp} />
     )
-  return offer ? <LanguageOffer offer={offer} /> : null
+  return offer ? (
+    <LanguageOffer
+      labels={languageOfferLabels(offer.language)[offer.status]}
+      accept={offer.accept}
+      decline={offer.decline}
+      searching={offer.status === 'searching'}
+    />
+  ) : null
 }
 
 function LanguageOffer({
-  offer: { status, language, accept, decline },
+  labels: { note, action },
+  accept,
+  decline,
+  searching = false,
 }: {
-  offer: NonNullable<PlayerControls['languageOffer']>
+  labels: { note?: string; action?: string }
+  accept: () => void
+  decline: () => void
+  searching?: boolean
 }) {
-  const { note, action } = languageOfferLabels(language)[status]
   return (
     <LanguageBox
       note={note}
@@ -2524,7 +2557,7 @@ function LanguageOffer({
           </button>
         )
       }
-      dismiss={status === 'searching' ? 'Cancelar' : 'Agora não'}
+      dismiss={searching ? 'Cancelar' : 'Agora não'}
       onDismiss={decline}
     />
   )

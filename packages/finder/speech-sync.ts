@@ -4,6 +4,7 @@ import { listenTo } from './local-reading'
 import { browserStorage } from './settings'
 import { languageBase } from './subtitles'
 import { cueIntervals } from './subtitle-delay'
+import type { Conversion } from './converted-file'
 import type { Source } from './web-player'
 
 type AudioList = EventTarget & ArrayLike<{ language: string; enabled: boolean }>
@@ -19,9 +20,11 @@ type SpeechAudio = { id?: number; position?: number }
 
 /** Reads the speech of `seconds` of the file's audio from `from` (s) in the
  * browser, as `[start, end]` in ms (#2641); `unreadable` when this page
- * cannot read the file (a stream of another site without CORS). */
+ * cannot read the file (a stream of another site without CORS). A Real-Debrid
+ * link is one: its audio comes from the `converted` version (#2936). */
 export type SpeechReader = (request: {
   url: string
+  converted?: Conversion
   audio: SpeechAudio
   from: number
   seconds: number
@@ -93,6 +96,7 @@ async function measure(
     if (!browser) return
     const reading = await browser.read({
       url: source.file ?? source.url,
+      converted: source.converted,
       audio: browser.playing,
       from: seconds,
       seconds: BROWSER_SECONDS,
@@ -241,7 +245,8 @@ export function useSpeechSync(
           if (!active()) return
           if (reading === 'unreadable') {
             tell('unreadable')
-            again = Infinity
+            // Real-Debrid's converter may be down, and come back.
+            if (!source.converted) again = Infinity
             return
           }
           if (reading) again = reading.again

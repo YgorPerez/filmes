@@ -16,12 +16,15 @@ import wasm from '@echogarden/fvad-wasm/fvad.wasm?url'
 import {
   ALL_FORMATS,
   AudioSampleSink,
+  BufferSource,
   Input,
   UrlSource,
   type AudioSample,
   type InputAudioTrack,
 } from 'mediabunny'
 import type { SpeechReader } from '@filmes/finder/web-player'
+import type { ConvertedFile } from '@filmes/finder/converted-file'
+import { filmFrom } from './converted-stream'
 import { loadDecoder } from './embedded-audio-convert'
 
 /** The detector's rate and frame: 20 ms at 16 kHz. */
@@ -165,13 +168,122 @@ async function decodable(track: InputAudioTrack) {
   return track.canDecode()
 }
 
-export const readSpeech: SpeechReader = async ({
-  url,
-  audio,
-  from,
-  seconds,
-  signal,
-}) => {
+type Request = Parameters<SpeechReader>[0]
+
+/** Hears the samples of a stretch, from the first one's place in the film. */
+class Listener {
+  private spans?: Spans
+  private resampler?: Resampler
+
+  constructor(private readonly vad: VadModule) {}
+
+  /** `at` is where the sample is in the film, in s. */
+  hear(sample: AudioSample, at: number) {
+    try {
+      if (!this.resampler) {
+        const spans = new Spans(this.vad, Math.max(0, at) * 1000)
+        this.spans = spans
+        this.resampler = new Resampler((value) => spans.push(value))
+      }
+      this.resampler.feed(sample)
+    } finally {
+      sample.close()
+    }
+  }
+
+  /** The spans; it frees the detector. */
+  finish() {
+    return this.spans?.finish() ?? []
+  }
+}
+
+/** Pieces of the converted version that may bring nothing in a row, the time
+ * each has, and the wait before the next. */
+const EMPTY_PIECES = 3
+const PIECE_MS = 45_000
+const RETRY_MS = 2000
+
+/** The samples of one piece, once it all came: its clock starts at 0. */
+async function* pieceSamples(
+  file: ConvertedFile,
+  track: string,
+  at: number,
+  signal: AbortSignal,
+) {
+  const boxes: BlobPart[] = []
+  try {
+    const patience = AbortSignal.any([signal, AbortSignal.timeout(PIECE_MS)])
+    for await (const box of filmFrom(file, track, at, patience)) boxes.push(box)
+  } catch {
+    // Cut short, as most pieces end: what came is whole.
+  }
+  // The header alone has no sound.
+  if (signal.aborted || boxes.length < 2) return
+  const input = new Input({
+    source: new BufferSource(await new Blob(boxes).arrayBuffer()),
+    formats: ALL_FORMATS,
+  })
+  try {
+    const audio = await input.getPrimaryAudioTrack()
+    if (audio) yield* new AudioSampleSink(audio).samples()
+  } finally {
+    input.dispose()
+  }
+}
+
+/** The speech of a Real-Debrid link, from its converted version, with the
+ * track that plays: one piece after the other, each from where the last one
+ * ended (#2936). */
+async function readConverted(
+  file: ConvertedFile,
+  { audio, from, seconds, signal }: Request,
+) {
+  const track = file.audio[(audio.id ?? audio.position ?? 1) - 1]
+  if (!track) return { unreadable: true } as const
+  const vad = await detector()
+  const listener = new Listener(vad)
+  const end = Math.min(from + seconds, file.duration)
+  let at = Math.floor(from)
+  /** Where the sound heard so far ends, in the film. */
+  let reached = at
+  try {
+    for (let empty = 0; at < end && empty < EMPTY_PIECES;) {
+      for await (const sample of pieceSamples(file, track.track, at, signal)) {
+        const start = at + sample.timestamp
+        // A piece starts at a whole second, a little before the last ended:
+        // heard twice, it would move every span after it.
+        if (start < reached - 0.01) {
+          sample.close()
+          continue
+        }
+        reached = start + sample.duration
+        listener.hear(sample, start)
+      }
+      if (signal.aborted) throw new Error('Speech reading cancelled')
+      const next = Math.floor(reached)
+      if (next > at) {
+        empty = 0
+        at = next
+        continue
+      }
+      empty++
+      await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))
+    }
+  } finally {
+    listener.finish()
+  }
+  return reached > Math.floor(from)
+    ? { speech: listener.finish() }
+    : ({ unreadable: true } as const)
+}
+
+export const readSpeech: SpeechReader = async (request) => {
+  const { url, audio, from, seconds, signal, converted } = request
+  if (converted) {
+    const file = await converted.about()
+    if (signal.aborted) throw new Error('Speech reading cancelled')
+    return file ? readConverted(file, request) : { unreadable: true }
+  }
   const input = new Input({
     source: new UrlSource(url, {
       maxCacheSize: CACHE_BYTES,
@@ -192,27 +304,18 @@ export const readSpeech: SpeechReader = async ({
       if (signal.aborted) throw new Error('Speech reading cancelled')
       return { unreadable: true }
     }
-    const vad = await detector()
-    let read: { spans: Spans; resampler: Resampler } | undefined
+    const listener = new Listener(await detector())
     try {
       const sink = new AudioSampleSink(track)
       for await (const sample of sink.samples(from, from + seconds)) {
-        try {
-          if (signal.aborted) break
-          if (!read) {
-            const spans = new Spans(vad, Math.max(0, sample.timestamp) * 1000)
-            read = { spans, resampler: new Resampler((v) => spans.push(v)) }
-          }
-          read.resampler.feed(sample)
-        } finally {
-          sample.close()
-        }
+        listener.hear(sample, sample.timestamp)
+        if (signal.aborted) break
       }
     } finally {
-      read?.spans.finish()
+      listener.finish()
     }
     if (signal.aborted) throw new Error('Speech reading cancelled')
-    return { speech: read?.spans.spans ?? [] }
+    return { speech: listener.finish() }
   } finally {
     signal.removeEventListener('abort', dispose)
     input.dispose()
