@@ -285,7 +285,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário e Perfil.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil e Meu gosto.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -363,6 +363,10 @@ O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; emba
 ### Perfil: `profile-screen.tsx`, `profile-top.tsx` (app)
 
 O mesmo desenho no dela e no de outra Pessoa. Em cima, o Avatar, o nome e desde quando; no de outra, o ⋯ à direita e Seguir embaixo, o único botão velvet. Depois, em seções: os Favoritos, quatro por linha, com "Editar" no título do dela; as contagens, quatro peças iguais com o número em title-m e a palavra em caption, com contorno; as seis últimas do Diário, três por linha no celular e seis onde é largo, com "Ver tudo" no título; as Listas; as linhas de menu. Uma seção vazia não aparece; só o convite "Escolher seus Favoritos" ocupa o lugar dela, no próprio Perfil.
+
+### Meu gosto: `taste-sections.tsx`, `taste-screen.tsx` (app)
+
+Seções direto na página, com o título e, à direita, a conta. O que só se lê ou se edita no lugar é linha com fio; o que abre outra página fica num bloco de `LinkRow`. Cada linha tem uma ação. As palavras das duas telas vêm de `packages/finder/taste-words.ts`.
 
 ### Tela: `page-head.tsx`
 

@@ -295,7 +295,7 @@ Os três passos que a home mostra ao Dono que ainda não terminou de começar: M
 _Evitar_: onboarding, tutorial, cadastro
 
 **Meu gosto** [my taste, `MY_TASTE`]:
-A página da Pessoa do Dono que está logado, numa aba própria do app (`/meu-gosto`): as Notas dela (dar, importar, exportar), o gosto, os Vetos, Declarados e Relatos ("O que você disse") e o link para Como o app escolhe. É a mesma página de Pessoa das outras, vista por ela mesma (mapa #218). Também é o nome do primeiro passo do Guia de início.
+A página do que move a Recomendação do Dono que está logado (`/meu-gosto`, a primeira linha de Você): do que ele mais gosta, os Vetos, os Declarados ("O que você disse"), os Relatos ("O que contaram de você") e a Compatibilidade, com os caminhos para dar Notas, importar, as Notas, Como o app escolhe e os Programas. Também é o nome do primeiro passo do Guia de início.
 _Evitar_: perfil, minha conta
 
 **Passo pulado** [skipped setup step, `skippedSetup`]:
