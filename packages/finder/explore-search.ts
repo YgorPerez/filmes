@@ -1,0 +1,161 @@
+// How a search and the Galeria open, for whom, and what they keep.
+import { device, network, client } from './app-device'
+import { type ProfilesHome, type ShelfScreen, type Screen } from './app-screens'
+import { type lastShelfMemory } from './app-shelves'
+import { catalogPage } from './catalog-memory'
+import { discoveryViewers, type Profile } from './client'
+import { type Filters } from './discovery'
+import { viewerFilters } from './filter-fields'
+import { groupShelf } from './home'
+import { phoneRead } from './page-cache'
+import { galleryVisit, type Search } from './title-search'
+import { tvTitleSearch, searchRequest } from './tv-title-search'
+import { type useScreen } from './use-screen'
+
+/** The searches of Buscar and Explorar, over the shelf screen she is on. */
+export function exploreSearch({
+  household,
+  lastShelf,
+  interrupt,
+  setScreen,
+  setSelected,
+  setSnapshot,
+  openViewers,
+}: Pick<ReturnType<typeof useScreen>, 'interrupt' | 'setScreen'> & {
+  household: string
+  lastShelf: ReturnType<typeof lastShelfMemory>
+  setSelected: (id: undefined) => void
+  setSnapshot: (snapshot: undefined) => void
+  openViewers: (
+    home: ProfilesHome,
+    viewers: Profile[],
+    chooser: Profile,
+  ) => Promise<ShelfScreen>
+}) {
+  const beginSearch = (
+    screen: Extract<Screen, { kind: 'shelf' }>,
+    input: Search,
+  ) => {
+    setSnapshot(undefined)
+    const { pending, slowed, finish: complete } = searchRequest(screen, input)
+    setScreen(pending)
+    const finish = (result: Search) =>
+      setScreen((current) => complete(current, result))
+    return (read: Promise<Search>) => {
+      const load = phoneRead(read, () => setScreen(slowed))
+      void load.then(finish, () => finish({ ...input, status: 'failed' }))
+    }
+  }
+  function liveSearch(screen: ShelfScreen, query: string) {
+    setSelected(undefined)
+    const live =
+      screen.search?.live ??
+      tvTitleSearch(screen.viewers[0].person, client, screen.viewers.slice(1))
+    const input = {
+      query,
+      live,
+      back: screen.search?.filters
+        ? { ...screen.search, back: undefined }
+        : screen.search?.back,
+    }
+    const finish = beginSearch(screen, input)
+    finish(live(query).then((films) => ({ ...input, films })))
+  }
+  function openSearch(screen: ShelfScreen) {
+    if (device.television) {
+      const viewers = screen.search?.filters
+        ? discoveryViewers(
+            screen.viewers[0],
+            screen.profiles,
+            screen.search.filters,
+          )
+        : screen.viewers
+      return liveSearch({ ...screen, viewers }, screen.search?.query ?? '')
+    }
+    setSelected(undefined)
+    if (!screen.search?.filters)
+      return discoverFilms(screen, viewerFilters(screen.viewers), true)
+    setScreen({ ...screen, search: { ...screen.search, focusSearch: true } })
+  }
+  function changeGroup(screen: ShelfScreen, viewers: Profile[]): ShelfScreen {
+    if (
+      viewers.length === screen.viewers.length &&
+      viewers.every((p, i) => p.person === screen.viewers[i].person) &&
+      screen.chooser.person === viewers[0].person
+    )
+      return screen
+    interrupt()
+    const home: ProfilesHome = {
+      kind: 'profiles',
+      household,
+      profiles: screen.profiles,
+      target: screen.target,
+      ...(screen.playback === false && { playback: screen.playback }),
+    }
+    const updated = {
+      ...screen,
+      fromSession: undefined,
+      from: undefined,
+      ...groupShelf(viewers, (group, chooser) =>
+        openViewers(home, group, chooser),
+      ),
+    }
+    lastShelf.keep(updated)
+    return updated
+  }
+  const discoverFilms = (
+    screen: Extract<Screen, { kind: 'shelf' }>,
+    filters: Filters,
+    focusSearch = false,
+    save = false,
+    { text, highlight }: { text?: string; highlight?: string } = {},
+  ) => {
+    setSelected(undefined)
+    const current = device.television
+      ? screen
+      : changeGroup(
+          screen,
+          discoveryViewers(screen.viewers[0], screen.profiles, filters),
+        )
+    const input = galleryVisit(current.search, filters, text)
+    const finish = beginSearch(current, {
+      ...input,
+      memory: current.search?.memory,
+      focusSearch,
+    })
+    async function loadCatalog() {
+      const page = await catalogPage(
+        network,
+        screen.household,
+        current.chooser.person,
+        current.search,
+        filters,
+        save,
+      )
+      const visit = galleryVisit(current.search, page.filters, text)
+      // A switch of kind restores the device's slot of that kind (#2714).
+      const otherFilters =
+        visit.otherFilters?.grupo === page.filters.grupo
+          ? visit.otherFilters
+          : undefined
+      const loaded = {
+        ...visit,
+        memory: page.memory,
+        otherFilters,
+        focusSearch,
+        highlight,
+      }
+      try {
+        const results = await client.explore(
+          current.viewers[0].person,
+          page.filters,
+        )
+        return { ...loaded, films: results.films, results }
+      } catch {
+        return { ...loaded, status: 'failed' as const }
+      }
+    }
+    finish(loadCatalog())
+  }
+  return { liveSearch, openSearch, changeGroup, discoverFilms }
+}

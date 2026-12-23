@@ -1,0 +1,145 @@
+// Downloads: whose they are, the PIN and the films kept.
+import { Text } from 'react-native'
+import { Choice, label, PinPrompt } from './access'
+import { button, signOut } from './app-buttons'
+import { device, client, receiver, home } from './app-device'
+import { type Screen } from './app-screens'
+import { body } from './cinema'
+import { halfWatched } from './client'
+import { Library, DownloadAction, DownloadDestination } from './downloads'
+import { BackLink, PageTitle } from './page-parts'
+import { PhoneInbox } from './phone-inbox'
+import { type App } from './use-app'
+
+/** The profiles with downloads on this device. */
+export function downloadsPage(
+  app: App,
+  screen: Extract<Screen, { kind: 'downloads' }>,
+) {
+  const { back, launchPhone, library, open, setScreen, shelfShell } = app
+  return (
+    <>
+      {shelfShell && !device.television && <BackLink onPress={back} />}
+      <PageTitle>Downloads</PageTitle>
+      <DownloadDestination client={client} />
+      <DownloadAction
+        client={client}
+        mode="edit"
+        title="Preferências de download"
+        preferred={!screen.profiles.length}
+      />
+      {!!screen.profiles.length && (
+        <Text className={body}>
+          Escolha um perfil para assistir sem internet.
+        </Text>
+      )}
+      {screen.profiles.map(({ person, name, locked }, index) => (
+        <Choice
+          key={person}
+          preferred={index === 0}
+          onPress={() =>
+            locked
+              ? setScreen({ kind: 'unlock', name, person })
+              : void library(person, name)
+          }
+        >
+          <Text className={label}>
+            {name}
+            {locked ? ' · PIN' : ''}
+          </Text>
+        </Choice>
+      ))}
+      {!screen.profiles.length && (
+        <Text className={label}>
+          Seus filmes e episódios vão aparecer aqui quando você baixar um
+          título.
+        </Text>
+      )}
+      {screen.revoked && (
+        <Text className={label}>
+          Este aparelho foi desconectado. Você ainda pode assistir aos
+          downloads. Para entrar de novo, saia deste aparelho.
+        </Text>
+      )}
+      {button(
+        'Abrir catálogo online',
+        () =>
+          void open(device.television ? home : launchPhone, {
+            shelves: true,
+          }),
+      )}
+      {signOut(app, shelfShell?.chooser.person)}
+    </>
+  )
+}
+
+/** The PIN of a profile's downloads. */
+export function unlockPage(
+  app: App,
+  screen: Extract<Screen, { kind: 'unlock' }>,
+) {
+  const { downloads, library } = app
+  return (
+    <PinPrompt
+      profile={screen}
+      unlock={client.unlockDownloads}
+      television={device.television}
+      done={() => library(screen.person, screen.name)}
+      cancel={downloads}
+    />
+  )
+}
+
+/** A profile's downloads. */
+export function libraryPage(
+  app: App,
+  screen: Extract<Screen, { kind: 'library' }>,
+) {
+  const { afterDownload, downloads, household, library, shelfShell } = app
+  return (
+    <>
+      <BackLink label="Downloads" onPress={downloads} />
+      {!device.television && household && (
+        <PhoneInbox
+          receiver={receiver}
+          key={screen.person}
+          household={household}
+          person={screen.person}
+          name={screen.name}
+          films={screen.films}
+        />
+      )}
+      <Library
+        name={screen.name}
+        films={screen.films}
+        continuing={(id) =>
+          shelfShell?.chooser.person === screen.person &&
+          halfWatched(shelfShell.shelf.unfinished, id)
+        }
+        discard={(id, saved) =>
+          client.discardDownload(screen.person, id, saved)
+        }
+        retry={(id) =>
+          afterDownload(
+            () => client.retry(screen.person, id),
+            () => library(screen.person, screen.name),
+          )
+        }
+        play={(film) =>
+          device.view(
+            JSON.stringify({
+              offline: true,
+              person: screen.person,
+              film,
+            }),
+          )
+        }
+      >
+        <DownloadDestination
+          client={client}
+          key={screen.films.filter((film) => !film.progress).length}
+        />
+      </Library>
+    </>
+  )
+}

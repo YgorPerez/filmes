@@ -1,0 +1,101 @@
+// The pages Você opens on the TV.
+import { device, network, client, liveClient, siteQr } from './app-device'
+import { type Screen } from './app-screens'
+import { ImportScreen } from './import-screen'
+import { PersonalStatsArea } from './personal-stats-screen'
+import { SiteQrScreen } from './site-links'
+import { TasteScreen } from './taste-screen'
+import { PairedFriends, TvSocial } from './tv-social'
+import { type App } from './use-app'
+
+/** Her Perfil, Listas, Meu gosto, friends and Estatísticas. */
+export function socialPage(
+  app: App,
+  screen: Extract<Screen, { kind: 'social' }>,
+) {
+  const { setScreen, titleFrom } = app
+  if (screen.section === 'taste')
+    return (
+      <TasteScreen
+        key={screen.person}
+        person={screen.person}
+        name={screen.menu.back?.chooser.name ?? screen.person}
+        client={liveClient}
+        back={() => setScreen(screen.menu)}
+      />
+    )
+  if (screen.section === 'friends')
+    return (
+      <PairedFriends
+        key={screen.person}
+        person={screen.person}
+        client={client}
+        back={() => setScreen(screen.menu)}
+        openTitle={titleFrom(screen)}
+      />
+    )
+  if (screen.section === 'stats' || screen.section === 'review')
+    return (
+      <PersonalStatsArea
+        key={screen.person}
+        shortcut={screen.section === 'review'}
+        tv={{
+          person: screen.person,
+          read: liveClient.socialStats,
+          review: liveClient.socialReview,
+          householdStats: liveClient.socialHouseholdStats,
+        }}
+        back={() => setScreen(screen.menu)}
+      />
+    )
+  return (
+    <TvSocial
+      origin={device.origin}
+      section={screen.section}
+      key={screen.person}
+      client={client}
+      person={screen.person}
+      back={() => setScreen(screen.menu)}
+      openTitle={titleFrom(screen)}
+    />
+  )
+}
+
+/** Trazer as notas de outro site. */
+export function importPage(
+  app: App,
+  screen: Extract<Screen, { kind: 'import' }>,
+) {
+  const { setScreen } = app
+  return (
+    <ImportScreen
+      key={screen.profile.person}
+      name={screen.profile.name}
+      send={(input) =>
+        network('importar', { ...input, person: screen.profile.person })
+      }
+      back={() => setScreen(screen.menu)}
+      history={() =>
+        setScreen({
+          kind: 'social',
+          section: 'history',
+          person: screen.profile.person,
+          menu: screen.menu,
+        })
+      }
+      web={() => setScreen({ kind: 'site', menu: screen.menu })}
+    />
+  )
+}
+
+/** The QR of a page of the site. */
+export function sitePage(app: App, screen: Extract<Screen, { kind: 'site' }>) {
+  const { setScreen } = app
+  return (
+    <SiteQrScreen
+      target={screen.target}
+      qr={siteQr}
+      back={() => setScreen(screen.menu)}
+    />
+  )
+}
