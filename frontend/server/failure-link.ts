@@ -79,33 +79,45 @@ async function remove(key: string, path: string) {
   }
 }
 
-/** The links `owner`, an admin, may open with her Casa's account. */
-export function failureLinks(
-  engine: Engine,
-  as: { owner: string; account: string },
-): FailureLinks {
-  /** The key of her first Casa with Real-Debrid, where she may play: the
-   * same gate and Termos de reprodução as any play of hers. */
-  const casaKey = async (): Promise<{ key: string } | { error: string }> => {
-    let refused = 'no_debrid'
-    const listed = await engine.run(listHouseholds({}), as)
-    if (listed.exitCode !== 0) return { error: refused }
-    for (const { household } of listed.output.households) {
-      const status = await engine.run(readHouseholdDebrid({ household }), as)
-      if (status.exitCode !== 0 || status.output?.service !== 'real-debrid')
-        continue
-      const grant = await engine.run(
-        playCredential(household, [as.owner], null),
-        as,
-      )
-      if (grant.exitCode === 0 && grant.output) return { key: grant.output.key }
-      // `playback_off`, `playback_terms`.
-      if (grant.exitCode !== 0) refused = grant.output.error.reason ?? refused
+type Key = { key: string } | { error: string }
+type As = { owner: string; account: string }
+
+/** The key of a Casa of hers with Real-Debrid, where she may play: the same
+ * gate and Termos de reprodução as any play of hers. */
+async function keyOf(engine: Engine, as: As, household: string): Promise<Key> {
+  const none = { error: 'no_debrid' }
+  const status = await engine.run(readHouseholdDebrid({ household }), as)
+  if (status.exitCode !== 0 || status.output?.service !== 'real-debrid')
+    return none
+  const grant = await engine.run(
+    playCredential(household, [as.owner], null),
+    as,
+  )
+  // `playback_off`, `playback_terms`.
+  if (grant.exitCode !== 0)
+    return { error: grant.output.error.reason ?? none.error }
+  return grant.output ?? none
+}
+
+/** Her first Casa that has one; else why one with Real-Debrid may not. */
+async function casaKey(engine: Engine, as: As): Promise<Key> {
+  const listed = await engine.run(listHouseholds({}), as)
+  if (listed.exitCode !== 0) return { error: 'no_debrid' }
+  const keys = await Promise.all(
+    listed.output.households.map((h) => keyOf(engine, as, h.household)),
+  )
+  return (
+    keys.find((k) => 'key' in k) ??
+    keys.find((k) => 'error' in k && k.error !== 'no_debrid') ?? {
+      error: 'no_debrid',
     }
-    return { error: refused }
-  }
+  )
+}
+
+/** The links an admin may open with her Casa's account. */
+export function failureLinks(engine: Engine, as: As): FailureLinks {
   const withKey = async <A>(work: (key: string) => Promise<A>) => {
-    const casa = await casaKey()
+    const casa = await casaKey(engine, as)
     if ('error' in casa) return casa
     try {
       return await work(casa.key)

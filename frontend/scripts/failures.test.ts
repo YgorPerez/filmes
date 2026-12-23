@@ -26,7 +26,7 @@ import {
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import { App } from '../test/mcp-app'
 import type { Machine } from './failure-case.ts'
-import { type Io, main } from './failures.ts'
+import { type FailuresIo, runFailures } from './failures.ts'
 
 const KEY = 'FAKEREALDEBRIDKEY0123456789'
 const LINK = 'https://sto1.download.real-debrid.com/d/SECRETLINK/film.mkv'
@@ -140,7 +140,7 @@ async function pc(fixture: Fixture, { admin = true, terms = true } = {}) {
     )
   const lia = await signUp(fixture, 'lia-sub', 'Lia Nova')
   const cases = join(tempFolder('failures'), 'cases')
-  const serve = vi.fn<Io['serve']>(async (_folder, _play, port) => ({
+  const serve = vi.fn<FailuresIo['serve']>(async (_folder, _play, port) => ({
     origin: `http://localhost:${port}`,
     stop: () => {},
   }))
@@ -160,7 +160,7 @@ async function pc(fixture: Fixture, { admin = true, terms = true } = {}) {
       ),
     text: async (...argv: string[]) => {
       app.out.length = 0
-      const exit = await main(argv, io)
+      const exit = await runFailures(argv, io)
       expect(app.out).toHaveLength(1)
       printed.push(app.out[0]!)
       return { exit, out: app.out[0]! }

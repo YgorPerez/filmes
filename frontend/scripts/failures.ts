@@ -45,7 +45,7 @@ import {
   type Play,
 } from './failure-case.ts'
 import { HOUSEHOLD, LOGIN, serveCase } from './failure-site.ts'
-import { liveToken, load, realIo, type Io as LoginIo } from './mcp-token.ts'
+import { liveToken, load, realIo, type Io } from './mcp-token.ts'
 
 const REPO = resolve(import.meta.dirname, '..', '..')
 const NOTICE =
@@ -53,7 +53,7 @@ const NOTICE =
 const STATES = ['new', 'investigating', 'fixed', 'not_repeated', 'ignored']
 
 /** The script's world. */
-export type Io = LoginIo & {
+export type FailuresIo = Io & {
   /** Where the cases live. */
   cases: string
   machine: () => Machine
@@ -82,8 +82,8 @@ type Report = {
 }
 type Case = { play: Play; playable: boolean }
 
-/** Calls one tool of the site's MCP with this PC's login. */
-async function call<A>(io: Io, name: string, args: object): Promise<A> {
+/** This PC's bearer for the site, kept fresh by `mcp-token.ts`. */
+async function bearer(io: FailuresIo) {
   const login = load(io.file)
   if (login && login.origin !== io.origin)
     throw new Refusal(3, 'no_login', `the login is for ${login.origin}`)
@@ -94,22 +94,34 @@ async function call<A>(io: Io, name: string, args: object): Promise<A> {
       'no_login',
       'run `node frontend/scripts/mcp-token.ts login`',
     )
+  return { authorization: `Bearer ${token}` }
+}
+
+/** The text a tool answers, once the client is connected. */
+async function answered(client: Client, name: string, args: object) {
+  // An admin's tool is not even there for anyone else.
+  const { tools } = await client.listTools()
+  if (!tools.some((tool) => tool.name === name))
+    throw new Refusal(3, 'not_admin', `${name} is not there for this login`)
+  const result = await client.callTool({ name, arguments: { ...args } })
+  const [block] = result.content as { text: string }[]
+  const text = String(block?.text)
+  if (result.isError) throw refusalOf(text)
+  return text
+}
+
+/** Calls one tool of the site's MCP with this PC's login. */
+async function call<A>(io: FailuresIo, name: string, args: object): Promise<A> {
+  const headers = await bearer(io)
   const client = new Client({ name: 'filmes-failures', version: '1' })
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${io.origin}/mcp`), {
         fetch: io.fetch,
-        requestInit: { headers: { authorization: `Bearer ${token}` } },
+        requestInit: { headers },
       }),
     )
-    // An admin's tool is not even there for anyone else.
-    const { tools } = await client.listTools()
-    if (!tools.some((tool) => tool.name === name))
-      throw new Refusal(3, 'not_admin', `${name} is not there for this login`)
-    const result = await client.callTool({ name, arguments: { ...args } })
-    const [block] = result.content as { text?: string }[]
-    if (result.isError) throw refusalOf(block?.text ?? '')
-    return JSON.parse(block?.text ?? 'null') as A
+    return JSON.parse(await answered(client, name, args)) as A
   } catch (error) {
     if (error instanceof Refusal) throw error
     throw new Refusal(1, 'unreachable', `${io.origin} did not answer`)
@@ -137,7 +149,7 @@ function fenced(value: unknown) {
 }
 
 /** The folder of a case, never inside a checkout of the repository. */
-function caseFolder(io: Io, report: number) {
+function caseFolder(io: FailuresIo, report: number) {
   let real = resolve(io.cases)
   while (!existsSync(real)) real = dirname(real)
   const inside = relative(REPO, realpathSync(real))
@@ -163,7 +175,12 @@ function opened(sealed: string, key: Buffer) {
 
 /** Asks the site for the file's link and keeps it in the case. The reason
  * when there is none. */
-async function fetchLink(io: Io, id: number, folder: string, play: Play) {
+async function fetchLink(
+  io: FailuresIo,
+  id: number,
+  folder: string,
+  play: Play,
+) {
   const key = randomBytes(32)
   try {
     const { link, ticket } = await call<{ link: string; ticket: string }>(
@@ -182,7 +199,7 @@ async function fetchLink(io: Io, id: number, folder: string, play: Play) {
   }
 }
 
-async function prepare(io: Io, id: number, withLink: boolean) {
+async function prepare(io: FailuresIo, id: number, withLink: boolean) {
   const folder = caseFolder(io, id)
   const kept = await call<Report>(io, 'failures', { report: id })
   if (existsSync(folder)) await clean(io, id)
@@ -205,7 +222,7 @@ async function prepare(io: Io, id: number, withLink: boolean) {
   }
 }
 
-async function clean(io: Io, id: number) {
+async function clean(io: FailuresIo, id: number) {
   const folder = caseFolder(io, id)
   if (!existsSync(folder))
     throw new Refusal(1, 'not_prepared', `report ${id} has no case here`)
@@ -219,31 +236,27 @@ async function clean(io: Io, id: number) {
   rmSync(folder, { recursive: true, force: true })
 }
 
-const prepared = (io: Io) =>
+const prepared = (io: FailuresIo) =>
   existsSync(io.cases)
     ? readdirSync(io.cases)
         .filter((name) => /^\d+$/.test(name))
         .map(Number)
     : []
 
-async function cleanAll(io: Io) {
-  const cleaned: number[] = []
-  const failed: number[] = []
-  for (const id of prepared(io))
-    await clean(io, id).then(
-      () => cleaned.push(id),
-      () => failed.push(id),
-    )
+async function cleanAll(io: FailuresIo) {
+  const ids = prepared(io)
+  const done = await Promise.allSettled(ids.map((id) => clean(io, id)))
+  const failed = ids.filter((_, i) => done[i]?.status === 'rejected')
   if (failed.length > 0)
     throw new Refusal(
       1,
       'not_cleaned',
       `reports ${failed.join(', ')} still have a link at Real-Debrid`,
     )
-  return { cleaned }
+  return { cleaned: ids }
 }
 
-async function play(io: Io, id: number, port: number) {
+async function play(io: FailuresIo, id: number, port: number) {
   const folder = caseFolder(io, id)
   if (!existsSync(join(folder, 'sources.json')))
     throw new Refusal(1, 'not_prepared', `report ${id} has no file here`)
@@ -259,7 +272,7 @@ async function play(io: Io, id: number, port: number) {
 }
 
 /** What waits for someone, by number: none of a report's words. */
-async function news(io: Io) {
+async function news(io: FailuresIo) {
   const { failures } = await call<{ failures: Failure[] }>(io, 'failures', {})
   const waiting = failures.filter(
     ({ state }) => state === 'new' || state === 'returned',
@@ -278,7 +291,7 @@ async function news(io: Io) {
   }
 }
 
-function setState(io: Io, id: number, state = '', version?: string) {
+function setState(io: FailuresIo, id: number, state = '', version?: string) {
   if (!STATES.includes(state)) throw usage(`state: ${STATES.join('|')}`)
   if ((state === 'fixed') !== (version !== undefined))
     throw usage('--version goes with fixed, and only with it')
@@ -312,59 +325,93 @@ function parsed(argv: readonly string[]) {
   }
 }
 
-/** Runs one command: what it prints and its exit code. */
-async function answer(argv: readonly string[], io: Io) {
-  const asked = parsed(argv)
-  const { command, id } = asked
-  const json = (value: unknown, exitCode = 0) => ({
-    text: JSON.stringify(value),
-    exitCode,
-  })
-  const untrusted = (value: unknown) =>
-    asked.fenced
-      ? { text: fenced(value), exitCode: 0 }
-      : json({ untrusted: { notice: NOTICE, data: value } })
-  switch (command) {
-    case 'new': {
+type Asked = ReturnType<typeof parsed>
+type Answer = { text: string; exitCode: number }
+
+const json = (value: unknown, exitCode = 0): Answer => ({
+  text: JSON.stringify(value),
+  exitCode,
+})
+const untrusted = ({ fenced: tag }: Asked, value: unknown): Answer =>
+  tag
+    ? { text: fenced(value), exitCode: 0 }
+    : json({ untrusted: { notice: NOTICE, data: value } })
+
+function portOf({ port }: Asked) {
+  const number = Number(port)
+  if (!Number.isInteger(number) || number < 1024 || number > 65_000)
+    throw usage('--port: 1024 to 65000')
+  return number
+}
+
+/** What each command prints, and its exit code. */
+const COMMANDS = new Map<
+  string,
+  (io: FailuresIo, asked: Asked) => Promise<Answer>
+>([
+  [
+    'new',
+    async (io) => {
       const found = await news(io)
       return json(found, found.new.length > 0 ? 0 : 10)
-    }
-    case 'list':
-      return untrusted(await call(io, 'failures', {}))
-    case 'failure':
-      return untrusted(await call(io, 'failures', { failure: id() }))
-    case 'show':
-      return untrusted(await call(io, 'failures', { report: id() }))
-    case 'summary': {
-      const kept = await call<Report>(io, 'failures', { report: id() })
-      return { text: publicSummary(kept), exitCode: 0 }
-    }
-    case 'prepare':
-      return json(await prepare(io, id(), !asked['no-link']))
-    case 'play': {
-      const port = Number(asked.port)
-      if (!Number.isInteger(port) || port < 1024 || port > 65_000)
-        throw usage('--port: 1024 to 65000')
-      return json(await play(io, id(), port))
-    }
-    case 'clean': {
-      if (asked.all) return json(await cleanAll(io))
+    },
+  ],
+  [
+    'list',
+    async (io, asked) => untrusted(asked, await call(io, 'failures', {})),
+  ],
+  [
+    'failure',
+    async (io, asked) =>
+      untrusted(asked, await call(io, 'failures', { failure: asked.id() })),
+  ],
+  [
+    'show',
+    async (io, asked) =>
+      untrusted(asked, await call(io, 'failures', { report: asked.id() })),
+  ],
+  [
+    'summary',
+    async (io, { id }) => ({
+      text: publicSummary(await call<Report>(io, 'failures', { report: id() })),
+      exitCode: 0,
+    }),
+  ],
+  [
+    'prepare',
+    async (io, asked) => json(await prepare(io, asked.id(), !asked['no-link'])),
+  ],
+  [
+    'play',
+    async (io, asked) => json(await play(io, asked.id(), portOf(asked))),
+  ],
+  [
+    'clean',
+    async (io, { all, id }) => {
+      if (all) return json(await cleanAll(io))
       await clean(io, id())
       return json({ cleaned: [id()] })
-    }
-    case 'state': {
-      const now = await setState(io, id(), asked.state, asked.version)
+    },
+  ],
+  [
+    'state',
+    async (io, asked) => {
+      const now = await setState(io, asked.id(), asked.state, asked.version)
       return json({ failure: now.id, state: now.state, fixedIn: now.fixedIn })
-    }
-    default:
-      throw usage(
-        'pnpm failures new|list|failure|show|prepare|play|clean|state|summary',
-      )
-  }
+    },
+  ],
+])
+
+async function answer(argv: readonly string[], io: FailuresIo) {
+  const asked = parsed(argv)
+  const command = COMMANDS.get(asked.command)
+  if (command === undefined)
+    throw usage(`pnpm failures ${[...COMMANDS.keys()].join('|')}`)
+  return command(io, asked)
 }
 
 /** The command line; gives the exit code. */
-export async function main(argv: readonly string[], io: Io) {
+export async function runFailures(argv: readonly string[], io: FailuresIo) {
   try {
     const { text, exitCode } = await answer(argv, io)
     io.print(text)
@@ -419,7 +466,7 @@ function thisMachine(): Machine {
 
 if (import.meta.main) {
   const state = process.env.XDG_STATE_HOME ?? join(homedir(), '.local', 'state')
-  process.exitCode = await main(process.argv.slice(2), {
+  process.exitCode = await runFailures(process.argv.slice(2), {
     ...realIo(),
     cases: process.env.FILMES_FAILURES_DIR ?? join(state, 'filmes', 'failures'),
     machine: thisMachine,

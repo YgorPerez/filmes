@@ -74,9 +74,6 @@ function clientGaps(report: FailureReport, machine: Machine): Unmatched[] {
     return [{ what: 'app', reported: client, here: emulator ?? null }]
   }
   const here = browserFor(report, machine)
-  const reported = [device.browser, device.browserVersion]
-    .filter(Boolean)
-    .join(' ')
   const same =
     here !== undefined &&
     here.name === device.browser &&
@@ -87,40 +84,52 @@ function clientGaps(report: FailureReport, machine: Machine): Unmatched[] {
     : [
         {
           what: 'browser',
-          reported: reported || null,
+          reported: words(device.browser, device.browserVersion),
           here: here ? `${here.name} ${here.version}` : null,
         },
       ]
 }
 
+const words = (...values: (string | undefined)[]) =>
+  values.filter(Boolean).join(' ') || null
+
 function deviceGaps(
-  { client, device = {}, version }: FailureReport,
+  { device = {} }: FailureReport,
   machine: Machine,
 ): Unmatched[] {
-  const gaps: Unmatched[] = []
-  if (device.system !== machine.system)
-    gaps.push({
+  const { system, systemVersion, kind = null, network } = device
+  const gaps = [
+    {
       what: 'system',
-      reported:
-        [device.system, device.systemVersion].filter(Boolean).join(' ') || null,
+      reported: words(system, systemVersion),
       here: machine.system,
-    })
-  if (device.kind !== 'desktop')
-    gaps.push({
+      same: system === machine.system,
+    },
+    {
       what: 'device',
-      reported: device.kind ?? null,
+      reported: kind,
       here: 'desktop',
-    })
-  if (device.network === 'cellular')
-    gaps.push({ what: 'network', reported: 'cellular', here: 'this PC’s' })
-  const commit = client === 'site' ? version?.split('-')[1] : undefined
-  if (!commit || !machine.commit.startsWith(commit))
-    gaps.push({
-      what: 'version',
-      reported: version ?? null,
-      here: machine.commit.slice(0, 9),
-    })
-  return gaps
+      same: kind === 'desktop',
+    },
+    {
+      what: 'network',
+      reported: 'cellular',
+      here: 'this PC’s',
+      same: network !== 'cellular',
+    },
+  ]
+  return gaps.flatMap(({ same, ...gap }) => (same ? [] : [gap]))
+}
+
+/** The site's version ends with its commit; the app's says none. */
+function versionGaps(
+  { client, version }: FailureReport,
+  { commit }: Machine,
+): Unmatched[] {
+  const reported = client === 'site' ? version?.split('-')[1] : undefined
+  return reported && commit.startsWith(reported)
+    ? []
+    : [{ what: 'version', reported: version ?? null, here: commit.slice(0, 9) }]
 }
 
 function trackGaps(report: FailureReport): Unmatched[] {
@@ -148,6 +157,7 @@ export const unmatchedOf = (
 ): Unmatched[] => [
   ...clientGaps(report, machine),
   ...deviceGaps(report, machine),
+  ...versionGaps(report, machine),
   ...trackGaps(report),
   ...sourceGaps(report),
 ]
