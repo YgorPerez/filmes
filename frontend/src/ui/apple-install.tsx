@@ -1,15 +1,22 @@
 import { Button } from './ds/button'
-import { useState } from 'react'
-import { Sheet } from './ds/sheet'
+import { lazy, useState } from 'react'
 import { Icon, type IconName } from './ds/icons'
 import type { StepsPath } from './page-pending'
+
+/** What to do, in a sentence, over the steps. */
+export const STEPS_LEAD: Record<StepsPath, string> = {
+  ios: 'No Safari do iPhone ou do iPad, são três toques.',
+  'in-app-ios':
+    'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
+}
+
+/** The open sheet, without `ds/sheet.tsx`: that one shares a file with the
+ * social screens, which the invite would bring to a phone's first page. */
+export const loadInstallSheet = () => import('./ds/sheet-dialog')
+export const InstallSheet = lazy(loadInstallSheet)
+
 const COPY = {
-  sheet: {
-    title: 'Instalar o app',
-    ios: 'No Safari do iPhone ou do iPad, são três toques.',
-    inApp:
-      'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
-  },
+  title: 'Instalar o app',
   copyLink: 'Copiar o link',
   copied: 'Link copiado. Cole no Safari e instale de lá.',
 } as const
@@ -155,6 +162,16 @@ function CopyLink({ href }: { href: string }) {
   )
 }
 
+/** The steps, for this sheet and the invite's (`app-invite.tsx`). */
+export function AppleSteps({ path, href }: { path: StepsPath; href: string }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {path === 'in-app-ios' && <CopyLink href={href} />}
+      {instructions[path]}
+    </div>
+  )
+}
+
 export default function AppleInstall({
   href,
   path,
@@ -165,16 +182,13 @@ export default function AppleInstall({
   onClose: () => void
 }) {
   return (
-    <Sheet
+    <InstallSheet
       open={!!href}
       onClose={onClose}
-      title={COPY.sheet.title}
-      description={path === 'ios' ? COPY.sheet.ios : COPY.sheet.inApp}
+      title={COPY.title}
+      description={STEPS_LEAD[path]}
     >
-      <div className="flex flex-col gap-6">
-        {path === 'in-app-ios' && <CopyLink href={href} />}
-        {instructions[path]}
-      </div>
-    </Sheet>
+      <AppleSteps path={path} href={href} />
+    </InstallSheet>
   )
 }
