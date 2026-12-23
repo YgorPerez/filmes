@@ -791,7 +791,9 @@ test(
     await expect(code).toHaveValue(started.code)
     await expect(code).toBeInViewport()
     const answer = await page.request.get(url)
-    expect(answer.headers()['referrer-policy']).toBe('no-referrer')
+    // The code stays on the site, and a form posted before the page is ready
+    // still says where it comes from.
+    expect(answer.headers()['referrer-policy']).toBe('same-origin')
     expect(answer.headers()['cache-control']).toContain('no-store')
     await snap(page, info, 'approval-qr')
     // An id that reads as a number arrives whole: the page looks it up.

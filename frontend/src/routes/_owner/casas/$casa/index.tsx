@@ -49,8 +49,10 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     if (household === 'unknown') throw notFound()
     return { household, choices, stats, shows }
   },
-  // The address of an approval holds its code (#3039).
-  headers: () => sessionLinkHeaders,
+  // The address of an approval holds its code (#3039): no cache, and no
+  // referrer to another site. `same-origin`, since `no-referrer` would post
+  // the forms of this page with no origin, and the server refuses those.
+  headers: () => ({ ...sessionLinkHeaders, 'Referrer-Policy': 'same-origin' }),
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
   pendingComponent: pendingShape('person'),
