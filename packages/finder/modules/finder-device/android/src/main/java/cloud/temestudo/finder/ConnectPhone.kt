@@ -3,9 +3,11 @@ package cloud.temestudo.finder
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -29,6 +31,11 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
         visibility = View.GONE
         typeface = cinemaFont("archivo-strong")
         textToken(R.dimen.finder_text_title_m)
+        // On one line at any font scale: it shrinks to the width. Before Android 8 it wraps.
+        if (Build.VERSION.SDK_INT >= 26) {
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(dp(12), textSize.toInt(), 1, TypedValue.COMPLEX_UNIT_PX)
+        }
     }
     private val steps = text(
         "No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e, em Ajustes técnicos › Aparelhos, " +
@@ -57,6 +64,10 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
     private val dialog: AlertDialog
 
     init {
+        // With the code hidden the link comes last: [help] may push it down, and it stays in view.
+        words.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            if (code.visibility == View.GONE) scroll.scrollTo(0, view.height)
+        }
         val size = picture.dp(280)
         val content = LinearLayout(activity).apply {
             setPadding(dp(24), dp(16), dp(24), 0)
@@ -67,6 +78,8 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
             .setNegativeButton("Fechar", null)
             .setOnDismissListener { main.removeCallbacks(expired) }
             .show().cinemaDialog()
+        // Before its first layout the ScrollView keeps the focus for itself.
+        reveal.requestFocus()
         ask()
     }
 

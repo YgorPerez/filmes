@@ -11,7 +11,9 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.allViews
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,32 +30,40 @@ import org.robolectric.shadows.ShadowAlertDialog
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConnectPhoneLayoutTest {
-    @Test fun theLinkShowsTheWholeCodeAndTheDpadReachesTheRest() = theCodeIsSeen(1f)
+    @Test fun theLinkStartsFocusedAndShowsTheWholeCode() = theCodeIsSeen(1f)
 
-    @Test fun theLinkShowsTheWholeCodeWithLargeText() = theCodeIsSeen(2f)
+    @Test fun theLinkStartsFocusedAndShowsTheWholeCodeWithLargeText() = theCodeIsSeen(2f)
 
     private fun theCodeIsSeen(fontScale: Float) {
         RuntimeEnvironment.setFontScale(fontScale)
+        // A TV has no touch mode: the dialog gives its first focus.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
         val connect = ConnectPhone(activity) {}
-        val code = "ABCDEFGH"
+        shadowOf(Looper.getMainLooper()).idle()
+        // Wide letters.
+        val code = "MWQGMWQD"
         val invite = JSONObject("""{"code":"$code","url":"$ORIGIN/controle?codigo=$code","expiresIn":300}""")
         connect.show(requireNotNull(controlInvite(invite, activity)))
         val decor = ShadowAlertDialog.getLatestAlertDialog().window!!.decorView
         fun texts() = decor.allViews.filterIsInstance<TextView>()
         val link = texts().filterIsInstance<Button>().single { it.text == "Não consigo ler o QR" }
-        // Tests run in touch mode, where a button takes no focus by itself.
-        link.isFocusableInTouchMode = true
-        layOut(decor)
-        link.requestFocus()
+        fun linkWaits(moment: String) {
+            shadowOf(Looper.getMainLooper()).idle()
+            layOut(decor)
+            assertTrue("The link has no focus $moment", link.isFocused)
+            assertTrue("The link is out of view $moment", link.shows(0) && link.shows(link.text.length - 1))
+        }
+        linkWaits("at first")
         link.performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        layOut(decor)
+        linkWaits("with the code open")
 
         val shown = texts().single { it.visibility == View.VISIBLE && code in it.text }
         val start = shown.text.indexOf(code)
         assertTrue("The code is out of view", shown.shows(start) && shown.shows(start + code.length - 1))
+        assertEquals("The code wraps", 1, shown.layout.lineCount)
+        assertTrue("The code is cut", shown.layout.getLineWidth(0) <= shown.width)
 
         decor.allViews.filterIsInstance<ScrollView>().forEach { it.isSmoothScrollingEnabled = false }
         val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
@@ -63,6 +73,9 @@ class ConnectPhoneLayoutTest {
             decor.dispatchKeyEvent(down)
         }
         assertTrue("Out of the D-pad's reach: ${rest.map { it.text }}", rest.isEmpty())
+        link.requestFocus()
+        link.performClick()
+        linkWaits("with the code hidden again")
         connect.close()
         controller.pause().stop().destroy()
     }
