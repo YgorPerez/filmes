@@ -2756,7 +2756,11 @@ async function reopenReactions(
   await snap(participant, info, 'guest-tell')
   await participant.getByRole('button', { name: 'Nota 7', exact: true }).click()
   await expect(participant.getByRole('status')).toHaveText('Anotado: 7 de 10')
-  expect((await nativeGuest(participant, { path: b })).view?.rating).toBe(7)
+  // Nobody says there who holds the link, a child or not (#2931).
+  expect((await nativeGuest(participant, { path: b })).view).toMatchObject({
+    rating: 7,
+    child: true,
+  })
   expect((await nativeGuest(participant, { path: a })).view?.rating).toBe(8)
 }
 

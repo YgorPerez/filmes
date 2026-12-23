@@ -193,10 +193,25 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         else build(null, focused)
     }
 
-    /** → opens the focused row of the menu and ← leaves a submenu, as on the web. */
+    /** → opens the focused row of the menu and ← leaves a submenu, as on the web, unless the row itself takes the arrows. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isOpen && event.action == KeyEvent.ACTION_DOWN) {
-            val row = (findFocus()?.tag as? String)?.removePrefix("menu:")
+            val focused = findFocus()
+            val sideways = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            // The slider keeps both arrows, at its ends too.
+            if (sideways && focused is android.widget.SeekBar) {
+                super.dispatchKeyEvent(event)
+                return true
+            }
+            val row = (focused?.tag as? String)?.removePrefix("menu:")
+            // ← goes from a stepper's + to its −, and stops there.
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && row != null) {
+                if (row.endsWith(":less")) return true
+                if (row.endsWith(":more")) {
+                    body.findViewWithTag<View>(row.removeSuffix(":more") + ":less")?.requestFocus()
+                    return true
+                }
+            }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && row != null && menu?.invoke()?.any { it.label == row && it.opens } == true) {
                 findFocus()?.performClick()
                 return true

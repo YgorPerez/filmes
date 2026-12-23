@@ -14,6 +14,7 @@ import {
   optionLabel,
   type PlaybackPreferences,
 } from './settings'
+import { optionRowLabel } from './player-options'
 import { ask } from './question'
 import { toast } from './toast'
 
@@ -41,6 +42,7 @@ const MENU = {
     household: SETTINGS.household,
     account: SETTINGS.account,
     reports: { title: SETTINGS.reports.title },
+    report: { title: optionRowLabel('report') },
     site: { title: 'No celular' },
   },
 } as const

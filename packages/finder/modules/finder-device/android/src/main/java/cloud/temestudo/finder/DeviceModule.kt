@@ -478,8 +478,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     /**
      * A Relatório de falha of the screens (#2930, app-failure-report.ts): whether one about `watchers` may leave, or,
-     * with a `report`, whether it arrived; one that leaves on its own (`automatic`) waits here when it does not
-     * (#2935). `running` says who is on the screen and which JavaScript runs, for a crash. It always answers, and
+     * with a `report`, sends it on its own, and it waits here when it does not arrive (#2935). `running` says who is on the screen and which JavaScript runs, for a crash. It always answers, and
      * nothing the server says of it signs this device out.
      */
     private fun tellFailure(input: JSONObject, promise: Promise) = worker.execute {
@@ -500,12 +499,27 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             val report = input.optJSONObject("report")
             val answer = if (report == null)
                 JSONObject().put("automatic", runCatching { requests.failures.leave(bearer, watchers) }.getOrDefault(false))
-            else JSONObject().put("sent", when {
-                !input.optBoolean("automatic") -> requests.failures.send(reactApplicationContext, bearer, watchers, report)
-                else -> requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report)
-            }.name.lowercase())
+            else JSONObject().also { requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report) }
             promise.resolve(answer.toString())
         }
+    }
+
+    /** "Relatar problema" of the app's pages (#2931): the sheet over the page, with the `report` of it. */
+    private fun reportProblem(input: JSONObject) = reactApplicationContext.runOnUiQueueThread {
+        val host = reactApplicationContext.currentActivity ?: return@runOnUiQueueThread
+        val watchers = input.getJSONArray("watchers").everyString()
+        val guest = input.getBoolean("guest")
+        ReportSheet(host, Problem(requests.failures.reportOf(reactApplicationContext, input.getJSONObject("report")),
+            input.optString("title").ifEmpty { null }, watchers, child = input.optBoolean("child"),
+            // A Link da Sessão stands in a window of its own, over the page Android would picture.
+            picture = !guest) {
+            // Only [worker] may refresh her Conta's token.
+            worker.submit(java.util.concurrent.Callable {
+                requests.reporter(guest, watchers, store.deviceToken(), account).also {
+                    if (it == null && store.waiting.loginOf(watchers, guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
+                }
+            }).get()
+        }, failureWorker, requests.failures).show()
     }
 
     fun call(action: String, body: String?, promise: Promise) {
@@ -535,6 +549,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
         if (action == "falha") {
             tellFailure(JSONObject(requireNotNull(body)), promise)
+            return
+        }
+        if (action == "relatar") {
+            reportProblem(JSONObject(requireNotNull(body)))
+            promise.resolve("{}")
             return
         }
         // A cold recommendation may run for tens of seconds. Keep Explore
