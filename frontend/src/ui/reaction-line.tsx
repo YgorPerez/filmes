@@ -37,7 +37,7 @@ export function ReactionLine({
     parts.push([
       'rating',
       <>
-        {REACTION.rating} <Stars rating={ratingOf(rating)} />
+        {REACTION.rating} <GivenStars rating={ratingOf(rating)} />
       </>,
     ])
   if (level !== null) parts.push(['level', REACTION.level[level]])
@@ -70,4 +70,9 @@ export function PredictedStars({
       <span aria-hidden="true">{sureness(confidence)}</span>
     </span>
   )
+}
+
+/** The Nota someone gave, in the line's own colour. */
+export function GivenStars({ rating }: { rating: number }) {
+  return <Stars rating={rating} />
 }

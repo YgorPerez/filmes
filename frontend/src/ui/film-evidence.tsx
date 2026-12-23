@@ -25,7 +25,7 @@ import {
   EvidenceDetails,
 } from './ds/film-header'
 import { sessionSourceText } from './account-labels'
-import { Hint } from './ds/page-head'
+import { Hint } from './ds/hint'
 import { type LineLink, lineLink } from '@filmes/engine/line-link'
 import { InlineIcon } from './ds/icons'
 

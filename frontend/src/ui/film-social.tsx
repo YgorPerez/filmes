@@ -13,7 +13,7 @@ import { useId } from 'react'
 import { FEED, excerpt } from './social-labels'
 import { watchPagePath } from '#/content/person-action'
 import { shortDate } from './dates'
-import { Stars } from './ds/stars'
+import { GivenStars } from './reaction-line'
 import { SpoilerFold } from './feed'
 
 const FRIENDS_WATCHED = {
@@ -229,7 +229,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
       </p>
       {entry.rating !== null && (
         <p className="text-control-s text-fg">
-          <Stars rating={entry.rating} />
+          <GivenStars rating={entry.rating} />
         </p>
       )}
       {entry.writeup !== null && (
