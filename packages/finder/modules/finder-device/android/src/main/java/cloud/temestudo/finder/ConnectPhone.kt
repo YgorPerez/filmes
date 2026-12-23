@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import cloud.temestudo.finder.device.R
 import org.json.JSONObject
@@ -24,29 +25,43 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
     private val expired = Runnable(::renew)
     private val picture = ImageView(activity).apply { contentDescription = "QR para conectar o celular" }
     private val help = text("Pedindo o código…")
-    private val code = text("").apply { visibility = View.GONE }
+    private val code = text("").apply {
+        visibility = View.GONE
+        typeface = cinemaFont("archivo-strong")
+        textToken(R.dimen.finder_text_title_m)
+    }
+    private val steps = text(
+        "No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e, em Ajustes técnicos › Aparelhos, " +
+            "escolha Controlar TV. Digite este código.",
+    ).apply { visibility = View.GONE }
     private val reveal = Button(activity).apply {
         text = "Não consigo ler o QR"
         isAllCaps = false
-        setOnClickListener { code.visibility = if (code.visibility == View.GONE) View.VISIBLE else View.GONE }
+        setOnClickListener { showCode(code.visibility == View.GONE) }
+    }
+    private val words = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(24), 0, 0, 0)
+        addView(help)
+        addView(reveal)
+        addView(code)
+        addView(steps)
+    }
+    /** As tall as the QR: the D-pad scrolls what does not fit. */
+    private val scroll = ScrollView(activity).apply {
+        isFillViewport = true
+        addView(words)
     }
     private var shown: String? = null
     private val dialog: AlertDialog
 
     init {
         val size = picture.dp(280)
-        val words = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), 0, 0, 0)
-            addView(help)
-            addView(reveal)
-            addView(code)
-        }
         val content = LinearLayout(activity).apply {
             setPadding(dp(24), dp(16), dp(24), 0)
             addView(picture, LinearLayout.LayoutParams(size, size))
-            addView(words, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
         }
         dialog = AlertDialog.Builder(activity).setTitle("Conectar celular").setView(content)
             .setNegativeButton("Fechar", null)
@@ -62,6 +77,15 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
         textToken(R.dimen.finder_text_body_l)
     }
 
+    /** The code goes right under its link, so [help] moves below it while it shows. */
+    private fun showCode(open: Boolean) {
+        code.visibility = if (open) View.VISIBLE else View.GONE
+        steps.visibility = code.visibility
+        words.removeView(help)
+        words.addView(help, if (open) -1 else 0)
+        scroll.scrollTo(0, 0)
+    }
+
     /** The server's answer to [ask], with the QR [controlInvite] drew. */
     fun show(invite: JSONObject) {
         if (!dialog.isShowing) return
@@ -69,7 +93,7 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
         picture.setImageBitmap(BitmapFactory.decodeByteArray(image, 0, image.size))
         help.text = "Leia o QR com o celular que tem o app Finder na mesma Casa. Ele vale por poucos minutos e conecta um celular."
         shown = invite.getString("code")
-        code.text = "No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e, em Ajustes técnicos › Aparelhos, escolha Controlar TV. Digite $shown"
+        code.text = shown
         main.removeCallbacks(expired)
         main.postDelayed(expired, invite.getLong("expiresIn") * 1000)
     }
