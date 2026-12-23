@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Checkbox } from './shadcn/checkbox'
 import {
   EXAMPLE_PATH,
@@ -28,7 +29,7 @@ import { BrandBar } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
-import { TextColumn } from './legal-page'
+import { ENTRIES, TextColumn } from './legal-page'
 import { HouseholdSignIn } from '@filmes/finder/screens'
 import { buttonClass } from './ds/button-class'
 import type {
@@ -40,6 +41,7 @@ import type {
 } from '@filmes/engine'
 import { shortDate } from './dates'
 import { AppLink, Button, FormButton } from './ds/button'
+import { cx } from './ds/cx'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
@@ -94,12 +96,12 @@ export function HouseholdLoginForm({ household }: { household?: string }) {
 //
 // `/entrar`: the bar with the Finder mark, what Finder is (#921) and one raised
 // card with the one brand button (#1035, the Sala de cinema system). The button is a link, since `/auth/google` answers a GET with the
-// redirect to Google. When sign-in is off here the orange button says
+// redirect to Google. When sign-in is off here the velvet button says
 // "Tentar de novo" (#345): the retry is the only thing to do there, and the
 // same link lands on Google once the server has sign-in again, or back on
 // this refusal. Both pages end with the footer that
 // links the sources' credits. On `/entrar` the bar and the footer take the
-// card's 464px, so the mark sits over the card's left edge.
+// page's column, so the mark sits over its left edge.
 
 /** Under the title: the refusal, the deleted Conta, or the lead. */
 function LoginLead({
@@ -119,7 +121,8 @@ function LoginLead({
   )
 }
 
-/** What Finder is, above the card (#921): one sentence, a small Cartaz,
+/** What Finder is, under the card on a phone, where who comes to enter finds the button first (#2990), and at its left
+ * from 900px (#921): one sentence, a small Cartaz,
  * the way to a whole one (#1178: "Ver um exemplo", a made-up night's
  * Cartaz on a page of its own, so its weight stays out of `/entrar`) and
  * the three steps of a night. The Cartaz is drawn, not a screenshot, so
@@ -127,7 +130,7 @@ function LoginLead({
 function LoginIntro() {
   const { intro } = LOGIN
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 min-[900px]:order-first">
       <p className="text-title-m text-balance font-stretch-condensed">
         {intro.lead}
       </p>
@@ -157,14 +160,14 @@ function LoginIntro() {
         href={EXAMPLE_PATH}
         className={buttonClass({
           variant: 'quiet',
-          className: '-mt-2 self-start',
+          className: '-mt-2 -ml-2 self-start',
         })}
       >
         {intro.example}
       </a>
       <ol
         aria-label={intro.stepsLabel}
-        className="flex list-decimal flex-col gap-1 pl-6 text-body-m text-pretty"
+        className="flex list-decimal flex-col gap-1 pl-4 text-body-m text-pretty"
       >
         {intro.steps.map((step) => (
           <li key={step}>{step}</li>
@@ -206,14 +209,22 @@ function TermsNote() {
   )
 }
 
+/** One column of a card's width; from 900px what the Finder is and the card,
+ * side by side (#2990). */
+const LOGIN_COLUMN = 'max-w-[464px] min-[900px]:max-w-page'
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so.
  * `back`: the title's page the login comes back to (#1175). */
 export function Login({ refusal, deleted = false, back }: LoginProps) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <BrandBar column="max-w-[464px]" />
-      <main className="mx-auto flex w-full max-w-[464px] flex-col gap-8 px-4 py-8 sm:pt-14">
-        <LoginIntro />
+      <BrandBar column={LOGIN_COLUMN} />
+      <main
+        className={cx(
+          LOGIN_COLUMN,
+          'mx-auto flex w-full flex-col gap-8 px-4 py-8 sm:pt-14 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-12',
+        )}
+      >
         <section
           aria-labelledby="entrar"
           className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
@@ -226,30 +237,18 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               {LOGIN.title}
             </h1>
             <LoginLead refusal={refusal} deleted={deleted} />
-            <a
-              href={googleLoginPath(back)}
-              className={buttonClass({ className: 'sm:self-start' })}
-            >
+            <a href={googleLoginPath(back)} className={buttonClass()}>
               {googleButtonLabel(refusal)}
             </a>
             <a
               href="/perfis"
               data-reload
-              className={buttonClass({
-                variant: 'secondary',
-                className: 'sm:self-start',
-              })}
+              className={buttonClass({ variant: 'secondary' })}
             >
               Entrar com uma Casa
             </a>
             {/* Votar numa Sessão needs no account (#1037). */}
-            <a
-              href={JOIN_PATH}
-              className={buttonClass({
-                variant: 'quiet',
-                className: 'sm:self-start',
-              })}
-            >
+            <a href={JOIN_PATH} className={buttonClass({ variant: 'quiet' })}>
               {LOGIN.joinCode}
             </a>
             {refusal !== 'reivindicar' && (
@@ -260,8 +259,9 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
             <TermsNote />
           </div>
         </section>
+        <LoginIntro />
       </main>
-      <SiteFooter width="card" still />
+      <SiteFooter width="login" still />
     </div>
   )
 }
@@ -347,7 +347,7 @@ function TraktBody({ page }: { page: TraktPage }) {
           className="flex w-full flex-col items-start gap-3"
         >
           <TraktConsent />
-          <label className="flex min-h-touch w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
+          <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
             <Checkbox name="consentir" value="sim" required />
             <span>{TRAKT.consent}</span>
           </label>
@@ -404,8 +404,8 @@ const CLAIM_KEEPER = {
   refusals: {
     pedido: 'Não entendi o pedido. Tente de novo.',
     dono: 'Esta Pessoa já entra com a própria conta.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: SAVE_REFUSALS.falha,
+    indisponivel: SAVE_REFUSALS.indisponivel,
   } satisfies Record<ClaimKeeperRefusal, string>,
 } as const
 
@@ -435,7 +435,7 @@ const CLAIM_LANDING = {
 
 // The Link de reivindicação (#521). The keeper's page, under the Pessoa's: make a link (the address shows once, since
 // only its hash is kept) or turn the live one off. The page the link opens, outside the app shell like `/entrar`: the
-// Pessoa's name and the one orange button to Google, or why the link no longer works.
+// Pessoa's name and the one velvet button to Google, or why the link no longer works.
 
 /** What the keeper's page receives. */
 type ClaimKeeperView = {
@@ -500,7 +500,7 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
       <p className="text-body-m text-fg-2">
         {live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}
       </p>
-      <div className="flex flex-wrap gap-md">
+      <div className="flex flex-wrap gap-2.5">
         <MutationForm
           submit={claimKeeperActionSubmit}
           values={{ acao: 'criar' }}
@@ -618,7 +618,7 @@ export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
   return (
     <AppLink
       href={claimKeeperPath(slug)}
-      className="flex min-h-touch items-center justify-between gap-md border-t border-rule font-display text-row-title text-ink no-underline"
+      className="flex min-h-control items-center justify-between gap-2.5 border-t border-line text-title-s text-fg no-underline"
     >
       {CLAIM_KEEPER.title(name)}
       <RowArrow />
@@ -734,13 +734,8 @@ export function Credits({
   back?: ScreenBack | undefined
 }) {
   return (
-    <TextColumn
-      title={CREDITS_PAGE.title}
-      lead={CREDITS_PAGE.lead}
-      back={back}
-      className="gap-6"
-    >
-      <ul aria-label={CREDITS_PAGE.sources} className="flex flex-col gap-4">
+    <TextColumn title={CREDITS_PAGE.title} lead={CREDITS_PAGE.lead} back={back}>
+      <ul aria-label={CREDITS_PAGE.sources} className={ENTRIES}>
         {credits.map(({ source, url, notice }) => (
           <li
             key={source}

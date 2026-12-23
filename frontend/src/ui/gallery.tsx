@@ -377,9 +377,6 @@ type QuickFiltersProps = {
   marks?: boolean
   /** On a phone, the filters' screen of a facet (#2717). */
   openFacet: (facet: string) => void
-  /** Every list chip opens its screen there, not Gênero's alone: Filtros'
-   * Rápidos (#2969). */
-  everyFacet?: boolean
 }
 
 function GalleryQuickFilters({
@@ -389,11 +386,8 @@ function GalleryQuickFilters({
   hrefOf,
   marks = true,
   openFacet,
-  everyFacet = false,
 }: QuickFiltersProps) {
   const place = { go, hrefOf }
-  const screenOf = (facet: string) =>
-    everyFacet ? () => openFacet(facet) : undefined
   return (
     <>
       <QuickMenu
@@ -408,14 +402,8 @@ function GalleryQuickFilters({
         name={GALLERY.decade}
         choices={listOf(options, search, 'decades')}
         single={false}
-        onPhone={screenOf('decades')}
       />
-      <QuickMenu
-        {...place}
-        name={GALLERY.quickRating}
-        choices={ratingChoices(search)}
-        single
-      />
+      <RatingMenu search={search} {...place} />
       {marks && (
         <QuickMenu
           {...place}
@@ -423,7 +411,6 @@ function GalleryQuickFilters({
           choices={serviceChoices(options, search)}
           single={false}
           foot={GALLERY.justWatch}
-          onPhone={screenOf('services')}
         />
       )}
       {marks && <SeenToggle search={search} {...place} />}
@@ -431,16 +418,32 @@ function GalleryQuickFilters({
   )
 }
 
+type OwnQuick = Pick<QuickFiltersProps, 'search' | 'go' | 'hrefOf'>
+
+/** Nota mínima and its menu. */
+const RatingMenu = ({ search, ...place }: OwnQuick) => (
+  <QuickMenu
+    {...place}
+    name={GALLERY.quickRating}
+    choices={ratingChoices(search)}
+    single
+  />
+)
+
+/** Filtros' Rápidos (#2969): the row's quick filters that have no facet open
+ * right under them (#3131). */
+const DraftQuickFilters = ({
+  marks,
+  ...own
+}: OwnQuick & { marks: boolean }) => (
+  <>
+    <RatingMenu {...own} />
+    {marks && <SeenToggle {...own} />}
+  </>
+)
+
 /** Já vi as the toggle triplo (#1543). */
-function SeenToggle({
-  search,
-  go,
-  hrefOf = galleryHref,
-}: {
-  search: GallerySearch
-  go?: (next: GallerySearch) => void
-  hrefOf?: HrefOf
-}) {
+function SeenToggle({ search, go, hrefOf = galleryHref }: OwnQuick) {
   const choices = seenChoices(search)
   return (
     <TriToggle
@@ -617,10 +620,10 @@ function useGalleryFilters(
 }
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
-// nominates the film for it (#506); with no open Session, "Nova Sessão com este", the form with the Parecido filled
+// nominates the film for it (#506); with no open Session, "Pedir algo parecido", the form with the Parecido filled
 // (#473).
 
-/** The menu's rows: a Session each, or "Nova Sessão com este". */
+/** The menu's rows: a Session each, or "Pedir algo parecido". */
 function NominateRows({
   film,
   sessions,
@@ -766,7 +769,7 @@ function GalleryPosterLink({
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
-  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
+  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot font-ui text-fg min-[900px]:mx-0'
 
 // Each editorial shelf toggles its own filter and keeps the others, search and order.
 // On the phone the row scrolls sideways
@@ -1437,15 +1440,12 @@ export function GalleryFilters({
         ...unfiltered(draft),
         ...(rating && draft.visto && { visto: draft.visto }),
       })}
-      quick={(draft, set, openFacet) => (
-        <GalleryQuickFilters
-          options={options}
+      quick={(draft, set) => (
+        <DraftQuickFilters
           search={draft}
           go={set}
           hrefOf={rating?.hrefOf}
           marks={flags.marks}
-          openFacet={openFacet}
-          everyFacet
         />
       )}
       extra={(draft, set) => (

@@ -260,6 +260,12 @@ importers:
       '@mediabunny/ac3':
         specifier: 1.66.8
         version: 1.66.8(mediabunny@1.66.8)
+      '@mediabunny/dts':
+        specifier: 1.66.8
+        version: 1.66.8(mediabunny@1.66.8)
+      '@mediabunny/truehd':
+        specifier: 1.66.8
+        version: 1.66.8(mediabunny@1.66.8)
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -324,6 +330,9 @@ importers:
       '@babel/core':
         specifier: ^7.29.7
         version: 7.29.13(supports-color@8.1.1)
+      '@filmes/extension':
+        specifier: workspace:*
+        version: link:../packages/extension
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -442,6 +451,15 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.5.1(@opentelemetry/api@1.9.1)(@types/node@24.19.1)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(bufferutil@4.2.0)(esbuild@0.28.2)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(jiti@2.7.0)(jsdom@30.1.3)(playwright@1.64.0)(terser@5.51.4)(typescript@7.0.2)(utf-8-validate@6.1.0)(yaml@2.9.1)
+
+  packages/extension:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/finder:
     dependencies:
@@ -1807,6 +1825,16 @@ packages:
 
   '@mediabunny/ac3@1.66.8':
     resolution: {integrity: sha512-CCQPIRmLTiWP0/uNpc4N69o65bsYPm6XKDSZD7gh9sUBCEg6QyEBPWQQatv8QELILvYujeV1uM8xawqSnc6CDQ==}
+    peerDependencies:
+      mediabunny: ^1.0.0
+
+  '@mediabunny/dts@1.66.8':
+    resolution: {integrity: sha512-Yu0MnOX4z+oQYx1ZRwpNBUMcwKIGuJJhnW+GIbmNLcDhMYNg3rxZU45/I4zd3m5zwU1VYhiVjKa9T0Wg5aRBZg==}
+    peerDependencies:
+      mediabunny: ^1.0.0
+
+  '@mediabunny/truehd@1.66.8':
+    resolution: {integrity: sha512-ov/Q0vtKMhGtIgZskGvdCYVmjZwsnt63zbixoWUufMjl1EX9GvQkxxiRbU9VOABPj0apVzAWH8pR8RusVEWQEQ==}
     peerDependencies:
       mediabunny: ^1.0.0
 
@@ -10172,6 +10200,14 @@ snapshots:
   '@keyv/serialize@1.1.1': {}
 
   '@mediabunny/ac3@1.66.8(mediabunny@1.66.8)':
+    dependencies:
+      mediabunny: 1.66.8
+
+  '@mediabunny/dts@1.66.8(mediabunny@1.66.8)':
+    dependencies:
+      mediabunny: 1.66.8
+
+  '@mediabunny/truehd@1.66.8(mediabunny@1.66.8)':
     dependencies:
       mediabunny: 1.66.8
 

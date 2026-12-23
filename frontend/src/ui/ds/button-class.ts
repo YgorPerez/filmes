@@ -31,8 +31,7 @@ export type ButtonVariant =
   | 'danger'
   | 'remove'
   | 'choice'
-  | 'action'
-  | 'action-open'
+  | 'menu'
 export type ButtonSize =
   | 'md'
   | 'lg'
@@ -51,12 +50,6 @@ const QUIET =
   'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline'
 const SECONDARY =
   'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg'
-const ACTION = cx(
-  QUIET,
-  'min-h-14 w-full flex-col gap-1 rounded-md border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken disabled:opacity-100',
-  CHOSEN_PRESSED,
-)
-
 /** The focus ring over the hero's picture: ink, since the velvet is lost on a dark still. */
 export const HERO_FOCUS =
   'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg'
@@ -76,12 +69,15 @@ const VARIANTS: Record<ButtonVariant, string> = {
     'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
   // The quiet one that opens a removal (Apagar), before its confirm.
   remove: cx(QUIET, 'min-h-11 text-error'),
-  // The secondary that stays pressed (`aria-pressed`).
-  choice: cx(SECONDARY, CHOSEN_PRESSED),
-  // One of the film page's row: the icon over the word. An open panel's button is sunken: a variant set by the
-  // caller, not an `aria-expanded:` class, keeps the CSS budget.
-  action: ACTION,
-  'action-open': cx(ACTION, 'bg-sunken'),
+  // The secondary that stays pressed (`aria-pressed`). One an import keeps
+  // so cannot be pressed, and is true all the same: never faded.
+  choice: cx(
+    SECONDARY,
+    CHOSEN_PRESSED,
+    'aria-pressed:aria-disabled:opacity-100',
+  ),
+  // A row of the title page's ⋯: the words from the left edge.
+  menu: 'w-full justify-start gap-3 rounded-sm px-3 text-left text-fg hover:bg-sunken',
 }
 
 type SeatSize = 'seat' | 'seat-dense'
@@ -106,6 +102,10 @@ function seatState({ selected, excluded }: SeatState) {
     ? 'border-brand bg-brand-tint font-bold text-fg'
     : 'border-line-strong bg-raised text-fg hover:border-fg'
 }
+
+/** Assistir and her marks under a title (#2948): the phone's whole column,
+ * and one width from the tablet up. */
+export const HEAD_COLUMN = 'w-full min-[560px]:max-w-88'
 
 /** A page's `lg` action from 900px (#1360): the phone's full width, capped
  * at the content's 320px on a wide page, never a 1000px velvet bar. */
@@ -139,38 +139,38 @@ export function buttonClass({
 
 /** The padding of `MARK_PILL` (`option.tsx`) for a button that says its
  * state in `aria-pressed`. */
-export const PRESSED_PILL = 'px-3xl aria-pressed:pr-2.5 aria-pressed:pl-2.25'
+export const PRESSED_PILL = 'px-5.5 aria-pressed:pr-2.5 aria-pressed:pl-2.25'
 
-const OPTION = `rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-ink hover:border-ink aria-pressed:border-2 ${CHOSEN_PRESSED}`
+const OPTION = `rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-fg hover:border-fg aria-pressed:border-2 ${CHOSEN_PRESSED}`
 
 // Form controls and links share the button base. Their secondary action can also stay pressed, or commit a change in
 // a nested form.
-const variants = cva(cx(BASE, 'min-h-touch gap-sm text-control-m'), {
+const variants = cva(cx(BASE, 'min-h-control gap-2 text-control-m'), {
   variants: {
     variant: {
-      primary: cx(VARIANTS.primary, 'px-xl'),
-      big: cx(VARIANTS.primary, 'min-h-13 w-full px-3xl'),
+      primary: cx(VARIANTS.primary, 'px-3.5'),
+      big: cx(VARIANTS.primary, 'min-h-13 w-full px-5.5'),
       option: OPTION,
       // The option that shows its ✓ while pressed, the same width either way.
-      toggle: cx(OPTION, 'gap-sm', PRESSED_PILL),
+      toggle: cx(OPTION, 'gap-2', PRESSED_PILL),
       // A choice that is a button (a Programa, a time): the pill of a Clima's option, marked the same way (#1166),
       // with the room of its ✓ kept. The option button has the `md` corner (#1213); this one keeps the pill, as the
       // Climas beside it.
       pill: cx(
         OPTION,
-        'gap-sm rounded-pill',
+        'gap-2 rounded-full',
         PRESSED_PILL,
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
       ),
       // An option of more than one line, from the left edge.
-      row: cx(OPTION, 'flex-col items-start py-sm text-left'),
+      row: cx(OPTION, 'flex-col items-start py-2 text-left'),
       // The step a form exists for when the screen's one velvet is taken
       // or too loud (#330: "Gravar" of an edit, "Tirar de vez"): the
       // secondary in bold. Never the pressed look, which says chosen:
       // under a marked group option, it read as one more choice (#347).
       commit:
-        'rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-control-m font-bold text-ink hover:border-ink',
-      link: 'justify-start px-0 text-control-s text-ink-2 underline underline-offset-3 active:scale-100',
+        'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-m font-bold text-fg hover:border-fg',
+      link: 'justify-start px-0 text-control-s text-fg-2 underline underline-offset-3 active:scale-100',
     },
   },
   defaultVariants: { variant: 'primary' },
@@ -192,7 +192,7 @@ export const FIELD_LENS_ROOM = 'pl-10'
 export const FIELD_BOX =
   'rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 font-ui text-body-m text-fg placeholder:text-fg-2 focus:outline-2 focus:outline-offset-0 focus:outline-fg aria-invalid:border-error aria-invalid:focus:border-error aria-invalid:focus:outline-error'
 
-export const FIELD = `min-h-touch py-[9px] ${FIELD_BOX}`
+export const FIELD = `min-h-control py-[9px] ${FIELD_BOX}`
 
 // One row of a small menu in the design system (#992): 44px tall at least, the words from the left edge, a long one
 // wrapping, the whole width a target; the menu sits on the raised tone with a 1px line (`MENU_PANEL`).
@@ -210,7 +210,12 @@ export const CARD_ACTION = buttonClass({
 })
 
 /** The Session menu fits its longer actions on the same 44px target. */
-export const COMPACT_MENU_ROW = `${ROW} gap-md rounded-rail px-md py-xs text-control text-ink hover:bg-surface-2`
+export const COMPACT_MENU_ROW = `${ROW} gap-2.5 rounded-sm px-2.5 py-1.5 text-control-s text-fg hover:bg-sunken`
+
+/** The ⋯ that opens a page's or a row's other actions, one look everywhere (#2990): the bare dots in a 44px circle,
+ * lit under the pointer. */
+export const MENU_DOTS =
+  'relative z-10 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink'
 
 export const MENU_PANEL = 'rounded-md border border-line bg-raised p-1 font-ui'
 

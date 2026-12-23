@@ -329,7 +329,7 @@ export const TriChipThreeDark: TriChipStory = {
 function Held({ hint }: { hint: string | null }) {
   const [pressed, setPressed] = useState(false)
   return (
-    <div className="rounded-panel bg-case py-md">
+    <div className="rounded-md bg-sunken py-2.5">
       <ActionHint hint={pressed ? hint : null}>
         <PressedPill pressed={pressed} onChange={setPressed}>
           Nunca mais
@@ -402,7 +402,7 @@ export const OptionChosenIsTint: OptionStory = {
   args: optionMeta.args,
   parameters: { axe: true },
   render: () => (
-    <div className="flex flex-wrap gap-sm">
+    <div className="flex flex-wrap gap-2">
       <Option name="mood" value="leve" defaultChecked>
         leve
       </Option>
@@ -427,7 +427,7 @@ export const OptionChosenIsTint: OptionStory = {
 export const OptionRows: OptionStory = {
   args: optionMeta.args,
   render: () => (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <Option
         type="radio"
         name="rule"
@@ -471,7 +471,7 @@ export const OptionInsideAFold: OptionStory = {
   render: () => (
     <details open>
       <summary>Mais opções</summary>
-      <div className="flex flex-col gap-sm">
+      <div className="flex flex-col gap-2">
         <Option
           type="radio"
           name="rule"
@@ -501,7 +501,7 @@ export const OptionInsideAFold: OptionStory = {
 export const OptionSameWidthMarked: OptionStory = {
   args: optionMeta.args,
   render: () => (
-    <div className="flex gap-sm">
+    <div className="flex gap-2">
       <Option name="swap">Trocar</Option>
       <Option name="comment">Comentar</Option>
     </div>
@@ -522,9 +522,9 @@ export const OptionSameWidthMarked: OptionStory = {
 export const OptionChosenHintInk: OptionStory = {
   args: optionMeta.args,
   render: () => (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <Option name="presentes" value="bruno" defaultChecked>
-        <span className="flex items-center gap-sm">
+        <span className="flex items-center gap-2">
           Bruno <OwnerTag />
         </span>
       </Option>

@@ -20,11 +20,12 @@ import { buttonClass } from './ds/button-class'
 // (#1290), and keeps the tab bar's room at the foot. Over it, the way back: to the page she came from in the app (the
 // Galeria, the Cartaz, a search), else to Explorar (#1039). Anyone opens it (#1175): a visitor reads the Catálogo's part in
 // the outside shell, with no way back into the app. Opened from a vote's card, the way back is "Voltar à votação", to that
-// card (#1585), for a guest too, and the velvet of her part says it too (#1648). An action that comes back to the page
+// card (#1585), for a guest too. An action that comes back to the page
 // stamps the film's poster in the Explorar she came from (#1695), which then reads no page again.
 
-const MAIN =
-  'mx-auto flex w-full max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
+const MAIN = 'flex w-full flex-col bg-canvas font-ui text-fg'
+/** What stands in place of the title, in the page's column. */
+const COLUMN = 'mx-auto w-full max-w-page px-gutter pt-10'
 
 type FilmScreenProps = {
   page: FilmPage | null
@@ -53,14 +54,15 @@ export function FilmScreen({
   address,
   visitor = false,
 }: FilmScreenProps) {
-  const { back, vote } = useTitleBack(visitor)
+  const to = useTitleBack(visitor)
+  const back = to && <ScreenBackLink back={to} />
   const stamp = useStampOnAnswer(page?.id)
   return (
     <PostAnswers onAnswer={stamp}>
       <main className={MAIN}>
-        {back && <ScreenBackLink back={back} />}
         {page === null ? (
-          <div className="pt-10">
+          <div className={COLUMN}>
+            {back}
             <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
               {FILM_PAGE.unavailable}
             </EmptyState>
@@ -75,7 +77,7 @@ export function FilmScreen({
             done={done}
             address={address}
             visitor={visitor}
-            vote={vote}
+            back={back}
           />
         )}
       </main>
@@ -98,8 +100,10 @@ function useStampOnAnswer(id: string | undefined) {
 export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
   return (
     <main className={MAIN}>
-      {!visitor && <ScreenBackLink back={BACK_TO_EXPLORE} />}
-      <FilmViewSkeleton paged />
+      <FilmViewSkeleton
+        paged
+        back={!visitor && <ScreenBackLink back={BACK_TO_EXPLORE} />}
+      />
     </main>
   )
 }
@@ -108,19 +112,21 @@ export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
 export function UnknownFilm() {
   const { unknown } = FILM_PAGE
   return (
-    <main className={`${MAIN} pt-10`}>
-      <EmptyState
-        icon="film"
-        title={unknown.title}
-        titleAs="h1"
-        action={
-          <AppLink href="/" className={buttonClass()}>
-            {unknown.home}
-          </AppLink>
-        }
-      >
-        {unknown.lead}
-      </EmptyState>
+    <main className={MAIN}>
+      <div className={COLUMN}>
+        <EmptyState
+          icon="film"
+          title={unknown.title}
+          titleAs="h1"
+          action={
+            <AppLink href="/" className={buttonClass()}>
+              {unknown.home}
+            </AppLink>
+          }
+        >
+          {unknown.lead}
+        </EmptyState>
+      </div>
     </main>
   )
 }

@@ -1,3 +1,4 @@
+import { PENDING_EDITS } from './edit-words'
 import { useRef, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -64,24 +65,24 @@ export function PhoneEdits({
   return (
     <>
       {synced && !rows.length && (
-        <Text className={label}>Alterações sincronizadas.</Text>
+        <Text className={label}>{PENDING_EDITS.synced}</Text>
       )}
       {rows.map((row) => (
         <View className="gap-2" key={row.id}>
-          <Text className={label}>Salvo neste aparelho · {editLabel(row)}</Text>
+          <Text
+            className={label}
+          >{`${PENDING_EDITS.kept} · ${editLabel(row)}`}</Text>
           {row.conflict && (
             <Text className={label}>
-              No servidor · {row.current}. Substituir pela sua alteração?
+              {PENDING_EDITS.conflict(row.current)}{' '}
             </Text>
           )}
           <Choice onPress={() => void resolve(row, true)}>
-            <Text className={label}>
-              {row.conflict ? 'Usar minha alteração' : 'Enviar alteração'}
-            </Text>
+            <Text className={label}>{PENDING_EDITS.send(!!row.conflict)}</Text>
           </Choice>
           <Choice quiet onPress={() => void resolve(row, false)}>
             <Text className={label}>
-              {row.conflict ? 'Manter a do servidor' : 'Descartar'}
+              {PENDING_EDITS.discard(!!row.conflict)}
             </Text>
           </Choice>
         </View>

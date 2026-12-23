@@ -2,29 +2,13 @@ import { extendTailwindMerge } from 'tailwind-merge'
 
 // Class lists merged the Tailwind way: of two classes that set the same thing, the later one stays. A primitive puts
 // the caller's `className` last, so `formButtonClass({ className: 'min-h-[64px]' })` replaces the variant's
-// `min-h-touch` instead of losing to it in the CSS order (#268).
+// `min-h-control` instead of losing to it in the CSS order (#268).
 //
-// tailwind-merge only knows Tailwind's own scales; these are the tokens of the old theme (`ui/tokens.css`) and of the
-// room's (`ui/ds/tokens.css`), so it can tell `text-control-m` (a size) from `text-on-brand` (a colour). `cx.test.ts`
-// checks the lists against the two files.
+// tailwind-merge only knows Tailwind's own scales; these are the room's (`ui/ds/tokens.css`), so it can tell
+// `text-control-m` (a size) from `text-on-brand` (a colour). `charts.test.tsx` checks the lists against the file.
 
 export const TOKENS = {
   color: [
-    'ground',
-    'surface',
-    'surface-2',
-    'ink',
-    'ink-2',
-    'rule',
-    'rule-strong',
-    'case',
-    'case-edge',
-    'case-ink-2',
-    'shelf-label',
-    'on-sticker',
-    'sticker-yellow',
-    'stamp',
-    'focus',
     'on-person',
     'person-1',
     'person-2',
@@ -39,6 +23,7 @@ export const TOKENS = {
     'classind-16',
     'classind-18',
     'on-classind',
+    'on-classind-light',
     'swipe-no',
     'on-swipe-no',
     'swipe-yes',
@@ -77,25 +62,6 @@ export const TOKENS = {
     'subtitle-edge',
   ],
   text: [
-    'price-compact',
-    'row-title',
-    'step-title',
-    'step-title-small',
-    'brand',
-    'control',
-    'field-label',
-    'label',
-    'slip-title',
-    'meta-strong',
-    'chip',
-    'tab',
-    'avatar',
-    'hand-large',
-    'body',
-    'evidence',
-    'link',
-    'meta',
-    'source',
     'display',
     'title-l',
     'title-m',
@@ -110,39 +76,9 @@ export const TOKENS = {
     'display-wide',
     'poster-title',
   ],
-  radius: [
-    'plate',
-    'cover',
-    'note',
-    'rail',
-    'case',
-    'field',
-    'nav-row',
-    'card',
-    'panel',
-    'pill',
-    'round',
-    'xs',
-    'sm',
-    'md',
-    'lg',
-    'seat-top',
-    'seat-bottom',
-  ],
+  radius: ['xs', 'sm', 'md', 'lg', 'seat-top', 'seat-bottom'],
   spacing: [
-    '2xs',
-    'xs',
-    'sm',
-    'md',
-    'lg',
-    'xl',
-    '2xl',
-    '3xl',
-    'touch',
-    'tab-safe',
     'top-safe',
-    'tab-clearance',
-    'bar-safe',
     'safe-bottom',
     'sheet-foot',
     'gutter',

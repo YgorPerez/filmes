@@ -1478,17 +1478,21 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
 const sharesGenre = (pair: Pair): boolean =>
   (pair.sources.get('genre') ?? 1) > 0
 
-/** The pairs and the order by mean similarity among the remaining Candidates. */
-const orderBySimilarity = (
+/** The pairs and the order by mean similarity among the remaining Candidates;
+ * a title's page shows the same films (`similar-titles.ts`). */
+export const similarOrder = (
   db: Connection,
-  references: ReadonlyMap<string, Row>,
-  config: Weights['similar'],
-  model: Weights['model_tags'],
+  films: Iterable<string>,
+  {
+    similar: config,
+    model_tags: model,
+  }: Pick<Weights, 'similar' | 'model_tags'>,
   alive: ReadonlyMap<string, Candidate>,
 ) =>
   Effect.gen(function* () {
+    const references = new Set(films)
     const pairs = new Map<string, Map<string, Pair>>()
-    for (const id of references.keys())
+    for (const id of references)
       pairs.set(id, yield* measure(db, id, config, model, alive.keys()))
     const sharing = new Set(
       [...pairs.values()].flatMap((ofReference) =>
@@ -1567,11 +1571,10 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
         const { db } = context
         const references = yield* readReferences(db, films)
         titles = [...references.values()].map((row) => text(row, 'exibido'))
-        const { pairs, ordered } = yield* orderBySimilarity(
+        const { pairs, ordered } = yield* similarOrder(
           db,
-          references,
-          context.weights.similar,
-          context.weights.model_tags,
+          references.keys(),
+          context.weights,
           alive,
         )
         const { weights } = context

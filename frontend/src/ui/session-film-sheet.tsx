@@ -1,17 +1,17 @@
 import type { BillboardPerson } from '@filmes/engine'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
-import { type ReactNode, useContext, useEffect, useId, useState } from 'react'
-import { type FilmViewData, filmViewQuery } from './my-taste-queries'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import {
-  QueryClient,
-  QueryClientContext,
-  useQuery,
-} from '@tanstack/react-query'
+  type FilmViewData,
+  filmViewQuery,
+  usePageClient,
+} from './my-taste-queries'
+import { useQuery } from '@tanstack/react-query'
 import { type After, useFilmAnswer, TitleSheet, NoFilm } from './film-sheet'
 import { PostAnswers } from './post-form'
 import { FilmViewSkeleton, FilmView } from './film-view'
 import { useContentNotesLoader } from './film-loaders'
-import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
+import { PEOPLE_SECTION_ID } from './film-sections'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { TrailerPlayer } from './trailer-player'
 import { ContentNotesSection } from './film-details'
@@ -79,17 +79,9 @@ type SessionSheetState =
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
-/** Where nothing provides a client (a story, a test), the sheet's own. */
-let fallback: QueryClient | null = null
-
-const fallbackClient = () =>
-  (fallback ??= new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  }))
-
 /** The sheet, reading the film's page. */
 export function SessionFilmSheet(props: SessionFilmSheetProps) {
-  const client = useContext(QueryClientContext) ?? fallbackClient()
+  const client = usePageClient()
   const query = useQuery(filmViewQuery(props.id), client)
   const state: SessionSheetState = query.isPending
     ? { status: 'loading' }
@@ -150,14 +142,14 @@ function SessionFilmSheetView({
       shown={shown}
       onClose={onClose}
       dark={dark}
-      bridge
       vote={vote}
       kept={kept}
-      className="flex flex-col gap-8 pb-lg"
+      className="flex flex-col gap-8 pb-3"
     >
       <SheetFilm
         state={state}
         own={own}
+        section={section}
         session={{ top, people }}
         after={after}
       />
@@ -176,11 +168,13 @@ const catalogPart = (view: TitlePage | null): TitlePage | null =>
 function SheetFilm({
   state,
   own,
+  section,
   session,
   after,
 }: {
   state: SessionSheetState
   own: boolean
+  section?: 'people'
   session: { top: ReactNode; people: ReactNode }
   after: After
 }) {
@@ -202,6 +196,7 @@ function SheetFilm({
       page={own ? page : { ...page, viewer: null }}
       view={own ? state.data.view : catalogPart(state.data.view)}
       heading="h2"
+      tab={section && 'about'}
       session={session}
       {...after}
     />
@@ -220,7 +215,7 @@ function SheetTop({
   const trailer = film?.trailer ?? null
   if (!actions && !trailer) return null
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {actions}
       {film && trailer && (
         <TrailerPlayer trailer={trailer} title={film.title} />
@@ -276,13 +271,13 @@ function PresentesSection({
     <section
       id={PEOPLE_SECTION_ID}
       aria-labelledby={heading}
-      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+      className="flex flex-col gap-3"
     >
       <h2 id={heading} className="text-title-m">
         {SESSION_SHEET.people}
       </h2>
       {sheet?.cautiousBetReason && (
-        <p className="text-evidence text-ink-2">{sheet.cautiousBetReason}</p>
+        <p className="text-body-m text-fg-2">{sheet.cautiousBetReason}</p>
       )}
       {people.length > 1 && (
         <div
@@ -309,7 +304,7 @@ function PresentesSection({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setOn(person.slug)}
                 className={cx(
-                  'flex min-h-touch flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+                  'flex min-h-control flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
                   selected
                     ? 'bg-lifted font-bold text-fg'
                     : 'text-fg-2 hover:text-fg',
@@ -380,7 +375,7 @@ function PersonFacts({
         )}
         after={
           without && (
-            <li className="text-evidence text-ink-2">
+            <li className="text-body-m text-fg-2">
               {person.owner && unknownTaste
                 ? unknownTaste
                 : SESSION_SHEET.noFact(person.label)}

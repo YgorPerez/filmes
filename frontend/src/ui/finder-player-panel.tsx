@@ -2,14 +2,13 @@ import { EstimateBar } from './estimate-bar'
 import type { SyncState } from '@filmes/finder/web-player'
 import { useEstimate } from '@filmes/finder/progress'
 import {
+  useCallback,
   useId,
-  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type Ref,
 } from 'react'
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
@@ -305,19 +304,26 @@ export function PanelFrame({
   onClose: () => void
   onBack?: () => void
   /** The dialog element, for a caller that moves focus inside it. */
-  frame?: Ref<HTMLDialogElement>
+  frame?: (dialog: HTMLDialogElement | null) => void
   children: ReactNode
 }) {
   const heading = useId()
   const own = useRef<HTMLDialogElement>(null)
-  useImperativeHandle(frame, () => own.current!)
-  usePanelDismiss(own, onClose)
   const sheet = useSheet()
+  // The sheet is another dialog: the caller hears of each.
+  const hold = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      own.current = dialog
+      frame?.(dialog)
+    },
+    [frame],
+  )
+  usePanelDismiss(own, onClose)
   const { anchor, top } = useSheetTop(sheet)
   const dialog = (
     <dialog
       open
-      ref={own}
+      ref={hold}
       aria-labelledby={heading}
       data-theme={sheet ? 'dark' : undefined}
       style={sheet ? { top } : undefined}

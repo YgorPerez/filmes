@@ -20,8 +20,8 @@ function qrPath(url: string) {
   return { d: squares.join(''), size }
 }
 
-/** The code itself: the case's ink on the shelf label's paper, both the
- * same in the dark theme, so any phone camera reads it. */
+/** The code itself, dark on light in both themes, so any phone camera
+ * reads it. */
 function QrCode({ url }: { url: string }) {
   const { d, size } = qrPath(url)
   return (
@@ -30,7 +30,8 @@ function QrCode({ url }: { url: string }) {
       aria-label={SESSION_QR.image}
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
-      className="aspect-square w-full bg-sunken text-case"
+      data-theme="light"
+      className="aspect-square w-full bg-raised text-fg"
     >
       <path d={d} fill="currentColor" />
     </svg>
@@ -63,7 +64,7 @@ function JoinCode({
       </SessionButton>
       <div
         role="status"
-        className="flex flex-col items-center gap-2xs empty:hidden"
+        className="flex flex-col items-center gap-1 empty:hidden"
       >
         {shown && (
           <>
@@ -98,14 +99,14 @@ export function QrDialog({
   const [shown, setShown] = useState(false)
   return (
     <ModalDialog open onClose={onClose} look="cover" labelledBy={heading}>
-      <div className="flex w-full max-w-[560px] flex-col items-center gap-lg text-center">
+      <div className="flex w-full max-w-[560px] flex-col items-center gap-3 text-center">
         <h2 id={heading} className="text-display font-stretch-condensed">
           {SESSION_QR.title}
         </h2>
         <p className="text-fg-2">{SESSION_QR.lead}</p>
         {/* The code's lines take their room from the QR's. */}
         <div
-          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-440px))]' : 'max-w-[min(100%,calc(100dvh-340px))]'} min-w-[160px] rounded-md border border-line bg-sunken p-sm`}
+          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-440px))]' : 'max-w-[min(100%,calc(100dvh-340px))]'} min-w-[160px] rounded-md border border-line bg-sunken p-2`}
         >
           <QrCode url={url} />
         </div>

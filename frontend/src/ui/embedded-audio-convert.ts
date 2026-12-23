@@ -1,6 +1,6 @@
-// A Dolby track the browser cannot play (#2572, map #2567): Brave has no
-// AC-3 or E-AC-3 decoder. Only when the viewer picks such a track does the
-// page load the WASM decoder of @mediabunny/ac3 (FFmpeg's, LGPL-2.1+, in a
+// A track the browser cannot play (#2572, map #2567): Brave has no AC-3 or
+// E-AC-3 decoder, and no browser has DTS or TrueHD (#3128). Only when such a
+// track plays does the page load its WASM decoder (FFmpeg's, LGPL-2.1+, in a
 // worker of its own), and only when WebCodecs cannot decode it either. The
 // samples go to the browser's own encoder, AAC or else Opus, whichever it
 // encodes and Media Source Extensions play; the video is never touched.
@@ -13,7 +13,18 @@ import {
   type InputAudioTrack,
 } from 'mediabunny'
 
-const DOLBY = new Set<AudioCodec>(['ac3', 'eac3'])
+const ac3 = () => import('@mediabunny/ac3').then((m) => m.registerAc3Decoder())
+const dts = () => import('@mediabunny/dts').then((m) => m.registerDtsDecoder())
+const truehd = () =>
+  import('@mediabunny/truehd').then((m) => m.registerTrueHdDecoder())
+
+/** The codecs a browser may not play, each with what loads its decoder. */
+const DECODERS = new Map<AudioCodec, () => Promise<void>>([
+  ['ac3', ac3],
+  ['eac3', ac3],
+  ['dts', dts],
+  ['truehd', truehd],
+])
 
 /** Each codec the device may encode to, with its MSE name, best first. */
 const OUTPUTS: readonly (readonly [AudioCodec, string])[] = [
@@ -21,13 +32,13 @@ const OUTPUTS: readonly (readonly [AudioCodec, string])[] = [
   ['opus', 'opus'],
 ]
 
-/** Opus encodes only at 48 kHz, and AC-3 is almost always that. */
+/** Opus encodes only at 48 kHz, and a film's sound is almost always that. */
 const SAMPLE_RATE = 48_000
 
 /** Whether the browser plays the track from fragmented MP4 as it is. Only
- * Dolby tracks are ever converted. */
+ * the codecs of `DECODERS` are ever converted. */
 export async function playsNatively(track: InputAudioTrack) {
-  if (!track.codec || !DOLBY.has(track.codec)) return true
+  if (!track.codec || !DECODERS.has(track.codec)) return true
   const codec = await track.getCodecParameterString()
   return !!codec && MediaSource.isTypeSupported(`audio/mp4; codecs="${codec}"`)
 }
@@ -39,20 +50,21 @@ export type Conversion = {
   source(): AudioSampleSource
 }
 
-let decoder: Promise<void> | undefined
+const loaded = new Map<() => Promise<void>, Promise<void>>()
 
-/** The WASM decoder, loaded once per page and only when WebCodecs cannot
- * decode the track. A failed load is tried again on the next switch. */
+/** The track's WASM decoder, loaded once per page and only when WebCodecs
+ * cannot decode the track. A failed load is tried again on the next switch. */
 export async function loadDecoder(track: InputAudioTrack) {
-  if (await track.canDecode()) return
-  decoder ??= import('@mediabunny/ac3').then(
-    (extension) => extension.registerAc3Decoder(),
-    (error: unknown) => {
-      decoder = undefined
+  const load = track.codec && DECODERS.get(track.codec)
+  if (!load || (await track.canDecode())) return
+  const loading =
+    loaded.get(load) ??
+    load().catch((error: unknown) => {
+      loaded.delete(load)
       throw error
-    },
-  )
-  await decoder
+    })
+  loaded.set(load, loading)
+  await loading
 }
 
 /** How this device converts `track`, or undefined when it cannot: no

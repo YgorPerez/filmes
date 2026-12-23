@@ -18,9 +18,6 @@ import { SpoilerFold } from './feed'
 
 const FRIENDS_WATCHED = {
   title: 'Amigos que viram',
-  /** "esta série" on a Série de TV's page (#1043). */
-  empty: (kind: 'film' | 'show' = 'film') =>
-    `Ninguém que você segue registrou ${kind === 'show' ? 'esta série' : 'este filme'}.`,
   average: (n: number) => `Média dos amigos: ${meanStarsLabel(n)}`,
 } as const
 
@@ -176,30 +173,21 @@ function People({
 // "Amigos que viram" (#600, map #459), on the film page: the latest watch of the film the viewer sees in the Histórico of
 // each Pessoa she follows (`friendsWatched`, #1744), newest first, with her Nota, the day, the start of what she thought
 // (folded when it has a Spoiler) and a link to the watch's page (#1743: its own, the Perfil's Histórico has no anchor per
-// watch); then the average of their Notas, which the engine gives with 2 or more.
+// watch); then the average of their Notas, which the engine gives with 2 or more. Nobody she follows watched it: no section.
 //
 // The redesign (#990): the design system's tones; each friend's Nota as a number, the one she chose, so plain text,
 // not the app's amber.
 
-export function FriendsWatched({
-  friends,
-  kind = 'film',
-}: {
-  friends: FriendsWatchedData
-  kind?: 'film' | 'show'
-}) {
+export function FriendsWatched({ friends }: { friends: FriendsWatchedData }) {
+  if (friends.friends.length === 0) return null
   return (
     <section aria-label={FRIENDS_WATCHED.title} className="flex flex-col gap-2">
       <h2 className="text-title-m">{FRIENDS_WATCHED.title}</h2>
-      {friends.friends.length === 0 ? (
-        <p className="text-body-m text-fg-2">{FRIENDS_WATCHED.empty(kind)}</p>
-      ) : (
-        <ul className="flex flex-col">
-          {friends.friends.map((friend) => (
-            <Friend key={friend.entry.id} friend={friend} />
-          ))}
-        </ul>
-      )}
+      <ul className="flex flex-col">
+        {friends.friends.map((friend) => (
+          <Friend key={friend.entry.id} friend={friend} />
+        ))}
+      </ul>
       {friends.average !== null && (
         <p className="text-caption text-fg-2 tabular-nums">
           {FRIENDS_WATCHED.average(friends.average)}

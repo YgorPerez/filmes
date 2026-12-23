@@ -1,3 +1,4 @@
+import { PENDING_EDITS } from '@filmes/finder/edit-words'
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { editLabel, type Edit } from '@filmes/finder/edits'
@@ -134,7 +135,7 @@ function AuthorEdits({ person }: { person: string }) {
   if (rows && !rows.length)
     return synced ? (
       <p role="status" className="px-4 py-2">
-        Alterações sincronizadas.
+        {PENDING_EDITS.synced}
       </p>
     ) : null
   return (
@@ -159,22 +160,20 @@ function EditRow({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span>{editLabel(row)}</span>
-      {row.conflict && (
-        <span>No servidor · {row.current}. Substituir pela sua alteração?</span>
-      )}
+      {row.conflict && <span>{PENDING_EDITS.conflict(row.current)}</span>}
       <Button
         variant="secondary"
         disabled={busy}
         onClick={() => void resolve(true, row)}
       >
-        {row.conflict ? 'Usar minha alteração' : 'Enviar alteração'}
+        {PENDING_EDITS.send(!!row.conflict)}
       </Button>
       <Button
         variant="secondary"
         disabled={busy}
         onClick={() => void resolve(false, row)}
       >
-        {row.conflict ? 'Manter a do servidor' : 'Descartar'}
+        {PENDING_EDITS.discard(!!row.conflict)}
       </Button>
     </div>
   )
@@ -195,7 +194,7 @@ function EditChoices({
 }) {
   return (
     <aside
-      className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-surface p-4"
+      className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-raised p-4"
       aria-label="Alterações pendentes"
     >
       {!rows ? (
@@ -204,7 +203,7 @@ function EditChoices({
         </a>
       ) : (
         <p role="status">
-          Salvo neste aparelho. Envio automático quando houver conexão.
+          {PENDING_EDITS.kept}. Envio automático quando houver conexão.
         </p>
       )}
       {rows?.map((row) => (
@@ -212,16 +211,13 @@ function EditChoices({
       ))}
       {logout && (
         <div className="flex flex-wrap gap-2">
-          <p>
-            Para enviar e sair, conecte-se à internet. Trocar de perfil mantém
-            suas alterações.
-          </p>
+          <p>{PENDING_EDITS.leave.note}</p>
           <Button
             variant="secondary"
             disabled={!rows || busy || rows.some((row) => row.conflict)}
             onClick={() => void resolve(true)}
           >
-            Enviar e sair
+            {PENDING_EDITS.leave.send}
           </Button>
           <Button
             variant="secondary"
@@ -229,13 +225,13 @@ function EditChoices({
             onClick={() => {
               if (
                 window.confirm(
-                  'Descartar suas alterações pendentes e sair? Não é possível desfazer.',
+                  `${PENDING_EDITS.leave.confirm} ${PENDING_EDITS.leave.final}`,
                 )
               )
                 void resolve(false)
             }}
           >
-            Descartar e sair
+            {PENDING_EDITS.leave.discard}
           </Button>
           <Button variant="secondary" disabled={busy} onClick={cancel}>
             Cancelar

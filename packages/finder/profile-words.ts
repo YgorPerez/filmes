@@ -2,7 +2,7 @@
 // them, the way to the whole Diário, and the ⋯ of someone else's.
 
 import { shortDate } from './dates.ts'
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 
 export const PROFILE_WORDS = {
   since: (day: string) => `No Finder desde ${shortDate(day)}`,

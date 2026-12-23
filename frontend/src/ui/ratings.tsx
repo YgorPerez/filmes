@@ -76,7 +76,7 @@ import { Chip } from './ds/chip'
 import { PageHeader } from './ds/page-header'
 import { Screen } from './ds/page-head'
 import { ScreenBackLink } from './ds/screen-back-link'
-import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
+import { PosterCover, BlankCover, FilmTitle } from './ds/film-cover'
 import {
   Alert,
   PlainNotice,
@@ -147,13 +147,10 @@ function RatingPending({
 
       action={action}
       onSubmit={onSend}
-      className="flex items-center justify-between gap-md"
+      className="flex items-center justify-between gap-2.5"
     >
       <div className="flex min-w-0 flex-col">
-        <p
-          aria-live="polite"
-          className="font-display text-row-title tabular-nums"
-        >
+        <p aria-live="polite" className="text-title-s tabular-nums">
           {GALLERY_RATING.pending(entries.length - seen, seen, saga)}
         </p>
         {progress !== undefined && (
@@ -239,10 +236,10 @@ function RatingSearch({
   return (
     <section
       aria-labelledby="buscar-notas"
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-2.5"
       id="buscar-catalogo"
     >
-      <h2 id="buscar-notas" className="font-display text-step-title-small">
+      <h2 id="buscar-notas" className="text-title-s">
         {CATALOG_SEARCH.title}
       </h2>
       <CatalogCombobox
@@ -312,8 +309,8 @@ function PickedFilm({
   const label = film.year === null ? title : `${title} (${film.year})`
   const covers = useSearchCovers([film.id])
   return (
-    <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg">
-      <div className="flex items-center gap-md">
+    <div className="flex flex-col gap-2 rounded-md border border-line bg-raised p-3">
+      <div className="flex items-center gap-2.5">
         {pending !== undefined && (
           <Stars rating={pending} className="text-title-m" />
         )}
@@ -431,6 +428,7 @@ export function RatingScreen({
   const { feedback, onAnswer } = usePostedFeedback()
   return (
     <Screen
+      beside
       title={RATINGS.title}
       lead={RATINGS.lead}
       back={{ href: MY_TASTE, label: RATINGS.back }}
@@ -606,7 +604,7 @@ function Rating(props: RatingProps) {
       />
       {!current && <RatingModeLink />}
       {/* After Pronto, with nothing left to send, the bar goes: its
-          button would be a second orange one next to "Pedir filme"
+          button would be a second velvet one next to "Pedir filme"
           (#274). */}
       {!(written !== undefined && !sitting.more && rated0(draft)) && (
         <RatingBar
@@ -775,9 +773,9 @@ function useVoice() {
 function RatingModeLink() {
   const { ratingMode } = RATINGS
   return (
-    <section className="flex flex-col items-start gap-md rounded-card border border-rule bg-surface p-xl">
-      <h2 className="font-display text-step-title-small">{ratingMode.title}</h2>
-      <p className="text-evidence text-pretty text-ink-2">{ratingMode.text}</p>
+    <section className="flex flex-col items-start gap-2.5 rounded-md border border-line bg-raised p-4">
+      <h2 className="text-title-s">{ratingMode.title}</h2>
+      <p className="text-body-m text-pretty text-fg-2">{ratingMode.text}</p>
       <AppLink
         href={RATING_MODE_PATH}
         className={buttonClass({ variant: 'secondary' })}
@@ -828,14 +826,14 @@ function WrittenNote({
   onMore: () => void
 }) {
   return (
-    <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
+    <section className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
       <PlainNotice>{RATINGS.written(written)}</PlainNotice>
       {count >= goal && (
-        <p className="font-hand text-hand-large leading-tight text-ink">
+        <p className="text-title-s leading-tight text-fg">
           {RATINGS.writtenNext}
         </p>
       )}
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-2">
         <AppLink href="/sessoes/nova" className={buttonClass()}>
           {RATINGS.ask}
         </AppLink>
@@ -850,11 +848,9 @@ function WrittenNote({
 /** The goal reached in this sitting: said once, then the card again. */
 function GoalBlock({ goal, onMore }: { goal: number; onMore: () => void }) {
   return (
-    <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
-      <p className="font-hand text-hand-large leading-tight text-ink">
-        {RATINGS.goal(goal)}
-      </p>
-      <p className="text-ink-2">{RATINGS.goalLead}</p>
+    <section className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
+      <p className="text-title-s leading-tight text-fg">{RATINGS.goal(goal)}</p>
+      <p className="text-fg-2">{RATINGS.goalLead}</p>
       <Button variant="secondary" className="self-start" onClick={onMore}>
         {RATINGS.more}
       </Button>
@@ -878,13 +874,9 @@ function LastTaken({
   const title =
     entry?.title ?? queue.films.find((f) => f.id === id)?.title ?? id
   return (
-    <div className="-mb-lg flex min-h-touch items-center gap-md">
-      {entry ? (
-        <span key={draft.history.length} className="motion-safe:animate-stick">
-          <Stars rating={entry.rating} className="text-title-m" />
-        </span>
-      ) : null}
-      <span className="min-w-0 flex-1 truncate text-meta text-ink-2">
+    <div className="-mb-3 flex min-h-control items-center gap-2.5">
+      {entry ? <Stars rating={entry.rating} className="text-title-m" /> : null}
+      <span className="min-w-0 flex-1 truncate text-caption text-fg-2">
         {entry ? RATINGS.lastRated(title) : RATINGS.lastSkipped(title)}
       </span>
       <Button
@@ -910,24 +902,21 @@ function DraftList({
   const rated = Object.entries(draft.ratings)
   if (rated.length === 0) return null
   return (
-    <section aria-labelledby="minhas-notas" className="flex flex-col gap-xs">
-      <h2
-        id="minhas-notas"
-        className="font-display text-label text-ink-2 uppercase"
-      >
+    <section aria-labelledby="minhas-notas" className="flex flex-col gap-1.5">
+      <h2 id="minhas-notas" className="text-overline text-fg-2 uppercase">
         {RATINGS.draft}
       </h2>
       <ul className="flex flex-col">
         {rated.map(([id, entry]) => (
           <li
             key={id}
-            className="flex items-center gap-lg border-rule py-sm not-first:border-t"
+            className="flex items-center gap-3 border-line py-2 not-first:border-t"
           >
             <span aria-hidden="true">
               <Stars rating={entry.rating} className="w-14 text-title-m" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-display text-row-title">{entry.title}</span>
+              <span className="text-title-s">{entry.title}</span>
               <Meta
                 parts={[yearText(entry.year), RATINGS.rate(entry.rating)]}
               />
@@ -956,8 +945,8 @@ type RatingBarProps = {
 
 /** The bar stuck to the bottom in place of the tabs (the one action bar, #943): the last Notas
  * of the draft on small discs, how many she has toward the goal, and
- * Pronto, the screen's one orange button, which posts the draft. With nothing to send, Pronto is a
- * plain option, not the orange (#274), and says so instead of posting. */
+ * Pronto, the screen's one velvet button, which posts the draft. With nothing to send, Pronto is a
+ * plain option, not the velvet (#274), and says so instead of posting. */
 function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
   const rated = Object.entries(draft.ratings)
   const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
@@ -966,7 +955,7 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
     <section
       data-action-bar=""
       aria-label={RATINGS.bar}
-      className="sticky bottom-0 z-10 flex flex-col gap-2xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+      className="sticky bottom-0 z-10 flex flex-col gap-1 rounded-t-md border-x border-t border-line bg-raised px-3 pt-2 pb-sheet-foot"
     >
       <MutationForm
         submit={rateSubmit}
@@ -975,7 +964,7 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
         )}
 
         action="/notas/enviar"
-        className="flex items-center justify-between gap-md"
+        className="flex items-center justify-between gap-2.5"
         onSubmit={(event) => {
           if (rated.length === 0) {
             event.preventDefault()
@@ -1001,7 +990,7 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
         </Button>
       </MutationForm>
       {empty && rated.length === 0 && (
-        <p className="text-meta text-ink">{RATINGS.nothing}</p>
+        <p className="text-caption text-fg">{RATINGS.nothing}</p>
       )}
       <PostFailed failed={failed} />
     </section>
@@ -1022,7 +1011,7 @@ function Progress({
   const last = draft.history.findLast((id) => id in draft.ratings)
   const rating = last === undefined ? undefined : draft.ratings[last]?.rating
   return (
-    <div className="flex min-w-0 items-center gap-md">
+    <div className="flex min-w-0 items-center gap-2.5">
       {rating !== undefined && (
         <span aria-hidden="true" className="shrink-0">
           <Stars rating={rating} className="text-title-m" />
@@ -1030,7 +1019,7 @@ function Progress({
       )}
       <span
         aria-label={RATINGS.progressLabel(count, goal)}
-        className="font-display text-row-title whitespace-nowrap tabular-nums"
+        className="text-title-s whitespace-nowrap tabular-nums"
       >
         {RATINGS.progress(count, goal)}
       </span>
@@ -1038,7 +1027,7 @@ function Progress({
   )
 }
 
-/** The film to rate: on its tape (the poster, or the title on the cover),
+/** The film to rate: on its cover (the poster, or the title on the cover),
  * the Portuguese title with the original under it, the directors, the
  * year and the runtime, the synopsis in two lines, the genres; then the
  * one scale in stars (`StarScale`, #2964). A tap on a half is the Nota;
@@ -1072,10 +1061,10 @@ function FilmCardView({
         event.preventDefault()
         onRate(rating)
       }}
-      className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl pt-2xl"
+      className="flex flex-col gap-3.5 rounded-md border border-line bg-raised p-4"
     >
-      <div className="flex gap-xl">
-        <TapeCase
+      <div className="flex gap-3.5">
+        <BlankCover
           className="w-[96px] sm:w-[120px]"
           cover={
             <PosterCover
@@ -1089,7 +1078,7 @@ function FilmCardView({
         />
         <CardDetails film={film} card={card} titleRef={titleRef} />
       </div>
-      <div className="border-t border-rule pt-xl">
+      <div className="border-t border-line pt-3.5">
         <StarScale
           value={pending ?? rated ?? null}
           hint={rated === undefined ? undefined : RATINGS.ratedNow(rated)}
@@ -1115,15 +1104,15 @@ function CardDetails({
   const directors = card?.directors ?? film.directors
   const runtime = card?.runtime ?? film.runtime
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-sm">
-      <div className="flex flex-col gap-2xs">
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex flex-col gap-1">
         <FilmTitle
           as="h2"
           titleRef={titleRef}
           tabIndex={-1}
           title={shown}
           original={original}
-          titleClassName="font-display text-title-m outline-none"
+          titleClassName="text-title-m outline-none"
         />
       </div>
       <Meta
@@ -1134,10 +1123,10 @@ function CardDetails({
         ]}
       />
       {card?.synopsis && (
-        <p className="line-clamp-2 text-meta text-ink-2">{card.synopsis}</p>
+        <p className="line-clamp-2 text-caption text-fg-2">{card.synopsis}</p>
       )}
       {film.genres.length > 0 && (
-        <div className="flex flex-wrap gap-xs">
+        <div className="flex flex-wrap gap-1.5">
           {film.genres.map((genre) => (
             <Chip key={genre}>{genre}</Chip>
           ))}
@@ -1477,7 +1466,7 @@ function AgeAsk({ view }: { view: Page }) {
           action="nascimento"
           label={PERSON_CHILD_AGE.title}
           busy={PERSON_CHILD_AGE.saving}
-          className="flex flex-col gap-md"
+          className="flex flex-col gap-2.5"
         >
           <ActionTextField
             name="ano"
@@ -1487,7 +1476,7 @@ function AgeAsk({ view }: { view: Page }) {
             label={PERSON_CHILD_AGE.label}
             hint={PERSON_CHILD_AGE.hint}
           />
-          <div className="flex flex-wrap items-center gap-sm">
+          <div className="flex flex-wrap items-center gap-2">
             <Submit variant="commit">{PERSON_CHILD_AGE.save}</Submit>
             <Button variant="quiet" onClick={shutNow}>
               {ageAsk.notChild(view.name)}

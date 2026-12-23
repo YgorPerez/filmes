@@ -333,7 +333,9 @@ export function Manage({
       )}
       <PageTitle>
         {personal
-          ? PROFILE_TITLES[shown] + (data ? '' : ' · @' + personal)
+          ? PROFILE_TITLES[shown] +
+            // On the phone the words under it name her.
+            (data || !television ? '' : ' · @' + personal)
           : (data?.name ?? part ?? SETTINGS.household.title)}
       </PageTitle>
       {message !== '' && (
@@ -350,7 +352,7 @@ export function Manage({
           {personal && !television && (
             <>
               <Text className={body}>
-                Entre na conta de @{personal} para editar este perfil ou
+                Entre na Conta de @{personal} para editar este perfil ou
                 autorize em outro celular.
               </Text>
               {pairing && (
@@ -372,7 +374,7 @@ export function Manage({
                     ? 'Verificando…'
                     : pairing
                       ? 'Já entrei'
-                      : 'Entrar na conta'}
+                      : 'Entrar na Conta'}
                 </Text>
               </Choice>
               <Choice quiet onPress={() => setManual(!manual)}>

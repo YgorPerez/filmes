@@ -28,12 +28,10 @@ const filmHeaderMeta = {
       imdb: 8.2,
       imdbVotes: '120 mil votos',
       predicted: 8.9,
-      synopsis:
-        'Rio de Janeiro, 1971. Eunice Paiva vê a vida da família virar quando o marido, o ex-deputado Rubens Paiva, é levado pelos militares e não volta.',
     },
-    actions: (
+    children: (
       <>
-        <Button icon="bookmark">Quero ver</Button>
+        <Button size="lg">Assistir</Button>
         <Button variant="secondary" icon="eye">
           Já vi
         </Button>
@@ -186,7 +184,7 @@ export const FilmRowListDark: FilmRowStory = {
   ),
 }
 
-// A film's tape on the Link da Sessão: the poster, or the title without one.
+// A film's cover on the Link da Sessão: the poster, or the title without one.
 
 const filmCoverMeta = {
   component: FilmCover,
@@ -210,7 +208,7 @@ export const FilmCoverWithTitle: FilmCoverStory = {
   },
 }
 
-/** A narrow tape writes the title too, set smaller: never a lone initial,
+/** A narrow cover writes the title too, set smaller: never a lone initial,
  * which beside a rank reads as a number ("O" as 0, #1225). */
 export const FilmCoverSmall: FilmCoverStory = {
   render: (args) => <filmCoverMeta.component {...args} />,
@@ -237,8 +235,8 @@ export const FilmCoverBrokenPoster: FilmCoverStory = {
   },
 }
 
-/** A narrow tape, the Feed's 64px: a long title wraps at word breaks and
- * shrinks with the tape, from its top, never cut inside a word ("Noir
+/** A narrow cover, the Feed's 64px: a long title wraps at word breaks and
+ * shrinks with the cover, from its top, never cut inside a word ("Noir
  * essenci", #1105). */
 export const FilmCoverNarrowLongTitle: FilmCoverStory = {
   render: (args) => <filmCoverMeta.component {...args} />,
@@ -533,9 +531,9 @@ export const AvatarLarge: AvatarStory = {
 export const AvatarColors: AvatarStory = {
   args: avatarMeta.args,
   render: () => (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {[false, true].map((hollow) => (
-        <div key={String(hollow)} className="flex items-center gap-sm">
+        <div key={String(hollow)} className="flex items-center gap-2">
           {PEOPLE.map((person) => (
             <Avatar key={person.name} person={person} hollow={hollow} />
           ))}

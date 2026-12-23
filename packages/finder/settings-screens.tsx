@@ -86,7 +86,7 @@ export function YouMenuPage({
   const title = <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
   return (
     <>
-      {back && <BackLink preferred={!start} onPress={back} />}
+      {back && <BackLink label="Início" preferred={!start} onPress={back} />}
       {rows.preview ? (
         <Button
           variant="quiet"

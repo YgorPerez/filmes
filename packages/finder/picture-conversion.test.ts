@@ -50,3 +50,21 @@ void test('a page that fell behind the film stops offering it until it loads aga
   const reloaded = await page(t, DESKTOP, 8)
   assert.deepEqual(reloaded.convertedPictures(), ['HEVC'])
 })
+
+void test('a computer that takes 10-bit frames and has WebGL converts HDR too', async (t) => {
+  const browser = {
+    VideoFrame: class {
+      close() {}
+    },
+    OffscreenCanvas: class {
+      getContext = () => ({ getExtension: () => null })
+    },
+  }
+  Object.assign(globalThis, browser)
+  t.after(() => {
+    for (const name of Object.keys(browser))
+      Reflect.deleteProperty(globalThis, name)
+  })
+  const computer = await page(t, DESKTOP, 8)
+  assert.deepEqual(computer.convertedPictures(), ['HEVC', 'HDR'])
+})

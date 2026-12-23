@@ -39,7 +39,7 @@ import {
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
 import { PlaybackTerms } from './playback-terms'
-import { SuppliedMedia } from './supplied-media'
+import { type MediaLook, SuppliedMedia } from './supplied-media'
 import {
   HeldContinuation,
   OpenInFinder,
@@ -50,14 +50,15 @@ import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, HEAD_COLUMN } from './ds/button-class'
+import { cx } from './ds/cx'
 import { TextField } from './ds/field'
 import { TextArea } from './ds/text-area'
 import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
-import { REMOVE_CONTINUE } from './remove-continue'
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { FILM_WATCH } from './watch-labels'
 import { removeFromContinue } from '#/content/continue-watching'
 
@@ -187,39 +188,6 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
   )
 }
 
-export function EpisodeAction({
-  playing,
-  select,
-  advance,
-  episode,
-  ...playback
-}: FilmPlayerProps & {
-  playing: boolean
-  select: () => void
-  episode: NonNullable<FilmPlayerProps['episode']>
-}) {
-  return playing ? (
-    <FilmPlayer
-      key={episode.episodeId}
-      {...playback}
-      episode={episode}
-      advance={advance}
-    />
-  ) : (
-    <Button
-      variant="secondary"
-      aria-label={episodePlayLabel({
-        code: episode.code,
-        title: playback.details?.episodeTitle,
-      })}
-      onClick={select}
-    >
-      <PlayIcon />
-      {episodePlayLabel({ code: episode.code })}
-    </Button>
-  )
-}
-
 // The skin (#1939) and its engines load only when a source arrives to play.
 const FinderPlayer = lazy(() => import('./finder-player'))
 
@@ -285,7 +253,7 @@ export function AfterFilm(props: FilmPlayerProps) {
   }
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
-    <section className="grid gap-sm">
+    <section className="grid gap-2">
       <p>{details?.title}</p>
       {responseSession ? (
         <a
@@ -317,14 +285,38 @@ export function AfterFilm(props: FilmPlayerProps) {
   )
 }
 
+/** What the player says once the episode or the film is over. */
+function seenLine(
+  player: ReturnType<typeof usePlayer>,
+  viewing: ReturnType<typeof useViewing>,
+  playback: FilmPlayerProps,
+) {
+  if (player.finished) return 'Episódio visto.'
+  // Without a retry there is nothing to press: only the line.
+  return playback.episode && !viewing.retry && viewing.message
+}
+
+function Seen({
+  slot,
+  children,
+}: {
+  slot?: HTMLElement | null
+  children: ReactNode
+}) {
+  if (!slot) return <p role="status">{children}</p>
+  return createPortal(<span role="status">{children}</span>, slot)
+}
+
 function ViewingOutcome({
   player,
   viewing,
   playback,
+  slot,
 }: {
   player: ReturnType<typeof usePlayer>
   viewing: ReturnType<typeof useViewing>
   playback: FilmPlayerProps
+  slot?: HTMLElement | null
 }) {
   if (
     player.ended &&
@@ -332,7 +324,8 @@ function ViewingOutcome({
     (playback.responseSession || playback.shared?.session)
   )
     return <AfterFilm {...playback} />
-  if (player.finished) return <p role="status">Episódio visto.</p>
+  const seen = seenLine(player, viewing, playback)
+  if (seen) return <Seen slot={slot}>{seen}</Seen>
   return <ViewingPrompt viewing={viewing} />
 }
 
@@ -341,12 +334,8 @@ function ViewingOutcome({
 const readSpeech: SpeechReader = (request) =>
   import('./speech-reading').then((reading) => reading.readSpeech(request))
 
-/** Assistir's width on a title's page: the phone's whole column, and a
- * button's own from the tablet up. */
-export const PLAY_WIDTH = 'w-full min-[560px]:max-w-88'
-
 /** What the player offers besides Assistir, in `slot` when the page gives
- * one (its Mais, #2829: null until it is drawn), else under the player. */
+ * one (its ⋯, #2948: null until it is drawn), else under the player. */
 function Extras({
   slot,
   children,
@@ -358,15 +347,52 @@ function Extras({
   return slot && createPortal(children, slot)
 }
 
+/** In an episode's card (#2976), what stands in the picture's place while
+ * nothing plays: the still again, or, at the same size, what failed and the
+ * ways out of it. */
+function InPicture({
+  player,
+  still,
+  children,
+}: {
+  player: ReturnType<typeof usePlayer>
+  still: Still
+  children: ReactNode
+}) {
+  if (!toldFailure(player) && !player.torrents)
+    return still(() => void player.play(0))
+  return (
+    <div className="flex aspect-video w-full flex-col items-start justify-center gap-group rounded-md bg-sunken p-gutter">
+      {children}
+    </div>
+  )
+}
+
+/** Draws an episode's picture, with its play button. */
+type Still = (play: () => void) => ReactNode
+
+export type FilmPlayerSlots = {
+  /** Where her own media and the download go (`Extras`). */
+  extras?: HTMLElement | null
+  /** How that place draws them. */
+  extrasLook?: MediaLook
+  /** An episode's card: its picture, whose place the video takes. */
+  still?: Still
+  /** Where the card says the episode was seen, on a line it already has. */
+  outcome?: HTMLElement | null
+  /** Her own file or link took the picture's place. */
+  onSupplied?: () => void
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
+  still,
+  extrasLook: look = still && 'sheet',
+  outcome,
+  onSupplied,
   ...props
-}: FilmPlayerProps & {
-  fullWidth?: boolean
-  /** Where her own media and the download go (`Extras`). */
-  extras?: HTMLElement | null
-}) {
+}: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress, readSpeech)
   const removal = useRemoval(props)
@@ -374,15 +400,26 @@ export function FilmPlayer({
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = props
+  // A Fonte she tries from the list waits there, not in a player.
+  const opened = source
+    ? !player.failure?.mediaFailed
+    : player.pending && !player.torrents
+  const inPicture = !opened && still
+  const actions = (
+    <SourceActions
+      fullWidth={fullWidth}
+      player={player}
+      household={props.household}
+      episode={props.episode?.code}
+      {...removal}
+    />
+  )
   return (
     <div
       data-playing={source || player.pending ? true : undefined}
-      className="flex flex-col items-start gap-3"
+      className="flex w-full flex-col items-start gap-3"
     >
-      {/* A Fonte she tries from the list waits there, not in a player. */}
-      {(source
-        ? !player.failure?.mediaFailed
-        : player.pending && !player.torrents) && (
+      {opened && (
         <Suspense
           fallback={
             <div className="aspect-video w-full rounded-md bg-sunken" />
@@ -413,17 +450,24 @@ export function FilmPlayer({
           />
         </Suspense>
       )}
+      {inPicture && (
+        <InPicture player={player} still={inPicture}>
+          {actions}
+        </InPicture>
+      )}
       {notice}
-      <SourceActions
-        fullWidth={fullWidth}
-        player={player}
-        household={props.household}
-        episode={props.episode?.code}
-        {...removal}
-      />
+      {!inPicture && actions}
       <Extras slot={extras}>
-        <SuppliedMedia playing={source?.url} supply={player.supply} />
-        <PhoneDownload {...props} />
+        <SuppliedMedia
+          playing={source?.url}
+          look={look}
+          supply={(url) => {
+            player.supply(url)
+            onSupplied?.()
+          }}
+        />
+        {/* An episode's sheet has its own, before the player is there. */}
+        {!still && <PhoneDownload {...props} look={look} />}
       </Extras>
       {/* The player's own notice says the same while it is open (#3004). */}
       {!player.languageElsewhere && (
@@ -440,7 +484,12 @@ export function FilmPlayer({
           continueAgain={player.continueAgain}
         />
       )}
-      <ViewingOutcome player={player} viewing={viewing} playback={props} />
+      <ViewingOutcome
+        player={player}
+        viewing={viewing}
+        playback={props}
+        slot={outcome}
+      />
       <PlaybackTerms
         open={player.failure?.terms === true}
         people={props.shared?.viewers ?? [{ person: props.person }]}
@@ -457,9 +506,12 @@ export function FilmPlayer({
   )
 }
 
-/** Where play starts and, for her own film, Remover de Continuar
- * assistindo (#2030): once removed, it plays from the start. */
-function PhoneDownload(props: FilmPlayerProps) {
+export function PhoneDownload({
+  look,
+  ...props
+}: FilmPlayerProps & {
+  look?: MediaLook
+}) {
   return (
     <PairedDownload
       season={props.episode?.season}
@@ -471,11 +523,20 @@ function PhoneDownload(props: FilmPlayerProps) {
         props.shared?.session,
       ])}
       button={(label, run) => (
-        <Button variant="secondary" onClick={run}>
+        <Button
+          variant={look === 'menu' ? 'menu' : 'secondary'}
+          icon={look && look !== 'sheet' ? 'install' : undefined}
+          className={cx(look === 'sheet' && 'min-h-12', look && 'w-full')}
+          onClick={run}
+        >
           {label}
         </Button>
       )}
-      message={(text) => <p role="status">{text}</p>}
+      message={(text) => (
+        <p role="status" className={look === 'menu' ? 'px-3 py-2' : undefined}>
+          {text}
+        </p>
+      )}
       request={async (body) => {
         const { household, person, film, episode, shared } = props
         const result = await fetch(
@@ -502,6 +563,8 @@ function PhoneDownload(props: FilmPlayerProps) {
   )
 }
 
+/** Where play starts and, for her own film, Remover de Continuar
+ * assistindo (#2030): once removed, it plays from the start. */
 function useRemoval(props: FilmPlayerProps) {
   const [removed, setRemoved] = useState(false)
   const start = removed ? 0 : props.position
@@ -673,14 +736,20 @@ function PlayRow({
           </Button>
         </>
       ) : (
-        <Button className={fullWidth ? PLAY_WIDTH : undefined} onClick={play}>
-          <PlayIcon />
-          {start
-            ? 'Continuar de ' + clockText(start)
-            : episode
-              ? episodePlayLabel({ code: episode })
-              : 'Assistir filme'}
-        </Button>
+        <div className={fullWidth ? HEAD_COLUMN : 'contents'}>
+          <Button
+            size={fullWidth ? 'lg' : 'md'}
+            className={fullWidth ? 'w-full' : undefined}
+            onClick={play}
+          >
+            <PlayIcon />
+            {start
+              ? 'Continuar de ' + clockText(start)
+              : episode
+                ? episodePlayLabel({ code: episode })
+                : 'Assistir filme'}
+          </Button>
+        </div>
       )}
       {onRemove && (
         <RemoveFromContinue

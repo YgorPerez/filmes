@@ -353,7 +353,7 @@ export function CsvMapper({
         action={target}
         upload
         label={CSV_MAPPER.title}
-        className="flex flex-col gap-xl"
+        className="flex flex-col gap-3.5"
       >
         {(busy) => (
           <>
@@ -409,12 +409,10 @@ type State = ReturnType<typeof useMapping>
 /** The kind, each column and the scale. */
 function Mapping({ state, columns }: { state: State; columns: string[] }) {
   return (
-    <div className="flex flex-col gap-lg">
-      <fieldset className="flex flex-col gap-xs">
-        <legend className="mb-xs font-display text-field-label">
-          {CSV_MAPPER.kind}
-        </legend>
-        <div className="flex flex-wrap gap-xs">
+    <div className="flex flex-col gap-3">
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-control-s">{CSV_MAPPER.kind}</legend>
+        <div className="flex flex-wrap gap-1.5">
           {(Object.keys(CSV_KINDS) as CsvKindField[]).map((kind) => (
             <Option
               key={kind}
@@ -429,8 +427,8 @@ function Mapping({ state, columns }: { state: State; columns: string[] }) {
           ))}
         </div>
       </fieldset>
-      <p className="text-evidence text-ink-2">{CSV_MAPPER.filmColumns}</p>
-      <div className="grid gap-lg min-[480px]:grid-cols-2">
+      <p className="text-body-m text-fg-2">{CSV_MAPPER.filmColumns}</p>
+      <div className="grid gap-3 min-[480px]:grid-cols-2">
         {(Object.keys(CSV_COLUMNS) as CsvColumn[])
           .filter((of) => of !== 'rating' || state.kind !== 'lista')
           .map((of) => (
@@ -500,7 +498,7 @@ const filmCell = (row: PreviewRow) =>
       title={row.film.title}
       original={row.film.originalTitle}
       year={row.film.year}
-      originalClassName="text-ink-2"
+      originalClassName="text-fg-2"
     />
   ) : (
     CSV_MAPPER.status[row.status === 'outside' ? 'outside' : 'queued']
@@ -517,7 +515,7 @@ function Counters({ total, counts }: { total: number; counts: Counts }) {
   return (
     <ul
       aria-label={CSV_MAPPER.counts(total)}
-      className="grid grid-cols-[repeat(auto-fill,minmax(10rem,15rem))] gap-sm"
+      className="grid grid-cols-[repeat(auto-fill,minmax(10rem,15rem))] gap-2"
     >
       {shown.map((key) => (
         <li key={key}>
@@ -550,20 +548,20 @@ function Preview({
 }) {
   const id = useId()
   return (
-    <div className="flex flex-col gap-md">
-      <h3 id={id} className="font-display text-row-title">
+    <div className="flex flex-col gap-2.5">
+      <h3 id={id} className="text-title-s">
         {CSV_MAPPER.previewTitle(rows.length, total)}
       </h3>
       <Counters total={total} counts={counts} />
       <div className="scrollbar-pointer overflow-x-auto">
-        <table aria-labelledby={id} className="w-full text-left text-meta">
+        <table aria-labelledby={id} className="w-full text-left text-caption">
           <thead>
-            <tr className="text-ink-2">
+            <tr className="text-fg-2">
               {Object.entries(CSV_MAPPER.head).map(([key, head]) => (
                 <th
                   key={key}
                   scope="col"
-                  className={`py-2xs pr-md font-normal ${ON_PHONE_HIDDEN.has(key) ? HIDDEN_ON_PHONE : ''}`}
+                  className={`py-1 pr-2.5 font-normal ${ON_PHONE_HIDDEN.has(key) ? HIDDEN_ON_PHONE : ''}`}
                 >
                   {head}
                 </th>
@@ -572,18 +570,16 @@ function Preview({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.line} className="border-t border-rule">
-                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>
+              <tr key={row.line} className="border-t border-line">
+                <td className={`py-1 pr-2.5 tabular-nums ${HIDDEN_ON_PHONE}`}>
                   {row.line}
                 </td>
-                <td className="py-2xs pr-md">{inFile(row)}</td>
-                <td className="py-2xs pr-md tabular-nums">
-                  {row.rating ?? ''}
-                </td>
-                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>
+                <td className="py-1 pr-2.5">{inFile(row)}</td>
+                <td className="py-1 pr-2.5 tabular-nums">{row.rating ?? ''}</td>
+                <td className={`py-1 pr-2.5 tabular-nums ${HIDDEN_ON_PHONE}`}>
                   {CSV_MAPPER.date(row.date)}
                 </td>
-                <td className="py-2xs pr-md">{filmCell(row)}</td>
+                <td className="py-1 pr-2.5">{filmCell(row)}</td>
               </tr>
             ))}
           </tbody>
@@ -638,11 +634,11 @@ function FileRow({
   stepHref?: string
 }) {
   return (
-    <li className="flex flex-col gap-sm py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-rule">
-      <p className="text-evidence">
-        <span className="font-display text-step-title-small">{name}</span>
+    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-line">
+      <p className="text-body-m">
+        <span className="text-title-s">{name}</span>
         {': '}
-        <span className="text-ink-2">{what}</span>
+        <span className="text-fg-2">{what}</span>
       </p>
       <AppLink
         href={href}
@@ -654,7 +650,7 @@ function FileRow({
       >
         {download}
       </AppLink>
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         {stepHref === undefined ? (
           step
         ) : (
@@ -735,7 +731,7 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
           values={{ acao: 'trakt-enviar' }}
           action={`/importar/${encodeURIComponent(slug)}/acao?de=trakt`}
           label={trakt.submit}
-          className="flex flex-col gap-md"
+          className="flex flex-col gap-2.5"
         >
           {(busy) => (
             <>
@@ -751,8 +747,8 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
         </ValidatedForm>
       ) : (
         // The line and, next to it, the way to do what it asks (#1363).
-        <div className="flex flex-col gap-md">
-          <p className="text-evidence text-ink-2">{trakt.connect}</p>
+        <div className="flex flex-col gap-2.5">
+          <p className="text-body-m text-fg-2">{trakt.connect}</p>
           <AppLink
             href={TRAKT_PATH}
             aria-label={trakt.connectLabel}
@@ -784,7 +780,7 @@ function ImdbExport({ slug }: { slug: string }) {
       >
         {imdb.download}
       </AppLink>
-      <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
+      <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
         {imdb.steps.map((step) => (
           <li key={step}>{step}</li>
         ))}
@@ -819,12 +815,13 @@ export function PersonExportScreen({
   const name = known ? page.name : slug
   return (
     <Screen
+      beside
       title={IMPORT_EXPORT.screen.title(name, own)}
       lead={known ? IMPORT_EXPORT.screen.lead(name, own) : undefined}
       back={{ href: importsPath(slug, own), label: IMPORT_EXPORT.screen.back }}
     >
       {known ? (
-        <div className="flex flex-col gap-3xl">
+        <div className="flex flex-col gap-5.5">
           {refusal && <Alert>{PERSON_IMPORTS.refusals[refusal]}</Alert>}
           {done && (
             <Notice tone="ok">
@@ -949,7 +946,7 @@ export function TraktSync({
         <AppLink
           href={TRAKT_PATH}
           className={buttonClass({
-            // The Letterboxd upload is the page's one orange button.
+            // The Letterboxd upload is the page's one velvet button.
             variant: 'secondary',
             className: 'self-start',
           })}
@@ -1072,7 +1069,7 @@ function UserForm({
       values={{ acao: 'trakt' }}
       action={action}
       label={TRAKT_SYNC.readLabel}
-      className="flex flex-col gap-xl"
+      className="flex flex-col gap-3.5"
     >
       {(busy) => (
         <>
@@ -1087,7 +1084,7 @@ function UserForm({
             />
           </FieldLabel>
           {!own && (
-            <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
+            <label className="flex min-h-control cursor-pointer items-start gap-2.5 rounded-md bg-sunken p-3">
               <Checkbox name="consentimento" value="sim" required />
               <span>{TRAKT_SYNC.consent(name)}</span>
             </label>
@@ -1122,7 +1119,7 @@ export function ServiceGuides({ open }: { open?: string } = {}) {
             rule={index > 0}
             open={service === open}
           >
-            <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
+            <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
               {steps.map((step, index) => (
                 <li key={step}>
                   {index === 0 && href !== null ? (

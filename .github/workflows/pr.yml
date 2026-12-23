@@ -543,10 +543,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The e2e's key (`e2e/servers.ts`), which seals nothing secret.
+      # The e2e's key (`e2e/servers.ts`), which seals nothing secret, and the
+      # extension's address (`e2e/build-app.ts`), without which no offer shows.
       - name: Build
         env:
           FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key
+          FINDER_EXTENSION: e2e-extension
         run: pnpm build
 
       # The nightly checks out branches from before the script (#2999).

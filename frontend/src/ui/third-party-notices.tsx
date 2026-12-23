@@ -2,7 +2,7 @@ import { NOTICES } from 'virtual:third-party-notices'
 import type { Notice } from '../../scripts/third-party-notices'
 import { CREDITS_PATH } from '#/content/paths'
 import { AppLink } from './ds/button'
-import { TextColumn } from './legal-page'
+import { ENTRIES, TextColumn } from './legal-page'
 
 // `/creditos/bibliotecas` (#2591): the libraries the player loads only when a file needs them, each with its license
 // text word for word, as the build found it in the installed package (`scripts/third-party-notices.ts`). A binary
@@ -26,11 +26,11 @@ const LINK =
 
 function Texts({ notice }: { notice: Notice }) {
   return notice.texts.map(({ title, text }) => (
-    <details key={title} className="flex flex-col gap-xs">
-      <summary className="min-h-touch cursor-pointer content-center text-fg-2">
+    <details key={title} className="flex flex-col gap-1.5">
+      <summary className="min-h-control cursor-pointer content-center text-fg-2">
         {PAGE.license}: {title}
       </summary>
-      <pre className="max-h-[60vh] overflow-auto rounded-sm bg-rule/30 p-md text-source whitespace-pre-wrap">
+      <pre className="max-h-[60vh] overflow-auto rounded-sm bg-line/30 p-2.5 text-caption whitespace-pre-wrap">
         {text}
       </pre>
     </details>
@@ -73,7 +73,7 @@ function Entry({ notice, nested }: { notice: Notice; nested?: boolean }) {
       {notice.includes.length > 0 && (
         <ul
           aria-label={`${PAGE.includes}: ${notice.name}`}
-          className="flex flex-col gap-lg pl-lg"
+          className="flex flex-col gap-3 pl-3"
         >
           {notice.includes.map((part) => (
             <Entry key={part.name} notice={part} nested />
@@ -87,13 +87,8 @@ function Entry({ notice, nested }: { notice: Notice; nested?: boolean }) {
 /** The page itself, the column under the bar. */
 export function ThirdPartyNotices() {
   return (
-    <TextColumn
-      title={PAGE.title}
-      lead={PAGE.lead}
-      back={BACK}
-      className="gap-6"
-    >
-      <ul aria-label={PAGE.libraries} className="flex flex-col gap-4">
+    <TextColumn title={PAGE.title} lead={PAGE.lead} back={BACK}>
+      <ul aria-label={PAGE.libraries} className={ENTRIES}>
         {NOTICES.map((notice) => (
           <Entry key={notice.name} notice={notice} />
         ))}

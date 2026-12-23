@@ -54,9 +54,10 @@ import {
 } from '@filmes/finder/home'
 
 import { removeFromContinue } from '#/content/continue-watching'
-import { REMOVE_CONTINUE } from './remove-continue'
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
+import { Poster } from './ds/poster'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
@@ -120,16 +121,33 @@ const NEW_SESSION = '/sessoes/nova'
 
 // --- tonight's Sessão -----------------------------------------------------------
 
+/** The small cover that starts a film's line, here and on the visitor's
+ * Início. */
+export function LinePoster({
+  src = null,
+  title,
+}: {
+  src?: string | null
+  title: string
+}) {
+  return (
+    <Poster
+      src={src}
+      title={title}
+      sizes="56px"
+      className="w-14 shrink-0 self-start rounded-sm"
+    />
+  )
+}
+
 /** Tonight's open Sessão she is in (#1417), first on the page: the day,
  * who is in it, its first titles and the way back, the screen's one
  * velvet button. A Dono who opened it an hour ago comes back to it, not
  * to a second request. */
 function TonightSession({
   session: s,
-  today,
 }: {
   session: NonNullable<HomeSessions['tonight']>
-  today: string | null
 }) {
   const { tonight } = HOME
   return (
@@ -142,20 +160,18 @@ function TonightSession({
           {tonight.title}
         </h2>
         <span className="text-caption text-fg-2">
-          {tonight.when(s.date, today, s.people)}
+          {tonight.people(s.people)}
         </span>
       </div>
       {s.films.length > 0 && (
         <ol
           aria-label={tonight.films}
-          className="flex flex-col gap-1 text-body-m"
+          className="flex flex-col gap-2 text-body-m min-[900px]:flex-row min-[900px]:gap-8"
         >
           {s.films.map((title, i) => (
-            <li key={title} className="flex min-w-0 gap-2">
-              <span className="w-4 shrink-0 text-fg-2 tabular-nums">
-                {i + 1}
-              </span>
-              <span className="min-w-0 truncate">{title}</span>
+            <li key={title} className="flex min-w-0 items-center gap-3">
+              <LinePoster src={s.posters?.[i]} title={title} />
+              <span className="min-w-0">{title}</span>
             </li>
           ))}
         </ol>
@@ -372,10 +388,10 @@ function GrowingRow({
   )
 }
 
+const PlaybackFractions = createContext<Record<string, number>>({})
+
 /** A film's page, playing at once. */
 const playPath = (id: string) => filmPath(id) + '#continuar'
-
-const PlaybackFractions = createContext<Record<string, number>>({})
 
 /** What she says of the page's titles from their cards and the hero
  * (#2968); none for a visitor. */
@@ -396,14 +412,19 @@ export function MarkedCards({
 export function FilmCard({
   heading = 'h2',
   film,
-  priority,
+  priority = false,
+  sizes,
 }: {
   film: HomeFilm
   heading?: 'h2' | 'h3'
-  priority: boolean
+  priority?: boolean
+  /** Where it is no shelf's: how wide the poster is. */
+  sizes?: string
 }) {
   const marks = useContext(Marks)
   const visitor = useVisitorSignIn()
+  const isShow = film.kind === 'show'
+  const href = titlePath(film.id, isShow ? 'show' : 'film')
   const card = {
     ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
@@ -412,8 +433,10 @@ export function FilmCard({
     <CardMenu
       film={card}
       row="shelf"
-      href={filmPath(film.id)}
-      playHref={visitor === null ? playPath(film.id) : undefined}
+      href={href}
+      playHref={
+        visitor === null ? (isShow ? href : playPath(film.id)) : undefined
+      }
       marks={marks?.menu(film)}
       actions={() =>
         visitor !== null && (
@@ -422,11 +445,17 @@ export function FilmCard({
       }
     >
       <a
-        href={filmPath(film.id)}
+        href={href}
         aria-label={cardLabel(card)}
         className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard menu film={card} priority={priority} heading={heading} />
+        <FinderCard
+          menu
+          film={card}
+          priority={priority}
+          heading={heading}
+          sizes={sizes}
+        />
       </a>
     </CardMenu>
   )
@@ -762,14 +791,14 @@ function OpenHome({
 }: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
   const { home, shelves, unfinished } = props
   const recommends = useRecommends(props)
-  const { tonight, today } = home.sessions
+  const { tonight } = home.sessions
   return (
     <main className={PAGE}>
       {!tonight && (
         <HomeRecommendation shelves={shelves} unfinished={unfinished} />
       )}
       <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
-        {tonight && <TonightSession session={tonight} today={today} />}
+        {tonight && <TonightSession session={tonight} />}
         <Ask secondary={tonight !== null || recommends} />
         {children}
         <Suspense fallback={null}>

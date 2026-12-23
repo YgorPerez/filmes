@@ -29,7 +29,7 @@ import {
   reopenSubmit,
 } from '#/content/session-mutations'
 import { cx } from './ds/cx'
-import { COMPACT_MENU_ROW as MENU_ROW } from './ds/button-class'
+import { COMPACT_MENU_ROW as MENU_ROW, MENU_DOTS } from './ds/button-class'
 import { PostFailed, Alert } from './ds/notice'
 import { useRouter } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
@@ -172,7 +172,7 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
           submit={sessionDeletionSubmit}
           action={action}
           onSubmit={onSubmit}
-          className="flex flex-col gap-lg"
+          className="flex flex-col gap-3"
         >
           <h2 id={heading} className="text-title-m">
             Excluir Sessão?
@@ -195,18 +195,18 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
 /** What happens to the Fatos the Sessão recorded, asked only when it has some. */
 function FactsChoice() {
   return (
-    <fieldset className="flex flex-col gap-sm">
-      <legend className="mb-xs font-semibold">
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1.5 font-semibold">
         O que fazer com os Fatos da Sessão?
       </legend>
-      <label className="flex items-start gap-sm">
+      <label className="flex items-start gap-2">
         <input type="radio" name="modo" value="keep_taste" required />
         <span>
           Manter o gosto. As Notas, os Já vistos e os Declarados continuam
           valendo.
         </span>
       </label>
-      <label className="flex items-start gap-sm">
+      <label className="flex items-start gap-2">
         <input type="radio" name="modo" value="erase" required />
         <span>Apagar tudo, com os Fatos da Sessão.</span>
       </label>
@@ -223,7 +223,7 @@ function DeleteActions({
   onCancel: () => void
 }) {
   return (
-    <div className="flex flex-wrap justify-end gap-sm">
+    <div className="flex flex-wrap justify-end gap-2">
       <SessionButton
         type="button"
         variant="option"
@@ -250,9 +250,9 @@ export type Surprise = {
 /** The first draw while it comes: the poster and the lines where they will land. */
 function DrawingSkeleton() {
   return (
-    <div className="grid grid-cols-[96px_1fr] items-start gap-md">
+    <div className="grid grid-cols-[96px_1fr] items-start gap-2.5">
       <Skeleton shape="sm" className="aspect-[2/3] w-full" />
-      <div className="flex min-w-0 flex-col gap-xs">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <SkeletonText width="70%" className="text-title-m" />
         <SkeletonText width="90%" />
         <SkeletonText width="60%" className="text-caption" />
@@ -312,7 +312,7 @@ function Drawn({
     return (
       <>
         <p className="text-fg-2">{SURPRISE.done}</p>
-        <p className="flex flex-wrap items-center gap-sm">
+        <p className="flex flex-wrap items-center gap-2">
           <InPlace
             href={`${page}?surpresa=sim`}
             className={buttonVariants({ variant: 'option' })}
@@ -358,7 +358,7 @@ function DrawnFilm({
   return (
     <div
       aria-busy={drawing || undefined}
-      className={`grid grid-cols-[96px_1fr] items-start gap-md transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
+      className={`grid grid-cols-[96px_1fr] items-start gap-2.5 transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
     >
       <SessionCover
         poster={look?.poster ?? null}
@@ -367,7 +367,7 @@ function DrawnFilm({
         load="priority"
         className="w-full"
       />
-      <div className="flex min-w-0 flex-col gap-xs">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <p className="text-title-m text-balance">{draw.title}</p>
         {look?.reason && <p className="text-fg">{look.reason}</p>}
         <p className="text-caption text-fg-2">{SURPRISE.how}</p>
@@ -395,7 +395,7 @@ function SurpriseSheet({
   }
   return (
     <Sheet open onClose={drop} title={SURPRISE.heading}>
-      <section className="flex flex-col gap-md">{children}</section>
+      <section className="flex flex-col gap-2.5">{children}</section>
     </Sheet>
   )
 }
@@ -487,10 +487,10 @@ export function SessionScreen({
 function UnknownSession() {
   const { session } = SESSIONS
   return (
-    <section className="flex flex-col gap-lg">
+    <section className="flex flex-col gap-3">
       <h1 className={PAGE_TITLE}>{session.unknown}</h1>
       <p className="text-fg-2">{session.unknownLead}</p>
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-2">
         <AppLink
           href={SESSIONS_PATH}
           className={buttonVariants({ variant: 'option' })}
@@ -526,19 +526,31 @@ type SessionHeadProps = {
   confirms: boolean
 }
 
-/** Keep the date and menu together, then the Presentes and the optional vote. */
+/** The date, the vote while she has one, and the ⋯ on one line (#3132), then the Presentes. Under 410px "Retomar votação"
+ * leaves the date less room than its own size takes, so beside a vote it is a step smaller; under 360px the button's
+ * words take two lines. */
 function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
   const body = usePageBody()
   const router = useRouter({ warn: false })
   const close = () => setLayer(null)
+  const voteLink = voting(page) ? page.voteLink : undefined
   return (
-    <header className="flex flex-col gap-2xs">
-      <div className="flex items-start justify-between gap-md">
-        <h1 className={PAGE_TITLE}>
+    <header className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1
+          className={cx(
+            PAGE_TITLE,
+            'mr-auto',
+            voteLink && 'max-[410px]:text-title-l',
+          )}
+        >
           <SessionDate date={s.date} />
         </h1>
+        {voteLink && (
+          <VoteButton session={s.id} href={voteLink} outline={confirms} />
+        )}
         <SessionMenu
           page={page}
           open={layer === 'menu'}
@@ -549,9 +561,6 @@ function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
         />
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
-      {page.voteLink && voting(page) && (
-        <VoteButton session={s.id} href={page.voteLink} outline={confirms} />
-      )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
           url={page.sessionLink}
@@ -600,7 +609,8 @@ function VoteButton({
       }}
       className={buttonVariants({
         variant: kept || outline ? 'option' : 'primary',
-        className: 'mt-xs self-start',
+        className:
+          'max-[410px]:px-group max-[359px]:max-w-24 max-[359px]:whitespace-normal',
       })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
@@ -642,9 +652,6 @@ type MenuProps = {
 /** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so it is a sheet (the
  * drawer, `ds/sheet.tsx`). */
 function SessionMenu(props: MenuProps) {
-  const face = <span aria-hidden="true">⋯</span>
-  const button =
-    'grid size-touch cursor-pointer place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg'
   return (
     <>
       <button
@@ -653,9 +660,9 @@ function SessionMenu(props: MenuProps) {
         aria-haspopup="dialog"
         aria-expanded={props.open}
         onClick={props.onOpen}
-        className={button}
+        className={MENU_DOTS}
       >
-        {face}
+        <Icon name="more" size={22} />
       </button>
       {props.open && (
         <Sheet open onClose={props.onClose} title={SESSIONS.session.menuTitle}>
@@ -674,7 +681,7 @@ function MenuRows(props: MenuProps) {
       <HeadActions {...props} />
       {page.billboard && <LegendRow kind={titleKind(page.billboard)} />}
       {page.deletion && (
-        <div className="mt-xs border-t border-line pt-xs">
+        <div className="mt-1.5 border-t border-line pt-1.5">
           <SessionDelete
             action={sessionDeletePath(page.session.id)}
             hasFacts={page.deletion.hasFacts}
@@ -774,7 +781,7 @@ function LegendRow({ kind }: { kind: TitleKind }) {
         <InlineIcon name="info" />
         {BILLBOARD.legend}
       </summary>
-      <div className="px-sm pb-sm">
+      <div className="px-2 pb-2">
         <LegendKey kind={kind} />
       </div>
     </details>
@@ -1098,7 +1105,7 @@ function RedoSaid({
     (words) => words !== page.addition,
   )
   return (
-    <div className="flex flex-col items-start gap-xs">
+    <div className="flex flex-col items-start gap-1.5">
       <Notice as="div" className="self-stretch">
         {left.length > 0 && (
           <>
@@ -1111,7 +1118,7 @@ function RedoSaid({
           </>
         )}
         {page.addition && (
-          <div className={left.length > 0 ? 'mt-xs' : undefined}>
+          <div className={left.length > 0 ? 'mt-1.5' : undefined}>
             <AdditionSaid
               addition={page.addition}
               reading={page.reading}
@@ -1135,13 +1142,13 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'contada',
   'perguntas-gravadas',
   'perguntas-descartadas',
-  // A correction changes what the tape says, so it is said (#344).
+  // A correction changes what the film card says, so it is said (#344).
   'corrigida',
   // Her Contar came after another Dono's: who told it (#1287).
   'ja-contada',
 ])
 
-/** A told Session opens with the tape given back (#272): the film they saw and how each one took it, who the group weighs
+/** A told Session opens with the film they saw (#272): the film they saw and how each one took it, who the group weighs
  * more next time, and the same group again. */
 function TapeReturned({ page }: { page: CartazPage }) {
   // The night's label and the Dono's note open it, as on Contar (#346).
@@ -1195,13 +1202,13 @@ function Tape({ page }: TapeProps) {
   return (
     <section
       aria-labelledby="fita-devolvida"
-      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4"
     >
       <h2 id="fita-devolvida" className="text-control-s text-fg-2 uppercase">
         {session.returned}
       </h2>
       {title ? (
-        <div className="flex items-center gap-lg">
+        <div className="flex items-center gap-3">
           <RowCover src={poster} large />
           <FilmTitle
             as="p"
@@ -1221,7 +1228,7 @@ function Tape({ page }: TapeProps) {
         />
       )}
       <CartazNotes notes={card?.notes} />
-      <div className="flex flex-wrap items-center gap-lg">
+      <div className="flex flex-wrap items-center gap-3">
         <AppLink href={again} className={buttonVariants({ variant: 'option' })}>
           {session.again}
         </AppLink>
@@ -1255,7 +1262,7 @@ function CartazNotes({ notes }: { notes: Notes | undefined }) {
   if (!notes || (notes.stars === null && notes.comments.length === 0))
     return null
   return (
-    <p className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs text-caption text-fg-2">
+    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption text-fg-2">
       <span>{session.onCartaz}</span>
       {notes.stars !== null && <span>{interestText(notes.stars)}</span>}
       {notes.comments.map((comment) => (
@@ -1269,7 +1276,7 @@ function CartazNotes({ notes }: { notes: Notes | undefined }) {
 
 type BillboardOf = NonNullable<CartazPage['billboard']>
 
-/** Told, the shelf folds without the film they saw: the tape above has it. */
+/** Told, the shelf folds without the film they saw: the card above has it. */
 function foldedShelf(billboard: BillboardOf): BillboardOf {
   const chosenId = billboard.films.find((film) => film.reactions)?.id
   return {
@@ -1428,7 +1435,7 @@ function ReplyAlerts({
   )
 }
 
-/** A closed Session's shelf, folded under the tape; an open Session's Cartaz as it is. */
+/** A closed Session's shelf, folded under the film they saw; an open Session's Cartaz as it is. */
 function ClosedShelf({
   closed,
   chosen,
@@ -1445,14 +1452,14 @@ function ClosedShelf({
   const { session } = SESSIONS
   return (
     <details className="group/shelf flex flex-col">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-title-s [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 text-title-s [&::-webkit-details-marker]:hidden">
         {chosen ? session.others(others) : session.shelf}
         <InlineIcon
           name="chevron"
           className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <div className="pt-lg">{children}</div>
+      <div className="pt-3">{children}</div>
     </details>
   )
 }
@@ -1578,7 +1585,7 @@ function SessionBillboard({
         }}
         sent={sent}
         unread={unread}
-        // Closed, the label is above the tape given back (#346).
+        // Closed, the label is above the film they saw (#346).
         request={open}
         editPath={editPath}
         // The way in is in the page's head, beside Pessoas (#1453).

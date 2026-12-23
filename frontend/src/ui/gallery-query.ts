@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS, listed } from '@filmes/finder/words'
 import { saveEdit } from '#/content/edits'
 import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import {
@@ -400,8 +401,7 @@ export const GALLERY_RATING = {
     alvo: 'Um dos filmes não está no Catálogo. Nada foi salvo.',
     dono: 'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
     pessoa: 'Essa Pessoa não existe mais.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   },
   unavailable: 'Não deu para abrir os filmes agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
@@ -419,11 +419,6 @@ export const GALLERY_RATING = {
 // The Galeria's words (#556).
 
 const thousands = (n: number) => n.toLocaleString('pt-BR')
-
-const andList = (items: readonly string[]) =>
-  items.length <= 1
-    ? items.join('')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
 const LOOKED_IN = {
   votos: 'mais votados',
@@ -452,7 +447,7 @@ export const GALLERY = {
   /** Under Todos and Anime, which mix films and séries (#2713). */
   titles: 'Títulos',
   moreTitles: 'Mais títulos',
-  titlesEmpty: 'Nenhum título com esses filtros',
+  titlesEmpty: EXPLORE_WORDS.none,
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
@@ -518,15 +513,14 @@ export const GALLERY = {
   predictedRated:
     'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota; os sem Nota prevista vêm no fim.',
   /** #1703: until her first stored set is there, the page is Mais votados. */
-  predictedComputing:
-    'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+  predictedComputing: EXPLORE_WORDS.computing,
   /** The default vote floor for sorting by the IMDb rating (#1700). */
   ratingFloor: (votes: number) =>
     `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
   clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
-  searchWithoutFilters: 'Buscar em todo o catálogo',
+  searchWithoutFilters: EXPLORE_WORDS.everywhere,
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
   searchEmptyHint: 'A busca soma com os filtros ligados.',
   /** The people the search finds, over the covers (#1478). */
@@ -544,15 +538,15 @@ export const GALLERY = {
   moreFailed: 'Não deu para trazer mais filmes.',
   retry: 'Tentar de novo',
   /** Why a card's sheet changed nothing. */
-  markFailed: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+  markFailed: SAVE_REFUSALS.indisponivel,
   /** The menu's Indicação (#567): one row per open Session, or a new one
    * like the film. */
   nominate: 'Indicar para a Sessão',
   nominateTo: (day: string, others: readonly string[]) =>
     others.length === 0
       ? `Sessão de ${day}`
-      : `Sessão de ${day} com ${andList(others)}`,
-  newSessionLike: 'Nova Sessão com este',
+      : `Sessão de ${day} com ${listed(others)}`,
+  newSessionLike: 'Pedir algo parecido',
   nominated: {
     entrou: (title: string) => `${title} entrou na Sessão.`,
     'na-lista': (title: string) =>

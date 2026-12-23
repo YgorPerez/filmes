@@ -1,0 +1,262 @@
+// The first screen of a title's page on the phone and the TV (#2948): the
+// still, the poster beside the title, its facts and its two notes, then the play
+// and what she does with it (title-actions.tsx).
+import type { ReactNode } from 'react'
+import { Image, Text, View } from 'react-native'
+import { TitleCard as Poster } from './cinema'
+import { TrailerPicture, useHeroTrailer } from './hero-trailer'
+import { useColors } from './palette'
+import { FilmIdentity, type Film } from './screens'
+import { Stars } from './star-scale'
+import { predictedCaption } from './stars'
+import { decimalText } from './title-card'
+import { titleFacts } from './title-facts'
+import { TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
+import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
+import { Button } from './ui/button'
+import { Text as Words } from './ui/text'
+
+const small = 'text-caption text-fg-2'
+
+/** The page's room over the picture, `alpha` of it. */
+function useRoom() {
+  const { canvas } = useColors()
+  return (alpha: number) =>
+    canvas +
+    Math.round(alpha * 255)
+      .toString(16)
+      .padStart(2, '0')
+}
+
+/** How much of the room covers the TV's still, at each percent of its width: the
+ * words run past its half, so it thins out later than Início's. */
+const SHADE = [
+  [0.92, 0],
+  [0.9, 45],
+  [0.8, 65],
+  [0.62, 80],
+  [0.3, 100],
+] as const
+
+/** The room over the TV's still: at the left, under the words, and at the
+ * foot, where the page goes on. */
+function Shade() {
+  const room = useRoom()
+  return (
+    <>
+      <View
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(to right, ${SHADE.map(([alpha, at]) => `${room(alpha)} ${at}%`).join(', ')})`,
+        }}
+      />
+      <View
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(to top, ${room(1)} 0%, ${room(0)} 45%)`,
+        }}
+      />
+    </>
+  )
+}
+
+/** The still behind the header, past the page's margins. The phone's fades
+ * into the room before the title starts, so it reads at any length. */
+function Still({
+  uri,
+  television,
+  children,
+}: {
+  uri: string
+  television: boolean
+  /** Over the still: the trailer. */
+  children: ReactNode
+}) {
+  const room = useRoom()
+  return (
+    <View
+      testID="title-still"
+      importantForAccessibility="no-hide-descendants"
+      className={
+        'absolute overflow-hidden ' +
+        (television
+          ? '-inset-x-12 -top-24 aspect-[16/9]'
+          : '-inset-x-4 top-0 aspect-[16/9]')
+      }
+      style={{ pointerEvents: 'none' }}
+    >
+      <Image source={{ uri }} className="absolute inset-0" />
+      {television ? (
+        <Shade />
+      ) : (
+        <View
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `linear-gradient(to bottom, ${room(0.15)} 10%, ${room(1)} 50%)`,
+          }}
+        />
+      )}
+      {children}
+    </View>
+  )
+}
+
+/** The top of the title page: the poster beside the title, its facts and
+ * its two notes, the IMDb's and, in amber, the app's for whoever chooses, as
+ * the web's `FilmHeader`. `play` is the screen's main action: on the TV in
+ * the header, beside the poster, on the phone under it, from edge to edge.
+ * The still is behind it (#2948): the TV's from edge to edge, dark under the
+ * words, and the phone's over the title. */
+export function TitleHeader({
+  film,
+  card = film,
+  page,
+  posterWidth,
+  television,
+  play,
+  more,
+  actions,
+}: {
+  film: Film
+  /** The poster's own card, with how much she saw. */
+  card?: Film
+  page?: TitlePage
+  posterWidth: number
+  television: boolean
+  play?: ReactNode
+  /** The TV's ⋯, beside its play. */
+  more?: ReactNode
+  /** Her marks and her stars, under the play. */
+  actions?: ReactNode
+}) {
+  const still = page?.about.backdrop ?? film.backdrop
+  const trailer = useHeroTrailer(
+    { ...film, trailer: film.trailer ?? page?.about.trailer },
+    television && !!still,
+  )
+  const first = (
+    <>
+      {television && more ? (
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1">{play}</View>
+          {more}
+        </View>
+      ) : (
+        play
+      )}
+      {actions}
+      {trailer.stop && (
+        <View className="flex-row gap-2">
+          <Button focusable onPress={trailer.stop}>
+            <Words>
+              {trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}
+            </Words>
+          </Button>
+          {trailer.sound && (
+            <Button focusable onPress={trailer.sound}>
+              <Words>
+                {trailer.loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}
+              </Words>
+            </Button>
+          )}
+        </View>
+      )}
+    </>
+  )
+  return (
+    <View className="gap-4">
+      {still && (
+        <Still uri={still} television={television}>
+          {trailer.film && (
+            <TrailerPicture
+              film={trailer.film}
+              loud={trailer.loud}
+              started={trailer.started}
+              className="absolute inset-0"
+            >
+              <Shade />
+            </TrailerPicture>
+          )}
+        </Still>
+      )}
+      {still && !television && <View className="h-24" />}
+      <View className="flex-row items-start gap-4">
+        <View style={{ width: posterWidth }}>
+          <Poster film={card} caption={false} />
+        </View>
+        <FilmIdentity
+          heading="h1"
+          film={{
+            title: film.title,
+            originalTitle:
+              film.originalTitle === film.title ? null : film.originalTitle,
+            facts: [
+              titleFacts({ ...film, imdbRating: null }),
+              film.genres?.join(', '),
+              page?.about.ageRating && TITLE_PAGE.rating(page.about.ageRating),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          }}
+        >
+          <Scores
+            imdb={film.imdbRating}
+            votes={page?.about.votes}
+            predicted={page?.you?.predicted}
+          />
+          {television && film.kind !== 'show' && film.synopsis && (
+            <Text
+              numberOfLines={2}
+              className="max-w-[540px] font-regular text-body-l text-fg leading-[24px]"
+            >
+              {film.synopsis}
+            </Text>
+          )}
+          {television && <View className="gap-3 pt-2">{first}</View>}
+        </FilmIdentity>
+      </View>
+      {!television && first}
+    </View>
+  )
+}
+
+function Scores({
+  imdb,
+  votes,
+  predicted,
+}: {
+  imdb?: number | null
+  votes?: string
+  predicted?: TitleYou['predicted']
+}) {
+  if (imdb == null && !predicted) return null
+  return (
+    <View className="flex-row flex-wrap gap-x-5 gap-y-1 py-1.5">
+      {imdb != null && (
+        <View accessible className="shrink">
+          <Text className="text-title-m text-fg">{decimalText(imdb)}</Text>
+          <Text className={small}>
+            {['IMDb', votes].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+      )}
+      {predicted && (
+        <View
+          accessible
+          accessibilityLabel={predicted.caption}
+          className="shrink"
+        >
+          <Stars
+            rating={predicted.value}
+            predicted
+            className="text-title-m"
+            size={18}
+          />
+          <Text className={small}>
+            {predictedCaption(predicted.confidence)}
+          </Text>
+        </View>
+      )}
+    </View>
+  )
+}

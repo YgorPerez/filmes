@@ -153,13 +153,13 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       aria-labelledby={title}
       tabIndex={-1}
       onKeyDown={press}
-      className="flex w-full flex-col gap-lg rounded-md border border-line bg-raised p-lg outline-none"
+      className="flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
     >
-      <div className="flex flex-wrap items-center justify-between gap-sm">
-        <h3 id={title} className="font-display text-title-s">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id={title} className="text-title-s">
           {tv?.name ?? 'Controlar TV'}
         </h3>
-        <div className="flex flex-wrap gap-sm">
+        <div className="flex flex-wrap gap-2">
           {tv && (
             <Button variant="quiet" onClick={leave}>
               Sair do controle
@@ -172,7 +172,7 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       </div>
       {notice && <Alert>{notice}</Alert>}
       {tv ? (
-        <div className="flex flex-col gap-lg min-[900px]:flex-row min-[900px]:gap-2xl">
+        <div className="flex flex-col gap-3 min-[900px]:flex-row min-[900px]:gap-4">
           <Keys {...props} pad={pad} />
           <Now {...props} />
         </div>
@@ -188,7 +188,7 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
   const field = useId()
   const code = connectCode(typed)
   return (
-    <div className="flex max-w-[60ch] flex-col gap-md">
+    <div className="flex max-w-[60ch] flex-col gap-2.5">
       {lost ? (
         <p role="status" className="text-pretty">
           Reconectando a {lost.name}… O controle volta sozinho quando o Finder
@@ -215,7 +215,7 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
         digite aqui o código que aparece. A TV passa a lembrar deste navegador.
       </p>
       <form
-        className="flex flex-wrap items-end gap-sm"
+        className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault()
           if (code === undefined) return
@@ -271,7 +271,7 @@ function Keys({
   const held = 'touch-none [-webkit-touch-callout:none]'
   const muted = screen?.volume?.muted ?? false
   return (
-    <div className="flex w-full flex-col gap-md min-[900px]:w-80 min-[900px]:shrink-0">
+    <div className="flex w-full flex-col gap-2.5 min-[900px]:w-80 min-[900px]:shrink-0">
       <div
         ref={pad}
         // The screen reader hands its arrows to an application.
@@ -284,7 +284,7 @@ function Keys({
           event.preventDefault()
           event.currentTarget.focus({ preventScroll: true })
         }}
-        className="grid grid-cols-3 gap-xs self-center rounded-md p-sm focus:outline-2 focus:outline-brand-ink"
+        className="grid grid-cols-3 gap-1.5 self-center rounded-md p-2 focus:outline-2 focus:outline-brand-ink"
       >
         {(['up', 'left', 'right', 'down'] as const).map((name) => {
           const [label, place, turn] = ARROWS[name]
@@ -316,7 +316,7 @@ function Keys({
       >
         No teclado: setas, Enter para OK e Esc para Voltar.
       </p>
-      <div className="grid grid-cols-2 gap-sm">
+      <div className="grid grid-cols-2 gap-2">
         <Button
           {...hold('back')}
           variant="secondary"
@@ -334,7 +334,7 @@ function Keys({
           Início
         </Button>
       </div>
-      <div className="grid grid-cols-3 gap-sm">
+      <div className="grid grid-cols-3 gap-2">
         <Button
           variant="secondary"
           aria-label="Abaixar o volume da TV"
@@ -366,7 +366,7 @@ function Keys({
 function Now({ screen, frame, playback, write, submit }: TvRemoteViewProps) {
   const { note, field, playing, waiting, idle } = remoteNow(screen, frame)
   return (
-    <div className="flex min-w-0 grow flex-col gap-lg">
+    <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
         <p className="text-fg-2">
           Esperando a TV. Se as setas não funcionarem, atualize o Finder nela.
@@ -409,7 +409,7 @@ function TvField({
     if (secret) setValue('')
   }
   return (
-    <div className="flex max-w-[60ch] flex-wrap items-end gap-sm">
+    <div className="flex max-w-[60ch] flex-wrap items-end gap-2">
       <div className="min-w-0 grow">
         <Label htmlFor={id}>{label || 'Texto'}, na TV</Label>
         <Input
@@ -445,12 +445,12 @@ type Remote = TvRemoteViewProps['playback']
 function Playing({ state, remote }: { state: Playback; remote: Remote }) {
   return (
     <>
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <p className="tabular-nums text-fg-2">{playbackStatus(state)}</p>
         {state.duration > 0 && state.countdown === undefined && (
           <Progress state={state} remote={remote} />
         )}
-        <div className="flex flex-wrap gap-sm">
+        <div className="flex flex-wrap gap-2">
           {playbackSteps(state, remote).map(({ label, run }) => (
             <Button key={label} variant="secondary" onClick={run}>
               {label}
@@ -463,10 +463,10 @@ function Playing({ state, remote }: { state: Playback; remote: Remote }) {
           key={label}
           role="group"
           aria-label={label}
-          className="flex flex-col gap-sm"
+          className="flex flex-col gap-2"
         >
-          <h4 className="font-display text-field-label">{label}</h4>
-          <div className="flex flex-wrap gap-sm">
+          <h4 className="text-control-s">{label}</h4>
+          <div className="flex flex-wrap gap-2">
             {options.map((option) => (
               <Button
                 key={option.label}
@@ -510,7 +510,7 @@ function Progress({ state, remote }: { state: Playback; remote: Remote }) {
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
-        className="panel-range min-h-touch w-full cursor-pointer"
+        className="panel-range min-h-control w-full cursor-pointer"
         style={{ '--fill-to': shown / duration } as CSSProperties}
       />
       {aimed !== undefined && (

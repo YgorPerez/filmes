@@ -77,14 +77,14 @@ export function ProfileSettings({
         {SETTINGS.profile.title}
         {name ? ` · ${name}` : ''}
       </h2>
-      <p className="text-body-m text-ink-2">{SETTINGS.profile.lead}</p>
+      <p className="text-body-m text-fg-2">{SETTINGS.profile.lead}</p>
       {name && avatar && (
         <div className="flex items-center gap-4">
           <Avatar
             large
             person={{ ...avatar, color: avatar.color ?? 1, name }}
           />
-          <p className="text-body-m text-ink-2">
+          <p className="text-body-m text-fg-2">
             {avatar.id ? 'Avatar escolhido.' : 'Sem avatar: aparece a inicial.'}
           </p>
         </div>
@@ -94,7 +94,7 @@ export function ProfileSettings({
       ) : (
         <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
       )}
-      <p className="text-body-m text-ink-2">
+      <p className="text-body-m text-fg-2">
         Para mudar, entre com a sua Conta. O acesso da Casa não muda o perfil de
         ninguém.
       </p>
@@ -135,7 +135,7 @@ function PlaybackChoices({ playback }: { playback: PlaybackPreferences }) {
 function Row({ title, value }: { title: string; value: string }) {
   return (
     <>
-      <dt className="text-ink-2">{title}</dt>
+      <dt className="text-fg-2">{title}</dt>
       <dd>{value}</dd>
     </>
   )
@@ -154,7 +154,7 @@ export function HouseholdSettings({
         {SETTINGS.household.title}
         {name ? ' · ' + name : ''}
       </h2>
-      <p className="text-body-m text-ink-2">{SETTINGS.household.lead}</p>
+      <p className="text-body-m text-fg-2">{SETTINGS.household.lead}</p>
       <AppLink
         href={household ? householdPath(household) : '/casas'}
         data-reload
@@ -179,12 +179,12 @@ export function DeviceSettings({
       <h2 id="ajustes-aparelho" className="text-title-m">
         {SETTINGS.device.title}
       </h2>
-      <p className="text-body-m text-ink-2">{SETTINGS.device.lead}</p>
+      <p className="text-body-m text-fg-2">{SETTINGS.device.lead}</p>
       <BrowserQuality />
       <BrowserStorage />
       <div className="flex flex-col gap-2">
         <h3 className="text-title-s">Downloads</h3>
-        <p className="text-body-m text-ink-2">
+        <p className="text-body-m text-fg-2">
           No navegador, os filmes tocam pela internet. Para baixar, use o app
           Finder no celular.
         </p>
@@ -294,7 +294,7 @@ function BrowserCache({ kind }: { kind: 'art' | 'video' }) {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-title-s">{title}</h3>
-      <p className="text-body-m text-ink-2">
+      <p className="text-body-m text-fg-2">
         {video
           ? 'Este navegador guarda só trechos temporários e precisa de internet para confirmar o acesso. Para assistir sem internet, baixe no app Finder em um celular ou TV Android compatível. Usa até 10% do espaço disponível, no máximo 4 GB. Alterar o limite limpa os trechos.'
           : 'Até 10% do espaço livre neste navegador. Mudar o limite limpa as capas salvas.'}

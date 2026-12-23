@@ -54,14 +54,12 @@ function PredictionBreakdownPanel({
 }) {
   const { prediction } = breakdown
   return (
-    <div className="flex flex-col gap-xs border-l-2 border-rule pl-md">
-      <p className="font-display text-label text-ink-2 uppercase">
-        {BREAKDOWN.title}
-      </p>
+    <div className="flex flex-col gap-1.5 border-l-2 border-line pl-2.5">
+      <p className="text-overline text-fg-2 uppercase">{BREAKDOWN.title}</p>
       {prediction === null ? (
-        <p className="text-evidence text-ink-2">{BREAKDOWN.none}</p>
+        <p className="text-body-m text-fg-2">{BREAKDOWN.none}</p>
       ) : (
-        <ul className="flex flex-col gap-xs text-evidence tabular-nums">
+        <ul className="flex flex-col gap-1.5 text-body-m tabular-nums">
           {breakdownLines(breakdown, who).map((line) => (
             <li key={line}>{line}</li>
           ))}
@@ -116,7 +114,7 @@ function BreakdownSection({
       {loaded.state === 'done' ? (
         <PredictionBreakdownPanel breakdown={loaded.breakdown} who={who} />
       ) : (
-        <p role="status" className="text-meta text-ink-2">
+        <p role="status" className="text-caption text-fg-2">
           {loaded.state === 'failed' ? (
             BREAKDOWN.failed
           ) : (
@@ -160,8 +158,8 @@ function ExplainedPredicted({
   const panel = useId()
   const open = entries.find((e) => e.slug === shown?.person)
   return (
-    <div className="flex flex-col gap-sm">
-      <p className="text-meta text-ink-2 tabular-nums">
+    <div className="flex flex-col gap-2">
+      <p className="text-caption text-fg-2 tabular-nums">
         {title}
         {entries.map((entry) => (
           <span key={entry.slug}>
@@ -175,7 +173,7 @@ function ExplainedPredicted({
                 starsLabel(entry.value) + sureness(entry.confidence),
               )}
               onClick={() => toggle(entry.slug, film)}
-              className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
+              className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-control after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
               {entry.label}
             </button>{' '}
@@ -218,7 +216,7 @@ export function BillboardEvidence({
 }) {
   const who = line.people.flatMap((slug) => people.get(slug) ?? [])
   return (
-    <li className="grid grid-cols-[max-content_minmax(0,1fr)] gap-md text-body-m wrap-anywhere">
+    <li className="grid grid-cols-[max-content_minmax(0,1fr)] gap-2.5 text-body-m wrap-anywhere">
       <span className="flex h-lh items-center">
         <StrengthMark strength={line.strength} against={line.against} />
       </span>
@@ -358,14 +356,14 @@ function MoreLines({
 }) {
   return (
     <details className="group/more flex flex-col">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center gap-2 text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
         <InlineIcon
           name="chevron"
           className="size-4 shrink-0 text-fg-2 transition-[rotate] group-open/more:rotate-180 motion-reduce:transition-none"
         />
         {label}
       </summary>
-      <ul aria-label={label} className="mt-xs flex flex-col gap-2.25">
+      <ul aria-label={label} className="mt-1.5 flex flex-col gap-2.25">
         {children}
       </ul>
     </details>
@@ -390,7 +388,7 @@ export function EloGroups<L extends EloLine>({
   const { loose, groups } = byElo(lines)
   const base = useId()
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {(loose.length > 0 || after) && (
         <div className="flex flex-col">
           <ul aria-label={label} className="flex flex-col gap-2.25">
@@ -408,7 +406,7 @@ export function EloGroups<L extends EloLine>({
         const name = BILLBOARD.elo[link]
         const id = `${base}-${link}`
         return (
-          <div key={link} className="flex flex-col gap-xs">
+          <div key={link} className="flex flex-col gap-1.5">
             <p id={id} className="text-control-s font-semibold text-fg-2">
               {BILLBOARD.eloCount(name, its.length)}
             </p>

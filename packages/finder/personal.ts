@@ -11,7 +11,7 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'

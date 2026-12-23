@@ -242,7 +242,7 @@ function Sessao({
         tv={television}
         access={access}
         back={press}
-        backLabel="Voltar às Sessões"
+        backLabel="Sessões"
         posterWidth={television ? 180 : 150}
         open={press}
         today={today}

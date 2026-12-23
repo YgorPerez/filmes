@@ -1,11 +1,14 @@
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
   episodeCounts,
   confirmEpisodes,
+  episodeMark,
+  MARK_WORDS,
   saveEpisodes,
   type Change,
   type Receipt,
 } from '@filmes/finder/episode-marks'
-import { cardInfo } from '@filmes/finder/home'
+import { cardInfo, runtimeText } from '@filmes/finder/title-card'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
@@ -21,13 +24,10 @@ import type {
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
 import { Stars } from './ds/stars'
-import { EpisodeAction, FilmPlayer } from './film-watch'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from './shadcn/collapsible'
-import { EpisodePreview, useSeason } from './season-previews'
+import { FilmPlayer } from './film-watch'
+import { EpisodeCard, type EpisodePlay } from './episode-card'
+import { MarkAction, type MarkPlace } from './episode-menu'
+import { useSeason } from './season-previews'
 import { CasaFace, CasaSections } from './shared-household-title'
 import { activeViewer } from './shared-household-viewer'
 import { useShowControls } from './show-controls'
@@ -263,9 +263,9 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
         className="self-start"
         onClick={() => void dismiss()}
       >
-        Remover de Continuar assistindo
+        {REMOVE_CONTINUE.remove}
       </Button>
-      {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
+      {failed && <p role="alert">{REMOVE_CONTINUE.failed}</p>}
     </>
   )
 }
@@ -283,10 +283,7 @@ function CasaEpisodes({
   details: ReactNode
   viewer?: { person: string; name: string }
   viewerProgress: SharedSelection['viewerProgress']
-  playback: Omit<
-    ComponentProps<typeof EpisodeAction>,
-    'playing' | 'select' | 'episode' | 'advance'
-  > & {
+  playback: Omit<EpisodePlay, 'playing' | 'select' | 'episode' | 'advance'> & {
     details: Film
   }
   seasons: SharedSelection['seasons']
@@ -326,74 +323,39 @@ function CasaEpisodes({
   )
 }
 
-type CasaEpisodeRowProps = {
-  history: ReactNode
-  viewerProgress: ComponentProps<typeof CasaEpisodes>['viewerProgress']
-  interrupted?: string
-  playback: ComponentProps<typeof CasaEpisodes>['playback']
-  playing: boolean
-  select: () => void
-  advance: (id: string, household: string) => void
-  episode: ComponentProps<
-    typeof CasaEpisodes
-  >['seasons'][number]['episodes'][number]
-  preview: ComponentProps<typeof EpisodePreview>['item']
+type CasaEpisode = ComponentProps<
+  typeof CasaEpisodes
+>['seasons'][number]['episodes'][number]
+
+/** What an episode's card says and does in the Casa. */
+function casaEpisode(
+  episode: CasaEpisode,
+  item: Film,
+  progress: ComponentProps<typeof CasaEpisodes>['viewerProgress'],
+  runtime: number | null | undefined,
+) {
+  const interrupted = item.position && item.episode?.episode === episode.episode
+  return {
+    art: item.backdrop ?? item.poster,
+    show: item.title,
+    status: interrupted
+      ? 'Continuar'
+      : progress?.next === episode.code
+        ? 'A seguir'
+        : null,
+    facts: runtime ? runtimeText(runtime) : undefined,
+    seen: progress?.watched.includes(episode.episode),
+    fraction: interrupted ? cardInfo(item).percent / 100 : undefined,
+  }
 }
 
-function casaEpisodeRow({
-  history,
-  viewerProgress,
-  interrupted,
-  playback,
-  playing,
-  select,
-  advance,
-  episode,
-  preview,
-}: CasaEpisodeRowProps) {
-  return (
-    <li
-      id={episode.episode}
-      key={episode.episode}
-      className="flex flex-col gap-2 border-b border-line py-2"
-    >
-      <EpisodePreview
-        item={preview}
-        image={playback.details.backdrop ?? playback.details.poster}
-        status={
-          interrupted === episode.episode
-            ? 'Continuar'
-            : viewerProgress?.next === episode.code
-              ? 'A seguir'
-              : null
-        }
-      >
-        {viewerProgress?.watched.includes(episode.episode) && (
-          <span>visto</span>
-        )}
-      </EpisodePreview>
-      <div>
-        <EpisodeAction
-          {...playback}
-          details={{
-            ...playback.details,
-            episodeTitle: preview.title,
-          }}
-          playing={playing}
-          select={select}
-          episode={{
-            episodeId: episode.episode,
-            season: episode.season,
-            episode: episode.number,
-            code: episode.code,
-          }}
-          advance={(id) => advance(id, playback.household)}
-        />
-        {history}
-      </div>
-    </li>
-  )
-}
+/** The episode as the player names it. */
+const played = ({ episode, season, number, code }: CasaEpisode) => ({
+  episodeId: episode,
+  season,
+  episode: number,
+  code,
+})
 
 function CasaEpisodePicker({
   ask,
@@ -408,15 +370,10 @@ function CasaEpisodePicker({
 }) {
   const item = playback.details
   const interrupted = item.position ? item.episode?.episode : undefined
-  const history = useEpisodeHistory(
-    viewer,
-    playback.film,
-    seasons,
-    viewerProgress,
-    ask,
-  )
+  const { film } = playback
+  const history = useEpisodeHistory(viewer, film, seasons, viewerProgress, ask)
   const browse = useSeason(
-    playback.film,
+    film,
     seasons,
     selection[0],
     resume,
@@ -433,19 +390,26 @@ function CasaEpisodePicker({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance) =>
-          casaEpisodeRow({
-            history: history.action(episode.episode, episode.code),
-            viewerProgress,
-            interrupted,
-            playback,
-            episode,
-            preview: browse.preview(episode),
-            playing,
-            select,
-            advance,
-          })
-        }
+        row={(episode, playing, select, advance) => {
+          const preview = browse.preview(episode)
+          return (
+            <EpisodeCard
+              key={episode.episode}
+              item={preview}
+              settled={browse.settled}
+              {...casaEpisode(episode, item, viewerProgress, preview.runtime)}
+              mark={history.mark(episode, browse.stay)}
+              play={{
+                ...playback,
+                details: { ...item, episodeTitle: preview.title },
+                playing,
+                select,
+                episode: played(episode),
+                advance: (id) => advance(id, playback.household),
+              }}
+            />
+          )
+        }}
       />
     </>
   )
@@ -462,9 +426,11 @@ function useEpisodeHistory(
   const [receipt, remember] = useState<Receipt>()
   const [retry, setRetry] = useState<Change>()
   const [status, setStatus] = useState<'saving' | 'refresh' | 'saved'>()
+  const [pressed, press] = useState<string>()
   const counts = episodeCounts(seasons, new Set(progress?.watched))
   async function run(change: Change) {
     if (!viewer) return
+    press(change.episode)
     setStatus('saving')
     setRetry(undefined)
     const result = await saveEpisodes(
@@ -486,60 +452,83 @@ function useEpisodeHistory(
     remember(result.receipt)
     setStatus(result.failed ? 'refresh' : 'saved')
   }
-  function mark(episode: string, count: number) {
-    if (
-      viewer &&
-      (count === 1 || window.confirm(confirmEpisodes(viewer.name, count)))
-    )
-      void run({ episode, requestId: crypto.randomUUID() })
-  }
   async function refresh() {
     await router.invalidate()
     setStatus('saved')
   }
+  const step = retry ? 'retry' : status === 'saved' ? undefined : status
+  const undo =
+    receipt &&
+    (() =>
+      void run({
+        episode: receipt.episode,
+        undo: receipt.token,
+        requestId: crypto.randomUUID(),
+      }))
   return {
     notice: viewer && progress && (
       <HistoryNotice
         status={status}
         retry={retry && (() => void run(retry))}
         refresh={() => void refresh()}
-        undo={
-          receipt &&
-          (() =>
-            void run({
-              episode: receipt.episode,
-              undo: receipt.token,
-              requestId: crypto.randomUUID(),
-            }))
-        }
+        undo={undo}
       />
     ),
-    action(episode: string, code: string) {
-      const count = counts.get(episode)
-      if (!viewer || !progress || !count) return null
-      const button = (
-        <Button
-          variant="quiet"
-          disabled={status === 'saving' || !!retry || status === 'refresh'}
-          onClick={() => mark(episode, count)}
-        >
-          Vi até aqui
-        </Button>
-      )
-      return progress.next === code || (!progress.next && count === 1) ? (
-        button
-      ) : (
-        <Collapsible>
-          <CollapsibleTrigger
-            render={<Button variant="quiet" icon="chevronDown" />}
-          >
-            Mais opções de {code}
-          </CollapsibleTrigger>
-          <CollapsibleContent>{button}</CollapsibleContent>
-        </Collapsible>
+    /** What an episode's sheet does with her Histórico, if anything. */
+    mark({ episode, code }: CasaEpisode, stay: () => void) {
+      if (!viewer || !progress) return undefined
+      const { watched } = progress
+      const undoes = receipt?.episode
+      const state = episodeMark(episode, {
+        watched,
+        undo: undoes,
+        pressed,
+        step,
+      })
+      if (!state) return undefined
+      const count = counts.get(episode) ?? 1
+      const question =
+        count > 1 ? confirmEpisodes(viewer.name, count) : undefined
+      const act = {
+        mark: () => void run({ episode, requestId: crypto.randomUUID() }),
+        undo,
+        retry: retry && (() => void run(retry)),
+        refresh: () => void refresh(),
+        saving: undefined,
+      }[state]
+      return (at: MarkPlace) => (
+        <CasaMark {...{ at, state, code, question, act, stay }} />
       )
     },
   }
+}
+
+function CasaMark({
+  at,
+  state,
+  code,
+  question,
+  act,
+  stay,
+}: Pick<ComponentProps<typeof MarkAction>, 'at' | 'state' | 'question'> & {
+  code: string
+  act?: () => void
+  stay: () => void
+}) {
+  return (
+    <MarkAction
+      at={at}
+      state={state}
+      label={MARK_WORDS[state] + ', ' + code}
+      question={question}
+      onPress={() => {
+        if (state === 'mark' && question && !at.asking) return at.ask(true)
+        at.ask(false)
+        stay()
+        act?.()
+      }}
+    />
+  )
 }
 
 /** How the last change to the Histórico went, and what she can do of it. */

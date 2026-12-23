@@ -26,14 +26,14 @@ import { imdbLine } from './ds/nota'
 // voted first: one list, each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
 // Dono's Nota or Já visto. What she said of the name shows above, and her elo weight on a role of it (#1300) only when it
 // changes the name's films for her, saying how (#1598), one short line per elo with "Mudar" on the box's heading, so the
-// films start higher (#1654). "Nova Sessão com <nome>" opens the new Sessão with the name in "Com" (#650, #930), and the
+// films start higher (#1654). "Pedir filme com <nome>" opens the new Sessão with the name in "Com" (#650, #930), and the
 // IMDb reads as on the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the design system in #992: the Sessão
 // is the screen's one red button, the order a segmented control, and each film a row the whole width. Since #1368 each role
 // opens as a shelf of its 6 newest films, with posters, and the one list of them all is folded under "Todos os N filmes",
 // which a role's "Ver todos" opens. Since #1536 the name opens with her photo from TMDB (her initials without one), her
 // birth and the first lines of her biography, the English one marked `lang="en"`. Anyone opens it (#1633), as the film's
 // page (#1175): a guest of the Link da Sessão taps a name in a film's sheet and reads the Catálogo's part, with no Dono
-// data, no "Nova Sessão com" and no way back into the app; from a vote's card, the way back is "Voltar à votação" (#1585),
+// data, no "Pedir filme com" and no way back into the app; from a vote's card, the way back is "Voltar à votação" (#1585),
 // and Back comes to that card.
 
 /** The fold of the whole list, which "Ver todos" opens. */
@@ -81,10 +81,10 @@ export function NameScreen({
 
 type Order = 'newest' | 'votes'
 
-/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "Nova Sessão com" her. */
+/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "Pedir filme com" her. */
 function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
-  const { back } = useTitleBack(visitor)
+  const back = useTitleBack(visitor)
   return (
     <>
       <PageHeader

@@ -36,7 +36,22 @@ export const tokens = {
     "subtitle-yellow": "#ffeb3b",
     "subtitle-cyan": "#4dd0e1",
     "subtitle-green": "#8bc34a",
-    "subtitle-edge": "#000000"
+    "subtitle-edge": "#000000",
+    "on-person": "#ffffff",
+    "person-1": "#2c62c4",
+    "person-2": "#1b7a50",
+    "person-3": "#a63d8d",
+    "person-4": "#8a5a2b",
+    "person-5": "#6650c4",
+    "person-6": "#0b7676",
+    "classind-l": "#0c9447",
+    "classind-10": "#0f7dc2",
+    "classind-12": "#f8c411",
+    "classind-14": "#e67824",
+    "classind-16": "#db2827",
+    "classind-18": "#1d1815",
+    "on-classind": "#ffffff",
+    "on-classind-light": "#1a1216"
   },
   "color": {
     "canvas": "#130c10",
@@ -74,7 +89,22 @@ export const tokens = {
     "subtitle-yellow": "#ffeb3b",
     "subtitle-cyan": "#4dd0e1",
     "subtitle-green": "#8bc34a",
-    "subtitle-edge": "#000000"
+    "subtitle-edge": "#000000",
+    "on-person": "#130c10",
+    "person-1": "#6c9cf0",
+    "person-2": "#4cbf8a",
+    "person-3": "#e07ccb",
+    "person-4": "#d0a06a",
+    "person-5": "#a593f5",
+    "person-6": "#3fc1c1",
+    "classind-l": "#0c9447",
+    "classind-10": "#0f7dc2",
+    "classind-12": "#f8c411",
+    "classind-14": "#e67824",
+    "classind-16": "#db2827",
+    "classind-18": "#1d1815",
+    "on-classind": "#ffffff",
+    "on-classind-light": "#1a1216"
   },
   "text": {
     "display": {

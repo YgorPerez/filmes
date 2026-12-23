@@ -1,4 +1,4 @@
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 
 // The Listas page's card and the form of a new one (#2986), in the same words
 // on the site, the phone and the TV. The form opens behind the page's + and
@@ -32,7 +32,7 @@ export function listDetails(list: {
 export const LIST_TITLE_MAX = 100
 
 export const NEW_LIST = {
-  /** The page's +, and the sheet it opens. */
+  /** The page's button, and the sheet it opens. */
   title: 'Nova Lista',
   field: 'Título',
   hint: 'Só você vê. Deixe pública quando estiver pronta.',

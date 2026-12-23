@@ -88,7 +88,7 @@ const rowClass = (centred?: boolean) =>
   )
 
 const HALF =
-  'star-half h-touch cursor-pointer rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-1 has-[:focus-visible]:outline-brand-ink disabled:cursor-default disabled:opacity-50'
+  'star-half h-control cursor-pointer rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-1 has-[:focus-visible]:outline-brand-ink disabled:cursor-default disabled:opacity-50'
 
 const STEPS: Record<string, number> = {
   ArrowRight: 1,
@@ -293,7 +293,7 @@ function Ends({ centred }: { centred?: boolean }) {
     <div
       aria-hidden="true"
       className={cx(
-        'flex w-full justify-between text-meta text-fg-2',
+        'flex w-full justify-between text-caption text-fg-2',
         centred ? 'max-w-70' : 'max-w-80 pr-12',
       )}
     >
@@ -332,7 +332,7 @@ export function StarScale(props: StarScaleProps) {
     centred,
   } = props
   const nameClass = showLabel ? 'text-control-m text-fg' : 'sr-only'
-  const hintLine = hint && <p className="text-meta text-fg-2">{hint}</p>
+  const hintLine = hint && <p className="text-caption text-fg-2">{hint}</p>
   if (props.name === undefined)
     return (
       <div

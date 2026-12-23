@@ -82,7 +82,7 @@ function QuickReactionRoute() {
         {/* It comes after the page: below, it moves no Nota under a tap (#2741). */}
         {android && view.state === 'film' && (
           <a
-            className="min-h-touch text-link underline"
+            className="min-h-control text-control-s underline"
             href={guestIntent(
               new URL(quickReactionHome(sessao, pessoa, chave), origin).href,
             )}

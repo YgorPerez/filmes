@@ -2,10 +2,8 @@
  * files out (`styles.css`), so only the watch page, which loads the player
  * lazily, pays for the skin's classes. The theme and variants are the app's. */
 @reference 'tailwindcss/theme.css';
-@reference './tokens.css';
-@reference './base.css';
 @reference './ds/tokens.css';
-@reference './ds/bridge.css';
+@reference './base.css';
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
@@ -19,6 +17,7 @@
 @source not inline("w-full h-full size-full min-w-0 overflow-hidden overflow-auto overflow-y-auto inset-0 inset-x-0 left-0 right-0");
 @source not inline("text-body-m text-caption text-control-m text-title-m text-title-s text-fg text-fg-2 text-center text-left text-right truncate line-clamp-2");
 @source not inline("gap-{1..6} px-{2..4} py-2 mt-{1..3} mt-auto m-auto rounded-full rounded-md rounded-sm border border-line bg-canvas bg-raised");
+@source not inline("contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
 
 /* The panel as a sheet on a phone held upright (#2051), out of the player and
  * fixed over the page. Its own class, not utilities: a utility listed here is
@@ -112,7 +111,7 @@
 
 /* The expanded sheet has a persistent header of its own. */
 dialog[data-size='page'] [data-player]:not(:fullscreen) {
-  --player-room: 6rem;
+  --player-room: calc(6rem + var(--tabs-room, 0px));
   scroll-margin-block: 0;
 }
 [data-player][data-expanded] {

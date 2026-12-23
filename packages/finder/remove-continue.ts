@@ -1,5 +1,5 @@
-// Remover de Continuar assistindo, on Início and on the film's page. Apart from
-// `social-labels.ts`, which Início would load whole for these four.
+// Remover de Continuar assistindo, on Início and on the title's page, on the
+// site and in the app. A narrow file: Início loads it.
 
 export const REMOVE_CONTINUE = {
   remove: 'Remover de Continuar assistindo',

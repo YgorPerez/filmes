@@ -112,7 +112,6 @@ export function profilesPage(
       </Choice>
       {screen.id && (
         <Choice
-          quiet
           onPress={() =>
             setScreen({
               kind: 'accounts',

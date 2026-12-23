@@ -286,12 +286,12 @@ function Device({
   suffix: string
 }) {
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <ValidatedForm
         action="/tv"
         submit={tvSubmit}
         values={{ casa: household.household, tv: id }}
-        className="flex flex-wrap items-center justify-between gap-md"
+        className="flex flex-wrap items-center justify-between gap-2.5"
       >
         {(busy) => (
           <>
@@ -423,7 +423,7 @@ async function verifyDebrid(household: string, enabled: boolean) {
 }
 /** What a verified key lets the Casa's devices do. */
 const DebridNotice = () => (
-  <p className="text-meta text-ink-2">
+  <p className="text-caption text-fg-2">
     Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos à
     sua conta e consumir sua cota. Use apenas conteúdo autorizado. A chave não é
     enviada aos add-ons de torrent.
@@ -462,7 +462,7 @@ function RealDebrid({
     }
   }
   return (
-    <div className="flex flex-col items-start gap-sm">
+    <div className="flex flex-col items-start gap-2">
       <p role="status">
         {busy
           ? 'Consultando o Real-Debrid…'
@@ -499,7 +499,7 @@ function DebridBody({
 }: Pick<HouseholdPage, 'debrid'> & { household: string }) {
   const copy = HOUSEHOLDS.page
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {debrid !== null && (
         <ServiceStatusBadge
           household={household}
@@ -518,7 +518,7 @@ function DebridBody({
         slug={household}
         action="debrid"
         label={copy.debrid}
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-2.5"
         values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
       >
         {(busy) => (
@@ -636,7 +636,7 @@ function DeeplKeyForm({ household }: { household: string }) {
       slug={household}
       action="deepl"
       label={copy.deeplSave}
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-2.5"
     >
       {(busy) => (
         <>
@@ -755,7 +755,7 @@ function HouseholdOpenSubtitlesSection({
         slug={household}
         action="opensubtitles"
         label={copy.link}
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-2.5"
       >
         {(busy) => <LoginFields busy={busy} />}
       </HouseholdForm>

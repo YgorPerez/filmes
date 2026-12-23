@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
 import { SHOW_PROGRESS } from './import-status'
@@ -11,7 +12,7 @@ import { SessionButton } from './session-button'
 import { BusyLabel, AppLink } from './ds/button'
 import { SessionCover } from './session-frame'
 import { titlePath } from '#/content/paths'
-import { Slip } from './ds/slip'
+import { Panel } from './ds/panel'
 import { Alert, Notice } from './ds/notice'
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its cover, the next episode ("T2E5 a seguir")
@@ -64,7 +65,7 @@ function MarkSheet({
   const id = `marcar-${entry.show}`
   return (
     <details className="rounded-md border border-line">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-semibold select-none [&::-webkit-details-marker]:hidden">
         {SHOW_PROGRESS.sheet}
         <InlineIcon
           name="chevron"
@@ -76,7 +77,7 @@ function MarkSheet({
         values={{ ...target.fields, serie: entry.show }}
         action={target.action}
         label={SHOW_PROGRESS.sheetLabel(entry.title)}
-        className="flex flex-col gap-md border-t border-line p-lg"
+        className="flex flex-col gap-2.5 border-t border-line p-3"
       >
         {(busy) => (
           <>
@@ -112,17 +113,17 @@ function WatchingRow({
   target: ShowFormTarget
 }) {
   return (
-    <li className="flex flex-col gap-md rounded-md border border-line bg-raised p-md">
+    <li className="flex flex-col gap-2.5 rounded-md border border-line bg-raised p-2.5">
       {/* The title's link covers the card's top (#922): the cover and the
           lines are one target, and "Vi" sits above it. */}
-      <div className="relative flex items-start gap-md">
+      <div className="relative flex items-start gap-2.5">
         <SessionCover
           poster={entry.cover}
           title={entry.title}
           sizes="56px"
           className="w-14"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-2xs">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-s">
             <AppLink
               href={titlePath(entry.show, 'show')}
@@ -173,7 +174,7 @@ function WatchingRow({
 /** A finished show: cover, title, the last episode. */
 function FinishedRow({ entry }: { entry: ShowEntry }) {
   return (
-    <li className="relative flex items-center gap-md">
+    <li className="relative flex items-center gap-2.5">
       <SessionCover
         poster={entry.cover}
         title={entry.title}
@@ -195,6 +196,34 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
   )
 }
 
+/** The form that takes back what the last marking did: in the notice, and
+ * in the sheet of the episode she marked up to (#2977). */
+export function UndoMarked({
+  done,
+  target,
+  children,
+}: {
+  done: Extract<ShowDone, { kind: 'marked' }>
+  target: ShowFormTarget
+  children: (busy: boolean) => ReactNode
+}) {
+  return (
+    <ValidatedForm
+      submit={target.household ? householdShowsSubmit : showActionSubmit}
+      values={{
+        ...target.fields,
+        serie: done.show,
+        acao: 'desfazer',
+        episodio: done.episodes,
+        ...(done.receipt && { operacao: done.receipt }),
+      }}
+      action={target.action}
+    >
+      {children}
+    </ValidatedForm>
+  )
+}
+
 /** What the last form did, with the undo of a marking. The title page
  * (#529) says it too. */
 export function ShowDoneStatus({
@@ -211,38 +240,26 @@ export function ShowDoneStatus({
   return (
     // A success, so the ds Notice `ok` with its check, not a grey box (#1366).
     <Notice tone="ok" as="div">
-      <div className="flex flex-wrap items-center gap-x-sm">
+      <div className="flex flex-wrap items-center gap-x-2">
         <span>
           {done.kind === 'undone'
             ? SHOW_PROGRESS.undone(title)
             : SHOW_PROGRESS.marked(title, done.episodes.length)}
         </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
-          <ValidatedForm
-            submit={target.household ? householdShowsSubmit : showActionSubmit}
-            values={{
-              ...target.fields,
-              serie: done.show,
-              acao: 'desfazer',
-              episodio: done.episodes,
-              ...(done.receipt && { operacao: done.receipt }),
-            }}
-            action={target.action}
-          >
+          <UndoMarked done={done} target={target}>
             {(busy) => (
-              <>
-                <SessionButton
-                  type="submit"
-                  disabled={busy}
-                  aria-label={SHOW_PROGRESS.undoLabel(title)}
-                  variant="link"
-                  className="-ml-2"
-                >
-                  {SHOW_PROGRESS.undo}
-                </SessionButton>
-              </>
+              <SessionButton
+                type="submit"
+                disabled={busy}
+                aria-label={SHOW_PROGRESS.undoLabel(title)}
+                variant="link"
+                className="-ml-2"
+              >
+                {SHOW_PROGRESS.undo}
+              </SessionButton>
             )}
-          </ValidatedForm>
+          </UndoMarked>
         )}
       </div>
     </Notice>
@@ -313,7 +330,7 @@ export function ShowListSection({
         />
       )}
       {shows.watching.length > 0 && (
-        <ul className="flex flex-col gap-md">
+        <ul className="flex flex-col gap-2.5">
           {shows.watching.map((entry) => (
             <WatchingRow key={entry.show} entry={entry} target={target} />
           ))}
@@ -326,7 +343,7 @@ export function ShowListSection({
           </h3>
           <ul
             aria-label={SHOW_PROGRESS.finished}
-            className="flex flex-col gap-sm"
+            className="flex flex-col gap-2"
           >
             {ended.map((entry) => (
               <FinishedRow key={entry.show} entry={entry} />
@@ -338,15 +355,15 @@ export function ShowListSection({
   )
   if (slip)
     return (
-      <Slip id={ANCHOR} title={title}>
+      <Panel id={ANCHOR} title={title}>
         {body}
-      </Slip>
+      </Panel>
     )
   return (
     <section
       id={ANCHOR}
       aria-labelledby={`${ANCHOR}-titulo`}
-      className="flex scroll-mt-2xl flex-col gap-lg"
+      className="flex scroll-mt-4 flex-col gap-3"
     >
       <h2 id={`${ANCHOR}-titulo`} className="text-title-m">
         {title}

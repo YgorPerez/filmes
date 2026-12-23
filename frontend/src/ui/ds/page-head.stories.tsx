@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, within } from 'storybook/test'
+import { Halves } from './halves'
 import { PageHead, PageHeader } from './page-header'
 import { Screen } from './page-head'
-import { Slip } from './slip'
 import { Panel } from './panel'
 import { ScreenBackLink } from './screen-back-link'
 import { dark, light } from './theme-decorators'
@@ -174,6 +174,54 @@ export const ScreenWide: ScreenStory = {
   args: { ...screenMeta.args, wide: true, actions: undefined },
 }
 
+/** From 900px the title stands at the left and the content starts level with
+ * it (#2962); on a phone it follows. */
+export const ScreenBeside: ScreenStory = {
+  // The height of the shell's bar, which the title stays under.
+  render: (args) => (
+    <div className="pt-16">
+      <screenMeta.component {...args} />
+    </div>
+  ),
+  parameters: screenMeta.parameters,
+  decorators: screenMeta.decorators,
+  args: { ...screenMeta.args, beside: true, actions: undefined },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const title = page.getByRole('heading', { level: 1 })
+    const list = page.getByRole('list').getBoundingClientRect()
+    const box = title.getBoundingClientRect()
+    if (window.innerWidth >= 900) {
+      await expect(list.left).toBeGreaterThan(box.right)
+      await expect(Math.abs(list.top - box.top)).toBeLessThan(4)
+    } else await expect(list.top).toBeGreaterThan(box.bottom)
+  },
+}
+
+/** Two halves of whole sections, one column on a phone. */
+export const ScreenInHalves: ScreenStory = {
+  render: (args) => <screenMeta.component {...args} />,
+  parameters: screenMeta.parameters,
+  decorators: screenMeta.decorators,
+  args: {
+    ...screenMeta.args,
+    children: (
+      <Halves
+        left={
+          <Panel id="audio" title="Áudio">
+            <p>O idioma que toca primeiro.</p>
+          </Panel>
+        }
+        right={
+          <Panel id="legendas" title="Legendas">
+            <p>O primeiro idioma disponível.</p>
+          </Panel>
+        }
+      />
+    ),
+  },
+}
+
 // Columns (#611): films per month fit; films per week scroll sideways.
 
 const MONTHS = [
@@ -277,31 +325,6 @@ export const PanelDark: PanelStory = {
   parameters: panelMeta.parameters,
   args: panelMeta.args,
   decorators: [dark],
-}
-
-// The rental slip: with its title and aside, and with a head of its own.
-
-const slipMeta = {
-  component: Slip,
-  args: {
-    id: 'latest',
-    title: 'Última Sessão',
-    aside: '21/11',
-    lead: 'O que vocês viram e o que acharam.',
-    children: <p>Bruno e Vera, algo leve.</p>,
-  },
-} satisfies Meta<typeof Slip>
-
-type SlipStory = StoryObj<typeof slipMeta>
-
-export const SlipWithTitle: SlipStory = {
-  render: (args) => <slipMeta.component {...args} />,
-  args: slipMeta.args,
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('region', { name: 'Última Sessão' }),
-    ).toBeVisible()
-  },
 }
 
 const HREFS = {

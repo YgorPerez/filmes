@@ -5,6 +5,7 @@ import {
   askGroups,
   groupLine,
   guideFields,
+  similarPicks,
   moreCount,
   picksOf,
   requestGroups,
@@ -107,4 +108,15 @@ void test('Mais ajustes counts what is set in it, never what the screen shows', 
   const genre = groups.flatMap((g) => g.fields).find((f) => f.key === 'genero')!
   assert.equal(groupLine(genre, picks), 'Comédia · sem Terror')
   assert.equal(groupLine(genre, {}), null)
+})
+
+void test('a Nova Sessão parecida asks for more like the title, of its kind', () => {
+  assert.deepEqual(
+    guideFields(similarPicks({ id: 'tt1', title: 'Cais', kind: 'film' })),
+    { parecido: ['tt1'] },
+  )
+  assert.deepEqual(
+    guideFields(similarPicks({ id: 'tt2', title: 'Vila', kind: 'show' })),
+    { parecido: ['tt2'], tipo: ['serie'] },
+  )
 })

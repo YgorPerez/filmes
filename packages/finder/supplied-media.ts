@@ -3,6 +3,15 @@
 // with the page. Before the player switches, the media opens in an element of its own, so a failed choice leaves the
 // current video playing.
 
+/** Its words on the site and in the app. */
+export const SUPPLIED = {
+  label: 'Usar arquivo ou link próprio',
+  lead: 'Um arquivo deste aparelho ou um link https que você pode acessar. Ele toca só aqui: o Finder não guarda nem envia o arquivo ou o link.',
+  link: 'Link HTTPS do vídeo',
+  open: 'Abrir link',
+  invalid: 'Cole um link https://, sem usuário nem senha.',
+} as const
+
 /** What a read of the link's first bytes said. */
 export type LinkProbe = {
   /** The page may read its bytes: the server allows this site (CORS). */

@@ -1,5 +1,5 @@
 // The compact statistics returned by /api/pessoal/estatisticas.
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 import { meanStarsLabel } from './stars.ts'
 import { STATS, dayName, monthName, rankingTitles } from './stats-words.ts'
 

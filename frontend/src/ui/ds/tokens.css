@@ -1,14 +1,20 @@
-/* The redesign's design system (#986, map #985): "Sala de cinema". The
- * tokens of DESIGN.md, as a second Tailwind theme beside the old one
- * (`ui/tokens.css`): the new names do not collide with the old, so the
- * screens move to them ticket by ticket, and the old theme goes when the
- * last screen has moved.
+/* The app's tokens: DESIGN.md ("Sala de cinema", #986) as the Tailwind theme,
+ * named as in its YAML header (`bg-canvas`, `rounded-md`, `text-body-m`,
+ * `gap-section`). The phone, the TV and the link cards read this file too
+ * (`packages/finder/theme-resources.ts`, `platform/card-image.ts`). When
+ * DESIGN.md changes, this file follows.
+ *
+ * The Tailwind scales DESIGN.md does not have are dropped (`initial`), so a
+ * `bg-red-500` does not exist here. The 4px `--spacing` stays.
  *
  * Light is the foyer at a matinee; dark is the room with the lights down,
  * where the app is used most (the sofa, at night). The same roles in both:
- * `brand` is the velvet seat, `mark` the aisle light. */
+ * `brand` is the velvet seat, `mark` the aisle light. Dark follows
+ * `prefers-color-scheme`, unless the root's `data-theme` says otherwise; an
+ * element with `data-theme="dark"` is dark in both. */
 
 @theme static {
+  --color-*: initial;
   /* Neutrals: the room. */
   --color-canvas: #f6f3f4;
   --color-raised: #ffffff;
@@ -69,11 +75,36 @@
   --color-subtitle-green: #8bc34a;
   /* What edges a subtitle over a bright frame. */
   --color-subtitle-edge: #000000;
+  /* One per Presente, by her order in the Session or the group's charts; the
+   * initial on top is `on-person`. */
+  --color-on-person: #ffffff;
+  --color-person-1: #2c62c4;
+  --color-person-2: #1b7a50;
+  --color-person-3: #a63d8d;
+  --color-person-4: #8a5a2b;
+  --color-person-5: #6650c4;
+  --color-person-6: #0b7676;
+  /* The ClassInd badge (`film-details.tsx`), in the official colours, the
+   * same in both themes. Its figure is `on-classind` on the 10, 16 and 18
+   * and `on-classind-light` on the rest, each at 3:1 or more as large
+   * text. */
+  --color-classind-l: #0c9447;
+  --color-classind-10: #0f7dc2;
+  --color-classind-12: #f8c411;
+  --color-classind-14: #e67824;
+  --color-classind-16: #db2827;
+  --color-classind-18: #1d1815;
+  --color-on-classind: #ffffff;
+  --color-on-classind-light: #1a1216;
 
+  --font-*: initial;
   /* One family (Archivo, variable in weight and width): the width axis
    * carries the hierarchy, condensed for titles, normal for reading. */
   --font-ui: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* What a machine wrote or reads: a log, a file, a command. */
+  --font-mono: ui-monospace, SF Mono, Menlo, Consolas, monospace;
 
+  --text-*: initial;
   /* The type scale, 390px first. */
   --text-display: 34px;
   --text-display--line-height: 1.04;
@@ -144,9 +175,24 @@
     var(--spacing-tab-bar) + var(--spacing-section) +
       env(safe-area-inset-bottom)
   );
+  /* A full-screen layer's breath under the top safe area (the swipe's
+   * card, #377). */
+  --spacing-top-safe: max(14px, env(safe-area-inset-top));
   /* A toast rides over the tab bar. */
   --spacing-toast-lift: calc(72px + env(safe-area-inset-bottom));
 
+  /* The page's column (DESIGN.md, A largura do computador): `max-w-page` below
+   * 900px, `max-w-wide` from there. The bar and the page take the same one,
+   * so they start on one edge. */
+  --container-page: 720px;
+  --container-wide: clamp(1040px, 84vw, 1440px);
+
+  /* The outline of a button, a chip or a field, as
+   * `border-(length:--border-width-stroke)`: `@shadcn/lint` reads a bare
+   * `border-stroke` as a color. */
+  --border-width-stroke: 1.5px;
+
+  --radius-*: initial;
   /* Radius: `seat` is the chip's shape, rounder on top like a seat back. */
   --radius-xs: 4px;
   --radius-sm: 8px;
@@ -155,6 +201,10 @@
   --radius-seat-top: 12px;
   --radius-seat-bottom: 5px;
 
+  /* Flat: no shadow (The No Shadow Rule). */
+  --shadow-*: initial;
+  --blur-*: initial;
+
   /* Motion: one curve, for everything that moves. */
   --ease-house: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-pulse-soft: pulse-soft 1.4s ease-in-out infinite;
@@ -162,6 +212,29 @@
     50% {
       opacity: 0.55;
     }
+  }
+}
+
+/* Where there is a keyboard to read a key hint for: a mouse or a trackpad
+ * that hovers (#922). A phone, a tablet without one, a TV remote: no. */
+@custom-variant keyboard (@media (hover: hover) and (pointer: fine));
+/* A table or a chart wider than the page scrolls sideways; with a mouse,
+ * the scrollbar shows that it does (#1337). A finger swipes. */
+@utility scrollbar-pointer {
+  @media (pointer: fine) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+@custom-variant theme-dark {
+  @media (prefers-color-scheme: dark) {
+    &:not([data-theme='light']) {
+      @slot;
+    }
+  }
+  &[data-theme='dark'] {
+    @slot;
   }
 }
 
@@ -196,6 +269,13 @@
     --color-on-swipe-like: #130c10;
     --color-swipe-dislike: #f59a3c;
     --color-on-swipe-dislike: #130c10;
+    --color-on-person: #130c10;
+    --color-person-1: #6c9cf0;
+    --color-person-2: #4cbf8a;
+    --color-person-3: #e07ccb;
+    --color-person-4: #d0a06a;
+    --color-person-5: #a593f5;
+    --color-person-6: #3fc1c1;
   }
 }
 
@@ -231,6 +311,13 @@
   --color-on-swipe-like: #ffffff;
   --color-swipe-dislike: #b85c00;
   --color-on-swipe-dislike: #ffffff;
+  --color-on-person: #ffffff;
+  --color-person-1: #2c62c4;
+  --color-person-2: #1b7a50;
+  --color-person-3: #a63d8d;
+  --color-person-4: #8a5a2b;
+  --color-person-5: #6650c4;
+  --color-person-6: #0b7676;
 }
 
 /* The durations, named once and read by the pieces: `state` for a chip or
@@ -312,7 +399,7 @@ html:has(.ds-sheet[open]) {
  * whose height the app shell measures, on a phone and a desktop alike: the
  * toast never covers the bar nor the tabs (#1217). */
 html:has([data-action-bar]) .ds-toast-region {
-  bottom: calc(var(--action-bar-room, 96px) + var(--spacing-sm));
+  bottom: calc(var(--action-bar-room, 96px) + 8px);
 }
 
 /* A toast comes up a little as it appears (`ds/toast.tsx`). */

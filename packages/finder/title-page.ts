@@ -5,6 +5,8 @@
 // Each host lays out the header (poster, title, facts) from its own card,
 // and plays the title its own way.
 
+import { plural } from './words.ts'
+import type { WatchOffers } from './watch-offers.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   meanStars,
@@ -17,26 +19,6 @@ import type { TitleCard } from './title-card.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
 export type TitlePerson = { readonly handle: string; readonly name: string }
-
-/** One service that offers the title: TMDB's id, its name, its logo. */
-export type WatchOffer = {
-  readonly id: number
-  readonly name: string
-  readonly logo: string | null
-}
-
-/** Onde assistir in Brazil, by kind of offer, empty with none of it. */
-export type WatchOffers = {
-  /** TMDB's watch page for Brazil. */
-  readonly link: string | null
-  /** `YYYY-MM-DD`, the day TMDB answered. */
-  readonly checkedOn: string
-  readonly flatrate: readonly WatchOffer[]
-  readonly free: readonly WatchOffer[]
-  readonly ads: readonly WatchOffer[]
-  readonly rent: readonly WatchOffer[]
-  readonly buy: readonly WatchOffer[]
-}
 
 /** Amigos que viram: the latest watch of each Pessoa she follows. */
 export type FriendsWatchedView = {
@@ -121,7 +103,12 @@ export type WhyLine = {
 }
 
 /** A row of the Ficha técnica in words: "Direção", "Ana Ruiz, Rui Tavares". */
-export type FichaRow = { readonly label: string; readonly value: string }
+export type FichaRow = {
+  readonly label: string
+  readonly value: string
+  /** The names of `value`, when there are more of them than the row shows. */
+  readonly names?: readonly string[]
+}
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
 export type CastEntry = {
@@ -214,9 +201,6 @@ export type TitleActionDone = {
 
 // The words of the page every host says the same.
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`
-
 const isYou = (who: string) => who === 'Você'
 
 /** Below this many raters the Nota prevista is less sure (#1793). */
@@ -303,52 +287,11 @@ export function breakdownLines(
   ]
 }
 
-/** The kinds of offer, in the order the page shows them, and their words. */
-const OFFER_GROUPS = [
-  { label: 'assinatura', kinds: ['flatrate'] },
-  { label: 'grátis ou com anúncios', kinds: ['free', 'ads'] },
-  { label: 'aluguel', kinds: ['rent'] },
-  { label: 'compra', kinds: ['buy'] },
-] as const
-
-/** The offers grouped as Onde assistir shows them, each service once per
- * group, the empty groups left out. */
-export function offerGroups(watch: WatchOffers) {
-  return OFFER_GROUPS.flatMap(({ label, kinds }) => {
-    const seen = new Set<number>()
-    const offers = kinds
-      .flatMap((kind) => watch[kind])
-      .filter((offer) => !seen.has(offer.id) && seen.add(offer.id))
-    return offers.length ? [{ label, offers }] : []
-  })
-}
-
-const MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-]
-
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
   rating: (rating: string) => `Classificação: ${rating}`,
-  watch: 'Onde assistir',
   why: 'Por que',
-  unavailable: 'Ofertas indisponíveis agora.',
   noReasons: 'Ainda não há motivos para mostrar.',
-  noOffer: 'Não achei onde assistir no Brasil.',
-  /** The day TMDB answered, `YYYY-MM-DD`: "dados: JustWatch · conferido em 8 dez". */
-  checked: (iso: string) =>
-    `dados: JustWatch · conferido em ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`,
   friends: 'Amigos que viram',
   friendsAverage: (average: number) =>
     `Média dos amigos: ${meanStarsLabel(average)}`,
@@ -371,15 +314,60 @@ export const TITLE_PAGE = {
     veto: 'Nunca mais',
     unveto: (text: string) => `Tirar o Veto “${text}”`,
   },
+  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
+  similar: {
+    film: 'Pedir filme parecido com este',
+    show: 'Pedir série parecida com esta',
+  },
+  /** The ⋯ with the title's rare actions. */
+  more: 'Mais opções',
+  /** This phone sends it once there is a connection. */
+  pending: 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
 
-export function titleShortcuts(page: TitlePage) {
-  return (['watch', 'why', 'cast', 'ficha'] as const).filter(
-    (key) =>
-      key === 'watch' || (key === 'why' ? page.you : page.about[key]?.length),
-  )
+/** A menu exists only for three actions or more (map #2937, D37); fewer are
+ * written out. */
+export const inMenu = (actions: number) => actions >= 3
+
+/** The parts of a title's page (map #2937, D25), one at a time under tabs
+ * that stay at its top. */
+export type TitleTab = 'episodes' | 'about' | 'cast' | 'similar'
+
+export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
+  episodes: 'Episódios',
+  about: 'Sobre',
+  cast: 'Elenco',
+  similar: 'Parecidos',
 }
+
+/** The tabs a title has, in order; it opens on the first. One with nothing
+ * in it is not there. */
+export function titleTabs(title: {
+  kind: 'film' | 'show'
+  cast: number
+  /** How many Parecidos were found, once they are read. */
+  similar: number
+}) {
+  const has: Record<TitleTab, boolean> = {
+    episodes: title.kind === 'show',
+    about: true,
+    cast: title.cast > 0,
+    similar: title.similar > 0,
+  }
+  return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
+}
+
+/** A role of the Ficha shows this many names, and the rest on a tap. */
+const FEW_NAMES = 3
+
+export const firstNames = <T>(names: readonly T[]) => ({
+  shown: names.slice(0, FEW_NAMES),
+  more: Math.max(0, names.length - FEW_NAMES),
+})
+
+export const moreNames = (count: number) => `mais ${count}`
+
 export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto'
     ? TITLE_PAGE.actions.unveto(action.text)
@@ -464,7 +452,30 @@ export function seasonFor<
   )
 }
 
+/** Where an open season's cards start (#2976): at the episode she stopped in,
+ * else at her next one, so the first card is the one to play. The ones before
+ * it wait behind `earlierEpisodes`. */
+export function seasonStart(
+  episodes: readonly { episode: string; code: string | null }[],
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  const stopped = episodes.findIndex((e) => e.episode === viewer?.interrupted)
+  if (stopped >= 0) return stopped
+  const next = viewer?.next
+  return next
+    ? Math.max(
+        0,
+        episodes.findIndex((e) => e.code === next),
+      )
+    : 0
+}
+
+export const earlierEpisodes = (count: number) =>
+  count === 1
+    ? 'Ver o episódio anterior'
+    : `Ver os ${count} episódios anteriores`
+
+export const hideEarlier = 'Recolher os anteriores'
+
 export const seasonLabel = (number: number) =>
   'Escolher temporada. Temporada ' + number
-export const synopsisLabel = (expanded: boolean) =>
-  expanded ? 'Recolher' : 'Ler sinopse'

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 
-// A Presente's colour (DESIGN.md, Avatares; The One Color Per Person Rule): one per Pessoa by her slug
+// A Presente's colour (DESIGN.md, As cores das Pessoas): one per Pessoa by her slug
 // (`personColors` of the engine, #1224), the same on every phone and screen, in her avatar in the legend and in the
 // marks, always with her initial or name beside it. Hollow (a ring in her colour) is the Presente without a Fato.
 
@@ -36,7 +36,7 @@ const colorOf = (person: Person, hollow: boolean) =>
   (hollow ? HOLLOW : FILLED)[(person.color - 1) % FILLED.length]
 
 const SIZES = {
-  small: { px: 24, box: 'size-6', text: 'text-avatar' },
+  small: { px: 24, box: 'size-6', text: 'text-overline' },
   medium: { px: 56, box: 'size-14', text: 'text-title-l' },
   large: { px: 80, box: 'size-20', text: 'text-display' },
 } as const
@@ -76,12 +76,12 @@ export function Avatar({
         }}
         width={size.px}
         height={size.px}
-        className={`shrink-0 rounded-round border-2 object-cover ${size.box} ${colorOf(person, false)}`}
+        className={`shrink-0 rounded-full border-2 object-cover ${size.box} ${colorOf(person, false)}`}
       />
     )
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-round border-2 font-display ${size.box} ${size.text} ${hollow ? 'bg-transparent' : 'text-on-person'} ${colorOf(person, hollow)}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full border-2 ${size.box} ${size.text} ${hollow ? 'bg-transparent' : 'text-on-person'} ${colorOf(person, hollow)}`}
     >
       {named || medium || large
         ? Array.from(person.initial)[0]

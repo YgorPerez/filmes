@@ -1,9 +1,9 @@
-import { MONTHS } from './personal-words.ts'
+import { MONTHS, MONTH_NAMES } from './dates.ts'
 import { meanStarsLabel, starsAmount } from './stars.ts'
 
 export const count = (n: number) => n.toLocaleString('pt-BR')
 
-const SHORT_MONTHS = MONTHS.map((month) => `${month.slice(0, 3)}.`)
+const SHORT_MONTHS = MONTHS.map((month) => `${month}.`)
 
 /** A month of `YYYY-MM`, short: "jan.". */
 export const monthName = (month: string) =>
@@ -52,13 +52,7 @@ export const STATS = {
   outsideCatalog: 'Um filme fora do Catálogo',
   seen: 'Vistos',
   title: (own: boolean, name: string) =>
-    own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
-  lead: (own: boolean, name: string, year: number | null) => {
-    const when = year === null ? 'de todos os tempos' : `em ${year}`
-    return own
-      ? `Os filmes que você ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como você dá nota e o que mais aparece.`
-      : `Os filmes que ${name} ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como dá nota e o que mais aparece.`
-  },
+    own ? 'Estatísticas' : `Estatísticas de ${name}`,
   /** The kind switch (#629). */
   kinds: {
     label: 'O que contar',
@@ -193,7 +187,7 @@ export const STATS = {
       `${count(n)} ${n === 1 ? 'filme' : 'filmes'} ${when}`,
     inYearBar: (year: string) => `em ${year}`,
     inMonthBar: (month: string) =>
-      `em ${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
+      `em ${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
     onWeekday: [
       'às segundas',
       'às terças',
@@ -313,7 +307,7 @@ export const STATS = {
   },
   /** The link from her page. */
   link: (own: boolean, name: string) =>
-    own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
+    own ? 'Estatísticas' : `Estatísticas de ${name}`,
 }
 
 /** A name at the start of a label: "Você", not "você". */

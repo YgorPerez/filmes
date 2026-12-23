@@ -1,25 +1,17 @@
 import type { CastMember } from '@filmes/engine'
 import { initialsOf, personHref } from './ficha-words'
-import {
-  CarouselItem,
-  Carousel,
-  CarouselPrevious,
-  CarouselNext,
-  CarouselContent,
-} from './shadcn/carousel'
 import { AppLink } from './ds/button'
-import { useId } from 'react'
-import { SECTION_IDS, SECTION_SCROLL } from './film-sections'
-import { FILM_DETAILS } from './ficha-words'
+
+// Elenco, a tab of a title's page (#2975): every face at once, in as many columns as fit, never a row to drag.
 
 function PageFace({ member }: { member: CastMember }) {
-  const ring = 'size-16 shrink-0 rounded-full border border-line bg-sunken'
+  const ring = 'size-20 shrink-0 rounded-full border border-line bg-sunken'
   return member.photo ? (
     <img
       src={member.photo}
       alt=""
-      width={64}
-      height={64}
+      width={80}
+      height={80}
       decoding="async"
       loading="lazy"
       className={`${ring} object-cover`}
@@ -42,52 +34,32 @@ function PageCastItem({ member }: { member: CastMember }) {
     </>
   )
   return (
-    <CarouselItem className="w-22">
-      <div className="flex flex-col items-center gap-1 text-center">
-        {member.id ? (
-          <AppLink
-            href={personHref(member.id)}
-            className="flex flex-col items-center gap-1.5 rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-          >
-            {body}
-          </AppLink>
-        ) : (
-          body
-        )}
-        {member.character && (
-          <span className="text-caption break-words text-fg-2">
-            {member.character}
-          </span>
-        )}
-      </div>
-    </CarouselItem>
+    <li className="flex min-w-0 flex-col items-center gap-1 text-center">
+      {member.id ? (
+        <AppLink
+          href={personHref(member.id)}
+          className="flex max-w-full flex-col items-center gap-1.5 rounded-md text-fg no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+        >
+          {body}
+        </AppLink>
+      ) : (
+        body
+      )}
+      {member.character && (
+        <span className="text-caption break-words text-fg-2">
+          {member.character}
+        </span>
+      )}
+    </li>
   )
 }
 
 export function PageCast({ cast }: { cast: ReadonlyArray<CastMember> }) {
-  const heading = useId()
-  if (cast.length === 0) return null
   return (
-    <Carousel>
-      <div
-        id={SECTION_IDS.cast}
-        className={`flex flex-col gap-2 ${SECTION_SCROLL}`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h3 id={heading} className="text-title-s">
-            {FILM_DETAILS.cast}
-          </h3>
-          <div className="flex gap-1">
-            <CarouselPrevious />
-            <CarouselNext />
-          </div>
-        </div>
-        <CarouselContent aria-labelledby={heading} variant="cast">
-          {cast.map((member) => (
-            <PageCastItem key={member.id || member.name} member={member} />
-          ))}
-        </CarouselContent>
-      </div>
-    </Carousel>
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-x-group gap-y-6">
+      {cast.map((member) => (
+        <PageCastItem key={member.id || member.name} member={member} />
+      ))}
+    </ul>
   )
 }

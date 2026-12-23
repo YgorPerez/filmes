@@ -1,7 +1,6 @@
+import { WATCH, offerGroups } from '@filmes/finder/watch-offers'
 import {
-  offerGroups,
   TITLE_PAGE,
-  titleShortcuts,
   type CastEntry,
   type TitlePage,
 } from '@filmes/finder/title-page'
@@ -121,14 +120,14 @@ function Why({ you }: { you: TitlePage['you'] }) {
 function Watch({ watch }: { watch: TitlePage['watch'] }) {
   if (!watch)
     return (
-      <Section title={TITLE_PAGE.watch}>
-        <Quiet>{TITLE_PAGE.unavailable}</Quiet>
+      <Section title={WATCH.title}>
+        <Quiet>{WATCH.unavailable}</Quiet>
       </Section>
     )
   const groups = offerGroups(watch)
   return (
-    <Section title={TITLE_PAGE.watch}>
-      {groups.length === 0 && <Quiet>{TITLE_PAGE.noOffer}</Quiet>}
+    <Section title={WATCH.title}>
+      {groups.length === 0 && <Quiet>{WATCH.none}</Quiet>}
       <dl className="flex flex-wrap gap-x-6 gap-y-3">
         {groups.map(({ label, offers }) => (
           <div key={label} className="flex flex-col gap-1.5">
@@ -146,14 +145,14 @@ function Watch({ watch }: { watch: TitlePage['watch'] }) {
         ))}
       </dl>
       <p className="text-caption text-fg-2">
-        {TITLE_PAGE.checked(watch.checkedOn)}
+        {`${WATCH.attribution} · ${WATCH.checked(watch.checkedOn)}`}
       </p>
     </Section>
   )
 }
 
 function CastFace({ name, photo }: CastEntry) {
-  const face = 'size-16 rounded-round border border-line bg-sunken'
+  const face = 'size-16 rounded-full border border-line bg-sunken'
   return photo ? (
     <img src={photo} alt="" loading="lazy" className={`${face} object-cover`} />
   ) : (
@@ -219,11 +218,12 @@ function Ficha({ rows }: { rows: NonNullable<TitlePage['about']['ficha']> }) {
 /** Onde assistir, Por que, Elenco and Ficha técnica: the ones it has. */
 export function CasaSections({ page }: { page: TitlePage }) {
   const { about, you, watch } = page
-  const drawn = {
-    watch: <Watch key="watch" watch={watch} />,
-    why: <Why key="why" you={you} />,
-    cast: <Cast key="cast" cast={about.cast ?? []} />,
-    ficha: <Ficha key="ficha" rows={about.ficha ?? []} />,
-  }
-  return <>{titleShortcuts(page).map((key) => drawn[key])}</>
+  return (
+    <>
+      <Watch watch={watch} />
+      {you && <Why you={you} />}
+      {!!about.cast?.length && <Cast cast={about.cast} />}
+      {!!about.ficha?.length && <Ficha rows={about.ficha} />}
+    </>
+  )
 }

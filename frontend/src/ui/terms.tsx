@@ -5,7 +5,7 @@ import {
   LEGAL_LINK as LINK,
   LegalList as List,
   LegalPage,
-  LegalSection as Section,
+  type LegalSections,
   PrivacyMail as Mail,
 } from './legal-page'
 
@@ -16,7 +16,7 @@ import {
 
 function WhoWeAre() {
   return (
-    <Section title="1. Quem somos">
+    <>
       <p>
         O Finder, em finder.temestudo.cloud, recomenda filmes e séries e ajuda
         um grupo a escolher o que ver junto. Quem o mantém é a Escala as Dores,
@@ -31,13 +31,13 @@ function WhoWeAre() {
         </AppLink>
         , que diz quais dados guardamos e o que fazemos com eles.
       </p>
-    </Section>
+    </>
   )
 }
 
 function AccountAndAge() {
   return (
-    <Section title="2. A conta e a idade">
+    <>
       <p>
         Você entra com a sua conta do Google; não há senha nossa. Para ter conta
         no Finder, você precisa ter 18 anos ou mais e declara isso no cadastro.
@@ -46,19 +46,19 @@ function AccountAndAge() {
       <p>
         A conta é sua: não a empreste. O que for feito por ela conta como feito
         por você, a não ser que alguém tenha entrado por uma falha nossa. Você
-        pode excluir a conta quando quiser, em Meu gosto.
+        pode excluir a conta quando quiser, em Ajustes.
       </p>
       <p>
         Quem vota numa Sessão pelo link ou pelo código, sem conta, também segue
         as regras de convivência da seção 4.
       </p>
-    </Section>
+    </>
   )
 }
 
 function WhatYouPublish() {
   return (
-    <Section title="3. O que você publica e o que você cadastra">
+    <>
       <p>
         Você responde pelo que escreve e publica no Finder: Resenhas,
         comentários, Listas, o seu Perfil e o nome que aparece nele. O texto
@@ -76,13 +76,13 @@ function WhatYouPublish() {
         concorda, e só o que for preciso para a recomendação. Você responde por
         esses dados.
       </p>
-    </Section>
+    </>
   )
 }
 
 function HouseRules() {
   return (
-    <Section title="4. Regras de convivência">
+    <>
       <p>Ao usar o Finder, você concorda em não:</p>
       <List>
         <li>ofender, ameaçar ou perseguir alguém;</li>
@@ -100,13 +100,13 @@ function HouseRules() {
           quem o usa.
         </li>
       </List>
-    </Section>
+    </>
   )
 }
 
 function Moderation() {
   return (
-    <Section title="5. Denúncia, Bloqueio e Oculto">
+    <>
       <p>
         Se uma Resenha, uma Lista, um comentário ou um Perfil fere estas regras,
         denuncie pelo próprio item, com um motivo: spam, assédio, discurso de
@@ -130,13 +130,13 @@ function Moderation() {
         avisamos pelo e-mail dela e dizemos o motivo, a não ser que o caso peça
         ação imediata.
       </p>
-    </Section>
+    </>
   )
 }
 
 function Takedown() {
   return (
-    <Section title="6. Direito autoral e pedidos de remoção">
+    <>
       <p>
         Se algo publicado no Finder usa uma obra sua sem licença, ou fere um
         direito seu, você pode pedir a remoção, com conta ou sem. Com conta,
@@ -153,13 +153,13 @@ function Takedown() {
         procede, ocultamos o conteúdo, e o autor vê o aviso com o motivo. Se não
         procede, dizemos por quê.
       </p>
-    </Section>
+    </>
   )
 }
 
 function AsIs() {
   return (
-    <Section title="7. O Finder como ele é">
+    <>
       <p>
         O Finder é gratuito. Ele pode ficar fora do ar ou lento de vez em
         quando, por manutenção ou por problema nos serviços que usamos, e não
@@ -175,25 +175,25 @@ function AsIs() {
         defeito dele, respondemos como manda a lei, em especial o Código de
         Defesa do Consumidor.
       </p>
-    </Section>
+    </>
   )
 }
 
 function Changes() {
   return (
-    <Section title="8. Mudanças nestes termos">
+    <>
       <p>
         Cada versão destes termos tem um número e a data em que passa a valer,
         no topo desta página. Quando a mudança alterar o que pedimos de você,
         avisamos no Finder e pedimos o seu aceite de novo.
       </p>
-    </Section>
+    </>
   )
 }
 
 function Contact() {
   return (
-    <Section title="9. Contato, leis e foro">
+    <>
       <p>
         Dúvidas sobre estes termos, pedidos sobre os seus dados e pedidos de
         remoção: <Mail />.
@@ -202,9 +202,21 @@ function Contact() {
         Estes termos seguem as leis do Brasil. Se houver um processo, ele pode
         correr no foro da cidade onde você mora.
       </p>
-    </Section>
+    </>
   )
 }
+
+const SECTIONS: LegalSections = [
+  ['Quem somos', WhoWeAre],
+  ['A conta e a idade', AccountAndAge],
+  ['O que você publica e o que você cadastra', WhatYouPublish],
+  ['Regras de convivência', HouseRules],
+  ['Denúncia, Bloqueio e Oculto', Moderation],
+  ['Direito autoral e pedidos de remoção', Takedown],
+  ['O Finder como ele é', AsIs],
+  ['Mudanças nestes termos', Changes],
+  ['Contato, leis e foro', Contact],
+]
 
 /** The page: the title, the version and the sections. */
 /** `back`: the way back to Você, for a Dono (#2837). */
@@ -215,16 +227,7 @@ export function Terms({ back }: { back?: ScreenBack | undefined }) {
       lead="As regras para usar o Finder. Leia com calma: são curtas."
       version={TERMS}
       back={back}
-    >
-      <WhoWeAre />
-      <AccountAndAge />
-      <WhatYouPublish />
-      <HouseRules />
-      <Moderation />
-      <Takedown />
-      <AsIs />
-      <Changes />
-      <Contact />
-    </LegalPage>
+      sections={SECTIONS}
+    />
   )
 }

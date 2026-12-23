@@ -196,7 +196,7 @@ function ProfileFollow({ profile }: { profile: ProfileView['profile'] }) {
   )
 }
 
-/** The Perfil's Listas, with "Suas Listas" for their Dona; nothing when she shows none. */
+/** The Perfil's Listas, with the way to their page for their Dona; nothing when she shows none. */
 function ownedLists(page: ProfileView, viewer: string | undefined) {
   const { profile } = page
   if (page.lists.length === 0) return undefined

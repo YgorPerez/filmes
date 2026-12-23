@@ -131,7 +131,7 @@ export function BringTasteSources({
     <>
       <ul
         aria-label={BRING_TASTE.sourcesLabel}
-        className="grid grid-cols-2 gap-xs min-[560px]:grid-cols-3"
+        className="grid grid-cols-2 gap-1.5 min-[560px]:grid-cols-3"
       >
         {IMPORT_SOURCES.map((source) => {
           const { name: label, hint } = sources[source]
@@ -139,7 +139,7 @@ export function BringTasteSources({
             <li key={source} className="flex">
               <AppLink
                 href={sourcePath(imports, source)}
-                className="flex min-h-14 w-full flex-col justify-center gap-2xs rounded-md border border-line px-md py-sm text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+                className="flex min-h-14 w-full flex-col justify-center gap-1 rounded-md border border-line px-2.5 py-2 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
               >
                 <span className="text-title-s">{label}</span>
                 <span className="text-caption text-pretty text-fg-2">

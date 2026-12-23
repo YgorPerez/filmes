@@ -9,7 +9,7 @@ import { evidenceInStars } from '@filmes/engine/star-wording'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
-import { NewSticker } from './session-frame'
+import { NewBadge } from './session-frame'
 import { PosterCover } from './ds/film-cover'
 import { VOTES } from './vote-sides'
 import { GROW, type useSwipe, type Cue } from './vote-sides'
@@ -65,7 +65,7 @@ const cardStyle = (
         transition: GROW,
       }
 
-/** The top card's parts: its heading, the way to the sheet, its sticker
+/** The top card's parts: its heading, the way to the sheet, its stamp
  * and the drag. */
 export type Top = {
   heading?: RefObject<HTMLHeadingElement | null>
@@ -119,7 +119,7 @@ export function VoteCard({
           reason through the gap (#1298). */}
       <div
         style={behind ? { opacity: behind.progress } : undefined}
-        className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-fg"
+        className="absolute inset-x-0 bottom-0 flex items-end gap-2.5 vote-shade px-4 pt-28 pb-4 text-left text-fg"
       >
         <CardText
           film={film}
@@ -148,7 +148,7 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
         // A long word wraps whole inside the card, never cut at its edge
         // (#1105) nor broken inside (#1426): the type follows the card.
         <span aria-hidden="true" className="@container mb-[40%] w-full">
-          <span className="card-title block px-2xl font-stretch-condensed text-balance text-fg-2">
+          <span className="card-title block px-4 font-stretch-condensed text-balance text-fg-2">
             {film.title}
           </span>
         </span>
@@ -168,7 +168,7 @@ function MoreButton({ open }: { open: () => void }) {
       onClick={open}
       disabled={!live}
       aria-label={VOTES.more}
-      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-full border border-line-strong bg-raised text-fg disabled:cursor-default disabled:opacity-60"
+      className="grid size-control shrink-0 cursor-pointer place-items-center rounded-full border border-line-strong bg-raised text-fg disabled:cursor-default disabled:opacity-60"
     >
       <Icon name="info" className="size-6" />
     </button>
@@ -190,7 +190,7 @@ type CardTextProps = {
  * a dot (rounds 2 to 5 of #420). Each fact stays whole. */
 function CardFacts({ film }: Pick<CardTextProps, 'film'>) {
   return (
-    <div className="flex items-center gap-sm">
+    <div className="flex items-center gap-2">
       {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
       <p className="text-caption text-fg tabular-nums">
         {cardFacts(film).map((fact, i) => (
@@ -221,11 +221,11 @@ function CardText({
     heading?.current?.focus()
   }, [heading])
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-2xs">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       {/* A film that came in after her last Voto (#380), over the
           title, which keeps the column's whole width for its three
           lines (round 3 of #420). */}
-      {film.new && <NewSticker className="mb-2xs self-start" />}
+      {film.new && <NewBadge className="mb-1 self-start" />}
       <FilmTitle
         as="h2"
         id={titleId}

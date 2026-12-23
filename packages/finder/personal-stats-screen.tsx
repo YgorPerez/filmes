@@ -113,6 +113,8 @@ function YearTabs({
   stats: Pick<PersonalStats, 'year' | 'years'>
   pick: (year: number | null) => void
 }) {
+  // One period is no choice (#2990).
+  if (stats.years.length === 0 && stats.year === null) return null
   return (
     <View className="gap-2">
       <Text className={body}>Período</Text>
@@ -581,7 +583,7 @@ export function PersonalStatsArea({
       {shown.kind === 'error' && (
         <>
           <Text accessibilityRole="alert" className={alert}>
-            Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.
+            {STATS.unavailable}
           </Text>
           <Choice
             primary

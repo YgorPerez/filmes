@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
+import { FRAME } from './ds/page-title'
 import {
   OutsideShell,
   SkipLink,
@@ -29,9 +30,6 @@ import { reportFailure } from '@filmes/finder/failure-report'
 const FailureNoticeStrip = lazy(async () => ({
   default: (await import('./failure-report-choice')).FailureNoticeStrip,
 }))
-
-/** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
-const FRAME = 'max-w-page min-[900px]:max-w-wide'
 
 /** Reports each request of this page that the server says failed (#2929), the
  * page's own too: most answers hide it behind what the page shows. One heard
@@ -161,7 +159,7 @@ export function AppShell({
   useFailedRequests()
   const tab = useShellTab(path, owner.person)
   return (
-    <div className="group/shell flex min-h-dvh flex-col">
+    <div className="group/shell flex min-h-dvh flex-col min-[900px]:[--page-top:4rem]">
       <SkipLink />
       <PendingEdits key={owner.person} person={owner.person} />
       <div
@@ -207,7 +205,8 @@ export function OpenShell({
 }) {
   if (!owner)
     return (
-      <OutsideShell signIn={signIn} column={FRAME}>
+      // The home's first screen is Entrar itself (#2990).
+      <OutsideShell signIn={path !== '/' && signIn} column={FRAME}>
         {children}
       </OutsideShell>
     )

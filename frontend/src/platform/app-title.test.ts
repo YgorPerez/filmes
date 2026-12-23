@@ -19,7 +19,9 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
+import { similarCards } from './similar-titles'
 import { titlePage } from './title-page'
+import type { TitleCard } from '@filmes/finder/title-card'
 
 // The title page on the phone and the TV (#2153): `titulo` answers the
 // view model the web's `/filme` reads, and `acao` runs the page's actions
@@ -599,4 +601,66 @@ test('Não vi takes a mistaken Já vi out, and its Desfazer brings it back as it
 
   const outsider = { person: 'ana', film, acao: 'nao-vi' }
   expect((await api('acao', deviceToken, outsider)).status).toBe(400)
+})
+
+// Escrever Cartas and what is most like it (tests/fixture/LEIAME.md, "Algo
+// igual X").
+const WRITING_LETTERS = 'tt9006701'
+
+test('Parecidos on the app: the Parecido in its order, with what she saw marked (#2978)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const read = async (person: string, film: string) =>
+    api('titulo', deviceToken, { person, film, part: 'similar' })
+  const { titles } = (await (await read('bruno', WRITING_LETTERS)).json()) as {
+    titles: TitleCard[]
+  }
+  expect(titles.map(({ title }) => title)).toEqual([
+    'Tinta e Papel',
+    'Mesa de Domingo',
+    'Rascunho',
+  ])
+  const saw = await api('acao', deviceToken, {
+    person: 'bruno',
+    film: titles[1]!.id,
+    acao: 'vi-sem-nota',
+  })
+  expect(saw.status).toBe(200)
+  const again = (await (await read('bruno', WRITING_LETTERS)).json()) as {
+    titles: TitleCard[]
+  }
+  expect(again.titles.map(({ seen }) => seen !== undefined)).toEqual([
+    false,
+    true,
+    false,
+  ])
+  // A visitor of the site reads the same films, with no one's marks.
+  expect(
+    await similarCards(engine, WRITING_LETTERS, null, { log: () => {} }),
+  ).toEqual(titles.map(({ watchlist: _list, ...card }) => card))
+  expect((await read('bruno', 'tt0000000')).status).toBe(404)
+  expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
+})
+
+test('Parecidos keeps to what the age of a child allows', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const read = async (film: string) =>
+    api('titulo', deviceToken, { person: 'teo', film, part: 'similar' })
+  // Fronteira is R: neither it nor what is like it.
+  expect((await read('tt9000401')).status).toBe(404)
+  const all = (await similarCards(engine, 'tt9000104', 'teo', {
+    log: () => {},
+  })) as TitleCard[]
+  const { titles } = (await (await read('tt9000104')).json()) as {
+    titles: TitleCard[]
+  }
+  // Obra-Prima is R too.
+  expect(all.map(({ title }) => title)).toEqual([
+    'Obra-Prima',
+    'O Farol de Areia',
+    'Cidade de Vidro',
+    'Maré Baixa',
+  ])
+  expect(titles).toEqual(all.slice(1))
 })

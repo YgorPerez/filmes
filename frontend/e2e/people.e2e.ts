@@ -302,7 +302,8 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
       .getByRole('img', { name: 'Finder' })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
-    expect(title?.x).toBe(brand?.x)
+    // The column is a share of the window: the edges round apart by 1/64px.
+    expect(title?.x).toBeCloseTo(brand!.x, 1)
     edges.push(brand?.x ?? -1)
   }
   expect(new Set(edges).size).toBe(1)
@@ -362,7 +363,7 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   // saw (#1101). The Stremio ficha is gone (#1818), and an old add-on
   // address is a plain 404.
   await expect(
-    page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
+    page.getByRole('link', { name: `Dar notas como ${name}` }).first(),
   ).toHaveAttribute('href', `/explorar?avaliar=1&pessoa=${slug}`)
   await expect(
     page.getByRole('link', { name: `Trazer o histórico de ${name}` }),
@@ -414,15 +415,9 @@ test.describe('account and statistics', () => {
     await loginAsBruno(page)
     await page.goto('/pessoas/quim/estatisticas?ano=2024')
     await expect(
-      page.getByText(/Os filmes que Quim viu, em 2024/),
-    ).toBeVisible()
-    await expect(
       page.getByText('Quim não tem nenhum filme visto com data em 2024.'),
     ).toBeVisible()
     await page.goto('/pessoas/quim/estatisticas?ano=tudo')
-    await expect(
-      page.getByText(/Os filmes que Quim já viu, de todos os tempos/),
-    ).toBeVisible()
     await expect(section(page, 'Notas')).toBeVisible()
   })
 })

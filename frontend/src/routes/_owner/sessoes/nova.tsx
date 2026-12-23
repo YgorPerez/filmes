@@ -20,7 +20,7 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     erro: isSessionRequestRefusal(search.erro) ? search.erro : undefined,
     buscar: searchParam(search.buscar),
     parecido: similarParam(search.parecido),
-    // The name page's "Nova Sessão com" (#650): the people of "Com".
+    // The name page's "Pedir filme com" (#650): the people of "Com".
     com: withPeopleParam(search.com),
     // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV.
     tipo: search.tipo === 'serie' ? ('serie' as const) : undefined,

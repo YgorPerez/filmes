@@ -29,7 +29,6 @@ export default function SheetDialog({
   description,
   size = 'auto',
   dark = false,
-  bridge = false,
   initialFocus,
   ...panel
 }: SheetProps) {
@@ -47,7 +46,6 @@ export default function SheetDialog({
         aria-labelledby={title === undefined ? labelledBy : heading}
         aria-describedby={description === undefined ? undefined : describing}
         size={size}
-        bridge={bridge}
         data-theme={dark ? 'dark' : undefined}
       >
         <div className={cx('flex flex-col', HEIGHT[size])}>
@@ -63,7 +61,7 @@ export default function SheetDialog({
           <div
             tabIndex={0}
             data-sheet-body=""
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+            className="min-h-0 flex-1 overflow-y-auto [--page-top:0px] overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
           >
             {description !== undefined && (
               <p

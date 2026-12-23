@@ -1,4 +1,5 @@
 // The page of a film or a series.
+import { REMOVE_CONTINUE } from './remove-continue'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
@@ -8,13 +9,16 @@ import { playOnTv, useTvOpen } from './app-remote'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, shelfPlay } from './app-viewing'
-import { phoneAction, type Episode } from './client'
+import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
+import { EPISODE_MENU } from './episode-marks'
 import { cardInfo, withProgress } from './home'
+import { Brand } from './cinema'
 import { clockText } from './live'
 import { type PageFrame } from './page-frame'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
+import { PlayRow } from './play-row'
 import { type Film } from './screens'
 import { phoneDestination } from './send-to-phone'
 import { afterFilm, type SessionAccess } from './session-access'
@@ -22,7 +26,10 @@ import { ShowEpisodes } from './show-episodes'
 import { SuppliedChoice } from './supplied-choice'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
-import { ActionCell, TitleHeader, TitleSections } from './title-sections'
+import type { RareActions } from './title-actions'
+import { TitleHeader } from './title-header'
+import { TABS_ROOM } from './title-scroll'
+import { TitleSections } from './title-sections'
 import { toast } from './toast'
 import { TvAction } from './tv-action'
 import { type App } from './use-app'
@@ -39,7 +46,10 @@ export function titlePage(
     afterDownload,
     back,
     household,
+    goHome,
     library,
+    pageRoom,
+    phone,
     playback,
     playbackTerms,
     posterWidth,
@@ -63,7 +73,6 @@ export function titlePage(
       </Choice>
     ),
     network,
-    (content, open) => <ActionCell open={open}>{content}</ActionCell>,
   )
   // A season's stands beside its button, and under it once it opens.
   const sendSeason = phoneDestination(
@@ -79,24 +88,25 @@ export function titlePage(
       <View className={open ? 'w-full gap-2' : undefined}>{content}</View>
     ),
   )
-  // On an episode's row, words alone: its picture plays it.
+  // In an episode's sheet, one of its actions.
   const sendEpisode = phoneDestination(
     household,
     primary.person,
     (words, run, landing) => (
-      <Choice quiet preferred={landing} onPress={run}>
+      <Choice preferred={landing} onPress={run}>
         <Text className={label}>{words}</Text>
       </Choice>
     ),
     network,
   )
+  /** `leave`: closes the sheet of the episode it is in. */
   const onTv =
     !device.television && plays
-      ? (episode?: Episode, row?: boolean) => (
+      ? (episode?: Episode, leave?: () => void) => (
           <WatchOnTv
             film={film}
             episode={episode}
-            row={row}
+            leave={leave}
             // Her Termos de reprodução (#2611) are asked here, before the
             // TV plays as her.
             before={(play) =>
@@ -105,71 +115,96 @@ export function titlePage(
           />
         )
       : undefined
+  const watched = (ratings: Record<string, number>) =>
+    client
+      .watched(film.id, attendees, ratings, film.title)
+      .finally(() => setViewingRevision((r) => r + 1))
+  const films = film.kind !== 'show' && plays
+  const remove = (close: () => void) => () => {
+    close()
+    request('remover', { person: chooser.person, film: film.id }).then(
+      () =>
+        setScreen({
+          ...screen,
+          film: undefined,
+          shelf: {
+            ...shelf,
+            unfinished: shelf.unfinished?.map((p) =>
+              p.id === film.id ? { ...p, dismissed: true } : p,
+            ),
+          },
+        }),
+      () => toast(REMOVE_CONTINUE.failed),
+    )
+  }
+  const rare: RareActions = (menu, close) => [
+    films && (
+      <DownloadAction
+        key="baixar"
+        client={client}
+        mode="single"
+        preferred={menu && device.television}
+        title={device.television ? 'Baixar nesta TV' : EPISODE_MENU.toPhone}
+        description={film.title + ' · ' + viewers[0].name}
+        save={({ quality, cellular }) =>
+          afterDownload(
+            () =>
+              client.download(
+                { quality, household, id: film.id, title: film.title },
+                viewers,
+                cellular,
+              ),
+            async () => {
+              close()
+              await library(viewers[0].person, viewers[0].name)
+            },
+          )
+        }
+      />
+    ),
+    films && device.television && sendToPhone(film.id),
+    // A series offers it in the sheet of each episode (#2977).
+    films && !device.television && (
+      <SuppliedChoice key="proprio" inSheet={menu} />
+    ),
+    resume && cardInfo(resume).continuing && (
+      <Choice key="remover" onPress={remove(close)}>
+        <Text className={label}>{REMOVE_CONTINUE.remove}</Text>
+      </Choice>
+    ),
+  ]
+  const wayBack = (
+    <BackLink
+      label={
+        screen.fromSession
+          ? 'Sessão'
+          : screen.from
+            ? 'Voltar'
+            : search
+              ? 'Resultados'
+              : 'Voltar'
+      }
+      onPress={back}
+    />
+  )
   return (
     <>
-      {!device.television && (
-        <BackLink
-          label={
-            screen.fromSession
-              ? 'Sessão'
-              : screen.from
-                ? 'Voltar'
-                : search
-                  ? 'Resultados'
-                  : 'Catálogo'
-          }
-          onPress={back}
-        />
-      )}
       <TitleSections
         title={film.title}
         group={viewers.length > 1}
-        downloads={
-          film.kind !== 'show' &&
-          plays && (
-            <>
-              <ActionCell>
-                <DownloadAction
-                  client={client}
-                  mode="single"
-                  title={device.television ? 'Baixar nesta TV' : 'Baixar'}
-                  description={film.title + ' · ' + viewers[0].name}
-                  key={film.id}
-                  save={({ quality, cellular }) =>
-                    afterDownload(
-                      () =>
-                        client.download(
-                          {
-                            quality,
-                            household,
-                            id: film.id,
-                            title: film.title,
-                          },
-                          viewers,
-                          cellular,
-                        ),
-                      () => library(viewers[0].person, viewers[0].name),
-                    )
-                  }
-                />
-              </ActionCell>
-              {device.television && sendToPhone(film.id)}
-            </>
-          )
-        }
+        rare={rare}
+        watched={film.kind === 'show' ? undefined : () => watched({})}
         registration={
-          film.kind !== 'show' && (
+          viewers.length > 1 && (
             <Ratings
               key={[film.id, ...attendees].join('/')}
               viewers={viewers}
               frame={(content, open) => (
-                <ActionCell open={open}>{content}</ActionCell>
+                <View className={open ? 'w-full gap-2' : 'min-w-36 flex-1'}>
+                  {content}
+                </View>
               )}
-              save={(ratings) =>
-                client
-                  .watched(film.id, attendees, ratings, film.title)
-                  .finally(() => setViewingRevision((r) => r + 1))
-              }
+              save={watched}
             />
           )
         }
@@ -182,11 +217,33 @@ export function titlePage(
         film={film.id}
         client={client}
         television={device.television}
-        open={(card) => setScreen({ ...screen, film: card })}
+        show={film.kind === 'show'}
+        // The TV's header has a film's, beside its poster.
+        synopsis={
+          device.television && film.kind !== 'show' ? null : film.synopsis
+        }
+        room={pageRoom('film')}
+        // Back from it brings her here again.
+        open={(card) =>
+          setScreen({
+            ...screen,
+            film: card,
+            from: screen,
+            fromSession: undefined,
+          })
+        }
+        askSimilar={() => app.askSimilar(screen, film)}
       >
-        {(page, actions, tabs) => {
+        {({ page, actions, more, draw, openTab }) => {
           const header = (play?: ReactNode) => (
             <>
+              {!phone && <Brand onHome={goHome} />}
+              {!device.television && (
+                <View className="flex-row items-center justify-between">
+                  {wayBack}
+                  {more}
+                </View>
+              )}
               <TitleHeader
                 film={film}
                 card={withProgress(film, shelf.unfinished ?? [])}
@@ -194,6 +251,8 @@ export function titlePage(
                 posterWidth={posterWidth}
                 television={device.television}
                 play={play}
+                more={more}
+                actions={actions}
               />
               {!plays && <Text className={label}>{PLAYBACK_OFF}</Text>}
               {afterFilm(playback, chooser.person, film.id) && (
@@ -215,11 +274,6 @@ export function titlePage(
               )}
             </>
           )
-          // A series offers it once, over its episodes: the file or the
-          // link is hers and is tied to no Episode.
-          const supplied = !device.television && plays && (
-            <SuppliedChoice key={film.id} />
-          )
           const choices = screen.viewers.length === 1 &&
             viewers.length === 1 &&
             primary.person === chooser.person && (
@@ -229,103 +283,87 @@ export function titlePage(
                 request={network}
               />
             )
-          return (
-            <>
-              {film.kind === 'show' ? (
-                <ShowEpisodes
-                  paired={
-                    device.television && plays
-                      ? (season, id) =>
-                          (id ? sendEpisode : sendSeason)(film.id, season, id)
-                      : undefined
-                  }
-                  lookupCode={screen.film?.lookupCode}
-                  reveal={frame.reveal}
-                  key={film.id}
-                  show={film.id}
-                  seriesImage={film.backdrop || film.poster}
-                  resume={resume}
-                  // A Casa that does not play (#2610) offers no
-                  // download: the notice stands in for it.
-                  download={(target) =>
-                    plays && (
-                      <DownloadAction
-                        key={
-                          'episodes' in target ? target.number : target.episode
-                        }
-                        client={client}
-                        description={[
-                          film.title,
-                          viewers[0].name,
-                          ...('episodes' in target
-                            ? target.episodes
-                            : [target]
-                          ).map((item) => item.code),
-                        ].join(' · ')}
-                        mode={'episodes' in target ? 'season' : 'single'}
-                        title={
-                          'episodes' in target
-                            ? 'Baixar temporada ' + target.number
-                            : 'Baixar ' + target.code
-                        }
-                        short={
-                          'episodes' in target
-                            ? 'Baixar temporada inteira'
-                            : undefined
-                        }
-                        icon={!('episodes' in target)}
-                        save={async ({ quality, cellular }) => {
-                          const { person, name } = viewers[0]
-                          await afterDownload(
-                            () =>
-                              client.downloadEpisodes(
-                                viewers,
-                                { ...film, household },
-                                'episodes' in target
-                                  ? target.episodes
-                                  : [target],
-                                quality,
-                                cellular,
-                              ),
-                            () => library(person, name),
-                          )
-                        }}
-                      />
+          return film.kind === 'show' ? (
+            <ShowEpisodes
+              lookupCode={screen.film?.lookupCode}
+              reveal={(node) =>
+                frame.reveal(node, device.television ? 0 : TABS_ROOM)
+              }
+              key={film.id}
+              show={film.id}
+              seriesImage={film.backdrop || film.poster}
+              resume={resume}
+              // A Casa that does not play (#2610) offers no
+              // download: the notice stands in for it.
+              download={(season) =>
+                plays && (
+                  <>
+                    {device.television && sendSeason(film.id, season.number)}
+                    <EpisodesDownload
+                      key={season.number}
+                      app={app}
+                      film={film}
+                      viewers={viewers}
+                      episodes={season.episodes}
+                      season={season.number}
+                    />
+                  </>
+                )
+              }
+              more={
+                plays
+                  ? (item, { close, first }) => (
+                      <>
+                        {onTv?.(item, close)}
+                        <EpisodesDownload
+                          app={app}
+                          film={film}
+                          viewers={viewers}
+                          episodes={[item]}
+                          first={first}
+                          leave={close}
+                        />
+                        {device.television ? (
+                          sendEpisode(film.id, item.season, item.episode)
+                        ) : (
+                          <SuppliedChoice inSheet />
+                        )}
+                      </>
                     )
-                  }
-                  profiles={profiles}
-                  viewerProgress={page?.viewerProgress}
-                  chooser={chooser}
-                  header={(play) => (
-                    <>
-                      {header(play)}
-                      {supplied}
-                      {choices}
-                    </>
-                  )}
-                  actions={
-                    <>
-                      {actions}
-                      {tabs}
-                    </>
-                  }
-                  initialAttendees={attendees}
-                  onTv={onTv}
-                  play={(episode, attendees) =>
-                    view(film.id, episode, attendees)
-                  }
-                  getReady={(episode, attendees) =>
-                    plays && (
-                      <GetReady body={playBody(film.id, episode, attendees)} />
-                    )
-                  }
-                />
-              ) : (
-                <>
-                  {plays && <GetReady body={playBody(film.id)} />}
-                  {header(
-                    plays && (
-                      <View className="flex-row flex-wrap items-center gap-2">
+                  : undefined
+              }
+              profiles={profiles}
+              viewerProgress={page?.viewerProgress}
+              chooser={chooser}
+              open={() => openTab('episodes')}
+              layout={({ play, under, episodes }) =>
+                draw(
+                  <>
+                    {header(play)}
+                    {choices}
+                    {under}
+                  </>,
+                  episodes,
+                )
+              }
+              initialAttendees={attendees}
+              onTv={onTv}
+              play={(episode, attendees) => view(film.id, episode, attendees)}
+              getReady={(episode, attendees) =>
+                plays && (
+                  <GetReady body={playBody(film.id, episode, attendees)} />
+                )
+              }
+            />
+          ) : (
+            draw(
+              <>
+                {plays && <GetReady body={playBody(film.id)} />}
+                {header(
+                  plays && (
+                    <PlayRow
+                      tv={onTv?.()}
+                      play={
                         <Choice primary preferred onPress={() => view(film.id)}>
                           <PlayLabel>
                             {!device.television
@@ -340,56 +378,13 @@ export function titlePage(
                                 : 'Assistir nesta TV'}
                           </PlayLabel>
                         </Choice>
-                        {onTv?.()}
-                      </View>
-                    ),
-                  )}
-                  {actions}
-                  {supplied}
-                  {!device.television && film.synopsis && (
-                    <Text numberOfLines={6} className="text-body-l text-fg">
-                      {film.synopsis}
-                    </Text>
-                  )}
-                  {choices}
-                  {tabs}
-                </>
-              )}
-              {resume && cardInfo(resume).continuing && (
-                <Choice
-                  quiet
-                  onPress={() => {
-                    request('remover', {
-                      person: chooser.person,
-                      film: film.id,
-                    }).then(
-                      () =>
-                        setScreen({
-                          ...screen,
-                          film: undefined,
-                          shelf: {
-                            ...shelf,
-                            unfinished: shelf.unfinished?.map((p) =>
-                              p.id === film.id ? { ...p, dismissed: true } : p,
-                            ),
-                          },
-                        }),
-                      () => toast('Não foi possível remover. Tente novamente.'),
-                    )
-                  }}
-                >
-                  <Text className={label}>Remover de Continuar assistindo</Text>
-                </Choice>
-              )}
-              {film.kind === 'show' && film.synopsis && (
-                <Text
-                  numberOfLines={device.television ? 4 : 6}
-                  className="text-body-l text-fg"
-                >
-                  {film.synopsis}
-                </Text>
-              )}
-            </>
+                      }
+                    />
+                  ),
+                )}
+                {choices}
+              </>,
+            )
           )
         }}
       </TitleSections>
@@ -401,12 +396,13 @@ export function titlePage(
 function WatchOnTv({
   film,
   episode,
-  row = false,
+  leave,
   before,
 }: {
   film: Film
   episode?: Episode
-  row?: boolean
+  /** Closes the sheet it is in: what it asks opens over the page. */
+  leave?: () => void
   before: (play: () => void) => void
 }) {
   if (!useTvOpen()) return null
@@ -421,8 +417,70 @@ function WatchOnTv({
   const name = [film.title, episode?.code].filter(Boolean).join(' · ')
   return (
     <TvAction
-      code={row ? episode?.code : undefined}
-      play={() => before(() => playOnTv(title, name))}
+      play={() => {
+        leave?.()
+        before(() => playOnTv(title, name))
+      }}
+    />
+  )
+}
+
+/** Downloads a season, or an episode from its sheet, and opens Downloads. */
+function EpisodesDownload({
+  app,
+  film,
+  viewers,
+  episodes,
+  season,
+  first,
+  leave,
+}: {
+  app: App
+  film: Film
+  viewers: Profile[]
+  episodes: readonly Episode[]
+  /** The whole of it. */
+  season?: number
+  first?: boolean
+  /** Closes the sheet it is in: Downloads opens under it. */
+  leave?: () => void
+}) {
+  const { afterDownload, household, library } = app
+  const { person, name } = viewers[0]
+  return (
+    <DownloadAction
+      client={client}
+      preferred={first}
+      description={[
+        film.title,
+        name,
+        ...episodes.map((item) => item.code),
+      ].join(' · ')}
+      mode={season === undefined ? 'single' : 'season'}
+      title={
+        season === undefined
+          ? device.television
+            ? EPISODE_MENU.toTv
+            : EPISODE_MENU.toPhone
+          : 'Baixar temporada ' + season
+      }
+      short={season === undefined ? undefined : 'Baixar temporada'}
+      save={async ({ quality, cellular }) => {
+        await afterDownload(
+          () =>
+            client.downloadEpisodes(
+              viewers,
+              { ...film, household },
+              episodes,
+              quality,
+              cellular,
+            ),
+          () => {
+            leave?.()
+            return library(person, name)
+          },
+        )
+      }}
     />
   )
 }

@@ -80,18 +80,18 @@ export function usePreviewedWeight(link: string, saved: string) {
 
 function FilmList({ title, films }: { title: string; films: Film[] }) {
   return (
-    <section className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs">
-      <h4 className="font-display text-label text-ink-2 uppercase">{title}</h4>
-      <ol className="flex flex-col text-meta">
+    <section className="flex min-w-0 flex-1 basis-[200px] flex-col gap-1.5">
+      <h4 className="text-overline text-fg-2 uppercase">{title}</h4>
+      <ol className="flex flex-col text-caption">
         {films.map((film) => (
           <li
             key={film.id}
-            className={film.change === null ? 'text-ink-2' : 'text-ink'}
+            className={film.change === null ? 'text-fg-2' : 'text-fg'}
           >
             {film.position}. {film.title}
             {film.year !== null && ` (${film.year})`}
             {film.change !== null && (
-              <span className="ml-xs font-display font-bold">
+              <span className="ml-1.5 font-bold">
                 {' '}
                 · {LINK_WEIGHT_PREVIEW[film.change]}
               </span>
@@ -125,17 +125,17 @@ function LinkWeightPreviewPanel({
   return (
     <section
       aria-label={LINK_WEIGHT_PREVIEW.title}
-      className="flex w-full flex-col gap-sm rounded-card border-(length:--border-width-stroke) border-rule p-md"
+      className="flex w-full flex-col gap-2 rounded-md border-(length:--border-width-stroke) border-line p-2.5"
     >
       {preview === 'loading' && <PreviewSkeleton />}
       {preview === null && (
-        <p className="text-meta">{LINK_WEIGHT_PREVIEW.failed}</p>
+        <p className="text-caption">{LINK_WEIGHT_PREVIEW.failed}</p>
       )}
       {preview !== null && preview !== 'loading' && !changed && (
-        <p className="text-meta">{LINK_WEIGHT_PREVIEW.same}</p>
+        <p className="text-caption">{LINK_WEIGHT_PREVIEW.same}</p>
       )}
       {changed && (
-        <div className="flex flex-wrap gap-md">
+        <div className="flex flex-wrap gap-2.5">
           <FilmList title={LINK_WEIGHT_PREVIEW.now} films={[...preview.now]} />
           <FilmList
             title={LINK_WEIGHT_PREVIEW.after(stepLabel)}
@@ -143,7 +143,7 @@ function LinkWeightPreviewPanel({
           />
         </div>
       )}
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={onSave} variant="secondary">
           {LINK_WEIGHT_PREVIEW.save}
         </Button>
@@ -160,7 +160,7 @@ function LinkWeightPreviewPanel({
  * words only for the screen reader. */
 function PreviewSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-wrap gap-md">
+    <div aria-busy="true" className="flex flex-wrap gap-2.5">
       <p role="status" className="sr-only">
         {LINK_WEIGHT_PREVIEW.loading}
       </p>
@@ -168,14 +168,14 @@ function PreviewSkeleton() {
         <div
           key={title}
           aria-hidden="true"
-          className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs"
+          className="flex min-w-0 flex-1 basis-[200px] flex-col gap-1.5"
         >
-          <SkeletonText width="30%" className="text-label" />
+          <SkeletonText width="30%" className="text-overline" />
           {Array.from({ length: 10 }, (_, i) => (
             <SkeletonText
               key={i}
               width={`${60 + ((i * 17) % 30)}%`}
-              className="text-meta"
+              className="text-caption"
             />
           ))}
         </div>

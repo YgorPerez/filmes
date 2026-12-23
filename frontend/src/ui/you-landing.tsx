@@ -9,6 +9,7 @@ import {
 import { AppLink, Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useLayoutEffect } from 'react'
+import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
 import { ABOUT } from '@filmes/finder/about-words'
@@ -26,8 +27,9 @@ import { TAB_LANDINGS } from './tab-landings'
 import { Icon } from './ds/icons'
 import { LinkList, type LinkListItem } from './ds/link-list'
 import { PageHeader } from './ds/page-header'
+import { BESIDE, LEVEL } from './ds/page-title'
 import { cx } from './ds/cx'
-import { BESIDE, Landing } from './landing'
+import { Landing } from './landing'
 
 // Você's landing (#1419) and Ajustes under it (#2972), apart from `feed.tsx`
 // so Amigos' Feed does not carry them (#1976).
@@ -111,7 +113,7 @@ export function YouLanding({
         medium
         person={{
           name,
-          color: 1,
+          color: personColors([handle]).get(handle) ?? 1,
           initial: name.slice(0, 1).toUpperCase(),
           ...(avatar && { id: avatar }),
         }}
@@ -190,7 +192,9 @@ export function SettingsLanding({
         )}
       >
         <PageHeader title={you.settings} back={YOU_BACK} />
-        <LinkList items={linksOf(SETTINGS_ROWS, pages)} />
+        <div className={LEVEL}>
+          <LinkList items={linksOf(SETTINGS_ROWS, pages)} />
+        </div>
       </div>
     </main>
   )

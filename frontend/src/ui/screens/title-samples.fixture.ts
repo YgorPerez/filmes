@@ -130,7 +130,7 @@ export const FILM_PAGE: FilmPage = {
     rating: null,
     seen: null,
     seenElsewhere: [],
-    watchlist: { date: '2026-11-02', source: 'app' },
+    watchlist: { date: '2026-11-02', source: 'filmes' },
     vetoes: [],
     statements: [],
     predicted: { value: 8.4, text: '8,4', raters: 12, confidence: 0.72 },

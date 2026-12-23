@@ -7,6 +7,7 @@ import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
@@ -16,7 +17,7 @@ import { thirdPartyNotices } from './scripts/third-party-notices'
 // loads the route tree imports `/creditos/bibliotecas`): Start and nitro
 // build the server, which no Vitest test uses.
 const appPlugins = (): PluginOption[] => [
-  // The Tailwind classes (`styles.css`, `ui/tokens.css`), before Start.
+  // The Tailwind classes (`styles.css`, `ui/ds/tokens.css`), before Start.
   tailwindcss(),
   // Import a route once, including its loader, pending UI and 404. Leaving
   // any of those eager can pull the entire screen into the route tree.
@@ -103,11 +104,11 @@ const appPlugins = (): PluginOption[] => [
   }),
 ]
 
-/** The case's colour (`--color-case` of `ui/tokens.css`, the manifest's
+/** The dark room (`--color-logo-shade` of `ui/ds/tokens.css`, the manifest's
  * `theme_color`), for the browser bar's `theme-color` meta (#1994): a meta
  * takes no CSS variable, and the root's chunk cannot carry the tokens. */
-const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
-  readFileSync(new URL('src/ui/tokens.css', import.meta.url), 'utf8'),
+const THEME_COLOR = /--color-logo-shade:\s*(#[0-9a-f]{6});/u.exec(
+  readFileSync(new URL('src/ui/ds/tokens.css', import.meta.url), 'utf8'),
 )?.[1]
 
 /** The commit the build is of, with its time in UTC first so that a later
@@ -132,6 +133,10 @@ export default defineConfig({
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
     'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
+    // The e2e offers the extension before the store has it.
+    'import.meta.env.FINDER_EXTENSION': JSON.stringify(
+      process.env.FINDER_EXTENSION ?? STORE_ID,
+    ),
     'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
   },
   environments: {
@@ -306,7 +311,7 @@ export default defineConfig({
                 // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:film-(?:about|actions|cast|details|evidence|form|head|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:title-back\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -334,7 +339,7 @@ export default defineConfig({
                 // and that loop breaks initialization.
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,
@@ -420,9 +425,10 @@ export default defineConfig({
                   // Friends and Explore share the list controls. Keep filters
                   // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
-                  // The Casa's fields are built on the ones here.
+                  // The Casa's fields are built on the ones here, and
+                  // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

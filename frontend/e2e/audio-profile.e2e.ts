@@ -279,13 +279,9 @@ async function protectProfiles(page: Page, info: TestInfo, settings: string) {
   // The address from before #2044, and the page from before #2961.
   await expect(page).toHaveURL(/\/voce\/perfil\?pessoa=iara#pin$/u)
   await expect(
-    page.getByText(
-      /Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico/,
-    ),
+    page.getByText(/Sem PIN, qualquer pessoa da Casa pode abrir este perfil/),
   ).toBeVisible()
-  await expect(
-    page.getByText(/confirmar uma Conta com permissão/),
-  ).toBeVisible()
+  await expect(page.getByText(/confirme a sua Conta/)).toBeVisible()
   await page.getByLabel('Novo PIN').fill('0482')
   await page.getByRole('button', { name: 'Salvar PIN' }).click()
   await expect(page.getByText('PIN atualizado.')).toBeVisible()

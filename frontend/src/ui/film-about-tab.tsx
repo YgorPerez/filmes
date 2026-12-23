@@ -1,0 +1,64 @@
+import type { FilmPage } from '@filmes/engine'
+import type { TitlePage } from '@filmes/finder/title-page'
+import type { ReactNode } from 'react'
+import {
+  FilmCollectionsAndReviews,
+  FilmLinks,
+  FilmSynopsis,
+  FilmViewWatch,
+} from './film-about'
+import { FilmViewDetails } from './film-details'
+import { WhyLines } from './film-reasons'
+import { fichaOf, hasWhy } from './film-sections'
+import { FilmSocial, FriendsWatched } from './film-social'
+
+// Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
+// `people`), Onde assistir, the friends who watched it, the prizes and the critics, the films and the Listas it goes
+// with, the Ficha and the title elsewhere. A phone reads it in this order. From a 56rem column (the page from 900px,
+// never a sheet, #1360) it is two: what she reads at the left, the facts at the right. A visitor has no reasons, so the
+// left goes on until the Ficha.
+
+const COLUMNS =
+  'flex flex-col gap-section @min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-12'
+
+const COLUMN = 'flex min-w-0 flex-col gap-section'
+
+export function FilmAboutTab({
+  page,
+  view,
+  people,
+}: {
+  page: FilmPage
+  view: TitlePage | null
+  people?: ReactNode
+}) {
+  const why = hasWhy(page.viewer)
+  const around = (
+    <>
+      <FilmViewWatch providers={view?.watch ?? null} />
+      {view?.friends && <FriendsWatched friends={view.friends} />}
+      <FilmCollectionsAndReviews page={page} related={view?.about.related} />
+      {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
+    </>
+  )
+  const full = why || !!people
+  return (
+    <div className="@container">
+      <div className={COLUMNS}>
+        <div className={COLUMN}>
+          <FilmSynopsis page={page} />
+          {why && (
+            <WhyLines viewer={page.viewer!} breakdown={view?.you?.breakdown} />
+          )}
+          {people}
+          {!full && around}
+        </div>
+        <div className={COLUMN}>
+          {full && around}
+          <FilmViewDetails details={fichaOf(page)} />
+          <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+        </div>
+      </div>
+    </div>
+  )
+}

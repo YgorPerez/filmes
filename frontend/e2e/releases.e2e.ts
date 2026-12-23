@@ -194,7 +194,9 @@ test(
         await sheet.evaluate((el) => el.getBoundingClientRect().top),
       ).toBeGreaterThan(0)
     }
-    await expect(sheet.getByRole('button', { name: 'Quero ver' })).toBeVisible()
+    await expect(
+      sheet.getByRole('button', { name: 'Minha lista' }),
+    ).toBeVisible()
     await snap(page, info, 'folha')
     await page.keyboard.press('Escape')
     await expect(cover).toBeFocused()
@@ -210,15 +212,14 @@ test('Já vi in the film sheet stamps the release', async ({ page }, info) => {
   await reactHydrated(cover)
   await cover.click()
   const sheet = page.getByRole('dialog', { name: 'Filme' })
-  await sheet.getByRole('button', { name: 'Já vi', exact: true }).click()
-  await expect(
-    sheet.getByRole('link', { name: 'Registrar que vi' }),
-  ).toBeVisible()
+  const seen = sheet.getByRole('button', { name: 'Já vi', exact: true })
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await expect(cover).toHaveAccessibleName(/Já vi/)
 })
 
-test('Quero ver and a Nota in the sheet update the release cover', async ({
+test('Minha lista and a Nota in the sheet update the release cover', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one writer')
@@ -230,7 +231,7 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   await reactHydrated(cover)
   await cover.click()
   const sheet = page.getByRole('dialog', { name: 'Filme' })
-  await sheet.getByRole('button', { name: 'Quero ver' }).click()
+  await sheet.getByRole('button', { name: 'Minha lista' }).click()
   await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
   await page.keyboard.press('Escape')
   // The cover's ⋯ menu says it too (#2718).

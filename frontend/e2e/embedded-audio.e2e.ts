@@ -1,176 +1,25 @@
 import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
+import {
+  audioGroup,
+  COMMENTARY,
+  ENGLISH,
+  expectMoving,
+  expectTone,
+  GERMAN,
+  listen,
+  pauseAt,
+  playFile,
+  position,
+  type Tone,
+} from './embedded-audio-support'
 import { clearOfControls, shownSubtitle } from './playback-support'
-import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
+import { expect, loginAsBruno, snap, test } from './support'
 
 // Chrome plays an MKV's first audio track and lists none (#2570, map #2567),
 // as Brave on Android does. The fixtures carry H.264 and three AAC tracks,
 // each a tone of its own (fake-google.ts): what the speaker gets tells which
 // track plays, not the menu.
-
-const ENGLISH = 440
-const GERMAN = 880
-const COMMENTARY = 1320
-
-/** The film plays `file` from the stand-in server; nothing she does here is
- * saved, so the phone and the desktop runs share no position. */
-async function playFile(
-  page: Page,
-  file: string,
-  {
-    language,
-    position = 0,
-    remux = false,
-    converted,
-  }: {
-    /** The profile's audio: what the title's original is, here. */
-    language?: string
-    position?: number
-    /** The server says a browser may not open it (#2764). */
-    remux?: boolean
-    /** A Real-Debrid link with a converted version, and the languages the
-     * addons name (#2879). */
-    converted?: string[]
-  } = {},
-) {
-  await page.route('**/api/tv/posicao', (route) => {
-    const sample = route.request().postDataJSON() as { position?: number }
-    return route.fulfill({
-      json: { position: sample.position ?? position, revisions: [] },
-    })
-  })
-  await page.route('**/api/tv/assistida', (route) =>
-    route.fulfill({ json: {} }),
-  )
-  await page.route('**/api/tv/resolver', async (route) => {
-    const original = (await (await route.fetch()).json()) as object
-    await route.fulfill({
-      json: {
-        ...original,
-        url: new URL(file, `http://localhost:${GOOGLE_PORT}/`).href,
-        remux,
-        originalAudio: language && [language],
-        sourceDetails: undefined,
-        ...(converted && { download: 'E2EDOWNLOAD1', audio: converted }),
-      },
-    })
-  })
-  await page.route('**/api/tv/conversao', (route) =>
-    route.fulfill({
-      json: {
-        url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
-        duration: 40,
-        video: 'h264',
-        audio: [
-          { track: 'eng1', language: 'eng', codec: 'aac', channels: 1 },
-          { track: 'ger1', language: 'ger', codec: 'aac', channels: 1 },
-        ],
-      },
-    }),
-  )
-  await page.goto('/filme/tt9000101')
-  const start = page.getByRole('button', {
-    name: /Assistir filme|Continuar de/,
-  })
-  await reactHydrated(start)
-  await start.click()
-  const video = page.getByLabel('Reprodução do filme')
-  await video.waitFor({ state: 'visible' })
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
-  return video
-}
-
-/** Paused at `time`, with the subtitle the profile shows (Portuguese) or
- * with none, turned off by hand. */
-async function pauseAt(video: Locator, time: number, subtitle: boolean) {
-  await video.evaluate((v: HTMLVideoElement, time) => {
-    v.pause()
-    v.currentTime = time
-    v.dataset.original = 'yes'
-    v.addTextTrack('subtitles', 'English', 'en')
-    v.addTextTrack('subtitles', 'Português', 'pt-BR')
-  }, time)
-  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
-  if (subtitle) return
-  await video.evaluate((v: HTMLVideoElement) => {
-    for (const track of Array.from(v.textTracks)) track.mode = 'disabled'
-  })
-  await expect.poll(() => shownSubtitle(video)).toBe(undefined)
-}
-
-async function audioGroup(page: Page) {
-  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
-  if (!(await panel.isVisible()))
-    await page.getByRole('button', { name: 'Voz', exact: true }).click()
-  return panel.getByRole('group', { name: 'Voz', exact: true })
-}
-
-/** Listens to the element from here on: an analyser behind it, its louder
- * frequency read on demand (`window.tone()`). */
-async function listen(video: Locator) {
-  await video.evaluate((v: HTMLVideoElement) => {
-    const context = new AudioContext()
-    const analyser = context.createAnalyser()
-    analyser.fftSize = 8192
-    context.createMediaElementSource(v).connect(analyser)
-    analyser.connect(context.destination)
-    void context.resume()
-    const bins = new Float32Array(analyser.frequencyBinCount)
-    Object.assign(window, {
-      tone() {
-        analyser.getFloatFrequencyData(bins)
-        let loudest = 0
-        for (let index = 1; index < bins.length; index++)
-          if (bins[index]! > bins[loudest]!) loudest = index
-        if (bins[loudest]! < -90) return 0
-        return Math.round((loudest * context.sampleRate) / analyser.fftSize)
-      },
-    })
-  })
-}
-
-/** The frequency the speaker gets, within the analyser's resolution. */
-async function expectTone(page: Page, frequency: number) {
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as Tone).tone()), {
-      timeout: 10_000,
-    })
-    .toBeGreaterThan(frequency - 20)
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as Tone).tone()))
-    .toBeLessThan(frequency + 20)
-}
-type Tone = { tone(): number }
-
-/** The picture moves: two frames a half second apart differ, and the
- * clock goes on. */
-async function expectMoving(video: Locator) {
-  const frame = () =>
-    video.evaluate((v: HTMLVideoElement) => {
-      const canvas = document.createElement('canvas')
-      canvas.width = 48
-      canvas.height = 27
-      const context = canvas.getContext('2d')!
-      context.drawImage(v, 0, 0, canvas.width, canvas.height)
-      return Array.from(
-        context.getImageData(0, 0, canvas.width, canvas.height).data,
-      ).join()
-    })
-  const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
-  const first = await frame()
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(time + 0.5)
-  expect(await frame()).not.toBe(first)
-}
-
-const position = (video: Locator) =>
-  video.evaluate((v: HTMLVideoElement) => ({
-    paused: v.paused,
-    time: Math.round(v.currentTime),
-  }))
 
 test(
   'a hidden German track plays from the file at the same point, paused and with the same subtitle, and the picture keeps moving',
@@ -412,6 +261,52 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   await expectMoving(video)
 })
 
+test('an MKV with German DTS sound starts converted, and its TrueHD commentary plays too, each with its own decoder (#3128)', async ({
+  page,
+}) => {
+  const loads: string[] = []
+  page.on('request', (request) => {
+    const decoder = /mediabunny-(ac3|dts|truehd)/.exec(request.url())
+    if (decoder) loads.push(decoder[1]!)
+  })
+  await loginAsBruno(page)
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  const video = await playFile(page, 'dts-tracks.mkv', {
+    language: 'de',
+    position: 4000,
+    remux: true,
+  })
+  // The server ranks such a file with the ones that open here.
+  expect((await resolver).postDataJSON()).toMatchObject({
+    capabilities: {
+      convertAudio: expect.arrayContaining(['DTS', 'TrueHD']) as string[],
+    },
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  expect(new Set(loads)).toEqual(new Set(['dts']))
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 1))
+  await expectTone(page, GERMAN)
+  const dts = await video.getAttribute('src')
+  const audio = await audioGroup(page)
+  await expect(
+    audio.getByRole('radio', { name: /^Faixa 2 · Alemão · mono · DTS$/ }),
+  ).toBeChecked()
+  await audio
+    .getByRole('radio', { name: /^Faixa 3 · Alemão · estéreo · TrueHD/ })
+    .click()
+  await expect(video).not.toHaveAttribute('src', dts!)
+  await page.keyboard.press('Escape')
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+  expect(new Set(loads)).toEqual(new Set(['dts', 'truehd']))
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 14))
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+})
+
 /** Chooses the German AC-3 track and expects `message`, with the file still
  * on the element, paused where it was. */
 async function expectKept(page: Page, video: Locator, message: string) {
@@ -540,21 +435,37 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
   await expectMoving(video)
 })
 
+/** The page finds a Chrome with no HEVC decoder, whatever this computer's
+ * graphics card has. */
+const withoutHevc = (page: Page) =>
+  page.addInitScript(() => {
+    const hevc = /h(?:vc|ev)1/
+    const supported = MediaSource.isTypeSupported.bind(MediaSource)
+    MediaSource.isTypeSupported = (type) => !hevc.test(type) && supported(type)
+    const decodes = VideoDecoder.isConfigSupported.bind(VideoDecoder)
+    VideoDecoder.isConfigSupported = async (config) =>
+      hevc.test(config.codec) ? { supported: false, config } : decodes(config)
+    const media = HTMLMediaElement.prototype
+    media.canPlayType = new Proxy(
+      Reflect.get(media, 'canPlayType') as (type: string) => CanPlayTypeResult,
+      {
+        apply: (can, element, [type]: [string]) =>
+          hevc.test(type) ? '' : Reflect.apply(can, element, [type]),
+      },
+    )
+  })
+
 test('an HEVC file the browser cannot decode plays converted by the page, with its sound, seeks and the other track (#2878)', async ({
   page,
 }) => {
+  await withoutHevc(page)
   await loginAsBruno(page)
   const video = await playFile(page, 'hevc-tracks.mkv', {
     language: 'de',
     position: 5000,
     remux: true,
+    startsWithin: 15_000,
   })
-  test.skip(
-    await page.evaluate(() =>
-      MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.90"'),
-    ),
-    'This Chrome decodes HEVC.',
-  )
   await expect(video).toHaveAttribute('src', /^blob:/)
   await listen(video)
   await expectTone(page, GERMAN)
@@ -569,6 +480,47 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
   await expect(english).toBeChecked()
   await expectTone(page, ENGLISH)
   await expectMoving(video)
+})
+
+/** The colour the video shows at `x` of its width, halfway down. */
+const colourAt = (video: Locator, x: number) =>
+  video.evaluate((v: HTMLVideoElement, across) => {
+    const canvas = new OffscreenCanvas(v.videoWidth, v.videoHeight)
+    const drawing = canvas.getContext('2d')!
+    drawing.drawImage(v, 0, 0)
+    const at = drawing.getImageData(
+      Math.round(v.videoWidth * across),
+      Math.round(v.videoHeight / 2),
+      1,
+      1,
+    )
+    return Array.from(at.data.subarray(0, 3))
+  }, x)
+
+test('an HEVC file in HDR the browser cannot decode plays converted, in the colours of an ordinary screen (#3138)', async ({
+  page,
+}) => {
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hdr-tracks.mkv', {
+    language: 'de',
+    remux: true,
+    startsWithin: 15_000,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 9))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  for (const [across, colour] of [
+    [0.25, [0xc8, 0x50, 0x28]],
+    [0.75, [0x80, 0x80, 0x80]],
+  ] as const) {
+    const shown = await colourAt(video, across)
+    const off = shown.map((level, i) => Math.abs(level - colour[i]!))
+    expect(Math.max(...off), `shown: ${shown.join()}`).toBeLessThan(12)
+  }
 })
 
 test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({
@@ -853,7 +805,7 @@ test(
     await clearOfControls(
       page,
       page.getByRole('link', {
-        name: phone ? 'Continuar em alemão no app' : 'Instalar o Motor',
+        name: phone ? 'Continuar em alemão no app' : 'Instalar a extensão',
       }),
     )
     await snap(page, info, 'converter-out', video.locator('../..'))

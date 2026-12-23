@@ -70,6 +70,7 @@ import type {
 } from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
+import { BESIDE, COLUMN, LEVEL, STAYS } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { Landing } from './landing'
 
@@ -315,8 +316,8 @@ function Results({
 }
 
 // The frame of every screen under Amigos (#993, map #985): the design system's canvas, the 720px column with the 16px
-// gutter, the way back on a screen one step down (a Perfil's followers go back to the Perfil), the title set
-// condensed, a line under it, then the screen. While its data comes, `busy` tells the screen reader once, and the
+// gutter (from 900px the desktop's, with the title beside the screen), the way back on a screen one step down (a
+// Perfil's followers go back to the Perfil), the title set condensed, a line under it, then the screen. While its data comes, `busy` tells the screen reader once, and the
 // screen draws its own skeleton in place of what it waits for.
 
 type SocialPageProps = {
@@ -333,6 +334,8 @@ type SocialPageProps = {
   /** A head of its own in place of the title, the way back and `aside`:
    * Explorar's tabs over Chegou (#1478), whose current tab names it. */
   head?: ReactNode
+  /** The whole width for the content, under the head: a Lista's posters. */
+  wide?: boolean
   children: ReactNode
 }
 
@@ -381,33 +384,44 @@ export function SocialPage({
   busy = false,
   aside,
   head,
+  wide = false,
   children,
 }: SocialPageProps) {
   return (
     <div className="min-h-full bg-canvas font-ui text-fg">
       <main
         aria-busy={busy || undefined}
-        className="mx-auto flex max-w-page flex-col gap-6 px-gutter pt-3 min-[900px]:pt-8"
+        className={cx(
+          'mx-auto max-w-page px-gutter pt-3 min-[900px]:max-w-wide min-[900px]:pt-8',
+          wide ? COLUMN : BESIDE,
+          'gap-6',
+        )}
       >
-        {head}
-        <header
-          className={cx(
-            'flex flex-col gap-1',
-            back === undefined && head === undefined && 'pt-3',
-            head !== undefined && '-mt-3',
-          )}
-        >
-          {head === undefined && back && <ScreenBackLink back={back} />}
-          <PageTitle
-            title={title}
-            poster={poster}
-            lead={lead}
-            head={head}
-            aside={aside}
-          />
-          {busy && <p className="sr-only">Carregando…</p>}
-        </header>
-        {children}
+        <div className={cx(COLUMN, 'gap-6', !wide && STAYS)}>
+          {head}
+          <header
+            className={cx(
+              'flex flex-col gap-1',
+              back === undefined && head === undefined && 'pt-3',
+              head !== undefined && '-mt-3',
+            )}
+          >
+            {head === undefined && back && <ScreenBackLink back={back} />}
+            <PageTitle
+              title={title}
+              poster={poster}
+              lead={lead}
+              head={head}
+              aside={aside}
+            />
+            {busy && <p className="sr-only">Carregando…</p>}
+          </header>
+        </div>
+        {wide ? (
+          children
+        ) : (
+          <div className={cx(COLUMN, 'gap-6', back && LEVEL)}>{children}</div>
+        )}
       </main>
     </div>
   )
@@ -645,7 +659,7 @@ export function WatchTile({
 }
 
 const ANSWER =
-  'inline-flex min-h-touch min-w-touch cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
+  'inline-flex min-h-control min-w-control cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
 
 /** The heart, given here, and the balloon, which opens the comments on the item's page (#2960), each with its count. */
 function Answers({
@@ -675,7 +689,7 @@ function Answers({
   return (
     <div className="flex flex-wrap items-center">
       {hearted === undefined ? (
-        <p className="inline-flex min-h-touch min-w-touch items-center gap-1.5 text-caption text-fg-2 tabular-nums">
+        <p className="inline-flex min-h-control min-w-control items-center gap-1.5 text-caption text-fg-2 tabular-nums">
           {heart}
           <span className="sr-only">{FEED_ITEM.hearts(hearts)}</span>
         </p>
@@ -810,12 +824,12 @@ function Said({
             className="text-body-m"
             summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
           >
-            <p className="text-pretty break-words whitespace-pre-line">
+            <p className="max-w-[65ch] text-pretty break-words whitespace-pre-line">
               {excerpt(text)}
             </p>
           </SpoilerFold>
         ) : (
-          <p className="text-body-m text-pretty break-words whitespace-pre-line">
+          <p className="max-w-[65ch] text-body-m text-pretty break-words whitespace-pre-line">
             {excerpt(text)}
           </p>
         ))}
@@ -850,7 +864,7 @@ function List({
         {list.ranked && ` · ${FEED.ranked}`}
       </p>
       {list.description !== null && (
-        <p className="text-body-m text-pretty break-words">
+        <p className="max-w-[65ch] text-body-m text-pretty break-words">
           {excerpt(list.description)}
         </p>
       )}
@@ -992,7 +1006,7 @@ const FOOTER_LINKS = [
 ] as const
 
 const FOOTER_LINK =
-  'inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink'
+  'inline-flex min-h-control items-center text-fg-2 underline underline-offset-3 hover:text-fg'
 
 /** The page's column, so the footer shares its left edge: `page` the
  * 720px of the Session link's pages (#1037), `card` the 464px of
@@ -1000,6 +1014,7 @@ const FOOTER_LINK =
 const WIDTHS = {
   page: 'max-w-page',
   card: 'max-w-[464px]',
+  login: 'max-w-[464px] min-[900px]:max-w-page',
 } as const
 
 export function SiteFooter({
@@ -1015,18 +1030,18 @@ export function SiteFooter({
   still?: boolean
 }) {
   return (
-    <footer className="mt-auto border-t border-rule">
+    <footer className="mt-auto border-t border-line">
       <div
-        className={`mx-auto flex flex-col px-2xl py-md text-meta ${WIDTHS[width]}`}
+        className={`mx-auto flex flex-col px-4 py-2.5 text-caption ${WIDTHS[width]}`}
       >
-        <p className="flex flex-wrap gap-x-lg">
+        <p className="flex flex-wrap gap-x-3">
           {FOOTER_LINKS.map(([href, label]) => (
             <AppLink key={href} href={href} className={FOOTER_LINK}>
               {label}
             </AppLink>
           ))}
         </p>
-        <p className="flex flex-wrap items-center gap-x-xs text-ink-2">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-fg-2">
           Privacidade:
           <a href={`mailto:${PRIVACY_EMAIL}`} className={FOOTER_LINK}>
             {PRIVACY_EMAIL}
@@ -1079,6 +1094,7 @@ export function FriendsLanding({
       search={
         <>
           <FriendsMenu person={person} />
+          <FriendsRows person={person} />
           <SearchFold key={query} open={searchOpen}>
             {people}
           </SearchFold>
@@ -1096,19 +1112,29 @@ export function FriendsLanding({
   )
 }
 
-/** The ⋯ beside the search (#2972): her follows, the Pessoas and Bloqueados,
- * which Você's rows no longer hold. */
+/** Her follows, the Pessoas and Bloqueados, which Você's rows no longer hold
+ * (#2972). */
+const rowsOf = (person: string) => [
+  { href: `${perfil(person)}/seguindo`, label: friends.following },
+  { href: `${perfil(person)}/seguidores`, label: friends.followers },
+  { href: '/pessoas', label: friends.people },
+  { href: BLOCKED_PATH, label: friends.blocked },
+]
+
+/** The same rows open under the title, beside the Feed (#2962). */
+const FriendsRows = ({ person }: { person: string }) => (
+  <div className="hidden pt-6 min-[900px]:block">
+    <LinkList items={rowsOf(person)} />
+  </div>
+)
+
+/** The ⋯ beside the search, where there is no room for the rows. */
 function FriendsMenu({ person }: { person: string }) {
   return (
-    <div className="absolute top-0 right-[33px]">
+    <div className="absolute top-0 right-[33px] min-[900px]:hidden">
       <RowMenu label={friends.more}>
-        {[
-          [`${perfil(person)}/seguindo`, friends.following],
-          [`${perfil(person)}/seguidores`, friends.followers],
-          ['/pessoas', friends.people],
-          [BLOCKED_PATH, friends.blocked],
-        ].map(([href, label]) => (
-          <AppLink key={href} href={href!} className={MENU_ROW}>
+        {rowsOf(person).map(({ href, label }) => (
+          <AppLink key={href} href={href} className={MENU_ROW}>
             {label}
           </AppLink>
         ))}

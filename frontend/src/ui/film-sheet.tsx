@@ -132,7 +132,6 @@ export function TitleSheet({
   open = true,
   onClose,
   dark,
-  bridge,
   vote = false,
   kept,
   className,
@@ -143,7 +142,6 @@ export function TitleSheet({
   open?: boolean
   onClose: () => void
   dark?: boolean
-  bridge?: boolean
   /** The sheet is a vote's card: with Back from the page, it comes back (#1585). */
   vote?: boolean
   /** What Back from a name, or from the film's page, opens again (#1534). */
@@ -158,7 +156,6 @@ export function TitleSheet({
       onClose={playback.close}
       size={playback.expanded ? 'page' : 'tall'}
       dark={dark}
-      bridge={bridge}
       title={FILM_PAGE.sheetTitle[shown]}
       action={
         !playback.expanded && (
@@ -201,7 +198,6 @@ function SheetContent({
       view={state.data.view}
       heading="h2"
       visitor={visitor}
-      coverSheet
       {...after}
     />
   )
