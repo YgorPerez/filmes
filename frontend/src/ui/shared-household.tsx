@@ -167,20 +167,25 @@ function Casa({
             />
           </GridRating>
         </div>
-      ) : data.locked ? (
-        <Unlock
-          person={data.locked.person}
-          name={data.locked.name}
-          search={search}
-        />
       ) : (
-        <Picker
-          household={data.household}
-          profiles={data.profiles}
-          erro={search.erro}
-        />
+        <Entry data={data} search={search} />
       )}
     </>
+  )
+}
+
+/** "Quem está assistindo?", or the PIN of who was picked. */
+function Entry({
+  data: { household, locked, profiles },
+  search,
+}: {
+  data: View
+  search: SharedHouseholdSearch
+}) {
+  return locked ? (
+    <Unlock person={locked.person} name={locked.name} search={search} />
+  ) : (
+    <Picker household={household} profiles={profiles} erro={search.erro} />
   )
 }
 

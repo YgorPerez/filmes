@@ -528,13 +528,13 @@ function casaChips(
 /** Ordenar, or in Lançamentos the order they have (#2970); a group has
  * none. */
 function CasaDisplay({
-  sort,
-  filters,
-  hrefOf,
+  head: { page, filters, hrefOf },
   served,
-}: Partial<Pick<ExploreChrome, 'sort'>> &
-  Pick<ExploreHeadProps, 'filters' | 'hrefOf'> &
-  Pick<ReturnType<typeof useCasaSearch>, 'served'>) {
+}: { head: ExploreHeadProps } & Pick<
+  ReturnType<typeof useCasaSearch>,
+  'served'
+>) {
+  const sort = page.chrome?.sort
   if (sort) return <DisplayButton choices={sort.choices} {...served} />
   const own = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
   return (
@@ -578,12 +578,7 @@ export function CasaExploreHead(props: ExploreHeadProps) {
             <>
               <Search filters={filters} go={open} />
               <FiltersButton on={on} onOpen={() => openSheet()} />
-              <CasaDisplay
-                sort={chrome?.sort}
-                filters={filters}
-                hrefOf={props.hrefOf}
-                served={casa.served}
-              />
+              <CasaDisplay head={props} served={casa.served} />
             </>
           }
           rate={<CasaRate />}

@@ -1453,18 +1453,23 @@ export function GalleryFilters({
         />
       )}
       extra={(draft, set) => (
-        <>
-          <Extras search={draft} set={set} marks={flags} />
-          <GalleryOfferFilters
-            search={draft}
-            set={set}
-            services={flags.marks}
-          />
-        </>
+        <SheetExtras search={draft} set={set} marks={flags} />
       )}
     />
   )
 }
+
+/** What the sheet has besides the facets: the switches and the offers. */
+const SheetExtras = (props: ComponentProps<typeof Extras>) => (
+  <>
+    <Extras {...props} />
+    <GalleryOfferFilters
+      search={props.search}
+      set={props.set}
+      services={props.marks.marks}
+    />
+  </>
+)
 
 /** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, no
  * filter, and each kind leads back to the grid. */
