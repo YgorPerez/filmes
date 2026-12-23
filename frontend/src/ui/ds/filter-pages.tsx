@@ -169,7 +169,7 @@ function PagesFoot({
       : undefined
   return (
     <footer className="flex shrink-0 flex-col gap-2 border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot">
-      {!facet?.includeOnly && (
+      {groups.length > 0 && !facet?.includeOnly && (
         <p className="text-center text-caption text-fg-2">
           {FILTER_SHEET.hint}
         </p>

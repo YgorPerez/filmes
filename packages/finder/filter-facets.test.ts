@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Group } from './discovery.ts'
-import { exploreChrome } from './explore-chrome.ts'
+import { exploreChrome, type ExploreOptions } from './explore-chrome.ts'
 import {
   FILTER_SCREEN_WORDS,
   anyOn,
@@ -11,6 +11,7 @@ import {
   facetRows,
   facetValues,
   firstScreen,
+  shownChip,
 } from './filter-facets.ts'
 
 // The app's two filter screens (#2770, spec #2709 D7): the facets with what
@@ -37,6 +38,19 @@ const SEEN: Group = {
   key: 'visto',
   title: 'Já vistos',
   options: [{ value: 'sim', label: 'Esconder' }],
+}
+
+const OPTIONS: ExploreOptions = {
+  genres: [{ id: 'Drama', label: 'Drama' }],
+  moods: [],
+  countries: [],
+  languages: [],
+  services: [],
+  awards: [],
+  curatedLists: [],
+  tags: [],
+  topRated: { size: 250 },
+  serviceRow: [],
 }
 
 await test('a facet line says what it includes, then what it leaves out', () => {
@@ -83,21 +97,7 @@ await test('Filtros opens on Rápidos and the main facets, the others under Mais
     // Ordenar's own button opens it (#2942): no row here.
     ORDER,
   ]
-  const chips = exploreChrome(
-    {},
-    {
-      genres: [{ id: 'Drama', label: 'Drama' }],
-      moods: [],
-      countries: [],
-      languages: [],
-      services: [],
-      awards: [],
-      curatedLists: [],
-      tags: [],
-      topRated: { size: 250 },
-      serviceRow: [],
-    },
-  ).quick
+  const chips = exploreChrome({}, OPTIONS).quick
   const draft = {
     genero: 'Drama',
     'sem-clima': 'leve',
@@ -223,4 +223,16 @@ await test('the velvet says how many titles the filters leave', () => {
   assert.equal(FILTER_SCREEN_WORDS.apply(1), 'Ver 1 título')
   assert.equal(FILTER_SCREEN_WORDS.apply(0), 'Nenhum título com esses filtros')
   assert.equal(FILTER_SCREEN_WORDS.apply(null), 'Ver títulos')
+})
+
+await test('the row shows the chip she just picked, else the Destaque on, else the kind (#2970)', () => {
+  const anime = exploreChrome({ tipo: 'anime' }, OPTIONS)
+  assert.equal(shownChip(anime), 'anime')
+  const both = exploreChrome({ maior_nota: 'sim', genero: 'Drama' }, OPTIONS)
+  assert.equal(shownChip(both), 'maior_nota')
+  assert.equal(shownChip(both, 'genero'), 'genres')
+  // A chip she took out is no longer there to show.
+  assert.equal(shownChip(both, 'Q1204187'), 'maior_nota')
+  const releases = exploreChrome({}, OPTIONS, { highlight: 'lancamentos' })
+  assert.equal(shownChip(releases), 'lancamentos')
 })

@@ -317,9 +317,10 @@ test('from her first Nota, the home has no guide and no connector (#1223)', asyn
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(guide).toHaveCount(0)
   await expect(page.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(
-    page.getByText('Sua primeira Sessão aparece aqui.'),
-  ).toBeVisible()
+  // No Sessão yet, so no card for the last one (#2944).
+  await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
+    0,
+  )
   await snap(page, info, 'home-after-first-nota')
 })
 

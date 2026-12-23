@@ -7,6 +7,8 @@ import { shelfPlay } from './app-viewing'
 import { type Profile } from './client'
 import { type Filters, type Discovery } from './discovery'
 import { FilterScreen, type FilterScreenProps } from './filter-screens'
+import { SORT_FACET } from './filter-facets'
+import { ownOrder } from './explore-chips'
 import { titleFilters, type Search } from './title-search'
 import { type App } from './use-app'
 
@@ -24,7 +26,11 @@ export function filterPage(
   const { back, discoverFilms, posters, setScreen } = app
   const { profiles } = screen
   const { primary } = shelfPlay(app, screen)
-  const applied = titleFilters(search.filters, search.query)
+  // Over a Destaque of its own (#2970) she starts with no filter, and what
+  // she picks leads to the Galeria. Its Ordenar only shows its order, so
+  // there the count stays the Destaque's.
+  const shown = titleFilters(search.filters, search.query)
+  const { destaque, ...applied } = shown
   const draft = search.draft ?? { filters: applied, found: [] }
   const withDraft = (next: Partial<typeof search>) =>
     setScreen({ ...screen, search: { ...search, draft, ...next } })
@@ -33,7 +39,8 @@ export function filterPage(
       profiles={profiles}
       person={primary.person}
       page={search.results}
-      applied={applied}
+      applied={search.facet === SORT_FACET ? applied : shown}
+      order={ownOrder(destaque)}
       groups={search.results.groups}
       draft={draft}
       facet={search.facet}
@@ -60,7 +67,10 @@ export function filterPage(
         search.straight &&
         JSON.stringify(draft.filters) === JSON.stringify(applied)
           ? back()
-          : discoverFilms(screen, draft.filters, false, true)
+          : discoverFilms(screen, draft.filters, false, true, {
+              // The row then shows the chip she came from.
+              highlight: search.straight ? search.facet : undefined,
+            })
       }
     />
   )

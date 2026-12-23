@@ -6,7 +6,7 @@ import {
   pathSlug,
   requireOwner,
 } from './owner'
-import { setResponseHeaders } from '@tanstack/react-start/server'
+import { getRequest, setResponseHeaders } from '@tanstack/react-start/server'
 import { sessionLinkHeaders, sessionLinkSearch } from './paths'
 import { correctionAttendees } from './session-request'
 
@@ -78,6 +78,16 @@ export const readHomeLanding = createServerFn({ method: 'GET' })
       appPlaybackFractions(context.owner.person),
     ])
     return { home, shows, unfinished, fractions }
+  })
+
+/** Refazer on Início (#2944): asks again as the Sessão `id` was asked;
+ * `to`, where to go. Here, and with no form, because the home's last card
+ * would otherwise load the Friends screen's code. */
+export const repeatSession = createServerFn({ method: 'POST' })
+  .validator((id: string) => id)
+  .handler(async ({ data }) => {
+    const { serveRepeat } = await import('#/platform/sessions')
+    return serveRepeat(getRequest(), data)
   })
 
 /** Her open Sessões from before today, which Nova Sessão asks about

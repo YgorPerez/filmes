@@ -1310,3 +1310,25 @@ export const quietSessions = (today: string, from: number, to: number) =>
     }
     return quiet
   })
+
+/** Refazer on Início (#2944): a new Session with the group and the request
+ * of Session `id`, which stays as it is, from the same Casa while the
+ * request's Dono is still in it. */
+export const repeatSession = (id: string) =>
+  Effect.gen(function* () {
+    const { frontmatter } = yield* readSession(id)
+    const { household } = householdOf(frontmatter)
+    const casa =
+      household &&
+      (yield* requestedHousehold(household).pipe(
+        Effect.map((h) => h.slug),
+        Effect.catchIf(
+          (error) => error.code === 'unknown_household',
+          () => Effect.undefined,
+        ),
+      ))
+    return yield* recommendSession({
+      ...versionRequest(currentVersion(frontmatter)),
+      ...(casa && { household: casa, householdFilled: true }),
+    })
+  })

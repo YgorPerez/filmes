@@ -4,6 +4,7 @@ import type { TriState } from './filter-cycle.ts'
 import {
   moreOn,
   quickOver,
+  type ExploreChrome,
   type ExploreQuickChip,
   type QuickChipId,
 } from './explore-chrome.ts'
@@ -130,6 +131,23 @@ export const QUICK_FACETS: Readonly<Record<QuickChipId, string>> = {
   services: GALLERY_PARAMS.services.include,
   rating: 'nota',
   seen: 'visto',
+}
+
+/** The chip Explorar's row shows whole (#2970): the one she just picked, by
+ * its own key or its facet's, else the Destaque on, else the kind. */
+export function shownChip(
+  { kinds, highlights, shelves, quick }: ExploreChrome,
+  picked?: string,
+) {
+  const lists = [...highlights, ...shelves]
+  const find = (key?: string) =>
+    lists.find((chip) => chip.on && chip.key === key)?.key ??
+    quick.find((chip) => chip.on && QUICK_FACETS[chip.id] === key)?.id
+  return (
+    find(picked) ??
+    lists.find((chip) => chip.on)?.key ??
+    kinds?.find((chip) => chip.on)?.key
+  )
 }
 
 /** The order's facet, which Ordenar opens with the size of the posters

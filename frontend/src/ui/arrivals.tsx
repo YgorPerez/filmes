@@ -1,11 +1,24 @@
 import { AppLink } from './ds/button'
-import { filmPath } from '#/content/paths'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { ARRIVALS_HREF, filmPath } from '#/content/paths'
+import { rateModeHref } from '#/content/gallery-search'
 import { WATCH } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
-import { ExploreHeader, HighlightChips, KindChips } from './explore-header'
-import { GalleryTitleSearch, useTitleSearch } from './gallery'
+import { GalleryFilters, GalleryTitleSearch, useTitleSearch } from './gallery'
+import {
+  ExploreHeader,
+  FiltersButton,
+  HighlightChips,
+  KindChips,
+  OwnOrder,
+  RateLink,
+} from './explore-header'
 import type { GallerySearch } from '#/content/gallery-search'
-import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/people'
+import type {
+  ArrivalCard,
+  ArrivalsScreenPage,
+  GalleryView,
+} from '#/platform/people'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
@@ -79,21 +92,55 @@ type ArrivalsScreenProps = {
   more?: MorePages
   /** Goes to the Galeria of the search box's query. */
   onSearch: (next: GallerySearch) => void
+  /** The Galeria's options, once she has opened Filtros (`onFilters`). */
+  options?: GalleryView['options']
+  onFilters: () => void
 }
 
 /** Chegou as a Destaque of Explorar (#2715): under its header, the box
- * that searches the Galeria, the kinds and the Destaques with Chegou on;
- * then the lead and the list. */
-export function ArrivalsScreen({ page, more, onSearch }: ArrivalsScreenProps) {
+ * that searches the Galeria, its Filtros, which lead there too (#2970), the
+ * one order it has, the kinds and the Destaques with Chegou on; then the
+ * lead and the list. */
+export function ArrivalsScreen({
+  page,
+  more,
+  onSearch,
+  options,
+  onFilters,
+}: ArrivalsScreenProps) {
   const field = useTitleSearch({}, onSearch)
   return (
     <>
-      <ExploreHeader
-        search={<GalleryTitleSearch field={field} />}
-        row={{
-          kinds: <KindChips none />,
-          highlights: <HighlightChips current="chegou" arrivals />,
-        }}
+      <GalleryFilters
+        options={options}
+        search={{}}
+        onSearch={onSearch}
+        opener={(open) => (
+          <ExploreHeader
+            search={
+              <>
+                <GalleryTitleSearch field={field} />
+                <FiltersButton
+                  on={0}
+                  onOpen={() => {
+                    onFilters()
+                    open()
+                  }}
+                />
+                <OwnOrder
+                  order={EXPLORE_WORDS.ownOrder.chegou}
+                  href={ARRIVALS_HREF}
+                  sizes={false}
+                />
+              </>
+            }
+            rate={<RateLink href={rateModeHref({})} />}
+            row={{
+              kinds: <KindChips none />,
+              highlights: <HighlightChips current="chegou" arrivals />,
+            }}
+          />
+        )}
       />
       <p className="text-body-m text-pretty text-fg-2">{ARRIVALS.lead}</p>
       <ArrivalsList page={page} more={more} />

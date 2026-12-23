@@ -487,7 +487,7 @@ async function rateFromResults(
     scale.getByRole('button', { name: '4 de 5 estrelas', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await choose('Concluir · Iara')
+  await choose('Voltar ao Explorar · Iara')
   await expect(page).toHaveURL(address)
 }
 

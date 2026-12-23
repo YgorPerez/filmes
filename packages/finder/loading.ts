@@ -126,7 +126,7 @@ export function homeReturn<S extends { shelf: unknown; pending?: unknown }>(
 
 /** The last answer of a read, per person, there at once on her next visit
  * while the read runs again (#2711); a failed read keeps the last one. */
-export function keptAnswer<T>(read: () => Promise<T>) {
+export function keptAnswer<T>(read: (person: string) => Promise<T>) {
   const kept = new Map<string, { last(): T | undefined; read(): Promise<T> }>()
   return (person: string) => {
     const known = kept.get(person)
@@ -135,7 +135,7 @@ export function keptAnswer<T>(read: () => Promise<T>) {
     const answer = {
       last: () => last,
       async read() {
-        last = await read()
+        last = await read(person)
         return last
       },
     }

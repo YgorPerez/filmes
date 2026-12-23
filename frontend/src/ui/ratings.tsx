@@ -1,5 +1,5 @@
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
-import { MutationForm } from '#/ui/post-form'
+import { MutationForm, PostAnswers } from '#/ui/post-form'
 import {
   ratingField,
   type RatingRefusal,
@@ -34,7 +34,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { MY_TASTE } from '#/content/paths'
+import { importsPath, MY_TASTE } from '#/content/paths'
 import type {
   SearchAnswer,
   GalleryView,
@@ -86,9 +86,9 @@ import {
   ActionTextField,
 } from './person-parts'
 import { buttonClass } from './ds/button-class'
+import { cx } from './ds/cx'
 import { BACK_TO_EXPLORE } from './dates'
 import { useHydrated as useRouterHydrated } from '@tanstack/react-router'
-import { BringTaste } from './install-sheet'
 import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
@@ -1293,6 +1293,12 @@ function useSharedRatings(person: string, shared: boolean) {
   return ratings
 }
 
+/** `draft` less the marks `gone` has as they are. */
+const without = (draft: PendingDraft, gone: PendingDraft): PendingDraft =>
+  Object.fromEntries(
+    Object.entries(draft).filter(([film, value]) => gone[film] !== value),
+  )
+
 /** The draft and the strip: which film is open, and what each holds. Her
  * own Notas go to the shared draft (`shared`); the rest stays here. Pronto's
  * answer (`settled`) takes the written Notas out of the shared draft. */
@@ -1319,14 +1325,8 @@ function useGalleryRatingDraft(
   const mark = (film: Film, value: number | 'seen' | null) => {
     const next = { ...local }
     if (shared && typeof value === 'number') {
-      saveDraft(
-        person,
-        withRating(
-          loadDraft(person),
-          { ...film, year: film.year ?? null },
-          value,
-        ),
-      )
+      const drafted = { ...film, year: film.year ?? null }
+      saveDraft(person, withRating(loadDraft(person), drafted, value))
       delete next[film.id]
     } else {
       if (shared) saveDraft(person, withoutRating(loadDraft(person), film.id))
@@ -1345,6 +1345,11 @@ function useGalleryRatingDraft(
     if (shared) saveDraft(person, sending(loadDraft(person)))
     onUnsaved(false)
   }
+  // What was written leaves the draft kept here: a mark made since stays.
+  const written = (gone: PendingDraft) => {
+    sent.current = false
+    setLocal((now) => without(now, gone))
+  }
   const draft: PendingDraft = { ...ratings, ...local }
   const unsaved = Object.keys(draft).length > 0
   useBeforeUnload(unsaved, sent)
@@ -1352,7 +1357,7 @@ function useGalleryRatingDraft(
     onUnsaved(unsaved && !sent.current)
   }, [onUnsaved, unsaved])
   const given = Object.values(draft).filter((v) => v !== 'seen').length
-  return { draft, given, open, setOpen, mark, send }
+  return { draft, given, open, setOpen, mark, send, written }
 }
 
 function Grid({
@@ -1393,43 +1398,42 @@ function Grid({
 const progressOf = (view: Page, given: number) =>
   GALLERY_RATING.progress(view.rated, view.needed, view.self, given)
 
-/** Whose taste, and the count of her Notas while nothing waits for Pronto:
- * with a draft, the count goes into the bar at the foot. Its line keeps
- * its room, hidden: with the grid in the first screen (#1596) the page
- * sits at its top, where scroll anchoring cannot hold the poster she just
- * graded in place (#968). */
-function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
+/** The one line between the header and the posters (#2970): whose taste,
+ * when it is not hers, how many Notas are missing, and the way to bring them
+ * from another site (#1538), whose page has every source. While something
+ * waits for Pronto the count is in the bar at the foot, and here it keeps
+ * its room, hidden: with the grid in the first screen (#1596) the page sits
+ * at its top, where scroll anchoring cannot hold the poster she just graded
+ * in place (#968). */
+function RatingLine({ view, drafting }: { view: Page; drafting: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      <p className="text-title-m">{GALLERY_RATING.as(view.name)}</p>
-      <p
-        className={`text-body-m text-fg-2 tabular-nums ${drafting ? 'invisible' : ''}`}
-        aria-hidden={drafting || undefined}
+    <div className="flex items-center gap-3 text-caption text-fg-2">
+      <div className="min-w-0 flex-1">
+        {!view.self && (
+          <p className="text-control-m text-fg">
+            {GALLERY_RATING.as(view.name)}
+          </p>
+        )}
+        <p
+          className={cx('tabular-nums', drafting && 'invisible')}
+          aria-hidden={drafting || undefined}
+        >
+          {progressOf(view, 0)}
+        </p>
+        <p className="hidden min-[560px]:keyboard:block">
+          {GALLERY_RATING.keys}
+        </p>
+      </div>
+      <AppLink
+        href={importsPath(view.person, view.self)}
+        className={buttonClass({
+          variant: 'quiet',
+          className: '-mr-2 shrink-0',
+        })}
       >
-        {drafting ? '\u00a0' : progressOf(view, 0)}
-      </p>
+        {BRING_TASTE.link}
+      </AppLink>
     </div>
-  )
-}
-
-/** The way to bring her taste from another site (#1538): the folded
- * sources while she has nothing, then one line. With the ruler's minimum
- * of Notas (#1652) the line folds too, as the sources do: she needs it
- * less, and it pushed the grid down. */
-function BringLine({ view }: { view: Page }) {
-  const line = (
-    <BringTaste
-      person={view.person}
-      name={view.name}
-      self={view.self}
-      open={view.rated === 0 && !view.imported}
-    />
-  )
-  if (view.rated < view.needed) return line
-  return (
-    <FoldRow id="trazer-gosto" summary={BRING_TASTE.fold}>
-      {line}
-    </FoldRow>
   )
 }
 
@@ -1515,7 +1519,7 @@ function Foot({
   /** Her Notas against the ruler's minimum, with the draft's apart. */
   progress: string
 }) {
-  const { draft, open, setOpen, mark, send } = state
+  const { draft, open, setOpen, mark, send, written } = state
   const [details, setDetails] = useState<string | null>(null)
   // The bar shows only with something to save, or an open strip (#1558):
   // no dead Pronto over the grid's last row.
@@ -1539,23 +1543,23 @@ function Foot({
         />
       )}
       {drafting && (
-        <RatingPending
-          draft={draft}
-          action={action}
-          onSend={send}
-          saga={sagaPending}
-          progress={progress}
-        />
-      )}
-      {details !== null && (
-        <Suspense fallback={null}>
-          <RatingFilmSheet
-            key={details}
-            id={details}
-            onClose={() => setDetails(null)}
+        <PostAnswers
+          onAnswer={(to) => /[?&]feito=/.test(to) && (() => written(draft))}
+        >
+          <RatingPending
+            draft={draft}
+            action={action}
+            onSend={send}
+            saga={sagaPending}
+            progress={progress}
           />
-        </Suspense>
+        </PostAnswers>
       )}
+      <Suspense fallback={null}>
+        {details !== null && (
+          <RatingFilmSheet id={details} onClose={() => setDetails(null)} />
+        )}
+      </Suspense>
     </div>
   )
 }
@@ -1623,31 +1627,13 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** Dar notas' header (#1977): the way back only for a page she really
- * came from (Meu gosto) or the Pessoa she rates for, and the mode's lead.
- * The search row under it holds the link back to Explorar (#2715). */
-function RatingHeader({
-  view,
-  search,
-}: Pick<RatingPageProps, 'view' | 'search'>) {
+/** The way back (#1977), only for a page she really came from (Meu gosto) or
+ * the Pessoa she rates for: the row's own button leads to Explorar. */
+function RatingBack({ view }: Pick<RatingPageProps, 'view'>) {
   const back = useBack(ratingBack(view))
   const toExplore =
     back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
-  return (
-    <>
-      {!toExplore && <ScreenBackLink back={back} />}
-      {/* The mode's lead, and on a keyboard its keys. */}
-      <p className="text-caption text-fg-2">
-        {search.sagas === 'sim'
-          ? GALLERY_RATING.sagasLead
-          : GALLERY_RATING.lead}
-        <span className="hidden min-[560px]:keyboard:inline">
-          {' '}
-          {GALLERY_RATING.keys}
-        </span>
-      </p>
-    </>
-  )
+  return toExplore ? null : <ScreenBackLink back={back} />
 }
 
 /** Dar notas' addresses for `search` (#1977): its filters, with the
@@ -1700,7 +1686,7 @@ function RatingFilters({
           todos: '1',
           ...(search.pessoa && { pessoa: search.pessoa }),
         },
-        ...(view.self && { explore: exploreModeHref(search) }),
+        explore: exploreModeHref(search),
         lead: {
           label: GALLERY_RATING.sagas,
           href: ratingModeHref(nav.sagaSearch),
@@ -1725,12 +1711,11 @@ function RatingPage(props: RatingPageProps) {
   const nav = ratingNav(search, props.onSearch)
   return (
     <Column>
-      <RatingHeader view={view} search={search} />
-      <Whose view={view} drafting={drafting} />
-      <BringLine view={view} />
-      {view.askAge && <AgeAsk view={view} />}
-      <Answer search={search} />
+      <RatingBack view={view} />
       <RatingFilters {...props} nav={nav} />
+      <Answer search={search} />
+      <RatingLine view={view} drafting={drafting} />
+      {view.askAge && <AgeAsk view={view} />}
       {search.sagas === 'sim' ? (
         sagas
       ) : (

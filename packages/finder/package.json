@@ -33,6 +33,7 @@
     "./invitation": "./invitation.ts",
     "./handoff": "./handoff.ts",
     "./home": "./home.ts",
+    "./home-sessions": "./home-sessions.ts",
     "./trailer": "./trailer.ts",
     "./use-trailer": "./use-trailer.ts",
     "./title-card": "./title-card.ts",

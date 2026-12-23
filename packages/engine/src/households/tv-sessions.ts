@@ -1,10 +1,15 @@
 import { Effect } from 'effect'
 import { billboard } from '../billboard/billboard.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { listSessions } from '../sessions/directory.ts'
+import { listSessions, type SessionSummary } from '../sessions/directory.ts'
 import { withOpenWords } from '../sessions/open-words.ts'
 import { pyStrValue } from '../data/yaml.ts'
-import { readAnySession, sessionAttendees } from '../sessions/file.ts'
+import {
+  currentVersion,
+  readAnySession,
+  sessionAttendees,
+} from '../sessions/file.ts'
+import { versionRequest } from '../sessions/redo.ts'
 import { castVotesNow } from '../sessions/cast.ts'
 import {
   latestVotes,
@@ -14,7 +19,7 @@ import {
   waitingOf,
   type CastVotesRequest,
 } from '../sessions/votes.ts'
-import { groupMembers, type GroupAccess } from './history.ts'
+import { groupMembers, tvSession, type GroupAccess } from './history.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156, map #2146). A paired
 // device acts for the Casa, never as a Pessoa: it reads any Sessão of its
@@ -123,6 +128,51 @@ export const tvVote = Effect.fnUntraced(function* (
 /** How many Sessões the device lists: the latest of its Casa. */
 const LISTED = 5
 
+const textsOf = (values: unknown) =>
+  Array.isArray(values)
+    ? values.filter((a): a is string => typeof a === 'string')
+    : []
+
+/** A Session of the Casa the device may show. */
+const listedFor = (group: Group) => (s: SessionSummary) =>
+  s.household?.household === group.h.slug &&
+  ofTheCasa(group, textsOf(s.attendees))
+
+/** The Sessões Início says of `person`, the profile chosen on the device
+ * (#2944): those of the Casa she is in, the latest first, and the members
+ * who may be named. */
+export const tvHomeSessions = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  person: string,
+) {
+  const group = yield* groupMembers(token)
+  const { sessions } = yield* listSessions
+  return {
+    sessions: sessions
+      .filter(listedFor(group))
+      .filter((s) => textsOf(s.attendees).includes(person)),
+    people: group.members.map(({ slug, name, owner }) => ({
+      person: slug,
+      name,
+      owner,
+    })),
+  }
+})
+
+/** Refazer on the device's Início (#2944): the Casa asks again with the
+ * group and the request of its Session `session`. */
+export const tvRepeatSession = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  session: string,
+) {
+  const { front, attendees } = yield* casaSession(
+    yield* groupMembers(token),
+    session,
+  )
+  const { attendees: _, ...asked } = versionRequest(currentVersion(front))
+  return yield* tvSession(token, attendees, asked)
+})
+
 /** Keep all open slots when the device also requests recent responses. An
  * open one names its Presentes, all members this device may show, and its
  * confirmed film (#2822). */
@@ -133,14 +183,7 @@ export const tvSessions = Effect.fnUntraced(function* (
   const group = yield* groupMembers(token)
   const { sessions } = yield* listSessions
   const listed = sessions.filter(
-    (s) =>
-      (s.open || (includeTold && !!s.chosen)) &&
-      s.household?.household === group.h.slug &&
-      Array.isArray(s.attendees) &&
-      ofTheCasa(
-        group,
-        s.attendees.filter((a): a is string => typeof a === 'string'),
-      ),
+    (s) => (s.open || (includeTold && !!s.chosen)) && listedFor(group)(s),
   )
   const named = yield* withOpenWords([
     ...listed.filter((s) => s.open).slice(0, LISTED),

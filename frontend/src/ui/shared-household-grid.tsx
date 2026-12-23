@@ -2,7 +2,6 @@ import type { Film } from '@filmes/finder/screens'
 import { use, useState, type ComponentProps } from 'react'
 import type { SharedHouseholdAsk } from '#/content/shared-household'
 import { changeTitle } from '#/content/shared-household-actions'
-import { Button } from './ds/button'
 import { Alert } from './ds/notice'
 import { RatingStrip } from './rating-strip'
 import { useCasaMarks } from './shared-household-marks'
@@ -10,9 +9,15 @@ import { GridRating } from './shared-household-viewer'
 import { ProfileShelf } from './shelf-page'
 
 export function CasaGrid(props: ComponentProps<typeof ProfileShelf>) {
-  const { chooser, ask } = use(GridRating)
+  const { chooser, ask, rating = false } = use(GridRating)
   return chooser && ask ? (
-    <RatingGrid key={chooser.person} {...props} chooser={chooser} ask={ask} />
+    <RatingGrid
+      key={chooser.person}
+      {...props}
+      chooser={chooser}
+      ask={ask}
+      rating={rating}
+    />
   ) : (
     <ProfileShelf {...props} />
   )
@@ -51,30 +56,22 @@ function RatingGrid({
   href,
   chooser,
   ask,
+  rating,
 }: ComponentProps<typeof ProfileShelf> & {
   chooser: { person: string; name: string }
   ask: SharedHouseholdAsk
+  /** Dar notas is on: a tap on a title rates it. */
+  rating: boolean
 }) {
-  const [rating, toggle] = useState(false)
   const { marks, open, status, save, choose } = useGridRating(
     chooser.person,
     ask,
   )
   const close = () => choose()
+  // Voltar ao Explorar shuts the title she had open.
+  if (open && !rating && status !== 'saving') close()
   return (
     <>
-      <Button
-        variant="secondary"
-        className="self-start"
-        aria-pressed={rating}
-        disabled={status === 'saving'}
-        onClick={() => {
-          close()
-          toggle(!rating)
-        }}
-      >
-        {rating ? 'Concluir' : 'Dar notas'} · {chooser.name}
-      </Button>
       <ProfileShelf
         films={films.map((f) =>
           marks[f.id] === undefined ? f : { ...f, seen: marks[f.id] },
