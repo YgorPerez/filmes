@@ -170,7 +170,8 @@ test('the case of #2919: a link the page may not read, whose start the service w
       },
     }),
   )
-  await page.goto('/filme/tt9000301')
+  // Another film: the same failure on the same title is kept once (#2927).
+  await page.goto('/filme/tt9000302')
   const start = page.getByRole('button', {
     name: /^(?:Assistir filme|Continuar de)/,
   })
