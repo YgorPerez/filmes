@@ -51,7 +51,7 @@ export const Facets: Story = {
     await expect(
       screen.getByRole('button', { name: /^País.*Brasil, sem França/ }),
     ).toBeVisible()
-    await expect(screen.getByText('França')).toHaveRole('deletion')
+    await expect(screen.getByText('França').tagName).toBe('S')
     await expect(
       screen.getByRole('heading', { name: 'Mais filtros 2 ligados' }),
     ).toBeVisible()

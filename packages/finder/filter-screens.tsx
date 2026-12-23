@@ -192,7 +192,7 @@ function SectionHead({ title, note }: { title: string; note?: string }) {
       <Text accessibilityRole="header" className="text-title-s text-fg">
         {title}
       </Text>
-      {note && <Text className="text-caption text-fg-2">{note}</Text>}
+      {note ? <Text className="text-caption text-fg-2">{note}</Text> : null}
     </View>
   )
 }

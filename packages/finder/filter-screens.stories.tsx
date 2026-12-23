@@ -41,8 +41,8 @@ async function twoLevels({ canvas, userEvent }: Play) {
 /** Two genres and a decade, three taps from opening Filtros, and Rápidos
  * says them (#2969). */
 async function threeTaps({ canvas, userEvent }: Play) {
-  await userEvent.click(canvas.getByLabelText('Comédia'))
-  await userEvent.click(canvas.getByLabelText('Romance'))
+  await userEvent.click(canvas.getByLabelText('Fantasia'))
+  await userEvent.click(canvas.getByLabelText('Aventura'))
   await userEvent.click(canvas.getByLabelText('anos 90'))
   canvas.getByText(/^Gênero · 5/)
   canvas.getByText(/^Década: anos 90/)
