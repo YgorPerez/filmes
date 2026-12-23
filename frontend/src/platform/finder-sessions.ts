@@ -17,7 +17,12 @@ import {
 import { deviceRequestFields } from '#/content/session-request'
 import { sessionPeople } from './households'
 import { invalid, reply } from './app-reply'
-import { personSessionView, voteAsked, voted } from './device-sessions'
+import {
+  listedSessions,
+  personSessionView,
+  voteAsked,
+  voted,
+} from './device-sessions'
 import { editBillboard } from './billboard-actions'
 import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
@@ -42,7 +47,7 @@ function refused({ output }: { output: ErrorOutput }) {
 const answer = <A>(outcome: Outcome<A>) =>
   outcome.exitCode === 0 ? reply(outcome.output) : refused(outcome)
 
-/** How many recent Sessões the phone lists: the latest she sees. */
+/** How many told Sessões the phone lists: the latest she sees. */
 const LISTED = 10
 
 /** `GET sessoes?como=inicio`: tonight's Sessão and the last one, as Início
@@ -57,37 +62,34 @@ async function readHomeSessions(engine: Engine, person: string) {
   )
 }
 
-/** `GET sessoes`: the open Sessões she sees, the latest first, each with its
- * Presentes and its confirmed film (#2822). */
+/** `GET sessoes`: every open Sessão she sees and the last told ones, each
+ * with its row of the list (#2981). `active` and what else is beside it are
+ * for the title page and the apps from before the row. */
 async function readSessions(url: URL, engine: Engine, caller: SocialCaller) {
+  const { person } = caller.owner
   if (url.searchParams.get('como') === 'inicio')
-    return readHomeSessions(engine, caller.owner.person)
+    return readHomeSessions(engine, person)
   const listed = await engine.run(listNamedSessions)
   if (listed.exitCode !== 0) return refused(listed)
-  const current = await engine.run(openSessionOfToday)
+  const [current, named] = await Promise.all([
+    engine.run(openSessionOfToday),
+    sessionPeople(engine, person),
+  ])
+  if (named.exitCode !== 0) return refused(named)
   const today = current.exitCode === 0 ? current.output : null
-  const named = today && (await sessionPeople(engine, caller.owner.person))
-  const names = new Map(
-    named?.exitCode === 0 ? named.output.map((p) => [p.person, p.name]) : [],
-  )
-  const sessions = listed.output.sessions.filter((s) => s.open || s.chosen)
+  const names = new Map(named.output.map((p) => [p.person, p.name]))
+  const { sessions } = listed.output
   const recent = [
-    ...sessions
-      .filter((s) => s.open)
-      .filter((s, index) => index < LISTED || s.id === today?.id),
-    ...sessions.filter((s) => !s.open).slice(0, LISTED),
-  ].map(({ id, date, open, chosen, tonight, people, filmTitle }) => ({
-    id,
-    date,
-    ...(today?.id === id && {
-      active: today.attendees.map((p) => names.get(p) ?? p),
-    }),
-    ...(!open && { told: true }),
-    ...((chosen || tonight) && { film: chosen ?? tonight }),
-    ...(people && { people }),
-    ...(filmTitle && { filmTitle }),
-  }))
-  return reply({ sessions: recent })
+    ...sessions.filter((s) => s.open),
+    ...sessions.filter((s) => !s.open && s.chosen).slice(0, LISTED),
+  ]
+  const active = today && {
+    active: today.attendees.map((p) => names.get(p) ?? p),
+  }
+  const list = await listedSessions(engine, recent, named.output, person)
+  return reply({
+    sessions: list.map((s) => (s.id === today?.id ? { ...s, ...active } : s)),
+  })
 }
 
 const SESSION = /^[\w.-]{1,80}$/

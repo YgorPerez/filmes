@@ -41,6 +41,8 @@ export type SessionSource = {
   readonly waiting: readonly string[]
   /** The day it was opened, ISO. */
   readonly date: string
+  /** Only Como foi told it (`isPartial`). */
+  readonly partial?: boolean
   /** The Link da Sessão and its Código, while anyone can still join. */
   readonly invite?: SessionInvite | null
   /** Whoever looks may confirm Hoje é este. */
@@ -265,6 +267,7 @@ export async function sessionView(
     date,
     ...(billboard.kind === 'show' && { kind: 'show' as const }),
     open: billboard.open,
+    ...(source.partial && { partial: true as const }),
     members,
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),

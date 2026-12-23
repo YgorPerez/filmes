@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { askMore } from './request-summary'
 import { UNSEEN_SHOWN } from '#/content/session-request'
 
-const CONTEXT = { people: [], services: [], similar: [] }
+const CONTEXT = { services: [], similar: [] }
 
 const form = (fields: readonly (readonly [string, string])[]) => {
   const data = new FormData()
@@ -36,5 +36,10 @@ describe('Mais ajustes of Pedir filme (#2956)', () => {
       'ninguém viu · nada lento · pelo menos 1h20',
     )
     expect(more.lines.grupo).toBe('lista de 3')
+  })
+  it('counts no list of the size every list has (#2980)', () => {
+    const more = askMore(form([['quantos', '5']]), CONTEXT)
+    expect(more.set).toBe(0)
+    expect(more.lines.grupo).toBeNull()
   })
 })

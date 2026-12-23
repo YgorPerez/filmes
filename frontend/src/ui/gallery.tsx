@@ -69,7 +69,6 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Menu, MenuLink } from './ds/popover'
 import { ListFilterControls, useLearned, TriToggle } from './list-filters'
-import { SeenAndRating } from './seen-and-rating'
 import { ServiceLogo } from './explore-tabs'
 import {
   DisplayButton,
@@ -564,21 +563,15 @@ function Extras({
         options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
         {...selectProps(search, 'votos', change)}
       />
-      <SeenAndRating
-        rating={
-          <Select
-            label={GALLERY.ageRating}
-            hint={
-              // Only a ceiling leaves films out (#1368): "Todos" has no
-              // line to say.
-              search.classificacao === undefined
-                ? undefined
-                : GALLERY.ageRatingHint
-            }
-            options={AGE_RATING_OPTIONS}
-            {...selectProps(search, 'classificacao', change)}
-          />
+      <Select
+        label={GALLERY.ageRating}
+        hint={
+          // Only a ceiling leaves films out (#1368): "Todos" has no line to
+          // say.
+          search.classificacao === undefined ? undefined : GALLERY.ageRatingHint
         }
+        options={AGE_RATING_OPTIONS}
+        {...selectProps(search, 'classificacao', change)}
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}

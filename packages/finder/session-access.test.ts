@@ -11,7 +11,6 @@ import {
   askHint,
   casaSessions,
   personalSessions,
-  sessionDay,
 } from './session-access.ts'
 
 void test('canceling a PIN or choosing again discards a late profile unlock', async () => {
@@ -184,9 +183,7 @@ void test('a refused Pedir filme names its field, on the Casa as in her Conta (#
   })
 })
 
-void test('a listed Sessão says its day, and Pedir filme waits for enough Presentes (#2172)', () => {
-  assert.equal(sessionDay({ id: 's1', date: '2026-12-18' }), 'Sessão de 18/12')
-  assert.equal(sessionDay({ id: 's1', date: '' }), 'Sessão s1')
+void test('Pedir filme waits for enough Presentes (#2172)', () => {
   // The Casa opens a Sessão for two or more (ADR 0014); her Conta, for one.
   assert.equal(askHint([], true), 'Escolha quem vai ver.')
   assert.equal(askHint(['iara'], true), null)
@@ -378,5 +375,31 @@ void test('a failed Cartaz edit retries the same draft and only the Casa supplie
   assert.deepEqual(calls[2], {
     action: 'conta',
     body: { op: 'agir', path: 'sessao-editar', body: draft },
+  })
+})
+
+void test('Editar o pedido reads the current request, and a refusal says its field on both (#2980)', async () => {
+  const asked = { version: 3, fields: { duracao: ['120'] }, labels: {} }
+  const { request, calls } = recorder(({ body }) => {
+    const act = (body?.body ?? body) as { form?: true }
+    return act.form ? { ok: true, ...asked } : { error: 'anos' }
+  })
+  const client = finderClient(request)
+  const tv = casaSessions(client, 'bruno')
+  const phone = personalSessions(personalClient(request), client)
+  const change = {
+    session: 's1',
+    version: 3,
+    whole: true as const,
+    guide: { desde: ['99'] },
+  }
+  for (const access of [tv, phone]) {
+    const { version, fields } = await access.asked('s1')
+    assert.deepEqual({ version, fields, labels: {} }, asked)
+    await assert.rejects(access.edit(change), { message: 'anos' })
+  }
+  assert.deepEqual(calls[0], {
+    action: 'sessao-editar',
+    body: { session: 's1', person: 'bruno', form: true },
   })
 })

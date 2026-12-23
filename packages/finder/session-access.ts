@@ -1,5 +1,6 @@
 import type { finderClient, PhonePlayback } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
+import type { AskedRequest } from './request-guide.ts'
 import type { TellForm, Told } from './tell.ts'
 import type {
   BillboardChange,
@@ -45,6 +46,14 @@ function telling(send: (body: object) => Promise<unknown>) {
   }
 }
 
+/** The current request, or nothing to edit. */
+function askedOf(answer: unknown) {
+  const asked = answer as AskedRequest
+  if (!asked?.fields || typeof asked.version !== 'number')
+    throw new Error('No request')
+  return asked
+}
+
 export type SessionAccess = ReturnType<typeof telling> & {
   /** She acts as her own Conta. */
   personal: boolean
@@ -56,7 +65,11 @@ export type SessionAccess = ReturnType<typeof telling> & {
     revision?: string,
     shared?: boolean,
   ) => Promise<SessionView | null>
+  /** The marks of the Cartaz or the request; a refused request throws its
+   * code as the message (`askRefusal`). */
   edit: (change: BillboardChange | RequestChange) => Promise<void>
+  /** The current request of the Sessão, for Editar o pedido to start with. */
+  asked: (session: string) => Promise<AskedRequest>
   vote: (session: string, film: string, vote: SessionVote) => Promise<void>
   sharedVote?: (
     session: string,
@@ -121,6 +134,8 @@ export function casaSessions(
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
     sharedVote: client.vote,
     edit: (change) => client.editBillboard(voter, change),
+    asked: async (session) =>
+      askedOf(await client.askedRequest(voter, session)),
     confirmTonight: client.confirmTonight,
     again: client.repeat,
     async ask(attendees, words, guide) {
@@ -160,6 +175,11 @@ export function personalSessions(
     async edit(change) {
       await account.sessionAct('sessao-editar', change)
     },
+    async asked(session) {
+      return askedOf(
+        await account.sessionAct('sessao-editar', { session, form: true }),
+      )
+    },
     async vote(session, film, vote) {
       await account.sessionAct('sessao-votar', { session, film, vote })
     },
@@ -184,12 +204,6 @@ export function personalSessions(
       return id
     },
   }
-}
-
-/** "Sessão de 18/12": a Sessão in the list, by the day it was opened. */
-export function sessionDay({ id, date }: SessionListed) {
-  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(date) ?? []
-  return month && day ? `Sessão de ${day}/${month}` : `Sessão ${id}`
 }
 
 /** What Pedir filme still needs, or null when it can ask: the Casa opens a

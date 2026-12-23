@@ -778,6 +778,7 @@ describe('requests', () => {
       const filters = {
         include: { genres: ['Drama'] },
         exclude: { people: ['Q9000001'] },
+        maxAgeRating: '16' as const,
       }
       const first = await editRequestOpen(fixture, {
         attendees: ['dono'],

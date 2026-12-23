@@ -648,9 +648,13 @@ const childDraftOf = (form: Filters): number | false | undefined => {
 
 const IMDB_ID = /^tt\d+$/
 
+/** The edit form's mark that Só o que temos is the Casa's Coleção (#656),
+ * so no service is needed. */
+export const OURS_COLLECTION = 'so-a-colecao'
+
 /** Só o que temos (#500): the services marked, or none for the Casa's
- * (`{}`); nothing with the chip off. A value that is not an id is left
- * out. */
+ * (`{}`), or an empty list for its Coleção alone; nothing with the chip
+ * off. A value that is not an id is left out. */
 function onlyOursOf(form: Filters): SessionRequestForm['onlyOurs'] {
   if (!checked(form, 'so-o-que-temos')) return undefined
   const services = [
@@ -660,7 +664,9 @@ function onlyOursOf(form: Filters): SessionRequestForm['onlyOurs'] {
         .map(Number),
     ),
   ]
-  return services.length > 0 ? { services } : {}
+  return services.length > 0 || checked(form, OURS_COLLECTION)
+    ? { services }
+    : {}
 }
 
 /** Só o que temos asked with no service: a refusal unless a Casa gives
@@ -690,12 +696,17 @@ export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
 /** The votes' range (#648), the engine's. */
 const MIN_VOTES_RANGE = [1000, 1_000_000] as const
 
-/** The Nota mínima chosen, one of `MIN_RATINGS`, or `nota`. */
+/** The floor, which a request of the chat may ask: it takes no film out,
+ * and Editar o pedido keeps it. */
+const RATING_FLOOR = 7
+
+/** The Nota mínima chosen, one of `MIN_RATINGS` or the floor, or `nota`. */
 function minRating(form: Filters): number | undefined {
   const text = field(form, 'nota-minima')
   if (text === undefined) return undefined
   const value = Number(text)
-  if (!MIN_RATINGS.some((rating) => rating === value)) throw new Refused('nota')
+  if (value !== RATING_FLOOR && !MIN_RATINGS.some((rating) => rating === value))
+    throw new Refused('nota')
   return value
 }
 
@@ -890,12 +901,17 @@ export function parseSessionEdit(
     // is a Painel too, which a redo would otherwise inherit.
     if (asked.panel === undefined && hasPanel(data.filters)) asked.panel = {}
     if (missingServices(asked)) return { refused: 'servicos' }
+    // The Coleção alone: with none named, the engine keeps the Session's.
+    if (asked.onlyOurs?.services?.length === 0) asked.onlyOurs = {}
     return { ok: asked }
   } catch (error) {
     if (error instanceof Refused) return { refused: error.refusal }
     throw error
   }
 }
+
+// The edit's request back in the form's fields (#2980), for the app: its screen starts with them, as the site's form
+// starts with its controls.
 
 /** A field's value, or undefined where the form would refuse it. */
 function loose<A>(value: () => A): A | undefined {
@@ -999,8 +1015,8 @@ const UNCOUNTED = ['services', 'child', 'themes', 'lists', 'similar'] as const
 
 export type Uncounted = (typeof UNCOUNTED)[number]
 
-/** The steps whose fields the count reads, in Pedir filme's order: the
- * ones the warning of few films names to loosen. */
+/** What the count reads, by where Pedir filme asks it, in its order: the
+ * warning of few films names the ones to loosen. */
 const COUNTED_STEPS = [
   'clima',
   'parecido',
@@ -1135,30 +1151,6 @@ export function countRequestOf(form: Form): {
     narrowing: narrowingOf(form, include, exclude),
   }
 }
-
-/** The steps, in order; the summary comes after the last. */
-export const STEPS = [
-  'quem',
-  'tipo',
-  'clima',
-  'parecido',
-  'tempo',
-  'onde',
-  'limites',
-  'genero',
-  'origem',
-  'tags',
-  'painel',
-  'grupo',
-] as const
-
-export type Step = (typeof STEPS)[number]
-
-/** A screen of the flow: a step, or the summary. */
-export type StepScreenId = Step | 'resumo'
-
-export const isStepScreen = (value: unknown): value is StepScreenId =>
-  value === 'resumo' || STEPS.includes(value as Step)
 
 // What a Casa's chip does to Nova Sessão (#489): its members as the Presentes, its Padrões on top of what the Dono
 // had set (as a Programa), the Casa kept. The server's `usar-casa` (a plain post) and the browser's tap (#1578)

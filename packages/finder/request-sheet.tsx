@@ -19,7 +19,7 @@ import {
   type RequestGuide,
 } from './request-guide'
 import type { SessionAccess } from './session-access'
-import { Busy, Failed, Field, useRead } from './social-parts'
+import { Busy, Failed, Field } from './social-parts'
 import { Checkbox } from './ui/checkbox'
 import { BarRoom } from './viewport-root'
 
@@ -45,12 +45,6 @@ type SheetProps = {
   menu: GuideRead
   /** The field a refusal is about, open, and why (`askRefusal`). */
   refused?: { field: string; says: string }
-}
-
-/** Mais ajustes with a guide of its own, for a page that has none. */
-export function Guide(props: Omit<SheetProps, 'menu'>) {
-  const menu = useRead(props.access.guide)
-  return <RequestSheet {...props} menu={menu} />
 }
 
 export function RequestSheet(props: SheetProps) {
