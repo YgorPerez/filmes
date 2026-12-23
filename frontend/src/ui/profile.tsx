@@ -48,7 +48,7 @@ import {
   ProfileSearch,
 } from './feed'
 import { SkeletonText } from './ds/skeleton'
-import { useBack, FOLLOWER_VIEW } from './came-from'
+import { useBack } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
 import type { ReactionsData } from '#/platform/lists'
@@ -70,6 +70,19 @@ import { Choices } from './ds/field'
 import { TextArea } from './ds/text-area'
 import { Sheet } from './ds/sheet'
 import { cx } from './ds/cx'
+
+const FOLLOWER_VIEW = {
+  /** The link on Amigos and on her own Perfil. */
+  link: 'Como os outros me veem',
+  /** Her Perfil open: what the page below is. */
+  open: 'Assim quem te segue vê seu Perfil.',
+  /** Her Perfil closed: nobody else sees anything. */
+  closed: 'Seu Perfil está fechado: ninguém além de você o vê.',
+  /** Her Perfil hidden by an admin (#603): nobody else sees it either. */
+  hidden: 'Seu Perfil está oculto: ninguém além de você o vê.',
+  /** The way back to her own view of it. */
+  back: 'Voltar ao meu Perfil',
+} as const
 
 // Denunciar (#604, map #459; a sheet of the design system in #993): a quiet button that raises a sheet with the
 // reason and what happened, posted to `/moderacao/acao`. The same sheet, with other fields, asks before a Bloqueio
