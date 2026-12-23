@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
-import { searchYear } from './page-search'
+import { searchYear } from './stats-search'
 import type { StatsKind } from './paths'
 
 export function slugList(value: unknown): string[] {

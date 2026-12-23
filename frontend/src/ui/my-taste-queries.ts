@@ -33,8 +33,8 @@ import {
   type FilmNotice,
   type FilmRefusal,
   filmSearch,
-  showSearch,
-} from '#/content/page-search'
+} from '#/content/film-search'
+import { showSearch } from '#/content/show-search'
 import { readTitleBundle } from '#/content/film-page'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { PushSettingsView } from '#/platform/push'

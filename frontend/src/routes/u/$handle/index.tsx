@@ -7,7 +7,8 @@ import {
   PROFILE_HEADERS,
 } from '#/content/owner'
 import { MY_LISTS, publicListPath } from '#/content/session-request'
-import { HISTORY_PATH, moderationSearch } from '#/content/page-search'
+import { HISTORY_PATH } from '#/content/history-paths'
+import { moderationSearch } from '#/content/moderation-search'
 import {
   FollowButton,
   FollowerViewBar,

@@ -17,7 +17,7 @@ import {
   type Ref,
 } from 'react'
 import { formProblem } from '#/content/person-action'
-import { isPersonRefusal, type FieldProblem } from '#/content/page-search'
+import { isPersonRefusal, type FieldProblem } from '#/content/person-search'
 import { PERSON } from './account-labels'
 import {
   useMutationSubmit,

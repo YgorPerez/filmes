@@ -18,16 +18,18 @@ import {
   visitorReleasesSearch,
   groupStatsPath,
 } from './paths'
+import { restoreSearch } from '#/content/taste-search'
 import {
-  restoreSearch,
   nameSearch,
   personSearch,
   readProblemParam,
+} from '#/content/person-search'
+import {
   groupSlugs,
   kindSearch,
   searchKind,
   searchYear,
-} from '#/content/page-search'
+} from '#/content/stats-search'
 import {
   browseRequestOf,
   filtersOn,

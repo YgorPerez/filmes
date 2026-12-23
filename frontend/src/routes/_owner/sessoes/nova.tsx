@@ -6,7 +6,7 @@ import {
   similarParam,
   withPeopleParam,
 } from '#/content/catalog-search'
-import { isPersonCreateRefusal } from '#/content/page-search'
+import { isPersonCreateRefusal } from '#/content/new-person-search'
 import { isSessionRequestRefusal } from '#/content/session-request'
 import {
   draftFor,

@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readStatsPage } from '#/content/stats'
-import { kindSearch, searchKind, searchYear } from '#/content/page-search'
+import { kindSearch, searchKind, searchYear } from '#/content/stats-search'
 import { UnknownPerson } from '#/ui/people'
 import { StatsScreen } from '#/ui/stats'
 import { pendingShape } from '#/ui/page-pending'

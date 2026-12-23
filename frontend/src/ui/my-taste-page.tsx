@@ -14,11 +14,8 @@ import {
   VOTE_STEPS,
   WEIGHT_STEPS,
 } from '#/content/person-action'
-import {
-  readProblemParam,
-  type ChoiceDone,
-  type ChoiceRefusal,
-} from '#/content/page-search'
+import { readProblemParam } from '#/content/person-search'
+import { type ChoiceDone, type ChoiceRefusal } from '#/content/taste-search'
 import {
   BlockedPeople,
   ProfileSwitch,

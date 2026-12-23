@@ -29,10 +29,12 @@ import {
 import {
   isPersonCreateRefusal,
   type PersonCreateRefusal,
+} from '#/content/new-person-search'
+import {
   type FieldProblem,
   type PersonNotice,
   type PersonRefusal,
-} from '#/content/page-search'
+} from '#/content/person-search'
 import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {

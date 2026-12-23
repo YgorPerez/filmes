@@ -1,7 +1,8 @@
 import type { PublicCommentJson } from '@filmes/engine'
 import { FEED_ITEM } from '@filmes/finder/feed-words'
 import type { ReactNode } from 'react'
-import { historyWatchPath, type ReactionAnswer } from '#/content/page-search'
+import { historyWatchPath } from '#/content/history-paths'
+import { type ReactionAnswer } from '#/content/reaction-search'
 import type {
   BlockWatchCard,
   ReactionsData,

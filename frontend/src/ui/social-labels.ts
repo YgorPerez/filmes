@@ -1,7 +1,7 @@
 import { SAVE_REFUSALS, plural } from '@filmes/finder/words'
 import { FEED_ITEM } from '@filmes/finder/feed-words'
 import { shortDate } from './dates'
-import type { ReactionAnswer } from '#/content/page-search'
+import type { ReactionAnswer } from '#/content/reaction-search'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 
 // The start of a long text for a card (the Feed's Resenha, #599).

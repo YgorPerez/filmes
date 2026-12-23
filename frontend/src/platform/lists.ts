@@ -147,9 +147,9 @@ import {
 import {
   type ModerationNotice,
   type ModerationRefusal,
-  HISTORY_PATH,
-  type ReactionAnswer,
-} from '#/content/page-search'
+} from '#/content/moderation-search'
+import { HISTORY_PATH } from '#/content/history-paths'
+import { type ReactionAnswer } from '#/content/reaction-search'
 import {
   ACCOUNT_PAGE,
   sessionLinkSearch,

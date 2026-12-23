@@ -2,12 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import { readHomeLanding } from '#/content/sessions'
 import { readShowDone } from '#/content/person-action'
-import {
-  showSearch,
-  type ShowSearch,
-  nameSearch,
-  readProblemParam,
-} from '#/content/page-search'
+import { showSearch, type ShowSearch } from '#/content/show-search'
+import { nameSearch, readProblemParam } from '#/content/person-search'
 import { ROW_PAGE } from '#/content/paths'
 import { readHomeShelves, readShelfPage } from '#/content/gallery'
 import { openPageHeaders } from '#/content/open-page'

@@ -1,6 +1,6 @@
 import { FilmForm } from './film-form'
 import { UNSEE_UNDO_MS, filmActionPath } from '#/content/person-action'
-import { type FilmNotice, type FilmRefusal } from '#/content/page-search'
+import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
 import { type Kind, FILM_ACTIONS } from './film-declared'
 import { Icon } from './ds/icons'
 import { useState, useEffect, type ReactNode } from 'react'

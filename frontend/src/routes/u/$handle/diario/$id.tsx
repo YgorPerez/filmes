@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { historyWatchPath } from '#/content/page-search'
+import { historyWatchPath } from '#/content/history-paths'
 
 // An entry of the Diário moved into her Histórico (#1743, map #1740): the
 // old address opens it there, with its Curtidas and comments.

@@ -20,7 +20,7 @@ import { Panel } from './ds/panel'
 import { Alert, PlainNotice } from './ds/notice'
 import { restoreSubmit } from '#/content/import-actions'
 import { RESTORE_PATH } from '#/content/person-action'
-import { type RestoreRefusal } from '#/content/page-search'
+import { type RestoreRefusal } from '#/content/taste-search'
 import { FilePicker } from './ds/file-picker'
 import {
   MY_DATA_RESTORE,

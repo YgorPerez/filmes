@@ -3,7 +3,7 @@ import { FilmActionStatus, FilmActions, RatedWhy } from './film-actions'
 import type { MediaSlot } from './film-more'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
 import { filmActionPath } from '#/content/person-action'
-import { type FilmNotice, type FilmRefusal } from '#/content/page-search'
+import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
 
 export type OwnPartProps = {
   page: FilmPage

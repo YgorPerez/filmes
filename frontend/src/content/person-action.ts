@@ -6,18 +6,12 @@ import type {
   FlagReason,
 } from '@filmes/engine'
 import { within, oneOf, dayOf } from './form-fields'
-import {
-  type ChoiceDone,
-  type ChoiceRefusal,
-  type FieldProblem,
-  type PersonNotice,
-  type TypedQuery,
-  historyWatchPath,
-  isCommentId,
-  type ReactionAnswer,
-  EPISODE,
-  type ShowSearch,
-} from './page-search'
+import { type ChoiceDone, type ChoiceRefusal } from './taste-search'
+import { type FieldProblem, type PersonNotice } from './person-search'
+import { type TypedQuery } from './new-person-search'
+import { historyWatchPath } from './history-paths'
+import { isCommentId, type ReactionAnswer } from './reaction-search'
+import { EPISODE, type ShowSearch } from './show-search'
 import { MY_TASTE, personPath, titlePath } from './paths'
 import type { PersonActionInput, PersonCreateInput } from './people-mutations'
 import type { FilmActionInput, ShowActionInput } from '#/content/gallery'

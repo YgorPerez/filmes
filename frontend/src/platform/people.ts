@@ -138,11 +138,8 @@ import {
   isReset,
   parseChoiceForm,
 } from '#/content/person-action'
-import {
-  type PersonNotice,
-  type PersonRefusal,
-  type PersonCreateRefusal,
-} from '#/content/page-search'
+import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
+import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'
 import {
   ratingModeFor,

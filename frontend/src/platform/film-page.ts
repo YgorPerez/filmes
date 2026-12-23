@@ -91,7 +91,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
-import { type FilmNotice, type FilmRefusal } from '#/content/page-search'
+import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
 import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'

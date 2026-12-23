@@ -14,7 +14,7 @@ import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
 import { ABOUT } from '@filmes/finder/about-words'
 import { SITE_VERSION } from '@filmes/finder/release-notes'
-import { HISTORY_PATH } from '#/content/page-search'
+import { HISTORY_PATH } from '#/content/history-paths'
 import {
   ABOUT_PATH,
   ACCOUNT_PAGE,

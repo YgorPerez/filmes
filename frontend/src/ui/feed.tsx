@@ -23,7 +23,8 @@ import {
   watchPagePath,
   REACTIONS_SEND_PATH,
 } from '#/content/person-action'
-import { historyWatchPath, isReactionAnswer } from '#/content/page-search'
+import { historyWatchPath } from '#/content/history-paths'
+import { isReactionAnswer } from '#/content/reaction-search'
 import { reactionsSubmit } from '#/content/reactions'
 import { blockRow, FEED_ITEM } from '@filmes/finder/feed-words'
 import { starsLabel } from '@filmes/finder/stars'

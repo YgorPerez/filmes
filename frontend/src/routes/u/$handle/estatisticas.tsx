@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PROFILE_HEADERS } from '#/content/owner'
 import { readPublicStatsPage } from '#/content/stats'
-import { kindSearch, searchKind, searchYear } from '#/content/page-search'
+import { kindSearch, searchKind, searchYear } from '#/content/stats-search'
 import { PublicStatsScreen } from '#/ui/stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { pendingShape } from '#/ui/page-pending'

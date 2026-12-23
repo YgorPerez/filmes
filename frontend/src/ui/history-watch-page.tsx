@@ -1,7 +1,7 @@
 import type { HistoryItem, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { watchPagePath } from '#/content/person-action'
-import { type ReactionAnswer } from '#/content/page-search'
+import { type ReactionAnswer } from '#/content/reaction-search'
 import type { ReactionsData } from '#/platform/lists'
 import { shortDate } from './dates'
 import { WatchText } from './history-watch-text'

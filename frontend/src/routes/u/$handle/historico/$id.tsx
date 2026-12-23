@@ -1,12 +1,8 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { watchPagePath } from '#/content/person-action'
-import {
-  moderationSearch,
-  commentParam,
-  HISTORY_PATH,
-  historyWatchPath,
-  isReactionAnswer,
-} from '#/content/page-search'
+import { moderationSearch } from '#/content/moderation-search'
+import { commentParam, isReactionAnswer } from '#/content/reaction-search'
+import { HISTORY_PATH, historyWatchPath } from '#/content/history-paths'
 import {
   blockBefore,
   PROFILE_HEADERS,

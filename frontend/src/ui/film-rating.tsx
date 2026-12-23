@@ -12,7 +12,7 @@ import {
   type StatementSide,
   STATEMENT_SIDES,
 } from '#/content/person-action'
-import { type FilmNotice } from '#/content/page-search'
+import { type FilmNotice } from '#/content/film-search'
 import { useState, useId } from 'react'
 import { Sheet } from './ds/sheet'
 import { buttonClass, CHOSEN_CHECKED } from './ds/button-class'

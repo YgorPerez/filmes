@@ -1,5 +1,5 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import type { FilmRefusal } from '#/content/page-search'
+import type { FilmRefusal } from '#/content/film-search'
 
 /** What a refused action on a film says. A file of its own: the posters need
  * it, and the film page's other words would come along to every grid. */

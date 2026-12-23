@@ -7,13 +7,10 @@ import {
   surpriseParam,
   toldSession,
 } from './sessions'
-import {
-  showSearch,
-  moderationSearch,
-  commentParam,
-  historyWatchPath,
-  isReactionAnswer,
-} from './page-search'
+import { showSearch } from './show-search'
+import { moderationSearch } from './moderation-search'
+import { commentParam, isReactionAnswer } from './reaction-search'
+import { historyWatchPath } from './history-paths'
 import { rateModeInput, programsInput } from '#/content/form-fields'
 import {
   galleryHref,

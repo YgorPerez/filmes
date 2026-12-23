@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isChoiceDone, isChoiceRefusal } from '#/content/page-search'
+import { isChoiceDone, isChoiceRefusal } from '#/content/taste-search'
 import { readChoiceSettings, readLinkWeightPreview } from '#/content/people'
 import { ChoiceSettingsScreen } from '#/ui/my-taste-page'
 import {

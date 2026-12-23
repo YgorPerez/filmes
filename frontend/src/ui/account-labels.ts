@@ -5,14 +5,15 @@ import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
 import { reportSource, FLAG_REASONS } from '#/content/person-action'
 import {
   type RestoreRefusal,
-  type PersonCreateRefusal,
-  type PersonNotice,
-  type PersonRefusal,
   type ChoiceDone,
   type ChoiceRefusal,
+} from '#/content/taste-search'
+import { type PersonCreateRefusal } from '#/content/new-person-search'
+import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
+import {
   type ModerationNotice,
   type ModerationRefusal,
-} from '#/content/page-search'
+} from '#/content/moderation-search'
 import { listed, MONTHS } from './dates'
 import type { Bonus } from '@filmes/engine'
 import { starsAmount } from '@filmes/finder/stars'
