@@ -98,7 +98,8 @@ function useReport(who: readonly string[]) {
       // The link of `/entrar`, which has no script to open this there.
       location.hash === REPORT_SPOT
         ? '/entrar'
-        : router?.state.matches.at(-1)?.routeId,
+        : // An index route ends in a slash: `/filme/$id/`.
+          router?.state.matches.at(-1)?.routeId.replace(/(?<=.)\/$/, ''),
     )
     return {
       watchers: playing.length > 0 ? playing : who,
