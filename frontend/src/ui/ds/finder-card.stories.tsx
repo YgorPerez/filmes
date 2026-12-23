@@ -47,7 +47,7 @@ export const Card: StoryObj<typeof FinderCard> = {
       for (const [scale, year, forYou] of [
         [16, true, true],
         [21, true, false],
-        [25, true, false],
+        [25, false, false],
         [32, false, false],
       ] as const) {
         root.style.fontSize = scale + 'px'

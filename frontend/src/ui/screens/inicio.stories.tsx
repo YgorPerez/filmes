@@ -102,7 +102,7 @@ export const Web: Story = {
 const LONG_TITLE =
   'Aquele Querido Mês de Agosto em que Ninguém Voltou para a Casa do Farol'
 
-/** A long title clamps at two lines, also in a card off screen, so no shelf
+/** A long title is cut at one line (#2940), also in a card off screen, so no shelf
  * grows with it: the gap between any two sections is the section's (#2938). */
 export const LongTitle: Story = {
   args: {
@@ -130,8 +130,8 @@ export const LongTitle: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     const title = await page.findByRole('heading', { name: LONG_TITLE })
-    await expect(title.clientHeight).toBeLessThanOrEqual(40)
-    await expect(title.scrollHeight).toBeGreaterThan(title.clientHeight)
+    await expect(title.clientHeight).toBeLessThanOrEqual(20)
+    await expect(title.scrollWidth).toBeGreaterThan(title.clientWidth)
     const sections = [
       ...canvasElement.querySelectorAll('main section, main > div > p'),
     ].map((section) => section.getBoundingClientRect())

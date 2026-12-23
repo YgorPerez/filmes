@@ -632,8 +632,11 @@ export function CardMenu({
   // as tall as the caption and clear of the picture. It ends below the card
   // (the caller's padding), which is how the D-pad finds it going down.
   return (
-    <View pointerEvents="box-none" className="absolute inset-0 pt-1.5">
-      <View pointerEvents="none" className="px-1.5">
+    <View
+      className="absolute inset-0 pt-1.5"
+      style={{ pointerEvents: 'box-none' }}
+    >
+      <View className="px-1.5" style={{ pointerEvents: 'none' }}>
         <View className="aspect-[2/3]" />
       </View>
       {button}

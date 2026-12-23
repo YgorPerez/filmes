@@ -193,14 +193,12 @@ export const ContinueWatching: Story = {
     const menu = row.getByRole('button', {
       name: /Opções: Uma noite/,
     })
-    await expect(watched).toHaveTextContent('IMDb 7,9')
+    // One score, her Nota prevista, and the ⋯ clear of the poster and of what
+    // is written on it (#2940).
+    await expect(watched).not.toHaveTextContent('IMDb')
     const fallback = within(watched).getAllByText(/Uma noite muito longa/)[0]!
-    await expect(fallback.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      menu.getBoundingClientRect().bottom,
-    )
-    const stamp = within(watched).getByText('4')
-    await expect(stamp.getBoundingClientRect().right).toBeLessThanOrEqual(
-      menu.getBoundingClientRect().left,
+    await expect(fallback.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      menu.getBoundingClientRect().top,
     )
     await expect(
       row.getByRole('link', { name: /visto 38%, continuar assistindo$/ }),
