@@ -6,6 +6,7 @@ import { aboutPage } from './about-screen'
 import { device } from './app-device'
 import { pageOf, layoutOf, type ShelfScreen, type Screen } from './app-screens'
 import { Brand } from './cinema'
+import { connectPage } from './connect-screen'
 import { devicePage } from './device-screen'
 import { downloadsPage, unlockPage, libraryPage } from './downloads-screen'
 import { errorPage } from './error-screen'
@@ -20,6 +21,7 @@ import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { profilesPage } from './profiles-screen'
+import { remotePage } from './remote-screen'
 import { reportsPage } from './reports-screen'
 import { askPage, sessionsPage, sessionPage } from './session-pages'
 import { titlePage } from './title-screen'
@@ -56,6 +58,8 @@ const views: Views = {
   menu: youPage,
   you: personalPage,
   friends: personalPage,
+  connect: connectPage,
+  remote: remotePage,
   social: socialPage,
   import: importPage,
   site: sitePage,
@@ -108,6 +112,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
     (screen.kind === 'start' && screen.shape === 'home') ||
     page === 'shelf' ||
     page === 'filters' ||
+    page === 'remote' ||
     (screen.kind === 'shelf' && screen.film) ||
     (device.television &&
       page === 'search' &&

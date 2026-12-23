@@ -62,6 +62,7 @@ export function administrationPage(
       account={account}
       id={screen.id}
       code={screen.code}
+      approval={screen.approval}
       personal={screen.personal}
       section={screen.section}
       // The picker leads to one page of hers, and a TV asks for a code each time.
