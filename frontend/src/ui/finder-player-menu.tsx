@@ -82,6 +82,15 @@ function menuKeys(
   const listener = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement
     if (target instanceof HTMLSelectElement) return
+    // A slider keeps its arrows: neither the menu nor the hotkeys take them.
+    if (
+      target instanceof HTMLInputElement &&
+      target.type === 'range' &&
+      event.key.startsWith('Arrow')
+    ) {
+      event.stopPropagation()
+      return
+    }
     if (view() !== undefined) {
       if (event.key !== 'ArrowLeft' && event.key !== 'Backspace') return
       event.preventDefault()
