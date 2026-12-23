@@ -2,7 +2,10 @@ import { useCallback } from 'react'
 import type { FavoriteTitle } from './favorites'
 import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
-import { framed, phone, tv } from './story-rooms'
+import { LatestEntries } from './diary-screen'
+import { diaryEntries } from './story-diary'
+import { diaryFits } from './story-diary-fit'
+import { framed, framedNarrowLargeText, phone, tv } from './story-rooms'
 import { OwnProfile } from './tv-social'
 import { FavoritesScreen } from './favorites-screen'
 import { ProfileScreen } from './social-screens'
@@ -182,6 +185,34 @@ function Friend({ television }: { television: boolean }) {
 export const FriendPhone = {
   ...phone,
   render: () => <Friend television={false} />,
+}
+
+/** The latest of a Diário with the year in the day, on the smallest posters with the largest system font (#3180). */
+export const LatestLargeText = {
+  ...phone,
+  decorators: [framedNarrowLargeText],
+  render: () => (
+    <ScreenFrame television={false} tab="friends">
+      <LatestEntries
+        history={{
+          items: diaryEntries(4),
+          next: null,
+          total: 6,
+          counts: { films: 6, viewings: 6, shows: 0 },
+        }}
+        today={undefined}
+        all={press}
+        nav={{
+          account: ACCOUNT,
+          me: 'ana',
+          actor: 'Ana',
+          paired: false,
+          go: press,
+        }}
+      />
+    </ScreenFrame>
+  ),
+  play: () => diaryFits(),
 }
 
 export const FriendTV = { ...tv, render: () => <Friend television /> }

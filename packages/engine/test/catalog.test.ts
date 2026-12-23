@@ -33,7 +33,10 @@ import {
   sagaFilms,
   sagas,
   seedGrid,
+  popularTags,
+  warmGallery,
   warmSeedGrids,
+  Fetch,
   filmPage,
   importLetterboxd,
   personCreate,
@@ -54,6 +57,7 @@ import {
 import { useFixture, type Fixture, ROOT } from './fixture.ts'
 import { RECORDINGS, cacheRows, RECORDED, OFFLINE } from './sources/support.ts'
 import { join } from 'node:path'
+import { Clock, Duration, Effect } from 'effect'
 import {
   tasteWeights,
   engineRecommendation,
@@ -1081,6 +1085,29 @@ describe('catalog search', () => {
     db.close()
   }
 
+  describe('warmGallery', () => {
+    test('counts the tags once after the start, and the first Explorar reads them (#3168)', async () => {
+      const fixture = useFixture()
+      const fresh = await fixture.ok(popularTags())
+      expect(fresh.tags.length).toBeGreaterThan(0)
+      await withEngine(fixture, async (engine) => {
+        expect(await engine.run(warmGallery)).toMatchObject({ exitCode: 0 })
+
+        // The same file without the tags' films: nobody asked for the tags,
+        // and they still have the counts of the warm-up.
+        const db = new DatabaseSync(fixture.database)
+        db.exec('DELETE FROM posicoes_das_tags')
+        db.close()
+        expect(await engine.run(popularTags())).toEqual({
+          exitCode: 0,
+          output: fresh,
+        })
+      })
+      // A fresh engine counts again, and finds none.
+      expect(await fixture.ok(popularTags())).toEqual({ tags: [] })
+    })
+  })
+
   describe('warmSeedGrids', () => {
     test('measures the seeds once after the start, and a group’s grid reads them (#1557)', async () => {
       const fixture = useFixture()
@@ -1370,6 +1397,93 @@ describe('film page', () => {
           0,
         ])
     })
+  })
+})
+
+/** TMDB with the recorded show, whose extras come only once `answered` is. */
+const slowShowExtras = (tconst: string, answered: Promise<void>) =>
+  (async (input: string | URL | Request) => {
+    const { pathname, searchParams } = new URL(
+      input instanceof Request ? input.url : input,
+    )
+    const wide = searchParams.has('append_to_response')
+    if (wide) await answered
+    const key = pathname.includes('/find/')
+      ? `find-${tconst}-pt-BR`
+      : wide && 'extras-tv-9501'
+    return key
+      ? new Response(readFileSync(join(RECORDINGS, 'tmdb', `${key}.json`)))
+      : new Response('', { status: 404 })
+  }) as typeof fetch
+
+/** A clock on which the page's own patience runs out at once; a request's,
+ * never. */
+const impatientClock = () =>
+  Object.create(Effect.runSync(Effect.service(Clock.Clock)), {
+    sleep: {
+      value: (time: Duration.Duration) =>
+        Duration.toSeconds(time) < 5 ? Effect.void : Effect.never,
+    },
+  }) as Clock.Clock
+
+describe('a Série de TV with TMDB (#3178)', () => {
+  const VILA = 'tt9050701'
+  const NINA = 'https://image.tmdb.org/t/p/w185/nInAtElEs.jpg'
+  const WIDE = 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg'
+
+  test('its page has the cast with photo and character, and the wide image', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(filmPage({ id: VILA }), RECORDED)
+
+    expect(page.details.cast).toEqual([
+      {
+        id: 'Q9050902',
+        name: 'Nina Teles',
+        photo: NINA,
+        character: 'Dra. Alice',
+      },
+      { id: null, name: 'Otávio Reis', photo: null, character: 'Seu Dário' },
+    ])
+    expect(page.details.backdrop).toBe(WIDE)
+    expect(page.details.attributions).toEqual([TMDB_ATTRIBUTION])
+    const cached = cacheRows(join(fixture.root, 'filmes-cache.sqlite'))
+    expect(cached.map((row) => row['chave'])).toContain('extras-tv-9501')
+  })
+
+  test.each([
+    ['no key', { ...RECORDED, FILMES_TMDB_CHAVE: undefined }, VILA],
+    ['no answer', RECORDED, 'tt9050702'],
+  ])('with %s it keeps the cast of the Catálogo', async (_, vars, id) => {
+    const page = await useFixture().ok(filmPage({ id }), vars)
+
+    expect(page.details.cast.length).toBeGreaterThan(0)
+    for (const member of page.details.cast)
+      expect(member).toMatchObject({ photo: null, character: null })
+    expect(page.details.backdrop).toBeNull()
+  })
+
+  test('a slow answer does not hold the page, and the next one has it', async () => {
+    const slow = Promise.withResolvers<void>()
+    const engine = makeEngine({ ...useFixture().vars, FILMES_TMDB_CHAVE: 'x' })
+    onTestFinished(() => engine.dispose())
+    const read = async (clock?: Clock.Clock) => {
+      const asked = filmPage({ id: VILA }).pipe(
+        Effect.provideService(Fetch, slowShowExtras(VILA, slow.promise)),
+      )
+      const outcome = await engine.run(
+        clock ? Effect.provideService(asked, Clock.Clock, clock) : asked,
+      )
+      if (outcome.exitCode !== 0) throw new Error(outcome.output.error.message)
+      return outcome.output.details
+    }
+
+    const first = await read(impatientClock())
+    expect(first.backdrop).toBeNull()
+    expect(first.cast.map((member) => member.name)).toEqual(['Nina Teles'])
+
+    slow.resolve()
+    await expect.poll(async () => (await read()).backdrop).toBe(WIDE)
   })
 })
 

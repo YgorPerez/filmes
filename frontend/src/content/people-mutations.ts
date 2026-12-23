@@ -48,7 +48,9 @@ export type PersonActionInput = ReturnType<typeof personActionInput.read>
 export type PersonActionCommand = Command<PersonActionInput>
 
 export const claimKeeperActionInput = input({ action: 'acao' })
-type ClaimKeeperActionInput = ReturnType<typeof claimKeeperActionInput.read>
+export type ClaimKeeperActionInput = ReturnType<
+  typeof claimKeeperActionInput.read
+>
 export type ClaimKeeperActionCommand = Command<ClaimKeeperActionInput>
 
 const personCreateInput = input({
