@@ -28,8 +28,8 @@ const LOST = {
   },
 } as const
 
-/** The 404 inside the app shell, only the page (DESIGN.md, Página perdida,
- * #268): the one orange "Ir para o início", and Ver Sessões. A Sessão that
+/** The 404 inside the app shell, only the page (#268): the
+ * one velvet "Ir para o início", and Ver Sessões. A Sessão that
  * does not exist (`what="session"`) says so; a Casa she is not in
  * (`what="household"`) too, with Ver as Casas. */
 export function NotFound({ what = 'page' }: { what?: keyof typeof LOST }) {

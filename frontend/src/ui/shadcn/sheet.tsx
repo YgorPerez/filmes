@@ -12,8 +12,8 @@ import { cn } from './utils'
 // sheet`), on Base UI's Dialog, redrawn for the room as `carousel.tsx` is.
 // Base UI gives it its parts, its role and its open state. The popup is the browser's own modal `<dialog>`, portalled in
 // place, not into the body: the top layer puts it over the player's own
-// stacking, the theme of the screen around it (`data-theme`, the old
-// colours' bridge) reaches it, the `::backdrop` is the dimmed room, and the
+// stacking, the theme of the screen around it (`data-theme`)
+// reaches it, the `::backdrop` is the dimmed room, and the
 // phone's Back closes it as Esc does, through the dialog's `cancel`, which
 // Base UI never sees. The look and the sizes are `ds/sheet.tsx`'s.
 // `ModalContent` is the same popup without the sheet's moves, for a
@@ -118,13 +118,9 @@ function ModalPopup({
 function SheetContent({
   onCancel,
   size,
-  bridge,
   ...props
 }: ModalPopupProps & {
   size: SheetSize
-  /** Inside, the old pieces' colour names read as the room's
-   * (`ds/bridge.css`). */
-  bridge: boolean
 }) {
   return (
     <ModalPopup
@@ -132,7 +128,6 @@ function SheetContent({
       data-size={size}
       className={cn(
         'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
-        bridge && 'ds-bridge',
         PLACE[size],
       )}
       onCancel={onCancel}
@@ -149,13 +144,13 @@ export type ModalLook = 'confirm' | 'question' | 'reading' | 'cover'
 /** What each modal looks like and where it sits. */
 const LOOK: Record<ModalLook, string> = {
   confirm:
-    'fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl backdrop:bg-black/50',
+    'fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-3.5 backdrop:bg-black/50',
   question:
-    'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-lg text-center backdrop:bg-black/50',
+    'fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-md border border-line bg-raised p-3 text-center backdrop:bg-black/50',
   reading:
-    'm-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-xl backdrop:bg-raised',
+    'm-auto max-h-dvh w-full max-w-[720px] overflow-auto rounded-lg bg-raised p-3.5 backdrop:bg-raised',
   cover:
-    'fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none place-items-center bg-canvas p-lg backdrop:bg-canvas open:grid',
+    'fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none place-items-center bg-canvas p-3 backdrop:bg-canvas open:grid',
 }
 
 /** Whether a press fell outside the modal: past the edges of its box, or,

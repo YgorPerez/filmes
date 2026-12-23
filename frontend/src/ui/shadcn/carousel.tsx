@@ -253,9 +253,9 @@ const VARIANTS = {
     list: `${GUTTER.list} gap-3 overscroll-x-contain pb-1`,
   },
   /** The cast in a card's Ficha técnica. */
-  compact: { viewport: RING.viewport, list: `${RING.list} gap-md pb-xs` },
+  compact: { viewport: RING.viewport, list: `${RING.list} gap-2.5 pb-1.5` },
   /** The Grade de sementes: room for a pick's ring. */
-  seeds: { viewport: RING.viewport, list: `${RING.list} gap-md py-1.5` },
+  seeds: { viewport: RING.viewport, list: `${RING.list} gap-2.5 py-1.5` },
   /** The Galeria's editorial shelves, as links. */
   links: {
     viewport: `${GUTTER.viewport} ${WRAPS.viewport}`,

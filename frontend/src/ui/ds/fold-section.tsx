@@ -36,25 +36,25 @@ export function FoldSection({
       id={id}
       aria-labelledby={heading}
       className={cx(
-        'scroll-mt-2xl',
+        'scroll-mt-4',
         boxed
-          ? 'rounded-card border border-rule bg-surface'
-          : 'border-t border-rule',
+          ? 'rounded-md border border-line bg-raised'
+          : 'border-t border-line',
       )}
     >
       <details open={open}>
         <summary
           className={cx(
-            'flex min-h-touch cursor-pointer list-none items-center justify-between gap-md select-none [&::-webkit-details-marker]:hidden',
-            boxed ? 'p-xl' : 'py-lg',
+            'flex min-h-control cursor-pointer list-none items-center justify-between gap-2.5 select-none [&::-webkit-details-marker]:hidden',
+            boxed ? 'p-3.5' : 'py-3',
           )}
         >
-          <span className="flex min-w-0 flex-col gap-2xs">
+          <span className="flex min-w-0 flex-col gap-1">
             <h2 id={heading} className="text-title-m">
               {title}
             </h2>
             {summary && (
-              <span className="text-meta text-pretty text-ink-2">
+              <span className="text-caption text-pretty text-fg-2">
                 {summary}
               </span>
             )}
@@ -62,13 +62,13 @@ export function FoldSection({
           {/* Only its own fold turns it: a fold inside would match too. */}
           <Icon
             name="chevron"
-            className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
+            className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
           />
         </summary>
         <div
           className={cx(
-            'flex flex-col gap-lg',
-            boxed ? 'px-xl pb-xl' : 'pb-lg',
+            'flex flex-col gap-3',
+            boxed ? 'px-3.5 pb-3.5' : 'pb-3',
           )}
         >
           {children}

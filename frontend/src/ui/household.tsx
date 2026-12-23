@@ -147,7 +147,7 @@ function RemoveFold({
           {label} {what}
         </span>
       </summary>
-      <div className="flex justify-end pt-xs">{children}</div>
+      <div className="flex justify-end pt-1.5">{children}</div>
     </details>
   )
 }
@@ -242,7 +242,7 @@ function EditedFilm({
   children: ReactNode
 }) {
   return (
-    <li className="flex min-h-touch flex-wrap items-center gap-group border-line py-2 not-first:border-t">
+    <li className="flex min-h-control flex-wrap items-center gap-group border-line py-2 not-first:border-t">
       <Poster
         src={poster}
         title={title}
@@ -369,19 +369,19 @@ function AddForm({ household }: { household: string }) {
       values={{ acao: 'por' }}
       action={householdCollectionPath(household)}
       label={COLLECTION.addLabel}
-      className="flex flex-col gap-lg border-t border-rule pt-lg"
+      className="flex flex-col gap-3 border-t border-line pt-3"
     >
       {(busy) => (
         <>
           <TargetField name="filme" label={COLLECTION.film} scope="films" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
-          <div className="flex flex-wrap items-end justify-between gap-md">
-            <fieldset className="flex flex-col gap-sm">
-              <legend className="mb-sm font-display text-field-label">
+          <div className="flex flex-wrap items-end justify-between gap-2.5">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-control-s">
                 {COLLECTION.format}
               </legend>
-              <div className="flex flex-wrap gap-sm">
+              <div className="flex flex-wrap gap-2">
                 {(['disco', 'arquivo'] as const).map((value) => (
                   <Option
                     key={value}
@@ -541,11 +541,14 @@ function SatisfactionList({
   satisfaction: HouseholdHistoryView['satisfaction']
 }) {
   return satisfaction.length === 0 ? (
-    <p className="text-meta text-ink-2">{HISTORY.noSatisfaction}</p>
+    <p className="text-caption text-fg-2">{HISTORY.noSatisfaction}</p>
   ) : (
-    <ul aria-label={HISTORY.satisfactionLabel} className="flex flex-col gap-xs">
+    <ul
+      aria-label={HISTORY.satisfactionLabel}
+      className="flex flex-col gap-1.5"
+    >
       {satisfaction.map((m) => (
-        <li key={m.person} className="text-body">
+        <li key={m.person} className="text-body-m">
           {HISTORY.satisfaction(m.name, m.value, m.sessions)}
         </li>
       ))}
@@ -580,8 +583,8 @@ function HouseholdHistorySection({
       ) : year !== null && sessions.length === 0 ? (
         <p>Nenhuma Sessão saiu desta Casa em {year}.</p>
       ) : sessions.length === 0 ? (
-        <div className="flex flex-col items-start gap-md">
-          <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        <div className="flex flex-col items-start gap-2.5">
+          <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
             {HISTORY.none}
           </p>
           <AppLink
@@ -640,10 +643,10 @@ function HistorySessions({ history }: { history: HouseholdHistoryView }) {
       <SatisfactionList satisfaction={history.satisfaction} />
       <ul aria-label={HISTORY.title} className="flex flex-col">
         {history.sessions.map((s) => (
-          <li key={s.id} className="border-rule not-first:border-t">
+          <li key={s.id} className="border-line not-first:border-t">
             <AppLink
               href={sessionPath(s.id)}
-              className="flex min-h-touch items-center gap-group py-sm text-ink no-underline hover:underline"
+              className="flex min-h-control items-center gap-group py-2 text-fg no-underline hover:underline"
             >
               {s.film !== null && (
                 <Poster
@@ -760,7 +763,7 @@ function HouseholdListAddForm({
       values={{ acao: 'por' }}
       action={householdListPath(household)}
       label={t.addForm}
-      className="flex flex-col gap-lg border-t border-rule pt-lg"
+      className="flex flex-col gap-3 border-t border-line pt-3"
     >
       {(busy) => (
         <>
@@ -865,7 +868,7 @@ function Toggle({
   const name = serviceName(service)
   return (
     <li className="flex">
-      <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+      <label className="flex min-h-control w-full cursor-pointer items-center gap-2 rounded-md border-(length:--border-width-stroke) border-line bg-raised px-2 py-1.5 has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fg">
         <Checkbox
           name="servico"
           value={String(service.id)}
@@ -873,15 +876,13 @@ function Toggle({
           onCheckedChange={onChange}
         />
         <ServiceLogo name={name} logo={service.logo} />
-        <span className="min-w-0 font-display text-control text-ink">
-          {name}
-        </span>
+        <span className="min-w-0 text-control-s text-fg">{name}</span>
       </label>
     </li>
   )
 }
 
-const GRID = 'grid grid-cols-1 gap-sm min-[420px]:grid-cols-2 sm:grid-cols-3'
+const GRID = 'grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3'
 
 type OthersProps = {
   rest: readonly StreamingService[]
@@ -907,7 +908,7 @@ function Others({ rest, picked, toggle }: OthersProps) {
   const matches = found.filter((s) => !kept.has(s.id)).slice(0, MATCHES)
   const shown = [...rest.filter((s) => kept.has(s.id)), ...matches]
   return (
-    <div className="flex flex-col gap-sm border-t border-rule pt-lg">
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
       <TextField
         label={SERVICES.search}
         hint={SERVICES.searchHint}
@@ -923,7 +924,9 @@ function Others({ rest, picked, toggle }: OthersProps) {
         enterKeyHint="search"
       />
       {typed !== '' && found.length === 0 && (
-        <p className="text-meta text-ink-2">{SERVICES.noMatch(query.trim())}</p>
+        <p className="text-caption text-fg-2">
+          {SERVICES.noMatch(query.trim())}
+        </p>
       )}
       {shown.length > 0 && (
         <ul aria-label={SERVICES.search} className={GRID}>
@@ -962,7 +965,7 @@ function usePicked(
 /** The form's foot: Salvar, and the list's source when it came. */
 function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-md">
+    <div className="flex flex-wrap items-center gap-2.5">
       <Button type="submit" disabled={busy} variant="secondary">
         <BusyLabel
           busy={busy}
@@ -971,7 +974,7 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
         />
       </Button>
       {listed && (
-        <span className="text-source text-ink-2">{SERVICES.attribution}</span>
+        <span className="text-caption text-fg-2">{SERVICES.attribution}</span>
       )}
     </div>
   )
@@ -996,7 +999,7 @@ function ChosenServices({ chosen }: Pick<HouseholdServices, 'chosen'>) {
       </ul>
       <AppLink
         href={ARRIVALS_HREF}
-        className="flex min-h-touch items-center self-start text-body-m text-fg underline underline-offset-3"
+        className="flex min-h-control items-center self-start text-body-m text-fg underline underline-offset-3"
       >
         {SERVICES.arrivals}
       </AppLink>
@@ -1044,17 +1047,17 @@ function ServicesForm({
       values={{ acao: 'servicos' }}
       action={householdActionPath(household)}
       label={SERVICES.title}
-      className="flex flex-col gap-lg"
+      className="flex flex-col gap-3"
     >
       {(busy) => (
         <>
           {offered === null && (
-            <p className="text-meta text-ink-2">
+            <p className="text-body-m text-fg-2">
               {SERVICES.offline}
               {unlisted.length === 0 && ` ${SERVICES.none}`}
             </p>
           )}
-          <div ref={boxes} className="flex flex-col gap-lg">
+          <div ref={boxes} className="flex flex-col gap-3">
             <ServiceChoices
               common={[...common, ...unlisted]}
               listed={offered !== null}
@@ -1126,14 +1129,14 @@ function HouseholdShows({
   if (shows.watching.length === 0 && shows.finished.length === 0 && !done)
     return null
   return (
-    <div className="flex flex-col gap-sm rounded-md border border-line bg-raised p-4">
+    <div className="flex flex-col gap-2 rounded-md border border-line bg-raised p-4">
       <ShowListSection
         shows={shows}
         target={householdTarget(shows.household)}
         finished
         {...(done && { done })}
       />
-      <p className="text-meta text-ink-2">{SHOW_PROGRESS.together}</p>
+      <p className="text-caption text-fg-2">{SHOW_PROGRESS.together}</p>
     </div>
   )
 }
@@ -1229,8 +1232,8 @@ function MemberName({
  * "Sair da Casa", which says what it does and asks first (#1044). */
 function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
   return (
-    <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
-      <span className="flex min-w-0 flex-wrap items-center gap-sm">
+    <li className="flex min-h-control flex-wrap items-center justify-between gap-2 border-line py-1.5 not-first:border-t">
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
         <MemberName member={member} color={color} self={self} last={last} />
       </span>
       {!last && self && <LeaveRow slug={slug} member={member} />}
@@ -1284,11 +1287,13 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
         slug={slug}
         action="tirar"
         label={page.leave}
-        className="flex flex-col items-start gap-sm pt-sm"
+        className="flex flex-col items-start gap-2 pt-2"
       >
         {(busy) => (
           <>
-            <p className="text-meta text-pretty text-ink-2">{page.leaveLead}</p>
+            <p className="text-body-m text-pretty text-fg-2">
+              {page.leaveLead}
+            </p>
 
             <Button type="submit" disabled={busy} variant="danger">
               <BusyLabel
@@ -1376,7 +1381,7 @@ function Members({
         />
       </ul>
       {household.others.length === 0 ? (
-        <p className="text-meta text-ink-2">{page.everyone}</p>
+        <p className="text-caption text-fg-2">{page.everyone}</p>
       ) : (
         <AddMember household={household} />
       )}
@@ -1391,7 +1396,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
       slug={household.household}
       action="por"
       label={page.add}
-      className="flex flex-wrap items-end gap-md border-t border-rule pt-lg"
+      className="flex flex-wrap items-end gap-2.5 border-t border-line pt-3"
     >
       {(busy) => (
         <>
@@ -1424,7 +1429,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
 function DeleteRow({ household }: { household: HouseholdPage }) {
   return (
     <FoldRow id="excluir" name="casa-gerir" summary={page.delete}>
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
         {page.deleteLead}
       </p>
       <HouseholdForm
@@ -1481,7 +1486,7 @@ function Manage({
           slug={household.household}
           action="renomear"
           label={page.rename}
-          className="flex flex-col gap-md"
+          className="flex flex-col gap-2.5"
         >
           {(busy) => (
             <>
@@ -1739,15 +1744,15 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
     <li>
       <AppLink
         href={householdPath(entry.household)}
-        className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
+        className="flex min-h-[52px] items-stretch overflow-hidden rounded-md border border-line bg-raised text-fg no-underline hover:bg-sunken"
       >
-        <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
-          <span className="font-display text-row-title">{entry.name}</span>
-          <span className="text-meta text-ink-2">
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 py-2 pl-3.5">
+          <span className="text-title-s">{entry.name}</span>
+          <span className="text-caption text-fg-2">
             {HOUSEHOLDS.members(entry.members.map((m) => m.name))}
           </span>
         </span>
-        <span className="flex items-center px-xl">
+        <span className="flex items-center px-3.5">
           <RowArrow />
         </span>
       </AppLink>
@@ -1756,7 +1761,7 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
 }
 
 /** `/casas`: the Casas the Dono is in, each a link to its page, and "Nova
- * Casa", the screen's orange. `households` is null when the engine cannot
+ * Casa", the screen's velvet. `households` is null when the engine cannot
  * run on this server. */
 export function HouseholdList({
   households,
@@ -1783,9 +1788,9 @@ export function HouseholdList({
       ) : (
         <>
           {households.length === 0 ? (
-            <p className="text-ink-2">{HOUSEHOLDS.empty}</p>
+            <p className="text-fg-2">{HOUSEHOLDS.empty}</p>
           ) : (
-            <ul className="flex flex-col gap-xs" aria-label={HOUSEHOLDS.title}>
+            <ul className="flex flex-col gap-1.5" aria-label={HOUSEHOLDS.title}>
               {households.map((entry) => (
                 <HouseholdRow key={entry.household} entry={entry} />
               ))}
@@ -1807,7 +1812,7 @@ export function HouseholdList({
  * its target. */
 function PersonBox({ person }: { person: HouseholdPerson }) {
   return (
-    <label className="flex min-h-touch cursor-pointer items-center gap-md">
+    <label className="flex min-h-control cursor-pointer items-center gap-2.5">
       <Checkbox name="pessoas" value={person.person} />
       <span className="font-semibold">{person.name}</span>
     </label>
@@ -1825,7 +1830,7 @@ function WhoField({ people }: { people: HouseholdPerson[] }) {
     <fieldset className="flex flex-col">
       <legend className="mb-1.5 text-control-s">{copy.who}</legend>
       {people.length === 0 ? (
-        <p className="text-meta text-ink-2">{copy.nobody}</p>
+        <p className="text-caption text-fg-2">{copy.nobody}</p>
       ) : (
         people.map((person) => (
           <PersonBox key={person.person} person={person} />
@@ -1884,7 +1889,7 @@ export function NewHousehold({
           submit={householdCreateSubmit}
           action={NEW_HOUSEHOLD_POST}
           label={copy.title}
-          className="flex flex-col gap-xl"
+          className="flex flex-col gap-3.5"
         >
           {(busy) => (
             <>
@@ -1936,13 +1941,12 @@ export function SaveProgram({
     <details
       id="salvar-programa"
       open={saved || refused !== undefined}
-      className="scroll-mt-2xl open:basis-full"
+      className="scroll-mt-4 open:basis-full"
     >
       <summary
         className={formButtonClass({
           variant: 'option',
-          className:
-            'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',
+          className: 'w-fit list-none gap-2 [&::-webkit-details-marker]:hidden',
         })}
       >
         <InlineIcon
@@ -1951,9 +1955,9 @@ export function SaveProgram({
         />
         {save.summary}
       </summary>
-      <div className="mt-sm flex flex-col gap-md rounded-field border border-rule p-xl">
+      <div className="mt-2 flex flex-col gap-2.5 rounded-md border border-line p-3.5">
         {saved && <ProgramsPlainNotice>{save.saved}</ProgramsPlainNotice>}
-        <p className="text-meta text-ink-2">{save.lead}</p>
+        <p className="text-body-m text-fg-2">{save.lead}</p>
         <ActionTextField
           name="programa-nome"
           label={save.name}
@@ -2072,11 +2076,11 @@ function Restore() {
     <ProgramForm
       values={{ acao: 'restaurar' }}
       label={list.restore}
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy) => (
         <>
-          <p className="text-meta text-ink-2">{list.restoreLead}</p>
+          <p className="text-body-m text-fg-2">{list.restoreLead}</p>
 
           <Submit disabled={busy}>{list.restore}</Submit>
         </>
@@ -2229,7 +2233,7 @@ function TvPairingForm({
     <ValidatedForm
       action="/tv"
       submit={tvSubmit}
-      className="flex w-full max-w-[60ch] flex-col gap-lg"
+      className="flex w-full max-w-[60ch] flex-col gap-3"
     >
       {(busy) => (
         <>
@@ -2252,7 +2256,7 @@ function TvPairingForm({
           </div>
           <HouseholdPicker households={households} />
           {!phone && (
-            <label className="flex min-h-touch cursor-pointer items-center gap-md">
+            <label className="flex min-h-control cursor-pointer items-center gap-2.5">
               <Checkbox name="receptor" value="sim" defaultChecked />
               É uma Android TV ou Fire TV Stick e pode receber comandos após
               confirmação na tela.

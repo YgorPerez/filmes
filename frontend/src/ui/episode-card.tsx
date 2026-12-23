@@ -25,7 +25,7 @@ const BESIDE =
 /** No wider than the player goes (`fit` in `finder-player.tsx`), so the
  * picture and the video that takes its place are one size on a low window. */
 const CARD =
-  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] scroll-mt-2xl outline-none'
+  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] scroll-mt-4 outline-none'
 
 export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   episode: NonNullable<FilmPlayerProps['episode']>

@@ -83,7 +83,7 @@ function NominateField({
   ref?: Ref<HTMLInputElement>
 }) {
   return (
-    <label className={`flex flex-col gap-xs ${className}`}>
+    <label className={`flex flex-col gap-1.5 ${className}`}>
       <span className="text-control-s">{NOMINATE.label}</span>
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />
@@ -221,7 +221,7 @@ function NominateResults({
         return (
           <li
             key={film.id}
-            className="flex flex-wrap items-center justify-between gap-sm border-b border-line py-sm last:border-b-0"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0"
           >
             <SearchResultRow
               item={filmItem(film)}
@@ -272,7 +272,7 @@ export function NominateInvite({
   yours?: string
 }) {
   return (
-    <section className="flex flex-col gap-sm">
+    <section className="flex flex-col gap-2">
       <p className="max-w-[60ch] text-pretty text-fg-2">
         {yours === undefined
           ? NOMINATE.inviteLead
@@ -359,7 +359,7 @@ function LiveNominate({
   }
 
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       <NominateField
         ref={field}
         value={live.query}
@@ -391,7 +391,7 @@ function LiveNominationResults({
   nominate: (film: FilmMatch) => void
 }) {
   return (
-    <div aria-live="polite" className="flex flex-col gap-sm">
+    <div aria-live="polite" className="flex flex-col gap-2">
       {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
       {answer && (
         <NominateResults
@@ -454,7 +454,7 @@ export function NominatePage({
   const refusals =
     yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
   return (
-    <section aria-labelledby="indicar" className="flex flex-col gap-lg">
+    <section aria-labelledby="indicar" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <ScreenBackLink back={{ href: back, label: PAIRWISE.back }} />
         <h1 id="indicar" className={PAGE_TITLE}>
@@ -553,9 +553,9 @@ function SagaTile({
 }) {
   const name = SEEN_CHECK.saga(saga.label, saga.films.length)
   return (
-    <li className="flex min-w-0 flex-col gap-2xs">
+    <li className="flex min-w-0 flex-col gap-1">
       <label
-        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-1 rounded-md border-2 border-transparent p-1 ${CHOSEN_CHECKED}`}
       >
         <span className="relative">
           <SessionCover
@@ -572,7 +572,7 @@ function SagaTile({
             aria-label={name}
             checked={marks.marked.has(saga.id)}
             onCheckedChange={(on) => marks.toggle(saga.id, on)}
-            className="absolute top-xs right-xs"
+            className="absolute top-1.5 right-1.5"
           />
         </span>
         <span
@@ -585,7 +585,7 @@ function SagaTile({
       {marks.marked.has(saga.id) && (
         <AppLink
           href={`#${sagaAnchor(person, saga.id)}`}
-          className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
+          className="inline-flex min-h-control items-center px-1 text-caption font-bold text-fg underline underline-offset-2"
         >
           {SEEN_CHECK.sagaTile(marks.checked(saga), unseen(saga).length)}
         </AppLink>
@@ -607,14 +607,14 @@ function SagaList({
   marks: SagaMarks
 }) {
   return (
-    <fieldset id={sagaAnchor(person, saga.id)} className="scroll-mt-lg">
-      <legend className="mb-xs text-pretty text-fg">
+    <fieldset id={sagaAnchor(person, saga.id)} className="scroll-mt-3">
+      <legend className="mb-1.5 text-pretty text-fg">
         {SEEN_CHECK.sagaLead(saga.label)}
       </legend>
       <ul className="flex flex-col">
         {saga.films.map((film) => (
           <li key={film.id}>
-            <label className="flex min-h-touch cursor-pointer items-center gap-sm">
+            <label className="flex min-h-control cursor-pointer items-center gap-2">
               <Checkbox
                 name={film.seen ? undefined : SAGA_FILM_FIELD}
                 value={film.id}
@@ -649,7 +649,7 @@ function MarkedSagas({
   const open = sagas.filter((s) => marks.marked.has(s.id))
   if (open.length === 0) return null
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       {open.map((saga) => (
         <SagaList key={saga.id} saga={saga} person={person} marks={marks} />
       ))}
@@ -683,9 +683,9 @@ function FilmToggle({
   dense: boolean
 }) {
   return (
-    <li className="flex min-w-0 flex-col gap-2xs">
+    <li className="flex min-w-0 flex-col gap-1">
       <label
-        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-1 rounded-md border-2 border-transparent p-1 ${CHOSEN_CHECKED}`}
       >
         <span className="relative">
           <SessionCover
@@ -703,7 +703,7 @@ function FilmToggle({
             value={film.id}
             checked={marked}
             onCheckedChange={(on) => onToggle(film.id, on)}
-            className="absolute top-xs right-xs"
+            className="absolute top-1.5 right-1.5"
           />
         </span>
         {/* Two lines at most (#934), broken between syllables, never
@@ -715,7 +715,7 @@ function FilmToggle({
       {marked && (
         <AppLink
           href={`#${ratingAnchor(person, film.id)}`}
-          className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
+          className="inline-flex min-h-control items-center px-1 text-caption font-bold text-fg underline underline-offset-2"
         >
           {SEEN_CHECK.tileRating(rating)}
         </AppLink>
@@ -740,7 +740,7 @@ function MarkedRatings({
 }) {
   if (films.length === 0) return null
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       <p className="max-w-[60ch] text-pretty text-fg-2">
         {SEEN_CHECK.ratingsLead}
       </p>
@@ -748,7 +748,7 @@ function MarkedRatings({
         <div
           key={film.id}
           id={ratingAnchor(person, film.id)}
-          className="scroll-mt-lg"
+          className="scroll-mt-3"
           onChange={(e) => {
             const input = e.target as HTMLInputElement
             onRate(film.id, input.value)
@@ -801,7 +801,7 @@ function PersonGrid({
     >
       <PersonSummary row={row} count={count} kind={kind} />
       {failed && (
-        <div className="px-xl max-[480px]:px-lg">
+        <div className="px-3.5 max-[480px]:px-3">
           <Alert>{SEEN_CHECK.failed}</Alert>
         </div>
       )}
@@ -841,7 +841,7 @@ function PersonSummary({
           ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
           : // Her own line is a link that folds (#1425), not a heading:
             // body weight, underlined, with the chevron.
-            'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
+            'flex min-h-control cursor-pointer list-none items-center gap-1.5 self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
       }
     >
       {row ? (
@@ -918,10 +918,10 @@ function SendBar({
   return (
     <div
       data-seen-bar=""
-      className={`sticky z-20 flex flex-wrap items-center justify-between gap-sm border-t border-line bg-raised pt-sm ${
+      className={`sticky z-20 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-raised pt-2 ${
         dense
-          ? 'bottom-0 -mx-xl px-xl pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg'
-          : 'bottom-tab-room -mx-lg px-lg pb-sm min-[900px]:bottom-0'
+          ? 'bottom-0 -mx-3.5 px-3.5 pb-sheet-foot max-[480px]:-mx-3 max-[480px]:px-3'
+          : 'bottom-tab-room -mx-3 px-3 pb-2 min-[900px]:bottom-0'
       }`}
     >
       <span
@@ -963,7 +963,7 @@ function PersonForm({
       values={{ ...fields, presente: person.person }}
       action={action}
       label={SEEN_CHECK.legend(person.name, kind)}
-      className={`flex flex-col gap-md pt-sm pb-xs ${row ? 'px-xl max-[480px]:px-lg' : ''}`}
+      className={`flex flex-col gap-2.5 pt-2 pb-1.5 ${row ? 'px-3.5 max-[480px]:px-3' : ''}`}
     >
       {(busy) => (
         <>
@@ -977,8 +977,8 @@ function PersonForm({
             <ul
               className={
                 dense
-                  ? 'grid grid-cols-3 gap-xs min-[560px]:grid-cols-6'
-                  : 'grid grid-cols-2 gap-sm min-[560px]:grid-cols-5'
+                  ? 'grid grid-cols-3 gap-1.5 min-[560px]:grid-cols-6'
+                  : 'grid grid-cols-2 gap-2 min-[560px]:grid-cols-5'
               }
             >
               {gridTiles(person.films, person.sagas).map((tile) =>
@@ -1049,7 +1049,7 @@ function OwnSeenCheck({
   return (
     <section
       aria-labelledby="quem-ja-viu"
-      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl max-[480px]:p-lg"
+      className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4 max-[480px]:p-3"
     >
       <h2 id="quem-ja-viu" className="text-title-m">
         {SEEN_CHECK.title}
@@ -1173,7 +1173,7 @@ export function NominateSheet({
       // with the films found, up to the sheet's 85%.
       initialFocus={field}
     >
-      <div className="flex flex-col gap-lg">
+      <div className="flex flex-col gap-3">
         <p className="text-pretty text-fg-2">{NOMINATE.lead}</p>
         <NominateField
           ref={field}
@@ -1213,7 +1213,7 @@ function useOwnerSearch(
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }
 
-/** One of the pair: its tape and, under it, the title and year; a tap on
+/** One of the pair: its cover and, under it, the title and year; a tap on
  * either chooses it. The poster is decorative, so the button's name is the
  * title. */
 function Choice({
@@ -1237,7 +1237,7 @@ function Choice({
       disabled={busy}
       onClick={onChoose}
       data-chosen={busy && chosen ? '' : undefined}
-      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-sm rounded-md border border-line bg-raised p-sm text-left text-control-m text-fg hover:border-fg active:border-fg disabled:cursor-default disabled:opacity-60 data-[chosen]:border-2 data-[chosen]:border-fg data-[chosen]:opacity-100"
+      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-2 rounded-md border border-line bg-raised p-2 text-left text-control-m text-fg hover:border-fg active:border-fg disabled:cursor-default disabled:opacity-60 data-[chosen]:border-2 data-[chosen]:border-fg data-[chosen]:opacity-100"
     >
       <SessionCover
         poster={film.poster}
@@ -1307,7 +1307,7 @@ function PairsDone({
   kept: boolean
 }) {
   return (
-    <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
+    <section aria-labelledby="pergunta" className="flex flex-col gap-3">
       <h1 id="pergunta" ref={heading} tabIndex={-1} className={PAGE_TITLE}>
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
@@ -1341,7 +1341,7 @@ function PairFields({
   const [chosen, setChosen] = useState<string | null>(null)
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-sm text-caption text-fg-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 text-caption text-fg-2">
         <p
           ref={progress}
           tabIndex={-1}
@@ -1359,7 +1359,7 @@ function PairFields({
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
+      <div className="grid grid-cols-2 gap-2.5 min-[560px]:max-w-[440px]">
         {pair.map((film) => (
           <Choice
             key={film.id}
@@ -1421,7 +1421,7 @@ function PairQuestion({
       />
     )
   return (
-    <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
+    <section aria-labelledby="pergunta" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <ScreenBackLink back={{ href: back, label: PAIRWISE.back }} />
         <h1 id="pergunta" className={PAGE_TITLE}>
@@ -1470,7 +1470,7 @@ function PairForm({
       key={`${pair[0].id}-${pair[1].id}`}
       action="/participar/perguntas/enviar"
       label={PAIRWISE.title}
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-2.5"
     >
       {(busy) => (
         <PairFields page={page} pair={pair} busy={busy} progress={progress} />
@@ -1485,17 +1485,17 @@ function PairForm({
  * The reader hears it once, in the hidden line. */
 export function PairwiseSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-lg">
+    <div aria-busy="true" className="flex flex-col gap-3">
       <p role="status" className="sr-only">
         {OPENING}
       </p>
       <SkeletonText width="45%" className="text-display" />
       <SkeletonText width="30%" className="text-caption" />
-      <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
+      <div className="grid grid-cols-2 gap-2.5 min-[560px]:max-w-[440px]">
         <Skeleton shape="md" className="aspect-[2/3]" />
         <Skeleton shape="md" className="aspect-[2/3]" />
       </div>
-      <div className="flex flex-wrap gap-md">
+      <div className="flex flex-wrap gap-2.5">
         <Skeleton shape="md" className="h-11 w-32" />
         <Skeleton shape="md" className="h-11 w-32" />
       </div>

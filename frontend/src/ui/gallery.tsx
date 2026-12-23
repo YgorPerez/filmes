@@ -769,7 +769,7 @@ function GalleryPosterLink({
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
-  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
+  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot font-ui text-fg min-[900px]:mx-0'
 
 // Each editorial shelf toggles its own filter and keeps the others, search and order.
 // On the phone the row scrolls sideways

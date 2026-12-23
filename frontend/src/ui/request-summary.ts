@@ -502,7 +502,7 @@ export type NightExtras = {
 
 /** What the form asks besides who: the kind, the Climas (on the page
  * since #933), the duration, the Painel and the tags off their default and the
- * Restrições, as the shelf label would say them. */
+ * Restrições, as the request line would say them. */
 export function requestOf(data: FormData, extras: NightExtras): string[] {
   return [
     data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,

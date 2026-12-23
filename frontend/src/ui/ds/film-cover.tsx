@@ -14,17 +14,17 @@ import { cx } from './cx'
 // A film's cover in the Sala de cinema (#1035): the 2:3 poster on the sunken tone, as `ds/poster.tsx` draws it, with
 // no black case around it. Without a poster, the title sits at the top, condensed, the way a cinema's board writes a
 // title it has no art for, in a size and margin that shrink with the cover (`cover-title`), so a long word wraps
-// whole and never runs off the edge (#1105), down to a narrow row's tape, never a lone initial (#1225). The cover is
+// whole and never runs off the edge (#1105), down to a narrow row's cover, never a lone initial (#1225). The cover is
 // a size container: the width comes from `className` or the parent, never from the title.
 
-export function TapeCase({
+export function BlankCover({
   cover,
   small = false,
   className = '',
 }: {
-  /** The poster or, without one, the title on `surface-2`. */
+  /** The poster or, without one, the title on `sunken`. */
   cover: ReactNode
-  /** A narrow tape (80px, the queue's): the title in label size, with
+  /** A narrow cover (80px, the queue's): the title in label size, with
    * less margin, so it still fits on the cover (#274). */
   small?: boolean
   className?: string
@@ -96,11 +96,11 @@ export function PosterCover({
   )
 }
 
-/** A film's tape: the poster or, without one (or when it fails to load),
+/** A film's cover: the poster or, without one (or when it fails to load),
  * the title on the cover (the Cartaz's rule), at any width: the type
- * shrinks with the tape (`cover-title`), so a narrow one reads as a
+ * shrinks with the cover (`cover-title`), so a narrow one reads as a
  * title, never as a lone letter (#1225). The poster is decorative: the title
- * is always written beside it. `sizes` is the tape's width on the page,
+ * is always written beside it. `sizes` is the cover's width on the page,
  * for the poster's `srcset`. */
 export function FilmCover({
   poster,
@@ -115,7 +115,7 @@ export function FilmCover({
   sizes: string
   load?: ImageLoad
   small?: boolean
-  /** The tape's width; a `small` one without it is 40px, so a row of
+  /** The cover's width; a `small` one without it is 40px, so a row of
    * tapes keeps one height whatever the title (#1105). */
   className?: string
 }) {
@@ -127,7 +127,7 @@ export function FilmCover({
     if (img?.complete && img.naturalWidth === 0) setBroken(true)
   }, [])
   return (
-    <TapeCase
+    <BlankCover
       className={className ?? (small ? 'w-10' : '')}
       cover={
         poster && !broken ? (
@@ -243,7 +243,7 @@ export function FilmTitle({
       {original && (
         <span
           lang={langOf(originalLanguage)}
-          className={cx('font-body text-meta text-ink-2', originalClassName)}
+          className={cx('text-caption text-fg-2', originalClassName)}
         >
           {original}
         </span>

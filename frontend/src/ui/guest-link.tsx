@@ -150,9 +150,9 @@ export function GuestJoin({
   return (
     <details
       open={refusal !== undefined}
-      className="group rounded-md border border-line bg-raised p-lg"
+      className="group rounded-md border border-line bg-raised p-3"
     >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_JOIN.open}
         <InlineIcon
           name="chevron"
@@ -169,12 +169,12 @@ export function GuestJoin({
           setEmpty(missing)
           return !missing
         }}
-        className="flex flex-col gap-md pt-md"
+        className="flex flex-col gap-2.5 pt-2.5"
       >
         {(busy) => (
           <>
             <NameField refusal={shown} present={present} />
-            <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
+            <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>
             <SessionButton type="submit" disabled={busy} className="self-start">
@@ -202,7 +202,7 @@ export function GuestTasteInvite({
   lead?: string
 }) {
   return (
-    <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
+    <aside className="flex flex-col gap-1.5 rounded-md border border-line bg-raised p-3">
       <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
       <AppLink href={href} className={buttonVariants({ variant: 'link' })}>
@@ -239,14 +239,14 @@ function ProfileForm({
       action={action}
       label={copy.title}
       fieldMessages
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy, said) => {
         const error = said('usuario') ?? refused
         return (
           <>
             {/* The heading is the field's label (#2832). */}
-            <div className="flex flex-col gap-2xs">
+            <div className="flex flex-col gap-1">
               <h2 className="text-title-s">
                 <label htmlFor={field}>{copy.user}</label>
               </h2>
@@ -268,7 +268,7 @@ function ProfileForm({
             {error && (
               <p
                 id={problem}
-                className="flex items-start gap-2xs text-meta text-ink"
+                className="flex items-start gap-1 text-caption text-fg"
               >
                 <Icon name="alert" className="mt-px size-4 shrink-0" />
                 {error}
@@ -313,7 +313,7 @@ function FileForm({
       label={file.title}
       upload
       fieldMessages
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy, said) => (
         <>
@@ -401,16 +401,16 @@ function OtherWays({
   return (
     <details
       open={open}
-      className="group rounded-md border border-line bg-raised p-lg"
+      className="group rounded-md border border-line bg-raised p-3"
     >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {summary}
         <InlineIcon
           name="chevron"
           className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <div className="flex flex-col gap-lg pt-md">{children}</div>
+      <div className="flex flex-col gap-3 pt-2.5">{children}</div>
     </details>
   )
 }
@@ -505,7 +505,7 @@ export function GuestImport({
   skip,
 }: GuestImportProps) {
   return (
-    <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
+    <section aria-labelledby="trazer-gosto" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         {!skip && (
           <ScreenBackLink
@@ -588,7 +588,7 @@ function OtherFileForm({
       label={copy.title}
       upload
       fieldMessages
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy, said) => (
         <>
@@ -793,7 +793,7 @@ function WantedToggle({
   const inReply = useContext(InReplyForm)
   if (lists.length === 0) return null
   return (
-    <div className={`flex flex-wrap gap-sm ${className ?? ''}`}>
+    <div className={`flex flex-wrap gap-2 ${className ?? ''}`}>
       {lists.map((list) => {
         const pill = { list, film, back, link, one: lists.length === 1 }
         return inReply ? (

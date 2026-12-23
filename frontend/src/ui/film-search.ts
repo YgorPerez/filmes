@@ -162,7 +162,7 @@ export function useLiveSearch(
 }
 
 // The posters of a Catálogo search's films (#924): the app's layouts give the server function that reads them; a test
-// or a story gives its own, or none, and the rows show the title's initial on the tape.
+// or a story gives its own, or none, and the rows show the title's initial on the cover.
 
 /** The posters of some films, by id. */
 type LoadCovers = (

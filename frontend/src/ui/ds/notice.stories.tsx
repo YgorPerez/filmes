@@ -165,7 +165,7 @@ const pendingLineMeta = {
   component: PendingLine,
   args: { label: 'Carregando mais filmes…' },
   render: (args) => (
-    <p role="status" className="text-meta text-ink-2">
+    <p role="status" className="text-caption text-fg-2">
       <PendingLine {...args} />
     </p>
   ),
@@ -231,7 +231,7 @@ const breakableMeta = {
   },
   decorators: [
     (BreakableStory) => (
-      <div className="w-[180px] rounded-card border border-rule bg-surface p-lg font-display text-row-title">
+      <div className="w-[180px] rounded-md border border-line bg-raised p-3 text-title-s">
         <BreakableStory />
       </div>
     ),

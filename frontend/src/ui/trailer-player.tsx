@@ -77,7 +77,7 @@ export function TrailerPlayer({
   }
   if (!playing)
     return (
-      <div className="flex flex-wrap items-center gap-x-lg">
+      <div className="flex flex-wrap items-center gap-x-3">
         <FormButton
           type="button"
           aria-label={TRAILER.playLabel(title)}
@@ -106,7 +106,7 @@ function PlayingTrailer({
 }: TrailerPlayerProps & { id: string; close: () => void }) {
   return (
     <div
-      className="flex flex-col gap-xs"
+      className="flex flex-col gap-1.5"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.preventDefault()
@@ -121,9 +121,10 @@ function PlayingTrailer({
         allowFullScreen
         // YouTube refuses to play an embed that sends no referrer.
         referrerPolicy="strict-origin-when-cross-origin"
-        className="aspect-video w-full rounded-panel border-0 bg-case"
+        data-theme="dark"
+        className="aspect-video w-full rounded-md border-0 bg-canvas"
       />
-      <div className="flex flex-wrap items-center gap-x-lg">
+      <div className="flex flex-wrap items-center gap-x-3">
         <FormButton
           type="button"
           aria-label={TRAILER.closeLabel(title)}

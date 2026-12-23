@@ -609,7 +609,7 @@ function RemoveComment({
       >
         {(busy) => (
           <>
-            <p className="text-caption text-fg-2">{COPY.removeWarning}</p>
+            <p className="text-body-m text-fg-2">{COPY.removeWarning}</p>
             <Button
               type="submit"
               variant="danger"
@@ -1110,7 +1110,7 @@ export function ProfileSwitch({
         showHistory={showHistory}
         web={web}
       />
-      <div className="flex flex-wrap items-center gap-md">
+      <div className="flex flex-wrap items-center gap-2.5">
         <AppLink
           href={`/u/${handle}`}
           className={buttonClass({ variant: 'quiet' })}

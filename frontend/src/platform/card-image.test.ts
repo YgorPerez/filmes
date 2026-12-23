@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { createElement } from 'react'
-import tokens from '#/ui/tokens.css?raw'
+import tokens from '#/ui/ds/tokens.css?raw'
 import { Route as DefaultCard } from '#/routes/cartao/finder[.]jpg'
 import { Route as Root } from '#/routes/__root'
 import { cardVersion, DEFAULT_CARD, THEME_COLOR } from '#/ui/link-preview'
@@ -121,9 +121,9 @@ describe('the root', () => {
     expect(tag('theme-color')).toBe(THEME_COLOR)
   })
 
-  it('paints the browser bar in the case colour of the tokens', () => {
+  it('paints the browser bar in the dark room of the tokens', () => {
     expect(THEME_COLOR).toBe(
-      /--color-case:\s*(#[0-9a-f]{6});/u.exec(tokens)?.[1],
+      /--color-logo-shade:\s*(#[0-9a-f]{6});/u.exec(tokens)?.[1],
     )
   })
 })

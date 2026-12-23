@@ -97,7 +97,7 @@ import type { QueueEntry, QueuePage, QueueSuggestion } from '#/platform/imports'
 import { QUEUE } from './import-status'
 import {
   PosterCover,
-  TapeCase,
+  BlankCover,
   FilmTitle as QueueFilmTitle,
 } from './ds/film-cover'
 import { Alert, Submit, ActionTextField } from './person-parts'
@@ -530,7 +530,7 @@ function SaveBar({ dirty }: { dirty: boolean }) {
       data-action-bar={dirty ? '' : undefined}
       className={
         dirty
-          ? 'sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-t-md border-x border-t border-line bg-raised px-4 pt-2 pb-bar-safe font-ui'
+          ? 'sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-t-md border-x border-t border-line bg-raised px-4 pt-2 pb-sheet-foot font-ui'
           : 'flex flex-wrap items-center gap-3 font-ui'
       }
     >
@@ -753,8 +753,7 @@ function Row({
 // and title opens the film's page (#1039); a visitor has none to open, `/filme` being behind the login. What the
 // engine gives is already what the viewer may see (the Visibilidade).
 //
-// `ListShelf` is a Pessoa's Listas in short, a link each: all of hers at `/listas`, which keeps the old look until
-// Você moves (#994). The Perfil lists hers with `ProfileLists` (`profile.tsx`).
+// `ListShelf` is a Pessoa's Listas in short, a link each: all of hers at `/listas`. The Perfil lists hers with `ProfileLists` (`profile.tsx`).
 
 const filmYear = (item: { title: string; year: number | null }) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
@@ -1358,7 +1357,7 @@ function QueueForm({
   action,
   id,
   label,
-  className = 'flex flex-col gap-xl',
+  className = 'flex flex-col gap-3.5',
   children,
 }: {
   values?: Record<string, string | undefined>
@@ -1441,10 +1440,10 @@ function Waiting({ queue, viewer }: { queue: QueuePage; viewer?: string }) {
   return (
     <>
       {queue.items.length === 0 ? (
-        <p className="text-ink-2">{QUEUE.empty}</p>
+        <p className="text-fg-2">{QUEUE.empty}</p>
       ) : (
         <>
-          <ul className="flex flex-col gap-2xl">
+          <ul className="flex flex-col gap-4">
             {queue.items.map((item) => (
               <Card
                 key={item.id}
@@ -1461,7 +1460,7 @@ function Waiting({ queue, viewer }: { queue: QueuePage; viewer?: string }) {
         </>
       )}
       {queue.attributions.length > 0 && (
-        <p className="text-source text-ink-2">{QUEUE.attribution}</p>
+        <p className="text-caption text-fg-2">{QUEUE.attribution}</p>
       )}
     </>
   )
@@ -1473,11 +1472,11 @@ function Reprocess() {
     <QueueForm
       action="reprocessar"
       label={QUEUE.reprocess}
-      className="flex flex-col gap-md border-t border-rule pt-2xl"
+      className="flex flex-col gap-2.5 border-t border-line pt-4"
     >
       {(busy) => (
         <>
-          <p className="max-w-[60ch] text-meta text-ink-2">
+          <p className="max-w-[60ch] text-body-m text-fg-2">
             {QUEUE.reprocessLead}
           </p>
           <Submit disabled={busy}>
@@ -1494,7 +1493,7 @@ function Reprocess() {
 }
 
 /** The first film with TMDB's suggestions: its first one is the page's
- * one orange button (#274). */
+ * one velvet button (#274). */
 const firstSuggested = (queue: QueuePage) =>
   queue.items.find((item) => item.candidates.length > 0)?.id
 
@@ -1504,7 +1503,7 @@ function Done({ done }: { done: QueueDoneView }) {
     done.item !== undefined &&
     (done.notice === 'confirmado' || done.notice === 'descartado')
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       {/* What went through says it with the check (#1363); "já estava
           decidido assim" is a plain fact. */}
       <Notice tone={done.notice === 'igual' ? 'info' : 'ok'}>
@@ -1532,12 +1531,12 @@ function Done({ done }: { done: QueueDoneView }) {
   )
 }
 
-/** The film the import could not place: its tape with the title the
+/** The film the import could not place: its cover with the title the
  * file gave on the cover, as Dar notas shows one with no poster (#274). */
 function BlankTape({ title }: { title: string }) {
   return (
     <div aria-hidden="true" className="w-20 shrink-0">
-      <TapeCase small cover={<span className="line-clamp-6">{title}</span>} />
+      <BlankCover small cover={<span className="line-clamp-6">{title}</span>} />
     </div>
   )
 }
@@ -1556,7 +1555,7 @@ function Ratings({
 }) {
   if (item.ratings.length === 0) return null
   return (
-    <ul className="flex flex-col gap-2xs text-evidence">
+    <ul className="flex flex-col gap-1 text-body-m">
       {item.ratings.map(({ person, rating, source }) => {
         const file = QUEUE.ratingFile(source)
         return (
@@ -1568,7 +1567,7 @@ function Ratings({
             )}
             {file !== null && (
               // A file name breaks at its separators only (#1363).
-              <span className="block text-meta text-ink-2">
+              <span className="block text-caption text-fg-2">
                 <Breakable text={file} />
               </span>
             )}
@@ -1583,7 +1582,7 @@ type CardProps = {
   item: QueueEntry
   names: Record<string, string>
   viewer?: string
-  /** The first card with suggestions: its first one is the one orange
+  /** The first card with suggestions: its first one is the one velvet
    * button (#274). */
   first: boolean
 }
@@ -1596,17 +1595,17 @@ function Card({ item, names, viewer, first }: CardProps) {
     <li>
       <section
         aria-labelledby={headingId}
-        className="flex flex-col gap-xl rounded-card border border-rule bg-surface px-xl pt-2xl pb-xl"
+        className="flex flex-col gap-3.5 rounded-md border border-line bg-raised p-4"
       >
-        <div className="flex items-start gap-xl">
+        <div className="flex items-start gap-3.5">
           <BlankTape title={title} />
-          <div className="flex min-w-0 flex-col gap-xs">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <h2 id={headingId} className="text-title-m">
               {title}
             </h2>
-            <p className="text-meta text-ink-2">{item.reason}</p>
+            <p className="text-caption text-fg-2">{item.reason}</p>
             <Ratings item={item} names={names} viewer={viewer} />
-            <p className="text-meta">
+            <p className="text-caption">
               {QUEUE.stake(
                 item.people
                   .filter((p) => p !== viewer)
@@ -1624,8 +1623,8 @@ function Card({ item, names, viewer, first }: CardProps) {
             and asks the question (#1292). */}
         <Fold summary={lost ? QUEUE.which : QUEUE.search} open={lost}>
           <FindInCatalog item={item} title={title} />
-          <div className="flex flex-col gap-sm border-t border-rule pt-lg">
-            <p className="font-display text-field-label">{QUEUE.link}</p>
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <p className="text-control-s">{QUEUE.link}</p>
             <Confirm id={item.id} title={title} />
           </div>
         </Fold>
@@ -1647,15 +1646,15 @@ function Fold({
   children: ReactNode
 }) {
   return (
-    <details open={open} className="group/fold border-t border-rule pt-xs">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
+    <details open={open} className="group/fold border-t border-line pt-1.5">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         <QueueIcon
           name="chevron"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] group-open/fold:rotate-180 motion-reduce:transition-none"
+          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open/fold:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <div className="flex flex-col gap-lg pt-md">{children}</div>
+      <div className="flex flex-col gap-3 pt-2.5">{children}</div>
     </details>
   )
 }
@@ -1664,10 +1663,8 @@ function Fold({
  * confirmed with one tap. */
 function Suggestions({ item, first }: { item: QueueEntry; first: boolean }) {
   return (
-    <div className="flex flex-col gap-xs border-t border-rule pt-lg">
-      <h3 className="font-display text-label text-ink-2 uppercase">
-        {QUEUE.candidates}
-      </h3>
+    <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+      <h3 className="text-overline text-fg-2 uppercase">{QUEUE.candidates}</h3>
       <ul className="flex flex-col">
         {item.candidates.map((candidate, index) => (
           <Suggestion
@@ -1694,9 +1691,9 @@ function Suggestion({
   const label = QUEUE.item(candidate.title, candidate.year)
   const details = QUEUE.details(candidate)
   return (
-    <li className="flex items-start gap-md border-rule py-md not-first:border-t">
+    <li className="flex items-start gap-2.5 border-line py-2.5 not-first:border-t">
       <div className="w-20 shrink-0">
-        <TapeCase
+        <BlankCover
           small
           cover={
             <PosterCover
@@ -1714,30 +1711,30 @@ function Suggestion({
           }
         />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2xs">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <QueueFilmTitle
           title={candidate.title}
           year={candidate.year}
           original={candidate.originalTitle}
           href={candidate.link}
           newTab
-          titleClassName="font-display text-row-title text-ink [&_a]:decoration-rule [&_a]:underline-offset-3 [&_a:hover]:decoration-ink"
+          titleClassName="text-title-s text-fg [&_a]:decoration-line [&_a]:underline-offset-3 [&_a:hover]:decoration-fg"
         />
-        {details && <span className="text-meta">{details}</span>}
+        {details && <span className="text-caption">{details}</span>}
         {candidate.overview ? (
-          <p className="line-clamp-2 text-meta text-ink-2">
+          <p className="line-clamp-2 text-caption text-fg-2">
             {candidate.overview}
           </p>
         ) : (
           candidate.language && (
-            <p className="text-meta text-ink-2">{QUEUE.noOverview}</p>
+            <p className="text-caption text-fg-2">{QUEUE.noOverview}</p>
           )
         )}
         <QueueForm
           values={{ filme: candidate.link }}
           action="confirmar"
           id={id}
-          className="mt-xs self-start"
+          className="mt-1.5 self-start"
         >
           {(busy) => (
             <>
@@ -1771,7 +1768,7 @@ function FindInCatalog({ item, title }: { item: QueueEntry; title: string }) {
   return (
     <search
       aria-label={QUEUE.searchLabel(title)}
-      className="flex flex-col gap-lg"
+      className="flex flex-col gap-3"
     >
       <CatalogCombobox
         label={QUEUE.searchField}
@@ -1796,7 +1793,7 @@ function FoundFilm({ item, film }: { item: QueueEntry; film: FilmMatch }) {
   const label = QUEUE.item(foundTitle(film).title, film.year)
   const directors = film.directors.join(', ')
   return (
-    <li className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t">
+    <li className="flex items-center justify-between gap-2.5 border-line py-2 not-first:border-t">
       <SearchResultRow item={filmItem(film)} poster={covers[film.id] ?? null} />
       <QueueForm
         values={{ filme: film.id }}
@@ -1833,7 +1830,7 @@ function Confirm({ id, title }: { id: string; title: string }) {
       action="confirmar"
       id={id}
       label={`${QUEUE.confirm} ${title}`}
-      className="flex flex-col gap-sm sm:flex-row sm:items-end"
+      className="flex flex-col gap-2 sm:flex-row sm:items-end"
     >
       {(busy) => (
         <>
@@ -1865,17 +1862,17 @@ function Discard({ id, title }: { id: string; title: string }) {
       action="descartar"
       id={id}
       label={`${QUEUE.discard}: ${title}`}
-      className="flex flex-col gap-xs border-t border-rule pt-lg"
+      className="flex flex-col gap-1.5 border-t border-line pt-3"
     >
       {(busy) => (
         <>
-          <span className="font-display text-field-label">{QUEUE.discard}</span>
-          <p className="text-meta text-ink-2">{QUEUE.discardLead}</p>
-          <ul className="flex flex-col gap-sm">
+          <span className="text-control-s">{QUEUE.discard}</span>
+          <p className="text-body-m text-fg-2">{QUEUE.discardLead}</p>
+          <ul className="flex flex-col gap-2">
             {QUEUE.reasons.map(({ value, label, hint }) => (
               <li
                 key={value}
-                className="flex flex-wrap items-center gap-x-md gap-y-2xs"
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
               >
                 <Button
                   type="submit"
@@ -1894,7 +1891,7 @@ function Discard({ id, title }: { id: string; title: string }) {
                 </Button>
                 <span
                   id={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}
-                  className="min-w-0 flex-1 basis-48 text-meta text-ink-2"
+                  className="min-w-0 flex-1 basis-48 text-caption text-fg-2"
                 >
                   {hint}
                 </span>
@@ -1963,12 +1960,12 @@ export function HouseholdChips({
       ref={controlValues({ casa: current?.household })}
       role="group"
       aria-labelledby={id}
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
-      <span id={id} className="font-display text-field-label">
+      <span id={id} className="text-control-s">
         {copy.title}
       </span>
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-2">
         {households.map((h) => (
           <HouseholdPill
             key={h.household}
@@ -1992,7 +1989,7 @@ export function HouseholdChips({
       {/* Chosen, the pressed pill says so; the line is only for what the
           Casa's Padrões mark (#1166). */}
       {(!current || said !== '') && (
-        <p className="text-meta text-ink-2">
+        <p className="text-body-m text-fg-2">
           {current ? `${copy.chosen(current.name)} · ${said}` : copy.lead}
         </p>
       )}
@@ -2041,7 +2038,7 @@ function Service({
 }) {
   return (
     <li className="flex">
-      <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+      <label className="flex min-h-control w-full cursor-pointer items-center gap-2 rounded-md border-(length:--border-width-stroke) border-line bg-raised px-2 py-1.5 has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-fg">
         <Checkbox
           name="servico"
           value={String(service.id)}
@@ -2052,7 +2049,7 @@ function Service({
           logo={service.logo}
           className="size-6"
         />
-        <span className="min-w-0 font-display text-control text-ink">
+        <span className="min-w-0 text-control-s text-fg">
           {onlyOursNameOf(service)}
         </span>
       </label>
@@ -2076,13 +2073,13 @@ function Picker({
   const services = pickable(offered, chosen)
   if (services.length === 0 && listed) return null
   return (
-    <fieldset className="flex flex-col gap-sm">
+    <fieldset className="flex flex-col gap-2">
       <legend className="sr-only">{ONLY_OURS.picker}</legend>
-      <p className="text-meta text-ink-2">{ONLY_OURS.pickLead}</p>
+      <p className="text-body-m text-fg-2">{ONLY_OURS.pickLead}</p>
       {services.length === 0 ? (
-        <p className="text-meta text-ink-2">{ONLY_OURS.noList}</p>
+        <p className="text-caption text-fg-2">{ONLY_OURS.noList}</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-sm min-[420px]:grid-cols-2 sm:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3">
           {services.map((service) => (
             <Service
               key={service.id}
@@ -2093,7 +2090,7 @@ function Picker({
         </ul>
       )}
       {offered !== null && (
-        <span className="text-source text-ink-2">{ONLY_OURS.attribution}</span>
+        <span className="text-caption text-fg-2">{ONLY_OURS.attribution}</span>
       )}
     </fieldset>
   )
@@ -2146,7 +2143,7 @@ export function OnlyOurs({
     onAny?.()
   }
   return (
-    <div ref={box} className="flex flex-col gap-lg">
+    <div ref={box} className="flex flex-col gap-3">
       <Segmented
         label={ONLY_OURS.where}
         name="so-o-que-temos"
@@ -2164,7 +2161,7 @@ export function OnlyOurs({
             : undefined,
         })}
         hidden={chosen !== ONLY_OURS_ON}
-        className="flex flex-col gap-lg"
+        className="flex flex-col gap-3"
       >
         <p className="text-body-m text-pretty text-fg-2">
           {collection ? ONLY_OURS.collectionLead : ONLY_OURS.lead}
@@ -2174,7 +2171,7 @@ export function OnlyOurs({
         )}
         {household ? (
           <>
-            <p className="text-meta text-ink-2">
+            <p className="text-caption text-fg-2">
               {ONLY_OURS.fromHousehold(
                 household.services.map(onlyOursNameOf),
                 household.name,

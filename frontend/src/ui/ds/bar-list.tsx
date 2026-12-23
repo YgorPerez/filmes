@@ -9,7 +9,7 @@ import { useScrollToLatest } from './sheet-behaviour'
 import { HALVES, starsText } from '@filmes/finder/stars'
 
 // A ranking (#611): each row a label, a bar as long as its share of the first and the number, with a link and a
-// film's tape when it has them ("Diretores mais vistos", "Filmes mais Trocados"). The list is the text a screen
+// film's cover when it has them ("Diretores mais vistos", "Filmes mais Trocados"). The list is the text a screen
 // reader reads; the bar is drawn for the eye only. When every value ties (five directors at 9, one film at 1), the
 // bars would all be full and say nothing: the list goes without them (#1362).
 
@@ -22,8 +22,8 @@ export interface BarItem {
   readonly detail?: string
   /** Details revealed by opening the row. */
   readonly expanded?: ReactNode
-  /** A film's poster, or `null` for its title on the tape. Left out, the
-   * row has no tape. */
+  /** A film's poster, or `null` for its title on the cover. Left out, the
+   * row has no cover. */
   readonly poster?: string | null
 }
 
@@ -43,10 +43,10 @@ const FILL = [
 export function Bar({ share, color }: { share: number; color?: number }) {
   return (
     <svg aria-hidden="true" className="h-2 w-full" focusable="false">
-      <rect className="fill-surface-2" height="100%" rx="2" width="100%" />
+      <rect className="fill-sunken" height="100%" rx="2" width="100%" />
       <rect
         className={
-          color === undefined ? 'fill-stamp' : FILL[(color - 1) % FILL.length]
+          color === undefined ? 'fill-fg-2' : FILL[(color - 1) % FILL.length]
         }
         height="100%"
         rx="2"
@@ -71,30 +71,30 @@ function Row({
   format: (value: number) => ReactNode
 }) {
   const summary = (
-    <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-      <span className="flex items-baseline justify-between gap-sm text-body">
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="flex items-baseline justify-between gap-2 text-body-m">
         {item.href ? (
           <AppLink
-            className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere text-ink underline"
+            className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere text-fg underline"
             href={item.href}
           >
             {item.label}
           </AppLink>
         ) : (
-          <span className="min-w-0 wrap-anywhere text-ink">{item.label}</span>
+          <span className="min-w-0 wrap-anywhere text-fg">{item.label}</span>
         )}
-        <span className="font-display text-meta-strong text-ink tabular-nums">
+        <span className="text-caption font-bold text-fg tabular-nums">
           {format(item.value)}
         </span>
       </span>
       {item.detail === undefined ? null : (
-        <span className="text-meta text-ink-2">{item.detail}</span>
+        <span className="text-caption text-fg-2">{item.detail}</span>
       )}
       {bar && <Bar share={max > 0 ? item.value / max : 0} color={color} />}
     </span>
   )
   return (
-    <li className="flex items-center gap-sm">
+    <li className="flex items-center gap-2">
       {item.poster === undefined ? null : (
         <FilmCover
           small
@@ -149,7 +149,7 @@ export function BarList({
       aria-label={caption}
       data-chart
       start={start}
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-2.5"
     >
       {items.map((item) => (
         <Row
@@ -239,10 +239,10 @@ export function HistogramPair({
   const shares = series.map((s) => sharesOf(s.counts))
   const max = Math.max(0, ...shares.flat())
   return (
-    <figure className="m-0 flex w-full flex-col gap-sm">
-      <ul className="flex flex-wrap gap-md text-meta text-ink-2">
+    <figure className="m-0 flex w-full flex-col gap-2">
+      <ul className="flex flex-wrap gap-2.5 text-caption text-fg-2">
         {series.map(({ person }) => (
-          <li key={person.name} className="flex items-center gap-2xs">
+          <li key={person.name} className="flex items-center gap-1">
             <Avatar person={person} />
             {person.name}
           </li>
@@ -254,20 +254,20 @@ export function HistogramPair({
         {Array.from({ length: 10 }, (_, index) => (
           <div key={index} className="flex min-w-0 flex-col items-center">
             <div
-              className="flex w-full items-end justify-center gap-px border-b border-rule-strong"
+              className="flex w-full items-end justify-center gap-px border-b border-line-strong"
               style={{ height: PLOT }}
             >
               {series.map(({ person }, side) => (
                 <span
                   key={person.name}
-                  className={`block w-[38%] max-w-5 rounded-t-plate ${HISTOGRAM_PAIR_FILL[(person.color - 1) % HISTOGRAM_PAIR_FILL.length]}`}
+                  className={`block w-[38%] max-w-5 rounded-t-xs ${HISTOGRAM_PAIR_FILL[(person.color - 1) % HISTOGRAM_PAIR_FILL.length]}`}
                   style={{
                     height: `${max > 0 ? ((shares[side]?.[index] ?? 0) / max) * PLOT : 0}px`,
                   }}
                 />
               ))}
             </div>
-            <span className="pt-2xs text-tab text-ink-2">
+            <span className="pt-1 text-caption text-fg-2">
               {starsText(index + 1)}
             </span>
           </div>
@@ -394,7 +394,7 @@ function SeriesLine({
             r="9"
           />
           <text
-            className="fill-on-person font-display text-avatar"
+            className="fill-on-person text-overline"
             dominantBaseline="central"
             textAnchor="middle"
             x={end.x}
@@ -430,7 +430,7 @@ function Axis({
         return (
           <g key={value}>
             <line
-              className="stroke-rule"
+              className="stroke-line"
               strokeDasharray="2 3"
               x1={AXIS}
               x2={width}
@@ -438,7 +438,7 @@ function Axis({
               y2={y + 0.5}
             />
             <text
-              className="fill-ink-2 text-tab tabular-nums"
+              className="fill-fg-2 text-caption tabular-nums"
               dominantBaseline="central"
               textAnchor="end"
               x={AXIS - 6}
@@ -501,7 +501,7 @@ export function LineChart({
   const width = left + SIDE + gaps * step
   const height = PAD + LINE_CHART_PLOT + PAD + BOTTOM
   return (
-    <figure className="m-0 flex w-full flex-col gap-sm">
+    <figure className="m-0 flex w-full flex-col gap-2">
       <div
         aria-label={caption}
         className="scrollbar-pointer overflow-x-auto"
@@ -518,7 +518,7 @@ export function LineChart({
         >
           {ticks && <Axis top={top} width={width} format={format} />}
           <line
-            className="stroke-rule-strong"
+            className="stroke-line-strong"
             x1={ticks ? AXIS : 0}
             x2={width}
             y1={PAD + LINE_CHART_PLOT + 0.5}
@@ -527,7 +527,7 @@ export function LineChart({
           {labels.map((label, index) => (
             <text
               key={index}
-              className="fill-ink-2 text-tab"
+              className="fill-fg-2 text-caption"
               textAnchor="middle"
               x={left + index * step}
               y={height - 4}
@@ -546,11 +546,11 @@ export function LineChart({
           ))}
         </svg>
       </div>
-      <ul aria-hidden="true" className="flex flex-wrap gap-md">
+      <ul aria-hidden="true" className="flex flex-wrap gap-2.5">
         {series.map(({ person }) => (
           <li
             key={person.name}
-            className="flex items-center gap-xs text-meta text-ink"
+            className="flex items-center gap-1.5 text-caption text-fg"
           >
             <Avatar person={person} />
             {person.name}
@@ -604,12 +604,12 @@ const CALENDAR_HEAT_STEP = 14
 const TOP = 16
 const DAY_MS = 86_400_000
 
-/** The opacity of the `stamp` fill by films that day: none, 1, 2, 3, 4+. */
+/** The opacity of the `fg-2` fill by films that day: none, 1, 2, 3, 4+. */
 const LEVEL = ['', 'opacity-40', 'opacity-60', 'opacity-80', 'opacity-100']
 
-/** A day's fill: `surface-2` without films, else `stamp` by how many. */
+/** A day's fill: `sunken` without films, else `fg-2` by how many. */
 const fillOf = (count: number) =>
-  count > 0 ? `fill-stamp ${LEVEL[Math.min(count, 4)]}` : 'fill-surface-2'
+  count > 0 ? `fill-fg-2 ${LEVEL[Math.min(count, 4)]}` : 'fill-sunken'
 
 const utc = (date: string) => Date.parse(`${date}T00:00:00Z`)
 
@@ -660,10 +660,10 @@ export function CalendarHeat({
       : ((lastColumn + 1) * CALENDAR_HEAT_STEP) / width,
   )
   return (
-    <figure data-chart className="m-0 flex w-full flex-col gap-xs">
+    <figure data-chart className="m-0 flex w-full flex-col gap-1.5">
       {/* The title the eye reads; the table's caption is the one a screen
        * reader reads. */}
-      <p aria-hidden="true" className="text-meta font-semibold text-ink">
+      <p aria-hidden="true" className="text-caption font-semibold text-fg">
         {caption}
       </p>
       <div
@@ -684,7 +684,7 @@ export function CalendarHeat({
             <g key={cell.date}>
               {cell.monthStart === null ? null : (
                 <text
-                  className="fill-ink-2 text-tab"
+                  className="fill-fg-2 text-caption"
                   x={cell.column * CALENDAR_HEAT_STEP}
                   y={TOP - 4}
                 >

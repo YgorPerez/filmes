@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
+import { Panel } from './ds/panel'
 
 // A section's card and the rows in it, for the screens that show a list and
 // post nothing; the fields and the forms are `person-parts.tsx`'s.
 
-/** A section of the Pessoa's page: a card with its title. */
+/** A section of a page: a `Panel`, or its heading alone when `plain`. */
 export function Section({
   id,
   title,
@@ -23,19 +24,19 @@ export function Section({
   titleHidden?: boolean
   children: ReactNode
 }) {
+  if (!plain)
+    return (
+      <Panel id={id} title={title} lead={lead}>
+        {children}
+      </Panel>
+    )
   return (
-    <section
-      aria-labelledby={id}
-      className={`flex flex-col gap-xl ${plain ? '' : 'rounded-card border border-rule bg-surface p-xl'}`}
-    >
-      <div className="flex flex-col gap-xs">
-        <h2
-          id={id}
-          className={titleHidden ? 'sr-only' : 'font-display text-title-m'}
-        >
+    <section aria-labelledby={id} className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-1.5">
+        <h2 id={id} className={titleHidden ? 'sr-only' : 'text-title-m'}>
           {title}
         </h2>
-        {lead && <p className="text-meta text-ink-2">{lead}</p>}
+        {lead && <p className="text-body-m text-fg-2">{lead}</p>}
       </div>
       {children}
     </section>
@@ -52,7 +53,7 @@ export function Items({
   children: ReactNode[]
 }) {
   return children.length === 0 ? (
-    <p className="text-ink-2">{empty}</p>
+    <p className="text-fg-2">{empty}</p>
   ) : (
     <ul className="flex flex-col">{children}</ul>
   )
@@ -60,7 +61,7 @@ export function Items({
 
 /** An item's row, for a list that draws its own `<li>` (#895). */
 const ITEM_ROW =
-  'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
+  'flex scroll-mt-4 flex-wrap items-start justify-between gap-2 border-line py-2 not-first:border-t'
 
 /** What goes in an item's row: the lines, then the actions. */
 function ItemBody({

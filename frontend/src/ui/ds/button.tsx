@@ -72,7 +72,7 @@ export function IconButton({
 export { AppLink } from '../outside-shell'
 export { FormButton } from '../shadcn/button'
 
-// What a piece waits for, in the old world's tone (#995): the shape of a line of text, pulsing in `surface-2` as the
+// What a piece waits for, in the sunken tone (#995): the shape of a line of text, pulsing in `sunken` as the
 // shelves' tapes do, never the word "Carregando" on screen. The words stay for the screen reader, in the same place,
 // so a status or a button keeps its name. `thin` is the line under a busy button's words (#1285): 2px in the words'
 // own colour, faint, so it reads on the velvet as on the outline.
@@ -98,7 +98,7 @@ export function PendingLine({
         className={
           thin
             ? 'inline-block h-0.5 max-w-full animate-pulse rounded-full bg-current opacity-40 motion-reduce:animate-none'
-            : 'inline-block h-[0.9em] max-w-full animate-pulse rounded-note bg-surface-2 align-middle motion-reduce:animate-none'
+            : 'inline-block h-[0.9em] max-w-full animate-pulse rounded-xs bg-sunken align-middle motion-reduce:animate-none'
         }
       />
     </>

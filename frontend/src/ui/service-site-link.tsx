@@ -13,7 +13,7 @@ export function ServiceSiteLink({
       href={site.url}
       target="_blank"
       rel="noreferrer"
-      className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
+      className="flex min-h-control items-center self-start text-caption text-fg underline underline-offset-3"
     >
       {site.label}
     </AppLink>

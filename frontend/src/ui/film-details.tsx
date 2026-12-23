@@ -45,12 +45,12 @@ const fichaRating = (details: Rated): ClassIndRating | null =>
 // gets the case's edge, which only shows in dark.
 
 const FACES: Readonly<Record<ClassIndRating, string>> = {
-  L: 'bg-classind-l text-on-sticker',
+  L: 'bg-classind-l text-on-classind-light',
   '10': 'bg-classind-10 text-on-classind',
-  '12': 'bg-classind-12 text-on-sticker',
-  '14': 'bg-classind-14 text-on-sticker',
+  '12': 'bg-classind-12 text-on-classind-light',
+  '14': 'bg-classind-14 text-on-classind-light',
   '16': 'bg-classind-16 text-on-classind',
-  '18': 'bg-classind-18 text-on-classind border border-case-edge',
+  '18': 'bg-classind-18 text-on-classind border border-line-strong',
 }
 
 export function AgeRating({ rating }: { rating: ClassIndRating }) {
@@ -58,7 +58,7 @@ export function AgeRating({ rating }: { rating: ClassIndRating }) {
     <span
       role="img"
       aria-label={ageRatingLabel(rating)}
-      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-cover font-display text-title-m leading-none tabular-nums ${FACES[rating]}`}
+      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-xs text-title-m leading-none tabular-nums ${FACES[rating]}`}
     >
       <span aria-hidden="true">{rating}</span>
     </span>
@@ -124,10 +124,10 @@ function ContentNotesList({ notes }: { notes: ContentNotes }) {
   const hasNot = notes.notes.filter((note) => note.state === 'no')
   if (has.length === 0 && hasNot.length === 0) return null
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       {has.length > 0 && (
         <>
-          <p className="font-display text-label text-ink-2 uppercase">
+          <p className="text-overline text-fg-2 uppercase">
             {CONTENT_NOTES.has}
           </p>
           <NoteItems notes={has} name={CONTENT_NOTES.has} />
@@ -139,7 +139,7 @@ function ContentNotesList({ notes }: { notes: ContentNotes }) {
         </FoldRow>
       )}
       {notes.source && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           <AppLink
             href="https://www.doesthedogdie.com"
             target="_blank"
@@ -163,14 +163,14 @@ function NoteItems({
   name: string
 }) {
   return (
-    <ul aria-label={name} className="flex flex-col gap-xs">
+    <ul aria-label={name} className="flex flex-col gap-1.5">
       {notes.map((note) => (
-        <li key={note.label} className="text-evidence">
+        <li key={note.label} className="text-body-m">
           {note.label}{' '}
-          <span lang="en" className="text-ink-2">
+          <span lang="en" className="text-fg-2">
             “{note.topic}”
           </span>{' '}
-          <span className="text-meta text-ink-2">
+          <span className="text-caption text-fg-2">
             · {CONTENT_NOTES.votes(note.yes, note.no)}
           </span>
         </li>
@@ -215,13 +215,13 @@ function SectionBody({ loaded }: { loaded: Loaded }) {
     const clear = notes.notes.some((note) => note.state !== 'unclear')
     if (clear) return <ContentNotesList notes={notes} />
     return (
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         {notes.line ?? notes.warnings[0] ?? CONTENT_NOTES.nothingClear}
       </p>
     )
   }
   return (
-    <p role="status" className="text-meta text-ink-2">
+    <p role="status" className="text-caption text-fg-2">
       {loaded.state === 'failed' ? (
         CONTENT_NOTES.failed
       ) : (
@@ -257,7 +257,7 @@ const PAGE_LINK =
 // A name in a line of text: its drawn box 24px tall at least (#970, WCAG 2.2 target size), its hit area 44px
 // (`tap-target`).
 const PERSON_LINK =
-  'tap-target inline-block min-h-6 leading-6 text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
+  'tap-target inline-block min-h-6 leading-6 text-fg underline decoration-line underline-offset-3 hover:decoration-fg'
 
 const names = (list: ReadonlyArray<{ readonly name: string }>) =>
   list.map(({ name }) => name).join(', ')
@@ -350,11 +350,11 @@ function rowsOf(details: Details, density: Density | 'page'): Row[] {
 function Facts({ rows }: { rows: Row[] }) {
   if (rows.length === 0) return null
   return (
-    <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-lg gap-y-sm text-meta">
+    <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-3 gap-y-2 text-caption">
       {rows.map(({ label, content }) => (
         <div key={label} className="contents">
-          <dt className="font-display text-meta-strong text-ink-2">{label}</dt>
-          <dd className="min-w-0 break-words text-ink">{content}</dd>
+          <dt className="text-caption font-bold text-fg-2">{label}</dt>
+          <dd className="min-w-0 break-words text-fg">{content}</dd>
         </div>
       ))}
     </dl>
@@ -362,7 +362,7 @@ function Facts({ rows }: { rows: Row[] }) {
 }
 
 function Face({ member }: { member: CastMember }) {
-  const ring = 'size-14 shrink-0 rounded-round border border-rule'
+  const ring = 'size-14 shrink-0 rounded-full border border-line'
   return member.photo ? (
     <img
       src={member.photo}
@@ -371,12 +371,12 @@ function Face({ member }: { member: CastMember }) {
       height={56}
       decoding="async"
       loading="lazy"
-      className={`${ring} bg-surface-2 object-cover`}
+      className={`${ring} bg-sunken object-cover`}
     />
   ) : (
     <span
       aria-hidden="true"
-      className={`${ring} inline-flex items-center justify-center bg-surface-2 font-display text-row-title text-ink-2`}
+      className={`${ring} inline-flex items-center justify-center bg-sunken text-title-s text-fg-2`}
     >
       {initialsOf(member.name)}
     </span>
@@ -387,18 +387,18 @@ function CastItem({ member }: { member: CastMember }) {
   const body = (
     <>
       <Face member={member} />
-      <span className="font-display text-meta-strong break-words text-ink">
+      <span className="text-caption font-bold break-words text-fg">
         {member.name}
       </span>
     </>
   )
   return (
     <CarouselItem className="w-22">
-      <div className="flex flex-col items-center gap-2xs text-center">
+      <div className="flex flex-col items-center gap-1 text-center">
         {member.id ? (
           <AppLink
             href={personHref(member.id)}
-            className="flex flex-col items-center gap-2xs rounded-cover hover:underline"
+            className="flex flex-col items-center gap-1 rounded-xs hover:underline"
           >
             {body}
           </AppLink>
@@ -406,7 +406,7 @@ function CastItem({ member }: { member: CastMember }) {
           body
         )}
         {member.character && (
-          <span className="text-source break-words text-ink-2">
+          <span className="text-caption break-words text-fg-2">
             {member.character}
           </span>
         )}
@@ -430,12 +430,9 @@ function Cast({
   const Heading = density === 'full' ? 'h3' : 'p'
   return (
     <Carousel>
-      <div className="flex flex-col gap-xs">
-        <div className="flex items-center justify-between gap-md">
-          <Heading
-            id={heading}
-            className="font-display text-meta-strong text-ink-2"
-          >
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <Heading id={heading} className="text-caption font-bold text-fg-2">
             {FILM_DETAILS.cast}
           </Heading>
           <div className="flex gap-1">
@@ -456,11 +453,11 @@ function Cast({
 function Tags({ tags }: { tags: Details['tags'] }) {
   if (tags.length === 0) return null
   return (
-    <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-xs">
+    <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-1.5">
       {tags.map(({ label }) => (
         <li
           key={label}
-          className="rounded-pill border border-rule px-2.25 py-1.25 font-display text-chip text-ink-2"
+          className="rounded-full border border-line px-2.25 py-1.25 text-caption text-fg-2"
         >
           {label}
         </li>
@@ -509,14 +506,14 @@ function Compact({
   if (!line && !rest) return null
   if (unfolded)
     return (
-      <div className="flex flex-col gap-md">
-        {line && <p className="text-meta break-words text-ink-2">{line}</p>}
+      <div className="flex flex-col gap-2.5">
+        {line && <p className="text-caption break-words text-fg-2">{line}</p>}
         {rest}
       </div>
     )
   return (
-    <div className="flex flex-col gap-2xs">
-      {line && <p className="text-meta break-words text-ink-2">{line}</p>}
+    <div className="flex flex-col gap-1">
+      {line && <p className="text-caption break-words text-fg-2">{line}</p>}
       {rest && (
         <FoldRow summary={FILM_DETAILS.heading} rule={Boolean(line)}>
           {rest}
@@ -531,8 +528,8 @@ function Full({ details }: { details: Details }) {
   const content = body(details, 'full')
   if (!content) return null
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-lg">
-      <h2 id={heading} className="font-display text-row-title">
+    <section aria-labelledby={heading} className="flex flex-col gap-3">
+      <h2 id={heading} className="text-title-s">
         {FILM_DETAILS.heading}
       </h2>
       {content}

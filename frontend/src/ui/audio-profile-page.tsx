@@ -52,7 +52,7 @@ export function PlaybackSettings({
           <PreferencesForm key={person} person={person} label={title}>
             {(changed) => (
               <Halves
-                className="gap-xl"
+                className="gap-section"
                 left={
                   <>
                     <AudioSection values={values} />
@@ -120,7 +120,7 @@ function CheckField({
   children: string
 }) {
   return (
-    <label className="flex min-h-touch cursor-pointer items-center gap-3 text-body-m text-fg">
+    <label className="flex min-h-control cursor-pointer items-center gap-3 text-body-m text-fg">
       <Checkbox name={name} value="sim" defaultChecked={checked} />
       <span>{children}</span>
     </label>

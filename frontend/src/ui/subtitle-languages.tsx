@@ -24,7 +24,7 @@ function Language({
   const name = nameOf(language)
   const up = () => set(list.toSpliced(index - 1, 2, language, list[index - 1]!))
   return (
-    <li className="flex min-h-touch items-center gap-2 text-body text-ink">
+    <li className="flex min-h-control items-center gap-2 text-body-m text-fg">
       <span className="flex-1">
         {index + 1}. {name}
       </span>
@@ -65,9 +65,7 @@ export function SubtitleLanguages({
   const missing = LANGUAGES.filter(([value]) => !list.includes(value))
   return (
     <div className="flex flex-col gap-2">
-      <p className="font-display text-field-label">
-        Idiomas das legendas, em ordem
-      </p>
+      <p className="text-control-s">Idiomas das legendas, em ordem</p>
       <input type="hidden" name="legenda-idioma" value={list[0]} />
       {list.slice(1).map((language) => (
         <input
@@ -92,10 +90,8 @@ export function SubtitleLanguages({
         ))}
       </ol>
       {missing.length > 0 && (
-        <label className="flex flex-col gap-xs">
-          <span className="font-display text-field-label">
-            Adicionar idioma
-          </span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-control-s">Adicionar idioma</span>
           <NativeSelect
             value=""
             onChange={(event) => set([...list, event.currentTarget.value])}

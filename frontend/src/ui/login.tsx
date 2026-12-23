@@ -94,7 +94,7 @@ export function HouseholdLoginForm({ household }: { household?: string }) {
 //
 // `/entrar`: the bar with the Finder mark, what Finder is (#921) and one raised
 // card with the one brand button (#1035, the Sala de cinema system). The button is a link, since `/auth/google` answers a GET with the
-// redirect to Google. When sign-in is off here the orange button says
+// redirect to Google. When sign-in is off here the velvet button says
 // "Tentar de novo" (#345): the retry is the only thing to do there, and the
 // same link lands on Google once the server has sign-in again, or back on
 // this refusal. Both pages end with the footer that
@@ -347,7 +347,7 @@ function TraktBody({ page }: { page: TraktPage }) {
           className="flex w-full flex-col items-start gap-3"
         >
           <TraktConsent />
-          <label className="flex min-h-touch w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
+          <label className="flex min-h-control w-full cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2">
             <Checkbox name="consentir" value="sim" required />
             <span>{TRAKT.consent}</span>
           </label>
@@ -435,7 +435,7 @@ const CLAIM_LANDING = {
 
 // The Link de reivindicação (#521). The keeper's page, under the Pessoa's: make a link (the address shows once, since
 // only its hash is kept) or turn the live one off. The page the link opens, outside the app shell like `/entrar`: the
-// Pessoa's name and the one orange button to Google, or why the link no longer works.
+// Pessoa's name and the one velvet button to Google, or why the link no longer works.
 
 /** What the keeper's page receives. */
 type ClaimKeeperView = {
@@ -500,7 +500,7 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
       <p className="text-body-m text-fg-2">
         {live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}
       </p>
-      <div className="flex flex-wrap gap-md">
+      <div className="flex flex-wrap gap-2.5">
         <MutationForm
           submit={claimKeeperActionSubmit}
           values={{ acao: 'criar' }}
@@ -618,7 +618,7 @@ export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
   return (
     <AppLink
       href={claimKeeperPath(slug)}
-      className="flex min-h-touch items-center justify-between gap-md border-t border-rule font-display text-row-title text-ink no-underline"
+      className="flex min-h-control items-center justify-between gap-2.5 border-t border-line text-title-s text-fg no-underline"
     >
       {CLAIM_KEEPER.title(name)}
       <RowArrow />

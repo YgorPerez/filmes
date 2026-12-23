@@ -22,10 +22,10 @@ export function VisibilitySwitch({
     >
       <span
         aria-hidden
-        className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-pill border-(length:--border-width-stroke) transition-colors duration-(--duration-state) ${shown ? 'border-ink bg-ink' : 'border-rule bg-surface-2'}`}
+        className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-full border-(length:--border-width-stroke) transition-colors duration-(--duration-state) ${shown ? 'border-fg bg-fg' : 'border-line bg-sunken'}`}
       >
         <span
-          className={`absolute top-[2px] size-[14px] rounded-pill transition-[left] duration-(--duration-state) ${shown ? 'left-[19px] bg-surface' : 'left-[2px] bg-ink-2'}`}
+          className={`absolute top-[2px] size-[14px] rounded-full transition-[left] duration-(--duration-state) ${shown ? 'left-[19px] bg-raised' : 'left-[2px] bg-fg-2'}`}
         />
       </span>
       {title}

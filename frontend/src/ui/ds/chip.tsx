@@ -5,10 +5,9 @@ import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { Icon, InlineIcon } from './icons'
 import type { ReactNode } from 'react'
 
-// A chip (DESIGN.md, Card do filme): year, duration or genre on
-// `surface-2`, Archivo 12px, tabular figures. A genre's chip is its name
-// alone: the coloured dot of the old shelf is gone (#1213), since the room
-// has two colours with a role each and a genre is neither. It is shadcn's Badge (`shadcn/badge.tsx`).
+// A chip: year, duration or genre on `sunken`, in caption, tabular
+// figures. A genre's chip is its name alone (#1213): the room has two
+// colours with a role each and a genre is neither. It is shadcn's Badge (`shadcn/badge.tsx`).
 
 export function Chip({ children }: { children: string }) {
   return <Badge>{children}</Badge>
@@ -60,9 +59,9 @@ export function TriChip({
 }
 
 /** A field's label (DESIGN.md, Campos): Archivo 700 14px, with the hint in
- * the system's 14px `ink-2` beside it, over the field. With `error`, what
+ * the system's 14px `fg-2` beside it, over the field. With `error`, what
  * is wrong with the field, under it: ink with the alert icon (an error
- * takes no sticker colour); the field names it in `aria-describedby`. */
+ * takes no colour of its own); the field names it in `aria-describedby`. */
 export function FieldLabel({
   label,
   hint,
@@ -75,13 +74,13 @@ export function FieldLabel({
   children: ReactNode
 }) {
   return (
-    <label className="flex flex-col gap-xs">
-      <span className="font-display text-field-label">
+    <label className="flex flex-col gap-1.5">
+      <span className="text-control-s leading-snug">
         {label}
         {hint && (
           <>
             {' '}
-            <span className="font-body font-normal text-ink-2">{hint}</span>
+            <span className="font-normal text-fg-2">{hint}</span>
           </>
         )}
       </span>
@@ -89,7 +88,7 @@ export function FieldLabel({
       {error && (
         <span
           id={error.id}
-          className="flex items-start gap-2xs text-meta text-ink"
+          className="flex items-start gap-1 text-caption text-fg"
         >
           <InlineIcon name="alert" className="mt-px size-4 shrink-0" />
           {error.text}

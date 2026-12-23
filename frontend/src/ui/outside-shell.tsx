@@ -69,7 +69,7 @@ const LOST = {
   joinCode: 'Tenho um código de Sessão',
 } as const
 
-/** The 404 of whoever is logged out (DESIGN.md, Página perdida, #268), in
+/** The 404 of whoever is logged out (#268), in
  * `OutsideShell`: the way in is Entrar, or a Sessão's code for a guest. It
  * never says why the address leads nowhere (a page only an admin opens is a
  * 404 like any other). The signed-in one is

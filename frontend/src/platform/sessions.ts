@@ -2203,7 +2203,7 @@ async function homeShelves(
 }
 
 /** The card of each film of `films` for `person`, with her Nota prevista where the taste neighbours give one; a film
- * with no cover shows its title on the tape. */
+ * with no cover shows its title in its place. */
 async function drawing(
   engine: Engine,
   person: string,
