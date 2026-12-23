@@ -1,4 +1,5 @@
 import {
+  clearOfControls,
   holdResolver,
   keepPositionsInPage,
   shownSubtitle,
@@ -6014,23 +6015,6 @@ async function preferredThenFallback(page: Page) {
   return { asked, continued }
 }
 
-/** The notice holding `link` touches none of the player's buttons. */
-async function clearOfControls(page: Page, link: Locator) {
-  const box = (await link.locator('..').boundingBox())!
-  const player = page.getByLabel('Reprodução do filme').locator('..')
-  for (const button of await player.getByRole('button').all()) {
-    const other = await button.boundingBox()
-    const name = (await button.getAttribute('aria-label')) ?? ''
-    if (!other || name === 'Agora não') continue
-    const apart =
-      other.x >= box.x + box.width ||
-      box.x >= other.x + other.width ||
-      other.y >= box.y + box.height ||
-      box.y >= other.y + other.height
-    expect(apart, name).toBe(true)
-  }
-}
-
 /** Bruno's Reprodução with `language` as the preferred audio: `restore`
  * puts his own back. Only the page load reads it. */
 async function preferAudio(language: string) {
@@ -6074,15 +6058,21 @@ test.describe('automatic language', () => {
     )
     expect(steps).toEqual(['step', 'step', 'refresh pt-BR'])
     const offer = page.getByRole('region', { name: 'Áudio no app' })
-    await expect(offer).toContainText(/áudio em português/i)
-    await snap(page, info, 'preferred-in-app', offer)
-    const notice = page.getByRole('link', { name: 'Português no app' })
+    const notice = page.getByRole('link', {
+      name: 'Continuar em português no app',
+    })
     await expect(notice).toBeVisible()
+    await expect(offer).toHaveCount(0)
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await clearOfControls(page, notice)
     }
-    await snap(page, info, 'language-in-app', video.locator('..'))
+    await snap(page, info, 'language-in-app', video.locator('../..'))
+    // Closed, it leaves the way to the app under the player.
+    await page.getByRole('button', { name: 'Agora não' }).click()
+    await expect(notice).toHaveCount(0)
+    await expect(offer).toContainText(/áudio em português/i)
+    await snap(page, info, 'preferred-in-app', offer)
     await offer.getByRole('link', { name: 'Abrir no Finder' }).click()
     // The app is asked for pt-BR, never the English playing here.
     await expect.poll(() => continued).toHaveLength(1)

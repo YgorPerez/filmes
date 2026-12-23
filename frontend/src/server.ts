@@ -11,6 +11,7 @@ import {
   keepServerFailure,
   readSourceMaps,
   startNotificationSender,
+  tellAdmins,
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
@@ -82,7 +83,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
   for (const route of [
     handleAuthRequest,
     handleTraktRequest,
-    handleMcpRequest,
+    (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
   ]) {
     const response = await route(request)

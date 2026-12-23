@@ -14,6 +14,8 @@
     // `db-build.ts` runs the engine's rebuild as a process of its own:
     // `node scripts/db-rebuild.ts`, by path. No import points to it.
     "scripts/db-rebuild.ts",
+    // `routine/agent.ts` puts it in the sandbox and runs it there, by path.
+    "scripts/routine/relay.ts",
     // The stories' `@tanstack/react-start` and its `/server`:
     // `.storybook/vite.config.ts` points to them by alias, and no import
     // does.
