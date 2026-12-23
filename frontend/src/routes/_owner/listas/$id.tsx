@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { listDone, listRefusal } from '#/content/session-request'
 import { readListEditor } from '#/content/lists'
 import { FilmListEditor } from '#/ui/film-list'
-import { LIST_EDITOR } from '#/ui/film-declared'
+import { LIST_EDITOR } from '#/ui/list-words'
 import { useLeaveSheet } from '#/ui/my-data'
 import { pendingShape } from '#/ui/page-pending'
 

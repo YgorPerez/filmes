@@ -16,7 +16,7 @@ import {
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
-// filmes) and the trailer's frame (`film-view.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
+// filmes) and the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
 // #2971). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
 function Controller() {

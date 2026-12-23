@@ -82,7 +82,7 @@ import {
   plainWarnings,
 } from '#/content/form-fields'
 import { PairwiseAnswers } from './session-frame'
-import { PredictionBreakdownLoader } from './film-declared'
+import { PredictionBreakdownLoader } from './film-loaders'
 import { useSearchCovers } from './film-search'
 import { RowCover } from './row-cover'
 import { NOMINATE } from './gallery-query'

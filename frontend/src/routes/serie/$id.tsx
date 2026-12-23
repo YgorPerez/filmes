@@ -6,7 +6,7 @@ import {
 } from '#/content/film-page'
 import { signInPath, titlePath } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
-import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'
 import { noindexPreviewHead } from '#/ui/route-head'

@@ -69,12 +69,12 @@ import {
 } from '@filmes/finder/session-view'
 import { Sheet } from './ds/sheet'
 import { StarScale } from './ds/star-scale'
-import { Stars } from './ds/stars'
 import { INTEREST, interestText } from './interest'
 import { ReactionLine } from './reaction-line'
+import { Stars } from './ds/stars'
 import { NEVER_AGAIN } from './account-labels'
 import { AgeRating, FilmDetails } from './film-details'
-import { ratingOrigin } from './film-declared'
+import { ratingOrigin } from './ficha-words'
 import { FilmTitle } from './ds/film-cover'
 import { createPortal } from 'react-dom'
 import { PAGE_TITLE } from './ds/page-title'
@@ -85,12 +85,9 @@ import {
   ShelfLabel,
   SessionFrame,
 } from './session-frame'
-import {
-  TrailerPlayer,
-  SessionFilmSheet,
-  BillboardEvidence,
-  Predicted,
-} from './film-view'
+import { TrailerPlayer } from './trailer-player'
+import { SessionFilmSheet } from './session-film-sheet'
+import { BillboardEvidence, Predicted } from './film-evidence'
 import { MutationForm } from './post-form'
 import { usePageBody } from './page-pending'
 import { CardWantedToggle, CardWantedForms } from './guest-link'

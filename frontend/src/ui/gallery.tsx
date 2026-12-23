@@ -89,7 +89,7 @@ import { weekdayDate } from './dates'
 import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
 import { sameRead, useCardMarks, type CardSends } from './card-marks'
-import { takeSheet } from './came-from'
+import { takeSheet } from './kept-sheet'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
@@ -1605,7 +1605,7 @@ export function GalleryScreen({
 }
 
 const GalleryFilmSheet = lazy(async () => ({
-  default: (await import('./film-view')).GalleryFilmSheet,
+  default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
 /** The `onClick` of a link to a film's page (#990): where a sheet is set
