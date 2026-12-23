@@ -16,8 +16,8 @@ import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { Stars } from './ds/stars'
-import { CutGame, type CutRecord } from './ds/cut-game'
-import { openStorage } from './open-storage'
+import { CutGame } from './ds/cut-game'
+import { CUT_RECORD } from './player-loading'
 import { usePanelDismiss } from './panel-dismiss'
 import { AgeRating } from './film-details'
 import { EvidenceText } from './ds/film-header'
@@ -600,13 +600,6 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
       </dl>
     </section>
   )
-}
-
-/** The record of Acertar o corte, kept on this device. */
-export const CUT_RECORD: CutRecord = {
-  read: () => Number(openStorage()?.getItem('finder.cut-game.record')) || 0,
-  write: (record) =>
-    openStorage()?.setItem('finder.cut-game.record', String(record)),
 }
 
 /** What the loading screen says above the game: the title, a thin bar and one

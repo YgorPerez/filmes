@@ -4,7 +4,7 @@ import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { cutIdle, type CutPlay } from '@filmes/finder/cut-game'
-import { loadingStep } from './player-loading'
+import { CUT_RECORD, loadingStep } from './player-loading'
 import { openStorage } from './billboard-marks'
 import {
   lazy,
@@ -94,7 +94,6 @@ import {
   DelayStepper,
   FilmFacts,
   SyncControls,
-  CUT_RECORD,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
