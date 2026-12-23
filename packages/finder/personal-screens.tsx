@@ -1,3 +1,4 @@
+import { listRead } from './app-openings'
 import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
@@ -290,7 +291,9 @@ export function PersonalArea({
     [account, accountChanged],
   )
   useEffect(() => {
-    void signedInState(account, viewer).then(setState)
+    const asked = signedInState(account, viewer)
+    void asked.then(setState)
+    return listRead(asked)
   }, [account, viewer])
   useEffect(
     () =>

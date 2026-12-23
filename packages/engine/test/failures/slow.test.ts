@@ -1,0 +1,79 @@
+import { expect, test } from 'vite-plus/test'
+import {
+  failure,
+  failureReport,
+  failures,
+  keepFailureReport,
+} from '../../src/index.ts'
+import { asAdmin, signUp } from '../data/accounts.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
+
+// A screen that took too long to open (#3167): one Falha for each route, with the time in each report.
+
+const SLOW = {
+  client: 'site',
+  operation: 'page',
+  code: 'slow',
+  route: '/filme/$id/',
+  took: 4210,
+  version: '20261120.101500-7ac8dd0a4',
+  film: 'tt9000102',
+  device: { engine: 'blink' },
+}
+
+const keep = (f: Fixture, change: object = {}, who = {}) =>
+  f.ok(
+    keepFailureReport({ watchers: [], report: { ...SLOW, ...change } }),
+    {},
+    who,
+  )
+
+test('the same slow screen adds up in one Falha with its route, and each report says how long it took', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const lia = await signUp(f, 'lia-sub', 'Lia Nova')
+  const first = await keep(f)
+  const second = await keep(f, { film: 'tt9000301', took: 9800.4 }, lia.as)
+  expect(second).toMatchObject({ failure: first.failure, news: null })
+  await keep(f, { route: '/explorar' })
+  await keep(f, { client: 'tv' })
+
+  const list = await f.ok(failures, {}, admin)
+  expect(
+    list.map(({ client, code, route, count }) => [client, code, route, count]),
+  ).toEqual([
+    ['site', 'slow', '/filme/$id/', 2],
+    ['tv', 'slow', '/filme/$id/', 1],
+    ['site', 'slow', '/explorar', 1],
+  ])
+  const { reports } = (await f.ok(failure(first.failure), {}, admin))!
+  expect(reports.map(({ report }) => report.took)).toEqual([9800, 4210])
+})
+
+test('a report of slowness says no address, and only a page is slow', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const report = async (id: number) =>
+    (await f.ok(failureReport(id), {}, admin))!.report
+  const { id } = await keep(f, { route: '/explorar?q=duna', took: -1 })
+  expect(await report(id)).not.toHaveProperty('route')
+  expect(await report(id)).not.toHaveProperty('took')
+  const other = await keep(f, { operation: 'playback' })
+  expect((await report(other.id)).code).toBe('error')
+})
+
+test('the route tells no other kind of failure apart', async () => {
+  const f = useFixture()
+  const error = { code: 'type_error', took: undefined }
+  const { failure: id } = await keep(f, error)
+  expect(await keep(f, { ...error, route: '/explorar' })).toMatchObject({
+    failure: id,
+  })
+})
+
+test('the admins read which screen is slow', async () => {
+  const f = useFixture()
+  await asAdmin(f)
+  const { news } = await keep(f)
+  expect(news).toMatchObject({ code: 'slow', route: '/filme/$id/' })
+})
