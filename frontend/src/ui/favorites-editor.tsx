@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   favoritesEditor,
   offered,
@@ -21,14 +15,14 @@ import {
 import type { ProfileFavorite } from '#/platform/favorites'
 import { Button } from './ds/button'
 import { OptionsSheet } from './ds/card-menu'
-import { TextField } from './ds/field'
 import { FinderCardSkeleton } from './ds/finder-card'
 import { Alert } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Toast, ToastRegion } from './ds/toast'
 import { LoadMore } from './ds/virtual-grid'
 import { MIN_LENGTH } from './film-search'
-import { cursorListQuery, useKeptListPages } from './social-queries'
+import { useFavoriteTitles } from './favorites-queries'
+import { SearchField } from './search-field'
 
 // Where the Favoritos change (#660, #2984, #3197): her four places, the search, and her highest Notas as posters. A tap
 // puts a title in or offers to move it or take it out, and each change is saved at once. Her Perfil opens it in a sheet;
@@ -39,6 +33,9 @@ const words = PROFILE_WORDS.favorites
 /** How long the search waits after the last key. */
 const TYPING_MS = 300
 const TOAST_MS = 8000
+
+/** Her four places, by their number. */
+const PLACES = Array.from({ length: FAVORITES_MAX }, (_, i) => i + 1)
 
 const PRESS =
   'block w-full cursor-pointer rounded-md text-left text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
@@ -61,13 +58,9 @@ export function FavoritesEditor({
     editor.read,
     editor.read,
   )
-  /** What a sheet is open for: a filled place, or a title with no room. */
-  const [asked, setAsked] = useState<{
-    title: FavoriteTitle
-    why: 'place' | 'full'
-  }>()
+  const [asked, setAsked] = useState<Asked>()
   const [open, setOpen] = useState(false)
-  const ask = (title: FavoriteTitle, why: 'place' | 'full') => {
+  const ask = (title: FavoriteTitle, why: Asked['why']) => {
     setAsked({ title, why })
     setOpen(true)
   }
@@ -84,38 +77,39 @@ export function FavoritesEditor({
         }}
       />
       {asked && (
-        <OptionsSheet
+        <Question
+          {...asked}
           open={open}
-          onClose={() => setOpen(false)}
-          title={
-            asked.why === 'full'
-              ? words.whoLeaves(asked.title.title)
-              : titled(asked.title.title, asked.title.year)
-          }
-        >
-          <Answers
-            {...asked}
-            editor={editor}
-            favorites={favorites}
-            close={() => setOpen(false)}
-          />
-        </OptionsSheet>
+          close={() => setOpen(false)}
+          editor={editor}
+          favorites={favorites}
+        />
       )}
-      <ToastRegion>
-        {said && (
-          <Toast
-            key={said}
-            message={said}
-            action={words.undo}
-            onAction={editor.undo}
-            onClose={editor.hush}
-            closeAfter={TOAST_MS}
-          />
-        )}
-      </ToastRegion>
+      <Undo said={said} editor={editor} />
     </div>
   )
 }
+
+/** What the last change did, with its Desfazer. */
+function Undo({ said, editor }: { said: string | null; editor: Editor }) {
+  return (
+    <ToastRegion>
+      {said && (
+        <Toast
+          key={said}
+          message={said}
+          action={words.undo}
+          onAction={editor.undo}
+          onClose={editor.hush}
+          closeAfter={TOAST_MS}
+        />
+      )}
+    </ToastRegion>
+  )
+}
+
+/** What a sheet is open for: a filled place, or a title with no room. */
+type Asked = { title: FavoriteTitle; why: 'place' | 'full' }
 
 /** Her four places, in order: a filled one is a button, a free one dashed. */
 function Places({
@@ -130,18 +124,18 @@ function Places({
       aria-label={words.places}
       className="grid grid-cols-4 gap-2 min-[560px]:gap-3"
     >
-      {Array.from({ length: FAVORITES_MAX }, (_, i) => {
-        const title = favorites[i]
+      {PLACES.map((place) => {
+        const title = favorites[place - 1]
         return (
           // By its number, so the focus stays on the place when its title changes.
-          <li key={`place-${i}`} className="min-w-0">
+          <li key={place} className="min-w-0">
             {title ? (
               <button
                 type="button"
                 aria-haspopup="dialog"
                 aria-label={words.filled(
                   titled(title.title, title.year),
-                  i + 1,
+                  place,
                 )}
                 onClick={() => press(title)}
                 className={PRESS}
@@ -155,8 +149,8 @@ function Places({
               </button>
             ) : (
               <div className="grid aspect-[2/3] place-items-center rounded-md border-2 border-dashed border-line-strong text-title-m text-fg-2">
-                <span aria-hidden="true">{i + 1}</span>
-                <span className="sr-only">{words.free(i + 1)}</span>
+                <span aria-hidden="true">{place}</span>
+                <span className="sr-only">{words.free(place)}</span>
               </div>
             )}
           </li>
@@ -166,43 +160,51 @@ function Places({
   )
 }
 
-/** What the open sheet offers: which of the four leaves, or what to do with the one in its place. */
-function Answers({
+/** The open sheet: which of the four leaves, or what to do with the one in its place. */
+function Question({
   title,
   why,
+  open,
+  close,
   editor,
   favorites,
-  close,
-}: {
-  title: FavoriteTitle
-  why: 'place' | 'full'
+}: Asked & {
+  open: boolean
+  close: () => void
   editor: Editor
   favorites: readonly FavoriteTitle[]
-  close: () => void
 }) {
   const choices =
     why === 'place'
-      ? placeChoices(editor, title).map((choice) => ({
-          ...choice,
-          key: choice.text,
-        }))
+      ? placeChoices(editor, title)
       : favorites.map((leaving) => ({
-          key: leaving.film,
           text: titled(leaving.title, leaving.year),
           act: () => editor.swap(leaving.film, title),
         }))
-  return choices.map(({ key, text, act }) => (
-    <Button
-      key={key}
-      variant="secondary"
-      onClick={() => {
-        close()
-        act()
-      }}
+  return (
+    <OptionsSheet
+      open={open}
+      onClose={close}
+      title={
+        why === 'full'
+          ? words.whoLeaves(title.title)
+          : titled(title.title, title.year)
+      }
     >
-      {text}
-    </Button>
-  ))
+      {choices.map(({ text, act }) => (
+        <Button
+          key={text}
+          variant="secondary"
+          onClick={() => {
+            close()
+            act()
+          }}
+        >
+          {text}
+        </Button>
+      ))}
+    </OptionsSheet>
+  )
 }
 
 /** What is typed, once the typing stops; none under the shortest search. */
@@ -218,91 +220,83 @@ function useTyped() {
   return { text, setText, query }
 }
 
-/** The search, and the titles under it. */
-function Offered({
-  slug,
-  source,
-  favorites,
-  pick,
-}: {
+type OfferedProps = {
   slug: string
   source: FavoritesSource
   favorites: readonly FavoriteTitle[]
   pick: (title: FavoriteTitle) => void
-}) {
+}
+
+/** The search, and the titles under it. */
+function Offered(props: OfferedProps) {
   const { text, setText, query } = useTyped()
-  const { list, failed, retry } = useKeptListPages(
-    cursorListQuery(
-      ['favorite-titles', slug, query],
-      (after) => source.choices({ ...(query && { query }), after }),
-      (page) => page.next,
-    ),
+  return (
+    <>
+      <SearchField
+        label={words.search}
+        value={text}
+        onChange={(event) => setText(event.currentTarget.value)}
+      />
+      <Titles {...props} query={query} />
+    </>
   )
+}
+
+/** What the search finds, or her Notas: the next page comes as the end of the grid does. */
+function Titles({
+  slug,
+  source,
+  favorites,
+  pick,
+  query,
+}: OfferedProps & { query: string }) {
+  const { list, failed, retry } = useFavoriteTitles(slug, source, query)
+  if (failed) return <Unread retry={retry} />
   const pages = list?.pages.filter((page) => page !== null) ?? []
   const first = pages[0]
+  if (!list || !first) return <Waiting />
   const titles = offered(
     pages.map((page) => page.titles),
     favorites,
   )
   return (
-    <>
-      <TextField
-        type="search"
-        label={words.search}
-        icon="search"
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        autoComplete="off"
-      />
-      <section
-        aria-label={first && words.offered[first.source]}
-        aria-busy={!first || list?.pending}
-        className="flex flex-col gap-group"
-      >
-        {first && (
-          <h3 className="text-title-m">{words.offered[first.source]}</h3>
-        )}
-        {failed && (
-          <div className="flex flex-col items-start gap-3">
-            <Alert>{words.unread}</Alert>
-            <Button variant="secondary" onClick={retry}>
-              {words.retry}
-            </Button>
-          </div>
-        )}
-        {!first && !failed && (
-          <ul className={GRID}>
-            {Array.from({ length: 6 }, (_, i) => (
-              <li key={i}>
-                <FinderCardSkeleton />
-              </li>
-            ))}
-          </ul>
-        )}
-        {first?.source === 'search' && first.titles.length === 0 && (
-          <p role="status" className="text-body-m text-fg-2">
-            {words.none}
-          </p>
-        )}
-        <Posters titles={titles} pick={pick} />
-        {list && pages.at(-1)?.next && (
-          <Growing key={pages.length} more={list.more} off={list.failed}>
-            <LoadMore
-              loading={list.loading}
-              failed={list.failed}
-              words={{
-                more: words.more,
-                loading: words.loading,
-                failed: words.unread,
-                retry: words.retry,
-              }}
-              onMore={list.more}
-              skeletons={0}
-            />
-          </Growing>
-        )}
-      </section>
-    </>
+    <section
+      aria-label={words.offered[first.source]}
+      aria-busy={list.pending}
+      className="flex flex-col gap-group"
+    >
+      <h3 className="text-title-m">{words.offered[first.source]}</h3>
+      {first.source === 'search' && first.titles.length === 0 && (
+        <p role="status" className="text-body-m text-fg-2">
+          {words.none}
+        </p>
+      )}
+      <Posters titles={titles} pick={pick} />
+      {pages.at(-1)?.next && <Growing key={pages.length} list={list} />}
+    </section>
+  )
+}
+
+function Unread({ retry }: { retry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <Alert>{words.unread}</Alert>
+      <Button variant="secondary" onClick={retry}>
+        {words.retry}
+      </Button>
+    </div>
+  )
+}
+
+function Waiting() {
+  return (
+    <ul aria-busy="true" className={GRID}>
+      {[1, 2, 3, 4, 5, 6].map((n) => (
+        <li key={n}>
+          <FinderCardSkeleton />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -316,11 +310,12 @@ function Posters({
   pick: (title: FavoriteTitle) => void
 }) {
   if (titles.length === 0) return null
+  // Keyed by its place: the focus stays there, on the title that takes the picked one's.
+  const placed = titles.map((title, i) => ({ place: i + 1, title }))
   return (
     <ul className={GRID}>
-      {titles.map((title, i) => (
-        // By its place: the focus stays there, on the title that takes the picked one's.
-        <li key={`title-${i}`} className="min-w-0">
+      {placed.map(({ place, title }) => (
+        <li key={place} className="min-w-0">
           <button
             type="button"
             aria-label={words.put(titled(title.title, title.year))}
@@ -346,22 +341,36 @@ function Posters({
 /** Asks for the next page as the end of the grid comes on screen, in the sheet's scroll or the page's. One that failed
  * waits for her. Keyed by the pages read, so an end still on screen asks again. */
 function Growing({
-  more,
-  off,
-  children,
+  list: { more, loading, failed },
 }: {
-  more: () => void
-  off: boolean
-  children: ReactNode
+  list: Pick<
+    NonNullable<ReturnType<typeof useFavoriteTitles>['list']>,
+    'more' | 'loading' | 'failed'
+  >
 }) {
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (off || !end.current) return
+    if (failed || !end.current) return
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) more()
     })
     observer.observe(end.current)
     return () => observer.disconnect()
-  }, [more, off])
-  return <div ref={end}>{children}</div>
+  }, [more, failed])
+  return (
+    <div ref={end}>
+      <LoadMore
+        loading={loading}
+        failed={failed}
+        words={{
+          more: words.more,
+          loading: words.loading,
+          failed: words.unread,
+          retry: words.retry,
+        }}
+        onMore={more}
+        skeletons={0}
+      />
+    </div>
+  )
 }

@@ -10,7 +10,6 @@ import type {
 } from '@filmes/engine'
 import { CHOICE_LINKS, type ChoiceLink } from './person-action'
 import { oneOf } from './form-fields'
-import type { FavoriteAsk } from '@filmes/finder/favorites'
 import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/people'
 
 /** What a Pessoa's import page shows (`importsPage`). A request with no
@@ -66,22 +65,6 @@ export const readPersonPage = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appPersonPage } = await import('#/platform/people')
     return appPersonPage(data, context.owner)
-  })
-
-/** A page of what a Pessoa may pick as a Favorito (#3197). A request with no
- * Dono is refused, and the engine refuses a Pessoa she cannot see. */
-export const readFavoriteTitles = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((value: unknown) => {
-    const { person, query, after } = (value ?? {}) as Record<string, unknown>
-    return { person: pathSlug(person), query, after } as {
-      person: string
-    } & FavoriteAsk
-  })
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appFavoriteTitles } = await import('#/platform/favorites')
-    return appFavoriteTitles(data, context.owner.person)
   })
 
 /** Meu gosto's part of the setup guide: the steps she skipped and the

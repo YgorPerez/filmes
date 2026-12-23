@@ -6,8 +6,6 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import type { FavoriteAsk, FavoriteChoicesPage } from '@filmes/finder/favorites'
-import { appEngine } from './engine'
-import { logEngineError } from './engine-log'
 
 /** A Favorito as the Perfil and Meu gosto show it: the title and its
  * poster, null where TMDB has none. */
@@ -53,18 +51,4 @@ export async function favoriteTitles(
   if (page.exitCode !== 0) return page
   const titles = await withPosters(engine, page.output.titles)
   return { exitCode: 0, output: { ...page.output, titles } }
-}
-
-/** The page for the site, as the logged-in Dono; it throws when there is
- * none, and the screen offers to try again. */
-export async function appFavoriteTitles(
-  { person, ...asked }: { person: string } & FavoriteAsk,
-  owner: string,
-) {
-  const ask = favoriteAsk(asked)
-  if (!ask) throw new Error('title search required')
-  const page = await favoriteTitles(appEngine(), person, ask, { owner })
-  if (page.exitCode === 0) return page.output
-  logEngineError(page)
-  throw new Error('favorite titles unavailable')
 }

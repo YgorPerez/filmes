@@ -1,5 +1,5 @@
 import type { FavoritesSource } from '@filmes/finder/favorites'
-import { readFavoriteTitles } from '#/content/people'
+import { readFavoriteTitles } from '#/content/favorites'
 import { personActionSubmit } from '#/content/people-mutations'
 
 /** Where the site reads the titles a Pessoa may pick as Favoritos and saves

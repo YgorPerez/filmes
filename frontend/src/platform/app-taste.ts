@@ -56,31 +56,31 @@ const filmIds = (value: unknown) =>
     ? value
     : null
 
-/** Her Favoritos (#3197): `titles` asks for a page of what she may pick, and `favorites` is the whole list in its new
- * order. A title she did not have must be one she may see here. */
-async function appFavorites(
+/** A page of the titles she may pick as Favoritos (#3197). */
+async function offerFavorites(
   engine: Engine,
-  token: string,
   person: string,
-  { titles, favorites }: Record<string, unknown>,
-  refused: (outcome: Outcome<never>) => Response,
+  titles: unknown,
+  refused: Refused,
 ) {
-  const films = favorites === undefined ? [] : filmIds(favorites)
-  if (!films) return invalid()
-  const grant = await engine.run(tvTitles(token, person, films))
-  if (grant.exitCode !== 0) return refused(grant)
-  if (favorites === undefined) {
-    const ask = object(titles) ? favoriteAsk(titles) : null
-    if (!ask) return invalid()
-    const page = await favoriteTitles(engine, person, ask)
-    return page.exitCode === 0
-      ? reply({ person, ...page.output })
-      : refused(page)
-  }
+  const ask = object(titles) ? favoriteAsk(titles) : null
+  if (!ask) return invalid()
+  const page = await favoriteTitles(engine, person, ask)
+  return page.exitCode === 0 ? reply({ person, ...page.output }) : refused(page)
+}
+
+/** Saves her Favoritos, the whole list in its new order: one she did not have must be in `seen`, what she may see. */
+async function saveFavorites(
+  engine: Engine,
+  person: string,
+  films: string[],
+  seen: readonly string[],
+  refused: Refused,
+) {
   const view = await engine.run(personView(person))
   if (view.exitCode !== 0) return refused(view)
   const known = new Set([
-    ...grant.output,
+    ...seen,
     ...view.output.favorites.map(({ film }) => film),
   ])
   if (!films.every((film) => known.has(film))) return missing()
@@ -92,6 +92,25 @@ async function appFavorites(
   return saved.exitCode === 0
     ? reply({ person, ok: true })
     : reply({ error: 'refused' }, 409)
+}
+
+type Refused = (outcome: Outcome<never>) => Response
+
+/** Her Favoritos (#3197): `titles` asks for a page of what she may pick, and `favorites` saves them. */
+async function appFavorites(
+  engine: Engine,
+  token: string,
+  person: string,
+  { titles, favorites }: Record<string, unknown>,
+  refused: Refused,
+) {
+  const films = favorites === undefined ? [] : filmIds(favorites)
+  if (!films) return invalid()
+  const grant = await engine.run(tvTitles(token, person, films))
+  if (grant.exitCode !== 0) return refused(grant)
+  return favorites === undefined
+    ? offerFavorites(engine, person, titles, refused)
+    : saveFavorites(engine, person, films, grant.output, refused)
 }
 
 /** One place up in her order: the "Subir" of a Finder from before #3197; the first one stays. */

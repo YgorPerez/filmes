@@ -1303,12 +1303,12 @@ export const mergedFavorites = (slug: string, from: string, text: string) =>
     }
   })
 
+/** The columns `favoriteJson` reads. */
+export const FAVORITE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.kind`
+
 const favoriteOf = (db: Connection, film: string) =>
   Effect.map(
-    db.get(
-      `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano, kind FROM filmes WHERE id = ?`,
-      film,
-    ),
+    db.get(`SELECT ${FAVORITE_COLUMNS} FROM filmes f WHERE f.id = ?`, film),
     (row) => (row === undefined ? null : favoriteJson(row)),
   )
 
