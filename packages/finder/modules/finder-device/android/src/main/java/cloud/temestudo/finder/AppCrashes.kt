@@ -18,17 +18,32 @@ import org.json.JSONObject
  */
 internal object AppCrashes {
     private const val OURS = "cloud.temestudo.finder."
+    private const val OWN = "own"
     private const val JAVASCRIPT = "com.facebook.react.common.JavascriptException"
 
     /** The JavaScript running now, as its source map is named (app-errors.ts). */
     @Volatile private var bundle: String? = null
     /** The screens already wrote the error that ends the app: React Native throws it again here, without its place. */
     @Volatile private var written = false
+    /** A file or link of her own is on the screen ([SuppliedActivity]): nothing at all is told (#2923). */
+    @Volatile var own = false
+        private set
 
     private fun folder(context: Context) = File(context.noBackupFilesDir, "crashes")
     private fun seen(context: Context) = context.getSharedPreferences("finder_crashes", Context.MODE_PRIVATE)
 
     fun running(name: String) { bundle = name }
+
+    /** Her own file or link opened or closed. It is written down too: the system tells the next opening of a native
+     * crash that this process could not. */
+    fun own(context: Context, open: Boolean) {
+        own = open
+        val seen = seen(context)
+        val now = System.currentTimeMillis()
+        // On the disk before the player starts. Android may open it again by itself after a crash: that is still hers.
+        if (!open) seen.edit().putLong("since", now).remove(OWN).commit()
+        else if (!seen.contains(OWN)) seen.edit().putLong(OWN, now).commit()
+    }
 
     /** Whoever heard the uncaught errors before (Android's own, which closes the app) still does. */
     fun watch(context: Context) {
@@ -49,6 +64,7 @@ internal object AppCrashes {
     }
 
     private fun write(context: Context, failure: JSONObject) {
+        if (own) return
         val folder = folder(context).apply { mkdirs() }
         // A crash at every opening keeps the first ones.
         if ((folder.list()?.size ?: 0) >= 5) return
@@ -72,9 +88,12 @@ internal object AppCrashes {
         // The first opening that asks: what ended before was another version's, which reported nothing.
         val since = seen.getLong("since", Long.MAX_VALUE)
         val version = seen.getString("version", null)
+        // The app ended with her own file open: whatever ended it since is of that play.
+        val ownSince = seen.getLong(OWN, Long.MAX_VALUE)
+        if (!own) seen.edit().remove(OWN).apply()
         seen.edit().putLong("since", System.currentTimeMillis()).putString("version", BuildConfig.VERSION_CODE.toString()).apply()
         return context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 5)
-            .filter { it.timestamp > since }.mapNotNull { exit ->
+            .filter { it.timestamp in (since + 1)..<ownSince }.mapNotNull { exit ->
                 val (code, read) = when (exit.reason) {
                     ApplicationExitInfo.REASON_CRASH_NATIVE -> "native_crash" to ::tombstone
                     ApplicationExitInfo.REASON_ANR -> "not_responding" to ::mainThread

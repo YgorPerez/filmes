@@ -83,9 +83,9 @@ const isLater = (
   version: string,
   than: string,
 ) =>
-  client === 'site'
-    ? version > than
-    : version.localeCompare(than, 'en', { numeric: true }) > 0
+  client === 'phone' || client === 'tv'
+    ? version.localeCompare(than, 'en', { numeric: true }) > 0
+    : version > than
 
 /** What an admin is told at once: a Falha never seen, a fixed one that came
  * back, or where the hourly routine left one (#2933). */
@@ -104,6 +104,8 @@ interface Known {
   fixed_in: string | null
   first_version: string | null
   last_version: string | null
+  vouched: number
+  told_on: string | null
 }
 
 /** The first and the last version `known` failed in, with `report`. One that
@@ -117,18 +119,65 @@ function versionsOf({ client, version }: FailureReport, known: Known) {
   }
 }
 
+/** What joining takes besides the report. */
+interface Joining {
+  readonly today: string
+  /** The server itself or a Conta reports it. */
+  readonly vouched: boolean
+  readonly limits: {
+    readonly new_failures_per_day: number
+    readonly nameless_failures_per_day: number
+    readonly nameless_pushes_per_day: number
+  }
+}
+
+/** Whether the day has room for another new Falha of this kind. The server's
+ * own, the Contas', the nameless and the button's are counted apart: a flood
+ * of one keeps no other out. */
+const hasRoom = (
+  db: DatabaseSync,
+  { client, button }: FailureSignature,
+  { today, vouched, limits }: Joining,
+) => {
+  const { n } = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM failures
+       WHERE first_on = ? AND vouched = ? AND (signature ->> 'client' = 'server') = ?
+         AND (signature ->> 'button' IS NULL) = ?`,
+    )
+    .get(
+      today,
+      Number(vouched),
+      Number(client === 'server'),
+      Number(button === undefined),
+    )!
+  const most = vouched
+    ? limits.new_failures_per_day
+    : limits.nameless_failures_per_day
+  return Number(n) < most
+}
+
+/** Whether the admins are told now: always of one the server or a Conta
+ * reports, and of a few nameless ones a day. */
+const mayTell = (db: DatabaseSync, { today, vouched, limits }: Joining) => {
+  if (vouched) return true
+  const { n } = db
+    .prepare(
+      'SELECT COUNT(*) AS n FROM failures WHERE told_on = ? AND vouched = 0',
+    )
+    .get(today)!
+  return Number(n) < limits.nameless_pushes_per_day
+}
+
 /** Counts `report` in its Falha, a new one when none is equal. Null when it
- * would be the day's one too many new Falha: with invented codes, a flood
- * would fill the disk and the admins' phones. The button's are counted
- * apart: neither flood keeps the other out. `vouched`: the server itself or
- * a Conta reports it. */
+ * would be the day's one too many new Falha: with invented reports, a flood
+ * would fill the disk and the admins' phones. */
 export const joinFailure = (
   db: DatabaseSync,
   report: FailureReport,
-  today: string,
-  newPerDay: number,
-  vouched: boolean,
+  joining: Joining,
 ): { failure: number; news: FailureNews | null } | null => {
+  const { today, vouched } = joining
   const said = signatureOf(report)
   const signature = JSON.stringify(said)
   const version = report.version ?? null
@@ -137,24 +186,26 @@ export const joinFailure = (
     .prepare('SELECT * FROM failures WHERE signature = ?')
     .get(signature) as unknown as Known | undefined
   if (known === undefined) {
-    const { n } = db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM failures
-         WHERE first_on = ? AND (signature ->> 'button' IS NULL) = ?`,
-      )
-      .get(today, said.button === undefined ? 1 : 0)!
-    if (Number(n) >= newPerDay) return null
+    if (!hasRoom(db, said, joining)) return null
+    const told = mayTell(db, joining)
     const failure = Number(
       db
         .prepare(
           `INSERT INTO failures
-             (signature, state, count, first_version, last_version, first_on, last_on, vouched)
-           VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3, ?5)`,
+             (signature, state, count, first_version, last_version, first_on, last_on, vouched, told_on)
+           VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3, ?5, ?6)`,
         )
-        .run(signature, version, today, times, Number(vouched)).lastInsertRowid,
+        .run(
+          signature,
+          version,
+          today,
+          times,
+          Number(vouched),
+          told ? today : null,
+        ).lastInsertRowid,
     )
     const news = { ...said, failure, state: 'new', version } as const
-    return { failure, news: { ...news, fixedIn: null } }
+    return { failure, news: told ? { ...news, fixedIn: null } : null }
   }
   const { id, fixed_in: fixedIn } = known
   const returned =
@@ -162,25 +213,31 @@ export const joinFailure = (
     version !== null &&
     fixedIn !== null &&
     isLater(report.client, version, fixedIn)
+  const state = returned ? 'returned' : known.state
+  // One that only nameless reports knew, past the day's few, is told by the first that is not.
+  const waits =
+    known.told_on === null &&
+    vouched &&
+    (state === 'new' || state === 'returned')
+  const tell = (returned || waits) && mayTell(db, joining)
   const { first, last } = versionsOf(report, known)
   db.prepare(
     `UPDATE failures SET state = ?1, count = count + ?2,
        lacking = CASE WHEN state = ?1 THEN lacking END,
        first_version = ?3, last_version = ?4, last_on = ?5,
-       vouched = max(vouched, ?7) WHERE id = ?6`,
+       vouched = max(vouched, ?6), told_on = ?7 WHERE id = ?8`,
   ).run(
-    returned ? 'returned' : known.state,
+    state,
     times,
     first,
     last,
     today,
-    id,
     Number(vouched),
+    tell ? today : returned ? null : known.told_on,
+    id,
   )
   return {
     failure: id,
-    news: returned
-      ? { ...said, failure: id, state: 'returned', version, fixedIn }
-      : null,
+    news: tell ? { ...said, failure: id, state, version, fixedIn } : null,
   }
 }

@@ -11,9 +11,10 @@ import {
   randomUUID,
 } from 'node:crypto'
 import { torrentOfFile } from '../../server/playback-file'
+import { OAuthError } from '@modelcontextprotocol/server'
+import appVersion from '../../../packages/finder/app-version.json'
 import { keepMaps, sourceMaps } from '../../server/source-maps'
-import { errorFacts } from '@filmes/finder/error-facts'
-import { stackOf } from '@filmes/finder/failure-report'
+import { errorFacts, stackOf } from '@filmes/finder/error-facts'
 import { invalid, reply, unavailable } from './app-reply'
 import { object } from './is-object'
 import { fromThisSite, serverEnv } from './server-env'
@@ -103,16 +104,17 @@ import {
   type ProgramSaveRefusal,
 } from '#/content/gallery-search'
 import {
-  casaWatchers,
   defaultsChoices,
   parseHouseholdDefaults,
+  householdViewers,
   reportingDevice,
+  type ReportViewers,
   householdDefaultsFromEngine,
   type DefaultsChoices,
 } from './households'
 import {
   authFromEnvironment,
-  clientIpHash,
+  clientNetworkHash,
   FINDER_SCOPE,
   requestLimit,
   type Owner,
@@ -1199,14 +1201,12 @@ const MAX_BYTES = 32_768
 /** One by "Relatar problema" may bring an image of 1 MB, in base64. */
 const MAX_BUTTON_BYTES = 1_500_000
 
-type Sender = {
-  watchers: string[]
-  /** Whose switch counts, when not only theirs. */
-  asked?: string[]
+type Sender = ReportViewers & {
   as?: { owner: string }
-  /** A Casa is open here and it is not known who is at it, who may be a
-   * child. */
+  /** It is not known who is there, who may be a child. */
   unchecked: boolean
+  /** Nor whose switch counts, for now: a report waits (#2923). */
+  unknown?: boolean
 }
 
 /** Who asks: a login of the site or of the phone (her `finder` token), or a
@@ -1216,19 +1216,27 @@ async function senderOf(request: Request) {
   const sent = request.headers.get('authorization')
   if (sent === null) return { ...(await identity(request)), device: undefined }
   const token = /^Bearer ([\w.-]+)$/i.exec(sent)?.[1] ?? ''
-  const phone = token.includes('.')
-    ? null
-    : await authFromEnvironment()
-        .oauth?.verifyAccessToken(token)
-        .catch(() => null)
-  if (phone?.scopes.includes(FINDER_SCOPE) && phone.extra?.['owner'])
-    return { owner: phone.extra['owner'] as Owner, device: undefined }
+  if (!token.includes('.'))
+    try {
+      const phone = await authFromEnvironment().oauth?.verifyAccessToken(token)
+      if (phone?.scopes.includes(FINDER_SCOPE) && phone.extra?.['owner'])
+        return { owner: phone.extra['owner'] as Owner, device: undefined }
+    } catch (error) {
+      // Not that the token is nobody's: the accounts could not be read.
+      if (!(error instanceof OAuthError)) return unavailable()
+    }
   const device = await reportingDevice(token)
   return device instanceof Response ? device : { owner: null, device }
 }
 
-/** Who was watching: the login, or the profiles a Casa's device names, once
- * checked. A name from anyone else is only a claim. */
+const NOBODY: Sender = { watchers: [], asked: [], unchecked: false }
+/** A login that ended or could not be read is not a visitor: her switch may
+ * be off. */
+const UNKNOWN: Sender = { ...NOBODY, unchecked: true, unknown: true }
+
+/** Who was watching: the login, or the profiles a Casa's browser or device
+ * names, once checked. A page of a visitor names nobody: a name comes from
+ * one whose login ended. */
 async function watchersOf(
   request: Request,
   { owner, device }: Exclude<Awaited<ReturnType<typeof senderOf>>, Response>,
@@ -1245,28 +1253,33 @@ async function watchersOf(
   // On her own login, whoever else she names only matters if a child.
   if (owner)
     return {
+      ...NOBODY,
       watchers: [owner.person, ...watchers],
       as: { owner: owner.person },
-      unchecked: false,
     }
-  if (device) {
-    const known = device.watchers(watchers)
-    return { ...known, unchecked: known.watchers.length === 0 }
-  }
-  const casa = await casaWatchers(request, watchers)
-  return { watchers: casa ?? [], unchecked: casa?.length === 0 }
+  const household = device
+    ? device.viewers(watchers)
+    : await householdViewers(request, watchers)
+  if (household === 'unknown') return UNKNOWN
+  if (household)
+    return { ...household, unchecked: household.watchers.length === 0 }
+  const visitor =
+    watchers.length === 0 && !authFromEnvironment().bringsLogin(request)
+  return visitor ? NOBODY : UNKNOWN
 }
 const takesReports = () => serverEnv().FILMES_FAILURE_REPORTS === 'on'
 
 /** Whether a client may send on its own what failed: the server takes
  * reports, and the Conta saw the strip and left the switch on (#2925). Asked
- * again as each report arrives. */
-async function reportsLeave({ watchers, asked = watchers, as }: Sender) {
-  if (!takesReports()) return false
+ * again as each report arrives. `unknown` when the server cannot say now: the
+ * device keeps it, and only a no deletes what waits there. */
+async function reportsLeave({ asked, as, unknown }: Sender) {
+  if (!takesReports() || asked === null) return false
+  if (unknown) return 'unknown'
   const leave = await appEngine().run(failureReportsLeave(asked), as)
   if (leave.exitCode === 0) return leave.output
   logEngineError(leave)
-  return false
+  return 'unknown'
 }
 
 /** Whether "Relatar problema" takes a text and an image from her (#2928). */
@@ -1343,7 +1356,7 @@ export async function keepServerFailure(
   request: string,
   caller?: Error,
 ) {
-  if (serverEnv().FILMES_FAILURE_REPORTS !== 'on') return
+  if (!takesReports()) return
   const facts = errorFacts(error)
   // Between the two, only Effect running the call.
   const stack = [
@@ -1368,12 +1381,23 @@ export async function keepServerFailure(
   } else logEngineError(kept)
 }
 
-/** The torrent the file's opaque id stands for: a browser never sees it. */
-function withTorrent(report: object & { file?: unknown }) {
+/** The torrent the file's opaque id stands for, when this server offered it
+ * for this title. The one a client says is never taken: it could name any,
+ * and repeating the failure would add it to the admin's Real-Debrid. */
+function withTorrent(report: object & { file?: unknown; film?: unknown }) {
   if (!object(report.file)) return report
-  const { id } = report.file
-  const torrent = typeof id === 'string' ? torrentOfFile(id) : undefined
-  return torrent ? { ...report, file: { ...report.file, ...torrent } } : report
+  const { infoHash: _, fileIndex: __, ...file } = report.file
+  return {
+    ...report,
+    file: { ...file, ...torrentOfFile(file.id, report.film) },
+  }
+}
+
+/** The app's newest version: its release starts from a commit of `master`,
+ * which this site already has. */
+const NEWEST = {
+  site: import.meta.env.FINDER_VERSION,
+  app: String(appVersion.code),
 }
 
 /** What she added to a report by the button: `image` is a JPEG in base64. */
@@ -1388,7 +1412,7 @@ async function wordsOf(body: Record<string, unknown>, sender: Sender) {
 
 /** `GET`: whether an automatic report may leave (`automatic`), with who was
  * watching in the query (`quem`, one each), and whether the button takes a
- * text and an image from her (`words`). `POST`: one report, with who was
+ * text and an image from her (`words`); 503 when it cannot say now. `POST`: one report, with who was
  * watching (`watchers`) beside it (`report`). With `?botao=1` she sent it
  * herself (#2928): whatever her switch says, and with `text` and `image`. */
 export async function serveFailureReports(request: Request) {
@@ -1396,12 +1420,13 @@ export async function serveFailureReports(request: Request) {
   const { searchParams } = new URL(request.url)
   if (request.method === 'GET') {
     if (from instanceof Response)
-      return reply({ automatic: false, words: false })
+      return reply({ automatic: false, words: false }, 503)
     const sender = await watchersOf(request, from, searchParams.getAll('quem'))
-    return reply({
-      automatic: await reportsLeave(sender),
-      words: await takesWords(sender),
-    })
+    const leave = await reportsLeave(sender)
+    return reply(
+      { automatic: leave === true, words: await takesWords(sender) },
+      leave === 'unknown' ? 503 : 200,
+    )
   }
   if (from instanceof Response) return from
   // No page can make a browser send a token of the app.
@@ -1409,7 +1434,7 @@ export async function serveFailureReports(request: Request) {
     return reply({}, 403)
   const button = searchParams.has('botao')
   const who = from.owner?.person ?? from.device?.id ?? ''
-  const device = `${clientIpHash(request)} ${who}`
+  const device = `${clientNetworkHash(request)} ${who}`
   const limit = button ? buttonLimit : deviceLimit
   if (limit.waiting(device, Date.now())) return reply({ error: 'busy' }, 429)
   limit.count(device, Date.now())
@@ -1419,13 +1444,15 @@ export async function serveFailureReports(request: Request) {
   // Only the server speaks for itself.
   if (!object(report) || report.client === 'server') return invalid()
   const sender = await watchersOf(request, from, body.watchers)
-  if (!(button ? takesReports() : await reportsLeave(sender)))
-    return reply({ error: 'reports_off' }, 403)
+  const leave = button ? takesReports() : await reportsLeave(sender)
+  if (leave === 'unknown') return unavailable()
+  if (!leave) return reply({ error: 'reports_off' }, 403)
   const kept = await appEngine().run(
     keepFailureReport({
       watchers: sender.watchers,
       report: withSource(withTorrent(report)),
       button: button ? await wordsOf(body, sender) : undefined,
+      newest: NEWEST,
     }),
     sender.as,
   )

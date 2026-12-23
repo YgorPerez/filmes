@@ -5,7 +5,6 @@ import {
   childBirthYearSet,
   failure,
   failureNews,
-  failureReports,
   failures,
   keepFailureReport,
   sendFailureNews,
@@ -16,6 +15,7 @@ import {
   type RunOptions,
 } from '../../src/index.ts'
 import { asAdmin, signUp } from '../data/accounts.ts'
+import { keptReports } from './kept.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
 // Falhas (#2927): the Relatórios de falha joined by what failed technically, with a state that outlives them.
@@ -277,17 +277,17 @@ test('the same again within minutes only counts; another title, Conta or failure
     count: 8,
     accounts: 1,
   })
-  expect(await f.ok(failureReports, {}, admin)).toHaveLength(4)
+  expect(await keptReports(f, admin)).toHaveLength(4)
 })
 
 test('a flood drops its own oldest reports, and stops making new failures for the day', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)
-  limits(f, { kept: 4, new_failures_per_day: 2 })
+  limits(f, { kept: 4, nameless_failures_per_day: 2 })
   const quiet = await keep(f, { code: 'no_source' })
   for (let n = 0; n < 9; n++) await keep(f, { film: `tt900010${n}` })
 
-  const kept = await f.ok(failureReports, {}, admin)
+  const kept = await keptReports(f, admin)
   expect(kept.map((r) => r.report.film)).toEqual([
     'tt9000108',
     'tt9000107',
@@ -297,16 +297,102 @@ test('a flood drops its own oldest reports, and stops making new failures for th
   expect(kept.at(-1)!.id).toBe(quiet.id)
   expect((await f.ok(failures, {}, admin)).map((x) => x.count)).toEqual([9, 1])
 
-  const invented = keepFailureReport({
+  const another = keepFailureReport({
     watchers: [],
-    report: { ...REPORT, code: 'invented' },
+    report: { ...REPORT, code: 'media_silent' },
   })
-  expect(await f.run(invented)).toMatchObject({
+  expect(await f.run(another)).toMatchObject({
     output: { error: { code: 'rate_limited' } },
   })
   // The ones it knows still count, and tomorrow has room.
   expect((await keep(f, { code: 'no_source' })).failure).toBe(quiet.failure)
-  await f.ok(invented, { FILMES_HOJE: '2026-11-21' })
+  await f.ok(another, { FILMES_HOJE: '2026-11-21' })
+})
+
+test('nameless reports keep out neither a Conta’s nor the server’s, and the admins hear of a few a day', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const lia = await signUp(f, 'lia-sub', 'Lia Nova')
+  limits(f, { nameless_failures_per_day: 3, nameless_pushes_per_day: 2 })
+  const media = (n: number) => ({ code: `media_error_${n}` })
+  const told = []
+  for (const n of [1, 2, 3]) told.push((await keep(f, media(n))).news?.code)
+  expect(told).toEqual(['media_error_1', 'media_error_2', undefined])
+  expect(
+    await f.run(
+      keepFailureReport({ watchers: [], report: { ...REPORT, ...media(4) } }),
+    ),
+  ).toMatchObject({ output: { error: { code: 'rate_limited' } } })
+
+  expect((await keep(f, media(4), lia.as)).news).toMatchObject({ state: 'new' })
+  const server = { client: 'server', operation: 'request', code: 'error' }
+  expect((await keep(f, server)).news).toMatchObject({ state: 'new' })
+  // The one nobody was told of is, once a Conta meets it too.
+  expect((await keep(f, media(3))).news).toBeNull()
+  expect((await keep(f, media(3), lia.as)).news).toMatchObject({ state: 'new' })
+  expect((await keep(f, media(3), lia.as)).news).toBeNull()
+
+  // A fixed one that a nameless report brings back past the day's few waits the same way.
+  const { failure: id } = await keep(f, media(1))
+  limits(f, { nameless_pushes_per_day: 1 })
+  await f.ok(setFailureState(id, { state: 'fixed', version: V1 }), {}, admin)
+  expect((await keep(f, { ...media(1), version: V2 })).news).toBeNull()
+  expect((await f.ok(failure(id), {}, admin))!.state).toBe('returned')
+  const met = await keep(f, { ...media(1), version: V2 }, lia.as)
+  expect(met.news).toMatchObject({ state: 'returned', fixedIn: V1 })
+})
+
+test('a code no client has is `error`, and an engine no browser has is none, so inventing them makes no new failure', async () => {
+  const f = useFixture()
+  limits(f, { nameless_pushes_per_day: 20 })
+  const first = await keep(f, { code: 'bruno_lima', device: { engine: 'x' } })
+  expect(first.news).toMatchObject({ code: 'error', engine: undefined })
+  const again = { film: 'tt9000301', device: { engine: 'y' } }
+  for (const said of [
+    { code: 'invented' },
+    { code: 'media_invented' },
+    { code: 'media_error_9' },
+  ])
+    expect((await keep(f, { ...again, ...said })).failure).toBe(first.failure)
+  for (const code of [
+    'media_decoder_init_failed',
+    'media_io_network_connection_failed',
+    'torrent_unavailable',
+    'network_timeout',
+    'preview_incompatible',
+  ])
+    expect((await keep(f, { code })).news).toMatchObject({ code })
+})
+
+test('a version of no such form, or later than the newest there is, is not said and brings nothing back', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const newest = { site: V2, app: '1106' }
+  const from = async (report: object) => {
+    const said = { ...REPORT, ...report }
+    return f.ok(keepFailureReport({ watchers: [], report: said, newest }))
+  }
+  const site = await from({ version: V1 })
+  const app = await from({ client: 'phone', version: '1105' })
+  for (const [{ failure: id }, version] of [
+    [site, V1],
+    [app, '1105'],
+  ] as const)
+    await f.ok(setFailureState(id, { state: 'fixed', version }), {}, admin)
+  for (const version of ['zzz', '99999999.999999-aaaaaaaaa', V3, '1106', '9'])
+    expect((await from({ version })).news).toBeNull()
+  for (const version of ['zzz', '1107', '1106+z', V2])
+    expect((await from({ client: 'phone', version })).news).toBeNull()
+  expect(await f.ok(failure(site.failure), {}, admin)).toMatchObject({
+    lastVersion: V1,
+    state: 'fixed',
+  })
+  expect((await from({ version: V2 })).news).toMatchObject({
+    state: 'returned',
+  })
+  expect((await from({ client: 'phone', version: '1106' })).news).toMatchObject(
+    { state: 'returned' },
+  )
 })
 
 const browser = (name: string) => ({

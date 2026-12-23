@@ -140,13 +140,16 @@ test('a page that cannot load what sends the failure leaves it for the next one,
     route.abort(),
   )
   await page.goto('/voce')
-  await expect.poll(waiting).toContain('"code":"error"')
-  expect(await waiting()).not.toContain('SEGREDO')
+  await expect.poll(waiting).toContain('"raw":')
 
   await context.unroute('**/assets/web-failure-report-*.js')
   const sent = reportSent(page)
   await page.goto('/voce')
   expect((await sent).status()).toBe(204)
+  // What the error said stayed on the device, and is gone from it.
+  const body = (await sent).request().postData()
+  expect(body).toContain('"code":"type_error"')
+  expect(body).not.toContain('SEGREDO')
   await expect.poll(waiting).toBeNull()
 
   // Where every sign-out ends.

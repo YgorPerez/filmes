@@ -22,7 +22,7 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     }
 
     /** Whose login says who was there. */
-    enum class Login { CASA, CONTA, GUEST }
+    enum class Login { HOUSEHOLD, ACCOUNT, GUEST }
 
     private fun read() = runCatching { records.read(WAITING_FAILURES)?.let(::JSONObject) }.getOrNull() ?: JSONObject()
 
@@ -40,8 +40,8 @@ internal class WaitingFailures(private val records: DeviceRecords) {
 
     /** What tells one login from the next: the Casa's token, and the number this phone's sign-in got. */
     private fun owner(login: Login) = when (login) {
-        Login.CASA -> records.read(0)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
-        Login.CONTA -> records.read(PERSONAL_SLOT)?.let { JSONObject(it).getString("client") }
+        Login.HOUSEHOLD -> records.read(0)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
+        Login.ACCOUNT -> records.read(PERSONAL_SLOT)?.let { JSONObject(it).getString("client") }
         Login.GUEST -> ""
     }
 
@@ -66,9 +66,9 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     /** Whose login answers for [people]: the Casa's for its profiles, else her own Conta's. */
     fun loginOf(people: List<String>, guest: Boolean) = when {
         guest -> Login.GUEST
-        people.isNotEmpty() && owner(Login.CASA) != null -> Login.CASA
-        owner(Login.CONTA) != null -> Login.CONTA
-        owner(Login.CASA) != null -> Login.CASA
+        people.isNotEmpty() && owner(Login.HOUSEHOLD) != null -> Login.HOUSEHOLD
+        owner(Login.ACCOUNT) != null -> Login.ACCOUNT
+        owner(Login.HOUSEHOLD) != null -> Login.HOUSEHOLD
         else -> Login.GUEST
     }
 

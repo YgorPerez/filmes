@@ -41,9 +41,10 @@ function useFailedRequests() {
     if (!('PerformanceObserver' in window)) return
     const requests = new PerformanceObserver((list) => {
       for (const entry of list.getEntries())
+        // A report that failed is no failure to report.
         for (const { name, description } of (entry as PerformanceResourceTiming)
           .serverTiming ?? [])
-          if (name === 'failure')
+          if (name === 'failure' && !entry.name.includes('/api/falhas'))
             reportFailure({
               operation: 'page',
               code: 'server_error',

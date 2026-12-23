@@ -45,8 +45,9 @@ export function serverFailed(error: unknown, caller?: Error): string {
   if (current?.failed) return current.failed
   const request = randomUUID()
   if (isCancelled(error) || current?.signal?.aborted) return request
-  if (current) current.failed = request
+  // Nor does its answer say so (`Server-Timing`): the page would report it, and that report fail the same way.
   if (current?.reports) return request
+  if (current) current.failed = request
   // Keeping it runs as a request that already failed, or it could report
   // itself.
   void withFailureScope(async () => keepFailure?.(error, request, caller), {

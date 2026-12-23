@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
-import { Clock, Effect } from 'effect'
+import { Clock, DateTime, Effect } from 'effect'
 import { titleAndYear } from '../catalog/search.ts'
 import {
   accountById,
@@ -11,11 +11,16 @@ import { accountLimits } from '../data/yaml.ts'
 import { groupLimit } from '../households/child-limit.ts'
 import { requireAdmin } from '../households/playback-gate.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { engineError } from '../runtime/EngineError.ts'
+import { engineError, TIME_ZONE } from '../runtime/EngineError.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { failureReportOf, reportText, type FailureReport } from './fields.ts'
+import {
+  failureReportOf,
+  reportText,
+  type FailureReport,
+  type NewestVersions,
+} from './fields.ts'
 import { bareJpeg } from './image.ts'
 import { joinFailure } from './join.ts'
 import { withReports } from './store.ts'
@@ -71,7 +76,7 @@ const repeated = (
 const ofRequest = (db: DatabaseSync, { client, request }: FailureReport) => {
   if (client === 'server' || request === undefined) return undefined
   const failure = db
-    .prepare(`SELECT failure FROM reports WHERE report ->> 'request' = ?`)
+    .prepare('SELECT failure FROM requests WHERE request = ?')
     .get(request)?.['failure']
   return failure === undefined
     ? undefined
@@ -88,6 +93,26 @@ const makeRoom = (db: DatabaseSync, most: number) =>
     )
     .run(most)
 
+/** The server failed `request`, counted in `failure`: its page may say so
+ * too. The oldest of `most` go. */
+const keepRequest = (
+  db: DatabaseSync,
+  request: string,
+  failure: number,
+  day: string,
+  most: number,
+) => {
+  db.prepare('INSERT OR IGNORE INTO requests VALUES (?, ?, ?)').run(
+    request,
+    failure,
+    day,
+  )
+  db.prepare(
+    `DELETE FROM requests WHERE (SELECT COUNT(*) FROM requests) > ? AND request =
+       (SELECT request FROM requests ORDER BY day LIMIT 1)`,
+  ).run(most)
+}
+
 /** Past `most` images, whoever has the most loses her oldest, and the report
  * stays. Everyone without a Conta counts as one. */
 const makeImageRoom = (db: DatabaseSync, most: number) =>
@@ -98,6 +123,19 @@ const makeImageRoom = (db: DatabaseSync, most: number) =>
           GROUP BY account ORDER BY COUNT(*) DESC LIMIT 1)`,
     )
     .run(most)
+
+const DAY_MS = 86_400_000
+
+/** How many midnights passed between two instants, on the clock of `today`. */
+const daysSince = (then: number, now: number) => {
+  const day = (time: number) =>
+    Date.parse(
+      DateTime.formatIsoDate(
+        DateTime.setZoneNamedUnsafe(DateTime.makeUnsafe(time), TIME_ZONE),
+      ),
+    )
+  return Math.round((day(now) - day(then)) / DAY_MS)
+}
 
 /** What someone adds to a report by "Relatar problema" (#2928). */
 interface Words {
@@ -111,14 +149,16 @@ interface Words {
  * checked by the edge; none for someone it does not know. Gives the number of
  * the report, or of the one it repeats, and what the admins are told
  * (`sendFailureNews`). With `button`, she sent it herself: it is kept even if
- * it repeats another, with her text and image unless a child watched. */
+ * it repeats another, with her text and image unless a child watched. `newest`
+ * are the versions that exist: a report of a later one says none. */
 export const keepFailureReport = Effect.fnUntraced(function* (input: {
   readonly watchers: readonly string[]
   readonly report: unknown
   readonly button?: Words | undefined
+  readonly newest?: NewestVersions | undefined
 }) {
   const { button } = input
-  const said = failureReportOf(input.report)
+  const said = failureReportOf(input.report, input.newest)
   if (said === undefined)
     return yield* engineError('invalid_usage', 'relatório de falha inválido')
   const words =
@@ -142,29 +182,30 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   const kept = yield* withReports(today, (db) => {
     const joined =
       ofRequest(db, report) ??
-      joinFailure(
-        db,
-        report,
+      joinFailure(db, report, {
         today,
-        limits.new_failures_per_day,
-        report.client === 'server' || account !== null,
-      )
+        limits,
+        vouched: report.client === 'server' || account !== null,
+      })
     if (joined === null) return null
+    if (report.client === 'server' && report.request)
+      keepRequest(db, report.request, joined.failure, today, limits.kept)
     const since = iso(now - REPEAT_MS)
     const same = repeated(db, joined.failure, account, report, since)
-    if (same !== undefined && !button) {
-      // The page's own report of the newest request is on its way.
-      if (report.client === 'server' && report.request)
-        db.prepare(
-          `UPDATE reports SET report = json_set(report, '$.request', ?) WHERE id = ?`,
-        ).run(report.request, same)
-      return { id: Number(same), ...joined }
-    }
+    if (same !== undefined && !button) return { id: Number(same), ...joined }
     const { lastInsertRowid } = db
       .prepare(
-        'INSERT INTO reports (day, at, account, report, failure) VALUES (?, ?, ?, ?, ?)',
+        `INSERT INTO reports (day, at, account, report, failure)
+         VALUES (date(?, ?), ?, ?, ?, ?)`,
       )
-      .run(today, iso(now), account, JSON.stringify(report), joined.failure)
+      .run(
+        today,
+        `-${daysSince(now - (report.waited ?? 0), now)} days`,
+        iso(now),
+        account,
+        JSON.stringify(report),
+        joined.failure,
+      )
     if (image) {
       db.prepare('INSERT INTO images VALUES (?, ?)').run(lastInsertRowid, image)
       makeImageRoom(db, limits.images_kept)
@@ -252,16 +293,6 @@ export const readReport = Effect.fnUntraced(function* (
 })
 
 export const admin = requireAdmin('só um admin lê os relatórios de falha')
-
-/** The newest reports, for an admin. */
-export const failureReports = Effect.gen(function* () {
-  yield* admin
-  const { today } = yield* Run
-  const rows = yield* withReports(today, (db) =>
-    db.prepare('SELECT * FROM reports ORDER BY id DESC LIMIT 50').all(),
-  )
-  return yield* Effect.forEach(rows, readReport)
-})
 
 /** One report by its number, for an admin, with its image (a JPEG, in
  * base64); null once it is deleted. */

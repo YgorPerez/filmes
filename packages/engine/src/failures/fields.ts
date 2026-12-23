@@ -27,6 +27,12 @@ const upTo =
 const flag: Read<boolean> = (value) =>
   typeof value === 'boolean' ? value : undefined
 
+/** As `upTo`, and `max` for what is over it. */
+const atMost =
+  (max: number): Read<number> =>
+  (value) =>
+    typeof value === 'number' && value > max ? max : upTo(max)(value)
+
 /** At most `max` items; the ones out of form are left out. */
 const listOf =
   <A>(read: Read<A>, max: number): Read<A[]> =>
@@ -122,6 +128,31 @@ const version = matching(
   /^(?=.{1,40}$)[a-z\d]{1,15}(?:\.[a-z\d]{1,15}){0,2}(?:[+-][a-z\d]{1,15})?$/i,
 )
 export const isVersion = (value: string) => version(value) !== undefined
+
+/** The newest version of each client that exists: the site on the air, and
+ * the app of its commit. */
+export interface NewestVersions {
+  readonly site?: string | undefined
+  readonly app?: string | undefined
+}
+
+/** The site's is the time and the hash of its commit (`siteVersion`), the
+ * app's its version code. */
+const SITE_VERSION = /^20\d{6}\.\d{6}-[\da-f]{9}$/
+const APP_VERSION = /^[1-9]\d{0,6}$/
+
+/** The version a report may say: one in its client's form and that exists.
+ * A made-up later one would bring a fixed Falha back. */
+const versionOf = (
+  { client, version: said }: Pick<Reported, 'client' | 'version'>,
+  { site, app }: NewestVersions,
+) => {
+  const isApp = client === 'phone' || client === 'tv'
+  if (said === undefined || !(isApp ? APP_VERSION : SITE_VERSION).test(said))
+    return undefined
+  if (isApp) return app && Number(said) > Number(app) ? undefined : said
+  return site && SITE_VERSION.test(site) && said > site ? undefined : said
+}
 const DAY_MS = 86_400_000
 
 /** One of the last steps before the failure, oldest first. */
@@ -165,6 +196,28 @@ const ERRORS =
 const CRASHES =
   /^(?:native_crash|not_responding|(?:(?:null_pointer|illegal_(?:state|argument)|(?:array_|string_)?index_out_of_bounds|class_(?:cast|not_found)|concurrent_modification|unsupported_operation|number_format|arithmetic|no_such_element|uninitialized_property_access|runtime|security|interrupted|execution|cancellation|rejected_execution|timeout|io|file_not_found|socket|json|sq_?lite\w{0,30}|bad_token|dead_object|dead_system|transaction_too_large|remote|activity_not_found|resources_not_found|not_found|inflate|key_store|codec|playback)_)?exception|(?:out_of_memory|stack_overflow|no_such_(?:method|field)|no_class_def_found|unsatisfied_link|exception_in_initializer|assertion|linkage|verify|abstract_method|not_implemented)_error)$/
 
+/** Why a play failed (`web-player.ts`, `playback-recovery.ts` and the app's
+ * PlaybackRecovery.kt): what the resolver or the network answered, and what
+ * the player saw. */
+const PLAYBACK =
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent)|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+
+/** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
+const MEDIA3 =
+  /^media_(?:invalid_(?:state|error_code)|custom_error_code|bad_value|permission_denied|not_supported|disconnected|authentication_expired|premium_account_required|concurrent_stream_limit|parental_control_restricted|not_available_in_region|skip_limit_reached|setup_required|end_of_playlist|content_already_playing|unspecified|remote_error|behind_live_window|timeout|failed_runtime_check|io_(?:unspecified|network_connection_(?:failed|timeout)|invalid_http_content_type|bad_http_status|file_not_found|no_permission|cleartext_not_permitted|read_position_out_of_range)|parsing_(?:container|manifest)_(?:malformed|unsupported)|decoder_(?:init|query)_failed|decoding_(?:failed|format_(?:exceeds_capabilities|unsupported)|resources_reclaimed)|audio_track_(?:offload_)?(?:init|write)_failed|drm_(?:unspecified|scheme_unsupported|provisioning_failed|content_error|license_(?:acquisition_failed|expired)|disallowed_operation|system_error|device_revoked)|video_frame_process(?:or_init|ing)_failed)$/
+
+/** Why a Download did not end (PhoneDownloads.kt), besides what a play's
+ * request may answer. */
+const DOWNLOAD =
+  /^(?:download_(?:queue|failed)|unsupported_video|file_refused)$/
+
+/** The codes of each operation; any other is `error`. */
+const CODES: Readonly<Record<string, readonly RegExp[]>> = {
+  playback: [PLAYBACK, MEDIA3],
+  download: [PLAYBACK, DOWNLOAD],
+  crash: [ERRORS, CRASHES],
+}
+
 const report = shape({
   /** Who sends it; `server` is only the server itself. */
   client: oneOf(['site', 'phone', 'tv', 'server']),
@@ -203,10 +256,10 @@ const report = shape({
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
   /** How long it waited on the device before it left, in milliseconds. */
-  waited: upTo(31 * DAY_MS),
+  waited: atMost(31 * DAY_MS),
   /** How many times it failed before it left. */
   times: upTo(100),
-  /** The client's version; a newer one of the same client sorts after it. */
+  /** The client's version, in its own form (`versionOf`). */
   version,
   film: title,
   episodeId: title,
@@ -249,7 +302,7 @@ const report = shape({
     network: oneOf(['wifi', 'cellular', 'wired', 'unknown']),
     browser: code,
     browserVersion: numbers,
-    engine: code,
+    engine: oneOf(['blink', 'webkit', 'gecko']),
     system: code,
     systemVersion: numbers,
   }),
@@ -267,15 +320,20 @@ export type FailureReport = Reported &
 
 /** What may be kept of `value`, or undefined when it does not say who
  * reports, what was being done and why it failed. */
-export const failureReportOf = (value: unknown): FailureReport | undefined => {
+export const failureReportOf = (
+  value: unknown,
+  newest: NewestVersions = {},
+): FailureReport | undefined => {
   const kept = report(value)
   if (!kept?.client || !kept.operation || !kept.code) return undefined
-  if (
-    kept.operation !== 'playback' &&
-    kept.operation !== 'download' &&
-    !ERRORS.test(kept.code) &&
-    !(kept.operation === 'crash' && CRASHES.test(kept.code))
-  )
-    return { ...kept, code: 'error' } as FailureReport
-  return kept as FailureReport
+  const { client, operation, code: said, version: _, ...rest } = kept
+  const known = CODES[operation] ?? [ERRORS]
+  const from = versionOf(kept, newest)
+  return {
+    client,
+    operation,
+    code: known.some((codes) => codes.test(said)) ? said : 'error',
+    ...(from && { version: from }),
+    ...rest,
+  }
 }

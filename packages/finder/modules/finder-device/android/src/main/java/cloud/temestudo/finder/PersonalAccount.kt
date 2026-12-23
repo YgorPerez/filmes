@@ -233,6 +233,8 @@ internal class PersonalAccount(
         pending = null
         val tokens = saved()
         records.write(PERSONAL_SLOT, null)
+        // Her reports that wait here go with her (#2935).
+        WaitingFailures(records).prune()
         if (tokens != null) try {
             send("/oauth/revoke", form("token" to tokens.getString("refresh"), "client_id" to tokens.getString("client")))
         } catch (_: IOException) {
