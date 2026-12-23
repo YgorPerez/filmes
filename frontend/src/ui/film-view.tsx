@@ -42,7 +42,6 @@ import {
 import { Hint, PageHeader } from './ds/page-head'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { Stars, StarScale } from './ds/star-scale'
-import { noteWithConfidence } from './ds/nota'
 import { sessionSourceText, ownSourceText } from './account-labels'
 import {
   buttonClass,
@@ -257,16 +256,35 @@ type PredictedEntry = {
   slug: string
   /** "Você" or her name. */
   label: string
-  /** "8,3". */
-  text: string
-  /** How sure it is, 0 to 1 (#1702): "8,3 (84%)". */
+  /** 1 to 10. */
+  value: number
+  /** How sure it is, 0 to 1 (#1702). */
   confidence?: number
 }
 
-const shownText = (entry: PredictedEntry) =>
-  noteWithConfidence(entry.text, entry.confidence)
+/** "84%", or nothing when the version did not keep how sure it is. */
+const sureness = (confidence?: number) =>
+  confidence === undefined ? '' : ` (${Math.round(confidence * 100)}%)`
 
-/** The "previsto" line where each name opens her panel below it: "previsto · Você 8,3 · Iara 7,1 · como chegamos nisso?
+/** One Nota prevista on the line: "★ 4 (84%)", in the aisle light. */
+function PredictedStars({
+  who,
+  value,
+  confidence,
+}: {
+  who: string
+  value: number
+  confidence?: number
+}) {
+  return (
+    <span className="font-semibold whitespace-nowrap text-mark-ink">
+      <Stars rating={value} predicted who={who} confidence={confidence} />
+      <span aria-hidden="true">{sureness(confidence)}</span>
+    </span>
+  )
+}
+
+/** The "previsto" line where each name opens her panel below it: "previsto · Você ★ 4 · Iara ★ 3,5 · como chegamos nisso?
  * Toque no nome.", the last sentence on the Cartaz's first card only (#1405). The number is the app's reading, in the aisle
  * light's ink, outside the button (mark-ink never on a button); the invitation is said once, at the end (#1349). */
 function ExplainedPredicted({
@@ -297,14 +315,21 @@ function ExplainedPredicted({
               type="button"
               aria-expanded={shown?.person === entry.slug}
               aria-controls={shown?.person === entry.slug ? panel : undefined}
-              aria-label={BREAKDOWN.open(entry.label, shownText(entry))}
+              aria-label={BREAKDOWN.open(
+                entry.label,
+                starsLabel(entry.value) + sureness(entry.confidence),
+              )}
               onClick={() => toggle(entry.slug, film)}
               className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
               {entry.label}
             </button>{' '}
-            <span aria-hidden="true" className="font-semibold text-mark-ink">
-              {shownText(entry)}
+            <span aria-hidden="true">
+              <PredictedStars
+                who={entry.label}
+                value={entry.value}
+                confidence={entry.confidence}
+              />
             </span>
           </span>
         ))}
@@ -622,7 +647,7 @@ type PredictedProps = {
   explain?: boolean
 }
 
-/** Each Presente's Nota prevista, in the people's order, under the title of "Por que": "previsto · Ana 8,3 (84%) · Iara 7,1
+/** Each Presente's Nota prevista, in the people's order, under the title of "Por que": "previsto · Ana ★ 4 (84%) · Iara ★ 3,5
  * (60%)", the numbers in the aisle light's ink, each with how sure it is when the version kept its spread (#1702). Her name
  * carries the hint of how many taste neighbours back it, when the version kept it; where the page gives a loader (#651), it
  * opens "Como chegamos nisso" instead, unless `explain` is off (the Cartaz card, #1644). A Presente with no Nota prevista is
@@ -649,7 +674,7 @@ export function Predicted({
         entries={shown.map(({ person, rating }) => ({
           slug: person.slug,
           label: person.label,
-          text: rating.text,
+          value: rating.value,
           ...(rating.confidence !== undefined && {
             confidence: rating.confidence,
           }),
@@ -674,9 +699,11 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            <span className="font-semibold whitespace-nowrap text-mark-ink">
-              {noteWithConfidence(rating.text, rating.confidence)}
-            </span>
+            <PredictedStars
+              who={person.label}
+              value={rating.value}
+              confidence={rating.confidence}
+            />
           </span>
         )
       })}

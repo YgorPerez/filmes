@@ -18,14 +18,17 @@ function DropdownMenuContent({
   sideOffset = 8,
   className,
   theme,
+  container,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'> & {
     /** The room of the screen it opened in (`data-theme`). */
     theme?: string
+    /** Where it is drawn: the body when absent. */
+    container?: HTMLElement
   }) {
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={container}>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}

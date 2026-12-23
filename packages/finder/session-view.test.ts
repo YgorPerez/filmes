@@ -179,7 +179,12 @@ void test('the phone and remote preview the proposed rating in each direction', 
     [sides.up, sides.right, sides.left, sides.down].map((vote) =>
       voteLabel(vote, 'proposal'),
     ),
-    ['Gostei muito · 9', 'Gostei · 7', 'Não gostei · 4', 'Odiei · 2'],
+    [
+      'Gostei muito · 4,5\u00a0estrelas',
+      'Gostei · 3,5\u00a0estrelas',
+      'Não gostei · 2\u00a0estrelas',
+      'Odiei · 1\u00a0estrela',
+    ],
   )
   assert.equal(voteLabel('love', 'reaction'), 'Gostei muito')
 })
@@ -221,7 +226,12 @@ void test('Por que para nós includes only catalog facts and the shared exceptio
 void test('direct answers run from hate to love, with a separate rewatch decision', () => {
   assert.deepEqual(
     reactionOptions('proposal').map((o) => o.label),
-    ['Odiei · 2', 'Não gostei · 4', 'Gostei · 7', 'Gostei muito · 9'],
+    [
+      'Odiei · 1\u00a0estrela',
+      'Não gostei · 2\u00a0estrelas',
+      'Gostei · 3,5\u00a0estrelas',
+      'Gostei muito · 4,5\u00a0estrelas',
+    ],
   )
   assert.deepEqual(
     reactionOptions('reaction').map((o) => o.label),

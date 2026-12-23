@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen } from './screen.fixture'
@@ -74,5 +74,48 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
     await expect(
       canvasElement.querySelector('main :is(a, button)[class~="bg-brand"]'),
     ).toBeNull()
+  },
+}
+
+/** Filtros opens on Rápidos, the row's quick filters over the draft, and
+ * the main facets as chips (#2969): a tap on one shows in both. */
+export const Filters: StoryObj<typeof GalleryScreen> = {
+  args: Filtered.args,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: /^Filtros/ }),
+    )
+    const dialog = await within(document.body).findByRole(
+      'dialog',
+      { name: 'Filtros' },
+      { timeout: 10_000 },
+    )
+    const quick = within(
+      within(dialog).getByRole('region', { name: 'Rápidos' }),
+    )
+    await expect(
+      quick.getAllByRole('button', { name: /^Gênero · 2/ })[0],
+    ).toBeInTheDocument()
+    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    // A menu opens over the sheet, once it is up, and leaves it open.
+    await Promise.all(dialog.getAnimations().map((move) => move.finished))
+    await userEvent.click(quick.getByRole('button', { name: 'Nota mínima' }))
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: '7 ou mais' }),
+    )
+    await waitFor(() =>
+      expect(quick.getByRole('button', { name: 'Nota 7+' })).toBeVisible(),
+    )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Comédia' }),
+    )
+    await waitFor(() =>
+      expect(
+        quick.getAllByRole('button', { name: /^Gênero · 3/ })[0],
+      ).toBeInTheDocument(),
+    )
   },
 }

@@ -1,6 +1,7 @@
 import { saveEdit } from '#/content/edits'
 import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import { filmActionPath, filmSearch, UNSEE_UNDO_MS } from '#/content/person-action'
+import { starsLabel } from '@filmes/finder/stars'
 import type { CardSends, MarkedFilm } from './card-marks'
 import { FILM_ACTIONS } from './film-declared'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
@@ -269,7 +270,7 @@ export const SEEN_CHECK = {
   tileRating: (rating: string | undefined) =>
     rating === undefined || rating === ''
       ? 'Dar nota'
-      : `Nota ${rating} · mudar`,
+      : `${starsLabel(Number(rating))} · mudar`,
   /** Over the marked films' Notas, under the grid (#1226): a film goes
    * with its Nota only (#1542). */
   ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o filme não vai.',

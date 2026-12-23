@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { cn } from './cn'
 import { Choice, label, link } from './access'
@@ -12,12 +12,23 @@ import {
   clearAll,
   clearFacet,
   facetOn,
-  facetRows,
   facetValues,
+  firstScreen,
+  QUICK_FACETS,
   toggleRow,
+  type FacetRow,
+  type FacetValue,
   type ValueContext,
 } from './filter-facets'
-import { CYCLE_WORDS, stateWord } from './filter-cycle'
+import { CYCLE_WORDS, stateWord, type TriState } from './filter-cycle'
+import {
+  FILTER_WORDS,
+  OPEN_VALUES,
+  openValues,
+  type FacetSummary,
+} from './filter-navigation'
+import { Seat } from './explore-chips'
+import { EXPLORE_WORDS, type ExploreQuickChip } from './explore-chrome'
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
@@ -29,8 +40,9 @@ import { Separator } from './ui/separator'
 
 // The filters on the phone and the TV (#2770, spec #2709 D7): two full
 // screens, each a route of its own over Explorar (`/explorar/filtros` and
-// `/explorar/filtros/<faceta>`). The first lists the facets, each with a line
-// of what it has on; a facet's screen has its values as chips, each press a
+// `/explorar/filtros/<faceta>`). The first (#2969) opens on Rápidos, the
+// row's quick filters, then the main facets as chips, then Mais filtros, a
+// row per facet left with what it has on; a facet's screen has its values as chips, each press a
 // step of the cycle (#2941: include, exclude, off), and a field that narrows
 // a long list or finds what a large one does not list (people, tags). Back
 // goes up one level (back.ts). The foot keeps the screen's one velvet, Ver N
@@ -41,6 +53,8 @@ import { Separator } from './ui/separator'
 
 export type FilterScreenProps = {
   groups: readonly Group[]
+  /** The row's quick chips, for Rápidos (#2969). */
+  quick?: readonly ExploreQuickChip[]
   draft: FilterDraft
   /** The facet open; none on the facets' screen. */
   facet?: string
@@ -51,14 +65,15 @@ export type FilterScreenProps = {
   upTo?: boolean
   context: ValueContext
   change: (filters: Filters, found?: readonly Option[]) => void
-  open: (facet: string) => void
+  /** Opens a facet; `from`, what the TV's focus comes back to. */
+  open: (facet: string, from: string) => void
   back: () => void
   apply: () => void
   find: (field: string, query: string) => Promise<Option[]>
 }
 
 export function FilterScreen(props: FilterScreenProps) {
-  const { groups, facet, television, back, draft } = props
+  const { groups, facet, television, back } = props
   const group =
     facet === undefined ? undefined : groups.find((g) => g.key === facet)
   const [frame] = useState(pageFrame)
@@ -93,7 +108,7 @@ export function FilterScreen(props: FilterScreenProps) {
         contentContainerStyle={{
           padding: television ? theme.spacing.gutterWide : theme.spacing.gutter,
           paddingTop: television ? 24 : 16,
-          gap: 16,
+          gap: group ? 16 : theme.spacing.section,
           maxWidth: television ? 960 : undefined,
         }}
       >
@@ -101,7 +116,7 @@ export function FilterScreen(props: FilterScreenProps) {
           {group ? (
             <FacetPage {...props} group={group} />
           ) : (
-            <Facets {...props} preferred={draft.last} />
+            <Facets {...props} />
           )}
         </PageFrameContext>
       </ScrollView>
@@ -110,19 +125,131 @@ export function FilterScreen(props: FilterScreenProps) {
   )
 }
 
-/** The first screen: a row per facet, its title and what is on. */
-function Facets({
+/** The first screen (#2969): Rápidos, the main facets open as chips, and
+ * Mais filtros, a row per facet left. */
+function Facets(props: FilterScreenProps) {
+  const { groups, draft, quick, television, open } = props
+  const screen = firstScreen(groups, draft.filters, draft.found, quick)
+  // The TV comes back to what she left: a chip of Rápidos, an open facet's
+  // Ver todos, or a row.
+  const spots = [
+    ...screen.quick.map((chip) => quickSpot(QUICK_FACETS[chip.id])),
+    ...screen.main.map((group) => allSpot(group.key)),
+    ...screen.rows.map((row) => row.key),
+  ]
+  const focus = spots.find((spot) => spot === draft.last) ?? spots[0]
+  const starts = (spot: string) => television && spot === focus
+  return (
+    <>
+      {screen.quick.length > 0 && (
+        <View className="gap-2">
+          <SectionHead title={EXPLORE_WORDS.quick} />
+          <View className="flex-row flex-wrap gap-2">
+            {screen.quick.map((chip) => {
+              const facet = QUICK_FACETS[chip.id]
+              return (
+                <Seat
+                  key={chip.id}
+                  selected={chip.on}
+                  preferred={starts(quickSpot(facet))}
+                  label={chip.text}
+                  onPress={() => open(facet, quickSpot(facet))}
+                >
+                  {chip.text} ›
+                </Seat>
+              )
+            })}
+          </View>
+        </View>
+      )}
+      {screen.main.map((group) => (
+        <OpenFacet
+          key={group.key}
+          {...props}
+          group={group}
+          preferred={starts(allSpot(group.key))}
+        />
+      ))}
+      <View className="gap-2">
+        <SectionHead
+          title={EXPLORE_WORDS.moreFilters}
+          note={screen.more > 0 ? FILTER_WORDS.moreOn(screen.more) : undefined}
+        />
+        <FacetRows {...props} rows={screen.rows} starts={starts} />
+      </View>
+    </>
+  )
+}
+
+/** Where the TV's focus was: a chip of Rápidos, or an open facet. */
+const quickSpot = (facet: string) => 'quick:' + facet
+const allSpot = (facet: string) => 'all:' + facet
+
+/** A section's title and, beside it, how many are on in it. */
+function SectionHead({ title, note }: { title: string; note?: string }) {
+  return (
+    <View className="flex-row items-baseline gap-2">
+      <Text accessibilityRole="header" className="text-title-s text-fg">
+        {title}
+      </Text>
+      {note ? <Text className="text-caption text-fg-2">{note}</Text> : null}
+    </View>
+  )
+}
+
+/** A main facet, open on the first screen: its first values and the ones
+ * on, and the way to all of them. */
+function OpenFacet({
+  group,
+  preferred,
+  ...props
+}: FilterScreenProps & { group: Group; preferred: boolean }) {
+  const { draft, context, change, open } = props
+  const values = facetValues(group, draft.filters, draft.found)
+  const count = (state: TriState) =>
+    values.filter((v) => v.state === state).length
+  const note = FILTER_WORDS.groupCount(count('include'), count('exclude'))
+  return (
+    <View className="gap-2">
+      <SectionHead title={group.title} note={note} />
+      <ValueChips
+        values={openValues(values, (v) => v.state !== 'none')}
+        press={(value) =>
+          change(chooseValue(group, draft.filters, value, context))
+        }
+      />
+      {values.length > OPEN_VALUES && (
+        <View className="-mb-3 flex-row">
+          <Choice
+            quiet
+            preferred={preferred}
+            accessibilityLabel={
+              FILTER_WORDS.showAll(values.length) + ', ' + group.title
+            }
+            onPress={() => open(group.key, allSpot(group.key))}
+          >
+            <Text className={link}>
+              {FILTER_WORDS.showAll(values.length)} ›
+            </Text>
+          </Choice>
+        </View>
+      )}
+    </View>
+  )
+}
+
+/** The facets under Mais filtros: a row each, its title and what is on. */
+function FacetRows({
   groups,
   draft,
-  television,
   change,
   open,
-  preferred,
-}: FilterScreenProps & { preferred?: string }) {
-  const rows = facetRows(groups, draft.filters, draft.found)
-  const focus = rows.some((row) => row.key === preferred)
-    ? preferred
-    : rows[0]?.key
+  rows,
+  starts,
+}: FilterScreenProps & {
+  rows: readonly FacetRow[]
+  starts: (spot: string) => boolean
+}) {
   return (
     <View>
       {rows.map((row, index) => {
@@ -134,7 +261,7 @@ function Facets({
               <Choice
                 quiet
                 checked={row.on}
-                preferred={television && row.key === focus}
+                preferred={starts(row.key)}
                 onPress={() => change(toggleRow(group, draft.filters))}
               >
                 <Text className={row.on ? link : label}>
@@ -146,23 +273,16 @@ function Facets({
               <Button
                 variant="quiet"
                 focusable
-                hasTVPreferredFocus={television && row.key === focus}
+                hasTVPreferredFocus={starts(row.key)}
                 accessibilityLabel={
-                  row.title + (row.summary ? ', ' + row.summary : '')
+                  row.title + (row.summary ? ', ' + row.summary.text : '')
                 }
-                onPress={() => open(row.key)}
+                onPress={() => open(row.key, row.key)}
                 className="flex-row items-center justify-between"
               >
                 <View className="flex-1 gap-0.5">
                   <Text className={label}>{row.title}</Text>
-                  {row.summary && (
-                    <Text
-                      numberOfLines={1}
-                      className="text-caption text-brand-ink"
-                    >
-                      {row.summary}
-                    </Text>
-                  )}
+                  {row.summary && <Picks {...row.summary} />}
                 </View>
                 <Text className="text-title-m text-fg-2" accessible={false}>
                   ›
@@ -173,6 +293,23 @@ function Facets({
         )
       })}
     </View>
+  )
+}
+
+/** What is picked in a facet, the excluded struck through. */
+function Picks({ picks, rest }: FacetSummary) {
+  return (
+    <Text numberOfLines={1} className="text-caption text-brand-ink">
+      {picks.map(({ label, excluded }, i) => (
+        <Fragment key={label}>
+          {i > 0 && ', '}
+          <Text className={excluded ? 'text-fg-2 line-through' : undefined}>
+            {label}
+          </Text>
+        </Fragment>
+      ))}
+      {rest > 0 && ` +${rest}`}
+    </Text>
   )
 }
 
@@ -188,6 +325,53 @@ const VALUE_WORDS = {
   none: label,
   include: label,
   exclude: 'text-title-s text-on-excluded',
+}
+
+/** A facet's values as chips; `first`, the TV's focus starts on the
+ * first. */
+function ValueChips({
+  values,
+  press,
+  first = false,
+}: {
+  values: readonly FacetValue[]
+  press: (value: string) => void
+  first?: boolean
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {values.map((v, index) => (
+        <Button
+          key={v.value}
+          size="seat"
+          className="flex-row gap-1.5"
+          focusable
+          selected={v.state === 'include'}
+          excluded={v.state === 'exclude'}
+          hasTVPreferredFocus={first && index === 0}
+          onPress={() => press(v.value)}
+          accessibilityState={{ selected: v.state === 'include' }}
+          accessibilityLabel={v.label + stateWord(v.state)}
+          // The chip keeps the focus, and only its name says the new state.
+          accessibilityLiveRegion="polite"
+        >
+          {v.state !== 'none' && (
+            <Text className={VALUE_WORDS[v.state]}>
+              {v.state === 'exclude' ? '⊘' : '✓'}
+            </Text>
+          )}
+          <Text
+            className={cn(
+              VALUE_WORDS[v.state],
+              v.state === 'exclude' && 'line-through',
+            )}
+          >
+            {v.label}
+          </Text>
+        </Button>
+      ))}
+    </View>
+  )
 }
 
 /** One facet's screen: its field, and every value. */
@@ -252,38 +436,7 @@ function FacetPage({
           />
         )
       )}
-      <View className="flex-row flex-wrap gap-2">
-        {values.map((v, index) => (
-          <Button
-            key={v.value}
-            size="seat"
-            className="flex-row gap-1.5"
-            focusable
-            selected={v.state === 'include'}
-            excluded={v.state === 'exclude'}
-            hasTVPreferredFocus={television && index === 0}
-            onPress={() => press(v.value)}
-            accessibilityState={{ selected: v.state === 'include' }}
-            accessibilityLabel={v.label + stateWord(v.state)}
-            // The chip keeps the focus, and only its name says the new state.
-            accessibilityLiveRegion="polite"
-          >
-            {v.state !== 'none' && (
-              <Text className={VALUE_WORDS[v.state]}>
-                {v.state === 'exclude' ? '⊘' : '✓'}
-              </Text>
-            )}
-            <Text
-              className={cn(
-                VALUE_WORDS[v.state],
-                v.state === 'exclude' && 'line-through',
-              )}
-            >
-              {v.label}
-            </Text>
-          </Button>
-        ))}
-      </View>
+      <ValueChips values={values} press={press} first={television} />
     </>
   )
 }
@@ -336,7 +489,7 @@ function Foot({
         television ? { paddingHorizontal: theme.spacing.gutterWide } : undefined
       }
     >
-      {group?.exclude && (
+      {(!group || group.exclude) && (
         <Text className="text-center text-caption text-fg-2">
           {television ? CYCLE_WORDS.remoteHint : CYCLE_WORDS.hint}
         </Text>

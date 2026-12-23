@@ -137,6 +137,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The phone's filters and the desktop's sheet share their first
+                // screen, and load when Filtros first opens.
+                {
+                  name: 'filter-panels',
+                  test: /\/ui\/ds\/filter-(?:pages|sections|sheet-panel)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {
@@ -241,7 +249,15 @@ export default defineConfig({
                   test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
-                // The APK's link is on an Android phone's Início (`install-sheet.tsx`)
+                // The invite and the steps it shows (#2946): one file, that only
+                // a phone not invited yet loads.
+                {
+                  name: 'app-invite',
+                  test: /\/ui\/(?:app-invite|apple-install)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
                 // and in the player. With the `useQuery` it takes along, it stays out
                 // of the other screens' chunks: from there, it brought 1.2 MB of
                 // their code to the first page (#2864).
@@ -302,11 +318,13 @@ export default defineConfig({
                 },
                 // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
+                // So can the cap: the two halves import each other, and one reads the other's
+                // words before they exist. A page loads both anyway, so keep it above the group's size.
                 {
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 600000,
+                  maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out.

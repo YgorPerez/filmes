@@ -5,6 +5,7 @@
 // the others Bruno, Teo and Iara (the satisfaction only counts Sessions
 // shared with today's Presentes). `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
+import { starsLabel } from '@filmes/finder/stars'
 import {
   openSessions,
   recommendSession,
@@ -47,10 +48,12 @@ const reactionOf = (page: Page, name: string) =>
   page.getByRole('group', { name: new RegExp(`^${name}(?:\\s|$)`) })
 
 /** Her Nota of 1 to 10, open in every row (#272). */
-async function rate(page: Page, name: string, n: string) {
+async function rate(page: Page, name: string, n: number) {
   const reaction = reactionOf(page, name)
-  // The shared 1–10 scale (#923): each radio is "Nota N".
-  await reaction.getByRole('radio', { name: `Nota ${n}`, exact: true }).check()
+  // The shared scale (#923): each radio is "N de 5 estrelas".
+  await reaction
+    .getByRole('radio', { name: starsLabel(n), exact: true })
+    .check()
 }
 
 /** Her comment, under "comentar". */
@@ -87,10 +90,10 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
 
   // Bruno and Quim loved the first film; Rosa did not.
   await page.locator('input[name="filme"]').first().check()
-  await rate(page, 'Você', '10')
-  await rate(page, 'Quim', '9')
+  await rate(page, 'Você', 10)
+  await rate(page, 'Quim', 9)
   await commentOn(page, 'Quim', 'quero ver de novo')
-  await rate(page, 'Rosa', '2')
+  await rate(page, 'Rosa', 2)
   await snap(page, info, 'feedback-preenchido')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
   await page
@@ -102,7 +105,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   // The told Session opens with the tape given back (#272).
   await expect(
     page.getByRole('region', { name: 'Sessão contada' }),
-  ).toContainText('Você: deu 10 de 10')
+  ).toContainText('Você: deu 5')
   await snap(page, info, 'feedback-gravado')
   expect(await stillOpen(first)).toBe(false)
   // "Pedir filme de novo com essa turma" opens Nova Sessão with the group
@@ -177,7 +180,7 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   // The open list hides the page from a screen reader (Base UI): Esc
   // closes it and keeps the title.
   await field.press('Escape')
-  await rate(page, 'Você', '8')
+  await rate(page, 'Você', 8)
   // The Relato is folded in "não sei a nota": one scale per row (#1074).
   await snap(page, info, 'feedback-linha', reactionOf(page, 'Iara'))
   await reactionOf(page, 'Iara')
@@ -241,7 +244,7 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   ).toBeChecked()
   await expect(page.getByLabel('Comentário: Iara')).toHaveValue('riu muito')
   await snap(page, info, 'feedback-corrigir')
-  await rate(page, 'Você', '6')
+  await rate(page, 'Você', 6)
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
   await page
     .getByRole('dialog')

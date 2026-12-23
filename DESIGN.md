@@ -332,7 +332,7 @@ O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI), com o `<dialo
 
 ### Folha de filtros: `filter-sheet.tsx`
 
-Tela cheia no celular, painel à direita a partir de 900px. No topo, Fechar, o título e "Limpar tudo". Cada grupo tem o nome, quantos estão escolhidos e o próprio "Limpar"; um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
+Tela cheia no celular, painel à direita a partir de 900px (no Explorar, uma caixa no meio). No topo, Fechar, o título e, no computador, "Limpar tudo"; no celular o "Limpar" fica no pé. A primeira tela do Filtros do Explorar (`filter-sections.tsx`; no app, `filter-screens.tsx`) tem três partes, nesta ordem, em todo cliente (#2969): **Rápidos**, os filtros rápidos da fileira, com o mesmo texto e o mesmo estado, sobre o rascunho; os principais (Gênero, Clima, Década, Onde assistir), abertos em chips; e **Mais filtros**, com quantos estão ligados ali. No celular e na TV, cada um de Mais filtros é uma linha que abre a tela dele e lista o que tem escolhido, o excluído riscado; no computador, os chips dele. Um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido, que no celular e na TV abre a tela do filtro. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
 
 ### Faixa de filtros: `filter-sheet.tsx`
 
@@ -374,7 +374,7 @@ Campo de texto (o Input do shadcn), área de texto (o Textarea) e seleção com 
 
 ### Segmentado: `segmented.tsx`
 
-Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a quatro opções do mesmo eixo (Filmes ou Séries).
+Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a cinco opções do mesmo eixo (Filmes ou Séries). A Vontade de ver do Cartaz (#2965) é um segmentado de cinco palavras, sem estrela nem número, e pode ficar sem nenhuma escolhida.
 
 ### Recomendação em destaque: `finder-hero.tsx`
 
@@ -437,7 +437,7 @@ Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o núme
 
 Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
 
-As telas que o #2964, o #2965 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
+As telas que o #2964 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
 
 ### O escolhido: `button-class.ts`
 

@@ -33,7 +33,7 @@ import type {
 } from '@filmes/engine'
 import { capitalized, DJ_PANEL } from './household-settings'
 import { WATCH } from './service-ids'
-import { ratingText } from './ds/nota'
+import { starsLabel } from '@filmes/finder/stars'
 import type { SessionLinkView } from '#/platform/session-link'
 import { openStorage } from './billboard-marks'
 import { listed as inWords } from './dates'
@@ -1087,8 +1087,6 @@ export const FEEDBACK = {
     /** The films that left the shelf in a redo (#272), under one folded
      * line (#1036, #1452). */
     earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
-    /** The stars the Cartaz gave a film. */
-    stars: (n: number) => `${n} de 5 ★`,
     search: 'Título ou ID do IMDb',
     nothing: (alone: boolean) => (alone ? 'Não vi nada' : 'Não vimos nada'),
     reactions: (alone: boolean) =>
@@ -1096,11 +1094,11 @@ export const FEEDBACK = {
     /** Alone, nothing about the others (#346). */
     reactionsLead: (alone: boolean) =>
       alone
-        ? 'A nota vai de 1 a 10, como a do Já vi. Sem reação, o filme fica só como Já visto.'
-        : 'A nota vai de 1 a 10, como a do Já vi. Para os outros, a nota ou só se gostou. Sem reação, o filme fica só como Já visto.',
+        ? 'Toque nas estrelas para dar a sua nota. Sem reação, o filme fica só como Já visto.'
+        : 'Toque nas estrelas para dar a nota. Para os outros, a nota ou só se gostou. Sem reação, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
     you: 'Você',
-    ownRatingLabel: 'Sua nota, de 1 a 10',
+    ownRatingLabel: 'Sua nota',
     ownComment: 'Seu comentário',
     reaction: 'Reação',
     none: 'sem reação',
@@ -1110,7 +1108,7 @@ export const FEEDBACK = {
     ratings: 'Nota',
     /** Her own Nota from Como foi, kept as hers (#1074). */
     theirOwn: (name: string, rating: number) =>
-      `${name} deu ${ratingText(rating)} pelo Como foi.`,
+      `${name} deu ${starsLabel(rating)} pelo Como foi.`,
     /** Another film chosen over a Feedback Como foi wrote (#1452): only
      * the form counts (#1074), so her Nota goes. `film` is the film she
      * rated, when the shelf has it; `chosen`, what the form records. */
@@ -1120,10 +1118,10 @@ export const FEEDBACK = {
       film: string | null,
       chosen: string,
     ) =>
-      `${name} deu ${ratingText(rating)}${film ? ` a ${film}` : ''} pelo Como foi; gravar com ${chosen} apaga essa nota.`,
+      `${name} deu ${starsLabel(rating)}${film ? ` a ${film}` : ''} pelo Como foi; gravar com ${chosen} apaga essa nota.`,
     /** What the form records when no title is at hand: "outro filme". */
     anotherFilm: 'outro filme',
-    ratingLabel: (name: string) => `Nota de ${name}, de 1 a 10`,
+    ratingLabel: (name: string) => `Nota de ${name}`,
     reports: 'Relato',
     rating: (value: string) => `Nota ${value}`,
     comment: 'Comentário',
@@ -1161,8 +1159,8 @@ export const FEEDBACK = {
       code === null ? title : `${code} · ${title}`,
     reactionsLead: (alone: boolean) =>
       alone
-        ? 'A nota, de 1 a 10, vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
-        : 'A nota, de 1 a 10, vai para o último episódio. Para os outros, a nota ou só se gostou. Sem reação, os episódios ficam só como vistos.',
+        ? 'A nota vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
+        : 'A nota vai para o último episódio. Para os outros, a nota ou só se gostou. Sem reação, os episódios ficam só como vistos.',
     refusals: {
       filme:
         'Escolha a série que vocês viram, outra série ou “não vimos nada”.',

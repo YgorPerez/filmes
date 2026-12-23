@@ -3,7 +3,7 @@ import type {
   HouseholdDefaultsRefusal,
   HouseholdListNotice,
 } from '#/content/session-request'
-import { ratingText } from './ds/nota'
+import { starsLabel } from '@filmes/finder/stars'
 import type { PanelSlider } from '@filmes/engine'
 import { personColors } from '@filmes/engine/person-colors'
 import type { GroupStatsPage } from '#/platform/stats'
@@ -61,7 +61,7 @@ export const HISTORY = {
   nothingChosen: 'Não viram nada',
   /** The chosen film the Catálogo does not have (#1034). */
   outsideCatalog: 'Um filme fora do Catálogo',
-  rating: (name: string, rating: number) => `${name} deu ${ratingText(rating)}`,
+  rating: (name: string, rating: number) => `${name} deu ${starsLabel(rating)}`,
   report: {
     liked: (name: string) => `${name} gostou`,
     neutral: (name: string) => `${name} achou neutro`,

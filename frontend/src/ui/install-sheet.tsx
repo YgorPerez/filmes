@@ -1,5 +1,5 @@
 import { ApkLink, useStableApk } from './finder-apk'
-import { Button, AppLink } from './ds/button'
+import { AppLink } from './ds/button'
 import {
   lazy,
   Suspense,
@@ -10,7 +10,6 @@ import {
 import { Icon } from './ds/icons'
 import { type InstallPath, useInstallPath } from './page-pending'
 import { hasPendingEdits, subscribeEdits } from '#/content/edits'
-import { openStorage } from './billboard-marks'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/gallery-search'
 import { BRING_TASTE } from './session-actions'
@@ -23,11 +22,6 @@ const COPY = {
   rowHint: 'O Finder na tela de início',
   apk: 'Baixar o Finder para Android',
   apkHint: 'Toque no arquivo baixado para instalar',
-  invite: {
-    title: 'O Finder na tela de início',
-    lead: 'Instalado, ele abre como um app, com um toque, sem a barra do navegador.',
-    later: 'Agora não',
-  },
 } as const
 const AppleInstall = lazy(() => import('./apple-install'))
 function useInstall(): {
@@ -47,129 +41,7 @@ function useInstall(): {
   return { path, start, sheet }
 }
 
-const dismissed = 'finder.android.dismissed'
-
-const subscribe = (refresh: () => void) => subscribeEdits(refresh, dismissed)
-
-function blocked() {
-  try {
-    return hasPendingEdits() || !!openStorage()?.getItem(dismissed)
-  } catch {
-    return true
-  }
-}
-
-function AndroidInstall({ migration }: { migration: boolean }) {
-  const hidden = useSyncExternalStore(subscribe, blocked, () => true)
-  const [later, setLater] = useState(false)
-  const { data: ready } = useStableApk()
-  if (!ready || later || hidden) return null
-  return (
-    <aside className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
-      {migration && (
-        <p>
-          Você pode continuar usando esta versão ou instalar o aplicativo para
-          Android.
-        </p>
-      )}
-      <ApkLink
-        onClick={(event) => {
-          if (migration && hasPendingEdits()) event.preventDefault()
-        }}
-      >
-        {COPY.apk}
-      </ApkLink>
-      <Button
-        type="button"
-        variant="quiet"
-        onClick={() => {
-          setLater(true)
-          sayLater(dismissed)
-        }}
-      >
-        Agora não
-      </Button>
-    </aside>
-  )
-}
-
-const LATER_KEY = 'filmes:instalar-agora-nao'
-
-// Storage can be missing or refuse (a private window): then "Agora não" hides it only until the page reloads.
-function saidLater(): boolean {
-  try {
-    return openStorage()?.getItem(LATER_KEY) != null
-  } catch {
-    return false
-  }
-}
-
-function sayLater(key: string) {
-  try {
-    openStorage()?.setItem(key, '1')
-  } catch {
-    // A full storage keeps nothing either.
-  }
-}
-
-/** The card as it shows; `InstallInvite` runs it. */
-function InstallInvitePanel({
-  onInstall,
-  onLater,
-}: {
-  onInstall: () => void
-  onLater: () => void
-}) {
-  return (
-    <aside
-      aria-labelledby="instalar-o-app"
-      className="flex gap-4 rounded-md border border-line bg-raised p-4 font-ui text-fg"
-    >
-      <Icon name="install" size={28} className="mt-0.5 shrink-0 text-fg-2" />
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div>
-          <h2 id="instalar-o-app" className="text-title-s">
-            {COPY.invite.title}
-          </h2>
-          <p className="mt-1 max-w-[60ch] text-body-m text-pretty text-fg-2">
-            {COPY.invite.lead}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" onClick={onInstall} variant="secondary">
-            {COPY.action}
-          </Button>
-          <Button type="button" onClick={onLater} variant="quiet">
-            {COPY.invite.later}
-          </Button>
-        </div>
-      </div>
-    </aside>
-  )
-}
-
-/** The invite, run against the browser; hidden where it has no use. */
-export function InstallInvite() {
-  const { path, start, sheet } = useInstall()
-  const [later, setLater] = useState(false)
-  if (path === 'android' || path === 'migration')
-    return <AndroidInstall migration={path === 'migration'} />
-  if (path === 'none' || later || saidLater()) return null
-  return (
-    <>
-      <InstallInvitePanel
-        onInstall={start}
-        onLater={() => {
-          sayLater(LATER_KEY)
-          setLater(true)
-        }}
-      />
-      {sheet}
-    </>
-  )
-}
-
-// The app in Sobre o Finder (#1302, #2945): the same ways as on Início, always there, also after "Agora não".
+// The app in Sobre o Finder (#1302, #2945): the way back to it after the invite (`app-invite.tsx`), always there.
 
 const ROW =
   'flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink'
@@ -203,7 +75,7 @@ function RowSection({ children }: { children: ReactNode }) {
  * her edits are sent. */
 function ApkRow({ migration }: { migration: boolean }) {
   const pending = useSyncExternalStore(
-    subscribe,
+    subscribeEdits,
     () => migration && hasPendingEdits(),
     () => true,
   )

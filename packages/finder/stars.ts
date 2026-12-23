@@ -41,15 +41,18 @@ export const starsAmount = (rating: number) => {
   return `${decimal(stars)} ${stars < 2 ? 'estrela' : 'estrelas'}`
 }
 
-/** The whole of a Nota prevista, to a screen reader. */
+/** The whole of a Nota prevista, to a screen reader; `who` is another
+ * Presente of the Sessão. */
 export const predictedLabel = ({
   value,
   confidence,
+  who = 'você',
 }: {
   value: number
   confidence?: number | null
+  who?: string
 }) =>
-  `Nota prevista para você: ${starsLabel(value)}` +
+  `Nota prevista para ${who === 'Você' ? 'você' : who}: ${starsLabel(value)}` +
   (confidence == null
     ? ''
     : `, com ${Math.round(confidence * 100)}% de confiança`)

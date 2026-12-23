@@ -1,7 +1,15 @@
 import type { CatalogMemory } from './catalog-memory.ts'
 import { pick, type Filters, type Group, type Option } from './discovery.ts'
 import type { TriState } from './filter-cycle.ts'
-import { facetSummary } from './filter-navigation.ts'
+import {
+  moreOn,
+  quickOver,
+  type ExploreQuickChip,
+  type QuickChipId,
+} from './explore-chrome.ts'
+import { GALLERY_PARAMS, MAIN_GROUPS } from './filter-fields.ts'
+import { facetSummary, type FacetSummary } from './filter-navigation.ts'
+import { gallerySearch } from './filter-query.ts'
 import { KIND_WORDS } from './kind-choices.ts'
 import { clearGallery, switchKind } from './title-search.ts'
 
@@ -22,7 +30,7 @@ export type FacetRow = {
   key: string
   title: string
   /** What it has on; null with nothing. */
-  summary: string | null
+  summary: FacetSummary | null
   on: boolean
   /** A switch that a press turns, with no screen of its own. */
   toggle?: boolean
@@ -108,9 +116,59 @@ export function facetRows(
     ])
     const summary =
       facetSummary([...group.options, ...found], on) ??
-      (key === 'tipo' ? KIND_WORDS.all : null)
+      (key === 'tipo'
+        ? facetSummary([], { [KIND_WORDS.all]: 'include' })
+        : null)
     return { key, title, summary, on: facetOn(group, filters) }
   })
+}
+
+/** The facet each quick chip opens (#2770): its key among the groups. */
+export const QUICK_FACETS: Readonly<Record<QuickChipId, string>> = {
+  genres: GALLERY_PARAMS.genres.include,
+  decades: GALLERY_PARAMS.decades.include,
+  services: GALLERY_PARAMS.services.include,
+  rating: 'nota',
+  seen: 'visto',
+}
+
+const MAIN_KEYS: readonly string[] = MAIN_GROUPS.map(
+  (group) => GALLERY_PARAMS[group].include,
+)
+
+/** Filtros' first screen (#2969): the row's quick chips over the draft, the
+ * facets open as chips, and the others, a row each, with how many filters
+ * are on there. A facet Rápidos has is no row. */
+export function firstScreen(
+  groups: readonly Group[],
+  filters: Filters,
+  found: readonly Option[] = [],
+  chips: readonly ExploreQuickChip[] = [],
+) {
+  const { grupo, ...own } = filters
+  const search = gallerySearch(own)
+  const labelOf = (group: QuickChipId, value: string) =>
+    groups
+      .find((g) => g.key === QUICK_FACETS[group])
+      ?.options.find((option) => option.value === value)?.label ?? value
+  // In a group, Já vi is the switch "Só o que ninguém viu".
+  const quick = quickOver(
+    chips.filter((chip) => !(grupo && chip.id === 'seen')),
+    search,
+    labelOf,
+  )
+  const above = new Set([
+    ...MAIN_KEYS,
+    ...quick.map((chip) => QUICK_FACETS[chip.id]),
+  ])
+  return {
+    quick,
+    main: groups.filter((group) => MAIN_KEYS.includes(group.key)),
+    rows: facetRows(groups, filters, found).filter(
+      (row) => !above.has(row.key),
+    ),
+    more: moreOn(search),
+  }
 }
 
 /** Todos among the kinds (#2918): the value of no `tipo`. */

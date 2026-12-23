@@ -1,11 +1,7 @@
 import type { ReactNode } from 'react'
 import { Button } from './button'
-import {
-  FILTER_SHEET,
-  activeCount,
-  EMPTY_FILTERS,
-  type FilterState,
-} from './filter-state'
+import { FILTER_SHEET, activeCount, type FilterState } from './filter-state'
+import { FilterSections, type FirstScreenProps } from './filter-sections'
 import { Sheet } from './sheet'
 import { Skeleton } from './skeleton'
 import {
@@ -55,7 +51,7 @@ function SheetFoot({
   )
 }
 
-export type FilterSheetProps = {
+export type FilterSheetProps = FirstScreenProps & {
   open: boolean
   onClose: () => void
   groups: readonly FilterGroup[]
@@ -66,22 +62,54 @@ export type FilterSheetProps = {
   /** The results' word; `none` when "Nenhum" does not fit it. */
   noun?: { one: string; many: string; none?: string }
   onApply: () => void
+  /** Limpar tudo; none, nothing is on. */
+  onClear?: () => void
   /** A value a group's search found and she tapped: the parent adds it
    * to the group's options, to keep its name. */
   onFound?: (group: string, option: FilterOption) => void
   /** What the screen filters besides the lists (an order, a minimum),
-   * above the groups. */
+   * under Mais filtros. */
   extra?: ReactNode
   /** The sheet fills a form (Nova Sessão), where nothing is shown yet:
    * the button says "Usar filtros". */
   use?: boolean
-  /** The sheet's title: "Filtros", or Explorar's "Mais filtros". */
+  /** The sheet's title: "Filtros" when absent. */
   title?: string
   /** `full` by default; Explorar's sits in the middle (#1478). */
   size?: 'full' | 'center'
   /** An uncounted filter is on that the sheet does not show (Explorar's
    * Onde assistir chip): the count is "até". */
   upTo?: boolean
+}
+
+/** What scrolls: the first sections, and every other group with its chips
+ * under Mais filtros. */
+function SheetBody({
+  extra,
+  groups,
+  ...props
+}: Pick<
+  FilterSheetProps,
+  'groups' | 'filters' | 'onChange' | 'onFound' | 'extra' | 'quick' | 'more'
+>) {
+  const { quick: _, more: __, ...group } = props
+  return (
+    <FilterSections {...props} groups={groups}>
+      {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
+      <div className="divide-y divide-line">
+        {groups
+          .filter(({ main }) => !main)
+          .map((item) => (
+            <FilterGroupSection
+              key={item.id}
+              rank="sub"
+              group={item}
+              {...group}
+            />
+          ))}
+      </div>
+    </FilterSections>
+  )
 }
 
 export function FilterSheet({
@@ -93,14 +121,16 @@ export function FilterSheet({
   resultCount,
   noun = { one: 'filme', many: 'filmes' },
   onApply,
+  onClear,
   onFound,
   extra,
+  quick,
+  more,
   use = false,
   title = FILTER_SHEET.title,
   size = 'full',
   upTo: hidden = false,
 }: FilterSheetProps) {
-  const none = activeCount(filters) === 0
   const upTo =
     hidden ||
     groups.some(
@@ -115,8 +145,8 @@ export function FilterSheet({
       // Nothing to clear, no Limpar tudo: disabled, it read as a pink
       // link (#1035).
       action={
-        none ? undefined : (
-          <Button variant="quiet" onClick={() => onChange(EMPTY_FILTERS)}>
+        onClear && (
+          <Button variant="quiet" onClick={onClear}>
             {FILTER_SHEET.clearAll}
           </Button>
         )
@@ -128,18 +158,15 @@ export function FilterSheet({
         </SheetFoot>
       }
     >
-      {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
-      <div className="divide-y divide-line">
-        {groups.map((group) => (
-          <FilterGroupSection
-            key={group.id}
-            group={group}
-            filters={filters}
-            onChange={onChange}
-            onFound={onFound}
-          />
-        ))}
-      </div>
+      <SheetBody
+        groups={groups}
+        filters={filters}
+        onChange={onChange}
+        onFound={onFound}
+        extra={extra}
+        quick={quick}
+        more={more}
+      />
     </Sheet>
   )
 }

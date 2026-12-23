@@ -25,6 +25,7 @@ export function SegmentedGroup({
         <RadioGroupItem
           key={o.value}
           value={o.value}
+          size={options.length > 4 ? 'tight' : 'default'}
           onClick={o.value === value ? onReselect : undefined}
         >
           {o.label}

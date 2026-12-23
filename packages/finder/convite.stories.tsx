@@ -32,11 +32,32 @@ const WHO: Invitation = {
 
 const send = async (): Promise<GuestResponse> => ({ view: WHO })
 
+/** The morning after: the guest's own link of Como foi. */
+const HOW_IT_WAS: Invitation = {
+  ...WHO,
+  selected: 'Iara',
+  confirmed: 'O Farol de Areia',
+  film: 'tt9000101',
+  rating: null,
+}
+
+/** The Notas the guest sent. */
+const given: unknown[] = []
+
+/** The server's answer to a Nota: the page with it. */
+const rate = async (data: object): Promise<GuestResponse> => {
+  if (!('rating' in data)) return { view: HOW_IT_WAS }
+  given.push(data.rating)
+  return { view: { ...HOW_IT_WAS, rating: data.rating as number } }
+}
+
 function Convite({
   television,
   initial = '',
+  answer = send,
 }: {
   television: boolean
+  answer?: typeof rate
   initial?: string
 }) {
   return (
@@ -44,7 +65,7 @@ function Convite({
       <InvitationScreen
         initial={initial}
         origin="https://finder.temestudo.cloud"
-        send={send}
+        send={answer}
         tv={television}
         posterWidth={television ? 180 : 150}
         exit={press}
@@ -65,4 +86,52 @@ export const PhoneWho = {
 export const TVWho = {
   ...tv,
   render: () => <Convite television initial={PATH} />,
+}
+
+async function named(name: string) {
+  for (let i = 0; i < 50; i++) {
+    const found = [...document.querySelectorAll('[role=button]')].find(
+      (node) => (node.getAttribute('aria-label') ?? node.textContent) === name,
+    )
+    if (found) return found
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No button ' + name)
+}
+
+type Play = { userEvent: { click: (element: Element) => Promise<void> } }
+
+const opens = async ({ userEvent }: Play) => {
+  await userEvent.click(await named('Contar como foi'))
+  await named('4,5 de 5 estrelas')
+}
+
+/** The guest's Nota is one tap on the stars, with no Conta (#2965). */
+export const PhoneHowItWas = {
+  ...phone,
+  render: () => <Convite television={false} initial={PATH} answer={rate} />,
+  play: opens,
+}
+
+export const TVHowItWas = {
+  ...tv,
+  render: () => <Convite television initial={PATH} answer={rate} />,
+  play: opens,
+}
+
+export const PhoneRated = {
+  ...PhoneHowItWas,
+  play: async (play: Play) => {
+    given.length = 0
+    await opens(play)
+    await play.userEvent.click(await named('4,5 de 5 estrelas'))
+    for (let i = 0; i < 50; i++) {
+      if (document.body.textContent.includes('Anotado: 4,5 de 5 estrelas'))
+        break
+      await new Promise(requestAnimationFrame)
+    }
+    if (given.join() !== '9') throw new Error('Sent ' + given.join())
+    if (!document.body.textContent.includes('Anotado: 4,5 de 5 estrelas'))
+      throw new Error('The page did not say her Nota')
+  },
 }

@@ -2,8 +2,8 @@ import { useId, useState } from 'react'
 import { ShadcnSkeleton } from '../shadcn/skeleton'
 import { segmentedTrack as track } from './segmented-track'
 
-// The segmented control (#986): two to four choices of one kind, side by side, one always on (Filmes · Séries, Lista
-// · Grade). It is a group of radios, so the arrows move between them and the screen reader says "1 de 2". The chosen
+// The segmented control (#986): two to five choices of one kind, side by side, one on (Filmes · Séries, Lista
+// · Grade); with `onReselect` it may start, or go back to, none. It is a group of radios, so the arrows move between them and the screen reader says "1 de 2". The chosen
 // one is lifted onto the raised surface with its name in the heavier weight, the rest sit in the sunken track. It is
 // shadcn's RadioGroup (`segmented-group.tsx`); with a `name`, it goes in the form as a radio of that name would.
 //
