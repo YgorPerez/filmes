@@ -153,7 +153,10 @@ async function expectMarksBack(page: Page, info: TestInfo) {
   ).toHaveAttribute('aria-pressed', 'true')
   await hydrated(page)
   await expect(
-    (await openSheet(page, 3)).getByRole('button', { name: '4 de 5', exact: true }),
+    (await openSheet(page, 3)).getByRole('button', {
+      name: '4 de 5',
+      exact: true,
+    }),
   ).toHaveAttribute('aria-pressed', 'true')
   await closeSheet(page)
   await snap(page, info, 'cartaz-marcado')
@@ -446,7 +449,10 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   // The stars it was given fill its controls, never a second row (#272).
   await hydrated(page)
   await expect(
-    (await openSheet(page, 1)).getByRole('button', { name: '5 de 5', exact: true }),
+    (await openSheet(page, 1)).getByRole('button', {
+      name: '5 de 5',
+      exact: true,
+    }),
   ).toHaveAttribute('aria-pressed', 'true')
   await closeSheet(page)
   await expect(
