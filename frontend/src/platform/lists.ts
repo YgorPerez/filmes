@@ -3,6 +3,7 @@ import {
   type HistorySeries,
   FLAG_REASON_LABELS,
 } from '@filmes/finder/social-views'
+import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
 import {
   type Result,
@@ -203,15 +204,39 @@ export async function listsView(
   return null
 }
 
-/** Her Listas, the last edited first; null when the engine cannot run. A
- * Dono with no Perfil yet has none. */
+/** The posters a Lista's card shows (#2986): of its first films, by film.
+ * Without them the card writes the titles. */
+export async function listCovers(
+  engine: Engine,
+  lists: readonly Pick<FilmListJson, 'items'>[],
+): Promise<Record<string, string | null>> {
+  const films = [
+    ...new Set(
+      lists.flatMap((list) => firstFilms(list).map((item) => item.film)),
+    ),
+  ]
+  if (films.length === 0) return {}
+  const covers = await engine.run(filmCovers({ films }))
+  if (covers.exitCode === 0) return covers.output
+  logEngineError(covers)
+  return {}
+}
+
+export type MyLists = {
+  lists: readonly FilmListJson[]
+  covers: Record<string, string | null>
+}
+
+/** Her Listas, the last edited first, with their cards' posters; null when
+ * the engine cannot run. A Dono with no Perfil yet has none. */
 export async function myLists(
   engine: Engine,
   owner: Owner,
-): Promise<readonly FilmListJson[] | null> {
+): Promise<MyLists | null> {
   const view = await listsView(engine, owner.person, owner.person)
-  if (view === 'unknown') return []
-  return view && view.lists
+  if (view === null) return null
+  const lists = view === 'unknown' ? [] : view.lists
+  return { lists, covers: await listCovers(engine, lists) }
 }
 
 /** Her Lista for the editor; `'unknown'` when it is not hers. */
@@ -291,15 +316,24 @@ function refusalOf(outcome: { output: ErrorOutput }): ListRefusal {
 const refused = (path: string, refusal: ListRefusal, hash = '') =>
   destination(`${path}?erro=${refusal}${hash}`)
 
-/** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). */
+/** A new Lista of `poster`, private until she makes it public: the site's "Nova Lista" and the phone's (#2155). One
+ * made from a card starts with its title (`films`, #2986). */
 export const runListCreate = (
   engine: Engine,
   poster: Pick<Owner, 'person'>,
   title: string,
-  operationKey?: string,
+  {
+    films = [],
+    operationKey,
+  }: { films?: string[]; operationKey?: string } = {},
 ) =>
   engine.run(
-    listCreate({ title: title.trim(), visibility: 'private', operationKey }),
+    listCreate({
+      title: title.trim(),
+      visibility: 'private',
+      items: films.map((film) => ({ film })),
+      operationKey,
+    }),
     as(poster),
   )
 

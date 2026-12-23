@@ -10,6 +10,7 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
+import { NO_LISTS } from './list-card.ts'
 import { MONTHS, plural } from './personal-words.ts'
 import { shownSessions } from './home-sessions.ts'
 import { seenText } from './seen-words.ts'
@@ -523,25 +524,12 @@ export function followWords(name: string, following: boolean) {
 
 /** The line under a Lista's title, in the site's words: how many films,
  * "numerada", "privada" and "oculta". */
-export function listDetails(
-  list: Pick<ListJsonView, 'items' | 'ranked' | 'visibility' | 'hidden'>,
-) {
-  return [
-    plural(list.items.length, 'filme', 'filmes'),
-    list.ranked && 'numerada',
-    list.visibility === 'private' && 'privada',
-    list.hidden && 'oculta pela moderação',
-  ]
-    .filter(Boolean)
-    .join(', ')
-}
-
 /** The heading and the empty line of Listas: hers (`null`), or the ones she sees of another Perfil. */
 export function listsWords(owner: string | null) {
   return owner === null
     ? {
         heading: 'Listas',
-        empty: 'Você ainda não tem nenhuma Lista. Crie a primeira aqui.',
+        empty: NO_LISTS.title + '.',
       }
     : {
         heading: `Listas de ${owner}`,

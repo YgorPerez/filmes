@@ -83,7 +83,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
   '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
-  '/_owner/listas/': 'Suas Listas',
+  '/_owner/listas/': 'Listas',
   '/_owner/listas/$id': (data) => {
     const title = text(read(data, 'list', 'title'))
     return title && `Editar ${title}`

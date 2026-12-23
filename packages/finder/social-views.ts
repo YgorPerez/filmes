@@ -239,6 +239,9 @@ export type ProfileView = {
     readonly hidden?: HiddenNoticeView
   }
   readonly lists: readonly ListJsonView[]
+  /** The posters of the Listas' cards, by film (#2986); a page kept from
+   * before has none. */
+  readonly listCovers?: Readonly<Record<string, string | null>>
   readonly favorites: readonly FavoriteView[]
   /** Her own Perfil seen as a follower: `closed` when no one else sees it. */
   readonly asFollower?: 'open' | 'closed'
@@ -307,7 +310,8 @@ export type SocialActions = {
   curtir: { target: string; on: boolean }
   comentar: { target: string; text: string }
   'comentario-apagar': { id: string }
-  'lista-criar': { title: string }
+  /** `film`: the title it starts with. */
+  'lista-criar': { title: string; film?: string }
   'lista-salvar': {
     id: string
     title: string

@@ -128,7 +128,8 @@ export function listSummary(list: Extract<Edit, { list: unknown }>['list']) {
     .filter(Boolean)
     .join(' · ')
 }
-export function newList(title: string) {
+/** A new Lista, private; made from a card, it starts with its `film`. */
+export function newList(title: string, film?: string) {
   return {
     operation: 'create' as const,
     version: '',
@@ -138,7 +139,7 @@ export function newList(title: string) {
       description: null,
       ranked: false,
       visibility: 'private' as const,
-      items: [],
+      items: film === undefined ? [] : [{ film, note: null }],
     },
   }
 }
