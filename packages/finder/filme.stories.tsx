@@ -70,7 +70,7 @@ const rareFor =
     television ? (
       sendToPhone(FILM.id)
     ) : (
-      <SuppliedChoice key="proprio" menu={menu} />
+      <SuppliedChoice key="proprio" inSheet={menu} />
     ),
   ]
 

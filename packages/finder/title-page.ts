@@ -529,5 +529,3 @@ export const hideEarlier = 'Recolher os anteriores'
 
 export const seasonLabel = (number: number) =>
   'Escolher temporada. Temporada ' + number
-export const synopsisLabel = (expanded: boolean) =>
-  expanded ? 'Recolher' : 'Ler sinopse'

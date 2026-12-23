@@ -6,7 +6,7 @@ import {
 } from '@filmes/finder/supplied-media'
 import { Button } from './ds/button'
 import { TextField } from './ds/field'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, CARD_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 
@@ -66,10 +66,11 @@ function useSuppliedCheck(supply: (url: string) => void, playing?: string) {
 export function SuppliedMedia({
   playing,
   supply,
-  menu = false,
+  look,
 }: {
-  /** In the page's ⋯, a row of it. */
-  menu?: boolean
+  /** In the page's ⋯, a row of it; in an episode's sheet, as wide as its
+   * others. */
+  look?: 'menu' | 'sheet'
   /** The URL the player plays now. */
   playing?: string
   supply: (url: string) => void
@@ -80,16 +81,23 @@ export function SuppliedMedia({
     <div role="group" aria-label={LABEL} className="w-full">
       <details>
         <summary
-          className={buttonClass({
-            variant: menu ? 'menu' : 'quiet',
-            className: 'list-none',
-          })}
+          className={
+            look === 'sheet'
+              ? CARD_ACTION
+              : buttonClass({
+                  variant: look ?? 'quiet',
+                  className: 'list-none',
+                })
+          }
         >
-          {menu && <Icon name="picture" size={20} />}
+          {look === 'menu' && <Icon name="picture" size={20} />}
           {LABEL}
         </summary>
         <div
-          className={cx('flex max-w-120 flex-col gap-3 pt-2', menu && 'p-3')}
+          className={cx(
+            'flex max-w-120 flex-col gap-3 pt-2',
+            look === 'menu' && 'p-3',
+          )}
         >
           <p className="text-caption text-fg-2">
             Um arquivo deste aparelho ou um link https que você pode acessar.

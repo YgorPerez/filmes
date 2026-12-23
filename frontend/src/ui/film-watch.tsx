@@ -377,6 +377,8 @@ export type FilmPlayerSlots = {
   still?: Still
   /** Where the card says the episode was seen, on a line it already has. */
   outcome?: HTMLElement | null
+  /** Her own file or link took the picture's place. */
+  onSupplied?: () => void
 }
 
 export function FilmPlayer({
@@ -384,6 +386,7 @@ export function FilmPlayer({
   extras,
   still,
   outcome,
+  onSupplied,
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
@@ -453,10 +456,16 @@ export function FilmPlayer({
       <Extras slot={extras}>
         <SuppliedMedia
           playing={source?.url}
-          supply={player.supply}
-          menu={!!extras}
+          look={still ? 'sheet' : extras ? 'menu' : undefined}
+          supply={(url) => {
+            player.supply(url)
+            onSupplied?.()
+          }}
         />
-        <PhoneDownload {...props} menu={!!extras} />
+        {/* An episode's sheet has its own, before the player is there. */}
+        {!still && (
+          <PhoneDownload {...props} look={extras ? 'menu' : undefined} />
+        )}
       </Extras>
       {/* The player's own notice says the same while it is open (#3004). */}
       {!player.languageElsewhere && (
@@ -496,11 +505,11 @@ export function FilmPlayer({
 }
 
 export function PhoneDownload({
-  menu,
+  look,
   ...props
 }: FilmPlayerProps & {
-  /** In the page's ⋯, a row of it. */
-  menu: boolean
+  /** In the page's ⋯, a row of it; in an episode's sheet, as its others. */
+  look?: 'menu' | 'sheet'
 }) {
   return (
     <PairedDownload
@@ -514,15 +523,16 @@ export function PhoneDownload({
       ])}
       button={(label, run) => (
         <Button
-          variant={menu ? 'menu' : 'secondary'}
-          icon={menu ? 'install' : undefined}
+          variant={look === 'menu' ? 'menu' : 'secondary'}
+          icon={look === 'menu' ? 'install' : undefined}
+          className={look === 'sheet' ? 'min-h-12 w-full' : undefined}
           onClick={run}
         >
           {label}
         </Button>
       )}
       message={(text) => (
-        <p role="status" className={menu ? 'px-3 py-2' : undefined}>
+        <p role="status" className={look === 'menu' ? 'px-3 py-2' : undefined}>
           {text}
         </p>
       )}

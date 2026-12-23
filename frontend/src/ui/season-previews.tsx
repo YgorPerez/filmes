@@ -107,6 +107,8 @@ export function useSeason<
     },
     preview: (episode: Preview) =>
       details.rows?.get(episode.episode) ?? episode,
+    /** Keeps this season open when her place moves to the next one. */
+    stay: () => season && setBrowse({ number: season, selection, resume }),
     /** The stills and synopses of the season she reads came, or never will. */
     settled: details.settled,
   }
