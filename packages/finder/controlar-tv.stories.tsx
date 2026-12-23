@@ -15,6 +15,7 @@ export default {
 }
 
 const press = () => undefined
+const SALA = { id: 'a1', name: 'TV da sala' }
 
 function Page(props: Partial<Parameters<typeof TvPicker>[0]>) {
   return (
@@ -36,6 +37,14 @@ export const Remembered = {
   render: () => <Page tvs={[{ id: 'a1', name: 'TV da sala' }]} />,
 }
 
+/** One of them is set up for the whole TV, with Finder closed (#3145). */
+export const FinderClosed = {
+  ...phone,
+  render: () => (
+    <Page tvs={[SALA]} outside={[{ id: 'b2', name: 'TV do quarto' }]} />
+  ),
+}
+
 export const Refused = {
   ...phone,
   render: () => (
@@ -46,7 +55,6 @@ export const Refused = {
   ),
 }
 
-const SALA = { id: 'a1', name: 'TV da sala' }
 const QUARTO = { id: 'b2', name: 'TV do quarto da frente, Android TV 14' }
 
 function Bar({ link }: { link: Parameters<typeof tvBar>[0] }) {

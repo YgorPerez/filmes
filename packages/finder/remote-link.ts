@@ -177,6 +177,11 @@ export function remoteLink(
       set({ ...state, lost: undefined, notice: undefined })
       wire.send({ type: 'control', id })
     },
+    /** Waits for a TV with Finder closed (#3145): takes it once it opens. */
+    expect: (tv: RemoteTv) => {
+      wanted = tv.id
+      set({ ...state, lost: tv, notice: undefined })
+    },
     /** Stops controlling, still remembered. */
     release() {
       wanted = undefined

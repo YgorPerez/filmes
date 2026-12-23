@@ -5,6 +5,8 @@ import { RemoteView } from './remote-view'
 import { framed, framedLight, phone } from './story-rooms'
 import { TvPicker } from './tv-picker'
 import { useViewport } from './viewport-root'
+import type { WholeTvState } from './whole-tv'
+import { WholeTvPart, WholeTvSetup } from './whole-tv-view'
 
 // The TV's remote on the phone (#3036): the keys on every screen of the
 // TV, the text of its field, what it plays and why its volume does not move.
@@ -129,4 +131,89 @@ export const NotConnected = {
       }
     />
   ),
+}
+
+/** With Finder closed on the TV (#3145). */
+function Outside({ state, on }: Pick<WholeTvState, 'state' | 'on'>) {
+  return (
+    <Page
+      screen={undefined}
+      outside={{}}
+      whole={
+        <WholeTvPart
+          whole={{ state, on }}
+          known
+          inFinder={false}
+          setUp={press}
+          turnOff={press}
+          remove={press}
+        />
+      }
+    />
+  )
+}
+
+export const WholeTv = {
+  ...phone,
+  render: () => <Outside state="ready" on />,
+}
+
+export const WholeTvAway = {
+  ...phone,
+  render: () => <Outside state="away" />,
+}
+
+export const WholeTvUnpaired = {
+  ...phone,
+  decorators: [framedLight],
+  render: () => <Outside state="unpaired" />,
+}
+
+export const WholeTvOffered = {
+  ...phone,
+  render: () => (
+    <Page
+      whole={
+        <WholeTvPart
+          whole={{}}
+          known={false}
+          inFinder
+          setUp={press}
+          turnOff={press}
+          remove={press}
+        />
+      }
+    />
+  ),
+}
+
+function Setup(setup: Omit<NonNullable<WholeTvState['setup']>, 'tv'>) {
+  return (
+    <Page
+      setup={
+        <WholeTvSetup
+          setup={{ tv: { id: 'a1', name: 'TV da sala' }, ...setup }}
+          choose={press}
+          send={press}
+          again={press}
+          cancel={press}
+        />
+      }
+    />
+  )
+}
+
+export const SetupSearch = {
+  ...phone,
+  render: () => <Setup step="search" nearby={['Smart TV Pro', 'Chromecast']} />,
+}
+
+export const SetupCode = {
+  ...phone,
+  render: () => <Setup step="wrong" nearby={[]} />,
+}
+
+export const SetupAway = {
+  ...phone,
+  render: () => <Setup step="away" nearby={[]} />,
 }
