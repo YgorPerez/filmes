@@ -60,11 +60,11 @@ async function until(peer: LiveDevice, type: string) {
     if (frame.type === type) return frame
   }
 }
-/** What the TV hears next, besides its list of remotes. */
+/** What the TV hears next, besides who connects to it. */
 async function heard(tv: LiveDevice) {
   for (;;) {
     const frame = await tv.next()
-    if (frame.type !== 'remotes') return frame
+    if (frame.type !== 'remotes' && frame.type !== 'claimed') return frame
   }
 }
 async function openTv(tv: LiveDevice) {
@@ -336,6 +336,7 @@ test('leaving the Casa and disconnecting the TV end the connections at their nex
   // With nothing said, the server's own check ends it (`live.test.ts`).
   phone.send({ type: 'watch', household, person: 'teo' })
   await expect.poll(phone.closeCode).toBeDefined()
+  tv.send({ type: 'screen', at: 'app' })
   await expect
     .poll(async () => (await until(tv, 'remotes')).remotes)
     .toMatchObject([{ id: other.id }])

@@ -4,11 +4,7 @@ import { useEffect, useState } from 'react'
 import { DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
 import { type Screen } from './app-screens'
-import {
-  connectInvite,
-  type ConnectFrame,
-  type Invite,
-} from './connect-invite'
+import { connectInvite, type ConnectFrame, type Invite } from './connect-invite'
 import { ConnectPhoneView } from './connect-phone'
 import type { RememberedRemote } from './live'
 import { toast } from './toast'
