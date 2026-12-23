@@ -557,7 +557,7 @@ Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre e
 
 ### As telas de Hoje (#991)
 
-A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi dividem as peças de `session-frame.tsx`, fora de `ds/`: a moldura (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`, que a página de uma aba não leva; o fundo da barra de ação vai de ponta a ponta da janela, com o conteúdo na coluna, #2832) e as marcas (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button-class.ts`.
+A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi dividem as peças de `session-frame.tsx`, fora de `ds/`: a moldura (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`, que a página de uma aba não leva; o fundo da barra de ação vai de ponta a ponta da janela, com o conteúdo na coluna, #2832) e as marcas (as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button-class.ts`.
 
 ### Ícones: `icons.tsx`
 

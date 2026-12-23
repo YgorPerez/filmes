@@ -712,7 +712,9 @@ function HeartButton({
             {heartLabel(busy, hearted)}
           </span>
           {(compact || hearts > 0) && (
-            <span className="text-fg-2">{compact ? tally : `· ${tally}`}</span>
+            <span className="text-fg-2">
+              {compact ? tally : <>· {tally}</>}
+            </span>
           )}
         </button>
       )}
