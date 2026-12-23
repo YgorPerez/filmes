@@ -22,6 +22,7 @@ import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useAppInvite, useServiceWorker, titleOf } from '#/ui/page-pending'
 import { sendWaitingFailures } from '#/ui/page-failures'
+import { pageReady } from '#/ui/page-openings'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -148,6 +149,7 @@ function Root() {
   useServiceWorker()
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
+  useEffect(pageReady, [])
   return (
     // Two scripts mark <html> before hydration: the size of the posters and
     // the intro (`ui/intro.tsx`).

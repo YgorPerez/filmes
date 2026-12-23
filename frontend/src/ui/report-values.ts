@@ -27,12 +27,22 @@ export const clock = (seconds: number) =>
     .map((part) => String(Math.floor(part)).padStart(2, '0'))
     .join(':')
 
+/** "4,2 s": how long a slow screen took (#3167). */
+export const tookText = ({ took }: Pick<FailureReport, 'took'>) =>
+  took === undefined
+    ? undefined
+    : `${(took / 1000).toLocaleString('pt-BR', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })} s`
+
 /** What was being done, and why it failed. */
 export const whatFacts = (report: FailureReport): readonly Fact[] => [
   ['O quê', OPERATIONS[report.operation]],
   ['Código', report.code],
   ['Motivo', report.reason],
   ['Página', report.route],
+  ['Demorou', tookText(report)],
   ['HTTP', report.status || undefined],
   ['Pedido', report.request],
   [

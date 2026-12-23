@@ -4,12 +4,39 @@
 // web lacks: the TV's focus guide, Android's Back, the native node handle,
 // its toast and the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
-import type { ComponentProps } from 'react'
-import { Image as WebImage, StyleSheet, View } from 'react-native'
+import { createContext, use, type ComponentProps } from 'react'
+import {
+  Image as WebImage,
+  StyleSheet,
+  Text as WebText,
+  useWindowDimensions as useWebDimensions,
+  View,
+} from 'react-native'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Icon, type IconName } from '../../frontend/src/ui/ds/icons'
 
 export * from 'react-native'
+
+/** The phone's font size, which a browser does not have: a story gives one, and a `Text` grows by it up to its
+ * `maxFontSizeMultiplier`, as on Android. */
+export const FontScale = createContext(1)
+
+export function useWindowDimensions() {
+  const fontScale = use(FontScale)
+  return { ...useWebDimensions(), fontScale }
+}
+
+export function Text(props: ComponentProps<typeof WebText>) {
+  const { maxFontSizeMultiplier } = props
+  const zoom = Math.min(use(FontScale), maxFontSizeMultiplier || Infinity)
+  if (zoom === 1) return <WebText {...props} />
+  return (
+    // One inside another grew with it.
+    <FontScale value={1}>
+      <WebText {...props} style={[props.style, { zoom } as object]} />
+    </FontScale>
+  )
+}
 
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
  * `className` on a device, so none here either (#2918). */
