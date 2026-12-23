@@ -12,6 +12,7 @@ import { sameFacts, useCardMarks, type CardSends } from '../card-marks'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { CARD_ACTION } from './button-class'
 import { CardMenu } from './card-menu'
+import { CardOptions } from './card-options'
 import { CARD_LINK, FinderCard } from './finder-card'
 import type { HomeFilm } from './finder-home'
 import { dark } from './theme-decorators'
@@ -79,8 +80,14 @@ type Story = StoryObj<typeof Card>
 const options = (canvas: HTMLElement) =>
   within(canvas).getByRole('button', { name: 'Opções: Cais' })
 
-const sheet = (canvas: HTMLElement) =>
-  within(canvas.ownerDocument.body).findByRole('dialog', { name: 'Cais' })
+/** The open sheet, once what it holds has loaded. */
+const sheet = async (canvas: HTMLElement) => {
+  const dialog = await within(canvas.ownerDocument.body).findByRole('dialog', {
+    name: 'Cais',
+  })
+  await within(dialog).findByRole('link', { name: 'Ver detalhes' })
+  return dialog
+}
 
 const names = (elements: HTMLElement[]) =>
   elements.map((element) => element.textContent)
@@ -195,5 +202,17 @@ export const Visitor: Story = {
     await userEvent.click(options(canvasElement))
     const dialog = within(await sheet(canvasElement))
     await expect(dialog.queryByRole('button', { name: 'Já vi' })).toBeNull()
+  },
+}
+
+/** What the sheet holds, on its own. */
+export const Content: Story = {
+  render: () => (
+    <CardOptions film={CAIS} href="/filme/1" row="para-voce" close={fn()} />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Ver detalhes' }),
+    ).toHaveAttribute('href', '/filme/1')
   },
 }

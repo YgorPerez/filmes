@@ -31,7 +31,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from './shadcn/collapsible'
-import { WATCH_HISTORY } from './social-labels'
+import { WATCH_HISTORY } from './watch-labels'
 import { Button, BusyLabel } from './ds/button'
 import { type MorePages, LoadMoreFoot, PagedList, SpoilerFold } from './feed'
 import { Option } from './ds/option'

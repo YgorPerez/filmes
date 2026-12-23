@@ -8,7 +8,7 @@ import {
   Scripts,
   useLocation,
 } from '@tanstack/react-router'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
@@ -31,7 +31,25 @@ const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
 
-const AppInvite = lazy(() => import('#/ui/app-invite'))
+const loadInvite = () => import('#/ui/app-invite')
+
+/** The app invite, loaded with no Suspense: a boundary that shows its
+ * fallback while the page hydrates makes React hold the page's own boundary
+ * back 300 ms, and the first taps are lost. */
+function AppInvite() {
+  const path = useAppInvite()
+  const [Invite, setInvite] =
+    useState<typeof import('#/ui/app-invite').default>()
+  useEffect(() => {
+    if (!path) return
+    loadInvite().then(
+      (loaded) => setInvite(() => loaded.default),
+      // Without network, no invite on this visit.
+      () => {},
+    )
+  }, [path])
+  return path && Invite ? <Invite path={path} /> : null
+}
 
 /** What every route reads from the router's context. */
 interface RouterContext {
@@ -123,7 +141,6 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
-  const invite = useAppInvite()
   return (
     // Two scripts mark <html> before hydration: the size of the posters and
     // the intro (`ui/intro.tsx`).
@@ -138,11 +155,7 @@ function Root() {
         <Intro />
         <Outlet />
         <NavigationRecovery />
-        {invite && (
-          <Suspense fallback={null}>
-            <AppInvite path={invite} />
-          </Suspense>
-        )}
+        <AppInvite />
         {staticLogin ? (
           <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (

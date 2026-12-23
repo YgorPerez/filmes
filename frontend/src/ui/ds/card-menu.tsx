@@ -1,14 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
-import { cardActions } from '@filmes/finder/home'
-import type { SeenMark } from '@filmes/finder/title-card'
+import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { Button } from './button'
-import { buttonClass, CARD_ACTION } from './button-class'
 import type { HomeFilm } from './finder-home'
-import { Icon, PlayIcon } from './icons'
+import { Icon } from './icons'
 import { HOLDABLE, useLongPress } from './long-press'
+import { onDemand } from './on-demand'
 import { preloadSheet, Sheet } from './sheet'
-import { StarScale } from './star-scale'
 
 // A card and its menu (#2940, #2968; DESIGN.md, Card do Finder e menu de opções): the ⋯ beside the title and a finger
 // held on the card open one sheet, named by the film. It plays, marks Já vi, rates and lists without leaving the page,
@@ -30,7 +27,7 @@ export type CardMenuMarks = {
   notice?: string | null
 }
 
-type CardMenuProps = {
+export type CardMenuProps = {
   film: HomeFilm
   row: string
   /** The film's page. */
@@ -42,6 +39,21 @@ type CardMenuProps = {
   actions?: (close: () => void) => ReactNode
   /** The card, a link. */
   children: ReactNode
+}
+
+export type CardOptionsProps = Omit<CardMenuProps, 'label' | 'children'> & {
+  close: () => void
+}
+
+/** What the sheet holds, with the stars' scale: a page of posters draws no
+ * sheet until one opens. */
+const options = onDemand<CardOptionsProps>(
+  async () => (await import('./card-options')).CardOptions,
+)
+
+function Options(props: CardOptionsProps) {
+  const [now] = useState(options.isLoaded)
+  return options.draw(now, props, null)
 }
 
 export function CardMenu({ label, children, ...menu }: CardMenuProps) {
@@ -72,7 +84,10 @@ export function CardMenu({ label, children, ...menu }: CardMenuProps) {
           aria-label={label ?? CARD_MENU.options(film.title)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          onPointerDown={() => void preloadSheet()}
+          onPointerDown={() => {
+            void preloadSheet()
+            void options.preload()
+          }}
           onClick={show}
           className="group pointer-events-auto -mr-3 flex min-h-11 w-11 flex-1 cursor-pointer justify-center rounded-sm pt-1.5 pl-1.5 text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
         >
@@ -91,124 +106,18 @@ export function CardMenu({ label, children, ...menu }: CardMenuProps) {
   )
 }
 
-const settle = (answer: MarkAnswer, close: () => void) =>
-  void answer.then((then) => then && close())
-
-type Closes = { close: () => void }
-
 /** In the header, so it comes and goes without moving what is under her
  * finger. */
-function Undo({ marks, close }: Closes & { marks?: CardMenuMarks }) {
+function Undo({ marks, close }: { marks?: CardMenuMarks; close: () => void }) {
   const undo = marks?.onUndo
   if (!undo) return null
   return (
-    <Button type="button" variant="quiet" onClick={() => settle(undo(), close)}>
-      {CARD_MENU.undo}
-    </Button>
-  )
-}
-
-function Options({
-  href,
-  film,
-  row,
-  playHref,
-  marks,
-  actions: own,
-  close,
-}: Omit<CardMenuProps, 'label' | 'children'> & Closes) {
-  const actions = cardActions(film, row)
-  return (
-    <div className="flex flex-col gap-3">
-      {actions.play && playHref && (
-        <a
-          data-reload
-          className={buttonClass({ variant: 'primary', size: 'lg' })}
-          href={playHref}
-        >
-          <PlayIcon />
-          {actions.play}
-        </a>
-      )}
-      {marks && <Marks film={film} marks={marks} close={close} />}
-      <div className="-mx-3 flex flex-col">
-        <a data-reload className={CARD_ACTION} href={href}>
-          {actions.details}
-        </a>
-        {own?.(close)}
-      </div>
-    </div>
-  )
-}
-
-/** Já vi, her stars and Minha lista: each answers in place. */
-function Marks({
-  film,
-  marks,
-  close,
-}: Closes & { film: HomeFilm; marks: CardMenuMarks }) {
-  const mark: SeenMark | null = film.seen ?? null
-  const service = importedFrom(film.watchlist)
-  const [busy, setBusy] = useState(false)
-  // One at a time: the second would answer for what the first has not said.
-  const say = (send: () => MarkAnswer) => {
-    if (busy) return
-    setBusy(true)
-    settle(
-      send().finally(() => setBusy(false)),
-      close,
-    )
-  }
-  return (
-    <div className="flex flex-col gap-3" aria-busy={busy}>
-      <Toggle on={mark !== null} onPress={() => say(marks.onSeen)}>
-        {CARD_MENU.seen}
-      </Toggle>
-      <StarScale
-        label={CARD_MENU.stars}
-        value={typeof mark === 'number' ? mark : null}
-        onRate={(rating) => say(() => marks.onRate(rating))}
-      />
-      {service ? (
-        <p className="flex flex-col py-1">
-          <span className="text-control-m text-fg">
-            {CARD_MENU.onImported(service)}
-          </span>
-          <span className="text-caption text-fg-2">
-            {CARD_MENU.removeAt(service)}
-          </span>
-        </p>
-      ) : (
-        <Toggle on={film.watchlist != null} onPress={() => say(marks.onList)}>
-          {CARD_MENU.list}
-        </Toggle>
-      )}
-      <p role="status" className="text-body-m text-fg empty:hidden">
-        {marks.notice}
-      </p>
-    </div>
-  )
-}
-
-function Toggle({
-  on,
-  onPress,
-  children,
-}: {
-  on: boolean
-  onPress: () => void
-  children: ReactNode
-}) {
-  return (
     <Button
       type="button"
-      aria-pressed={on}
-      onClick={onPress}
-      variant="choice"
-      className="min-h-12"
+      variant="quiet"
+      onClick={() => void undo().then((then) => then && close())}
     >
-      {on && <Icon name="check" size={18} />}
-      {children}
+      {CARD_MENU.undo}
     </Button>
   )
 }

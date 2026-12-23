@@ -24,7 +24,8 @@ import { HiddenProfileNotice, ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/feed'
 import { shortDate } from '#/ui/dates'
-import { WATCH_HISTORY, PROFILE } from '#/ui/social-labels'
+import { PROFILE } from '#/ui/social-labels'
+import { WATCH_HISTORY } from '#/ui/watch-labels'
 import {
   profileHistoryQuery,
   profileQuery,

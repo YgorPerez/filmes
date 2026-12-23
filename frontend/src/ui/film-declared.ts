@@ -1,6 +1,5 @@
 import {
   type FilmNotice,
-  type FilmRefusal,
   type StatementSide,
   REWATCH_STATEMENT,
 } from '#/content/person-action'
@@ -21,6 +20,7 @@ import type {
 import { createContext, useContext } from 'react'
 import { listed, shortDate } from './dates'
 import { ownSourceText } from './account-labels'
+import { FILM_REFUSALS } from './film-refusals'
 import { yearInReviewTitle } from './page-pending'
 
 type ByKind = { readonly film: string; readonly show: string }
@@ -110,16 +110,7 @@ export const FILM_ACTIONS = {
   showNotices: {
     vetado: 'Veto gravado: a série não aparece mais nas suas Sessões.',
   } satisfies Partial<Record<FilmNotice, string>>,
-  refusals: {
-    pedido: 'Faltou um campo, ou a nota não é de meia a 5 estrelas.',
-    item: 'Esse Veto já não está no seu arquivo.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
-    'visto-fora':
-      'Este filme veio de um import ou de uma Sessão: o Já visto não sai por aqui.',
-    expirou:
-      'Passaram os 10 segundos do Desfazer. Marque Vi de novo se quiser.',
-  } satisfies Record<FilmRefusal, string>,
+  refusals: FILM_REFUSALS,
 } as const
 
 /** The Ficha técnica's words (#561). A pair is the label for one and for

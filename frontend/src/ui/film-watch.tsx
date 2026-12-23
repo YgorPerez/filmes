@@ -56,7 +56,8 @@ import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
-import { FILM_WATCH, REMOVE_CONTINUE } from './social-labels'
+import { REMOVE_CONTINUE } from './remove-continue'
+import { FILM_WATCH } from './watch-labels'
 import { removeFromContinue } from '#/content/continue-watching'
 
 // The watch of her Nota (#1742, map #1740): a Nota given on the page is a watch of today in her Histórico; under the scale

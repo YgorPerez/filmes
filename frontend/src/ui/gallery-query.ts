@@ -7,7 +7,7 @@ import {
 } from '#/content/person-action'
 import { starsLabel } from '@filmes/finder/stars'
 import type { CardSends, MarkedFilm } from './card-marks'
-import { FILM_ACTIONS } from './film-declared'
+import { FILM_REFUSALS } from './film-refusals'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
@@ -719,7 +719,7 @@ async function postUnsee(film: string, action: 'nao-vi' | 'desfazer-nao-vi') {
   const query = new URL(said || '/?erro=indisponivel', 'https://app.invalid')
     .searchParams
   const { feito, erro, ate } = filmSearch(Object.fromEntries(query))
-  if (!feito) return { notice: FILM_ACTIONS.refusals[erro ?? 'falha'] }
+  if (!feito) return { notice: FILM_REFUSALS[erro ?? 'falha'] }
   return { due: ate ?? Date.now() + UNSEE_UNDO_MS }
 }
 

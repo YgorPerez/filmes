@@ -11,12 +11,12 @@ import {
   type MarkedFilm,
 } from './card-marks'
 import { GridRating } from './shared-household-viewer'
-import { FILM_ACTIONS } from './film-declared'
+import { FILM_REFUSALS } from './film-refusals'
 
 // What the cards of `/perfis` post (#2968), as the profile that chooses.
 // The answer is her page of the title, read again.
 
-const FAILED = { notice: FILM_ACTIONS.refusals.indisponivel }
+const FAILED = { notice: FILM_REFUSALS.indisponivel }
 
 type You = NonNullable<TitlePage['you']>
 
@@ -56,12 +56,12 @@ function casaSends(ask: SharedHouseholdAsk, chooser: string): CardSends {
       send(film, CASA_MARKS.unsee, (you) =>
         markOf(you) === null
           ? { due: Date.now() + UNSEE_UNDO_MS }
-          : { notice: FILM_ACTIONS.refusals['visto-fora'] },
+          : { notice: FILM_REFUSALS['visto-fora'] },
       ),
     restore: (film) =>
       send(film, CASA_MARKS.restore, (you) =>
         markOf(you) === null
-          ? { notice: FILM_ACTIONS.refusals.expirou }
+          ? { notice: FILM_REFUSALS.expirou }
           : { mark: markOf(you) },
       ),
     list: (film, on) =>
