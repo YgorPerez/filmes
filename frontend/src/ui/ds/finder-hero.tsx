@@ -90,14 +90,16 @@ function useTrailerStart(film: HomeFilm, fixed?: TrailerDevice) {
 /** Where the picture goes. With both, the poster fills the phone's and the
  * backdrop the wide one. A backdrop alone stays whole enough over the words
  * on a phone; a poster alone stands whole at the right of a wide one. */
-const pictureClass = (film: HomeFilm) =>
-  cx(
-    'absolute inset-x-0 top-0 w-full object-cover',
-    film.poster ? 'h-full' : 'h-[62%]',
-    film.backdrop
-      ? 'min-[600px]:h-full min-[600px]:object-[50%_25%]'
-      : 'min-[600px]:inset-x-auto min-[600px]:z-1 min-[600px]:top-8 min-[600px]:right-[9%] min-[600px]:aspect-[2/3] min-[600px]:h-[calc(100%-4rem)] min-[600px]:w-auto min-[600px]:rounded-md',
-  )
+const pictureClass = (film: HomeFilm, aside: boolean) =>
+  aside
+    ? 'hero-aside absolute inset-x-0 top-0 h-[62%] w-full object-cover min-[600px]:left-auto min-[600px]:h-full min-[600px]:w-[62%]'
+    : cx(
+        'absolute inset-x-0 top-0 w-full object-cover',
+        film.poster ? 'h-full' : 'h-[62%]',
+        film.backdrop
+          ? 'min-[600px]:h-full min-[600px]:object-[50%_25%]'
+          : 'min-[600px]:inset-x-auto min-[600px]:z-1 min-[600px]:top-8 min-[600px]:right-[9%] min-[600px]:aspect-[2/3] min-[600px]:h-[calc(100%-4rem)] min-[600px]:w-auto min-[600px]:rounded-md',
+      )
 
 /** No picture, or one that did not load: the Finder's F, large and faint,
  * where the picture would be. */
@@ -118,7 +120,28 @@ const SHADE = (
   <div className="hero-shade absolute inset-0 hidden min-[600px]:block" />
 )
 
-function HeroArt({ film }: { film: HomeFilm }) {
+/** On a phone, where the picture gives way to the words' room. */
+export function HeroFade() {
+  return (
+    <div
+      aria-hidden="true"
+      className="h-24 shrink-0 bg-linear-to-t from-canvas to-transparent min-[600px]:hidden"
+    />
+  )
+}
+
+/** The film's picture under a hero's words, or the F with none; a
+ * visitor's Início opens on it too (#2989). */
+export function HeroArt({
+  film,
+  aside = false,
+}: {
+  film: HomeFilm
+  /** A backdrop that, from 600px, stands beside the words and not under
+   * them, so a narrower file fills it: a visitor's first screen has nothing
+   * kept to paint before it. */
+  aside?: boolean
+}) {
   const [failed, fail] = useState(false)
   const src = film.poster ?? film.backdrop
   return (
@@ -129,8 +152,18 @@ function HeroArt({ film }: { film: HomeFilm }) {
         <TmdbImage
           src={src}
           kind={film.poster ? 'poster' : 'backdrop'}
-          sizes="(min-width: 600px) 40vw, 92vw"
-          wide={film.backdrop}
+          sizes={
+            aside
+              ? // Under the real width, so a phone and a common laptop take the
+                // 780px file: 25 kB that come with the first paint (#2989).
+                '(min-width: 600px) 50vw, 60vw'
+              : film.poster
+                ? '(min-width: 600px) 40vw, 92vw'
+                : '100vw'
+          }
+          // With no poster it is already the picture: alone, React asks for
+          // it at the top of the page, before the styles (#2989).
+          wide={film.poster && film.backdrop}
           alt=""
           load="priority"
           onError={() => fail(true)}
@@ -138,10 +171,10 @@ function HeroArt({ film }: { film: HomeFilm }) {
           ref={(img) => {
             if (img?.complete && img.naturalWidth === 0) fail(true)
           }}
-          className={pictureClass(film)}
+          className={pictureClass(film, aside)}
         />
       )}
-      {SHADE}
+      {(!aside || !src || failed) && SHADE}
     </div>
   )
 }
@@ -312,10 +345,7 @@ export function FinderHero({
       className={BOX}
     >
       <HeroArt key={film.id} film={film} />
-      <div
-        aria-hidden="true"
-        className="h-24 shrink-0 bg-linear-to-t from-canvas to-transparent min-[600px]:hidden"
-      />
+      <HeroFade />
       <div className={cx(WORDS, FRAMES[frame])}>
         <div className={LINES}>
           <HeroWords title={title} film={film} />

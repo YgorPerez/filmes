@@ -30,9 +30,10 @@ const VisitorHome = import.meta.env.SSR
       default: (await import('#/ui/visitor-home')).VisitorHome,
     }))
 
-// Hoje, the home. An open page (#2063, map #2059): out of the Dono gate, a visitor reads a Hoje without taste (the
-// invitation to Entrar, Nos cinemas, the Catálogo's most voted films by genre) in the outside shell, and her page may
-// be kept 10 minutes (`openPageHeaders`); its preview is the site's, titled "Finder". A Dono reads her Hoje as before.
+// Hoje, the home. An open page (#2063, map #2059): out of the Dono gate, a visitor reads a Hoje without taste (a
+// title's art with the invitation to Entrar, an example of the Cartaz, Nos cinemas, the Catálogo's most voted films by
+// genre, #2989) in the outside shell, and her page may be kept 10 minutes (`openPageHeaders`); its preview is the
+// site's, titled "Finder". A Dono reads her Hoje as before.
 export const Route = createFileRoute('/')({
   // What the last marking of a show did (#520), and what the guide's name
   // form did (#926).
@@ -89,7 +90,7 @@ function HomeRoute() {
         <HomePage />
       ) : (
         <Suspense fallback={<PageSkeleton shape="home" />}>
-          <VisitorHome shelves={data.visitor} />
+          <VisitorHome home={data.visitor} />
         </Suspense>
       )}
     </OpenPage>

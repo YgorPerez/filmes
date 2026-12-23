@@ -4,6 +4,7 @@ import {
   accountShelves,
   addHouseholdMember,
   browseCatalog,
+  type Engine,
   makeEngine,
   personCreate,
   personRate,
@@ -16,7 +17,7 @@ import { pairedDevice, tvCasa, withRecordings } from '../../test/finder'
 import { appHomeShelves, appShelfPage } from './sessions'
 import { logEngineError } from './engine'
 import { appVisitorHome } from './operations'
-import { visitorHome } from './visitor-home'
+import { visitorHome, visitorHomeReader } from './visitor-home'
 
 // Hoje for a visitor (#2063): Nos cinemas and the Catálogo's most voted films by genre, nothing of a Pessoa; a Dono's
 // Prateleiras as before. Through the engine over the fixture, as the app reads it.
@@ -80,6 +81,100 @@ test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste
   }
 })
 
+/** The engine with a backdrop in the Ficha of the films in `art` alone. */
+function withBackdrops(engine: Engine, art: readonly string[]): Engine {
+  return {
+    ...engine,
+    run: async (effect, options) => {
+      const outcome = await engine.run(effect, options)
+      if (outcome.exitCode !== 0 || !Array.isArray(outcome.output))
+        return outcome
+      const items = outcome.output as ReadonlyArray<{ id: string }>
+      const output = items.map((item) =>
+        'backdrop' in item
+          ? {
+              ...item,
+              backdrop: art.includes(item.id) ? artOf(item.id) : null,
+            }
+          : item,
+      )
+      return { ...outcome, output: output as never }
+    },
+  }
+}
+
+const artOf = (id: string) => `https://image.tmdb.org/t/p/w1280/${id}.jpg`
+
+test('a visitor’s Hoje opens on the first film in cinemas that has art', async () => {
+  const engine = useFixtureEngine()
+  const { shelves } = await visitorHome(engine, logEngineError)
+  const [, second] = shelves[0]!.films
+  const { hero } = await visitorHome(
+    withBackdrops(engine, [second!.id]),
+    logEngineError,
+  )
+  expect(hero).toEqual({
+    id: second!.id,
+    title: second!.title,
+    year: second!.year,
+    backdrop: artOf(second!.id),
+  })
+})
+
+test('with no art in cinemas, it opens on a genre’s first film; with none at all, on no film', async () => {
+  const engine = useFixtureEngine()
+  const { shelves, hero } = await visitorHome(
+    withBackdrops(engine, []),
+    logEngineError,
+  )
+  expect(hero).toBeNull()
+  expect(shelves.length).toBeGreaterThan(0)
+  const lead = shelves.find((row) => row.key === 'genre')!.films[0]!
+  const drawn = await visitorHome(
+    withBackdrops(engine, [lead.id]),
+    logEngineError,
+  )
+  expect(drawn.hero?.id).toBe(lead.id)
+  expect(drawn.shelves).toEqual(shelves)
+})
+
+test('art that TMDB holds leaves the page without it, and the next load has it', async () => {
+  const engine = useFixtureEngine()
+  const { shelves } = await visitorHome(engine, logEngineError)
+  const lead = shelves[0]!.films[0]!
+  const drawn = withBackdrops(engine, [lead.id])
+  const tmdb = Promise.withResolvers<void>()
+  let asked = 0
+  const slow: Engine = {
+    ...drawn,
+    run: async (effect, options) => {
+      const outcome = await drawn.run(effect, options)
+      const [first] = [outcome.output].flat() as object[]
+      const isFichas = first !== undefined && 'backdrop' in first
+      if (isFichas) {
+        asked += 1
+        await tmdb.promise
+      }
+      return outcome
+    },
+  }
+  let late: Promise<void> = Promise.resolve()
+  const read = visitorHomeReader(
+    () => slow,
+    logEngineError,
+    () => late,
+  )
+  expect(await read()).toEqual({ hero: null, shelves })
+  expect(await read()).toEqual({ hero: null, shelves })
+  // One read of the Fichas for both loads.
+  expect(asked).toBe(1)
+
+  tmdb.resolve()
+  late = new Promise(() => {})
+  expect((await read()).hero?.id).toBe(lead.id)
+  expect(asked).toBe(1)
+})
+
 test('a visitor’s Hoje the engine refused is left without its rows, and read again', async () => {
   const engine = useFixtureEngine()
   const refused = {
@@ -89,7 +184,7 @@ test('a visitor’s Hoje the engine refused is left without its rows, and read a
   const failing = vi.spyOn(engine, 'run').mockResolvedValue(refused as never)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
-  expect(await appVisitorHome()).toEqual({ shelves: [] })
+  expect(await appVisitorHome()).toEqual({ hero: null, shelves: [] })
   failing.mockRestore()
   const { shelves } = await appVisitorHome()
   expect(shelves.length).toBeGreaterThan(0)
