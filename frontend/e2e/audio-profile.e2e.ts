@@ -281,9 +281,7 @@ async function protectProfiles(page: Page, info: TestInfo, settings: string) {
   await expect(
     page.getByText(/Sem PIN, qualquer pessoa da Casa pode abrir este perfil/),
   ).toBeVisible()
-  await expect(
-    page.getByText(/confirme a sua Conta/),
-  ).toBeVisible()
+  await expect(page.getByText(/confirme a sua Conta/)).toBeVisible()
   await page.getByLabel('Novo PIN').fill('0482')
   await page.getByRole('button', { name: 'Salvar PIN' }).click()
   await expect(page.getByText('PIN atualizado.')).toBeVisible()

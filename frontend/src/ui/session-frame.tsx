@@ -27,29 +27,6 @@ import { sharedChoice, VOTES, SIDE, type Vote, type Cue } from './vote-sides'
 // The marks of the Hoje screens (#991, DESIGN.md), shared by the Cartaz, the Link da Sessão and its swipe: a state is a word on a chip, and only what the app thinks of a film (novo, escolha do app)
 // wears the aisle light.
 
-/** The film's number in the list: a small outlined square, tabular. */
-export function FilmNumber({
-  children,
-  compact = false,
-  className = '',
-}: {
-  children: ReactNode
-  compact?: boolean
-  className?: string
-}) {
-  return (
-    <span
-      className={cx(
-        'inline-grid shrink-0 place-items-center rounded-sm border border-line-strong bg-raised text-fg tabular-nums',
-        compact ? 'size-6 text-control-s' : 'size-8 text-title-s',
-        className,
-      )}
-    >
-      {children}
-    </span>
-  )
-}
-
 const KINDS = {
   /** What came in since: the app's word, in the aisle light. */
   new: 'bg-mark text-on-mark',

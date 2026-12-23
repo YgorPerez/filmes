@@ -4,9 +4,8 @@ import { AppLink } from './ds/button'
 import { buttonClass, HERO_FOCUS, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { HeroArt, HeroFade } from './ds/finder-hero'
-import { Poster } from './ds/poster'
 import { Stars } from './ds/stars'
-import { Shelves } from './home'
+import { LinePoster, Shelves } from './home'
 import { useVisitorSignIn } from './visitor-sign-in'
 
 // Hoje for a visitor (#2063, #2989, map #2937, D36): a title's art with what the Finder does and Entrar over it, which
@@ -122,10 +121,7 @@ function CartazExample() {
             key={film.title}
             className="flex gap-3 border-line p-3 not-first:border-t min-[900px]:not-first:border-t-0 min-[900px]:not-first:border-l"
           >
-            <Poster
-              title={film.title}
-              className="w-14 shrink-0 self-start rounded-sm"
-            />
+            <LinePoster title={film.title} />
             <div className="min-w-0">
               <h3 className="text-title-s">
                 <span className="text-fg-2 tabular-nums">{index + 1} </span>

@@ -121,6 +121,25 @@ const NEW_SESSION = '/sessoes/nova'
 
 // --- tonight's Sessão -----------------------------------------------------------
 
+/** The small cover that starts a film's line, here and on the visitor's
+ * Início. */
+export function LinePoster({
+  src = null,
+  title,
+}: {
+  src?: string | null
+  title: string
+}) {
+  return (
+    <Poster
+      src={src}
+      title={title}
+      sizes="56px"
+      className="w-14 shrink-0 self-start rounded-sm"
+    />
+  )
+}
+
 /** Tonight's open Sessão she is in (#1417), first on the page: the day,
  * who is in it, its first titles and the way back, the screen's one
  * velvet button. A Dono who opened it an hour ago comes back to it, not
@@ -151,12 +170,7 @@ function TonightSession({
         >
           {s.films.map((title, i) => (
             <li key={title} className="flex min-w-0 items-center gap-3">
-              <Poster
-                src={s.posters?.[i] ?? null}
-                title={title}
-                sizes="40px"
-                className="w-10 shrink-0 rounded-sm"
-              />
+              <LinePoster src={s.posters?.[i]} title={title} />
               <span className="min-w-0">{title}</span>
             </li>
           ))}
