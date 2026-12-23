@@ -64,12 +64,29 @@ void test('the TV keeps its Buscar on a path of its own', () => {
   assert.equal(screenPath(search, false), '/explorar')
 })
 
+void test('the QR of Conectar celular opens as the code it carries, and only that', () => {
+  const place = { page: 'control', code: 'ABCDEFGH' }
+  assert.deepEqual(linkPlace('finder://controle?codigo=ABCDEFGH'), place)
+  assert.deepEqual(
+    linkPlace('https://finder.temestudo.cloud/controle?codigo=ABCDEFGH'),
+    place,
+  )
+  for (const link of [
+    'finder://controle',
+    'finder://controle?codigo=abc',
+    'finder://controle?codigo=ABCDEFGH&mais=1',
+    'https://elsewhere.example/controle?codigo=ABCDEFGH',
+  ])
+    assert.equal(linkPlace(link), null, link)
+})
+
 void test('every other page has a path, the site one when the site has it', () => {
   const paths = {
     sessions: '/sessoes',
     you: '/voce',
     menu: '/voce',
     friends: '/amigos',
+    connect: '/voce/conectar-celular',
     accounts: '/voce/contas',
     device: '/voce/aparelho',
     about: '/voce/sobre',

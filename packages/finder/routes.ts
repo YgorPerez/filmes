@@ -43,6 +43,7 @@ const PATHS: Readonly<Record<string, string>> = {
   about: '/voce/sobre',
   import: '/voce/importar',
   site: '/voce/no-site',
+  connect: '/voce/conectar-celular',
   administration: '/voce/administrar',
   downloads: '/downloads',
   login: '/entrar',
@@ -145,6 +146,11 @@ function catalogPlace(page: 'explore' | 'search', query: string): Place {
   return Object.keys(filters).length ? { page: 'explore', filters } : { page }
 }
 
+function controlPlace(query: string): Place | null {
+  const code = /^codigo=([A-HJ-NP-Z]{8})$/.exec(query)?.at(1)
+  return code === undefined ? null : { page: 'control', code }
+}
+
 /** The page a link opens (#2755): the site's paths, from the site, from a
  * `finder://` link or from the router. The player's, the guest's and the
  * pairing's `finder://` links keep their own handlers. */
@@ -158,6 +164,7 @@ export function linkPlace(link: string): Place | null {
   if (rest.length > 1) return null
   const [sub] = rest
   if (second === undefined) {
+    if (first === 'controle') return controlPlace(parts.query)
     const place = PAGES[first] ?? null
     return place?.page === 'explore' || place?.page === 'search'
       ? catalogPlace(place.page, parts.query)

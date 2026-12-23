@@ -22,6 +22,7 @@ import {
   liveAccount,
   home,
 } from './app-device'
+import { claimRemote } from './app-remote'
 import {
   pageOf,
   type ProfilesHome,
@@ -37,7 +38,7 @@ import {
   shelfFor,
   lastShelfMemory,
 } from './app-shelves'
-import { showViewing, playbackDetails } from './app-viewing'
+import { showViewing } from './app-viewing'
 import { avatarImage } from './avatars'
 import { backStep } from './back'
 import { useCardMarks } from './card-marks'
@@ -52,12 +53,7 @@ import {
 } from './client'
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
-import {
-  playbackChooser,
-  launchPhoneViewing,
-  listenHandoff,
-  type readHandoff,
-} from './handoff'
+import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
 import { returnToShelf } from './home'
 import { listenLinks } from './incoming-link'
 import { useInvitation } from './invitation-screen'
@@ -76,7 +72,6 @@ import { deadline } from './page-cache'
 import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
-import { claimRemote } from './remote-link'
 import { readQr } from './read-qr'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type MenuRow } from './settings-screens'
@@ -359,7 +354,6 @@ export function useApp() {
             films: [],
           },
         )),
-        target: home.target,
         ...(home.playback === false && { playback: home.playback }),
         viewers,
         chooser,
@@ -432,7 +426,6 @@ export function useApp() {
         kind: 'shelf',
         household: next.household,
         shelf: { title: '', films: [] },
-        target: next.target,
         viewers: start.viewers,
         chooser: start.chooser,
         profiles: next.profiles,
@@ -881,6 +874,8 @@ export function useApp() {
   }
   /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
+    // The TV shows this QR, it never opens one.
+    if (place.page === 'control' && device.television) return
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
@@ -896,6 +891,8 @@ export function useApp() {
     // Início is where her launch lands anyway.
     if (!shell) {
       if (place.page !== 'today') waitingPlace.current = place
+      if (place.page === 'control')
+        toast('Entre na Casa da TV para conectar o celular.')
       return
     }
     if (filters) {
@@ -914,11 +911,7 @@ export function useApp() {
       case 'title':
         return openTitle(shell, place.id)
       case 'control':
-        return claimRemote({
-          code: place.code,
-          household,
-          person: shell.chooser.person,
-        })
+        return claimRemote(place.code)
       case 'session':
         return void open(
           async () => ({
@@ -988,37 +981,15 @@ export function useApp() {
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
           : undefined,
     }))
-    if (!device.television || !shell.target) return entries
+    if (!device.television) return entries
     return [
       ...entries,
       {
-        name: 'Receber do celular',
-        icon: 'receiver',
+        name: 'Conectar celular',
+        icon: 'connect',
         go: () => {
-          const { viewers, chooser, target, shelf } = shell
-          const attendees = viewers.map((v) => v.person)
-          const selected = playbackChooser(attendees, chooser, viewers[0])
-          const films = [
-            ...shelf.films,
-            ...(shelf.rows ?? []).flatMap((row) => row.films),
-          ]
-          watch(
-            JSON.stringify({
-              household,
-              attendees,
-              target,
-              chooser: selected.person,
-              playbackProfile: selected.playbackProfile,
-              films: [
-                ...(shelf.unfinished ?? []).filter(
-                  (f) => !films.some((item) => item.id === f.id),
-                ),
-                ...films,
-              ]
-                .filter((item) => item.kind !== 'show')
-                .map(playbackDetails),
-            }),
-          )
+          interrupt()
+          setScreen({ kind: 'connect', back: shell })
         },
       },
     ]

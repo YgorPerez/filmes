@@ -1,0 +1,80 @@
+package cloud.temestudo.finder
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import cloud.temestudo.finder.device.R
+import org.json.JSONObject
+
+/**
+ * Opções › Conectar celular (#3035): the QR over the player, with its code behind "Não consigo ler o QR". It asks for
+ * a new code when one expires, and closes when a phone connects.
+ */
+internal class ConnectPhone(private val activity: Activity, private val ask: () -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    private val expired = Runnable(::renew)
+    private val picture = ImageView(activity).apply { contentDescription = "QR para conectar o celular" }
+    private val help = text("Pedindo o código…")
+    private val code = text("").apply { visibility = View.GONE }
+    private val reveal = Button(activity).apply {
+        text = "Não consigo ler o QR"
+        isAllCaps = false
+        setOnClickListener { code.visibility = if (code.visibility == View.GONE) View.VISIBLE else View.GONE }
+    }
+    private val dialog: AlertDialog
+
+    init {
+        val size = picture.dp(280)
+        val words = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), 0, 0, 0)
+            addView(help)
+            addView(reveal)
+            addView(code)
+        }
+        val content = LinearLayout(activity).apply {
+            setPadding(dp(24), dp(16), dp(24), 0)
+            addView(picture, LinearLayout.LayoutParams(size, size))
+            addView(words, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        dialog = AlertDialog.Builder(activity).setTitle("Conectar celular").setView(content)
+            .setNegativeButton("Fechar", null)
+            .setOnDismissListener { main.removeCallbacks(expired) }
+            .show().cinemaDialog()
+        ask()
+    }
+
+    private fun text(value: String) = TextView(activity).apply {
+        text = value
+        typeface = cinemaFont("archivo-regular")
+        setTextColor(token(R.color.finder_fg))
+        textToken(R.dimen.finder_text_body_l)
+    }
+
+    /** The server's answer to [ask], with the QR [controlInvite] drew. */
+    fun show(invite: JSONObject) {
+        if (!dialog.isShowing) return
+        val image = Base64.decode(invite.getString("qr").substringAfter(','), Base64.DEFAULT)
+        picture.setImageBitmap(BitmapFactory.decodeByteArray(image, 0, image.size))
+        help.text = "Leia o QR com o celular que tem o app Finder na mesma Casa. Ele vale por poucos minutos e conecta um celular."
+        code.text = "No app do celular, abra Controlar TV e digite ${invite.getString("code")}"
+        main.removeCallbacks(expired)
+        main.postDelayed(expired, invite.getLong("expiresIn") * 1000)
+    }
+
+    fun renew() {
+        if (dialog.isShowing) ask()
+    }
+
+    fun close() = dialog.dismiss()
+}

@@ -83,7 +83,6 @@ export function shelfPlay(
     )
     return JSON.stringify({
       household,
-      target: screen.target,
       ...selection,
       downloadName: device.television ? undefined : primary.name,
       film: id,

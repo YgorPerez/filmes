@@ -66,6 +66,15 @@ class PairingTest {
         )) assertThrows(IllegalArgumentException::class.java) { finderQr(url, app) }
     }
 
+    @Test fun conectarCelularScansToThisSiteAndNeverToAnother() {
+        val app = RuntimeEnvironment.getApplication()
+        val invite = { url: String -> JSONObject().put("code", "ABCDEFGH").put("url", url) }
+        val url = "$ORIGIN/controle?codigo=ABCDEFGH"
+        assertEquals(url, scanned(controlInvite(invite(url), app)!!))
+        for (other in listOf("https://elsewhere.example/controle?codigo=ABCDEFGH", "$ORIGIN/controle?codigo=HGFEDCBA", "$ORIGIN/tv?codigo=ABCDEFGH"))
+            assertNull(controlInvite(invite(other), app))
+    }
+
     private fun scanned(screen: JSONObject): String {
         val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
         val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

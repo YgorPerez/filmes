@@ -26,14 +26,14 @@ for (const name of [
   'explore',
   'search',
   'you',
-  'receiver',
+  'connect',
   'people',
   'film',
   'friends',
 ]) {
   const paths =
-    name === 'receiver'
-      ? '<path d="M3 8V4h18v15h-7 M3 11a8 8 0 0 1 8 8 M3 15a4 4 0 0 1 4 4 M3 19h.1"/>'
+    name === 'connect'
+      ? '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.75 18.25h2.5"/>'
       : icons
           .match(new RegExp('  ' + name + ': [(]\\s*<>([\\s\\S]*?)</>'))
           ?.at(1)

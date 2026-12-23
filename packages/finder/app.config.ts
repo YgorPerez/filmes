@@ -98,6 +98,8 @@ const config: ExpoConfig = {
       },
       // The browser hands the phone back after pairing (#2099).
       link('conectado'),
+      // The site's page under the QR of Conectar celular (#3035).
+      link('controle'),
       // The site's pages, on their routes (#2755): finder://filme/tt…
       {
         ...link('filme'),

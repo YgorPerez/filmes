@@ -47,6 +47,8 @@ export type Screen =
       back?: Screen
     }
   | { kind: 'friends'; back: ShelfScreen }
+  /** Conectar celular on the TV (#3035), from its menu. */
+  | { kind: 'connect'; back: ShelfScreen }
   /** The open Sessões and Pedir filme (#2172), back to the home. */
   | SessionsScreen
   /** A Sessão (#2156), back to the list it opened from, or the home. */
@@ -117,7 +119,6 @@ export type Screen =
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** The Histórico whose row opened this title (#2885). */
       from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' }>
-      target: boolean
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]

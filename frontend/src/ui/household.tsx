@@ -2559,13 +2559,6 @@ function TvPairingForm({
             />
           </div>
           <HouseholdPicker households={households} />
-          {!phone && (
-            <label className="flex min-h-touch cursor-pointer items-center gap-md">
-              <Checkbox name="receptor" value="sim" defaultChecked />
-              É uma Android TV ou Fire TV Stick e pode receber comandos após
-              confirmação na tela.
-            </label>
-          )}
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
             sugestões de cada pessoa da Casa e registrar filmes e notas em nome

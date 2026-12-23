@@ -177,6 +177,7 @@ export function preload(file: string): string[] {
     return ['--import', './e2e/torrent-addons.ts']
   return [
     'live.e2e.ts',
+    'remotes.e2e.ts',
     'playback.e2e.ts',
     'browser-torrent.e2e.ts',
     'playback-layout.e2e.ts',

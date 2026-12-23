@@ -1,0 +1,187 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import okhttp3.WebSocket
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A phone this TV remembers. */
+internal data class Remote(val id: String, val name: String, val connected: Boolean) {
+    companion object {
+        fun list(frame: JSONObject): List<Remote> {
+            val remotes = frame.optJSONArray("remotes") ?: return emptyList()
+            return List(remotes.length()) { remotes.getJSONObject(it) }
+                .map { Remote(it.getString("id"), it.getString("name"), it.optBoolean("connected")) }
+        }
+    }
+}
+
+/**
+ * The TV's one connection to its phones (#3035), open while Finder is on the screen: in the app and in the player,
+ * which borrows it as [Viewing]. The server remembers the phones, so a new connection finds them again. Main thread
+ * only.
+ */
+internal class LiveHost(
+    private val context: Context,
+    store: () -> FinderStore = { FinderStore(context) },
+    factory: WebSocket.Factory = LiveSocket.http,
+    /** Hands the app's pages a frame about the phones. */
+    private val tell: (JSONObject) -> Unit = { frame ->
+        FinderHost.reactContext(context)?.emitDeviceEvent("FinderControl", frame.toString())
+    },
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+) {
+    /** The player on the screen: it takes what the phones send it, and what changes about them. */
+    internal interface Viewing {
+        val attendees: JSONArray
+        fun receive(frame: JSONObject)
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val store by lazy(store)
+    private val socket by lazy { LiveSocket(this.store, factory, ::receive) }
+    private val again = Runnable(::connect)
+    private var wait = FIRST_WAIT
+    private var shown = false
+    private var viewing: Viewing? = null
+    @Volatile private var commanded: Long? = null
+
+    /** The server answered this connection. */
+    var open = false
+        private set
+    var remotes: List<Remote> = emptyList()
+        private set
+
+    /** Finder came on the screen, or left it. */
+    fun onScreen(shown: Boolean) {
+        this.shown = shown
+        wait = FIRST_WAIT
+        if (shown) connect() else disconnect()
+    }
+
+    /** This TV entered a Casa. */
+    fun signedIn() {
+        wait = FIRST_WAIT
+        connect()
+    }
+
+    private fun connect() {
+        main.removeCallbacks(again)
+        if (!shown) return
+        val token = store.deviceToken() ?: return
+        open = false
+        // A grant starts with its Casa.
+        val hello = JSONObject().put("type", "open").put("household", token.substringBefore('.'))
+        socket.connect(token, hello.toString())
+    }
+
+    private fun disconnect() {
+        main.removeCallbacks(again)
+        socket.close()
+        left()
+    }
+
+    private fun left() {
+        open = false
+        remotes = remotes.map { it.copy(connected = false) }
+    }
+
+    /** [viewing] is on the screen, and its Presentes watch. */
+    fun attach(viewing: Viewing) {
+        this.viewing = viewing
+        announce()
+    }
+
+    /** The player closed; one that took its place keeps the connection. */
+    fun detach(viewing: Viewing) {
+        if (this.viewing !== viewing) return
+        this.viewing = null
+        announce()
+    }
+
+    private fun announce() {
+        if (open) send(JSONObject().put("type", "viewing").put("attendees", viewing?.attendees ?: JSONArray()))
+    }
+
+    /** What the player on the screen plays now. */
+    fun report(viewing: Viewing, state: JSONObject) {
+        if (open && this.viewing === viewing) send(state)
+    }
+
+    /** Asks for the code of "Conectar celular": the answer comes as an `invite`. */
+    fun invite() = send(JSONObject().put("type", "invite"))
+
+    fun forget(id: String) = send(JSONObject().put("type", "forget").put("remote", id))
+
+    private fun send(message: JSONObject) = socket.send(message.toString())
+
+    /** The pages of the app ask through the bridge: `open` for what is known now, `send` for these two only. */
+    fun page(action: String, body: String) {
+        if (action == "open") return tell(if (open) phones().put("type", "opened") else JSONObject().put("type", "closed"))
+        if (action != "send") return
+        val message = JSONObject(body)
+        when (message.getString("type")) {
+            "invite" -> invite()
+            "forget" -> forget(message.getString("remote"))
+        }
+    }
+
+    private fun phones() = JSONObject().put("type", "remotes").put("remotes", JSONArray(remotes.map {
+        JSONObject().put("id", it.id).put("name", it.name).put("connected", it.connected)
+    }))
+
+    /** Whether a phone gave a command in the last minutes: an update waits, and an idle connection never holds one. */
+    fun busy() = commanded?.let { clock() - it < BUSY_MS } == true
+
+    private fun receive(frame: JSONObject) {
+        when (frame.getString("type")) {
+            "opened" -> {
+                open = true
+                wait = FIRST_WAIT
+                remotes = Remote.list(frame)
+                tell(frame)
+                viewing?.receive(frame)
+                // The server starts a connection with nobody watching.
+                if (viewing != null) announce()
+            }
+            "remotes" -> {
+                remotes = Remote.list(frame)
+                tell(frame)
+                viewing?.receive(frame)
+            }
+            "invite" -> controlInvite(frame, context)?.let {
+                tell(it)
+                viewing?.receive(it)
+            }
+            "closed" -> {
+                left()
+                tell(frame)
+                viewing?.receive(phones())
+                // A TV without access connects again when it signs in.
+                if (!shown || frame.optBoolean("revoked")) return
+                main.postDelayed(again, wait)
+                wait = minOf(wait * 2, LAST_WAIT)
+            }
+            else -> {
+                commanded = clock()
+                viewing?.receive(frame)
+            }
+        }
+    }
+
+    companion object {
+        private const val FIRST_WAIT = 3_000L
+        private const val LAST_WAIT = 60_000L
+        const val BUSY_MS = 5 * 60_000L
+        @Volatile private var shared: LiveHost? = null
+
+        /** The app's one connection; none on a phone. */
+        fun of(context: Context): LiveHost? {
+            if (!context.isTelevision()) return null
+            return shared ?: LiveHost(context.applicationContext).also { shared = it }
+        }
+    }
+}

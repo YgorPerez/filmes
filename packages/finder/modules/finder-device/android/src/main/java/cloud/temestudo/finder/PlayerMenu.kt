@@ -55,6 +55,7 @@ internal object PlayerOptions {
         "download" to "Baixar",
         "float" to "Janela flutuante",
         "cast" to "Transmitir",
+        "connect" to "Conectar celular",
         "remote" to "Controles conectados",
         "settings" to "Você › Reprodução"
     )
@@ -66,8 +67,8 @@ internal object PlayerOptions {
 
 /**
  * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Aparência da legenda
- * (#2057), then the rows that act at once, Baixar on a phone ([download], #2973), Controles conectados on a TV that receives from phones
- * ([remote]), and the way out of the player. Android does not cast. A row this viewing cannot
+ * (#2057), then the rows that act at once, Baixar on a phone ([download], #2973), Conectar celular
+ * ([connect]) and Controles conectados ([remote]) on a TV, and the way out of the player. Android does not cast. A row this viewing cannot
  * offer is left out: no [source] nor [quality] for a download, no [float] on a phone without the
  * floating window.
  */
@@ -79,6 +80,7 @@ internal fun optionRows(
     appearance: MenuRow? = null,
     float: (() -> Unit)? = null,
     settings: (() -> Unit)? = null,
+    connect: (() -> Unit)? = null,
     remote: MenuRow? = null,
     picture: PanelSection? = null,
     download: MenuRow? = null
@@ -91,25 +93,25 @@ internal fun optionRows(
         "appearance" to appearance,
         "download" to download,
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
+        "connect" to connect?.let { MenuRow(PlayerOptions.label("connect"), R.drawable.player_connect, act = it) },
         "remote" to remote,
         "settings" to settings?.let { MenuRow(PlayerOptions.label("settings"), R.drawable.player_profile, act = it) }
     )
     return PlayerOptions.rows.mapNotNull { (key, _) -> rows[key] }
 }
 
-/**
- * Opções › Controles conectados, on a TV that receives from phones: how many are connected, each
- * one to disconnect. The TV's own code is for pairing, so it waits inside, under the list.
- */
-internal fun remoteRow(code: String, controllers: List<Pair<String, String>>, disconnect: (String) -> Unit): MenuRow {
+/** Opções › Controles conectados, on a TV (#3035): the phones it remembers, each one to remove. */
+internal fun remoteRow(remotes: List<Remote>, forget: (String) -> Unit): MenuRow {
     val label = PlayerOptions.label("remote")
     val list = PanelSection("remote", label,
-        controllers.map { (id, name) -> PanelChoice("Desconectar $name", false) { disconnect(id) } },
-        note = (if (controllers.isEmpty()) "Nenhum controle conectado. " else "") + "Código desta TV: $code")
-    val value = when (controllers.size) {
+        remotes.map { PanelChoice("Remover ${it.name}" + if (it.connected) " · conectado" else "", false) { forget(it.id) } },
+        note = if (remotes.isEmpty()) "Nenhum celular. Use Conectar celular para ligar um a esta TV."
+            else "Um celular removido só volta lendo o QR de novo.")
+    val connected = remotes.count { it.connected }
+    val value = when (connected) {
         0 -> "Nenhum"
         1 -> "1 conectado"
-        else -> "${controllers.size} conectados"
+        else -> "$connected conectados"
     }
     return MenuRow(label, R.drawable.player_remote, value, list = list)
 }

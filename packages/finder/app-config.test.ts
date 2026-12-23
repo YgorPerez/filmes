@@ -46,6 +46,7 @@ await test('the generated app opens the finder:// links it opened before', () =>
   assert.ok(opened('finder://participar/abc'))
   assert.ok(opened('finder://como-foi/abc'))
   assert.ok(opened('finder://conectado'))
+  assert.ok(opened('finder://controle?codigo=ABCDEFGH'))
   assert.ok(!opened('finder://outro/abc'))
   assert.equal(readHandoff('finder://outro/abc'), null)
 })

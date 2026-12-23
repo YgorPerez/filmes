@@ -73,9 +73,17 @@ export type TvScreen = {
   volume?: { fixed: boolean; level: number; max: number; muted: boolean }
 }
 
+/** Why the server closed a connection. `revoked`: the device lost its access,
+ * and does not connect again by itself. `again`: the server could not check
+ * it now. `forgotten`: the TV no longer remembers this phone. */
+export const LIVE_CLOSE = { revoked: 1008, again: 4000, forgotten: 4001 }
+
 /** From the TV: open while Finder is on the screen, with no Presentes. */
 export type TvFrame =
   | { type: 'open'; household: string }
+  /** The player opened for these Presentes, and reports as it always did;
+   * with none, it closed. */
+  | { type: 'viewing'; attendees: string[] }
   | { type: 'invite' }
   | { type: 'forget'; remote: string }
   | TvScreen
@@ -83,6 +91,8 @@ export type TvFrame =
 /** To the TV. `expiresIn` is in seconds. */
 export type TvReply =
   | { type: 'opened'; id: string; remotes: RememberedRemote[] }
+  /** The whole list again, when a phone came, left, was renamed or removed. */
+  | { type: 'remotes'; remotes: RememberedRemote[] }
   | { type: 'invite'; code: string; url: string; expiresIn: number }
   | RemoteInput
 

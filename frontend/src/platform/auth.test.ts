@@ -39,13 +39,13 @@ import {
   authFromEnvironment,
   claimPage,
   claimsFromEngine,
-  attemptLimit,
   GoogleLogin,
   accountOf,
   allowedRedirect,
   OAuthServer,
   type AccountDirectory,
 } from './owners'
+import { attemptLimit } from './attempt-limit'
 import { connections, disconnect } from './connections'
 import {
   closeAuthDatabases,

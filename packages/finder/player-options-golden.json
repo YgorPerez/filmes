@@ -33,6 +33,10 @@
       "label": "Transmitir"
     },
     {
+      "key": "connect",
+      "label": "Conectar celular"
+    },
+    {
       "key": "remote",
       "label": "Controles conectados"
     },

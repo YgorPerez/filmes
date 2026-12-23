@@ -1090,6 +1090,10 @@ class FinderRequestsTest {
         }
     }
 
+    /** The TV's phones, as the connection tells them: Teo's, and one more. */
+    private fun phones(connected: Boolean, other: Boolean = true) = JSONObject("""{"type":"remotes","remotes":[
+        {"id":"phone","name":"Celular de Teo","connected":$connected},{"id":"other","name":"Celular de Bruno","connected":$other}]}""")
+
     private fun QueuedPlayer.drain() {
         worker.runAll()
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -1123,9 +1127,7 @@ class FinderRequestsTest {
     @Test fun leavingAnUnlockedCastDoesNotReturnItsPositionToTheTvProfile() = episodeTv {
         pinRequired = false
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
-        dialog().getButton(-1).performClick()
-        drain()
+        receive(phones(connected = true))
         receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101")
             .put("chooser","teo").put("controller","phone"))
         drain()
@@ -1144,9 +1146,7 @@ class FinderRequestsTest {
     @Config(shadows = [PausedTitle::class])
     @Test fun incomingChooserRequiresConfirmationAndKeepsTheTvOutOfPersonalHistory() = episodeTv {
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
-        dialog().getButton(-1).performClick()
-        drain()
+        receive(phones(connected = true))
         fun cast() {
             receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101").put("chooser","teo").put("controller","phone"))
             drain()
@@ -1176,9 +1176,9 @@ class FinderRequestsTest {
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
         assertEquals(token, store.bearer(token))
         settledMedia().seekTo(15000)
-        receive(JSONObject("""{"type":"left","controller":"other"}"""))
+        receive(phones(connected = true, other = false))
         assertFalse(isFinishing)
-        receive(JSONObject("""{"type":"left","controller":"phone"}"""))
+        receive(phones(connected = false))
         assertTrue(isFinishing)
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
@@ -1313,16 +1313,37 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SilentTitle::class])
-    @Test fun receiverCodeIsOnlyInPlaybackOptions() = episodeTv {
-        receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
+    @Test fun theTvsPhonesAreOnlyInPlaybackOptions() = episodeTv {
+        receive(phones(connected = true, other = false))
         val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
-        assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "1234" in it.text })
-        // Opções › Controles conectados, a row only a TV that receives from phones has.
+        assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "Celular" in it.text })
+        fun shown() = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         buttons.single { it.contentDescription == "Opções" }.performClick()
+        assertTrue("1 conectado" in shown())
         window.decorView.allViews.single { it.isShown && it.tag == "menu:Controles conectados" }.performClick()
-        val panel = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        assertTrue(panel.contains("Controles conectados"))
-        assertTrue(panel.contains("Nenhum controle conectado. Código desta TV: 1234"))
+        assertTrue(shown().containsAll(listOf("Controles conectados", "Remover Celular de Teo · conectado", "Remover Celular de Bruno")))
+        // The open list follows the phones.
+        receive(phones(connected = false, other = false))
+        assertTrue("Remover Celular de Teo" in shown())
+    }
+
+    @Config(shadows = [SilentTitle::class])
+    @Test fun conectarCelularShowsTheQrWithItsCodeBehindALinkAndClosesWhenAPhoneConnects() = episodeTv {
+        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Opções" }.performClick()
+        window.decorView.allViews.single { it.isShown && it.tag == "menu:Conectar celular" }.performClick()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val invite = JSONObject("""{"type":"invite","code":"ABCDEFGH","url":"$ORIGIN/controle?codigo=ABCDEFGH","expiresIn":300}""")
+        receive(requireNotNull(controlInvite(invite, this)))
+        fun shown() = dialog.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>()
+            .filter { it.visibility == android.view.View.VISIBLE }.joinToString { it.text }
+        assertNotNull(dialog.window!!.decorView.allViews.filterIsInstance<android.widget.ImageView>()
+            .single { it.contentDescription == "QR para conectar o celular" }.drawable)
+        assertFalse("ABCDEFGH" in shown())
+        dialog.window!!.decorView.allViews.filterIsInstance<android.widget.Button>()
+            .single { it.text == "Não consigo ler o QR" }.performClick()
+        assertTrue("ABCDEFGH" in shown())
+        receive(phones(connected = true))
+        assertFalse(dialog.isShowing)
     }
 
     @Config(shadows = [SilentTitle::class])
