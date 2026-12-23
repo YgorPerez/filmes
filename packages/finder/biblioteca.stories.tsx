@@ -1,4 +1,5 @@
 import { PinPrompt } from './access'
+import type { Download } from './client'
 import { DownloadDestination, Library } from './downloads'
 import { BackLink } from './page-parts'
 import { HOUSEHOLD, SAVED } from './story-household'
@@ -21,20 +22,26 @@ export default {
 const press = () => undefined
 const done = async () => undefined
 
+let removed = ''
+const discard = async (id: string) => {
+  removed = id
+}
+
 function Biblioteca({
   television,
   continuing,
 }: {
   television: boolean
-  continuing?: (id: string) => boolean
+  continuing?: (film: Download) => boolean
 }) {
   return (
     <ScreenFrame television={television}>
       <BackLink label="Downloads" onPress={press} />
       <Library
         name="Ana"
+        television={television}
         films={SAVED}
-        discard={done}
+        discard={discard}
         retry={done}
         play={press}
         continuing={continuing}
@@ -69,8 +76,45 @@ export const Phone = {
 export const PhoneContinuing = {
   ...phone,
   render: () => (
-    <Biblioteca television={false} continuing={(id) => id === 'tt9000101'} />
+    <Biblioteca
+      television={false}
+      continuing={({ id }) => id === 'tt9000101'}
+    />
   ),
+}
+
+type Play = {
+  canvas: { findByLabelText: (words: string) => Promise<HTMLElement> }
+  userEvent: { click: (element: Element) => Promise<void> }
+}
+
+/** Remover download asks first (#2918): Cancelar keeps the file, and only
+ * Remover takes it away. */
+export const PhoneRemove = {
+  ...phone,
+  render: () => <Biblioteca television={false} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    removed = ''
+    const remove = await canvas.findByLabelText(
+      'Remover download · O Farol de Areia',
+    )
+    const answer = async (words: string) => {
+      const choices = document.querySelectorAll(
+        '[role=alertdialog] [role=button]',
+      )
+      const found = [...choices].find((node) => node.textContent === words)
+      if (!found) throw new Error('No answer says ' + words)
+      await userEvent.click(found)
+    }
+    await userEvent.click(remove)
+    await answer('Cancelar')
+    if (removed) throw new Error('Cancelar removed the download')
+    await userEvent.click(remove)
+    await answer('Remover')
+    if (removed !== 'tt9000101') throw new Error('Remover kept the download')
+    // Left open, for its picture.
+    await userEvent.click(remove)
+  },
 }
 
 export const TV = { ...tv, render: () => <Biblioteca television /> }

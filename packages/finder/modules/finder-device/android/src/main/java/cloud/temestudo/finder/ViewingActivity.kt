@@ -365,10 +365,12 @@ open class ViewingActivity : Activity() {
             lastPosition = null
             completion = at
             store.record(item, 0, true, at = at)
+            store.keepPlace(item, 0)
         } else if (localReady && !localEnded && ms != lastPosition) {
             completion = null
             lastPosition = ms
             store.record(item, ms)
+            store.keepPlace(item, ms)
         }
     }
 
@@ -406,6 +408,10 @@ open class ViewingActivity : Activity() {
         releaseTitle()
         val playback = TitlePlayback(runCatching { store.localPlan(person) }.getOrNull())
         store.appearance(person)?.let { playback.appearance = it }
+        // Where she stopped: on this device, else what her shelves said as the app opened the film (#2918).
+        val place = store.localPlace(person, film)
+            ?: session.optInt("position").takeIf { session.optString("film") == film }
+        playback.restore(place ?: 0)
         media = playback
         val view = titleView(this, playback)
         val player = view.createTitlePlayer(playback)
@@ -1176,7 +1182,7 @@ open class ViewingActivity : Activity() {
         loading.action.visibility = View.VISIBLE
         loading.alternative.text = "Cancelar"
         loading.alternative.visibility = if (another) View.VISIBLE else View.GONE
-        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.action.requestFocus()
+        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.holdFocus()
     }
 
     /** "Assistir em outro idioma": the files in her language stop, and any other plays. */

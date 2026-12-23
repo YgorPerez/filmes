@@ -1624,7 +1624,7 @@ class SourceTest {
         val cancel = shownButton("Cancelar")
         if (tv) {
             // OK plays the game while it shows; an arrow ends it, and then OK is Cancelar's.
-            assertTrue(cancel.hasFocus())
+            assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
             press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
             assertFalse(phone.isFinishing)
             assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("Sequência") })
@@ -1714,7 +1714,7 @@ class SourceTest {
         assertTrue(phone.alternatives.all { it.first.getBoolean("manual") })
         assertEquals(1, phone.resolutions)
         assertEquals(listOf("Cancelar"), shownButtons().filter { it.isNotBlank() })
-        if (tv) assertTrue(shownButton("Cancelar").hasFocus())
+        if (tv) assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
         // A file that will not open is replaced by the next.
         phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))
         shadowOf(Looper.getMainLooper()).idle()
@@ -1844,7 +1844,7 @@ class SourceTest {
     @Test fun tvPlaybackStartsWithTheFocusOnPlay() {
         television()
         phone.answer(source(1))
-        assertTrue(shownButton("Cancelar").hasFocus())
+        assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
         ready()
         assertTrue(bar("Reproduzir").hasFocus())
     }

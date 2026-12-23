@@ -67,13 +67,13 @@ export function SiteQrScreen({
   if (target)
     return (
       <>
-        <BackLink label="Você" onPress={back} />
+        <BackLink label="Ajustes" onPress={back} />
         <PageQr path={target} qr={qr} />
       </>
     )
   return (
     <>
-      <BackLink label="Você" onPress={back} />
+      <BackLink label="Ajustes" onPress={back} />
       <PageTitle>No celular</PageTitle>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {SITE_PAGES.map((page) => (

@@ -16,11 +16,11 @@ export function accountsPage(
   return (
     <>
       <BackLink
-        label={screen.menu ? 'Você' : undefined}
+        label={screen.menu ? 'Ajustes' : undefined}
         preferred={!screen.profiles.length}
         onPress={back}
       />
-      <PageTitle>Perfil</PageTitle>
+      <PageTitle>Reprodução</PageTitle>
       <Text className={body}>
         Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
         histórico. Só você pode autorizar essas mudanças.
@@ -62,7 +62,7 @@ export function administrationPage(
       serviceStatus={client.serviceStatus}
       exit={() =>
         leaveAdministration(
-          screen.personal ? 'profile' : 'household',
+          screen.personal ? 'playback' : 'household',
           screen.menu,
         )
       }

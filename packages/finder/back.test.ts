@@ -68,6 +68,8 @@ void test('a facet a chip of Explorar opened goes back to Explorar (#2770)', () 
         facet: undefined,
         straight: undefined,
         draft: undefined,
+        // The TV's focus goes back to that chip (#2918).
+        returned: 'genero',
       },
     },
   })
@@ -88,6 +90,8 @@ void test('Explorar closes the filters, then the rating, then the search', () =>
           facet: undefined,
           straight: undefined,
           draft: undefined,
+          // The TV's focus goes back to Filtros (#2918).
+          returned: 'filters',
         },
       },
     },
@@ -122,6 +126,20 @@ void test('her other pages go back to where they opened, else to Início', () =>
     to: home,
   })
   assert.deepEqual(backStep(menu, true), { step: 'return-home' })
+  // Ajustes (#2972) goes back to Você, on the row that opened it.
+  assert.deepEqual(
+    backStep({ kind: 'menu', settings: true, back: home }, true),
+    {
+      step: 'show',
+      to: { kind: 'menu', settings: undefined, focus: 'settings', back: home },
+    },
+  )
+  // Amigos opens from her Perfil where it has no tab, and goes back there.
+  const profile = { kind: 'social', menu }
+  assert.deepEqual(backStep({ kind: 'social', menu, back: profile }, true), {
+    step: 'show',
+    to: profile,
+  })
   assert.deepEqual(backStep({ kind: 'accounts', menu }, true), {
     step: 'show',
     to: menu,

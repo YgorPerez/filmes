@@ -174,9 +174,10 @@ export function SessionScreen(props: SessionScreenProps) {
     <ScrollView
       scrollEnabled={!choosing}
       // The app's frame already gives the margin (#2885); this scroll
-      // takes it over, so the posters still reach the screen's edges.
-      className={choosing ? undefined : '-mx-5'}
-      contentContainerClassName={choosing ? 'flex-1' : 'gap-4 px-5 py-1'}
+      // takes it over, so the posters still reach the screen's edges. The
+      // voting page needs only the room its buttons' ring paints (#2918).
+      className={choosing ? '-m-1' : '-mx-5'}
+      contentContainerClassName={choosing ? 'flex-1 p-1' : 'gap-4 px-5 py-1'}
     >
       {!choosing &&
         (!view?.shared || billboard || !view.canVote || view.matches) && (

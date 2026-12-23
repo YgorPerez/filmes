@@ -10,6 +10,7 @@ import {
   expect,
   loginAs,
   notice,
+  openFriendsMenu,
   reactHydrated,
   snap,
   tab,
@@ -116,15 +117,20 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
     await page.evaluate(() => document.fonts.ready.then(() => true))
     await snap(page, info, `amigos-${width}`)
     await page.goto('/voce')
-    await expect(page.getByText('Seu registro')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Ajustes' })).toBeVisible()
     await snap(page, info, `voce-${width}`)
-    const review = page.getByRole('link', { name: /^Retrospectiva/ })
-    await review.press('Enter')
-    await expect(page).toHaveURL(/\/retrospectiva\/\d{4}/)
+    const settings = page.getByRole('link', { name: 'Ajustes' })
+    await settings.press('Enter')
+    await expect(page).toHaveURL(/\/voce\/ajustes$/)
+    const account = page.getByRole('link', { name: 'Conta' })
+    await snap(page, info, `ajustes-${width}`)
+    // Back finds each row where she left it, Ajustes and then Você.
+    await account.press('Enter')
+    await expect(page).toHaveURL(/\/meu-gosto\/conta$/)
     await page.goBack()
-    await expect(review).toBeFocused()
-    await page.locator('summary', { hasText: 'Amigos e privacidade' }).click()
-    await snap(page, info, `voce-amigos-${width}`)
+    await expect(account).toBeFocused()
+    await page.goBack()
+    await expect(settings).toBeFocused()
   }
   await page.goto('/amigos')
 
@@ -206,33 +212,36 @@ async function searchAndComeBack(
   )
 }
 
-/** Amigos no longer lists her follows, Pessoas and Bloqueados: Você's
- * "Amigos e privacidade" fold opens each one, by keyboard, and it reloads. */
-async function expectPrivacyLinksInVoce(page: Page, slug: string) {
-  const destinations = [
-    ['Seguindo', `/u/${slug}/seguindo`],
-    ['Seguidores', `/u/${slug}/seguidores`],
-    ['Como os outros me veem', `/u/${slug}?como=seguidor`],
-    ['Pessoas', '/pessoas'],
-    ['Bloqueados', '/amigos/bloqueados'],
-  ] as const
-  for (const [, path] of destinations)
-    await expect(page.locator(`main a[href="${path}"]`)).toHaveCount(0)
-  for (const [name, path] of destinations) {
-    await page.goto('/voce')
-    await page
-      .locator('summary', { hasText: 'Amigos e privacidade' })
-      .press('Enter')
-    const link = page.getByRole('link', { name, exact: true })
+/** Amigos' ⋯ (#2972) opens her follows, the Pessoas and Bloqueados, by
+ * keyboard; her face over Você, her Perfil, which leads to how the others see
+ * it. Each one reloads. */
+async function expectFollowLinks(page: Page, slug: string) {
+  const opens = async (link: Locator, path: string) => {
     await expect(link).toHaveAttribute('href', path)
     await link.press('Enter')
     await expect(page).toHaveURL(path)
     expect((await page.reload())?.status()).toBe(200)
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
   }
+  for (const [name, path] of [
+    ['Quem você segue', `/u/${slug}/seguindo`],
+    ['Quem segue você', `/u/${slug}/seguidores`],
+    ['Pessoas', '/pessoas'],
+    ['Bloqueados', '/amigos/bloqueados'],
+  ] as const) {
+    await page.goto('/amigos')
+    await openFriendsMenu(page)
+    await opens(page.getByRole('link', { name, exact: true }), path)
+  }
+  await page.goto('/voce')
+  await opens(page.getByRole('link', { name: /Seu Perfil$/ }), `/u/${slug}`)
+  await opens(
+    page.getByRole('link', { name: /^Como os outros me veem/ }),
+    `/u/${slug}?como=seguidor`,
+  )
 }
 
-test('Amigos keeps the search and selected feed while Você opens her own links @layout', async ({
+test('Amigos keeps the search and selected feed and opens her follows @layout', async ({
   page,
   browser,
 }, info) => {
@@ -272,5 +281,5 @@ test('Amigos keeps the search and selected feed while Você opens her own links 
   await expect(page.getByRole('region', { name: 'Resenhas' })).toBeVisible()
   await expect(field).toBeHidden()
   await searchAndComeBack(page, { search, field, feeds, writer, handle })
-  await expectPrivacyLinksInVoce(page, slug)
+  await expectFollowLinks(page, slug)
 })

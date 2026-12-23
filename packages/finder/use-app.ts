@@ -28,6 +28,7 @@ import {
   type Shortcut,
   type Menu,
   type Screen,
+  type ScreenLoader,
 } from './app-screens'
 import {
   sessionAccess,
@@ -77,6 +78,7 @@ import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { useEditSync } from './use-edit-sync'
+import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
@@ -427,6 +429,18 @@ export function useApp() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       if (screen.kind === 'profiles' && !device.television) void open(home)
+      // The player has just moved where a download goes on from (#2918).
+      if (screen.kind === 'library')
+        void client
+          .library(screen.person)
+          .then((films) =>
+            setScreen((current) =>
+              current.kind === 'library' && current.person === screen.person
+                ? { ...current, films }
+                : current,
+            ),
+          )
+          .catch(() => undefined)
       if (
         screen.kind === 'shelf' &&
         !screen.pending &&
@@ -503,7 +517,13 @@ export function useApp() {
       async () => {
         const next = await home()
         return next.kind === 'profiles'
-          ? { kind: 'menu', home: next, back, focus }
+          ? {
+              kind: 'menu',
+              home: next,
+              back,
+              focus,
+              ...(inSettings(focus) && { settings: true }),
+            }
           : next
       },
       { shape: 'list', tab: 'you' },
@@ -572,7 +592,7 @@ export function useApp() {
     const person = from.back?.chooser.person
     if (!person) return
     const menu = { ...from, focus: kind }
-    if (kind === 'preview' || kind === 'friends' || kind === 'taste')
+    if (kind === 'preview' || kind === 'taste')
       return setScreen({ kind: 'social', section: kind, person, menu })
     const shared: Screen = { kind: 'social', section: kind, person, menu }
     if (device.television) return setScreen(shared)
@@ -656,9 +676,16 @@ export function useApp() {
    * left, or her launch again. */
   function returnHome() {
     if (leave()) return
-    void open(device.television ? home : launchPhone, {
-      shelves: !device.television,
-    })
+    const launch: ScreenLoader = device.television ? home : launchPhone
+    const left = screen.kind === 'downloads' && screen.kind
+    void open(
+      async (current) => {
+        const next = await launch(current)
+        // The login's focus is on the way back to Downloads (#2918).
+        return left && next.kind === 'login' ? { ...next, from: left } : next
+      },
+      { shelves: !device.television },
+    )
   }
   // The router holds the path of the page she sees (#2755): her pages here
   // write it, a link's too (incoming-link.ts).
@@ -872,7 +899,13 @@ export function useApp() {
   useEffect(() => {
     if (shownPath && shownPath !== written.current) follow(shownPath)
   })
-  const openLink = useEffectEvent(openPlace)
+  const openLink = useEffectEvent((place: Place) => {
+    // The invitation is a window over every page: the link's page would open
+    // behind it (#2918). It stays while the page has to wait for a login.
+    if (place.page === 'downloads' || (shelfShell && place.page !== 'site'))
+      invitation.exit()
+    openPlace(place)
+  })
   useEffect(() => listenLinks((place) => openLink(place)), [])
   // A link that came before her shelves opens once they are here.
   const ready = !!shelfShell

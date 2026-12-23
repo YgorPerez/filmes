@@ -189,13 +189,8 @@ export function Hero({
       )}
     </>
   )
-  // Every button of the hero takes Up from any card of the row under it.
-  const Actions = tv ? TVFocusGuideView : View
-  const buttons = (
-    <Actions
-      {...(tv && { autoFocus: true })}
-      className={'mt-2 gap-2.5' + (wide ? ' flex-row flex-wrap' : '')}
-    >
+  const actions = (
+    <View className={'mt-2 gap-2.5' + (wide ? ' flex-row flex-wrap' : '')}>
       <Button
         variant="primary"
         focusable
@@ -210,7 +205,14 @@ export function Hero({
       {marks && (
         <ListButton film={film} row={row} marks={marks} focus={focus} />
       )}
-    </Actions>
+    </View>
+  )
+  // Every button of the hero takes Up from any card of the row under it. The
+  // guide takes no `className` on a device: the row is a View in it (#2918).
+  const buttons = tv ? (
+    <TVFocusGuideView autoFocus>{actions}</TVFocusGuideView>
+  ) : (
+    actions
   )
   return (
     <View
