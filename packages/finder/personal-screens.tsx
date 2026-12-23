@@ -411,9 +411,9 @@ export function PersonalArea({
             </Text>
           )}
           <Text className={body}>
-            Entre com a sua Conta do Google para ver o seu Perfil, o seu
-            Histórico, as suas Listas, as suas Estatísticas e os seus Amigos
-            neste celular, como no site. O acesso da Casa continua como está.
+            Entre com a sua Conta do Google para ver o seu Perfil, o seu Diário,
+            as suas Listas, as suas Estatísticas e os seus Amigos neste celular,
+            como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
             <Text className={primaryLabel}>Entrar com Google</Text>

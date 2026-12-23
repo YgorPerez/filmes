@@ -354,7 +354,7 @@ export function AccountAdministration({
       <VisibilitySwitch
         {...controls}
         action="history"
-        title="Mostrar meu Histórico no Perfil"
+        title="Mostrar meu Diário no Perfil"
         on={showHistory}
         description="Quando você ativa esta opção, seu Perfil e o Feed de quem segue você mostram os filmes que viu e suas notas, inclusive os importados. O que você marcou como “só eu” continua privado. Se desativar, só você vê seu Histórico. A visibilidade das Listas não muda."
       />

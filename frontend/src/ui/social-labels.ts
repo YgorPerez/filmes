@@ -108,7 +108,7 @@ export const FOLLOW_LIST = {
       title: FOLLOW_ROWS.followers,
       empty: 'Ninguém segue você ainda.',
       emptyHint:
-        'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
+        'Quem seguir seu Perfil aparece aqui. Um Diário à mostra no Perfil ajuda a ser encontrado.',
     },
     following: {
       title: FOLLOW_ROWS.following,
@@ -207,7 +207,7 @@ export const PROFILE = {
   own: {
     lead: 'Assim os outros veem você.',
     history: {
-      label: 'Seu Histórico',
+      label: 'Seu Diário',
       hint: 'Cada filme que você viu, e o que achou',
     },
     lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
@@ -225,7 +225,7 @@ export const PROFILE = {
       year === null ? title : `${title} (${year})`,
   },
   /** No Lista and nothing in the Histórico to show (#929). */
-  nothingYet: 'Nada público no Histórico nem nas Listas ainda.',
+  nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   /** A watch on its page (#602, #1743). */
   watch: {
     forgotten: 'não lembra quando',
@@ -237,13 +237,13 @@ export const PROFILE = {
       `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },
   entry: {
-    of: 'Histórico de',
+    of: 'Diário de',
     private: 'Só você vê esta vez, e ninguém curte nem comenta.',
   },
   /** An import day's page (#1747). */
   importDay: {
     private:
-      'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
+      'Só você vê este dia: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
     /** The ones without a day, by the day they entered. */
     entered: (date: string) => `sem dia, entraram em ${date}`,
   },
@@ -251,7 +251,7 @@ export const PROFILE = {
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Histórico e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   see: 'Ver meu Perfil',
@@ -304,8 +304,8 @@ export const WRITEUPS = {
  * Sessões included; the Perfil stays open with her Listas. */
 export const SHOW_HISTORY = {
   notices: {
-    mostra: 'Seu Histórico aparece no seu Perfil.',
-    esconde: 'Só você vê seu Histórico. O Perfil continua aberto.',
+    mostra: 'Seu Diário aparece no seu Perfil.',
+    esconde: 'Só você vê seu Diário. O Perfil continua aberto.',
   },
 } as const
 

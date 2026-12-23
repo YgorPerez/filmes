@@ -6,7 +6,7 @@ import {
   readPersonalStats,
   personalStatsOf,
 } from './finder-personal-stats'
-import { writeTvList } from './finder-social'
+import { editTvDiary, isDiaryCursor, writeTvList } from './finder-social'
 import {
   correctEpisode,
   accountIdByEmail,
@@ -320,6 +320,19 @@ export const TV_SOCIAL = {
       historyPage(engine, shown, shown, undefined, as, true),
     ])
     return answer(profile) ?? answer(history) ?? json({ profile, history })
+  },
+  /** A page of her Diário after `before`, or, with `entry`, the edit or the removal of one (#2983). */
+  diario: async (engine, token, { person, personal, before, entry }) => {
+    const shown = await shownProfile(engine, token, person)
+    if (typeof shown !== 'string') return shown
+    if (entry !== undefined)
+      return entry && typeof entry === 'object'
+        ? editTvDiary(engine, shown, entry as Record<string, unknown>)
+        : invalid()
+    if (!isDiaryCursor(before)) return invalid()
+    const as = personal === true ? 'self' : 'follower'
+    const page = await historyPage(engine, shown, shown, before, as, true)
+    return answer(page) ?? json(page)
   },
   amigos: friends,
   lista: async (engine, token, { person, id, personal, owner = person }) => {

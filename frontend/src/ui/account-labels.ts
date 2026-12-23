@@ -587,7 +587,6 @@ export const PERSON = {
         : `Nenhuma Nota ainda. Traga o histórico de ${name} do Letterboxd, do Trakt, do IMDb ou do Simkl.`,
     noDatabase: 'As Notas aparecem depois que o banco for reconstruído.',
   },
-  contents: 'Nesta página',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) =>
     namesOnly(aliases).length === 0
@@ -787,8 +786,6 @@ export const PERSON = {
   },
   seen: {
     title: 'Já vistos',
-    ownLead:
-      'A conta é de tudo o que você viu, como no Histórico. A lista abaixo traz só o que você disse que viu.',
     lead: (name: string) =>
       `A conta é de tudo o que ${name} viu. A lista abaixo traz só o que foi dito aqui.`,
     empty:
@@ -1087,7 +1084,7 @@ export const MODERATION = {
     open: 'Bloquear',
     title: (name: string) => `Bloquear ${name}?`,
     lead: (name: string) =>
-      `Você e ${name} deixam de ver o Perfil, o Histórico e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
+      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
     confirm: 'Bloquear',
     sending: 'Salvando…',
   },
@@ -1161,8 +1158,8 @@ const TARGET_KINDS: Readonly<
   },
   // A watch that was an entry of the Diário keeps its target (#1744).
   diary: {
-    label: (name) => `Vez no Histórico de ${name}`,
-    subject: (name) => `a vez no Histórico de ${name}`,
+    label: (name) => `Vez no Diário de ${name}`,
+    subject: (name) => `a vez no Diário de ${name}`,
   },
   list: {
     label: (name) => `Lista de ${name}`,

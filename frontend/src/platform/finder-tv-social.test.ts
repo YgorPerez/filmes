@@ -118,6 +118,42 @@ test('TV: her Perfil and Listas as her followers see them, never what only she s
   )
 })
 
+test('TV: the profile reads her Diário a page at a time, edits an entry and removes it (#2983)', async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  const seen = await engine.run(
+    personSeen({ person: 'bruno', film: 'tt9000401', watched: '2026-11-10' }),
+    { owner: 'bruno' },
+  )
+  expect(seen.exitCode).toBe(0)
+  const post = (data: Record<string, unknown>) =>
+    api('diario', deviceToken, { person: 'bruno', ...data })
+  const read = async (data: Record<string, unknown> = {}) =>
+    (await (await post({ personal: true, ...data })).json()) as HistoryView
+  const entry = async () =>
+    (await read()).items.find((item) => item.film === 'tt9000401')
+  const found = (await entry())!
+  expect(found).toMatchObject({ day: '2026-11-10', editable: true })
+  const post1 = { action: 'editar', origin: 'app', id: found.id }
+  expect(
+    (await post({ entry: { ...post1, rating: '7', onlyMe: 'sim' } })).status,
+  ).toBe(200)
+  expect(await entry()).toMatchObject({ rating: 7, visibility: 'private' })
+  // Without `personal` it is the public preview: what is "só eu" stays out.
+  expect(
+    (await read({ personal: false })).items.map((item) => item.id),
+  ).not.toContain((await entry())!.id)
+  expect((await post({ before: '' })).status).toBe(400)
+  expect((await post({ entry: { ...post1, day: 'ontem' } })).status).toBe(400)
+  expect(
+    (await post({ person: 'ninguem', entry: post1 })).status,
+  ).toBeGreaterThanOrEqual(400)
+  // An edit gives the entry a new id.
+  const { id } = (await entry())!
+  const removal = { ...post1, action: 'apagar', id }
+  expect((await post({ entry: removal })).status).toBe(200)
+  expect((await entry())?.id).not.toBe(id)
+})
+
 async function watchEpisode(engine: Engine) {
   expect(
     (

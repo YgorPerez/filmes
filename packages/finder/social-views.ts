@@ -3,6 +3,7 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { DiaryDone, DiaryPost } from './diary.ts'
 import type { SeenCounts } from './seen-words.ts'
 import { starsLabel } from './stars.ts'
 
@@ -45,6 +46,7 @@ export type HistoryWatchView = WatchView & {
   readonly editable: boolean
   /** `private`: "só você". */
   readonly visibility: 'public' | 'private'
+  readonly originalTitle?: string | null
   readonly poster: string | null
   readonly hidden?: HiddenNoticeView
 }
@@ -290,12 +292,16 @@ export type SocialActions = {
   'lista-copiar': { id: string }
   denunciar: { target: string; reason: FlagReasonView; text?: string }
   bloquear: { handle: string }
+  /** Edits or removes an entry of her Diário (#2983). */
+  diario: DiaryPost
 }
 
 export type SocialAction = keyof SocialActions
 
 /** What an action answers: done (a new Lista's id when it made one), or the engine's refusal code. */
-export type SocialActionResult = { ok: true; id?: string } | { error: string }
+export type SocialActionResult =
+  | { ok: true; id?: string; warning?: DiaryDone['warning'] }
+  | { error: string }
 
 export function seriesLabel(item: HistorySeries) {
   if (item.rating === null) return item.title

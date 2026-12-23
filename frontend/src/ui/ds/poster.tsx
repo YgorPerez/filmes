@@ -44,10 +44,10 @@ export function Poster({
         )}
         lettering={(title) => (
           // The title beside the poster already names the film: the reader
-          // hears it once.
+          // hears it once. No padding under the clamp: it would show the top of a fourth line.
           <div aria-hidden="true" lang="pt-BR" className="@container size-full">
             <span
-              className="cover-title line-clamp-3 text-fg font-stretch-condensed"
+              className="cover-title line-clamp-3 pb-0 text-fg font-stretch-condensed"
               style={coverWordStyle(title)}
             >
               {title}

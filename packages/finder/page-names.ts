@@ -9,7 +9,7 @@ export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   import: 'Importar histórico',
   stats: 'Estatísticas',
   review: 'Retrospectiva',
-  history: 'Histórico',
+  history: 'Diário',
   lists: 'Listas',
 }
 
