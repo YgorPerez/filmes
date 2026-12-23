@@ -48,11 +48,8 @@ import {
 } from '#/content/gallery-search'
 import {
   personPath,
-  type MyTasteTab,
-  MY_TASTE_TABS,
   myTastePath,
   type MyTastePart,
-  comparePath,
   imdbCsvPath,
   letterboxdCsvPath,
   importsPath,
@@ -71,7 +68,7 @@ import {
   PERSON_NAME,
   MY_START,
   PERSON_CHILD_AGE,
-  COMPATIBILITY,
+  CHOICE,
 } from './account-labels'
 import {
   Alert,
@@ -101,22 +98,17 @@ import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
 import { guideSteps, isSkipped } from './session-actions'
-import { SegmentedLinks } from './ds/segmented-links'
 import type {
-  Compatibility,
-  CompatibilityFilm,
   Keeper,
-  TasteAnalysis,
-  TasteItem,
-  TasteSummary,
   FilmSource,
   PersonImports,
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
+import { CompatibilityPart, TasteGroups, TastePart } from './taste-sections'
+import { TASTE_WORDS } from '@filmes/finder/taste-words'
 import { FavoritePosters } from './favorite-posters'
 import { seenText } from '@filmes/finder/seen-words'
-import { meanStarsLabel } from '@filmes/finder/stars'
 import { TargetField, type Target } from './film-lookup'
 import { useHydrated } from '@tanstack/react-router'
 import type { PushSettingsView } from '#/platform/push'
@@ -531,44 +523,6 @@ function Connector({ url, done }: { url: string; done: boolean }) {
   )
 }
 
-const MY_TASTE_TABS_COPY = {
-  label: 'Partes de Meu gosto',
-  tabs: {
-    gosto: 'Gosto',
-    // "O que você disse" (#1300), short enough for the tabs to fit a
-    // 390px phone.
-    disse: 'Você disse',
-  } satisfies Record<MyTasteTab, string>,
-} as const
-
-// Meu gosto's tabs (#926, #1419): Gosto and O que você disse (#1300); Dados and Conta are pages of their own, reached
-// from Você. Each tab is a link (`?aba=`), as the Estatísticas' year tabs;
-// with it, the router opens them (`data-route`, #1041). The one open is marked, `aria-current`. A segmented control
-// that scrolls sideways on the phone (#1044): wrapped in two rows, the tabs read as buttons.
-
-function MyTasteTabs({
-  current,
-  said,
-}: {
-  current: MyTasteTab
-  /** How many Vetos, Declarados and Relatos she has: Você disse's. */
-  said: number
-}) {
-  return (
-    <SegmentedLinks
-      label={MY_TASTE_TABS_COPY.label}
-      scroll
-      route
-      options={MY_TASTE_TABS.map((tab) => ({
-        href: myTastePath(tab),
-        label: MY_TASTE_TABS_COPY.tabs[tab],
-        count: tab === 'disse' ? said : undefined,
-        current: tab === current,
-      }))}
-    />
-  )
-}
-
 // Idade (#1116): the year a child was born, on her page, for who cares for her (never on a Dono, never on a Perfil).
 // The Sessão with her among the Presentes takes the child Restrição at her age by itself. The forms are the Pessoa
 // page's (`nascimento`), so a refusal shows in place.
@@ -637,174 +591,8 @@ function ChildAgeSlip({
   )
 }
 
-// The Compatibilidade on the Pessoa page (#403, map #395): each other Pessoa that shares enough rated films with her,
-// most agreement first, with the films where the two agree and diverge most, folded (#1364).
-
-type CompatibilitySectionProps = {
-  /** Hers, the Pessoa of the page. */
-  name: string
-  /** The logged-in Dono's slug: her own page is Meu gosto. */
-  viewer: string
-  compatibility: Compatibility
-}
-
-function CompatibilitySection({
-  name,
-  viewer,
-  compatibility,
-}: CompatibilitySectionProps) {
-  const { person, others, minShared } = compatibility
-  // Her own page speaks to her (#972).
-  const own = person === viewer
-  const said = own ? null : name
-  return (
-    <Panel
-      id="compatibilidade"
-      title={COMPATIBILITY.title}
-      aside={others.length > 0 ? String(others.length) : undefined}
-      lead={others.length > 0 ? COMPATIBILITY.lead(said) : undefined}
-    >
-      {others.length === 0 ? (
-        <p className="text-ink-2">{COMPATIBILITY.none(said, minShared)}</p>
-      ) : (
-        <TopOthers
-          others={others}
-          row={(other) => (
-            <OtherRow
-              key={other.person}
-              other={other}
-              person={person}
-              viewer={viewer}
-              said={said}
-            />
-          )}
-        />
-      )}
-    </Panel>
-  )
-}
-
-type Other = Compatibility['others'][number]
-
-/** Up to this many Pessoas show open; the rest fold behind "Ver todos"
- * (#1364): with their films, each ran hundreds of pixels. */
-const OTHERS_OPEN = 5
-
-function TopOthers({
-  others,
-  row,
-}: {
-  others: readonly Other[]
-  row: (other: Other) => ReactNode
-}) {
-  const first = others.slice(0, OTHERS_OPEN)
-  const rest = others.slice(OTHERS_OPEN)
-  return (
-    <>
-      <ul className="flex flex-col">{first.map(row)}</ul>
-      {rest.length > 0 && (
-        <FoldRow summary={COMPATIBILITY.seeAll(others.length)}>
-          <ul className="flex flex-col">{rest.map(row)}</ul>
-        </FoldRow>
-      )}
-    </>
-  )
-}
-
-/** One Pessoa: her name, the agreement, Comparar, and, folded (#1364), the
- * films where the two agree and diverge most. */
-function OtherRow({
-  other,
-  person,
-  viewer,
-  said,
-}: {
-  other: Other
-  person: string
-  viewer: string
-  said: string | null
-}) {
-  // The Dono who looks is "Você" on another's page too (#1299).
-  const theirs = other.person === viewer ? COMPATIBILITY.you : other.name
-  const names = [said ?? COMPATIBILITY.you, theirs] as const
-  return (
-    <li className="flex flex-col border-rule py-sm not-first:border-t">
-      <p className="flex flex-wrap items-center gap-x-sm">
-        <AppLink
-          href={personPath(other.person, other.person === viewer)}
-          className="inline-flex min-h-11 items-center font-semibold text-ink"
-        >
-          {theirs}
-        </AppLink>
-        <Meta
-          parts={[
-            COMPATIBILITY.agreement(other.agreement),
-            COMPATIBILITY.shared(other.shared),
-          ]}
-        />
-        <AppLink
-          href={comparePath(person, other.person)}
-          aria-label={COMPATIBILITY.compareLabel(other.name)}
-          className="inline-flex min-h-11 min-w-11 items-center text-meta text-ink underline"
-        >
-          {COMPATIBILITY.compare}
-        </AppLink>
-      </p>
-      {other.agree.length + other.diverge.length > 0 && (
-        <FoldRow summary={COMPATIBILITY.films}>
-          <Films
-            title={COMPATIBILITY.agree}
-            films={other.agree}
-            names={names}
-          />
-          <Films
-            title={COMPATIBILITY.diverge}
-            films={other.diverge}
-            names={names}
-          />
-        </FoldRow>
-      )}
-    </li>
-  )
-}
-
-function Films({
-  title,
-  films,
-  names: [mine, theirs],
-}: {
-  title: string
-  films: readonly CompatibilityFilm[]
-  names: readonly [string, string]
-}) {
-  if (films.length === 0) return null
-  return (
-    <div className="flex flex-col gap-2xs">
-      <h3 className="text-meta-strong text-ink-2">{title}</h3>
-      <ul className="flex flex-col gap-2xs">
-        {films.map((film) => (
-          <li key={film.filmId} className="flex flex-wrap gap-x-sm">
-            <span>{COMPATIBILITY.film(film.title, film.year)}</span>
-            <Meta
-              parts={[
-                <span key="mine" className="inline-flex gap-1">
-                  {mine} <Stars rating={film.mine} />
-                </span>,
-                <span key="theirs" className="inline-flex gap-1">
-                  {theirs} <Stars rating={film.theirs} />
-                </span>,
-              ]}
-            />
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 const FAVORITES = {
   lead: 'Até 4 filmes, na ordem escolhida. Não mexem na Recomendação.',
-  ownLead: 'Até 4 filmes, na sua ordem. Não mexem na Recomendação.',
   empty: 'Nenhum Favorito ainda.',
 } as const
 
@@ -820,51 +608,18 @@ const KEEPERS = {
   busy: 'Tirando…',
 } as const
 
-const films = (n: number) =>
-  n === 1 ? '1 filme' : `${n.toLocaleString('pt-BR')} filmes`
-
-const TASTE_ANALYSIS = {
-  title: (own: boolean, name: string) =>
-    own ? 'Do que você mais gosta' : `Do que ${name} mais gosta`,
-  /** What the slip holds and the median it measures from. */
-  lead: (own: boolean, name: string, median: number, ratings: number) => {
-    const who = own ? 'você dá' : `${name} dá`
-    return `Gêneros, diretores, atores e décadas a que ${who} nota acima da própria mediana (${meanStarsLabel(median * 2)}), nas ${ratings.toLocaleString('pt-BR')} Notas.`
-  },
-  empty:
-    'Nenhum gênero, diretor, ator ou década passa da mediana em dois filmes ou mais.',
-  groups: {
-    genres: 'Gêneros',
-    directors: 'Diretores',
-    actors: 'Atores',
-    decades: 'Décadas',
-  },
-  decade: (year: string) => `Anos ${year}`,
-  /** The fold of the items past the first five (#1364). */
-  seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
-  /** An item's fold: "Drama · média 4,5 de 5 estrelas em 3 filmes". */
-  item: (label: string, mean: number, count: number) =>
-    `${label} · média ${meanStarsLabel(mean * 2)} em ${films(count)}`,
-  film: (title: string, year: number | null) =>
-    year === null ? title : `${title} (${year})`,
-  /** Under the list, the films an item has beyond the ones shown. */
-  more: (n: number) => `e mais ${films(n)}`,
-}
-
 // Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
-// editor (`favorites-editor.tsx`), the one her Perfil opens in a sheet (#2984).
+// editor (`favorites-editor.tsx`), the one her Perfil opens in a sheet (#2984). Meu gosto has none (#2985); a Pessoa
+// someone keeps has no Perfil, so her page keeps it.
 
 function FavoritesSlip({
   slug,
   favorites,
-  own,
   open,
   status,
 }: {
   slug: string
   favorites: PersonPage['favorites']
-  /** On her own page (Meu gosto), the lead speaks to her. */
-  own: boolean
   /** The editor open from the start: a post of it came back here. */
   open?: boolean
   /** What the last post of this slip did. */
@@ -875,7 +630,7 @@ function FavoritesSlip({
       id="favoritos"
       title={PROFILE_WORDS.favorites.title}
       aside={`${favorites.length}/${FAVORITES_MAX}`}
-      lead={own ? FAVORITES.ownLead : FAVORITES.lead}
+      lead={FAVORITES.lead}
     >
       {status}
       {favorites.length === 0 ? (
@@ -951,106 +706,6 @@ function KeepersFold({
   )
 }
 
-// The taste analysis on the Pessoa page (#404), next to her Notas and the prediction error: the genres, directors,
-// actors and decades she rates above her own median, each a fold with the films and Notas behind it; the first five
-// open, the rest behind "Ver todos" (#1364).
-
-const GROUPS = ['genres', 'directors', 'actors', 'decades'] as const
-
-function TasteAnalysisSlip({
-  analysis,
-  own,
-  name,
-}: {
-  analysis: TasteAnalysis
-  /** Meu gosto speaks to her. */
-  own: boolean
-  name: string
-}) {
-  const copy = TASTE_ANALYSIS
-  const entries = GROUPS.flatMap((group) =>
-    analysis[group].map((item) => ({ group, item })),
-  )
-  const first = entries.slice(0, ITEMS_OPEN)
-  const rest = entries.slice(ITEMS_OPEN)
-  return (
-    <Panel
-      id="analise-do-gosto"
-      title={copy.title(own, name)}
-      lead={copy.lead(own, name, analysis.median, analysis.ratings)}
-    >
-      {entries.length === 0 && <p className="text-ink-2">{copy.empty}</p>}
-      <Groups entries={first} at="" />
-      {rest.length > 0 && (
-        <FoldRow summary={copy.seeAll(entries.length)}>
-          <Groups entries={rest} at="-mais" />
-        </FoldRow>
-      )}
-    </Panel>
-  )
-}
-
-/** Up to this many items show open, across the groups; the rest fold
- * behind "Ver todos" (#1364). */
-const ITEMS_OPEN = 5
-
-type Entry = { group: (typeof GROUPS)[number]; item: TasteItem }
-
-/** The entries under their group's heading; `at` keeps the headings' ids
- * apart when a group goes on inside the fold. */
-function Groups({ entries, at }: { entries: readonly Entry[]; at: string }) {
-  const copy = TASTE_ANALYSIS
-  return GROUPS.map((group) => {
-    const items = entries.filter((entry) => entry.group === group)
-    if (items.length === 0) return null
-    const id = `analise-${group}${at}`
-    return (
-      <section key={group} aria-labelledby={id} className="flex flex-col">
-        <h3 id={id} className="font-display text-label text-ink-2 uppercase">
-          {copy.groups[group]}
-        </h3>
-        {items.map(({ item }, i) => (
-          <TasteFold
-            key={item.key}
-            item={item}
-            label={group === 'decades' ? copy.decade(item.label) : item.label}
-            first={i === 0}
-          />
-        ))}
-      </section>
-    )
-  })
-}
-
-/** One item: its mean and count on the fold, its films inside. */
-function TasteFold({
-  item,
-  label,
-  first,
-}: {
-  item: TasteItem
-  label: string
-  first: boolean
-}) {
-  const copy = TASTE_ANALYSIS
-  const hidden = item.count - item.films.length
-  return (
-    <FoldRow summary={copy.item(label, item.mean, item.count)} rule={!first}>
-      <ul className="flex flex-col">
-        {item.films.map((film) => (
-          <Item key={film.filmId}>
-            <span>{copy.film(film.title ?? film.filmId, film.year)}</span>
-            <Stars rating={film.rating * 2} className="text-meta text-ink-2" />
-          </Item>
-        ))}
-      </ul>
-      {hidden > 0 && (
-        <p className="text-meta text-ink-2">{copy.more(hidden)}</p>
-      )}
-    </FoldRow>
-  )
-}
-
 type Statement = PersonPage['stated'][number]
 type Reaction = keyof typeof PERSON.reactions
 
@@ -1103,10 +758,15 @@ function useSourceHint(fallback: string) {
 
 /** The words of a notice or a refusal, for her. */
 function useAnswerText() {
-  const { name, spot, problem } = useContext(PostedAt)
+  const { name, spot, problem, own } = useContext(PostedAt)
   return {
     notice: (notice: PersonNotice) =>
-      noticeIn(spot, notice) ?? PERSON.notices(name)[notice],
+      // Her own page lists no Já visto: what left is a Nota (#2985).
+      (own && spot === 'vistos' && notice === 'removido'
+        ? PERSON.notes.removed
+        : undefined) ??
+      noticeIn(spot, notice) ??
+      PERSON.notices(name)[notice],
     refusal: (refusal: PersonRefusal) =>
       refusal === 'pedido' && problem
         ? PERSON.fieldProblem(problem)
@@ -1127,8 +787,7 @@ function SpotStatus({ id }: { id: string }) {
   return notice ? <PlainNotice>{text.notice(notice)}</PlainNotice> : null
 }
 
-/** Her Trakt connection, as Meu gosto's Notas say it (#274). */
-type TraktState = 'connected' | 'disconnected' | null
+const MY_TASTE_BACK = { href: myTastePath('gosto'), label: PERSON.myTaste }
 
 type PersonScreenProps = {
   slug: string
@@ -1139,13 +798,8 @@ type PersonScreenProps = {
   problem?: FieldProblem
   /** Meu gosto's part of the setup guide; only on her own page. */
   start?: MyStart
-  /** On Meu gosto, her Trakt connection; null when the server has no
-   * Trakt. */
-  trakt?: TraktState
   /** On Meu gosto, the films of her imports that wait in the queue. */
   pending?: number
-  /** On Meu gosto, her genres and directors. */
-  taste?: TasteSummary | null
   /** On Meu gosto, the switch of her Perfil (#594); none without a Conta. */
   profile?: ReactNode
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
@@ -1190,9 +844,7 @@ export function PersonScreen({
   spot,
   problem,
   start,
-  trakt = null,
   pending = 0,
-  taste = null,
   profile,
   myData,
   push,
@@ -1211,7 +863,7 @@ export function PersonScreen({
     // Meu gosto is one column at every width (#926): two columns of
     // fichas of different heights never ended together.
     <main
-      className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
+      className={`ds-bridge mx-auto flex max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:pt-6 ${own ? 'gap-section' : 'gap-6 min-[900px]:max-w-wide'}`}
     >
       {banner}
       {shown === null ? (
@@ -1226,18 +878,13 @@ export function PersonScreen({
           <ActionForms name={shown.name}>
             <EditingItem saved={saved}>
               <PersonHeader slug={slug} page={shown} own={own} part={tab} />
-              {own && (tab === 'gosto' || tab === 'disse') && (
-                <MyTasteTabs current={tab} said={saidCount(shown)} />
-              )}
               <PersonColumns
                 slug={slug}
                 page={shown}
                 own={own}
                 tab={tab}
                 start={start}
-                trakt={trakt}
                 pending={pending}
-                taste={taste}
                 shows={
                   shows && (
                     <ShowProgress
@@ -1265,12 +912,21 @@ export function PersonScreen({
   )
 }
 
-/** The way back: Ajustes from her Dados and her Conta (#2972), Você from her
- * Meu gosto, the Pessoas from another's page. */
-const backOf = (own: boolean, part?: MyTastePart) => {
-  if (!own) return { href: '/pessoas', label: PERSON.back }
-  return part === 'dados' || part === 'conta' ? SETTINGS_BACK : YOU_BACK
+/** Each part of her own page: its title, and the way back: Ajustes from her
+ * Dados and her Conta (#2972), Você from Meu gosto, and Meu gosto from the
+ * lists it leads to. */
+const OWN_PARTS: Readonly<
+  Record<MyTastePart, { title: string; back: { href: string; label: string } }>
+> = {
+  gosto: { title: PERSON.myTaste, back: YOU_BACK },
+  notas: { title: TASTE_WORDS.ratings, back: MY_TASTE_BACK },
+  programas: { title: TASTE_WORDS.programs, back: MY_TASTE_BACK },
+  dados: { title: PERSON.myDataPage, back: SETTINGS_BACK },
+  conta: { title: PERSON.accountPage, back: SETTINGS_BACK },
 }
+
+const backOf = (own: boolean, part: MyTastePart) =>
+  own ? OWN_PARTS[part].back : { href: '/pessoas', label: PERSON.back }
 
 /** A child under 13 is not asked the taste questions (#1299): she does
  * not read them, and a Dono answering for her would only guess. */
@@ -1285,9 +941,7 @@ type PersonColumnsProps = {
   page: PersonPage
   own: boolean
   start?: MyStart
-  trakt: TraktState
   pending: number
-  taste: TasteSummary | null
   /** Continuar assistindo (#520). */
   shows: ReactNode
   programs?: ReactNode
@@ -1313,9 +967,7 @@ function PersonColumns({
   page,
   own,
   start,
-  trakt,
   pending,
-  taste,
   shows,
   programs,
   profile,
@@ -1324,38 +976,15 @@ function PersonColumns({
   tab,
   children,
 }: PersonColumnsProps) {
-  const { spot } = useContext(PostedAt)
-  const posted = spot
-  const favorites = (
-    <FavoritesSlip
-      slug={slug}
-      favorites={page.favorites}
-      own={own}
-      open={posted === 'favoritos' || undefined}
-      status={<SpotStatus id="favoritos" />}
-    />
-  )
-  const notes = (
-    <NotesAndCompatibility
-      slug={slug}
-      page={page}
-      own={own}
-      pending={pending}
-      trakt={trakt}
-    />
-  )
+  const { spot: posted } = useContext(PostedAt)
   if (own)
     return (
-      <OwnTab
+      <OwnPart
         tab={tab}
         slug={slug}
         page={page}
         start={start}
         pending={pending}
-        taste={taste}
-        favorites={favorites}
-        notes={notes}
-        shows={shows}
         programs={programs}
         profile={profile}
         myData={myData}
@@ -1372,13 +1001,18 @@ function PersonColumns({
         }
       >
         {children}
-      </OwnTab>
+      </OwnPart>
     )
   return (
     <>
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className={column}>
-          {favorites}
+          <FavoritesSlip
+            slug={slug}
+            favorites={page.favorites}
+            open={posted === 'favoritos' || undefined}
+            status={<SpotStatus id="favoritos" />}
+          />
           {!page.owner && (
             <ChildAgeSlip
               slug={slug}
@@ -1393,7 +1027,17 @@ function PersonColumns({
         <div className={column}>
           {shows}
           <SessionsWith page={page} />
-          {notes}
+          <Notes slug={slug} page={page} />
+          {page.tasteAnalysis && (
+            <TastePart
+              own={false}
+              id="analise-do-gosto"
+              title={PERSON.likesTitle(page.name)}
+            >
+              <TasteGroups analysis={page.tasteAnalysis} />
+            </TastePart>
+          )}
+          <Compatible page={page} />
         </div>
       </div>
       <Refine
@@ -1409,16 +1053,12 @@ function PersonColumns({
 
 const column = 'flex min-w-0 flex-col gap-2xl'
 
-type OwnTabProps = {
+type OwnPartProps = {
   tab: MyTastePart
   slug: string
   page: PersonPage
   start?: MyStart
   pending: number
-  taste: TasteSummary | null
-  favorites: ReactNode
-  notes: ReactNode
-  shows: ReactNode
   programs?: ReactNode
   profile?: ReactNode
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
@@ -1428,26 +1068,18 @@ type OwnTabProps = {
   children?: ReactNode
 }
 
-/** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
- * her Favoritos, her Notas, the open questions,
- * then her Programas; what she saw is her Diário (#2983). O que você disse: her Vetos, Declarados and Relatos,
- * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped
- * and her package. Conta: her name, her Perfil, her browsers' Avisos
- * (#1364), who keeps her, whom she blocks, and last, apart, Excluir minha
- * conta. */
-function OwnTab(props: OwnTabProps) {
-  const { tab, slug, page, start, myData } = props
+/** A part of her own page, one column. Gosto is Meu gosto (`OwnTaste`), with her Notas and her Programas as lists of
+ * their own (#2985). Dados e apps: the connector and the steps she skipped and her package. Conta: her name, her
+ * Perfil, her browsers' Avisos (#1364), who keeps her, whom she blocks, and last, apart, Excluir minha conta. */
+function OwnPart(props: OwnPartProps) {
+  const { tab, slug, page, start, myData, pending, programs } = props
   switch (tab) {
     case 'gosto':
-      return <TasteTab {...props} />
-    case 'disse':
-      return (
-        <div className={column}>
-          <ChoiceSettingsRow page={page} />
-          <Vetoes slug={slug} page={page} />
-          <RefineParts slug={slug} page={page} />
-        </div>
-      )
+      return <OwnTaste slug={slug} page={page} pending={pending} />
+    case 'notas':
+      return <OwnRatings slug={slug} page={page} />
+    case 'programas':
+      return programs
     case 'dados':
       return (
         <div className={column}>
@@ -1460,27 +1092,97 @@ function OwnTab(props: OwnTabProps) {
   }
 }
 
-/** Meu gosto's Gosto (#926). */
-function TasteTab({
-  slug,
-  page,
-  pending,
-  taste,
-  favorites,
-  notes,
-  programs,
-}: OwnTabProps) {
-  // Her shows are Hoje's Continuar assistindo, not here too (#1419).
+/** Meu gosto (#2985, map #2937 D33): what she likes, with the way to give more Notas and to bring them in; the open
+ * questions; her Vetos; what she said and what was told of her; whom she agrees with; then what it leads to. Her
+ * Favoritos are on her Perfil and what she saw in her Diário. */
+function OwnTaste({ slug, page, pending }: Part & { pending: number }) {
   return (
-    <div className={column}>
-      <Glance page={page} pending={pending} taste={taste} />
-      {favorites}
-      {notes}
+    <>
+      {pending > 0 && <Pending pending={pending} />}
+      <Likes slug={slug} page={page} />
       <Questions slug={slug} page={page} />
-      {programs}
-    </div>
+      <Vetoes slug={slug} page={page} />
+      <Said slug={slug} page={page} />
+      <Compatible page={page} />
+      <LinkList
+        items={[
+          {
+            href: myTastePath('notas'),
+            label: TASTE_WORDS.ratings,
+            aside: notesCount(page),
+          },
+          { href: CHOICE_PATH, label: CHOICE.title },
+          { href: myTastePath('programas'), label: TASTE_WORDS.programs },
+        ]}
+      />
+    </>
   )
 }
+
+/** What her Notas say she likes, or how many are missing for it. */
+function Likes({ slug, page }: Part) {
+  const { notes } = PERSON
+  const { ratings, tasteAnalysis } = page
+  const rated = page.progress?.rated ?? ratings?.length ?? 0
+  const missing = (page.progress?.needed ?? 0) - rated
+  return (
+    <TastePart own id="gosta" title={TASTE_WORDS.likes.title}>
+      {ratings === null && <p className="text-fg-2">{notes.noDatabase}</p>}
+      {ratings?.length === 0 && (
+        <p className="text-fg-2">{notes.empty(true, page.name)}</p>
+      )}
+      {rated > 0 && missing > 0 && (
+        <p className="text-fg-2">{notes.toGoal(rated, missing)}</p>
+      )}
+      {rated > 0 && tasteAnalysis && <TasteGroups analysis={tasteAnalysis} />}
+      <div className="flex flex-wrap items-center gap-2">
+        <AppLink
+          href={RATING_MODE_PATH}
+          className={buttonClass({
+            variant: missing > 0 ? 'primary' : 'secondary',
+          })}
+        >
+          {notes.rate}
+        </AppLink>
+        <AppLink
+          href={importsPath(slug, true)}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {notes.import}
+        </AppLink>
+      </div>
+    </TastePart>
+  )
+}
+
+/** Her Notas, one by one, each changed or taken out here, and how far the prediction misses. */
+function OwnRatings({ slug, page }: Part) {
+  const apart = notesApart(page, true)
+  const { ratings } = page
+  return (
+    <section
+      aria-label={TASTE_WORDS.ratings}
+      className="flex flex-col gap-group"
+    >
+      <SpotStatus id="vistos" />
+      {apart && <p className="text-body-m text-fg-2">{apart}</p>}
+      <NotesStatus page={page} own />
+      {ratings !== null && ratings.length > 0 && (
+        <NotesList slug={slug} own page={page} ratings={ratings} />
+      )}
+    </section>
+  )
+}
+
+/** Whom she agrees with, when the engine could say. */
+const Compatible = ({ page }: { page: PersonPage }) =>
+  page.compatibility && (
+    <CompatibilityPart
+      name={page.name}
+      viewer={page.viewer.person}
+      compatibility={page.compatibility}
+    />
+  )
 
 /** Meu gosto's Conta (#926), with her Avisos (#1364): Excluir minha conta
  * closes it, apart. */
@@ -1491,7 +1193,7 @@ function AccountTab({
   push,
   keepers,
   children,
-}: OwnTabProps & { name: string }) {
+}: OwnPartProps & { name: string }) {
   const problem = useRefusedField('nome')
   return (
     <div className={column}>
@@ -1507,65 +1209,6 @@ function AccountTab({
       {children}
       <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
     </div>
-  )
-}
-
-/** Her Notas, the reading of her taste, then her Compatibilidade
- * (#403). */
-function NotesAndCompatibility({
-  slug,
-  page,
-  own,
-  pending,
-  trakt,
-}: {
-  slug: string
-  page: PersonPage
-  own: boolean
-  pending: number
-  trakt: TraktState
-}) {
-  return (
-    <>
-      <Notes
-        slug={slug}
-        own={own}
-        page={page}
-        pending={own ? pending : 0}
-        trakt={own ? trakt : null}
-      />
-      {page.tasteAnalysis && (
-        <TasteAnalysisSlip
-          analysis={page.tasteAnalysis}
-          own={own}
-          name={page.name}
-        />
-      )}
-      {page.compatibility && (
-        <CompatibilitySection
-          name={page.name}
-          viewer={page.viewer.person}
-          compatibility={page.compatibility}
-        />
-      )}
-    </>
-  )
-}
-
-/** Meu gosto's line of her Trakt connection, in the Notas (#274): whether
- * it is connected, and the way to the connection. */
-function TraktStatus({ state }: { state: 'connected' | 'disconnected' }) {
-  const { trakt } = PERSON.notes
-  return (
-    <p className="text-meta text-ink-2">
-      {trakt.state(state === 'connected')} ·{' '}
-      <AppLink
-        href={TRAKT_PATH}
-        className="text-ink underline underline-offset-3"
-      >
-        {trakt.link(state === 'connected')}
-      </AppLink>
-    </p>
   )
 }
 
@@ -1617,12 +1260,12 @@ function PersonHeader({
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
           <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
-            {own ? ownTitle(part) : page.name}
+            {own ? OWN_PARTS[part].title : page.name}
           </h1>
           {!own && page.owner && <OwnerTag />}
         </div>
         {own ? (
-          ownTitle(part) === PERSON.myTaste && (
+          part === 'gosto' && (
             <Meta parts={[PERSON.ownName(page.name, page.aliases)]} />
           )
         ) : (
@@ -1639,14 +1282,6 @@ function PersonHeader({
     </>
   )
 }
-
-/** Her own page's title: Meu gosto, or the page Dados or Conta (#1419). */
-const ownTitle = (part: MyTastePart) =>
-  part === 'dados'
-    ? PERSON.myDataPage
-    : part === 'conta'
-      ? PERSON.accountPage
-      : PERSON.myTaste
 
 /** After a CSV that did not come, the two downloads again, inside the
  * alert that says so (#276). */
@@ -1822,19 +1457,10 @@ function SessionsWith({ page }: { page: PersonPage }) {
   )
 }
 
-type NotesProps = {
-  slug: string
-  own: boolean
-  page: PersonPage
-  pending: number
-  trakt: TraktState
-}
-
-/** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
- * screen writes for the Dono logged in), the rating mode for a Pessoa she
- * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
- * once she has a Nota. The list itself opens on demand: it can be long. */
-function Notes({ slug, own, page, pending, trakt }: NotesProps) {
+/** Another Pessoa's Notas and where they come and go: the rating mode for a Pessoa she
+ * keeps below the ruler's minimum (#571), her import and her Estatísticas. The list itself opens on demand: it can be
+ * long. */
+function Notes({ slug, page }: Part) {
   const { notes } = PERSON
   const { ratings } = page
   return (
@@ -1842,14 +1468,14 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
       id="notas"
       title={notes.title}
       aside={notesCount(page)}
-      lead={notesApart(page, own)}
+      lead={notesApart(page, false)}
     >
-      {pending > 0 && <Pending pending={pending} />}
-      <NotesStatus page={page} own={own} />
-      <NotesLinks slug={slug} own={own} page={page} />
-      {trakt && <TraktStatus state={trakt} />}
+      <NotesStatus page={page} own={false} />
+      <NotesLinks slug={slug} page={page} />
       {ratings !== null && ratings.length > 0 && (
-        <NotesList slug={slug} own={own} page={page} ratings={ratings} />
+        <FoldRow summary={notes.list}>
+          <NotesList slug={slug} own={false} page={page} ratings={ratings} />
+        </FoldRow>
       )}
     </Panel>
   )
@@ -1894,33 +1520,11 @@ function NotesStatus({ page, own }: { page: PersonPage; own: boolean }) {
   )
 }
 
-/** Where her Notas come from and go: Dar notas, the rating mode, the
- * Diário, the import and her Estatísticas. */
-function NotesLinks({
-  slug,
-  own,
-  page,
-}: {
-  slug: string
-  own: boolean
-  page: PersonPage
-}) {
+/** Where her Notas come from and go: the rating mode, the import and her
+ * Estatísticas. */
+function NotesLinks({ slug, page }: Part) {
   const { notes } = PERSON
   const option = buttonClass({ variant: 'secondary' })
-  // Meu gosto keeps Dar notas and the import (#1419, #1456): the Diário
-  // and the Estatísticas are rows of Você, which has one door here.
-  if (own)
-    return (
-      <div className="flex flex-wrap items-center gap-xs">
-        {/* An option: the glance's next step is the page's own button. */}
-        <AppLink href={RATING_MODE_PATH} className={option}>
-          {notes.rate}
-        </AppLink>
-        <AppLink href={importsPath(slug, true)} className={option}>
-          {notes.import}
-        </AppLink>
-      </div>
-    )
   return (
     <div className="flex flex-wrap items-center gap-xs">
       {page.ratingMode && (
@@ -1931,7 +1535,7 @@ function NotesLinks({
           {notes.ratingMode(page.name)}
         </AppLink>
       )}
-      <AppLink href={importsPath(slug, own)} className={option}>
+      <AppLink href={importsPath(slug, false)} className={option}>
         {notes.import}
       </AppLink>
       <AppLink href={statsPath(slug)} className={option}>
@@ -1958,7 +1562,7 @@ function Pending({ pending }: { pending: number }) {
   )
 }
 
-/** Her Notas, folded: the list can be long. On Meu gosto each one can be
+/** Her Notas, one by one. On Meu gosto each one can be
  * changed on Dar notas (a newer Nota is the one in force); one her file
  * holds (Dar notas, a Já visto with a Nota) can be taken out, and the one
  * it covered, if any, counts again. An imported one leaves with its
@@ -1978,51 +1582,50 @@ function NotesList({
   const items = new Map(page.items?.map((item) => [item.target, item]))
   const inFile = new Set(page.seen.map((s) => s.factId))
   return (
-    <FoldRow summary={notes.list}>
-      <ul className="flex flex-col">
-        {ratings.map((r) => {
-          const item = items.get(r.filmId)
-          const title = item?.title ?? r.title ?? r.filmId
-          return (
-            <Item
-              key={r.factId}
-              actions={
-                <span className="flex shrink-0 items-center gap-xs">
-                  {own && (
-                    <AppLink
-                      href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
-                      aria-label={notes.changeLabel(title)}
-                      className={buttonClass({ variant: 'secondary' })}
-                    >
-                      {notes.change}
-                    </AppLink>
-                  )}
-                  {inFile.has(r.factId) && (
-                    <RemoveForm
-                      slug={slug}
-                      what="seen"
-                      id={r.factId}
-                      label={notes.removeWhat(title)}
-                    />
-                  )}
-                </span>
-              }
-            >
-              <FilmTitle title={title} />
-              <Meta
-                parts={[
-                  <Stars key="nota" rating={r.rating * 2} />,
-                  shortDate(r.date),
-                  (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
-                    ? 'Nota calculada pelos episódios'
-                    : PERSON.ratingSource(r.source, page.name),
-                ]}
-              />
-            </Item>
-          )
-        })}
-      </ul>
-    </FoldRow>
+    <ul className="flex flex-col">
+      {ratings.map((r) => {
+        const item = items.get(r.filmId)
+        const title = item?.title ?? r.title ?? r.filmId
+        return (
+          <Item
+            key={r.factId}
+            actions={
+              <span className="flex shrink-0 items-center gap-xs">
+                {own && (
+                  <AppLink
+                    href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
+                    aria-label={notes.changeLabel(title)}
+                    className={buttonClass({ variant: 'quiet' })}
+                  >
+                    {notes.change}
+                  </AppLink>
+                )}
+                {inFile.has(r.factId) && (
+                  <RemoveForm
+                    slug={slug}
+                    what="seen"
+                    id={r.factId}
+                    label={notes.removeWhat(title)}
+                    quiet
+                  />
+                )}
+              </span>
+            }
+          >
+            <FilmTitle title={title} />
+            <Meta
+              parts={[
+                <Stars key="nota" rating={r.rating * 2} />,
+                shortDate(r.date),
+                (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
+                  ? 'Nota calculada pelos episódios'
+                  : PERSON.ratingSource(r.source, page.name),
+              ]}
+            />
+          </Item>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -2034,78 +1637,6 @@ const SITE_RATINGS = 'notas no site'
 /** The Já vistos her page lists: what she said she saw, not her Notas. */
 const seenOf = (page: PersonPage) =>
   page.seen.filter((s) => s.source !== SITE_RATINGS || s.rating === null)
-
-/** Relatos have a ficha where a form can add one or one was told: not on
- * the Dono's own page until another Dono tells something. */
-const hasReports = (page: PersonPage) =>
-  page.person !== page.viewer.person || page.reports.length > 0
-
-/** The one next step of Meu gosto's opening ficha, and where it leads:
- * the queue, then Notas to the goal, then the open questions, else a
- * Sessão. The connector is not here (#1044): someone who comes to log
- * films would read it as the page's main step. Dados e apps offers it. */
-function nextStepOf(
-  page: PersonPage,
-  pending: number,
-  notes: number,
-  goal: number | undefined,
-): readonly [string, string] {
-  const { steps } = PERSON.glance
-  if (pending > 0) return [steps.queue(pending), QUEUE_PATH]
-  if (goal !== undefined && notes < goal) return [steps.rate, RATING_MODE_PATH]
-  if (page.openQuestions.length > 0) return [steps.questions, '#perguntas']
-  return [steps.ask, '/sessoes/nova']
-}
-
-/** How many Notas she has, and how many to the goal while short of it. */
-function NotesCount({ notes, goal }: { notes: number; goal?: number }) {
-  const { glance } = PERSON
-  return (
-    <p className="font-display text-step-title">
-      {glance.notes(notes)}
-      {goal !== undefined && notes > 0 && notes < goal && (
-        <span className="font-body text-meta font-normal text-ink-2">
-          {' · '}
-          {glance.toGoal(notes, goal)}
-        </span>
-      )}
-    </p>
-  )
-}
-
-/** Meu gosto's opening ficha: how many Notas (and how many to the goal), what
- * they say she likes, and the one next step. What she said of her taste is
- * the row of counts under it, not a line here too (#1364). */
-function Glance({
-  page,
-  pending,
-  taste,
-}: {
-  page: PersonPage
-  pending: number
-  taste: TasteSummary | null
-}) {
-  const { glance } = PERSON
-  // The count of her scale, as every screen says it (#923).
-  const notes = page.progress?.rated ?? page.ratings?.length ?? 0
-  const goal = page.progress?.needed
-  const [step, href] = nextStepOf(page, pending, notes, goal)
-  return (
-    <Panel id="olhada" title={glance.title}>
-      <NotesCount notes={notes} goal={goal} />
-      {taste && taste.genres.length + taste.directors.length > 0 && (
-        <p>{glance.likes(taste.genres, taste.directors)}</p>
-      )}
-      <NextStep step={step} href={href} variant="secondary" />
-    </Panel>
-  )
-}
-
-/** What she said: the count on the tab Você disse (#2834). */
-const saidCount = (page: PersonPage) =>
-  page.vetoes.length +
-  page.stated.length +
-  (hasReports(page) ? page.reports.length : 0)
 
 /** The fichas the Afinar fold holds. */
 const REFINE = new Set(['declarados', 'relatos', 'acesso'])
@@ -2141,12 +1672,10 @@ function Refine({
   page: PersonPage
   open: boolean
 }) {
-  const own = page.person === page.viewer.person
-  const access = !own && page.viewer.admin && page.access !== undefined
-  const reports = hasReports(page)
+  const access = page.viewer.admin && page.access !== undefined
   const refine: readonly (readonly [string, number])[] = [
     [PERSON.stated.title, page.stated.length],
-    ...(reports ? [[PERSON.reports.title, page.reports.length] as const] : []),
+    [PERSON.reports.title, page.reports.length],
     ...(access ? [[PERSON.access.title, 0] as const] : []),
   ]
   return (
@@ -2164,32 +1693,41 @@ function Refine({
   )
 }
 
-/** The Declarados, the Relatos and, for an admin on another Pessoa's page,
- * the Acesso: inside Afinar's fold there, with the way to her Como o app
- * escolhe, and in Meu gosto's O que você disse (#1300). */
-function RefineParts({ slug, page }: Part) {
+/** The Declarados, and the Relatos where a form can add one or one was told: not on the Dono's own page until another
+ * Dono tells something. */
+function Said({ slug, page }: Part) {
   const own = page.person === page.viewer.person
-  const access = !own && page.viewer.admin && page.access !== undefined
   return (
     <>
-      {!own && <ChoiceSettingsRow page={page} />}
-      <div className="flex min-w-0 flex-col gap-2xl">
+      <Statements
+        slug={slug}
+        kind="stated"
+        own={own}
+        items={page.stated}
+        source={PERSON.stated.source}
+      />
+      {(!own || page.reports.length > 0) && (
         <Statements
           slug={slug}
-          kind="stated"
+          kind="report"
           own={own}
-          items={page.stated}
-          source={PERSON.stated.source}
+          items={page.reports}
+          source={own ? null : PERSON.reports.source(page.viewer.name)}
         />
-        {hasReports(page) && (
-          <Statements
-            slug={slug}
-            kind="report"
-            own={own}
-            items={page.reports}
-            source={own ? null : PERSON.reports.source(page.viewer.name)}
-          />
-        )}
+      )}
+    </>
+  )
+}
+
+/** Inside Afinar's fold: the way to her Como o app escolhe, the Declarados, the Relatos and, for an admin, the
+ * Acesso. */
+function RefineParts({ slug, page }: Part) {
+  const access = page.viewer.admin && page.access !== undefined
+  return (
+    <>
+      <ChoiceSettingsRow page={page} />
+      <div className="flex min-w-0 flex-col gap-2xl">
+        <Said slug={slug} page={page} />
         {access && <Access slug={slug} page={page} />}
       </div>
     </>
@@ -2199,25 +1737,24 @@ function RefineParts({ slug, page }: Part) {
 type Part = { slug: string; page: PersonPage }
 
 /** The way to Como o app escolhe, where the elo weights took the place of
- * the Ajustes (#1300): hers on Meu gosto, another Pessoa's on her page.
+ * the Ajustes (#1300), on another Pessoa's page.
  * The link is its own line after the text, which an inline 44px link
  * broke around (#1456). */
 function ChoiceSettingsRow({ page }: { page: PersonPage }) {
-  const own = page.person === page.viewer.person
   const { choice } = PERSON
   return (
     <div className="flex flex-col items-start">
       <p className="text-meta text-pretty text-ink-2">
-        {own ? choice.ownText : choice.text(page.name)}
+        {choice.text(page.name)}
       </p>
       <AppLink
-        href={own ? CHOICE_PATH : choicePathOf(page.person)}
+        href={choicePathOf(page.person)}
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
         {choice.link}
       </AppLink>
       <AppLink
-        href={audioProfilePathOf(own ? undefined : page.person)}
+        href={audioProfilePathOf(page.person)}
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
         Ajustar reprodução
@@ -2227,7 +1764,8 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
 }
 
 /** How many a ficha holds, on its stub. */
-const countOf = (items: readonly unknown[]) => String(items.length)
+const countOf = (items: readonly unknown[]) =>
+  items.length === 0 ? undefined : String(items.length)
 
 /** Each open question: one tap says whether she likes what it asks about
  * ("Curte", "Não curte"), which becomes a Declarado; "Pular" leaves it for
@@ -2235,7 +1773,8 @@ const countOf = (items: readonly unknown[]) => String(items.length)
 function OpenQuestions({ slug, page }: Part) {
   const { questions } = PERSON
   return (
-    <Panel
+    <TastePart
+      own={page.person === page.viewer.person}
       id="perguntas"
       title={questions.title}
       aside={countOf(page.openQuestions)}
@@ -2246,7 +1785,7 @@ function OpenQuestions({ slug, page }: Part) {
           <Question key={q.factId} slug={slug} name={page.name} q={q} />
         ))}
       </Items>
-    </Panel>
+    </TastePart>
   )
 }
 
@@ -2375,7 +1914,12 @@ function Vetoes({ slug, page }: Part) {
   const refused = useRefusedField('vetos')
   const editingIn = useEditingIn()
   return (
-    <Panel id="vetos" title={vetoes.title} aside={countOf(page.vetoes)}>
+    <TastePart
+      own={page.person === page.viewer.person}
+      id="vetos"
+      title={vetoes.title}
+      aside={countOf(page.vetoes)}
+    >
       <SpotStatus id="vetos" />
       <TopList items={page.vetoes} spot="vetos" empty={vetoes.empty}>
         {page.vetoes.map((v) => (
@@ -2425,7 +1969,7 @@ function Vetoes({ slug, page }: Part) {
           </ActionForm>
         </FoldRow>
       )}
-    </Panel>
+    </TastePart>
   )
 }
 
@@ -2484,14 +2028,15 @@ function Statements({
   const refused = useRefusedField(id)
   const editingIn = useEditingIn()
   return (
-    <Panel
+    <TastePart
+      own={own}
       id={id}
-      title={copy.title}
+      title={own ? copy.ownTitle : copy.title}
       aside={countOf(items)}
-      lead={own ? copy.ownLead : copy.lead(name)}
+      lead={copy.lead(name)}
     >
       <SpotStatus id={id} />
-      <TopList items={items} spot={id} empty={copy.empty}>
+      <TopList items={items} spot={id} empty={own ? copy.ownEmpty : copy.empty}>
         {items.map((s) => (
           <StatementItem key={s.factId} slug={slug} kind={kind} s={s} />
         ))}
@@ -2500,11 +2045,12 @@ function Statements({
         <AddStatement
           slug={slug}
           kind={kind}
+          own={own}
           source={source}
           refused={refused}
         />
       )}
-    </Panel>
+    </TastePart>
   )
 }
 
@@ -2536,19 +2082,11 @@ function StatementItem({
   )
   if (origin !== 'file')
     return (
-      <Item
-        actions={
-          <span className="flex shrink-0 flex-col items-end gap-2xs text-right">
-            <span className="font-display text-label text-ink-2 uppercase">
-              {origin}
-            </span>
-            <span className="text-meta text-ink-2">
-              {PERSON.edit.readOnly(origin === PERSON.fromFeedback)}
-            </span>
-          </span>
-        }
-      >
+      <Item>
         {body}
+        <Meta
+          parts={[origin, PERSON.edit.readOnly(origin === PERSON.fromFeedback)]}
+        />
       </Item>
     )
   return (
@@ -2569,22 +2107,25 @@ function StatementItem({
 function AddStatement({
   slug,
   kind,
+  own,
   source,
   refused,
 }: {
   slug: string
   kind: 'stated' | 'report'
+  own: boolean
   source: string
   refused: FieldProblem | null
 }) {
   const copy = kind === 'stated' ? PERSON.stated : PERSON.reports
+  const add = own ? PERSON.stated.ownAdd : copy.add
   const hint = useSourceHint(source)
   return (
-    <FoldRow summary={copy.add} open={refused !== null || undefined}>
+    <FoldRow summary={add} open={refused !== null || undefined}>
       <ActionForm
         slug={slug}
         action={kind === 'stated' ? 'declarar' : 'relatar'}
-        label={copy.add}
+        label={add}
         problem={refused}
       >
         <ActionTextField name="texto" label={PERSON.text} required />
@@ -2955,8 +2496,8 @@ const unbroken = (text: string) => text.replaceAll(' ', '\u00a0')
 
 const itemAnchor = (id: string) => `item-${id.replace(':', '-')}`
 
-/** An item of her file: its lines with "Editar" and "Tirar" beside them,
- * or, open, the form that corrects it in its place. Just saved, it says so
+/** An item of her file: its lines with "Editar" beside them, or, open, the
+ * form that corrects it in its place, with "Tirar" under it (#2985). Just saved, it says so
  * beside its actions. */
 function EditableItem({
   slug,
@@ -2978,7 +2519,6 @@ function EditableItem({
   children: ReactNode
 }) {
   const editing = useContext(Editing)
-  const [asking, setAsking] = useState(false)
   if (editing.state.open === id)
     return (
       <EditForm slug={slug} what={what} id={id} label={label} context={context}>
@@ -2990,7 +2530,7 @@ function EditableItem({
       id={itemAnchor(id)}
       actions={
         <span className="flex shrink-0 flex-wrap items-center gap-xs">
-          {editing.saved === id && !asking && (
+          {editing.saved === id && (
             <span
               role="status"
               className="inline-flex items-center gap-2xs font-display text-row-title text-ink motion-safe:animate-stick"
@@ -2999,16 +2539,7 @@ function EditableItem({
               {PERSON.edit.saved}
             </span>
           )}
-          {!asking && <EditOpen id={id} label={label} />}
-          <RemoveForm
-            slug={slug}
-            what={what}
-            id={id}
-            label={label}
-            onAsking={setAsking}
-            mayAsk={() => editing.free(id)}
-            quiet
-          />
+          <EditOpen id={id} label={label} />
         </span>
       }
     >
@@ -3024,8 +2555,7 @@ const firstField = (item: HTMLElement | null) =>
     'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
   ) ?? null
 
-/** "Editar": opens the item's form. A small text button, as "Tirar"
- * beside it (#1456). It is in no form, which would hold an early tap: it
+/** "Editar": opens the item's form. A small text button (#1456). It is in no form, which would hold an early tap: it
  * waits disabled until the page hydrates (#984). */
 function EditOpen({ id, label }: { id: string; label: string }) {
   const hydrated = useHydrated()
@@ -3106,6 +2636,9 @@ function EditForm({
         </div>
         <EditButtons close={editing.close} />
       </ActionForm>
+      <div className="mt-2">
+        <RemoveForm slug={slug} what={what} id={id} label={label} quiet />
+      </div>
     </li>
   )
 }

@@ -2198,8 +2198,6 @@ export interface Ratings {
   queue(person: string): Promise<Outcome<RatingQueue>>
   /** What the card shows of one film, so she knows it (#274). */
   card(film: string, person: string): Promise<Outcome<FilmCard>>
-  /** Meu gosto's look at her taste: her genres and directors (#274). */
-  summary(person: string): Promise<Outcome<TasteSummary>>
   /** Her Nota of each of `films` that has one, 1 to 10 (#274). */
   ratingsOf(
     person: string,
@@ -2217,8 +2215,6 @@ export function ratingsFromEngine(engine: Engine): Ratings {
     queue: (person) =>
       engine.run(ratingQueue({ person, limit: QUEUE_SIZE }), { owner: person }),
     card: (film, person) => engine.run(filmCard({ film }), { owner: person }),
-    summary: (person) =>
-      engine.run(tasteSummary({ person }), { owner: person }),
     ratingsOf: (person, films) =>
       engine.run(personRatingsOf({ person, films }), { owner: person }),
     rate: (ratings, owner) =>
@@ -2260,19 +2256,6 @@ export async function filmCardOf(
     return null
   }
   return card.output
-}
-
-/** The logged-in Dono's taste in one look, or null when the engine cannot run (logged: the ficha does without it). */
-export async function tasteSummaryOf(
-  owner: Pick<Rater, 'person'>,
-  ratings: Ratings,
-): Promise<TasteSummary | null> {
-  const summary = await ratings.summary(owner.person)
-  if (summary.exitCode !== 0) {
-    logEngineError(summary)
-    return null
-  }
-  return summary.output
 }
 
 /** The logged-in Dono's Nota of each of `films` that has one, 1 to 10;

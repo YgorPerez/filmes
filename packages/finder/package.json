@@ -79,6 +79,7 @@
     "./dates": "./dates.ts",
     "./release-notes": "./release-notes.ts",
     "./stars": "./stars.ts",
+    "./taste-words": "./taste-words.ts",
     "./filter-navigation": "./filter-navigation.ts",
     "./you-words": "./you-words.ts"
   },
