@@ -963,8 +963,10 @@ describe('list filters', () => {
         [...rated].sort(),
       )
     })
+  })
 
-    test('below a rating and out of the top 250 take out what the Galeria takes out (#3173)', async () => {
+  describe('below a Nota and out of the top 250 (#3173)', () => {
+    test('below a rating and out of the top 250 take out what the Galeria takes out', async () => {
       const fixture = useFixture()
       const everything = await ids(fixture, {})
 
@@ -982,7 +984,7 @@ describe('list filters', () => {
       )
     })
 
-    test('a Session keeps both, and says them (#3173)', async () => {
+    test('a Session keeps both, and says them', async () => {
       const [filters] = storedConstraints(
         await Effect.runPromise(
           readConstraints({ filters: { belowRating: 7.5, notTopRated: true } }),
