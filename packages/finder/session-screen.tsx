@@ -1,31 +1,27 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   AccessibilityInfo,
   Animated,
   Easing,
   Image,
-  Modal,
   ScrollView,
   Share,
   Text,
   View,
 } from 'react-native'
-import type { ViewNode } from './native-refs'
-import { TellSession } from './tell-session'
-import { BillboardEditor } from './billboard-editor'
+import type { TellForm } from './tell'
+import { TellButton, TellScreen } from './tell-session'
+import { Cartaz } from './cartaz-list'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { Button } from './ui/button'
 import { Choice, label, link, primaryLabel } from './access'
-import { GroupDetails } from './title-sections'
 import { More } from './card-menu'
 import { alert, body, heading, Artwork, TitleCard } from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
 import {
-  groupWhy,
-  type GroupTitle,
   firstPractice,
   practiceCue,
   repeatPractice,
@@ -44,11 +40,8 @@ import {
   sharedVoting,
   votingTransition,
   type SharedAction,
-  cardNotes,
   inviteWords,
   tellFirst,
-  missingOf,
-  missingVotes,
   tonightCaption,
   type SessionCard,
   type SessionInvite,
@@ -57,8 +50,6 @@ import {
   type SharedVote,
   voteLines,
 } from './session-view'
-import { BarRoom } from './viewport-root'
-import { landFocus } from './tv-focus'
 import { ask } from './question'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
@@ -170,6 +161,35 @@ export function SessionScreen(props: SessionScreenProps) {
     })
     return () => handler.remove()
   }, [choosing])
+  const [form, tell] = useState<TellForm>()
+  useEffect(() => {
+    if (!form) return
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      tell(undefined)
+      return true
+    })
+    return () => handler.remove()
+  }, [form])
+  if (form)
+    return (
+      <View className="gap-4 py-1">
+        <BackLink
+          preferred={false}
+          label="Voltar à Sessão"
+          onPress={() => tell(undefined)}
+        />
+        <TellScreen
+          access={access}
+          session={id}
+          form={form}
+          television={tv}
+          done={() => {
+            tell(undefined)
+            void again().catch(() => undefined)
+          }}
+        />
+      </View>
+    )
   return (
     <ScrollView
       scrollEnabled={!choosing}
@@ -203,6 +223,7 @@ export function SessionScreen(props: SessionScreenProps) {
           confirm={confirm}
           vote={vote}
           again={again}
+          tell={tell}
           view={view}
         />
       ) : failed ? (
@@ -240,8 +261,11 @@ function SessionBody({
   originCard,
   posterWidth,
   today,
+  tell: openTelling,
 }: SessionScreenProps & {
   again: () => Promise<void>
+  /** Opens Contar como foi over the Sessão. */
+  tell: (form: TellForm) => void
   view: SessionView
   individual: boolean
   mixed: () => void
@@ -503,25 +527,30 @@ function SessionBody({
         start={(person) => void act(person, 'start')}
       />
     )
-  const missing = missingVotes(missingOf(view.members, null))
   // While she has Votos to give, Votar is the velvet button (#2709).
   const resume = billboard && view.shared && view.canVote
   const chosen =
     view.tonight?.confirmed && view.members.length > 1
       ? view.cards.find((card) => card.id === view.tonight?.film)
       : undefined
-  const canTell = !view.shared && (view.tonight?.confirmed || !view.open)
-  const telling = canTell && (!chosen || tellFirst(view, today ?? deviceDay()))
+  // The day after, also with nothing confirmed: the screen asks what they
+  // watched (#2958).
+  const over = tellFirst(view, today ?? deviceDay())
+  const canTell = !view.shared && (view.tonight?.confirmed || over)
+  const voting = choose || resume
+  const telling = canTell && !voting && (!chosen || over)
   // One velvet button: the film until its night is over, then telling how
   // it went. The main one comes first.
   // "Hoje é este" goes away with the press that confirms it (#2884): the TV's
   // focus moves on to the night's next step.
   const landing = !originCard && !resume
   const tell = canTell && (
-    <TellSession
+    <TellButton
       key="tell"
       access={access}
       session={view.id}
+      told={!view.open && !view.partial}
+      open={openTelling}
       primary={telling}
       preferred={telling && landing}
     />
@@ -540,10 +569,7 @@ function SessionBody({
   )
   return (
     <>
-      <PageTitle>
-        {view.kind === 'show' ? 'Sessão de séries' : 'Sessão de hoje'}
-      </PageTitle>
-      <Text className={body}>{view.request}</Text>
+      <Head view={view} invite={tv ? view.invite : undefined} />
       {view.shortfall && (
         <Text accessibilityRole="alert" className={alert}>
           {view.shortfall}
@@ -554,12 +580,10 @@ function SessionBody({
           view={view}
           confirm={confirm}
           tonight={view.tonight}
-          main={!choose && !resume}
+          main={!voting && !telling}
         />
       )}
       {telling ? [tell, film] : [film, tell]}
-      <Members view={view} />
-      {missing !== '' && <Text className={body}>{missing}</Text>}
       {resume && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
           <Text className={primaryLabel}>{sharedVoting.resume}</Text>
@@ -570,205 +594,27 @@ function SessionBody({
           <Text className={primaryLabel}>Votar</Text>
         </Choice>
       )}
-      {view.editor && (
-        <BillboardEditor
-          key={view.editor.person + ':' + view.editor.version}
-          editor={view.editor}
-          view={view}
-          access={access}
-          again={again}
-          details={(card) => (
-            <CartazTitle
-              card={card}
-              tv={tv}
-              preferred={false}
-              open={open}
-              group
-            />
-          )}
-        />
-      )}
-      {view.invite && <Invite invite={view.invite} tv={tv} />}
-      {/* To the screen's edges, with the first poster under the title: the
-       * card's own 6px (its focus ring) come out of the page's margin. The
-       * cards stretch to the tallest, so the votes under them line up
-       * whatever each one says. */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="-mx-5"
-        contentContainerClassName="px-3.5 pb-1"
-      >
-        {view.cards.map((card, index) => (
-          <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
-            <CartazTitle
-              card={card}
-              tv={tv}
-              preferred={
-                originCard
-                  ? card.id === originCard
-                  : !choose && !view.shared && index === 0 && !view.tonight
-              }
-              open={open}
-              group={view.members.length > 1}
-              listed
-            />
-            {!choose && !view.shared && view.canVote && (
-              <CardVote card={card} vote={vote} />
-            )}
-          </View>
-        ))}
-      </ScrollView>
+      <Cartaz
+        view={view}
+        tv={tv}
+        access={access}
+        again={again}
+        main={!voting && !canTell && !view.tonight}
+        preferred={
+          originCard ??
+          (choose || view.shared || view.tonight
+            ? undefined
+            : view.cards[0]?.id)
+        }
+        open={open}
+        votes={
+          !choose && !view.shared && view.canVote
+            ? (card) => <CardVote card={card} vote={vote} />
+            : undefined
+        }
+      />
+      {!tv && view.invite && <Invite invite={view.invite} />}
     </>
-  )
-}
-
-/** Keep both the film and the opener mounted while the room looks at its
- * details. A refreshed list can reorder the film without changing its key. */
-function CartazTitle({
-  card,
-  tv,
-  preferred,
-  open,
-  group,
-  listed = false,
-}: {
-  card: SessionCard
-  tv: boolean
-  preferred: boolean
-  /** In the Sessão's own row: with Novo, who nominated it and what it broke
-   * of the request, as tall as the row. */
-  listed?: boolean
-  open: SessionScreenProps['open']
-  group: boolean
-}) {
-  const poster = useRef<ViewNode>(null)
-  const why = useRef<ViewNode>(null)
-  const [from, inspect] = useState<'poster' | 'why' | null>(null)
-  const title = card.groupTitle
-  const notes = listed ? cardNotes(card) : []
-  const seal = listed && card.new ? 'Novo' : undefined
-  const restore = useRef<ViewNode | null>(null)
-  const close = () => {
-    restore.current = from === 'poster' ? poster.current : why.current
-    inspect(null)
-  }
-  // Android accepts focus requests only after the modal window is gone.
-  useEffect(() => {
-    if (from || !restore.current) return
-    landFocus(tv, restore.current)
-    restore.current = null
-  }, [from, tv])
-  // In the row the poster takes what is left, so what comes under it stands
-  // at the same height on every card.
-  const Poster = listed ? View : Fragment
-  return (
-    <>
-      <Poster {...(listed && { className: 'grow' })}>
-        <Choice
-          ref={poster}
-          card
-          preferred={preferred && !from}
-          accessibilityLabel={[
-            card.number + '. ' + card.title,
-            ...(seal ? [seal] : []),
-            ...notes,
-          ].join(', ')}
-          onPress={() => (group && title ? inspect('poster') : open(card))}
-        >
-          <TitleCard
-            seal={seal}
-            film={
-              group
-                ? {
-                    id: card.id,
-                    title: card.title,
-                    poster: card.poster,
-                    year: card.year,
-                    imdbRating: card.imdbRating,
-                    kind: card.kind,
-                  }
-                : card
-            }
-          />
-          {notes.map((note) => (
-            <Text key={note} className="text-caption text-fg-2">
-              {note}
-            </Text>
-          ))}
-        </Choice>
-      </Poster>
-      {group && title && (
-        // As wide as the poster over it, clear of the next card's.
-        <View className="px-1.5">
-          <Choice ref={why} onPress={() => inspect('why')}>
-            <Text className={label}>{groupWhy}</Text>
-          </Choice>
-        </View>
-      )}
-      {title && from && (
-        <RoomTitle
-          card={card}
-          title={title}
-          tv={tv}
-          expanded={from === 'poster'}
-          close={close}
-        />
-      )}
-    </>
-  )
-}
-
-function RoomTitle({
-  card,
-  title,
-  tv,
-  expanded,
-  close,
-}: {
-  card: Pick<SessionCard, 'id' | 'title' | 'poster'>
-  title: GroupTitle
-  tv: boolean
-  expanded: boolean
-  close: () => void
-}) {
-  const [details, expand] = useState(expanded)
-  return (
-    <Modal onRequestClose={close}>
-      <BarRoom className="bg-canvas">
-        <ScrollView
-          className="bg-canvas"
-          contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}
-        >
-          <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
-          <PageTitle>{card.title}</PageTitle>
-          <SectionTitle>{groupWhy}</SectionTitle>
-          {title.reasons.map((line) => (
-            <Text key={line} className={body}>
-              {line}
-            </Text>
-          ))}
-          {!details ? (
-            <Choice onPress={() => expand(true)}>
-              <Text className={label}>Ver detalhes</Text>
-            </Choice>
-          ) : (
-            <>
-              {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
-              <GroupDetails
-                page={{ id: card.id, about: title.about, watch: title.watch }}
-                television={tv}
-              />
-              <BackLink
-                preferred={false}
-                label="Voltar ao Cartaz"
-                onPress={close}
-              />
-            </>
-          )}
-        </ScrollView>
-      </BarRoom>
-    </Modal>
   )
 }
 
@@ -975,7 +821,7 @@ function Tonight({
 /** The Presentes, each with whether she sent her Votos. */
 function Members({ view }: { view: SessionView }) {
   return (
-    <View className="flex-row flex-wrap gap-3">
+    <View className="flex-row flex-wrap gap-x-3">
       {view.members.map((member) => (
         <Text key={member.person} className={body}>
           {member.name} · {member.voted ? 'votou' : 'falta votar'}
@@ -985,28 +831,51 @@ function Members({ view }: { view: SessionView }) {
   )
 }
 
-/** Chamar (#1533): the TV shows the QR and the Código; the phone, the Código
- * and the link to share. */
-function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
-  const qr = tv && invite.qr
+/** The night: what was asked and who is here. The TV is where the others read
+ * the QR (#1533), beside it, so the films still start on the first screen
+ * (#2982). */
+function Head({
+  view,
+  invite,
+}: {
+  view: SessionView
+  invite: DeviceInvite | undefined
+}) {
   return (
-    <View className={tv ? 'flex-row gap-4' : 'gap-4'}>
-      {qr && (
+    <View className="flex-row items-start gap-8">
+      <View className="flex-1 gap-2">
+        <PageTitle>
+          {view.kind === 'show' ? 'Sessão de séries' : 'Sessão de hoje'}
+        </PageTitle>
+        <Text className={body}>{view.request}</Text>
+        <Members view={view} />
+        {invite && (
+          <View className="mt-2 gap-1">
+            <Text className="text-display text-fg">{invite.code}</Text>
+            <Text className={body}>{inviteWords(invite, !!invite.qr)}</Text>
+          </View>
+        )}
+      </View>
+      {invite?.qr && (
         <Image
-          source={{ uri: qr }}
+          source={{ uri: invite.qr }}
           accessibilityLabel={'QR para entrar na Sessão: ' + invite.url}
           className="w-50 h-50"
         />
       )}
-      <View className={tv ? 'flex-1 gap-2' : 'gap-2'}>
-        <Text className="text-display text-fg">{invite.code}</Text>
-        <Text className={body}>{inviteWords(invite, !!qr)}</Text>
-        {!tv && (
-          <Choice onPress={() => void Share.share({ message: invite.url })}>
-            <Text className={label}>Compartilhar o link</Text>
-          </Choice>
-        )}
-      </View>
+    </View>
+  )
+}
+
+/** Chamar on the phone, after the films: the Código and the link to share. */
+function Invite({ invite }: { invite: DeviceInvite }) {
+  return (
+    <View className="gap-2">
+      <Text className="text-display text-fg">{invite.code}</Text>
+      <Text className={body}>{inviteWords(invite, false)}</Text>
+      <Choice onPress={() => void Share.share({ message: invite.url })}>
+        <Text className={label}>Compartilhar o link</Text>
+      </Choice>
     </View>
   )
 }

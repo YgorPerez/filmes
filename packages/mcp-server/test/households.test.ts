@@ -137,6 +137,7 @@ describe('stats', () => {
     assert.equal(stats.period, 'all')
     assert.deepEqual(stats.totals, {
       films: 11,
+      viewings: 11,
       minutes: 1186,
       withoutDuration: 0,
       directors: 5,

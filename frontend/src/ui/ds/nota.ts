@@ -22,3 +22,11 @@ export function coverWordStyle(title: string): CSSProperties {
   const longest = Math.max(1, ...title.split(/\s+/).map((word) => word.length))
   return { '--cover-word': longest } as CSSProperties
 }
+
+/** How sure a Nota prevista is, " (84%)", or nothing when the version did not keep how sure it is. */
+export const sureness = (confidence?: number) =>
+  confidence === undefined ? '' : ` (${Math.round(confidence * 100)}%)`
+
+/** The IMDb's note with its votes: "7,4 IMDb · 28 mil votos". */
+export const imdbLine = (rating: string | null, votes: string) =>
+  rating === null ? `IMDb · ${votes} votos` : `${rating} IMDb · ${votes} votos`

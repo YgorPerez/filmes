@@ -30,8 +30,8 @@ import {
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
+import { IconButton } from './ds/button'
 import { FormButton as Button, ShadcnButton } from './shadcn/button'
-import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
@@ -65,6 +65,8 @@ const RefusedIn = createContext<{
   show: (form: string | null) => void
   /** Whose page: a refusal names her. */
   name: string
+  /** What a form that went through does instead of going to the answer. */
+  stay?: () => void
 } | null>(null)
 
 /** Who a refusal names outside a Pessoa's page. */
@@ -72,17 +74,20 @@ const NO_NAME = 'esta Pessoa'
 
 /** The Pessoa's page's forms (`ActionForm`): the refusal one of them
  * shows in place hides the page's own notice and the refusals the others
- * showed before. `name` is hers, for the refusals. */
+ * showed before. `name` is hers, for the refusals. With `stay`, they sit on
+ * another page than hers (her Perfil), which stays and reads itself again. */
 export function ActionForms({
   name = NO_NAME,
+  stay,
   children,
 }: {
   name?: string
+  stay?: () => void
   children: ReactNode
 }) {
   const [form, show] = useState<string | null>(null)
   return (
-    <RefusedIn.Provider value={{ form, show, name }}>
+    <RefusedIn.Provider value={{ form, show, name, stay }}>
       {children}
     </RefusedIn.Provider>
   )
@@ -172,7 +177,8 @@ export function ActionForm({
     if (kept) return true
     settle(form)
     onDone?.()
-    return false
+    shared?.stay?.()
+    return shared?.stay !== undefined
   })
   const shown = shared === null || shared.form === id ? refused : undefined
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
@@ -554,15 +560,15 @@ export function Submit({
   )
 }
 
-// The tag beside the Dono's name, wherever the Pessoas are listed; inside a chosen Presente chip it takes the chip's
-// ink (#1281).
-
-export function OwnerTag() {
+/** The submit of a form that is one of a row of icons: it keeps its face while the form posts. */
+export function IconSubmit(
+  props: Omit<ComponentProps<typeof IconButton>, 'type' | 'disabled'>,
+) {
   return (
-    <span
-      className={`rounded-pill border border-rule px-2 py-0.5 font-display text-label text-ink-2 uppercase ${CHOSEN_PART_LINE} ${CHOSEN_PART_TEXT}`}
-    >
-      {PERSON.owner}
-    </span>
+    <IconButton
+      type="submit"
+      disabled={useContext(Posting) !== null}
+      {...props}
+    />
   )
 }

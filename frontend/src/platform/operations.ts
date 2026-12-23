@@ -93,7 +93,7 @@ import type { PlaybackHousehold } from '#/content/operations-page'
 import type {
   SessionRequestForm,
   SessionRequestEditForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import type { PageReading } from './sessions'
 import type { ProgramsInput, ProgramsCommand } from '#/content/form-fields'
 import {
@@ -120,8 +120,7 @@ import {
   type Owner,
 } from './owners'
 import { ownerAuthor } from './people'
-import { spoiledOnFailure, visitorCache } from './open-page'
-import { visitorHome } from './visitor-home'
+import { visitorHomeReader } from './visitor-home'
 
 // Web push by our own code (ADR 0011, #577): each message is encrypted for the browser's keys with aes128gcm (RFC
 // 8291) and signed with a VAPID JWT (RFC 8292), with `node:crypto` only. The VAPID private key is
@@ -1838,14 +1837,11 @@ export const servePrograms = async (request: ProgramsCommand) => {
   return programsAction(request, owner, appPrograms(), origin)
 }
 
-/** Hoje's rows as visitors read them (#2063), kept 10 minutes. */
-const visitorHomes = visitorCache<Awaited<ReturnType<typeof visitorHome>>>()
-
-/** Hoje's rows for a visitor in the app: Nos cinemas and the genres'. */
-export const appVisitorHome = () =>
-  visitorHomes.read('home', (spoil) =>
-    visitorHome(spoiledOnFailure(appEngine(), spoil), logEngineError),
-  )
+/** Hoje for a visitor in the app: its art, Nos cinemas and the genres'. */
+export const appVisitorHome = visitorHomeReader(
+  () => appEngine(),
+  logEngineError,
+)
 
 // The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
 // (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and

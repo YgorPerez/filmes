@@ -812,9 +812,9 @@ test('Qualidade switches to the best source under the cap at the paused time for
     'Até 1080p',
   )
   await page.goto('/reproducao')
-  await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
-    '0',
-  )
+  await expect(
+    page.getByRole('combobox', { name: 'Qualidade', exact: true }),
+  ).toHaveValue('0')
 })
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
@@ -2978,13 +2978,10 @@ test('offline playback appears once in another device’s history and resumes on
   await expect(
     page.getByRole('button', { name: 'Continuar de 0:18' }),
   ).toBeVisible()
-  await page.goto('/historico')
-  const row = page
-    .getByRole('list', { name: 'Histórico' })
-    .getByRole('listitem')
-    .filter({ hasText: 'Cidade de Vidro' })
-    .filter({ hasText: '4,5 de 5 estrelas' })
-  await expect(row).toHaveCount(1)
+  await page.goto('/diario')
+  await expect(
+    page.getByRole('button', { name: /^Cidade de Vidro.*4,5 de 5 estrelas/ }),
+  ).toHaveCount(1)
   const { seen } = await engineRun((engine) => engine.run(personView(person)))
   expect(
     seen.filter((e) => e.film === film && e.source === 'Finder TV'),

@@ -77,6 +77,25 @@ export default {
 
 type Story = StoryObj<typeof Card>
 
+/** A new Lista with the film, from the sheet (#2986): the form of Listas,
+ * then the options again with what was done. */
+export const NewList: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(options(canvasElement))
+    const dialog = within(await sheet(canvasElement))
+    await userEvent.click(
+      dialog.getByRole('button', { name: 'Pôr numa nova Lista' }),
+    )
+    const title = dialog.getByRole('textbox', { name: 'Título' })
+    await expect(title).toHaveFocus()
+    await userEvent.type(title, 'Portos{Enter}')
+    await expect(
+      await dialog.findByText('Está na sua nova Lista “Portos”.'),
+    ).toBeVisible()
+    await expect(dialog.queryByRole('textbox')).toBeNull()
+  },
+}
+
 const options = (canvas: HTMLElement) =>
   within(canvas).getByRole('button', { name: 'Opções: Cais' })
 

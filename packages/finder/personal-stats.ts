@@ -147,7 +147,9 @@ export type PersonalStats = {
   years: number[]
   totals: {
     films: number
-    /** Each film once, each Reprise again. */
+    /** Every viewing of those films. */
+    viewings: number
+    /** Over the viewings. */
     minutes: number
     withoutDuration: number
     directors: number
@@ -227,6 +229,10 @@ export function statsTiles({ totals }: Pick<PersonalStats, 'totals'>) {
 }
 
 export const withoutDuration = STATS.withoutDuration
+
+/** The Vezes of her films; nothing without a film. */
+export const viewingsLine = ({ totals }: Pick<PersonalStats, 'totals'>) =>
+  totals.films > 0 ? STATS.viewings(totals.films, totals.viewings) : ''
 
 export function ratingsLead({ ratings }: Pick<PersonalStats, 'ratings'>) {
   return ratings.mean === null

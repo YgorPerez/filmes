@@ -18,7 +18,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type MouseEvent,
   type FormEvent,
 } from 'react'
 import {
@@ -30,7 +29,9 @@ import {
   type TitleKind,
   BILLBOARD,
   CHOSEN,
+  SESSION_EDIT,
   titleKind,
+  rowFacts,
 } from './billboard-lines'
 import {
   chosenMoods,
@@ -59,17 +60,22 @@ import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
 import { InlineIcon, Icon } from './ds/icons'
-import { groupReasons, groupWhy } from '@filmes/finder/session-view'
+import {
+  groupReasons,
+  groupWhy,
+  removedLine,
+  sharedLines,
+  strongestLine,
+} from '@filmes/finder/session-view'
 import { Sheet } from './ds/sheet'
 import { StarScale } from './ds/star-scale'
-import { Stars } from './ds/stars'
 import { INTEREST, interestText } from './interest'
 import { ReactionLine } from './reaction-line'
+import { Stars } from './ds/stars'
 import { NEVER_AGAIN } from './account-labels'
-import { titlePath } from '#/content/paths'
 import { AgeRating, FilmDetails } from './film-details'
-import { ratingOrigin } from './film-declared'
-import { FilmTitle, TapeCase } from './ds/film-cover'
+import { ratingOrigin } from './ficha-words'
+import { FilmTitle } from './ds/film-cover'
 import { createPortal } from 'react-dom'
 import { PAGE_TITLE } from './ds/page-title'
 import {
@@ -79,14 +85,10 @@ import {
   ShelfLabel,
   SessionFrame,
 } from './session-frame'
-import { TmdbImage } from './ds/tmdb-image'
-import {
-  TrailerPlayer,
-  SessionFilmSheet,
-  BillboardEvidence,
-  Predicted,
-} from './film-view'
-import { useHydrated, MutationForm } from './post-form'
+import { TrailerPlayer } from './trailer-player'
+import { SessionFilmSheet } from './session-film-sheet'
+import { BillboardEvidence, Predicted } from './film-evidence'
+import { MutationForm } from './post-form'
 import { usePageBody } from './page-pending'
 import { CardWantedToggle, CardWantedForms } from './guest-link'
 import { WatchProvidersBlock } from './explore-tabs'
@@ -109,7 +111,8 @@ import {
 } from './ds/film-header'
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { PlaybackBar, Poster as BillboardExamplePoster } from './ds/poster'
+import { cx } from './ds/cx'
+import { Poster } from './ds/poster'
 import { BrandBar } from './outside-shell'
 import { ReportProblem } from './report-button'
 
@@ -147,17 +150,8 @@ function CartazIcon({
   )
 }
 
-const withTag = (title: string, tag: string | null) =>
-  tag === null ? title : `${title} (${tag})`
-
 const REMOVED = {
-  /** The strip's folded line: "3 tirados por nada triste: 50/50
-   * (deprimente), Deserto Branco". The tag is the pt-BR label, and a
-   * film whose tag has none goes without it (#934). */
-  line: (
-    text: string,
-    films: readonly { title: string; tag: string | null }[],
-  ) => `${text}: ${films.map((f) => withTag(f.title, f.tag)).join(', ')}`,
+  /** The one line after the list (#2957). */
   bringBack: 'Trazer de volta',
   /** The pressed button: it goes with Enviar. */
   brought: 'Volta ✓',
@@ -298,28 +292,6 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
         />
       </label>
     </section>
-  )
-}
-
-// The Aposta's stamp (DESIGN.md, Adesivos de estado; #178): the clerk's violet stamp, on a patch of surface so it
-// reads over any poster in both themes, at the bottom left of the cover, away from NOVO at the top right (a bet that
-// came in on regenerating has both). The caller places it and gives its word (`BILLBOARD.card.bet`), as with the
-// stickers. Why it is a bet (`betHint`) the card says in its text, beside the stamp: a hover `title` never opens on
-// the phone.
-
-function BetStamp({
-  children,
-  className = '',
-}: {
-  children: ReactNode
-  className?: string
-}) {
-  return (
-    <span
-      className={`inline-block rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark uppercase ${className}`}
-    >
-      {children}
-    </span>
   )
 }
 
@@ -917,7 +889,7 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
 function FilmMarksControls({ film, people, marks, onChange }: MarksProps) {
   const seen = new Set(marks.seen)
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg">
+    <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-sm">
         <Toggle
           compact
@@ -1049,7 +1021,7 @@ export function ChosenReactions({
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+    <div className="flex flex-col gap-sm border-t border-line pt-lg">
       <Heading className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </Heading>
@@ -1097,22 +1069,10 @@ function ChosenFilm({
   )
 }
 
-// One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
-// with the price sticker (and NOVO on a film that came in with this
-// version, #380), the header (the synopsis, in English when TMDB has no
-// pt-BR one, #385; the IMDb), the trailer on YouTube, when TMDB has one
-// (#289), played in place on its own row (#636; in the MCP Apps view,
-// which loads no frame, a link among the chips), "Onde assistir" when
-// TMDB knows the film (#482), the reason lines with each Presente's Nota
-// prevista after them (#326, #1644), and, while
-// the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
-// the case on the left (112px, 160px from 560px, 240px from 900px, where
-// the Cartaz has the wide column, #1427), the header on the right;
-// "Por que" and the marks across below, each opened by a rule, "Por
-// que" going up under the chips from 560px. The state is the Cartaz's (`billboard.tsx`). Inside a
-// section by Motivo (#183) the title is a level below the section's.
-//
-// The title and poster open the sheet at each Presente’s facts (#2429).
+// One film of the Cartaz (DESIGN.md, Linha do Cartaz; #2957): a row with the poster, the title, year and length, one
+// Nota and the strongest reason. A tap unfolds, in place, each Presente's reasons with their Força and Fonte and, while
+// the Session takes a reply, Trocar and Já vi; "Ver detalhes" there opens the film's sheet. Inside a section by Motivo
+// (#183) the title is a level below the section's.
 
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
@@ -1124,108 +1084,25 @@ const byslug = (people: readonly BillboardPerson[]) =>
  * (#277). */
 const namesOf = (people: readonly BillboardPerson[]) => BILLBOARD.names(people)
 
-/** The stamp on the cover: TROCAR, or JÁ VI with the initials of who saw
- * it when not every Presente did (#272). A Já visto the engine knows, with
- * no Já vi marked on this Cartaz, is VISTO ANTES with the initials of who
- * saw it, always: her Já vi option stays unpressed, and the stamp does not
- * say she marked it (#272). */
+/** The row's state: TROCAR, or JÁ VI with the initials of who saw it when
+ * not every Presente did (#272). A Já visto the engine knows, with no Já vi
+ * marked on this Cartaz, is VISTO ANTES with the initials of who saw it,
+ * always (#272). */
 type Stamp =
   | { kind: 'swap' }
   | { kind: 'seen'; who: BillboardPerson[] }
   | { kind: 'seenBefore'; who: BillboardPerson[] }
 
-type PosterProps = {
-  film: BillboardFilm
-  first: boolean
-  stamp: Stamp | null
-  everyone: boolean
-  /** Opens the film's sheet in place of the page (#1533). */
-  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
-}
-
-function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
+/** TROCAR or JÁ VI, with who saw it unless everyone did. */
+function StateStamp({ stamp, everyone }: { stamp: Stamp; everyone: boolean }) {
   const { card } = BILLBOARD
-  // A poster that does not load gives way to the title, as none does: the
-  // browser's clipped alt text never shows under the stickers (#272, #277).
-  const [broken, setBroken] = useState(false)
-  const fraction = useContext(PlaybackFractions)[film.id]
-  const cover = film.poster !== null && !broken
-  const kind = useTitleKind()
+  if (stamp.kind === 'swap')
+    return <Sticker kind="swap">{card.swapStamp}</Sticker>
+  const marked = stamp.kind === 'seen'
   return (
-    <div className="relative self-start min-[560px]:row-span-2 min-[560px]:group-data-[shared=true]/card:row-span-3">
-      <TapeCase
-        className="w-full"
-        cover={
-          // The film's page (#1039): the IMDb is the chip beside the title.
-          <AppLink
-            href={titlePath(film.id, kind)}
-            onClick={onOpen}
-            // The title is the same link, one stop for the keyboard.
-            tabIndex={-1}
-            // With no poster the case only draws the title, which the
-            // heading already says: hidden, or it is read twice (#1093).
-            aria-hidden={cover ? undefined : true}
-            className="absolute inset-0 grid place-items-center p-md text-fg-2 no-underline"
-          >
-            {cover ? (
-              <TmdbImage
-                src={film.poster}
-                kind="poster"
-                sizes="(min-width: 900px) 240px, (min-width: 560px) 160px, 112px"
-                load={first ? 'priority' : 'lazy'}
-                alt={card.poster(film.title)}
-                onError={() => setBroken(true)}
-                // It may have failed before the page came alive.
-                ref={(img) => {
-                  if (img?.complete && img.naturalWidth === 0) setBroken(true)
-                }}
-                // The alt text is for a screen reader, never drawn.
-                className="absolute inset-0 size-full object-cover text-transparent group-data-swap/card:opacity-70"
-              />
-            ) : (
-              // The title on the top half: a stamp goes on the bottom one.
-              // It starts below NOVO and the number at the top corners and
-              // stops above the seals at the foot (#1238).
-              <span className="line-clamp-4 self-start pt-6.5 text-center text-title-s text-balance hyphens-auto [overflow-wrap:break-word]">
-                {film.title}
-              </span>
-            )}
-          </AppLink>
-        }
-      />
-      <PlaybackBar fraction={fraction} />
-      {stamp && <PosterStamp stamp={stamp} everyone={everyone} cover={cover} />}
-      <CornerMarks film={film} />
-    </div>
-  )
-}
-
-/** TROCAR or JÁ VI over the poster, with who saw it unless everyone
- * did. */
-function PosterStamp({
-  stamp,
-  everyone,
-  cover,
-}: {
-  stamp: Stamp
-  everyone: boolean
-  cover: boolean
-}) {
-  const { card } = BILLBOARD
-  return (
-    <Sticker
-      kind={stamp.kind === 'swap' ? 'swap' : 'seen'}
-      // As wide as the case and 4px a side, the turn adding the rest of a
-      // sticker's 9px: the label and the dots wrap rather than spill past
-      // the card's padding on a phone's 112px case (#351).
-      className={`absolute left-1/2 inline-flex w-max max-w-[calc(100%+8px)] -translate-x-1/2 flex-wrap items-center justify-center gap-xs text-center ${cover ? 'top-[40%]' : 'top-[62%]'}`}
-    >
-      {stamp.kind === 'swap'
-        ? card.swapStamp
-        : stamp.kind === 'seen'
-          ? card.seenStamp
-          : card.seenBeforeStamp}
-      {stamp.kind !== 'swap' && (!everyone || stamp.kind === 'seenBefore') && (
+    <Sticker kind="seen" className="inline-flex items-center gap-xs">
+      {marked ? card.seenStamp : card.seenBeforeStamp}
+      {(!everyone || !marked) && (
         <>
           <span aria-hidden="true" className="inline-flex gap-0.5">
             {stamp.who.map((p) => (
@@ -1233,9 +1110,9 @@ function PosterStamp({
             ))}
           </span>
           <span className="sr-only">
-            {(stamp.kind === 'seen'
-              ? card.seenStampWho
-              : card.seenBeforeStampWho)(stamp.who.map((p) => p.label))}
+            {(marked ? card.seenStampWho : card.seenBeforeStampWho)(
+              stamp.who.map((p) => p.label),
+            )}
           </span>
         </>
       )}
@@ -1243,70 +1120,102 @@ function PosterStamp({
   )
 }
 
-/** What sticks out of the case's corners: the price sticker and the
- * Aposta's stamp. NOVO is on the title's row (#1409). */
-function CornerMarks({ film }: { film: BillboardFilm }) {
+/** The words of state in the row: novo (#380), aposta (#178), trocar, já
+ * vi. Nothing without one, so most rows keep one height. */
+function RowStamps({
+  film,
+  stamp,
+  everyone,
+}: {
+  film: BillboardFilm
+  stamp: Stamp | null
+  everyone: boolean
+}) {
   const { card } = BILLBOARD
+  if (!film.new && !film.bet && !stamp) return null
   return (
     <>
+      {film.new && <NewSticker />}
       {film.bet && (
-        <>
-          <BetStamp className="absolute bottom-[17px] -left-sm">
-            {card.bet}
-          </BetStamp>
-          <span className="sr-only">{card.betHint}</span>
-        </>
+        <Sticker kind="pick">
+          {card.bet}
+          <span className="sr-only">. {card.betHint}</span>
+        </Sticker>
       )}
-      {/* The title says the number to a screen reader (#1093). */}
-      <span aria-hidden="true" className="absolute -top-[9px] -left-[9px]">
-        <PriceSticker>{film.position}</PriceSticker>
-      </span>
+      {stamp && <StateStamp stamp={stamp} everyone={everyone} />}
     </>
   )
 }
 
-/** The title, then NOVO on a film that came in with this version (#380):
- * on the title's row, not over the poster's corner, where it covered both
- * (#1409), and after it, so the title starts where the original one under
- * it does (#2832). */
-function TitleRow({
+/** Year and length, then one Nota: the one the app expects of who looks,
+ * else IMDb's. */
+function RowFacts({
   film,
-  id,
-  level,
-  onOpen,
+  people,
 }: {
   film: BillboardFilm
-  id: string
-  level: Level
-  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
+  people: readonly BillboardPerson[]
 }) {
-  const Title = level === 3 ? 'h3' : 'h2'
-  const kind = useTitleKind()
-  const title = (
-    // The anchor of a tape on the home (`#filme-…`): room above for the
-    // card's padding, the price sticker and a gutter (#271).
-    <FilmTitle
-      as={Title}
-      id={id}
-      title={film.title}
-      original={film.originalTitle}
-      href={titlePath(film.id, kind)}
-      onClick={onOpen}
-      before={<span className="sr-only">{film.position} </span>}
-      className="wrap-anywhere"
-      titleClassName="scroll-mt-24 text-title-m text-balance"
-      linkClassName="inline-flex min-h-touch items-center decoration-rule underline-offset-3 hover:decoration-ink"
-    />
-  )
-  if (!film.new) return title
+  const you = people.find((p) => p.owner)?.slug
+  const mine = film.predictedRatings.find((p) => p.person === you)
   return (
-    <div className="flex min-w-0 items-start gap-sm">
-      {title}
-      {/* As tall as the title's link, so it sits on its first line. */}
-      <span className="flex min-h-touch shrink-0 items-center">
-        <NewSticker />
+    <p className="text-caption text-fg-2 tabular-nums">
+      {rowFacts(film.chips).map((fact) => `${fact} · `)}
+      {mine ? (
+        <Stars
+          rating={mine.value}
+          confidence={mine.confidence}
+          predicted
+          forYou
+        />
+      ) : (
+        BILLBOARD.card.rowImdb(film.imdbRatingText)
+      )}
+    </p>
+  )
+}
+
+/** The strongest reason, in the engine's words, two lines at most; each
+ * Presente's own are one tap away. */
+function RowReason({
+  film,
+  people,
+  shared,
+}: {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  /** What its section's title already says. */
+  shared: ReadonlySet<string>
+}) {
+  const kind = useTitleKind()
+  const line = strongestLine(film.lines, shared)
+  const look =
+    'line-clamp-2 text-caption text-pretty wrap-anywhere min-[560px]:text-body-m'
+  if (!line)
+    return (
+      <p className={`${look} text-fg-2`}>
+        {film.cautiousBetReason ??
+          (film.bet && film.predictedRatings.length === 0
+            ? BILLBOARD.card.betNone
+            : BILLBOARD.card.noFact(kind))}
+      </p>
+    )
+  const known = byslug(people)
+  const who = line.people.flatMap((slug) => known.get(slug) ?? [])
+  return (
+    <p className={`${look} text-fg`}>
+      <span className="mr-sm">
+        <StrengthMark strength={line.strength} against={line.against} />
       </span>
-    </div>
+      {who.length > 0 && who.length < people.length && `${namesOf(who)}: `}
+      <EvidenceText text={line.text} />
+      {line.against && (
+        <>
+          {' '}
+          <AgainstMark />
+        </>
+      )}
+    </p>
   )
 }
 
@@ -1356,37 +1265,6 @@ function OutsideRequest({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** What the card says about the film besides the reasons: who put it
- * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
- * then its awards, curated lists and critics. */
-function FilmNotes({ film }: { film: BillboardFilm }) {
-  const notes = [film.nomination, film.collection, film.householdList]
-  const facts = [
-    ...(film.awards ?? []),
-    ...(film.curatedLists ?? []),
-    ...(film.critics ?? []),
-  ]
-  return (
-    <>
-      {notes.map(
-        (note) =>
-          note && (
-            <p key={note} className="text-caption text-fg">
-              {note}
-            </p>
-          ),
-      )}
-      {facts.length > 0 && (
-        <ul className="text-caption text-fg-2">
-          {facts.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-    </>
-  )
-}
-
 /** The synopsis, in English when TMDB has no pt-BR one (#385): a screen
  * reader reads it in English. */
 function Synopsis({ film }: { film: BillboardFilm }) {
@@ -1398,43 +1276,6 @@ function Synopsis({ film }: { film: BillboardFilm }) {
     >
       {film.synopsis}
     </p>
-  )
-}
-
-function Header({
-  film,
-  level,
-  compact,
-  onOpen,
-}: {
-  film: BillboardFilm
-  level: Level
-  compact?: boolean
-  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-sm">
-      <TitleRow
-        film={film}
-        id={`filme-${film.id}`}
-        level={level}
-        onOpen={onOpen}
-      />
-      {!compact && <Synopsis film={film} />}
-      {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
-      <BillboardCardFacts film={film} />
-      <OutsideRequest film={film} />
-      {compact ? (
-        film.nomination && (
-          <p className="text-caption text-fg">{film.nomination}</p>
-        )
-      ) : (
-        <>
-          <FilmNotes film={film} />
-          <FilmDetails details={film.details} density="compact" />
-        </>
-      )}
-    </div>
   )
 }
 
@@ -1454,13 +1295,12 @@ type WhyProps = {
   open: boolean
 }
 
-/** The card's reason, with no heading of its own (#1644): the reason
- * lines first, one per Presente (the engine gives each Presente one, the
- * section's Motivo first, else her strongest), else "sem fato", then the
- * Nota prevista. "Como chegamos nisso" stays in the film's sheet. The list
- * keeps "Por que cada um vai gostar" as its name for a screen reader. A
- * card with no reason of its own (no line, no Nota prevista, no cautious
- * Aposta) has no block: its section's title says it (#272). */
+/** Each Presente's reasons, in the open row, with no heading of their own
+ * (#1644): the lines first, one per Presente (the engine gives each one,
+ * the section's Motivo first, else her strongest), else "sem fato", then
+ * the Nota prevista. "Como chegamos nisso" stays in the film's sheet. The
+ * list keeps "Por que cada um vai gostar" as its name for a screen
+ * reader. */
 function Why({ film, people, open }: WhyProps) {
   const { card } = BILLBOARD
   const kind = useTitleKind()
@@ -1480,7 +1320,7 @@ function Why({ film, people, open }: WhyProps) {
     film.lines.length > 0 ||
     without.length > 0
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+    <div className="flex flex-col gap-sm">
       {listed && (
         <ul aria-label={label} className="flex flex-col gap-2.25">
           {film.cautiousBetReason && (
@@ -1525,7 +1365,7 @@ function Notes({
   const stars = marking ? null : notes.stars
   if (stars === null && notes.comments.length === 0) return null
   return (
-    <p className="col-span-2 flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
+    <p className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
       <span className="text-control-s uppercase">
         {marking ? card.notesComments : card.notes}
       </span>
@@ -1539,7 +1379,7 @@ function Notes({
   )
 }
 
-/** Who marked Já vi, and who the engine knows saw it (#272); the poster's
+/** Who marked Já vi, and who the engine knows saw it (#272); the row's
  * stamp from them, or Trocar's. */
 function stampOf(
   film: BillboardFilm,
@@ -1560,98 +1400,199 @@ function stampOf(
   return { seen, stamp }
 }
 
-function openSheet(event: MouseEvent<HTMLAnchorElement>, open: () => void) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey) return
-  event.preventDefault()
-  open()
-}
-
-/** A film of the Cartaz. `marks` and `onChange` are absent when the
- * Session takes no reply (it has its Feedback). `level` 3 under a
- * section's title. */
-function BillboardCard({
-  film,
-  whole = film,
-  people,
-  first,
-  level = 2,
-  marks,
-  onChange,
-}: {
+type FilmRowProps = {
   film: BillboardFilm
-  /** The film with every line, those its section says once too: what the
-   * film's sheet says (#1533). */
-  whole?: BillboardFilm
   people: readonly BillboardPerson[]
   first: boolean
   level?: Level
+  shared: ReadonlySet<string>
+  /** Absent, as `onChange`, when the Session takes no reply (it has its
+   * Feedback). */
   marks?: FilmMarks
   onChange?: (marks: FilmMarks) => void
+}
+
+/** The row's title, whose button stretches over the closed row. */
+function RowTitle({
+  id,
+  film,
+  level,
+  open,
+  toggle,
+}: {
+  id: string
+  film: BillboardFilm
+  level: 2 | 3
+  open: boolean
+  toggle: () => void
 }) {
-  const { seen, stamp } = stampOf(film, people, marks)
-  const marking = marks !== undefined && onChange !== undefined
-  const [sheet, setSheet] = useState(false)
-  const hydrated = useHydrated()
-  const body = usePageBody()
-  const open =
-    marking && hydrated
-      ? (event: MouseEvent<HTMLAnchorElement>) =>
-          openSheet(event, () => setSheet(true))
-      : undefined
+  const Title = level === 3 ? 'h3' : 'h2'
   return (
-    <article
-      aria-labelledby={`filme-${film.id}`}
-      data-swap={marks?.swap || undefined}
-      // "Por que para nós" is a row of its own beside the poster (#2832).
-      data-shared={people.length > 1}
-      className="group/card grid grid-cols-[96px_minmax(0,1fr)] content-start gap-xl min-[360px]:grid-cols-[112px_minmax(0,1fr)] min-[560px]:grid-rows-[max-content_1fr] min-[560px]:data-[shared=true]:grid-rows-[max-content_max-content_1fr] rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_minmax(0,1fr)] min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-x-2xl"
-    >
-      <Poster
-        film={film}
-        first={first}
-        stamp={stamp}
-        everyone={seen.length === people.length}
-        onOpen={open}
-      />
-      {marking ? (
-        <>
-          <ClosedCard
+    <Title id={id} className="scroll-mt-24 text-title-s wrap-anywhere">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${id}-motivos`}
+        onClick={toggle}
+        className="line-clamp-2 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
+      >
+        <span className="text-fg-2 tabular-nums">{film.position} </span>
+        {film.title}
+      </button>
+    </Title>
+  )
+}
+
+/** A film of the Cartaz (#2957). The title is the button, stretched over
+ * the closed row; the one film everyone already told opens by itself. */
+function FilmRow(props: FilmRowProps) {
+  const { film, people, first, level = 2, shared, marks } = props
+  const { seen, stamp } = stampOf(film, people, marks)
+  const [open, setOpen] = useState(Boolean(film.reactions))
+  const fraction = useContext(PlaybackFractions)[film.id]
+  const id = `filme-${film.id}`
+  return (
+    <article aria-labelledby={id} data-swap={marks?.swap || undefined}>
+      <div className="group/row relative flex gap-md p-md hover:bg-sunken">
+        <Poster
+          src={film.poster}
+          title={film.title}
+          fraction={fraction}
+          sizes="56px"
+          priority={first}
+          className={`w-14 shrink-0 self-start rounded-sm ${marks?.swap ? 'opacity-60' : ''}`}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-2xs">
+          <RowTitle
+            id={id}
             film={film}
-            people={people}
             level={level}
-            marks={marks}
-            onChange={onChange}
-            onOpen={open}
+            open={open}
+            toggle={() => setOpen(!open)}
           />
-          {sheet &&
-            body !== null &&
-            // Out of the Cartaz's form: the page in it posts forms of its
-            // own, never nested in the reply's.
-            createPortal(
-              <SessionFilmSheet
-                id={film.id}
-                presentes={{ people, sheet: whole }}
-                section="people"
-                onClose={() => setSheet(false)}
-                actions={
-                  <>
-                    <SheetMarks
-                      film={film}
-                      people={people}
-                      marks={marks}
-                      onChange={onChange}
-                    />
-                    <CardWantedToggle film={film.id} className="" />
-                  </>
-                }
-              />,
-              body,
-            )}
-        </>
-      ) : (
-        <OpenCard film={film} people={people} level={level} marks={marks} />
-      )}
+          <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
+            <RowFacts film={film} people={people} />
+            <RowStamps
+              film={film}
+              stamp={stamp}
+              everyone={seen.length === people.length}
+            />
+          </div>
+          <OutsideRequest film={film} />
+          {film.nomination && (
+            <p className="text-caption text-fg">{film.nomination}</p>
+          )}
+          {!open && <RowReason film={film} people={people} shared={shared} />}
+        </div>
+        <InlineIcon
+          name="chevron"
+          className={`size-5 shrink-0 self-center text-fg-2 transition-[rotate] motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+        />
+      </div>
+      {/* Mounted while closed, so `aria-controls` always finds it. */}
+      <div id={`${id}-motivos`} hidden={!open}>
+        {open && <OpenRow {...props} />}
+      </div>
     </article>
+  )
+}
+
+/** What a tap shows: each Presente's reasons, the marks, what the Session
+ * says of the film, and the way to everything else about it. */
+function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
+  const marking = marks !== undefined && onChange !== undefined
+  return (
+    <div className="flex flex-col gap-lg px-md pt-xs pb-lg min-[560px]:pl-20">
+      <Why film={film} people={people} open={marking} />
+      {marking && (
+        <FilmMarksControls
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
+      )}
+      {film.reactions && (
+        <ChosenReactions
+          reactions={film.reactions}
+          people={people}
+          level={level}
+        />
+      )}
+      {film.notes && <Notes notes={film.notes} marking={marking} />}
+      <div className="flex flex-col">
+        <BillboardCardFacts film={film} />
+        {/* What the Session says of it, which the film's sheet does not:
+            the Casa's Coleção (#656) and its Lista (#502). */}
+        {[film.collection, film.householdList].map(
+          (note) =>
+            note && (
+              <p key={note} className="text-caption text-fg">
+                {note}
+              </p>
+            ),
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-lg">
+        <FilmSheet
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
+        {people.length > 1 && <GroupExplanation film={film} />}
+      </div>
+    </div>
+  )
+}
+
+/** "Ver detalhes": the film's sheet, on "Fatos de cada um", with the
+ * Vontade de ver and Comentar while the Session takes a reply (#1533). */
+function FilmSheet({
+  film,
+  people,
+  marks,
+  onChange,
+}: Pick<FilmRowProps, 'film' | 'people' | 'marks' | 'onChange'>) {
+  const [open, setOpen] = useState(false)
+  const body = usePageBody()
+  return (
+    <>
+      <SessionButton
+        type="button"
+        variant="link"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {BILLBOARD.card.details}
+      </SessionButton>
+      {open &&
+        body !== null &&
+        // Out of the Cartaz's form: the page in it posts forms of its own,
+        // never nested in the reply's.
+        createPortal(
+          <SessionFilmSheet
+            id={film.id}
+            presentes={{ people, sheet: film }}
+            section="people"
+            onClose={() => setOpen(false)}
+            actions={
+              <>
+                {marks && onChange && (
+                  <SheetMarks
+                    film={film}
+                    people={people}
+                    marks={marks}
+                    onChange={onChange}
+                  />
+                )}
+                <CardWantedToggle film={film.id} className="" />
+              </>
+            }
+          />,
+          body,
+        )}
+    </>
   )
 }
 
@@ -1663,17 +1604,14 @@ function GroupExplanation({ film }: { film: BillboardFilm }) {
   if (!session) return null
   return (
     <>
-      <Button
+      <SessionButton
         type="button"
-        variant="secondary"
-        className={
-          // Its own size: stretched, it was a 250px box (#2832).
-          'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2 min-[560px]:self-start min-[560px]:justify-self-start'
-        }
+        variant="link"
+        aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
         {groupWhy}
-      </Button>
+      </SessionButton>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
@@ -1723,108 +1661,8 @@ function GroupDetails({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** Everything about the film, as a told Session (or one that takes no
- * reply) shows it. */
-function OpenCard({
-  film,
-  people,
-  level,
-  marks,
-}: {
-  film: BillboardFilm
-  people: readonly BillboardPerson[]
-  level: Level
-  marks: FilmMarks | undefined
-}) {
-  return (
-    <>
-      <Header film={film} level={level} />
-      {people.length > 1 && <GroupExplanation film={film} />}
-      <Extras film={film} />
-      <Why film={film} people={people} open={marks !== undefined} />
-      {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
-      {film.reactions && (
-        <ChosenReactions
-          reactions={film.reactions}
-          people={people}
-          level={level}
-        />
-      )}
-    </>
-  )
-}
-
-/** The trailer, the Lista da Casa's toggle and where to watch, each on
- * its own row. */
-function Extras({ film }: { film: BillboardFilm }) {
-  return (
-    <>
-      {film.trailer && (
-        <div className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
-          <TrailerPlayer trailer={film.trailer} title={film.title} />
-        </div>
-      )}
-      <CardWantedToggle film={film.id} />
-      {film.watchProviders && (
-        <div className="col-span-2 border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
-          <WatchProvidersBlock providers={film.watchProviders} />
-        </div>
-      )}
-    </>
-  )
-}
-
-type ClosedCardProps = {
-  film: BillboardFilm
-  people: readonly BillboardPerson[]
-  level: Level
-  marks: FilmMarks
-  onChange: (marks: FilmMarks) => void
-  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
-}
-
-/** The closed card of a Session that takes a reply (#934): the head, the
- * reason, Trocar and Já vi (#1533). The stars and
- * comments of an earlier version stay in sight (#272). */
-function ClosedCard({
-  film,
-  people,
-  level,
-  marks,
-  onChange,
-  onOpen,
-}: ClosedCardProps) {
-  return (
-    <>
-      <Header compact film={film} level={level} onOpen={onOpen} />
-      {people.length > 1 && <GroupExplanation film={film} />}
-      <Why film={film} people={people} open />
-      {/* What the Session says of it, which the film sheet does not: the
-          Coleção and the Lista da Casa (#1533). */}
-      {[film.collection, film.householdList].map(
-        (note) =>
-          note && (
-            <p
-              key={note}
-              className="col-span-2 text-caption text-fg min-[560px]:col-span-1 min-[560px]:col-start-2"
-            >
-              {note}
-            </p>
-          ),
-      )}
-      {film.notes && <Notes notes={film.notes} marking />}
-      <FilmMarksControls
-        film={film}
-        people={people}
-        marks={marks}
-        onChange={onChange}
-      />
-    </>
-  )
-}
-
-// What a tag Restrição took out of the top (#538), on an open Cartaz: a folded strip per Restrição ("3 tirados por
-// nada triste: 50/50 (deprimente), ..."), and inside it "Trazer de volta" per film. Pressing it marks the film;
+// What the tag Restrições took out of the top (#538), on an open Cartaz: one line after the last film ("34 tirados
+// pelos limites", #2957) that opens the list by Restrição, with "Trazer de volta" per film. Pressing it marks the film;
 // Enviar sends `trazer: <id>`, and the redo brings the film back at the end of the list, keeping the rest. Nothing
 // when the version took nothing out or the Session is closed.
 
@@ -1841,6 +1679,38 @@ const toggled = (bringBack: readonly string[], id: string) =>
     ? bringBack.filter((other) => other !== id)
     : [...bringBack, id]
 
+/** One film the Restrições took out, with the way back. */
+function RemovedFilm({
+  film,
+  on,
+  toggle,
+}: {
+  film: NonNullable<BillboardModel['removed']>[number]['films'][number]
+  on: boolean
+  toggle: () => void
+}) {
+  return (
+    <li className="flex items-center justify-between gap-md px-md py-xs">
+      <span className="min-w-0 text-body-m wrap-anywhere">
+        {film.title}
+        {film.tag !== null && (
+          <span className="block text-caption text-fg-2">{film.tag}</span>
+        )}
+      </span>
+      <SessionButton
+        type="button"
+        aria-pressed={on}
+        aria-label={REMOVED.bringBackLabel(film.title)}
+        onClick={toggle}
+        variant="toggle-subtle"
+        className="shrink-0"
+      >
+        {on ? REMOVED.brought : REMOVED.bringBack}
+      </SessionButton>
+    </li>
+  )
+}
+
 function RemovedStrip({
   billboard,
   bringBack,
@@ -1848,52 +1718,42 @@ function RemovedStrip({
 }: BillboardRemovedProps) {
   if (!billboard.open || !billboard.removed?.length) return null
   const back = new Set(bringBack)
+  const count = billboard.removed.reduce((n, { films }) => n + films.length, 0)
   return (
-    <div className="flex flex-col gap-xs">
-      {billboard.removed.map((group) => (
-        <details
-          key={group.constraint}
-          className="rounded-md border border-line bg-raised px-md py-xs text-caption text-fg"
-        >
-          {/* The Cartaz's fold: 44px, the chevron turned up open (#1359). */}
-          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-pretty [&::-webkit-details-marker]:hidden">
-            {REMOVED.line(group.text, group.films)}
-            <InlineIcon
-              name="chevron"
-              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
-            />
-          </summary>
-          <ul className="mt-xs flex flex-col gap-xs">
-            {group.films.map((film) => {
-              const on = back.has(film.id)
-              return (
-                <li
+    <details className="group/removed">
+      {/* The Cartaz's fold: 44px, the chevron turned up open (#1359). */}
+      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
+        <span>{removedLine(count)}</span>
+        <InlineIcon
+          name="chevron"
+          className="size-4 shrink-0 transition-[rotate] group-open/removed:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="flex flex-col gap-lg pt-xs">
+        <p className="text-caption text-fg-2">{REMOVED.hint}</p>
+        {billboard.removed.map((group) => (
+          <section
+            key={group.constraint}
+            aria-labelledby={`tirados-${group.constraint}`}
+            className="flex flex-col gap-sm"
+          >
+            <h2 id={`tirados-${group.constraint}`} className="text-title-s">
+              {group.text}
+            </h2>
+            <ul className="divide-y divide-line rounded-md border border-line bg-raised">
+              {group.films.map((film) => (
+                <RemovedFilm
                   key={film.id}
-                  className="flex items-center justify-between gap-md"
-                >
-                  <span>
-                    {film.title}
-                    {film.tag !== null && (
-                      <span className="text-fg-2"> ({film.tag})</span>
-                    )}
-                  </span>
-                  <SessionButton
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={REMOVED.bringBackLabel(film.title)}
-                    onClick={() => onChange(toggled(bringBack, film.id))}
-                    variant="option"
-                  >
-                    {on ? REMOVED.brought : REMOVED.bringBack}
-                  </SessionButton>
-                </li>
-              )
-            })}
-          </ul>
-          <p className="mt-sm mb-xs text-fg-2">{REMOVED.hint}</p>
-        </details>
-      ))}
-    </div>
+                  film={film}
+                  on={back.has(film.id)}
+                  toggle={() => onChange(toggled(bringBack, film.id))}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </details>
   )
 }
 
@@ -2137,6 +1997,8 @@ type BillboardProps = {
   /** False when the page put the shelf label above already: the closed
    * Session opens with it, over the tape given back (#346). */
   request?: boolean
+  /** Editar pedido, beside what was asked, for whoever may (#2957). */
+  editPath?: string | null
   /** False when the page put the "?" of the Forças beside its title
    * (#934). */
   legend?: boolean
@@ -2199,7 +2061,7 @@ export function BillboardRequest({
   const items = askedParts(billboard.request)
   const speech = billboard.request.speech
   const note = speech && !repeatsLabel(speech, items) ? speech : null
-  if (items.length === 0 && note === null && after === undefined) return null
+  if (items.length === 0 && note === null) return after || null
   return <ShelfLabel items={items} note={note} after={after} />
 }
 
@@ -2302,6 +2164,7 @@ function BillboardBody({
   unread,
   after,
   request = true,
+  editPath = null,
   legend = true,
   justSent = false,
   since,
@@ -2355,6 +2218,7 @@ function BillboardBody({
         }
         after={after}
         request={request}
+        editPath={editPath}
         legend={legend}
         redone={redone.line}
       />
@@ -2459,6 +2323,47 @@ function useRedone(
   }
 }
 
+/** What was asked, with its edit, and the legend, in one row (#934): the films
+ * come first on a phone's screen. The Painel's line is in the page's ⋯
+ * (#1533). */
+function RequestLine({
+  billboard,
+  request,
+  editPath,
+  legend,
+}: {
+  billboard: BillboardModel
+  request: boolean
+  editPath: string | null
+  legend: boolean
+}) {
+  if (!request && !legend) return null
+  return (
+    <div className="flex items-start justify-between gap-md">
+      {request && (
+        <BillboardRequest
+          billboard={billboard}
+          after={
+            editPath !== null && (
+              <AppLink
+                href={editPath}
+                className={buttonVariants({ variant: 'link' })}
+              >
+                {SESSION_EDIT.menu}
+              </AppLink>
+            )
+          }
+        />
+      )}
+      {legend && (
+        <div className="flex shrink-0 items-center gap-sm">
+          <Legend />
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The web: the request beside the legend, what left, the shelf and what
  * comes after it. */
 function PageTop({
@@ -2466,6 +2371,7 @@ function PageTop({
   shelf,
   after,
   request,
+  editPath,
   legend,
   redone,
 }: {
@@ -2476,6 +2382,7 @@ function PageTop({
   shelf: ReactNode
   after: ReactNode
   request: boolean
+  editPath: string | null
   legend: boolean
 }) {
   return (
@@ -2483,18 +2390,7 @@ function PageTop({
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
       <div className="flex flex-col gap-xs empty:hidden">
-        {/* One row (#934): the films come first on a phone's screen. The
-            Painel's line is in the page's ⋯ (#1533). */}
-        {(request || legend) && (
-          <div className="flex items-start justify-between gap-md">
-            {request && <BillboardRequest billboard={billboard} />}
-            {legend && (
-              <div className="flex shrink-0 items-center gap-sm">
-                <Legend />
-              </div>
-            )}
-          </div>
-        )}
+        <RequestLine {...{ billboard, request, editPath, legend }} />
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped
@@ -2521,8 +2417,8 @@ type ShelfProps = {
   onEditAddition?: () => void
 }
 
-/** The shelf: why it is empty, what the Restrições took out, "Nada
- * agradou?", the Filme escolhido and the cards. */
+/** The shelf: why it is empty, "Nada agradou?", the Filme escolhido, the
+ * rows and, after them, what the Restrições took out. */
 function Shelf({
   billboard,
   replying,
@@ -2537,22 +2433,15 @@ function Shelf({
         <p className="text-fg-2">{BILLBOARD.empty(titleKind(billboard))}</p>
       )}
       {replying && (
-        <>
-          <RemovedStrip
-            billboard={billboard}
-            bringBack={marks.bringBack ?? []}
-            onChange={(bringBack) => change({ ...marks, bringBack })}
-          />
-          <AskRequest
-            billboard={billboard}
-            marks={marks}
-            onAddition={(addition) => {
-              onEditAddition?.()
-              change({ ...marks, addition })
-            }}
-            onMoods={(moods) => change({ ...marks, moods })}
-          />
-        </>
+        <AskRequest
+          billboard={billboard}
+          marks={marks}
+          onAddition={(addition) => {
+            onEditAddition?.()
+            change({ ...marks, addition })
+          }}
+          onMoods={(moods) => change({ ...marks, moods })}
+        />
       )}
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
       <GroupSession value={billboard}>
@@ -2563,25 +2452,18 @@ function Shelf({
           change={change}
         />
       </GroupSession>
+      {replying && (
+        <RemovedStrip
+          billboard={billboard}
+          bringBack={marks.bringBack ?? []}
+          onChange={(bringBack) => change({ ...marks, bringBack })}
+        />
+      )}
     </>
   )
 }
 
 type Film = BillboardModel['films'][number]
-
-/** A film without the lines and the "sem fato" its section says once. */
-const withoutShared = (
-  film: Film,
-  shared: ReadonlySet<string>,
-  without: ReadonlySet<string>,
-) =>
-  shared.size === 0 && without.size === 0
-    ? film
-    : {
-        ...film,
-        lines: film.lines.filter((l) => !shared.has(lineKey(l))),
-        withoutFact: film.withoutFact.filter((slug) => !without.has(slug)),
-      }
 
 /** A film's marks changed: Trocar follows a Já vi with `unseen`. */
 const filmChange =
@@ -2604,128 +2486,108 @@ const filmChange =
       },
     })
 
-/** The lines a section's films share, said once above them, and its
- * Motivo's reason: the shared lines that do not weigh against. */
-function sectionLines(films: readonly Film[]) {
-  const shared = sharedLines(films)
-  const without = sharedWithoutFact(films)
-  return {
-    shared,
-    without,
-    own: new Set(shared.map(lineKey)),
-    none: new Set(without),
-    reason: shared.filter((line) => !line.against),
-  }
-}
-
 type CardsProps = {
   billboard: BillboardModel
-  /** The cards take marks (`isReplying`). */
+  /** The rows take marks (`isReplying`). */
   replying: boolean
   marks: Marks
   change: (next: Marks) => void
 }
 
-/** A card per film, under the section of its Motivo when there are
- * sections. */
+const NONE: ReadonlySet<string> = new Set()
+
+/** One block, a hairline between films. On the desktop, in two columns (#2982), an odd one out takes the line. */
+const ROWS =
+  'grid gap-px overflow-hidden rounded-md border border-line bg-line *:bg-raised min-[900px]:grid-cols-2 min-[900px]:*:last:odd:col-span-2'
+
+/** The rows, in one list, or in a list per Motivo when there are sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
+  const rows = (films: readonly Film[]) => {
+    const shared = grouped ? sharedLines(films) : NONE
+    return (
+      <div className={ROWS}>
+        {films.map((film) => (
+          <FilmRow
+            key={film.id}
+            film={film}
+            people={billboard.attendees}
+            first={film.id === billboard.films[0]?.id}
+            level={grouped ? 3 : 2}
+            shared={shared}
+            marks={replying ? marksOf(marks, film.id) : undefined}
+            onChange={
+              replying ? filmChange(billboard, marks, change, film) : undefined
+            }
+          />
+        ))}
+      </div>
+    )
+  }
+  if (billboard.films.length === 0) return null
+  if (!grouped) return rows(billboard.films)
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
-  const card = (film: Film) => (
-    <BillboardCard
-      key={film.id}
-      film={film}
-      // The film's sheet says every line, the section's too (#1533).
-      whole={byId.get(film.id) ?? film}
-      people={billboard.attendees}
-      first={film.id === billboard.films[0]?.id}
-      level={grouped ? 3 : 2}
-      marks={replying ? marksOf(marks, film.id) : undefined}
-      onChange={
-        replying ? filmChange(billboard, marks, change, film) : undefined
-      }
-    />
-  )
-  if (!grouped) return <>{billboard.films.map((film) => card(film))}</>
-  // Each Motivo's reason: the lines for it its sections share, so a
-  // section that comes back ("Também ...") finds the one said above (#346).
-  const reasons = new Map<string, BillboardLine[]>()
+  const halves = halfSections(billboard.sections)
   return (
-    <>
-      {billboard.sections.map((section) => {
+    <div className="grid grid-cols-1 gap-xl min-[900px]:grid-cols-2">
+      {billboard.sections.map((section, index) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
-        const { shared, without, own, none, reason } = sectionLines(films)
-        if (reason.length > 0 && !reasons.has(section.title))
-          reasons.set(section.title, reason)
         return (
           <Section
             key={section.films[0]}
             section={section}
+            half={halves.has(index)}
             link={sectionLink(films)}
-            shared={shared}
-            without={without}
-            people={billboard.attendees}
           >
-            {films.map((film) =>
-              card(
-                withReason(
-                  withoutShared(film, own, none),
-                  // Said under this section's title already: not again.
-                  reason.length > 0 ? [] : (reasons.get(section.title) ?? []),
-                ),
-              ),
-            )}
+            {rows(films)}
           </Section>
         )
       })}
-    </>
+    </div>
   )
 }
 
-/** A card whose own lines all weigh against it says its Motivo's reason
- * too (#346): read alone, it shows why it is on the shelf. Only in a
- * section that comes back; its own section says the reason above its
- * cards. */
-const withReason = (film: Film, reason: readonly BillboardLine[]): Film =>
-  reason.length > 0 &&
-  film.lines.length > 0 &&
-  film.lines.every((line) => line.against)
-    ? { ...film, lines: [...reason, ...film.lines] }
-    : film
+/** On the desktop, two sections of one film each that follow one another
+ * share a line (#2982): their places. */
+function halfSections(sections: BillboardModel['sections']) {
+  const halves = new Set<number>()
+  const one = (index: number) => sections[index]?.films.length === 1
+  for (let index = 0; index < sections.length; index++)
+    if (one(index) && one(index + 1)) halves.add(index).add(++index)
+  return halves
+}
 
-/** A section by Motivo (DESIGN.md, Seção do Cartaz): the title beside a 4px bar
- * in ink (the stamp's violet for the Aposta), "Também ..." when
- * the Motivo was above already (#966), and its cards. */
+/** A section by Motivo (DESIGN.md, Linha do Cartaz): one line of title,
+ * "Também ..." when the Motivo was above already (#966), and its rows. */
 function Section({
   section,
+  half,
   link,
-  shared,
-  without,
-  people,
   children,
 }: {
   section: BillboardModel['sections'][number]
+  half: boolean
   /** The one elo its films' reasons go through, for the short title. */
   link: LineLink | null
-  shared: readonly BillboardLine[]
-  without: readonly string[]
-  people: readonly BillboardPerson[]
   children: ReactNode
 }) {
   const id = `secao-${section.films[0]}`
   const title = BILLBOARD.section.short(section.title, link)
   const bet = section.kind === 'bet'
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-lg">
+    <section
+      aria-labelledby={id}
+      className={cx(
+        'flex min-w-0 flex-col gap-sm',
+        !half && 'min-[900px]:col-span-2',
+      )}
+    >
       <h2
         id={id}
-        className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}
+        className={`scroll-mt-24 text-title-s text-balance ${bet ? 'text-mark-ink' : 'text-fg'}`}
       >
         {section.again ? BILLBOARD.section.again(title, section.kind) : title}
       </h2>
-      {(shared.length > 0 || without.length > 0) && (
-        <SharedLines lines={shared} without={without} people={people} />
-      )}
       {children}
     </section>
   )
@@ -2742,84 +2604,6 @@ function sectionLink(films: readonly Film[]): LineLink | null {
   links.delete(null)
   const [only] = links
   return links.size === 1 && only !== undefined ? only : null
-}
-
-/** An Evidência line by what it says and whose it is. */
-const lineKey = (line: BillboardLine) =>
-  `${line.people.join(' ')}:${line.strength}:${line.against}:${line.text}`
-
-/** The lines every film of a section has, when it has two films or more
- * (#272): said once under the title, so each card keeps what is its own. */
-function sharedLines(
-  films: readonly BillboardModel['films'][number][],
-): BillboardLine[] {
-  const [first, ...rest] = films
-  if (!first || rest.length === 0) return []
-  return first.lines.filter((line) =>
-    rest.every((film) => film.lines.some((l) => lineKey(l) === lineKey(line))),
-  )
-}
-
-/** The Presentes with no Fato about any film of a section of two films
- * or more (#272): said once with its shared lines, never lost with them. */
-function sharedWithoutFact(
-  films: readonly BillboardModel['films'][number][],
-): string[] {
-  const [first, ...rest] = films
-  if (!first || rest.length === 0) return []
-  return first.withoutFact.filter((slug) =>
-    rest.every((film) => film.withoutFact.includes(slug)),
-  )
-}
-
-/** The shared lines and who has no Fato, under a section's title, folded
- * into one line, "Fatos de cada um · 2", that opens them (#1589): the
- * section's title says the reason, and the first card comes up the
- * screen. Only who has no Fato, with no line, is that one line. */
-function SharedLines({
-  lines,
-  without,
-  people,
-}: {
-  lines: readonly BillboardLine[]
-  without: readonly string[]
-  people: readonly BillboardPerson[]
-}) {
-  const known = new Map(people.map((p) => [p.slug, p]))
-  const absent = new Set(without)
-  const nobody = people.filter((p) => absent.has(p.slug))
-  const kind = useTitleKind()
-  const none = nobody.length > 0 && (
-    <li className="text-body-m text-fg-2">
-      {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
-    </li>
-  )
-  if (lines.length === 0)
-    return (
-      <ul aria-label={BILLBOARD.shared} className="flex flex-col">
-        {none}
-      </ul>
-    )
-  return (
-    <details className="group/shared">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
-        <span>{BILLBOARD.sharedCount(lines.length)}</span>
-        <InlineIcon
-          name="chevron"
-          className="size-4 shrink-0 transition-[rotate] group-open/shared:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
-      <ul
-        aria-label={BILLBOARD.shared}
-        className="flex flex-col gap-2.25 pt-xs pl-md"
-      >
-        {lines.map((line) => (
-          <BillboardEvidence key={lineKey(line)} line={line} people={known} />
-        ))}
-        {none}
-      </ul>
-    </details>
-  )
 }
 
 // The example `/entrar` links to (#1178): one night's Cartaz, written here and nowhere else. The films, the Presentes
@@ -3053,7 +2837,7 @@ function ExampleFilmCard({
 }) {
   return (
     <li className="grid grid-cols-[88px_1fr] gap-x-4 gap-y-3 rounded-md border border-line bg-raised p-4 min-[900px]:grid-cols-[128px_1fr]">
-      <BillboardExamplePoster
+      <Poster
         title={film.title}
         className="self-start min-[900px]:row-span-2"
       />

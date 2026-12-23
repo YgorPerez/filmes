@@ -76,6 +76,7 @@ void test('every other page has a path, the site one when the site has it', () =
     about: '/voce/sobre',
     import: '/voce/importar',
     site: '/voce/no-site',
+    household: '/voce/casa',
     administration: '/voce/administrar',
     downloads: '/downloads',
     login: '/entrar',
@@ -87,6 +88,10 @@ void test('every other page has a path, the site one when the site has it', () =
   assert.equal(
     screenPath({ kind: 'menu', settings: true }, false),
     '/voce/ajustes',
+  )
+  assert.equal(
+    screenPath({ kind: 'household', technical: true }, false),
+    '/voce/ajustes-tecnicos',
   )
   assert.equal(
     screenPath({ kind: 'session', id: 'abc' }, false),
@@ -154,8 +159,10 @@ void test('a link to a site page, from the site or as finder://, opens that page
 })
 
 void test('a site sub-page App Links send to the app opens its app page, or the site', () => {
-  // Pedir filme and Contar como foi are on the app's Sessões and Sessão.
-  assert.deepEqual(linkPlace(site + '/sessoes/nova'), { page: 'sessions' })
+  // Pedir filme has its page (#2956); Contar como foi is on the app's Sessão.
+  assert.deepEqual(linkPlace(site + '/sessoes/nova'), { page: 'ask' })
+  assert.equal(linkPlace('/sessoes/nova/mais'), null)
+  assert.equal(screenPath({ kind: 'ask' }, false), '/sessoes/nova')
   assert.deepEqual(linkPlace(site + '/sessoes/abc-1/contar'), {
     page: 'session',
     id: 'abc-1',
@@ -167,7 +174,7 @@ void test('a site sub-page App Links send to the app opens its app page, or the 
     '/sessoes/abc-1/pedido',
   ])
     assert.deepEqual(linkPlace(site + path), { page: 'site', path }, path)
-  assert.equal(linkRoute(site + '/sessoes/nova'), '/sessoes')
+  assert.equal(linkRoute(site + '/sessoes/nova'), '/sessoes/nova')
   assert.equal(linkRoute(site + '/sessoes/abc-1/contar'), '/sessoes/abc-1')
   assert.equal(
     linkRoute(site + '/filme/tt9000102/listas?pagina=2'),

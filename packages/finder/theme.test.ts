@@ -195,9 +195,12 @@ await test('cn keeps a size and a colour of the site scale together', () => {
 
 const SCREENS = [
   'about-parts.tsx',
+  'ask-screen.tsx',
+  'request-sheet.tsx',
   'about-screen.tsx',
   'access.tsx',
   'card-menu.tsx',
+  'cartaz-list.tsx',
   'cinema.tsx',
   'downloads.tsx',
   'index.tsx',
@@ -211,6 +214,8 @@ const SCREENS = [
   'home-downloads.tsx',
   'home-hero.tsx',
   'home-screen.tsx',
+  'household-films.tsx',
+  'household-screen.tsx',
   'login-screen.tsx',
   'manage-screens.tsx',
   'phone-header.tsx',
@@ -229,19 +234,28 @@ const SCREENS = [
   'posters.tsx',
 ]
 const MORE_SCREENS = [
+  'feed-block.tsx',
   'friends-screens.tsx',
   'last-session.tsx',
+  'attendee-stars.tsx',
+  'session-rows.tsx',
+  'sessions-screen.tsx',
   'personal-lists.tsx',
+  'new-list.tsx',
   'personal-screens.tsx',
   'personal-stats-screen.tsx',
   'social-parts.tsx',
   'social-screens.tsx',
   'tv-social.tsx',
   'settings-screens.tsx',
+  'playback-settings.tsx',
+  'profile-sections.tsx',
   'visibility.native.tsx',
   'page-skeleton.tsx',
   'explore-chips.tsx',
   'title-sections.tsx',
+  'favorites-screen.tsx',
+  'profile-top.tsx',
 ]
 const KOTLIN =
   'modules/finder-device/android/src/main/java/cloud/temestudo/finder/'

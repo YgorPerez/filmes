@@ -245,31 +245,39 @@ export const readProfilePage = createServerFn({ method: 'GET' })
     return appProfilePage(data.handle, viewer, viewOf(data, viewer))
   })
 
-/** A watch's id: a fato_id, or the id of the Diário entry it was (#1744); or an import day's, `<kind>.<day>` (#1747). */
+/** A watch's id: a fato_id, or the id of the Diário entry it was (#1744). */
 const WATCH_ID = /^(?:[a-z_]+:[\w-]+|\d{4}-\d{2}-\d{2}-\d+)$/
-const DAY_ID = /^[a-z]+\.r?\d{4}-\d{2}-\d{2}$/
+/** A Feed block's id (#2960), `semana-<day>` or `import-<source>-<day>`, or an import day's. */
+const WATCHES_ID = /^(?:[a-z]+\.r?|semana-|import-[a-z]+-)\d{4}-\d{2}-\d{2}$/
 
-/** One watch of her Histórico, or one import day (#1747), with its Curtidas and comments (#602, #1743), as the logged-in
+/** Where a page of a block starts: the `next` of the one before. */
+export const blockBefore = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' && value.length <= 300
+    ? value
+    : undefined
+
+/** One watch of her Histórico, or a page of many (a Feed block, #2960; an import day, #1747), with its Curtidas and comments (#602, #1743), as the logged-in
  * Pessoa (or nobody) sees it. */
 export const readHistoryWatchPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((data: unknown) => {
-    const { handle, id } = (data ?? {}) as { handle?: unknown; id?: unknown }
+    const { handle, id, before } = (data ?? {}) as Record<string, unknown>
     return {
       handle: pathSlug(handle),
       id:
-        typeof id === 'string' && (WATCH_ID.test(id) || DAY_ID.test(id))
+        typeof id === 'string' && (WATCH_ID.test(id) || WATCHES_ID.test(id))
           ? id
           : null,
+      before: blockBefore(before),
     }
   })
   .handler(async ({ context, data }) => {
     // No watch has an id like that.
     if (data.id === null) return 'unknown' as const
     const viewer = context.owner?.person ?? null
-    if (DAY_ID.test(data.id)) {
-      const { appHistoryDayPage } = await import('#/platform/lists')
-      return appHistoryDayPage(data.handle, data.id, viewer)
+    if (WATCHES_ID.test(data.id)) {
+      const { appWatchesPage } = await import('#/platform/lists')
+      return appWatchesPage(data.handle, data.id, viewer, data.before)
     }
     // A watch, with its link preview as a visitor reads it (#2000).
     const { historyWatchWithPreview } = await import('#/platform/history-card')

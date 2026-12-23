@@ -912,7 +912,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
  * next page comes its submit is off and a line says the list is being
  * redone. A button with a name of its own ("Salvar como Programa") is
  * not a redo. */
-export function useRedoing() {
+function useRedoing() {
   const [redoing, setRedoing] = useState(false)
   // Back to this page from the browser's cache: nothing is running.
   useEffect(() => {
@@ -1687,7 +1687,7 @@ export function SessionPeople({
   const opens = (person: HeadPerson) =>
     person.self || pages === undefined || pages.includes(person.slug)
   return (
-    <p className="flex items-start gap-sm text-caption text-fg-2">
+    <p className="flex items-center gap-sm text-caption text-fg-2">
       <Avatars people={people} />
       <span className="min-w-0 wrap-anywhere">
         <span className="sr-only">{SESSIONS.session.attendeesLabel} </span>

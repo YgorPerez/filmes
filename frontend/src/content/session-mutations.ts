@@ -54,7 +54,6 @@ export const requestInput = input(
     request: 'pedido',
     household: 'casa',
     rule: 'regra',
-    step: 'passo',
     readSentence: 'pedido-lido',
     note: 'nota',
     search: 'buscar',

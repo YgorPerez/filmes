@@ -11,10 +11,13 @@ Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com e
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Avatar** [avatar, `Avatar`]:
-A figura da galeria do Finder que uma Pessoa escolhe em Perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
+A figura da galeria do Finder que uma Pessoa escolhe em Meu perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
+
+**Meu perfil** [my profile, `MyProfile`]:
+A página de Ajustes com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
 
 **Reprodução** [playback settings, `PlaybackSettings`]:
-A página de Você onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
+A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
 As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, as legendas (idioma principal e alternativas em ordem [`subtitleFallbacks`], regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
@@ -59,31 +62,43 @@ _Evitar_: anônimo
 ## Lado público
 
 **Perfil** [profile, `Profile`]:
-A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no Finder, o Histórico e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no Finder, o Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 
 **Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
-A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Histórico, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
 _Evitar_: permissão, privacidade
 
-**Histórico** [history; uma vez no Histórico [history item, `HistoryItem`]]:
-Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Histórico no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/historico`, e o Perfil o mostra na seção dele. Cada vez tem a página dela, `/u/<slug>/historico/<id>`, com Curtidas e comentários (#1747).
-_Evitar_: diário (o que ele substitui), log, timeline
+**Diário** [history; entrada do Diário, ou uma vez [history item, `HistoryItem`]]:
+Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o antigo Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. O Declarado, o Relato e a Nota da Pergunta par a par não são vezes. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Diário no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/diario`, em pôsteres por mês, com as vezes sem dia num grupo no fim, e o Perfil o mostra na seção dele. O código e os endereços de cada vez guardam o nome de antes, Histórico (#2983). Cada vez tem a página dela, `/u/<slug>/historico/<id>`, com Curtidas e comentários (#1747).
+_Evitar_: histórico (o nome dele até o #2983), log, timeline
+
+**Filmes vistos** [films, `SeenCounts.films`]:
+Quantos filmes têm ao menos uma vez no Diário, cada um contado uma vez, com ou sem dia. É a contagem de Meu gosto, do Diário, do Perfil, das Estatísticas e do MCP (#2959, mapa #2937). O Já visto é mais largo: o filme que ela só declarou amar, ou escolheu num par a par, é Já visto para a Recomendação e não é Filme visto. A Série de TV fica em Séries vistas.
+_Evitar_: Já vistos (na contagem), títulos vistos
+
+**Vezes** [viewings, `SeenCounts.viewings`]:
+Quantas vezes ela viu os Filmes vistos: as vezes de filme do Diário, uma por filme e dia, mais uma para cada filme sem nenhum dia. A vez de uma Série de TV não entra (#2959, mapa #2937).
+_Evitar_: visualizações, sessões
+
+**Séries vistas** [shows, `SeenCounts.shows`]:
+Quantas Séries de TV têm uma vez no Diário (a Nota, o Já vi, um import) ou um Episódio visto, cada uma contada uma vez. Ficam sempre à parte de Filmes vistos e Vezes (#2959, mapa #2937).
+_Evitar_: séries nos filmes
 
 **Dia de import** [import day, `HistoryDay`]:
-As vezes do Histórico que um import (Letterboxd, Trakt, um CSV...) trouxe para um mesmo dia em que ela viu: um item só do Feed ("Ana viu 3 filmes em 12 mar 2023"), com a página dele (`/u/<slug>/historico/<fonte>.<dia>`), as Curtidas e os comentários. As vezes sem dia se juntam pelo dia em que entraram (#1747, mapa #1740).
+As vezes do Diário que um import (Letterboxd, Trakt, um CSV...) trouxe para um mesmo dia em que ela viu, com a página dele (`/u/<slug>/historico/<fonte>.<dia>`), as Curtidas e os comentários. Foi item do Feed até o Bloco do Feed (#2960). As vezes sem dia se juntam pelo dia em que entraram (#1747, mapa #1740).
 _Evitar_: lote, importação
 
-**Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
-O registro, que a própria Pessoa fazia, de cada vez que viu um filme. Saiu (#1744): cada entrada virou uma vez do app no Histórico, com o mesmo Fato (`diario:...`) e o mesmo Alvo (`diary:<id>`), e "diário" ficou só o nome da Fonte dela. O de hoje é o Histórico.
-_Evitar_: histórico (é o que o substituiu), log
+**Antigo Diário** [diary; entrada do antigo Diário [diary entry, `DiaryEntry`]]:
+O registro, que a própria Pessoa fazia, de cada vez que viu um filme. Saiu (#1744): cada entrada virou uma vez do app no Diário, com o mesmo Fato (`diario:...`) e o mesmo Alvo (`diary:<id>`), e "diário" ficou só o nome da Fonte dela. O de hoje junta todas as Fontes.
+_Evitar_: diário sozinho (é o de hoje), log
 
 **Revisão** [rewatched, `rewatched`]:
-A marca, numa vez do Histórico (antes, numa entrada do Diário), de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
+A marca, numa vez do Diário (antes, numa entrada do antigo Diário), de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
 _Evitar_: rewatch (é o Já vi, mas reveria), reprise
 
 **Resenha** [writeup, `writeup`]:
-O texto que a Pessoa escreve sobre o filme numa vez do Histórico (o Já vi ou a Nota com o texto; antes, a entrada do Diário). Não é Evidência nem tem Força: o motor lê a Nota, não o texto.
+O texto que a Pessoa escreve sobre o filme numa vez do Diário (o Já vi ou a Nota com o texto; antes, a entrada do antigo Diário). Não é Evidência nem tem Força: o motor lê a Nota, não o texto.
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
 
 **Spoiler** [spoiler, `spoiler`]:
@@ -98,11 +113,15 @@ Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e 
 _Evitar_: amizade, adicionar
 
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
-O que chega de quem a Pessoa segue: as vezes do Histórico, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
+O que chega de quem a Pessoa segue: as vezes do Diário, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural
 
+**Bloco do Feed** [feed block, `FeedBlock`]:
+O que uma Pessoa viu perto, num item só do Feed: "Ana viu 12 filmes". É tudo que um import trouxe, ou o que ela viu numa semana. Tem página (`/u/<slug>/historico/<id>`), Curtidas e comentários. Uma vez sozinha não é Bloco (#2960).
+_Evitar_: grupo (é o da Sessão), lote
+
 **Já viu** [watched mark, `WatchedMark`]:
-Um filme que uma Pessoa de Perfil público viu, com a Nota dela, na página `/u/<slug>/viu/<tconst>`, onde ele recebe Curtidas e comentários. Some com o Histórico quando ela o esconde do Perfil (`showHistory`, #1743); antes, era a grade do Perfil, que o Histórico substituiu (#1677, mapa #1676).
+Um filme que uma Pessoa de Perfil público viu, com a Nota dela, na página `/u/<slug>/viu/<tconst>`, onde ele recebe Curtidas e comentários. Some com o Diário quando ela o esconde do Perfil (`showHistory`, #1743); antes, era a grade do Perfil, que o Diário substituiu (#1677, mapa #1676).
 _Evitar_: histórico, atividade
 
 **Escolha da Sessão** [session pick, `SessionPick`]:
@@ -113,19 +132,19 @@ A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil púb
 _Evitar_: críticas, reviews (review é o Tipo de Evidência de terceiros)
 
 **Amigos que viram** [friends watched, `friendsWatched`]:
-Na página de um filme, a vez mais recente do Histórico com ele de cada Pessoa que quem olha segue, das que ela pode ver, com a média das Notas quando há duas ou mais. "Amigo" aqui é só quem ela segue, sem reciprocidade.
+Na página de um filme, a vez mais recente do Diário com ele de cada Pessoa que quem olha segue, das que ela pode ver, com a média das Notas quando há duas ou mais. "Amigo" aqui é só quem ela segue, sem reciprocidade.
 _Evitar_: amigos (fora deste bloco é Seguir)
 
 **Curtida** [heart, `heart`]:
-O coração que uma Pessoa dá a uma vez do Histórico, a um filme do Já viu ou a uma Lista de outra.
+O coração que uma Pessoa dá a uma vez do Diário, a um filme do Já viu ou a uma Lista de outra.
 _Evitar_: like, gostei (são Reações)
 
 **Comentário público** [public comment, `PublicComment`]:
-O que uma Pessoa escreve embaixo de uma vez do Histórico, de um filme do Já viu ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
+O que uma Pessoa escreve embaixo de uma vez do Diário, de um filme do Já viu ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
 _Evitar_: comentário (é o que um Presente diz no Feedback), resposta
 
 **Alvo** [target, `target`]:
-Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Histórico que foi uma entrada do Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
+Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Diário que foi uma entrada do antigo Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
@@ -133,7 +152,7 @@ O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Coment�
 _Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
 
 **Bloqueio** [block, `block`]:
-O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentidos: nenhuma das duas vê o Perfil, o Histórico, as Listas e os Comentários públicos da outra, nem a segue, curte ou comenta, e quem seguia a outra deixa de seguir.
+O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentidos: nenhuma das duas vê o Perfil, o Diário, as Listas e os Comentários públicos da outra, nem a segue, curte ou comenta, e quem seguia a outra deixa de seguir.
 _Evitar_: silenciar, veto (é sobre filmes)
 
 **Oculto** [hidden, `hidden`]:
@@ -207,7 +226,7 @@ Um celular ou navegador autorizado pela TV para comandar a reprodução de uma C
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
 **Entrada pessoal** [personal sign-in, `personal`: `personalRequest`, `personalClient`, os tipos `Personal*`; `FINDER_SCOPE`]:
-O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Histórico e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. A TV nunca entra assim (#2102).
+O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Diário e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. A TV nunca entra assim (#2102).
 _Evitar_: login do aparelho, conta do celular
 
 **Serviço** [streaming service, `StreamingService`]:
@@ -268,7 +287,7 @@ A extensão do Chrome, do Edge e do Brave no computador que deixa a página do F
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes. O limite de Qualidade [`maxResolution`] é a maior altura que o player pode escolher. Auto (0) mantém o limite do aparelho.
 
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
-O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave na página da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
+O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave nos Ajustes técnicos da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
 _Evitar_: Serviço (é o de streaming), provedor
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
@@ -303,7 +322,7 @@ Os três passos que a home mostra ao Dono que ainda não terminou de começar: M
 _Evitar_: onboarding, tutorial, cadastro
 
 **Meu gosto** [my taste, `MY_TASTE`]:
-A página da Pessoa do Dono que está logado, numa aba própria do app (`/meu-gosto`): as Notas dela (dar, importar, exportar), o gosto, os Vetos, Declarados e Relatos ("O que você disse") e o link para Como o app escolhe. É a mesma página de Pessoa das outras, vista por ela mesma (mapa #218). Também é o nome do primeiro passo do Guia de início.
+A página do que move a Recomendação do Dono que está logado (`/meu-gosto`, a primeira linha de Você): do que ele mais gosta, os Vetos, os Declarados ("O que você disse"), os Relatos ("O que contaram de você") e a Compatibilidade, com os caminhos para dar Notas, importar, as Notas, Como o app escolhe e os Programas. Também é o nome do primeiro passo do Guia de início.
 _Evitar_: perfil, minha conta
 
 **Passo pulado** [skipped setup step, `skippedSetup`]:
@@ -661,11 +680,11 @@ O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Pr
 _Evitar_: rever, revisto
 
 **Assistida** [viewing, `viewing`, a view `assistidas`]:
-O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: contam nos totais de sempre, mas nunca caem num ano nem no calendário. Uma por Pessoa, filme e dia (#609, mapa #586).
+O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: nunca caem num ano nem no calendário (o que conta nos totais de sempre: Filmes vistos). Uma por Pessoa, filme e dia (#609, mapa #586).
 _Evitar_: sessão, visualização, assistido
 
 **Reprise** [repeat, `repeat`]:
-A Assistida de um filme que a Pessoa já tinha visto: com o Rewatch do diário ou do RSS do Letterboxd, o `rewatch` do TV Time ou uma Assistida anterior do mesmo filme. Conta como mais uma Assistida no ano e soma a duração às horas (#609, mapa #586).
+A Assistida de um filme que a Pessoa já tinha visto: com o Rewatch do diário ou do RSS do Letterboxd, o `rewatch` do TV Time ou uma Assistida anterior do mesmo filme. Conta como uma Assistida no ano. As horas somam cada vez do Diário; a marca de Rewatch, sem outra vez no Diário, não soma de novo (#609, #2959).
 _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
@@ -817,7 +836,7 @@ _Evitar_: descrição, declarado
 
 **Review** [review, `review`]:
 Um sinal tirado de opiniões de terceiros, que não estão entre as Pessoas, como as tags de uma base pública ou quantos estranhos que gostaram de um filme gostaram de outro.
-_Evitar_: resenha (é o texto de uma vez do Histórico)
+_Evitar_: resenha (é o texto de uma vez do Diário)
 
 **Vizinhos de gosto** [taste neighbors, `tasteNeighbors`]:
 Os usuários do MovieLens mais perto do gosto de uma Pessoa: os que, nos filmes que ela também viu, deram notas no mesmo percentil que as dela, cada um lido na própria escala. Quantos e com quantos filmes em comum ficam em `[taste_neighbors]` de `config/weights.toml`. O que eles deram a um Candidato é uma Review ("23 pessoas de gosto parecido deram 8,6 de 10 em média a este filme"), com Força pela régua: quantos o viram, quanto concordam e quanto dividem com ela.
@@ -857,7 +876,7 @@ _Evitar_: chute, inferência
 ## Estatísticas
 
 **Estatísticas** [stats, `stats`]:
-As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Já vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
+As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Filmes vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
 _Evitar_: análise, métricas, relatório
 
 **Retrospectiva** [year in review, `yearInReview`]:

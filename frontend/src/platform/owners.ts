@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { householdTechnicalPath } from '@filmes/finder/household-page'
 import {
   createHmac,
   timingSafeEqual,
@@ -39,6 +40,7 @@ import {
   loginBack,
   type LoginRefusal,
 } from '#/content/paths'
+import { myProfilePathOf } from '@filmes/finder/settings'
 import {
   appLinkEngine,
   logEngineError,
@@ -1284,7 +1286,7 @@ export class OAuthServer {
       )
     return devicePage(
       'Conectar um aplicativo ao Finder',
-      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
+      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
       <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
       <p class="code">${device.shown}</p>
       <form method="post" action="/oauth/device">
@@ -1781,15 +1783,14 @@ function operation(action: string | null, target: string, self: string) {
     case 'pin':
       return {
         label: 'alterar o PIN de @' + target,
-        back:
-          '/reproducao' + (target === self ? '' : '?pessoa=' + target) + '#pin',
+        back: myProfilePathOf(target === self ? undefined : target) + '#pin',
       }
     case 'casa':
       return { label: 'administrar a Casa ' + target, back: '/casas/' + target }
     case 'tv':
       return {
         label: 'autorizar um aparelho na Casa ' + target,
-        back: '/casas/' + target + '#tvs',
+        back: householdTechnicalPath(target) + '#tvs',
       }
     case 'conta':
       return {

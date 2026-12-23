@@ -3,6 +3,8 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { DiaryDone, DiaryPost } from './diary.ts'
+import type { SeenCounts } from './seen-words.ts'
 import { starsLabel } from './stars.ts'
 
 /** A Pessoa with her own Conta, as a social page names her. */
@@ -12,6 +14,8 @@ export type SocialPerson = { readonly handle: string; readonly name: string }
 export type SocialCounts = {
   readonly hearts: number
   readonly comments: number
+  /** Whether the reader hearted it; without it, it is hers. */
+  readonly hearted?: boolean
 }
 
 /** An admin hid it (Oculto): only its author and the admins see it, with this notice. */
@@ -44,6 +48,7 @@ export type HistoryWatchView = WatchView & {
   readonly editable: boolean
   /** `private`: "só você". */
   readonly visibility: 'public' | 'private'
+  readonly originalTitle?: string | null
   readonly poster: string | null
   readonly hidden?: HiddenNoticeView
 }
@@ -73,6 +78,8 @@ export type HistoryView = {
   readonly items: readonly HistoryWatchView[]
   /** How many watches the viewer sees in all. */
   readonly total: number
+  /** What she saw, counted as the viewer may see it. */
+  readonly counts: SeenCounts
   /** The cursor of the next page; `null` on the last. */
   readonly next: string | null
 }
@@ -83,7 +90,42 @@ export type FeedFilmView = {
   readonly year: number | null
 }
 
-/** One item of her Feed, with the poster of its film (of a Lista or an import day, the first one's) and its counts. */
+/** Who watched a Sessão's film with her, as the reader may know. */
+export type CompanyView = {
+  readonly named: readonly SocialPerson[]
+  readonly you: boolean
+  readonly others: number
+}
+
+/** What a block says of its films: what one Pessoa saw close together (#2960). */
+export type BlockHeadView = {
+  readonly id: string
+  readonly target: string
+  /** How many it has in all. */
+  readonly films: number
+  /** The first and the last day she watched; `null` when none says. */
+  readonly from: string | null
+  readonly to: string | null
+  /** The import they all came from. */
+  readonly source: string | null
+}
+
+export type BlockWatchView = WatchView & {
+  readonly poster: string | null
+  /** `null` out of a Sessão. */
+  readonly with: CompanyView | null
+}
+
+/** A page of a block's films. */
+export type BlockView = {
+  readonly author: SocialPerson
+  readonly block: BlockHeadView & {
+    readonly watches: readonly BlockWatchView[]
+    readonly next: string | null
+  }
+}
+
+/** One item of her Feed, with the poster of its film (of a Lista or a block, the first one's) and its counts. */
 export type FeedItemView = (
   | {
       readonly kind: 'watch'
@@ -91,15 +133,12 @@ export type FeedItemView = (
       readonly person: SocialPerson
       readonly watch: WatchView
     }
-  | {
-      readonly kind: 'imports'
+  | ({
+      readonly kind: 'block'
       readonly at: string
       readonly person: SocialPerson
-      readonly target: string
-      readonly source: { readonly kind: string }
-      readonly day: string | null
-      readonly watches: readonly WatchView[]
-    }
+      readonly watches: readonly BlockWatchView[]
+    } & BlockHeadView)
   | {
       readonly kind: 'list'
       readonly at: string
@@ -112,7 +151,10 @@ export type FeedItemView = (
         /** Not changed since the day it was made. */
         readonly created: boolean
         readonly films: number
-        readonly preview: readonly FeedFilmView[]
+        /** Its first films; a page kept from before has no posters. */
+        readonly preview: readonly (FeedFilmView & {
+          readonly poster?: string | null
+        })[]
       }
     }
   | {
@@ -120,11 +162,7 @@ export type FeedItemView = (
       readonly at: string
       readonly person: SocialPerson
       readonly watch: WatchView
-      readonly with: {
-        readonly named: readonly SocialPerson[]
-        readonly you: boolean
-        readonly others: number
-      }
+      readonly with: CompanyView
     }
 ) & { readonly poster: string | null; readonly counts?: SocialCounts }
 
@@ -198,12 +236,21 @@ export type ProfileView = {
       readonly lists: number
       readonly followers: number
       readonly following: number
+      /** Filmes vistos, their Vezes and Séries vistas (`SeenCounts`). */
+      readonly watched: number
       readonly history: number
+      readonly shows: number
     }
     readonly hidden?: HiddenNoticeView
   }
   readonly lists: readonly ListJsonView[]
+  /** The posters of the Listas' cards, by film (#2986); a page kept from
+   * before has none. */
+  readonly listCovers?: Readonly<Record<string, string | null>>
   readonly favorites: readonly FavoriteView[]
+  /** The Avatar she chose, only in her own view of it (#2984). */
+  readonly avatar?: string
+  readonly today?: string
   /** Her own Perfil seen as a follower: `closed` when no one else sees it. */
   readonly asFollower?: 'open' | 'closed'
   /** Whether she follows it; `null` where there is no button (her own, or no Conta). */
@@ -271,7 +318,8 @@ export type SocialActions = {
   curtir: { target: string; on: boolean }
   comentar: { target: string; text: string }
   'comentario-apagar': { id: string }
-  'lista-criar': { title: string }
+  /** `film`: the title it starts with. */
+  'lista-criar': { title: string; film?: string }
   'lista-salvar': {
     id: string
     title: string
@@ -284,12 +332,16 @@ export type SocialActions = {
   'lista-copiar': { id: string }
   denunciar: { target: string; reason: FlagReasonView; text?: string }
   bloquear: { handle: string }
+  /** Edits or removes an entry of her Diário (#2983). */
+  diario: DiaryPost
 }
 
 export type SocialAction = keyof SocialActions
 
 /** What an action answers: done (a new Lista's id when it made one), or the engine's refusal code. */
-export type SocialActionResult = { ok: true; id?: string } | { error: string }
+export type SocialActionResult =
+  | { ok: true; id?: string; warning?: DiaryDone['warning'] }
+  | { error: string }
 
 export function seriesLabel(item: HistorySeries) {
   if (item.rating === null) return item.title

@@ -241,7 +241,8 @@ export function Shelves({
           key={`${shelf.key}-${shelf.title}`}
           shelf={shelf}
           load={load}
-          first={n === 0}
+          // A visitor's rows start under the first screen (#2989).
+          first={n === 0 && !visitor}
         />
       ))}
     </div>

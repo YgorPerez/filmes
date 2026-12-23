@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, within } from 'storybook/test'
-import { PageHead, PageHeader, Screen, Slip } from './page-head'
+import { PageHead, PageHeader } from './page-header'
+import { Screen } from './page-head'
+import { Slip } from './slip'
 import { Panel } from './panel'
 import { ScreenBackLink } from './screen-back-link'
 import { dark, light } from './theme-decorators'
 import { buttonClass } from './button-class'
-import { LinkList } from './fold-row'
+import { LinkList } from './link-list'
 import { Columns } from './stat-tile'
 import { TabBar } from './tab-bar'
 
@@ -300,15 +302,6 @@ export const SlipWithTitle: SlipStory = {
       within(canvasElement).getByRole('region', { name: 'Última Sessão' }),
     ).toBeVisible()
   },
-}
-
-export const SlipWithHead: SlipStory = {
-  args: slipMeta.args,
-  render: () => (
-    <Slip as="article" head={<strong>Sessão de 21/11</strong>}>
-      <p>Bruno e Vera, algo leve.</p>
-    </Slip>
-  ),
 }
 
 const HREFS = {

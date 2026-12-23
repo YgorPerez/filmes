@@ -1,0 +1,282 @@
+import { type FilmViewProps, FilmViewSkeleton, FilmView } from './film-view'
+import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
+import { useRouter } from '@tanstack/react-router'
+import {
+  useSyncExternalStore,
+  useEffect,
+  type MouseEvent as PageClick,
+  useContext,
+  useState,
+} from 'react'
+import { Sheet } from './ds/sheet'
+import { FILM_PAGE, type Kind } from './film-declared'
+import type { ReactNode } from 'react'
+import { AppLink } from './ds/button'
+import { titlePath } from '#/content/paths'
+import { buttonClass } from './ds/button-class'
+import { keepOnOpen, nameClicks, type KeptSheet } from './kept-sheet'
+import { useVisitorSignIn } from './visitor-sign-in'
+import { EmptyState } from './ds/notice'
+import { QueryClientContext, useQuery } from '@tanstack/react-query'
+import { stampPoster } from './gallery-query'
+import { PostAnswers } from './post-form'
+
+// The Galeria's film sheet (#990): a tap on a poster opens the film's page over the grid, the same `FilmView` as
+// `/filme/<id>`, in the design system's `tall` sheet (85% of a phone's screen; a panel on the right from 900px, the
+// grid in view; #1342). While it reads, the page's skeleton. Its actions post as on the page, and an answer that
+// comes back to the film's page stays in the sheet: the sheet reads the film again and says what was done. An answer
+// that goes elsewhere (the Diário, a new Sessão) goes there. The film's own page, read ahead when "Abrir página" came
+// into view (`client-links.ts`), is read again after each answer, so it opens with what the sheet just did (#1039). A
+// name in it leads to `/nome/<QID>`, and Back opens the sheet again on the same film (#1534, `film-sheet-back.ts`).
+// Until the page hydrates, a tap on the poster follows its link to the page.
+
+export type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
+
+type FilmSheetState =
+  | { status: 'loading' }
+  | { status: 'failed' }
+  | { status: 'ready'; data: FilmViewData }
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    playingPage?: string
+  }
+}
+
+// Mask the existing route with the title's canonical URL. The sheet already
+// renders FilmView. Keeping its tree alive preserves the media element and
+// any in-flight resolver. A reload opens the canonical page.
+function usePlayingPage(id: string, close: () => void) {
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
+  const expanded = useSyncExternalStore(
+    (notify) => router?.subscribe('onResolved', notify) ?? (() => {}),
+    () => router?.state.location.state.playingPage === id,
+    () => false,
+  )
+  useEffect(() => {
+    if (expanded)
+      document
+        .querySelector(
+          'dialog[data-size="page"][open] [data-playing] > :first-child',
+        )
+        ?.scrollIntoView({ block: 'center' })
+  }, [expanded])
+  function open(event: PageClick<HTMLAnchorElement>) {
+    if (
+      !router ||
+      event.button ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !event.currentTarget.closest('dialog')?.querySelector('[data-playing]')
+    )
+      return false
+    event.preventDefault()
+    void router.navigate({
+      to: '.',
+      search: true,
+      params: true,
+      state: (prev) => ({ ...prev, playingPage: id }),
+      mask: { to: event.currentTarget.pathname, unmaskOnReload: true },
+      resetScroll: false,
+    })
+    return true
+  }
+  return {
+    expanded,
+    open,
+    close: expanded ? () => router?.history.back() : close,
+  }
+}
+
+/** The sheet over the Galeria, as `state` has the film. */
+function FilmViewSheet({
+  id,
+  kind = 'film',
+  open,
+  onClose,
+  state,
+  after = {},
+}: {
+  id: string
+  kind?: 'film' | 'show'
+  open: boolean
+  onClose: () => void
+  state: FilmSheetState
+  /** What the last action did. */
+  after?: After
+}) {
+  const page = state.status === 'ready' ? state.data.page : null
+  const shown = page !== null && page !== 'unknown' ? page.kind : kind
+  return (
+    <TitleSheet
+      id={id}
+      shown={shown}
+      open={open}
+      onClose={onClose}
+      kept={() => ({ film: id })}
+    >
+      <SheetContent state={state} after={after} />
+    </TitleSheet>
+  )
+}
+
+/** The sheet around a title's page, over the Galeria or in a Session: its name, "Abrir página", and the video that
+ * goes on playing when the page opens. */
+export function TitleSheet({
+  id,
+  shown,
+  open = true,
+  onClose,
+  dark,
+  bridge,
+  vote = false,
+  kept,
+  className,
+  children,
+}: {
+  id: string
+  shown: Kind
+  open?: boolean
+  onClose: () => void
+  dark?: boolean
+  bridge?: boolean
+  /** The sheet is a vote's card: with Back from the page, it comes back (#1585). */
+  vote?: boolean
+  /** What Back from a name, or from the film's page, opens again (#1534). */
+  kept: () => KeptSheet
+  className?: string
+  children: ReactNode
+}) {
+  const playback = usePlayingPage(id, onClose)
+  return (
+    <Sheet
+      open={open}
+      onClose={playback.close}
+      size={playback.expanded ? 'page' : 'tall'}
+      dark={dark}
+      bridge={bridge}
+      title={FILM_PAGE.sheetTitle[shown]}
+      action={
+        !playback.expanded && (
+          <AppLink
+            href={titlePath(id, shown)}
+            onClick={(event) => {
+              if (!playback.open(event) && vote) keepOnOpen(kept)(event)
+            }}
+            className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
+          >
+            {FILM_PAGE.openPage}
+          </AppLink>
+        )
+      }
+    >
+      <div className={className} ref={nameClicks(kept)}>
+        {children}
+      </div>
+    </Sheet>
+  )
+}
+
+/** What the sheet holds: the film, the skeleton while it comes, or why there is none. */
+function SheetContent({
+  state,
+  after,
+}: {
+  state: FilmSheetState
+  after: After
+}) {
+  // Over an open page a visitor reads (#2061): Entrar where her part would be.
+  const visitor = useVisitorSignIn() !== null
+  if (state.status === 'loading') return <FilmViewSkeleton />
+  const page = state.status === 'ready' ? state.data.page : null
+  if (page === null || page === 'unknown' || state.status !== 'ready')
+    return <NoFilm unknown={page === 'unknown'} />
+  return (
+    <FilmView
+      page={page}
+      view={state.data.view}
+      heading="h2"
+      visitor={visitor}
+      coverSheet
+      {...after}
+    />
+  )
+}
+
+/** The film the Catálogo does not know, or that could not be read. */
+export function NoFilm({ unknown }: { unknown: boolean }) {
+  return (
+    <EmptyState
+      icon={unknown ? 'film' : 'alert'}
+      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
+    >
+      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
+    </EmptyState>
+  )
+}
+
+/** The routes of a title's own page, whose read-ahead an action in the sheet makes old. */
+const TITLE_ROUTES: ReadonlySet<string> = new Set(['/filme/$id/', '/serie/$id'])
+
+/** What an action in a film's sheet does with its answer: one that comes back to the film stays in the sheet (`after`),
+ * which reads the film again, and so does the film's own page when it opens next; the poster under the sheet says what she
+ * just did (#1695). */
+export function useFilmAnswer(id: string) {
+  // Neither in a story or a test that renders the sheet alone.
+  const client = useContext(QueryClientContext)
+  // None in a story or a test that renders the sheet alone.
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
+  const [after, setAfter] = useState<After>({})
+  const onAnswer = (to: string) => {
+    const answer = answerOf(to, id)
+    if (answer === null) return false
+    setAfter(answer)
+    void client?.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+    if (client) void stampPoster(client, id)
+    void router?.invalidate({
+      filter: (match) =>
+        match.routeId === '/explorar' ||
+        (TITLE_ROUTES.has(match.routeId) &&
+          (match.params as { id?: string }).id === id),
+    })
+    return true
+  }
+  return { after, onAnswer }
+}
+
+/** The sheet of film `id`, read by its query; an action's answer that comes back to the film stays here. */
+export function GalleryFilmSheet({
+  id,
+  kind,
+  onClose,
+}: {
+  id: string
+  kind?: 'film' | 'show'
+  onClose: () => void
+}) {
+  const query = useQuery(filmViewQuery(id))
+  const { after, onAnswer } = useFilmAnswer(id)
+  const state: FilmSheetState = query.isPending
+    ? { status: 'loading' }
+    : query.isError
+      ? { status: 'failed' }
+      : { status: 'ready', data: query.data }
+  return (
+    <PostAnswers onAnswer={onAnswer}>
+      <FilmViewSheet
+        id={id}
+        kind={kind}
+        open
+        onClose={onClose}
+        state={state}
+        after={after}
+      />
+    </PostAnswers>
+  )
+}

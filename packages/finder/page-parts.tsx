@@ -2,12 +2,14 @@
 // the title, a section's title and a list's row, on React Native Reusables'
 // Button and Text (ADR 0016). The site's are `screen-header.tsx`,
 // `panel.tsx` and `link-list.tsx`.
-import { Children, type ReactNode, type Ref } from 'react'
+import { Children, isValidElement, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { cn } from './cn'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
+import { Stars } from './star-scale'
+import { starsLabel } from './stars'
 import { useLanding } from './use-landing'
 
 /** The way back, first on the page, above its title: "‹ Você". `label` names
@@ -61,6 +63,21 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <Text variant="h2">{children}</Text>
 }
 
+/** What a row ends on: the arrow, which turns while open, or its mark. */
+function RowMark({ mark, expanded }: { mark?: '×' | '+'; expanded?: boolean }) {
+  return (
+    <Text
+      accessible={false}
+      className={cn(
+        'text-title-m text-fg-2',
+        expanded === true && 'rotate-180',
+      )}
+    >
+      {mark ?? (expanded === undefined ? '›' : '⌄')}
+    </Text>
+  )
+}
+
 /** A row that opens a page: its name, a line under it and the arrow. One
  * that opens in place (`expanded`) points down, and up while open. A
  * button's words are centred; a row's start at the left. */
@@ -68,11 +85,13 @@ export function ListRow({
   ref,
   title,
   detail,
+  rating,
   aside,
   leading,
   onPress,
   selected,
   expanded,
+  mark,
   preferred = false,
   accessibilityLabel,
   testID,
@@ -80,6 +99,8 @@ export function ListRow({
   ref?: Ref<ViewNode>
   title: string
   detail?: string | null
+  /** Her Nota, 1 to 10, in stars under the name. */
+  rating?: number
   /** A short value at the right, before the arrow: a version. */
   aside?: string
   /** A picture before the words: an Avatar, a small cover. */
@@ -89,6 +110,9 @@ export function ListRow({
   /** Whether what it opens in place is open; none for a row that opens a
    * page. */
   expanded?: boolean
+  /** The arrow's place, for a row that acts at once: "×" takes it off, "+"
+   * puts it in. Its name says so in `accessibilityLabel`. */
+  mark?: '×' | '+'
   /** The TV's focus lands here when the page opens. */
   preferred?: boolean
   accessibilityLabel?: string
@@ -102,7 +126,10 @@ export function ListRow({
       selected={selected}
       hasTVPreferredFocus={preferred}
       accessibilityLabel={
-        accessibilityLabel ?? [title, detail, aside].filter(Boolean).join(', ')
+        accessibilityLabel ??
+        [title, rating !== undefined && starsLabel(rating), detail, aside]
+          .filter(Boolean)
+          .join(', ')
       }
       accessibilityState={{ selected, expanded }}
       onPress={onPress}
@@ -112,18 +139,11 @@ export function ListRow({
         {leading}
         <View className="flex-1 gap-0.5">
           <Text>{title}</Text>
-          {detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
+          {rating !== undefined && <Stars rating={rating} />}
+          {!!detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
         {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}
-        <Text
-          accessible={false}
-          className={cn(
-            'text-title-m text-fg-2',
-            expanded === true && 'rotate-180',
-          )}
-        >
-          {expanded === undefined ? '›' : '⌄'}
-        </Text>
+        <RowMark mark={mark} expanded={expanded} />
       </View>
     </Button>
   )
@@ -137,7 +157,8 @@ export function RowGroup({ children }: { children: ReactNode }) {
     <View className="overflow-hidden rounded-md border border-line bg-raised">
       {Children.toArray(children).map((row, index) => (
         <View
-          key={index}
+          // The row's own key: a list that reorders keeps what it has open.
+          key={isValidElement(row) ? row.key : index}
           className={cn('p-[3px]', index > 0 && 'border-t border-line')}
         >
           {row}

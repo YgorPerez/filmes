@@ -2,7 +2,7 @@
 // site, the phone and the TV: tonight's, on the top of the page, and the last
 // one, a card at its end, with the words both clients say.
 
-import { relativeDay } from './dates.ts'
+import { relativeDay } from './relative-day.ts'
 
 /** Who was there, with what she gave the film once told, 1 to 10. */
 export type HomeAttendee = {

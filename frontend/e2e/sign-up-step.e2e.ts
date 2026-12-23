@@ -57,7 +57,7 @@ test('nothing opens until she declares her age, accepts the Termos and chooses h
 
 // On the phone too (`@layout`): the two options and their lines at 390.
 test(
-  'the Perfil is hers to choose, and "Perfil privado" closes the Perfil and the Histórico',
+  'the Perfil is hers to choose, and "Perfil privado" closes the Perfil and the Diário',
   {
     tag: '@layout',
   },
@@ -99,7 +99,7 @@ test(
       page.getByRole('switch', { name: 'Perfil público' }),
     ).not.toBeChecked()
     await expect(
-      page.getByRole('switch', { name: 'Mostrar meu Histórico no Perfil' }),
+      page.getByRole('switch', { name: 'Mostrar meu Diário no Perfil' }),
     ).not.toBeChecked()
   },
 )

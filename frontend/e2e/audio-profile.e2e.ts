@@ -18,6 +18,28 @@ import {
   engineRun,
 } from './support'
 
+const browserQuality = (page: Page) =>
+  page.getByLabel(/^Qualidade máxima neste navegador/)
+
+const savedProfile = async () =>
+  (
+    await engineRun((engine) =>
+      engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+    )
+  ).profile
+
+/** Meu perfil (#2961), one row above Reprodução in Ajustes. */
+async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
+  await openVia(page, 'Você', 'Meu perfil')
+  await expect(page).toHaveURL(/\/voce\/perfil$/u)
+  await page.getByText('Trocar avatar').click()
+  await page.getByText('Raposa', { exact: true }).click()
+  await expect(page.getByText('Avatar salvo.')).toBeVisible()
+  await page.getByLabel('Tema no celular e na web').selectOption('dark')
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await snap(page, info, 'my-profile')
+}
+
 async function setLanguages(page: Page) {
   await page
     .getByRole('combobox', { name: 'Adicionar idioma' })
@@ -53,9 +75,6 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await expect(page.getByRole('combobox', { name: 'Fundo' })).toHaveValue('50')
   await snap(page, info, 'audio-profile')
 
-  const saved = await engineRun((engine) =>
-    engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
-  )
   const profile: PlaybackProfile = {
     preferredAudioLanguage: 'ja',
     fallbackAudioLanguage: 'pt-BR',
@@ -73,11 +92,14 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitleFont: 'sans',
     subtitlePosition: 'bottom',
   }
-  expect(saved.profile).toEqual(profile)
-  await page.getByText('Raposa', { exact: true }).click()
-  await expect(page.getByText('Avatar salvo.')).toBeVisible()
-  await page.getByRole('radio', { name: 'SD (480p)' }).check()
+  expect(await savedProfile()).toEqual(profile)
+  await browserQuality(page).selectOption('480')
   await expect(page.getByText('Qualidade salva neste navegador.')).toBeVisible()
+  // This browser's own limit is not one of her preferences.
+  expect(await savedProfile()).toEqual(profile)
+  await chooseAvatarAndTheme(page, info)
+  // The theme alone went, and every other setting kept its value (#2961).
+  expect(await savedProfile()).toEqual({ ...profile, theme: 'dark' })
   const other = await browser.newContext()
   try {
     const second = await other.newPage()
@@ -87,10 +109,12 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
       'ja',
     )
     await expect(second.getByText('1. Espanhol')).toBeVisible()
+    await expect(browserQuality(second)).toHaveValue('2160')
+    await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
+    await second.goto('/voce/perfil')
+    await expect(second.locator('img[src="/avatares/fox.svg"]')).toHaveCount(2)
+    await second.getByText('Trocar avatar').click()
     await expect(second.getByRole('radio', { name: 'Raposa' })).toBeChecked()
-    await expect(
-      second.getByRole('radio', { name: '4K (2160p)' }),
-    ).toBeChecked()
   } finally {
     await other.close()
   }
@@ -98,7 +122,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await addOwner('Lara', 'lara-settings@example.org')
   await loginAs(page, 'lara-settings@example.org')
   await page.goto('/reproducao')
-  await expect(page.getByRole('radio', { name: 'SD (480p)' })).toBeChecked()
+  await expect(browserQuality(page)).toHaveValue('480')
   await expect(page.getByLabel('Idioma de áudio preferido')).not.toHaveValue(
     'ja',
   )
@@ -142,7 +166,7 @@ async function chooseLanguages(page: Page) {
       name: 'Reproduzir o próximo episódio automaticamente',
     })
     .uncheck()
-  const quality = page.getByRole('combobox', { name: 'Qualidade' })
+  const quality = page.getByRole('combobox', { name: 'Qualidade', exact: true })
   await expect(quality).toHaveValue('0')
   await quality.selectOption('1080')
 }
@@ -185,7 +209,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
 }, info) => {
   test.setTimeout(90000)
   await loginAsBruno(page)
-  const settings = '/meu-gosto/audio?pessoa=iara'
+  const settings = '/meu-gosto/audio?pessoa=iara#pin'
   await protectProfiles(page, info, settings)
   const password = 'senha da sala compartilhada'
   await engineRun((engine) =>
@@ -252,6 +276,8 @@ async function checkCancelledSwitch(page: Page) {
 
 async function protectProfiles(page: Page, info: TestInfo, settings: string) {
   await page.goto(settings)
+  // The address from before #2044, and the page from before #2961.
+  await expect(page).toHaveURL(/\/voce\/perfil\?pessoa=iara#pin$/u)
   await expect(
     page.getByText(
       /Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico/,
@@ -265,7 +291,7 @@ async function protectProfiles(page: Page, info: TestInfo, settings: string) {
   await expect(page.getByText('PIN atualizado.')).toBeVisible()
   await snap(page, info, 'settings')
   await expect(page.getByLabel('Novo PIN')).toHaveValue('')
-  await page.goto('/meu-gosto/audio')
+  await page.goto('/meu-gosto/audio#pin')
   await page.getByLabel('Novo PIN').fill('1357')
   await page.getByRole('button', { name: 'Salvar PIN' }).click()
   await expect(page.getByText('PIN atualizado.')).toBeVisible()

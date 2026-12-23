@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 // A section's card and the rows in it, for the screens that show a list and
 // post nothing; the fields and the forms are `person-parts.tsx`'s.
@@ -94,21 +94,5 @@ export function Item({
     <li id={id} className={ITEM_ROW}>
       <ItemBody actions={actions}>{children}</ItemBody>
     </li>
-  )
-}
-
-/** The line under an item: its parts joined by a middle dot. */
-export function Meta({ parts }: { parts: readonly ReactNode[] }) {
-  return (
-    <span className="text-meta text-ink-2">
-      {parts
-        .filter((part) => part !== null && part !== false && part !== '')
-        .map((part, index) => (
-          <Fragment key={index}>
-            {index > 0 && ' · '}
-            {part}
-          </Fragment>
-        ))}
-    </span>
   )
 }

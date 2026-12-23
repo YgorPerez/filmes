@@ -7,7 +7,7 @@
 import type { ComponentProps } from 'react'
 import { Image as WebImage, StyleSheet, View } from 'react-native'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Icon } from '../../frontend/src/ui/ds/icons'
+import { Icon, type IconName } from '../../frontend/src/ui/ds/icons'
 
 export * from 'react-native'
 
@@ -38,22 +38,27 @@ export const ToastAndroid = { show: () => undefined, SHORT: 0, LONG: 1 }
 const NOTHING =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
-/** The star of a Nota, as finder-assets.ts draws it: a scale of transparent
- * pixels would show nothing of what a story is for. */
-const star = (filled: boolean) =>
+/** An icon as finder-assets.ts draws it, where transparent pixels would show
+ * nothing of what a story is for. */
+const drawn = (name: IconName, filled = false, viewBox = '0 0 24 24') =>
   'data:image/svg+xml,' +
   encodeURIComponent(
-    renderToStaticMarkup(<Icon name="star" filled={filled} />)
+    renderToStaticMarkup(<Icon name={name} filled={filled} />)
       .replaceAll('currentColor', 'white')
       .replace(
         /viewBox="[^"]*"/,
-        'xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18"',
+        `xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"`,
       ),
   )
 
+const STAR = '3 3 18 18'
+
 const DRAWN: Record<string, string> = {
-  'asset:/star.png': star(false),
-  'asset:/star-full.png': star(true),
+  'asset:/star.png': drawn('star', false, STAR),
+  'asset:/star-full.png': drawn('star', true, STAR),
+  'asset:/heart.png': drawn('heart'),
+  'asset:/heart-full.png': drawn('heart', true),
+  'asset:/comment.png': drawn('comment'),
 }
 
 export function Image(props: ComponentProps<typeof WebImage>) {

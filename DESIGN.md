@@ -285,7 +285,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). As da primeira onda já estão nele: Início, Explorar, Filtros, Você, Ajustes e Sobre o Finder.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa e Meu gosto.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -352,9 +352,21 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
-### Lista de lugares: `fold-row.tsx`
+### Lista de lugares: `link-list.tsx`
 
-O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas, Listas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
+O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
+
+### Diário: `diary-grid.tsx`
+
+O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; embaixo, a grade do Explorar no tamanho que ela escolheu lá (no app, 3 por linha no celular e 5 na TV e no tablet). Sob cada pôster, uma linha só: o dia ("qui 19") e as estrelas em número, com o cadeado no que só ela vê (no app, "só você" numa segunda linha). O nome do filme fica no pôster e no nome acessível. Nenhuma ação na grade: o toque abre a folha da entrada (`diary-entry.tsx`), com Editar em quiet e Apagar em perigo lado a lado e o formulário de cada um embaixo dos dois. O que está longe da tela guarda o lugar sem se desenhar (`content-visibility` no site, blocos de três linhas no app), e é isso que deixa mil entradas rolarem.
+
+### Perfil: `profile-screen.tsx`, `profile-top.tsx` (app)
+
+O mesmo desenho no dela e no de outra Pessoa. Em cima, o Avatar, o nome e desde quando; no de outra, o ⋯ à direita e Seguir embaixo, o único botão velvet. Depois, em seções: os Favoritos, quatro por linha, com "Editar" no título do dela; as contagens, quatro peças iguais com o número em title-m e a palavra em caption, com contorno; as seis últimas do Diário, três por linha no celular e seis onde é largo, com "Ver tudo" no título; as Listas, até 4 cartões, com "Ver as 12 Listas" para o resto; as linhas de menu. Uma seção vazia não aparece; só o convite "Escolher seus Favoritos" ocupa o lugar dela, no próprio Perfil.
+
+### Meu gosto: `taste-sections.tsx`, `taste-screen.tsx` (app)
+
+Seções direto na página, com o título e, à direita, a conta. O que só se lê ou se edita no lugar é linha com fio; o que abre outra página fica num bloco de `LinkRow`. Cada linha tem uma ação. Em Notas, e num Veto de filme no app, a linha começa pelo pôster de 48px e a nota vem em estrelas. As palavras das duas telas vêm de `packages/finder/taste-words.ts`.
 
 ### Tela: `page-head.tsx`
 
@@ -362,7 +374,7 @@ Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). No topo à esqu
 
 ### Painel: `panel.tsx`
 
-Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos md. O título vai em title-m e, à direita, um aparte curto (uma contagem, uma data); embaixo, uma linha do que o painel guarda. É o lugar da antiga ficha nas telas de Você. O painel que representa um item de uma lista (uma Sessão) é um `article` e traz o próprio cabeçalho. Um título de painel é sempre title-m, também na seção que não pode virar `Panel`. O número com o que ele conta (`StatTile`) usa a mesma caixa: raised, fio de 1px, cantos md.
+Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos md. O título vai em title-m e, à direita, um aparte curto (uma contagem, uma data); embaixo, uma linha do que o painel guarda. É o lugar da antiga ficha nas telas de Você. Um título de painel é sempre title-m, também na seção que não pode virar `Panel`. O número com o que ele conta (`StatTile`) usa a mesma caixa: raised, fio de 1px, cantos md.
 
 ### Botões: `button.tsx`
 
@@ -386,15 +398,24 @@ O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero
 - Falta uma imagem: o pôster e a imagem de fundo se substituem, e sem as duas fica o F do Finder.
 - O trailer (`hero-trailer.tsx`, no site e no app) fica sobre a imagem e leva o mesmo escuro por cima, então as palavras leem igual. "Parar trailer" e o botão do som ficam, no site, no canto de baixo, à direita; na TV, depois de Minha lista, onde o controle chega. Abaixo de 600px de largura ou 480px de altura não há trailer, e o código dele nem carrega.
 - O esqueleto usa a caixa do destaque (`BOX` no site, `heroBox` no app): mude a altura só ali.
+- No Início de quem não tem Conta (#2989, `visitor-home.tsx`), a imagem (`HeroArt` com `aside`) vai de ponta a ponta no celular, logo abaixo do topo. A partir de 600px ela fica nos 62% da direita e a borda esquerda se desfaz na cor da sala: as palavras ficam ao lado, e um arquivo de 780px basta. O `sizes` diz menos que a largura real de propósito; aumentá-lo traz o arquivo de 1280px e atrasa a maior pintura da página.
 - Com o destaque, "Pedir filme" é secundário. Com uma Sessão hoje, o destaque sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
 
 Abaixo dele, a pergunta e "Pedir filme" ficam numa linha só, também a 360px: se faltar largura, quebra a pergunta, nunca o botão. A Última Sessão (`last-session.tsx`, no site e no app) fecha a página: um cartão em `raised` com o `RowCover` grande, os nomes com as estrelas e as ações secundárias, embaixo no celular e à direita a partir de 900px e na TV. As Sessões que faltam contar são uma linha de 44px no pé do mesmo cartão (#2944).
+
+### Lista de Sessões: `session-list.tsx`
+
+Um cartão em `raised` por Sessão, inteiro um toque, sem botão dentro (#2981): pôsteres de 56px à esquerda, um quando há filme e três quando ainda não há, e ao lado o título (o filme, ou quem estava), o dia em caption e as estrelas de cada um. Uma coluna no celular, duas a partir de 900px e na TV. O aviso das que faltam contar é uma linha de 44px em `brand-tint` no site e um `ListRow` no app, entre o título e a lista; sem nenhuma, não existe. As três telas desenham a mesma linha (`SessionRow`, `packages/finder/session-list.ts`; no app, `session-rows.tsx`).
+
+### Cartão de Lista: `list-card.tsx`
+
+As capas dos 4 primeiros filmes lado a lado, de borda a borda do cartão, e embaixo o nome (até duas linhas) e a contagem (#2986). O lugar do filme que a Lista ainda não tem fica vazio, no tom do próprio cartão, porque o sunken é de filme sem pôster (#2987). Assim todo cartão tem a mesma altura. O Perfil usa o mesmo cartão. Um por linha no celular, dois a partir de 560px e na TV. No app é o `ListCard` de `personal-lists.tsx`; o que os dois dizem está em `packages/finder/list-card.ts`.
 
 ### Card do Finder e menu de opções
 
 O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` envolve o link e põe o ⋯ na legenda, ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card dentro dele recebe `menu`, que guarda o lugar dos pontos no título. Na TV, o alvo passa um pouco do pé do card: é assim que o controle o acha ao descer.
 
-O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Ver detalhes e as ações da fileira. Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
+O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Pôr numa nova Lista (que troca as opções pelo formulário de Listas, #2986), Ver detalhes e as ações da fileira. Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
@@ -402,7 +423,7 @@ A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
-### Cabeçalho da tela: `page-head.tsx`
+### Cabeçalho da tela: `page-header.tsx`
 
 A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título estreito e uma linha do que a tela tem. `PageHead` é o mesmo cabeçalho sem a volta. Um título que recebe o foco ou dá nome a uma seção usa a mesma aparência pelo `PAGE_TITLE` de `page-title.ts` (#2832). Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
 
@@ -430,9 +451,17 @@ O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à 
 
 As classes de um menu pequeno (o "…" de uma capa): linhas de 44px no tom elevado, com fio de 1px.
 
+### Bloco do Feed: `feed.tsx`
+
+O que uma Pessoa viu perto (#2960): o nome e a conta em title-s, os dias numa linha caption e cinco lugares em 2:3 numa fileira que não rola, com a nota dela embaixo de cada pôster. Quando não cabem todos, o quinto lugar é "+8", no tom sunken, e abre a página com o resto. Embaixo, o coração e o balão, cada um com 44px e a conta só quando há; o leitor de tela ouve "Curtir, 2 curtidas". O coração dado enche em brand-ink. Um filme sozinho mantém o pôster ao lado do texto. Uma Lista mostra as capas dos primeiros filmes nos mesmos cinco lugares, embaixo do nome dela (#2987). O app usa `feed-block.tsx`. No topo de Amigos ficam o título, o ⋯ e a lupa, nos três clientes. Num pôster de 50 ou 60px do app sem imagem, o título vai em 11px, com contorno (`lettering="small"`).
+
 ### Linha do filme: `film-header.tsx`
 
 Para listas: capa pequena, título, fatos e a primeira razão; à direita, a nota prevista ou uma ação.
+
+### Linha do Cartaz: `billboard.tsx`, `cartaz-list.tsx`
+
+A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e um motivo em duas linhas no máximo, com os pontos da Força. Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). A partir de 900px, e na TV, a lista tem duas colunas (#2982). O que os limites tiraram é uma linha só depois da lista.
 
 ### Cabeçalho do filme: `film-header.tsx`
 
@@ -446,7 +475,7 @@ Uma nota escrita é a estrela cheia e o número (`Stars`, `ds/stars.tsx`), no ta
 
 ### O escolhido: `button-class.ts`
 
-O que ela escolheu tem uma aparência só: o contorno de veludo em volta do veludo claro, o texto em fg e em negrito, com o ✓ ou o número. O veludo cheio fica para a ação da tela: Contar, a Nova Sessão, o Editar Presentes e o formulário do Diário tinham três a seis veludos cheios ao lado do botão de enviar (#1350). É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro sozinho, sem o contorno, fica para o que está ligado sem ser escolha (a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela ("sem nota", "sem reação") tem a mesma aparência enquanto está marcado (#1423). O botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
+O que ela escolheu tem uma aparência só: o contorno de veludo em volta do veludo claro, o texto em fg e em negrito, com o ✓ ou o número. O veludo cheio fica para a ação da tela: Contar, a Nova Sessão, o Editar Presentes e o formulário do Diário tinham três a seis veludos cheios ao lado do botão de enviar (#1350). É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas; `CHOSEN_CURRENT`, #1283). O veludo claro sozinho, sem o contorno, fica para o que está ligado sem ser escolha (a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela ("sem nota", "sem reação") tem a mesma aparência enquanto está marcado (#1423). O botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
 
 ### Linha de Evidência: `film-header.tsx`
 
@@ -454,7 +483,7 @@ Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app)
 
 ### Página do filme
 
-Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela pelo `FilmScreen`, a Galeria pelo `GalleryFilmSheet`, e a Ficha técnica é `ui/film-details.tsx`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (Assistir, o veludo da tela, de ponta a ponta no celular; para a visitante, ele leva a Entrar; sem fonte, é o contorno que diz por quê); a fileira de ações, a mesma no filme e na série: Quero ver, Vi (que abre a Nota), Compartilhar e Mais, com o arquivo ou link próprio e o Baixar no celular dentro de Mais; os atalhos das seções, com a cara das abas do app, que levam até a seção sem esconder nenhuma; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
+Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela pelo `FilmScreen`, a Galeria pelo `GalleryFilmSheet`. Cada parte é um arquivo, que o `film-view.tsx` só põe em ordem: `film-head`, `film-own-part` (com `film-actions` e `film-rating`), `film-about`, `film-reasons`, `film-seasons`, `film-social` e a Ficha técnica em `film-details`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (Assistir, o veludo da tela, de ponta a ponta no celular; para a visitante, ele leva a Entrar; sem fonte, é o contorno que diz por quê); a fileira de ações, a mesma no filme e na série: Quero ver, Vi (que abre a Nota), Compartilhar e Mais, com o arquivo ou link próprio e o Baixar no celular dentro de Mais; os atalhos das seções, com a cara das abas do app, que levam até a seção sem esconder nenhuma; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
 
 ### Esqueletos: `skeleton.tsx`
 

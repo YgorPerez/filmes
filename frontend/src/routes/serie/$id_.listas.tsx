@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readFilmLists, TITLE_HEADERS } from '#/content/film-page'
 import { signInPath, listsPage, titleListsPath } from '#/content/paths'
 import { FilmListsScreen } from '#/ui/film-list'
-import { UnknownFilm } from '#/ui/film-view'
+import { UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { noindexHead } from '#/ui/route-head'
 

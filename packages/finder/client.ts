@@ -1,3 +1,4 @@
+import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
@@ -11,6 +12,7 @@ import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
+import type { DiaryDone, DiaryPost } from './diary.ts'
 import { deadline } from './page-cache.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
@@ -28,6 +30,7 @@ import {
   rememberedViewers,
   type LastViewers,
 } from './last-viewers.ts'
+import type { TASTE_GROUPS } from './taste-words.ts'
 import type { HistoryView, ListView, ProfileView } from './social-views.ts'
 
 export type Profile = {
@@ -213,6 +216,8 @@ export function afterViewing<
 export type TasteChange =
   | 'favorite'
   | 'unfavorite'
+  /** One place up among the Favoritos (#2984). */
+  | 'raise'
   | 'veto'
   | 'unveto'
   | 'clear'
@@ -226,6 +231,20 @@ export type TasteItem = {
   rating?: number
   derived?: boolean
   editable?: boolean
+}
+/** Meu gosto (#2985). A server from before it, or an answer to a change, brings only the items. */
+export type TasteView = {
+  items: TasteItem[]
+  /** The posters of the first films, by film. */
+  posters?: Readonly<Record<string, string | null>>
+  /** The names she likes most, by kind. */
+  likes?: Record<(typeof TASTE_GROUPS)[number], string[]>
+  said?: {
+    text: string
+    /** What it is about, in the page's words: "gosta de Walter Salles". */
+    about?: string
+  }[]
+  compatibility?: { name: string; shared: number; agreement: number }[]
 }
 type Request = (
   action:
@@ -250,6 +269,7 @@ type Request = (
     | 'amigos'
     | 'estatisticas'
     | 'desmarcar-episodio'
+    | 'diario'
     | 'perfil'
     | 'lista'
     | 'lista-criar'
@@ -496,6 +516,18 @@ export function downloadReceiver(
 }
 
 export function finderClient(request: Request) {
+  async function tasteView(
+    person: string,
+    change?: { target: string; action: TasteChange },
+  ): Promise<TasteView> {
+    const view = (await request('gosto', {
+      person,
+      ...change,
+    })) as TasteView & { person: string }
+    if (view.person !== person || !Array.isArray(view.items))
+      throw new Error('Invalid taste response')
+    return view
+  }
   async function downloads(): Promise<Downloads> {
     return {
       kind: 'downloads',
@@ -564,6 +596,9 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
+    /** The Casa's page (#2988): what anyone on the device may see. */
+    household: async () =>
+      (await request('administrar', { action: 'home' })) as HouseholdHome,
     /** The live status of the Casa's services (#2132), asked after the
      * administration page opens; it changes nothing. */
     async serviceStatus(this: void) {
@@ -814,8 +849,28 @@ export function finderClient(request: Request) {
         throw new Error('Invalid profile response')
       return page
     },
-    async createList(person: string, title: string) {
-      const result = (await request('lista-criar', { person, title })) as {
+    /** The page of her Diário after `before`; the first without it. */
+    async diary(person: string, before?: string | null, personal = true) {
+      const page = (await request('diario', {
+        person,
+        ...(personal && { personal }),
+        ...(before && { before }),
+      })) as HistoryView
+      if (!Array.isArray(page?.items)) throw new Error('Invalid diary response')
+      return page
+    },
+    /** Edits or removes an entry of her Diário. */
+    async editDiary(person: string, entry: DiaryPost) {
+      const done = (await request('diario', { person, entry })) as DiaryDone
+      if (!done?.ok) throw new Error('Invalid diary response')
+      return done
+    },
+    async createList(person: string, title: string, film?: string) {
+      const result = (await request('lista-criar', {
+        person,
+        title,
+        film,
+      })) as {
         id: string
       }
       if (!result.id) throw new Error('Invalid list')
@@ -885,12 +940,20 @@ export function finderClient(request: Request) {
     async guide(this: void) {
       return (await request('sessao', { guide: true })) as RequestGuide
     },
-    async group(attendees: string[], fields?: object): Promise<ShelfData> {
-      const { films, session } = (await request('sessao', {
+    async group(
+      attendees: string[],
+      fields?: object,
+    ): Promise<ShelfData & { refused?: string }> {
+      const { films, session, refused } = (await request('sessao', {
         ...fields,
         attendees,
-      })) as ShelfData
-      return { title: 'Para você', films, ...(session && { session }) }
+      })) as ShelfData & { refused?: string }
+      return {
+        title: 'Para você',
+        films,
+        ...(session && { session }),
+        ...(refused && { refused }),
+      }
     },
     /** The Casa asks again as its Sessão `session` was asked (#2944); the
      * new Sessão's id. */
@@ -936,7 +999,14 @@ export function finderClient(request: Request) {
       person: string,
       change: BillboardChange | RequestChange,
     ) {
-      await request('sessao-editar', { ...change, person })
+      const done = (await request('sessao-editar', { ...change, person })) as
+        | { error?: string }
+        | undefined
+      if (done?.error) throw new Error(done.error)
+    },
+    /** The current request of the Sessão (#2980), as the server gives it. */
+    askedRequest(person: string, session: string) {
+      return request('sessao-editar', { session, person, form: true })
     },
     /** A Voto for `person`, a Presente, the moment she taps it (#2172). */
     async vote(
@@ -980,18 +1050,7 @@ export function finderClient(request: Request) {
         ? ('pending' as const)
         : undefined
     },
-    async taste(
-      person: string,
-      change?: { target: string; action: TasteChange },
-    ) {
-      const view = (await request('gosto', { person, ...change })) as {
-        person: string
-        items: TasteItem[]
-      }
-      if (view.person !== person || !Array.isArray(view.items))
-        throw new Error('Invalid taste response')
-      return view.items
-    },
+    tasteView,
     /** Her title page (#2153), the view model the web's `/filme` reads. */
     async title(person: string, film: string) {
       const page = (await request('titulo', { person, film })) as TitlePage

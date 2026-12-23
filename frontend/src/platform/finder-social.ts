@@ -18,9 +18,13 @@ import {
   runFollow,
   runListCreate,
   runListSave,
+  writeDiary,
+  watchesPage,
   writeupsPage,
+  type FeedCard,
 } from './lists'
 import {
+  BLOCK_ID,
   listClone,
   searchCatalog,
   listDelete,
@@ -31,6 +35,7 @@ import {
 } from '@filmes/engine'
 import {
   FLAG_REASON_LABELS,
+  type BlockView,
   type FeedView,
   type FollowListView,
   type HistoryView,
@@ -43,6 +48,8 @@ import {
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
+import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
+import { WATCH_TEXT_MAX } from '#/content/person-action'
 import {
   LIST_ID,
   invalid,
@@ -104,17 +111,13 @@ async function readProfile(url: URL, engine: Engine, caller: SocialCaller) {
 
 async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
   const handle = handleOf(url, caller)
-  const before = url.searchParams.get('antes')
-  if (
-    handle === null ||
-    (before !== null && (before === '' || before.length > CURSOR_MAX))
-  )
-    return invalid()
+  const before = url.searchParams.get('antes') ?? undefined
+  if (handle === null || !isDiaryCursor(before)) return invalid()
   const page = await historyPage(
     engine,
     handle,
     caller.owner.person,
-    before ?? undefined,
+    before,
     handle === caller.owner.person &&
       url.searchParams.get('como') === 'seguidor'
       ? 'follower'
@@ -144,11 +147,87 @@ async function readFeed(url: URL, engine: Engine, caller: SocialCaller) {
   if (before === null) return invalid()
   const page = await feedPage(engine, caller.owner.person, before)
   if (page === null) return unavailable()
-  const view: FeedView = {
-    ...page,
-    next: caller.sealCursor('feed', page.next),
-  }
+  const next = caller.sealCursor('feed', page.next)
+  if (url.searchParams.get('blocos') !== '1')
+    return reply({
+      items: await itemsWithoutBlocks(engine, caller.owner.person, page.items),
+      next,
+    })
+  const view: FeedView = { ...page, next }
   return reply(view)
+}
+
+/** The most films a Finder from before the blocks gets of one. */
+const OLDER_FILMS = 100
+
+/** The items as a Finder from before the blocks (#2960) draws them: it fails on a kind it does not know. The films of an
+ * import are its import day, any other block its films one by one. */
+async function itemsWithoutBlocks(
+  engine: Engine,
+  viewer: string,
+  items: readonly FeedCard[],
+) {
+  const older = await Promise.all(
+    items.map(async (item) => {
+      if (item.kind !== 'block') return [item]
+      const { at, person, target, source, counts } = item
+      const page = await watchesPage(
+        engine,
+        person.handle,
+        item.id,
+        viewer,
+        undefined,
+        OLDER_FILMS,
+      )
+      const watches =
+        page === null || page === 'unknown' ? item.watches : page.block.watches
+      if (source !== null)
+        return [
+          {
+            kind: 'imports',
+            at,
+            person,
+            target,
+            source: { kind: source },
+            day: item.to,
+            watches,
+            poster: item.poster,
+            counts,
+          },
+        ]
+      return watches.map(({ with: company, poster, ...watch }) => ({
+        kind: company === null ? 'watch' : 'session',
+        at,
+        person,
+        watch,
+        poster,
+        ...(company !== null && { with: company }),
+      }))
+    }),
+  )
+  return older.flat()
+}
+
+/** A page of one block of the Feed (`de`, `id`). */
+async function readBlock(url: URL, engine: Engine, caller: SocialCaller) {
+  const handle = handleOf(url, caller)
+  const id = url.searchParams.get('id') ?? ''
+  const before = url.searchParams.get('antes')
+  if (
+    handle === null ||
+    !BLOCK_ID.test(id) ||
+    (before !== null && (before === '' || before.length > CURSOR_MAX))
+  )
+    return invalid()
+  return answer<BlockView>(
+    await watchesPage(
+      engine,
+      handle,
+      id,
+      caller.owner.person,
+      before ?? undefined,
+    ),
+  )
 }
 
 async function readWriteups(url: URL, engine: Engine, caller: SocialCaller) {
@@ -229,6 +308,7 @@ export const SOCIAL_READERS = {
     })
   },
   feed: readFeed,
+  bloco: readBlock,
   resenhas: readWriteups,
   seguidores: followReader('followers'),
   seguindo: followReader('following'),
@@ -286,7 +366,10 @@ const BODIES: {
       ? { target, text }
       : null,
   'comentario-apagar': ({ id }) => (isText(id, 200) && id ? { id } : null),
-  'lista-criar': ({ title }) => (isText(title, 400) ? { title } : null),
+  'lista-criar': ({ title, film }) =>
+    isText(title, 400) && (film === undefined || isText(film, 32))
+      ? { title, ...(film && { film }) }
+      : null,
   'lista-salvar': listBody,
   'lista-excluir': ({ id }) =>
     isText(id, 10) && LIST_ID.test(id) ? { id } : null,
@@ -301,7 +384,67 @@ const BODIES: {
       : null,
   bloquear: ({ handle }) =>
     isText(handle, 64) && HANDLE.test(handle) ? { handle } : null,
+  diario: diaryBody,
 }
+
+const DIARY_FIELDS = [
+  'action',
+  'origin',
+  'id',
+  'day',
+  'unknownDay',
+  'rating',
+  'thought',
+  'rewatch',
+  'spoiler',
+  'onlyMe',
+] as const
+
+/** An edit or a removal of an entry of the Diário, as the site's form sends it; `parseHistoryForm` says what it means. */
+function diaryBody(body: Record<string, unknown>): DiaryPost | null {
+  const fields: Partial<Record<(typeof DIARY_FIELDS)[number], string>> = {}
+  for (const name of DIARY_FIELDS) {
+    const value = body[name]
+    if (value === undefined) continue
+    if (!isText(value, WATCH_TEXT_MAX)) return null
+    fields[name] = value
+  }
+  return fields as DiaryPost
+}
+
+const DIARY_STATUS = {
+  pedido: 400,
+  alvo: 404,
+  indisponivel: 503,
+  falha: 503,
+} as const
+
+async function editDiary(engine: Engine, poster: Owner, post: DiaryPost) {
+  const answer = await writeDiary(engine, post, poster)
+  if ('erro' in answer)
+    return reply({ error: answer.erro }, DIARY_STATUS[answer.erro])
+  const done: DiaryDone = {
+    ok: true,
+    ...(answer.aviso && { warning: answer.aviso }),
+  }
+  return reply(done)
+}
+
+/** The Casa's TV edits an entry as the profile it shows. */
+export async function editTvDiary(
+  engine: Engine,
+  person: string,
+  entry: Record<string, unknown>,
+) {
+  const post = diaryBody(entry)
+  return post
+    ? editDiary(engine, { person, name: person, email: '', admin: false }, post)
+    : invalid()
+}
+
+/** The `antes` of a page of the Diário: none, or the last page's `next`. */
+export const isDiaryCursor = (before: unknown): before is string | undefined =>
+  before === undefined || (isText(before, CURSOR_MAX) && before !== '')
 
 type ListBody = SocialActions['lista-salvar']
 
@@ -363,8 +506,8 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
     ),
   'comentario-apagar': async (engine, poster, { id }) =>
     done(await feedRun(engine, { kind: 'remove', id, back }, poster)),
-  'lista-criar': async (engine, poster, { title }) => {
-    const made = await runListCreate(engine, poster, title)
+  'lista-criar': async (engine, poster, { title, film }) => {
+    const made = await runListCreate(engine, poster, title, filmsOf(film))
     return done(made, made.exitCode === 0 ? made.output.id : undefined)
   },
   'lista-salvar': async (engine, poster, list) =>
@@ -379,6 +522,7 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
     done(await moderationFromEngine(engine).flag(target, reason, text)),
   bloquear: async (engine, _poster, { handle }) =>
     done(await moderationFromEngine(engine).block(handle)),
+  diario: editDiary,
 }
 
 export const isSocialAction = (action: string): action is SocialAction =>
@@ -408,6 +552,8 @@ export function runSocialAction(
   return (RUNS[action] as Run<typeof action>)(engine, poster, body as never)
 }
 
+const filmsOf = (film?: string) => ({ films: film ? [film] : [] })
+
 export async function writeTvList(
   engine: Engine,
   person: string,
@@ -417,7 +563,12 @@ export async function writeTvList(
   if (action === 'lista-criar') {
     const body = BODIES[action](data)
     if (!body) return invalid()
-    const made = await runListCreate(engine, { person }, body.title)
+    const made = await runListCreate(
+      engine,
+      { person },
+      body.title,
+      filmsOf(body.film),
+    )
     return done(made, made.exitCode === 0 ? made.output.id : undefined)
   }
   const list = listBody(data)

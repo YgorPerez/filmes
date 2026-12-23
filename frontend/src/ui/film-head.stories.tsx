@@ -1,0 +1,61 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { dark } from './ds/theme-decorators'
+import { FilmHead, FilmWatch } from './film-head'
+import { FILM_PAGE, playable, SHOW_PAGE } from './screens/title-samples.fixture'
+
+// The top of the title page (#2974): the art, the title, the facts, the two
+// Notas, and Assistir under them.
+
+const meta = {
+  title: 'Title page/Head',
+  component: FilmHead,
+  decorators: [dark],
+  args: { page: FILM_PAGE, heading: 'h1' },
+} satisfies Meta<typeof FilmHead>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Film: Story = {}
+
+/** No poster and no backdrop. */
+export const ShowWithoutArt: Story = { args: { page: SHOW_PAGE } }
+
+export const LongTitle: Story = {
+  args: {
+    page: {
+      ...FILM_PAGE,
+      title:
+        'O Farol de Areia e a Longa Noite em que Ninguém na Vila Viu a Luz Apagar',
+      originalTitle: 'The Sand Lighthouse',
+    },
+  },
+}
+
+/** Once she rated it, the Nota prevista goes. */
+export const Rated: Story = {
+  args: {
+    page: {
+      ...FILM_PAGE,
+      viewer: {
+        ...FILM_PAGE.viewer!,
+        rating: {
+          id: 'n1',
+          value: 9,
+          text: '9',
+          date: '2026-11-10',
+          source: 'filmes',
+          watch: null,
+        },
+      },
+    },
+  },
+}
+
+export const Watch: Story = {
+  render: () => <FilmWatch page={playable(FILM_PAGE)} paged />,
+}
+
+/** Her Casa has no source for it. */
+export const WatchWithoutSource: Story = {
+  render: () => <FilmWatch page={FILM_PAGE} paged />,
+}

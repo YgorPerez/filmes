@@ -16,7 +16,7 @@ import {
 } from 'react'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { TextArea } from './ds/field'
+import { TextArea } from './ds/text-area'
 import { Notice } from './ds/notice'
 import SheetDialog from './ds/sheet-dialog'
 import { Facts, FileFacts, Steps } from './report-facts'

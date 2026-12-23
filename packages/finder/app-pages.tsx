@@ -12,6 +12,7 @@ import { errorPage } from './error-screen'
 import { explorePage } from './explore-screen'
 import { editsFilters, filterPage } from './filter-route'
 import { homePage } from './home-screen'
+import { householdPage } from './household-screen'
 import { loginPage, pairPage } from './login-screen'
 import { accountsPage, administrationPage } from './manage-screens'
 import { type PageFrame } from './page-frame'
@@ -20,7 +21,7 @@ import { ListRow } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { profilesPage } from './profiles-screen'
 import { reportsPage } from './reports-screen'
-import { sessionsPage, sessionPage } from './session-pages'
+import { askPage, sessionsPage, sessionPage } from './session-pages'
 import { titlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
 import { type App } from './use-app'
@@ -63,7 +64,9 @@ const views: Views = {
   reports: reportsPage,
   accounts: accountsPage,
   administration: administrationPage,
+  household: householdPage,
   sessions: sessionsPage,
+  ask: askPage,
   session: sessionPage,
   downloads: downloadsPage,
   unlock: unlockPage,

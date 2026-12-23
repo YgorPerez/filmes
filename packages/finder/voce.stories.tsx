@@ -77,6 +77,7 @@ function Ajustes({ television }: { television: boolean }) {
       <SettingsPage
         back={press}
         rows={{
+          profile: press,
           playback: press,
           device: press,
           reports: press,

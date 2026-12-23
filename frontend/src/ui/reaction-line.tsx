@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
+import { sureness } from './ds/nota'
 import { Stars } from './ds/stars'
 
 // Each Presente on the film of a told Sessão, as the Cartaz and Última Sessão say it (#1459, #2965): the Nota prevista
@@ -36,7 +37,7 @@ export function ReactionLine({
     parts.push([
       'rating',
       <>
-        {REACTION.rating} <Stars rating={ratingOf(rating)} />
+        {REACTION.rating} <GivenStars rating={ratingOf(rating)} />
       </>,
     ])
   if (level !== null) parts.push(['level', REACTION.level[level]])
@@ -51,4 +52,27 @@ export function ReactionLine({
       ))}
     </>
   )
+}
+
+/** One Nota prevista on the line: "★ 4 (84%)", in the aisle light. */
+export function PredictedStars({
+  who,
+  value,
+  confidence,
+}: {
+  who: string
+  value: number
+  confidence?: number
+}) {
+  return (
+    <span className="font-semibold whitespace-nowrap text-mark-ink">
+      <Stars rating={value} predicted who={who} confidence={confidence} />
+      <span aria-hidden="true">{sureness(confidence)}</span>
+    </span>
+  )
+}
+
+/** The Nota someone gave, in the line's own colour. */
+export function GivenStars({ rating }: { rating: number }) {
+  return <Stars rating={rating} />
 }
