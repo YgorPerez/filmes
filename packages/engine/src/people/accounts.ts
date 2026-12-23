@@ -69,7 +69,7 @@ import {
 } from './actions.ts'
 import { ownRatingCounts } from './facts.ts'
 import { consentMissing } from './consent.ts'
-import { choiceOf, type FailureNotice } from '../failures/choice.ts'
+import { noticeOf, type FailureNotice } from '../failures/choice.ts'
 import { forgetReports } from '../failures/reports.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { type Person, items, type Section } from './Person.ts'
@@ -1301,12 +1301,13 @@ export const accountLogin = (
         // Only a login that gave the sign-up step is cached (#2534).
         const missing = !cached && (consentMissing(db, id)?.length ?? 0) > 0
         const refused = missing && !options.beforeConsent
+        const found = cached || refused ? null : accountById(db, id)
         return {
           ...state,
           hit: cached,
           pending: missing,
-          account: cached || refused ? null : accountById(db, id),
-          notice: cached || refused ? null : choiceOf(db, id)?.notice,
+          account: found,
+          notice: noticeOf(db, found),
         }
       })
     const slug = hit?.login.person ?? account?.person

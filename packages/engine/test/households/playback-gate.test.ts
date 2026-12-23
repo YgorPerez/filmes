@@ -153,7 +153,8 @@ test('the migration lets play the Casas that played before it: a debrid key or a
 })
 
 /** users.sqlite as it was before #2610: no `household_playback`, its
- * migration and the Termos de reprodução's after it (#2611) not applied.
+ * migration and the ones after it, the Termos de reprodução's (#2611) and the
+ * Relatórios de falha's (#2925), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -164,10 +165,13 @@ function unmigrate(path: string) {
     db.exec('DROP TABLE household_playback')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_on')
+    db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_shown_on')
+    db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
+    db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 1,
+      version - 2,
     )
-    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.exec(`PRAGMA user_version = ${version - 3}`)
   } finally {
     db.close()
   }

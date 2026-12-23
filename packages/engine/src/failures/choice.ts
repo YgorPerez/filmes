@@ -24,7 +24,7 @@ export interface FailureReportChoice {
   readonly notice: FailureNotice
 }
 
-export const choiceOf = (
+const choiceOf = (
   db: DatabaseSync,
   account: string,
 ): FailureReportChoice | null => {
@@ -40,6 +40,13 @@ export const choiceOf = (
       row['closed'] !== null ? null : row['shown'] === null ? 'new' : 'shown',
   }
 }
+
+/** The strip of an account just read, for the login. */
+export const noticeOf = (
+  db: DatabaseSync,
+  account: { readonly id: string } | null,
+): FailureNotice =>
+  account === null ? null : (choiceOf(db, account.id)?.notice ?? null)
 
 /** Whether an automatic report may leave now. The login's Conta answers for
  * it; on a Casa's device, every Conta that answers for one of `watchers`,

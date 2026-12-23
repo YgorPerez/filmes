@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { requestContext } from '#/platform/form-post'
+import { getRequest } from '@tanstack/react-start/server'
 import { ownerMiddleware, requireOwner } from './owner'
 
 // Her Conta's choice about the Relatórios de falha (#2925): what the strip under the tabs and the switch in Conta
@@ -10,7 +10,7 @@ export const readFailureReportChoice = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const { appFailureReportChoice } = await import('#/platform/operations')
+    const { appFailureReportChoice } = await import('#/platform/owners')
     return appFailureReportChoice(context.owner)
   })
 
@@ -28,7 +28,6 @@ export const saveFailureReportChoice = createServerFn({ method: 'POST' })
   )
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { serveFailureReportChoice } = await import('#/platform/operations')
-    const { http } = requestContext()
-    return serveFailureReportChoice(context.owner, http, data)
+    const { serveFailureReportChoice } = await import('#/platform/owners')
+    return serveFailureReportChoice(context.owner, getRequest(), data)
   })

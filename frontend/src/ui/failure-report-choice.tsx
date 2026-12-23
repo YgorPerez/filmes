@@ -18,17 +18,9 @@ import { Switch } from './shadcn/switch'
 const SWITCH_SPOT = 'relatorios'
 const LINK = 'text-brand-ink underline underline-offset-3'
 
-export function FailureNoticeStrip({
-  state,
-  frame,
-}: {
-  state: 'new' | 'shown'
-  /** The page's column. */
-  frame: string
-}) {
+/** Says once that the strip was on the screen. */
+function useShown(state: 'new' | 'shown') {
   const strip = useRef<HTMLElement>(null)
-  const [closed, setClosed] = useState(false)
-  const queryClient = useQueryClient()
   useEffect(() => {
     const element = strip.current
     if (state !== 'new' || !element) return
@@ -43,6 +35,20 @@ export function FailureNoticeStrip({
     seen.observe(element)
     return () => seen.disconnect()
   }, [state])
+  return strip
+}
+
+export function FailureNoticeStrip({
+  state,
+  frame,
+}: {
+  state: 'new' | 'shown'
+  /** The page's column. */
+  frame: string
+}) {
+  const strip = useShown(state)
+  const [closed, setClosed] = useState(false)
+  const queryClient = useQueryClient()
   if (closed) return null
   const close = () => {
     setClosed(true)
