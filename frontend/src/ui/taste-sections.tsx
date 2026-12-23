@@ -95,6 +95,11 @@ export function TasteGroups({ analysis }: { analysis: TasteAnalysis }) {
   )
 }
 
+/** A Nota as a Pessoa's page has it, 0,5 to 5, in stars. */
+export const Rated = ({ rating, mean }: { rating: number; mean?: boolean }) => (
+  <Stars rating={rating * 2} mean={mean} />
+)
+
 /** One she likes: her mean, how many films, and which. */
 function LikedItem({ label, item }: { label: string; item: TasteItem }) {
   const hidden = item.count - item.films.length
@@ -104,7 +109,7 @@ function LikedItem({ label, item }: { label: string; item: TasteItem }) {
         <span className="text-title-s">{label}</span>
         <Meta
           parts={[
-            <Stars key="media" rating={item.mean * 2} mean />,
+            <Rated key="media" rating={item.mean} mean />,
             filmCount(item.count),
           ]}
         />
@@ -115,7 +120,7 @@ function LikedItem({ label, item }: { label: string; item: TasteItem }) {
             <span className="min-w-0">
               {COMPATIBILITY.film(film.title ?? film.filmId, film.year)}
             </span>
-            <Stars rating={film.rating * 2} />
+            <Rated rating={film.rating} />
           </li>
         ))}
         {hidden > 0 && <li>e mais {filmCount(hidden)}</li>}

@@ -1,7 +1,6 @@
 import type { TasteView } from '@filmes/finder/client'
 import { TASTE_WORDS, type TASTE_GROUPS } from '@filmes/finder/taste-words'
 import {
-  personCompatibility,
   personView,
   tvTitles,
   type Engine,
@@ -11,12 +10,12 @@ import {
 import { isFilm, tasteView } from './taste-view'
 import { reply, missing } from './app-reply'
 import {
+  compatibilityOf,
   peopleFromEngine,
   type People,
   type Acting,
   type TagGroupChoice,
 } from './people'
-import { logEngineError } from './engine'
 import { runFilmAction } from './film-action'
 
 const invalid = () => reply({ error: 'invalid_request' }, 400)
@@ -191,22 +190,20 @@ export async function appTaste(
   if (target !== undefined) return reply(items)
   return reply({
     ...items,
-    ...(await tasteLook(engine, view.output, allowed.output)),
+    ...(await tasteLook(people, view.output, allowed.output)),
   })
 }
 
 /** What her page says beside the titles (#2985): what she likes, what she said and whom she agrees with. A Relato stays
  * on the site: the Casa's TV would read it out to everyone. */
 async function tasteLook(
-  engine: Engine,
+  people: People,
   view: PersonView,
   allowed: readonly string[],
 ): Promise<Omit<TasteView, 'items'>> {
-  const compatibility = await engine.run(
-    personCompatibility({ person: view.person }),
-    { owner: view.person },
-  )
-  if (compatibility.exitCode !== 0) logEngineError(compatibility)
+  const { person } = view
+  const compatibility = await compatibilityOf(people, person, person)
+  const seen = new Set(allowed)
   const { tasteAnalysis } = view
   const names = (group: (typeof TASTE_GROUPS)[number]) =>
     (tasteAnalysis?.[group] ?? []).map(({ label }) =>
@@ -222,9 +219,7 @@ async function tasteLook(
       },
     }),
     said: view.stated
-      .filter(
-        ({ target }) => !target || !isFilm(target) || allowed.includes(target),
-      )
+      .filter(({ target }) => !target || !isFilm(target) || seen.has(target))
       .map((s) => ({
         text: TASTE_WORDS.statement(s.text),
         ...(s.target && {
@@ -234,8 +229,8 @@ async function tasteLook(
           ].join(' '),
         }),
       })),
-    ...(compatibility.exitCode === 0 && {
-      compatibility: compatibility.output.others.map(
+    ...(compatibility && {
+      compatibility: compatibility.others.map(
         ({ name, shared, agreement }) => ({ name, shared, agreement }),
       ),
     }),

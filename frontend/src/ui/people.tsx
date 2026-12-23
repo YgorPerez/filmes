@@ -105,7 +105,12 @@ import type {
   SourceFilms,
 } from '@filmes/engine'
 import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
-import { CompatibilityPart, TasteGroups, TastePart } from './taste-sections'
+import {
+  Rated,
+  CompatibilityPart,
+  TasteGroups,
+  TastePart,
+} from './taste-sections'
 import { TASTE_WORDS } from '@filmes/finder/taste-words'
 import { FavoritePosters } from './favorite-posters'
 import { seenText } from '@filmes/finder/seen-words'
@@ -124,7 +129,6 @@ import {
   weekdayDate,
 } from './dates'
 import { StarScale } from './ds/star-scale'
-import { Stars } from './ds/stars'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { StrengthMark } from './ds/film-header'
@@ -1119,22 +1123,26 @@ function OwnTaste({ slug, page, pending }: Part & { pending: number }) {
   )
 }
 
+/** Why her Notas do not say what she likes yet; null once they are enough. */
+function lackingNotes(page: PersonPage, rated: number, missing: number) {
+  const { notes } = PERSON
+  if (page.ratings === null) return notes.noDatabase
+  if (page.ratings.length === 0) return notes.empty(true, page.name)
+  return missing > 0 ? notes.toGoal(rated, missing) : null
+}
+
 /** What her Notas say she likes, or how many are missing for it. */
 function Likes({ slug, page }: Part) {
   const { notes } = PERSON
-  const { ratings, tasteAnalysis } = page
-  const rated = page.progress?.rated ?? ratings?.length ?? 0
+  const rated = page.progress?.rated ?? page.ratings?.length ?? 0
   const missing = (page.progress?.needed ?? 0) - rated
+  const lacking = lackingNotes(page, rated, missing)
   return (
     <TastePart own id="gosta" title={TASTE_WORDS.likes.title}>
-      {ratings === null && <p className="text-fg-2">{notes.noDatabase}</p>}
-      {ratings?.length === 0 && (
-        <p className="text-fg-2">{notes.empty(true, page.name)}</p>
+      {lacking && <p className="text-fg-2">{lacking}</p>}
+      {rated > 0 && page.tasteAnalysis && (
+        <TasteGroups analysis={page.tasteAnalysis} />
       )}
-      {rated > 0 && missing > 0 && (
-        <p className="text-fg-2">{notes.toGoal(rated, missing)}</p>
-      )}
-      {rated > 0 && tasteAnalysis && <TasteGroups analysis={tasteAnalysis} />}
       <div className="flex flex-wrap items-center gap-2">
         <AppLink
           href={RATING_MODE_PATH}
@@ -1615,7 +1623,7 @@ function NotesList({
             <FilmTitle title={title} />
             <Meta
               parts={[
-                <Stars key="nota" rating={r.rating * 2} />,
+                <Rated key="nota" rating={r.rating} />,
                 shortDate(r.date),
                 (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
                   ? 'Nota calculada pelos episódios'
@@ -2185,7 +2193,7 @@ function Seen({ slug, page }: Part) {
             </AppLink>
             <Meta
               parts={[
-                s.rating !== null && <Stars key="nota" rating={s.rating * 2} />,
+                s.rating !== null && <Rated key="nota" rating={s.rating} />,
                 ...dates(s),
                 seenSource(s),
               ]}

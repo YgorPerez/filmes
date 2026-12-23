@@ -1418,7 +1418,7 @@ export async function personPage(
       people.tagGroups(),
       people.sessions(person),
       people.taste(person),
-      people.compatibility(person, owner.person),
+      compatibilityOf(people, person, owner.person),
       people.progress(person),
       people.withPosters(view.output.favorites),
     ])
@@ -1431,7 +1431,6 @@ export async function personPage(
     return null
   }
   if (taste.exitCode !== 0) logEngineError(taste)
-  if (compatibility.exitCode !== 0) logEngineError(compatibility)
   const { imports, warning: _warning, ...page } = view.output
   const viewer = { person: owner.person, name: owner.name, admin: owner.admin }
   const keepers =
@@ -1448,7 +1447,7 @@ export async function personPage(
     sessions: sessions.output,
     imported: imports.length > 0,
     likes: taste.exitCode === 0 ? taste.output : null,
-    compatibility: compatibility.exitCode === 0 ? compatibility.output : null,
+    compatibility,
     ratingMode: progress.exitCode === 0 && callsRatingMode(progress.output),
     ...(progress.exitCode === 0 && {
       progress: {
@@ -1460,6 +1459,18 @@ export async function personPage(
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)
   return access && { ...read, access }
+}
+
+/** Whom she agrees with, as `viewer` may see it; null when the engine cannot say (the page does without). */
+export async function compatibilityOf(
+  people: Pick<People, 'compatibility'>,
+  person: string,
+  viewer: string,
+): Promise<Compatibility | null> {
+  const compatibility = await people.compatibility(person, viewer)
+  if (compatibility.exitCode === 0) return compatibility.output
+  logEngineError(compatibility)
+  return null
 }
 
 /** Her keepers, for her own page; undefined when the engine cannot say (the page does without). */
