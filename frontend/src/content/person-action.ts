@@ -1070,15 +1070,16 @@ export function parseNewPerson(
   return { name: typed.name, aliases, owner: true, email: typed.email }
 }
 
-// What the Histórico's forms post (`POST /historico/enviar`, #1743, map #1740) and what the page hears back in its query:
+// What the Diário's forms post (`POST /historico/enviar`, #1743, map #1740) and what the page hears back in its query:
 // `?feito=` what was done, or `?erro=` why not, and `?aviso=` when a change kept here did not reach Trakt. An app watch
 // (`origem=app`) is edited or removed by its fato_id, and so is a watch her connected Trakt gave (`origem=trakt`, #1745:
 // only its day and Nota); a Diário entry became an app watch (#1744). A Sessão's watch (`origem=sessao`, map #1740) only
 // takes "só eu", and is never removed here. Shared by the page and the server (`platform/history.ts`), so nothing here
 // imports the engine.
 
-export const HISTORY_PATH = '/historico'
-export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
+/** Her Diário (#2983); `/historico` leads here. */
+export const HISTORY_PATH = '/diario'
+export const HISTORY_SEND_PATH = '/historico/enviar'
 
 /** Where an editable watch lives: her file's `## Já vistos` (a Diário entry too, #1744), her connected Trakt (#1745), or a
  * Sessão she was in (only its "só eu"). */
@@ -1174,16 +1175,6 @@ export const isHistoryRefusal = within(HISTORY_REFUSALS)
 const HISTORY_WARNINGS = ['trakt', 'reconectar'] as const
 export type HistoryWarning = (typeof HISTORY_WARNINGS)[number]
 export const isHistoryWarning = within(HISTORY_WARNINGS)
-
-/** The origin of an editable item, by its source; none for an import's other than Trakt's. */
-export const originOf = (kind: string): HistoryOrigin | null =>
-  kind === 'app'
-    ? 'app'
-    : kind === 'trakt'
-      ? 'trakt'
-      : kind === 'session'
-        ? 'sessao'
-        : null
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their forms post (`REACTIONS_SEND_PATH`) and what the
 // page hears back in `?reacao=`. The read a page's loader makes is in `reactions.ts`. A watch that was an entry of the

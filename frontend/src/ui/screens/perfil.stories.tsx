@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { YOU_BACK } from '../dates'
-import { ProfileHistory } from '../history'
+import { ProfileDiary } from '../diary-grid'
 import {
   FollowButton,
   ProfileFavorites,
@@ -17,7 +17,7 @@ import {
 } from './social-samples.fixture'
 
 // `/u/$handle`, Olga's Perfil as Bruno sees it (#594): her Favoritos,
-// Listas and Histórico, and Seguir, in Bruno's shell under Amigos.
+// Listas and Diário, and Seguir, in Bruno's shell under Amigos.
 
 export default {
   title: 'Screens/Perfil',
@@ -32,9 +32,9 @@ export default {
     back: { href: '/amigos', label: 'Amigos' },
     profile: SAMPLE_PROFILE,
     history: (
-      <ProfileHistory
+      <ProfileDiary
         handle={SAMPLE_PROFILE.handle}
-        history={{
+        diary={{
           items: HISTORY,
           counts: { films: 214, viewings: 231, shows: 6 },
           more: false,

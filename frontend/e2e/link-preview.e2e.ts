@@ -257,7 +257,7 @@ test('a bot sees the name card on a name page', async ({
   expect(jpeg.length).toBeLessThan(300_000)
 })
 
-// A watch of her Histórico, the old Diário entry (#2000): "Ulla viu X" with her Nota, never what she wrote; her "só eu"
+// A watch of her Diário (#2000): "Ulla viu X" with her Nota, never what she wrote; her "só eu"
 // watch is a 404 with the default card. What the card draws is the platform test's (`src/platform/history-card.test.ts`).
 test('a bot sees the card of a public watch, and the default card of a "só eu" one', async ({
   page,
@@ -286,7 +286,7 @@ test('a bot sees the card of a public watch, and the default card of a "só eu" 
   expect(meta.get('og:title')).toBe('Ulla viu O Farol de Areia')
   const description = meta.get('og:description') ?? ''
   expect(description).toBe(
-    '4 de 5 estrelas · O Farol de Areia (2012) no Histórico de Ulla',
+    '4 de 5 estrelas · O Farol de Areia (2012) no Diário de Ulla',
   )
   expect(meta.get('og:url')).toBe(`${baseURL}${pathOf('tt9000101')}`)
   expect(meta.get('og:image:alt')).toBe(

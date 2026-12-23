@@ -1566,8 +1566,8 @@ type OwnTabProps = {
 }
 
 /** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
- * her Favoritos, her Notas, the open questions and Já vistos,
- * then her Programas. O que você disse: her Vetos, Declarados and Relatos,
+ * her Favoritos, her Notas, the open questions,
+ * then her Programas; what she saw is her Diário (#2983). O que você disse: her Vetos, Declarados and Relatos,
  * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped
  * and her package. Conta: her name, her Perfil, her browsers' Avisos
  * (#1364), who keeps her, whom she blocks, and last, apart, Excluir minha
@@ -1611,10 +1611,9 @@ function TasteTab({
   return (
     <div className={column}>
       <Glance page={page} pending={pending} taste={taste} />
-      <Contents page={page} />
       {favorites}
       {notes}
-      <Taste slug={slug} page={page} vetoes={false} />
+      <Questions slug={slug} page={page} />
       {programs}
     </div>
   )
@@ -2178,20 +2177,6 @@ const seenOf = (page: PersonPage) =>
 const hasReports = (page: PersonPage) =>
   page.person !== page.viewer.person || page.reports.length > 0
 
-/** The fichas of her taste with how many each holds: what Meu gosto's
- * glance and contents count. */
-function tasteParts(page: PersonPage) {
-  return [
-    ['perguntas', PERSON.questions.title, page.openQuestions.length],
-    ['vetos', PERSON.vetoes.title, page.vetoes.length],
-    ['declarados', PERSON.stated.title, page.stated.length],
-    ...(hasReports(page)
-      ? [['relatos', PERSON.reports.title, page.reports.length] as const]
-      : []),
-    ['vistos', PERSON.seen.title, page.watched?.films ?? seenOf(page).length],
-  ] as const
-}
-
 /** The one next step of Meu gosto's opening ficha, and where it leads:
  * the queue, then Notas to the goal, then the open questions, else a
  * Sessão. The connector is not here (#1044): someone who comes to log
@@ -2253,67 +2238,30 @@ function Glance({
   )
 }
 
-/** Meu gosto's fichas that hold something, as a row of links with how
- * many: the page is long, and the Dono comes for one of them. The Vetos,
- * Declarados and Relatos are in Você disse, which counts them on its tab
- * (#1300, #2834). */
-function Contents({ page }: { page: PersonPage }) {
-  const entries = tasteParts(page).filter(([id, , n]) => n > 0 && !SAID.has(id))
-  if (entries.length === 0) return null
-  return (
-    <nav aria-label={PERSON.contents}>
-      <ul className="flex flex-wrap gap-xs">
-        {entries.map(([id, title, n]) => (
-          <li key={id}>
-            <AppLink
-              href={`#${id}`}
-              className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
-            >
-              {title} <span className="text-ink-2 tabular-nums">{n}</span>
-            </AppLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
 /** What she said: the count on the tab Você disse (#2834). */
 const saidCount = (page: PersonPage) =>
-  tasteParts(page)
-    .filter(([id]) => SAID.has(id))
-    .reduce((sum, [, , n]) => sum + n, 0)
+  page.vetoes.length +
+  page.stated.length +
+  (hasReports(page) ? page.reports.length : 0)
 
 /** The fichas the Afinar fold holds. */
 const REFINE = new Set(['declarados', 'relatos', 'acesso'])
 
-/** The fichas of Meu gosto's O que você disse (#1300). */
-const SAID = new Set(['vetos', 'declarados', 'relatos'])
-
-/** What the Dono acts on, in that order (#273): the open questions (only
- * when there is one), the Vetos (always: the strongest thing she can say;
- * on Meu gosto, in O que você disse), the Já vistos without a Nota. */
-function Taste({
-  slug,
-  page,
-  vetoes = true,
-}: {
-  slug: string
-  page: PersonPage
-  vetoes?: boolean
-}) {
+/** The open questions, only with one, or right after the last one left: it says so there. */
+function Questions({ slug, page }: Part) {
   const { spot } = useContext(PostedAt)
-  const posted = spot
+  if (page.openQuestions.length === 0 && spot !== 'perguntas') return null
+  return <OpenQuestions slug={slug} page={page} />
+}
+
+/** What the Dono acts on, on another Pessoa's page, in that order (#273): the open questions, the Vetos (always: the
+ * strongest thing she can say), the Já vistos without a Nota, a plain slip even while empty, like the Vetos: its add
+ * fold is the one step to a Já visto. */
+function Taste({ slug, page }: Part) {
   return (
     <>
-      {/* Only with a question, or right after the last one left: it
-          says so there. */}
-      {(page.openQuestions.length > 0 || posted === 'perguntas') && (
-        <OpenQuestions slug={slug} page={page} />
-      )}
-      {vetoes && <Vetoes slug={slug} page={page} />}
-      {/* A plain slip even while empty, like the Vetos: its add fold is
-          the one step to a Já visto (#273). */}
+      <Questions slug={slug} page={page} />
+      <Vetoes slug={slug} page={page} />
       <Seen slug={slug} page={page} />
     </>
   )
@@ -2811,9 +2759,7 @@ function Seen({ slug, page }: Part) {
       id="vistos"
       title={seen.title}
       aside={page.watched ? seenText(page.watched) : countOf(items)}
-      lead={
-        page.person === page.viewer.person ? seen.ownLead : seen.lead(page.name)
-      }
+      lead={seen.lead(page.name)}
     >
       <SpotStatus id="vistos" />
       <TopList items={items} spot="vistos" empty={seen.empty}>
