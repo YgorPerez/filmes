@@ -58,6 +58,8 @@ const MIGRATIONS: readonly string[] = [
   `,
   // Why a Falha waits or could not be repeated (#2933): words of a fixed list.
   'ALTER TABLE failures ADD COLUMN lacking TEXT',
+  // Whether the server itself or a Conta ever reported it (#2923).
+  'ALTER TABLE failures ADD COLUMN vouched INTEGER NOT NULL DEFAULT 0',
 ]
 
 const open = (path: string) => {

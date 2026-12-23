@@ -29,6 +29,10 @@ export interface Failure extends FailureSignature {
   readonly count: number
   /** Contas among the reports still kept: 30 days. */
   readonly accounts: number
+  /** The server itself or a Conta reported it, once at least, and it stays
+   * so after the reports are gone. False with nameless reports only: a
+   * visitor's, or a child's, which looks the same. */
+  readonly vouched: boolean
   readonly firstVersion: string | null
   readonly lastVersion: string | null
   readonly firstOn: string
@@ -39,16 +43,21 @@ const FAILURES = `
   SELECT id, signature, state, fixed_in AS fixedIn, lacking, count,
     (SELECT COUNT(DISTINCT account) FROM reports WHERE failure = failures.id) AS accounts,
     first_version AS firstVersion, last_version AS lastVersion,
-    first_on AS firstOn, last_on AS lastOn
+    first_on AS firstOn, last_on AS lastOn, vouched
   FROM failures`
 
 const failureOf = ({
   signature,
   lacking,
+  vouched,
   ...row
 }: Record<string, SQLOutputValue>): Failure => ({
   ...(JSON.parse(String(signature)) as FailureSignature),
-  ...(row as unknown as Omit<Failure, keyof FailureSignature | 'lacking'>),
+  ...(row as unknown as Omit<
+    Failure,
+    keyof FailureSignature | 'lacking' | 'vouched'
+  >),
+  vouched: vouched === 1,
   lacking:
     lacking === null ? [] : (JSON.parse(String(lacking)) as FailureLack[]),
 })

@@ -87,6 +87,7 @@ test('equal failures are one, whatever the title, the Conta and the browser’s 
     fixedIn: null,
     count: 4,
     accounts: 2,
+    vouched: true,
     firstVersion: V1,
     lastVersion: V3,
     firstOn: '2026-11-20',
@@ -106,6 +107,35 @@ test('equal failures are one, whatever the title, the Conta and the browser’s 
     ['Lia Nova', one!.id],
   ])
   expect(await f.ok(failure(one!.id + 1), {}, admin)).toBeNull()
+})
+
+test('a failure says whether the server or a Conta ever reported it, or only someone nameless', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const lia = await signUp(f, 'lia-sub', 'Lia Nova')
+  const { failure: id } = await keep(f)
+  const vouched = async (number = id, day?: string) =>
+    (await f.ok(failure(number), day ? { FILMES_HOJE: day } : {}, admin))!
+      .vouched
+  expect(await vouched()).toBe(false)
+  // A child's says nothing of the Conta that keeps her: it looks a visitor's.
+  await f.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2016 }),
+    {},
+    { owner: 'bruno' },
+  )
+  await f.ok(
+    keepFailureReport({ watchers: ['teo'], report: REPORT }),
+    {},
+    lia.as,
+  )
+  expect(await vouched()).toBe(false)
+  await keep(f, { film: 'tt9000301' }, lia.as)
+  await keep(f)
+  expect(await vouched()).toBe(true)
+  expect(await vouched(id, '2027-03-01')).toBe(true)
+  const server = { client: 'server', operation: 'request', code: 'error' }
+  expect(await vouched((await keep(f, server)).failure)).toBe(true)
 })
 
 test('another client, code or browser engine is another failure, and the one that reached more Contas comes first', async () => {

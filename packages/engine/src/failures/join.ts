@@ -120,12 +120,14 @@ function versionsOf({ client, version }: FailureReport, known: Known) {
 /** Counts `report` in its Falha, a new one when none is equal. Null when it
  * would be the day's one too many new Falha: with invented codes, a flood
  * would fill the disk and the admins' phones. The button's are counted
- * apart: neither flood keeps the other out. */
+ * apart: neither flood keeps the other out. `vouched`: the server itself or
+ * a Conta reports it. */
 export const joinFailure = (
   db: DatabaseSync,
   report: FailureReport,
   today: string,
   newPerDay: number,
+  vouched: boolean,
 ): { failure: number; news: FailureNews | null } | null => {
   const said = signatureOf(report)
   const signature = JSON.stringify(said)
@@ -146,10 +148,10 @@ export const joinFailure = (
       db
         .prepare(
           `INSERT INTO failures
-             (signature, state, count, first_version, last_version, first_on, last_on)
-           VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3)`,
+             (signature, state, count, first_version, last_version, first_on, last_on, vouched)
+           VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3, ?5)`,
         )
-        .run(signature, version, today, times).lastInsertRowid,
+        .run(signature, version, today, times, Number(vouched)).lastInsertRowid,
     )
     const news = { ...said, failure, state: 'new', version } as const
     return { failure, news: { ...news, fixedIn: null } }
@@ -164,8 +166,17 @@ export const joinFailure = (
   db.prepare(
     `UPDATE failures SET state = ?1, count = count + ?2,
        lacking = CASE WHEN state = ?1 THEN lacking END,
-       first_version = ?3, last_version = ?4, last_on = ?5 WHERE id = ?6`,
-  ).run(returned ? 'returned' : known.state, times, first, last, today, id)
+       first_version = ?3, last_version = ?4, last_on = ?5,
+       vouched = max(vouched, ?7) WHERE id = ?6`,
+  ).run(
+    returned ? 'returned' : known.state,
+    times,
+    first,
+    last,
+    today,
+    id,
+    Number(vouched),
+  )
   return {
     failure: id,
     news: returned
