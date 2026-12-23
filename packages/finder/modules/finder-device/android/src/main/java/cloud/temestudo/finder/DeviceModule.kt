@@ -483,7 +483,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
      * nothing the server says of it signs this device out.
      */
     private fun tellFailure(input: JSONObject, promise: Promise) = worker.execute {
-        val watchers = input.optJSONArray("watchers")?.strings().orEmpty()
+        val watchers = input.optJSONArray("watchers")?.everyString().orEmpty()
         val guest = input.optBoolean("guest")
         input.optString("running").takeIf { it.isNotEmpty() }?.let { bundle ->
             AppCrashes.running(bundle)

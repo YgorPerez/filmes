@@ -148,7 +148,7 @@ class WaitingFailuresTest {
         return closed
     }
 
-    private fun places(report: JSONObject) = report.getJSONArray("stack").strings()
+    private fun places(report: JSONObject) = report.getJSONArray("stack").everyString()
 
     @Test fun aCrashIsToldOnTheNextOpeningWithItsPlaceAndNotItsWords() {
         val error = RuntimeException("tt9000101", IllegalStateException("https://private.test/?token=1"))

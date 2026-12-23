@@ -89,7 +89,7 @@ class EpisodeDownloadTest {
         assertEquals("download", first.getString("operation"))
         assertEquals("tt9050701", first.getString("film"))
         assertEquals("tt9050713", first.getString("episodeId"))
-        assertTrue(first.getJSONArray("stack").strings().any { it.startsWith("cloud.temestudo.finder.PhoneDownloads.") })
+        assertTrue(first.getJSONArray("stack").everyString().any { it.startsWith("cloud.temestudo.finder.PhoneDownloads.") })
         told.clear()
         status = 500
         queue(playable = true).retry("bruno", "tt9050713", token)

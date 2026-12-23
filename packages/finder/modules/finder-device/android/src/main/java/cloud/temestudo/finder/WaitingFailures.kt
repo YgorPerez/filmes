@@ -36,7 +36,7 @@ internal class WaitingFailures(private val records: DeviceRecords) {
 
     private fun JSONObject.rows() = optJSONArray("rows")?.let { all -> List(all.length()) { all.getJSONObject(it) } }.orEmpty()
     private fun JSONObject.keep(rows: List<JSONObject>) = put("rows", JSONArray(rows))
-    private fun JSONObject.people() = getJSONArray("people").strings()
+    private fun JSONObject.people() = getJSONArray("people").everyString()
 
     /** What tells one login from the next: the Casa's token, and the number this phone's sign-in got. */
     private fun owner(login: Login) = when (login) {
@@ -118,4 +118,5 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     }
 }
 
-internal fun JSONArray.strings() = List(length()) { getString(it) }
+/** Not `strings`: that would win over the private one of `PlayerDetails`, which takes a missing list. */
+internal fun JSONArray.everyString() = List(length()) { getString(it) }
