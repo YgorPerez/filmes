@@ -68,6 +68,8 @@ Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licen
 
 ## Canais Android (#1866)
 
+Um lançamento toma antes a trava deste PC (`pnpm finder:release lock <quem>`), que a rotina das Falhas também usa: `docs/agents/failure-routine.md`.
+
 O [APK estável](https://finder.temestudo.cloud/android/estavel/Finder.apk) e o [APK de teste](https://finder.temestudo.cloud/android/teste/Finder.apk) têm páginas permanentes com o histórico [estável](https://finder.temestudo.cloud/android/estavel/) e [de teste](https://finder.temestudo.cloud/android/teste/). Cada canal começa vazio (404). As páginas incluem versões anteriores de teste e ligam cada APK ao código correspondente. Os canais compartilham pacote, certificado e sequência crescente de códigos de versão. Para voltar ao estável, espere uma versão mais nova.
 
 Rode os comandos na pasta deste pacote com as ferramentas de compilação 36.0.0 do SDK. Aumente os dois campos de versão em `app-version.json`. Compile em ambiente privado com as quatro variáveis de assinatura originais. Mantenha as chaves fora do repositório. Remova as variáveis de assinatura antes de preparar a distribuição. Forneça o APK completo anterior de origem confiável e o arquivo completo de fontes revisado à parte, conforme a seção sobre origem. Nunca empacote um diretório de trabalho. O único `*.pem` aceito no arquivo de fontes é o certificado público `packages/finder/certs/updates.pem`, igual ao deste checkout. As verificações automáticas não comprovam que o arquivo está completo nem detectam todos os segredos.

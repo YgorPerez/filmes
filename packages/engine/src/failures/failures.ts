@@ -4,7 +4,10 @@ import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { isVersion } from './fields.ts'
 import {
+  FAILURE_LACKS,
   FAILURE_STATES,
+  type FailureLack,
+  type FailureNews,
   type FailureSignature,
   type FailureState,
 } from './join.ts'
@@ -19,6 +22,8 @@ export interface Failure extends FailureSignature {
   readonly state: FailureState
   /** The version of its last fix, kept when it comes back. */
   readonly fixedIn: string | null
+  /** What stopped it from being repeated, or who it waits for. */
+  readonly lacking: readonly FailureLack[]
   /** Every time it failed, also the ones whose report was not kept or is
    * gone. */
   readonly count: number
@@ -31,7 +36,7 @@ export interface Failure extends FailureSignature {
 }
 
 const FAILURES = `
-  SELECT id, signature, state, fixed_in AS fixedIn, count,
+  SELECT id, signature, state, fixed_in AS fixedIn, lacking, count,
     (SELECT COUNT(DISTINCT account) FROM reports WHERE failure = failures.id) AS accounts,
     first_version AS firstVersion, last_version AS lastVersion,
     first_on AS firstOn, last_on AS lastOn
@@ -39,10 +44,13 @@ const FAILURES = `
 
 const failureOf = ({
   signature,
+  lacking,
   ...row
 }: Record<string, SQLOutputValue>): Failure => ({
   ...(JSON.parse(String(signature)) as FailureSignature),
-  ...(row as unknown as Omit<Failure, keyof FailureSignature>),
+  ...(row as unknown as Omit<Failure, keyof FailureSignature | 'lacking'>),
+  lacking:
+    lacking === null ? [] : (JSON.parse(String(lacking)) as FailureLack[]),
 })
 
 const failureById = (db: DatabaseSync, id: number) => {
@@ -89,9 +97,10 @@ const SETTABLE: readonly FailureState[] = FAILURE_STATES.filter(
 )
 
 /** What an admin may say of a Falha; `fixed` says in which version. */
-export type FailureChange =
+export type FailureChange = { readonly lacking?: readonly FailureLack[] } & (
   | { readonly state: 'fixed'; readonly version: string }
   | { readonly state: Exclude<FailureState, 'fixed' | 'returned'> }
+)
 
 /** Sets the state of a Falha, for an admin; the Falha as it is now. */
 export const setFailureState = Effect.fnUntraced(function* (
@@ -105,12 +114,45 @@ export const setFailureState = Effect.fnUntraced(function* (
   const version = change.state === 'fixed' ? change.version : null
   if (version !== null && !isVersion(version))
     return yield* engineError('invalid_usage', `versão inválida: '${version}'`)
+  const { lacking = [] } = change
+  if (!lacking.every((word) => FAILURE_LACKS.includes(word)))
+    return yield* engineError('invalid_usage', 'falta inválida')
   const { today } = yield* Run
   const now = yield* withReports(today, (db) => {
     db.prepare(
-      'UPDATE failures SET state = ?, fixed_in = COALESCE(?, fixed_in) WHERE id = ?',
-    ).run(state, version, id)
+      'UPDATE failures SET state = ?, fixed_in = COALESCE(?, fixed_in), lacking = ? WHERE id = ?',
+    ).run(
+      state,
+      version,
+      lacking.length > 0 ? JSON.stringify(lacking) : null,
+      id,
+    )
     return failureById(db, id)
   })
   return now ?? (yield* engineError('not_found', `não há Falha ${id}`))
+})
+
+/** What the admins are told of a Falha as it is now (`sendFailureNews`). */
+export const failureNews = ({
+  id,
+  lastVersion,
+  client,
+  operation,
+  code,
+  engine,
+  button,
+  state,
+  fixedIn,
+  lacking,
+}: Failure): FailureNews => ({
+  client,
+  operation,
+  code,
+  engine,
+  button,
+  failure: id,
+  state,
+  version: lastVersion,
+  fixedIn,
+  lacking,
 })

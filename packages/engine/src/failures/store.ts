@@ -56,6 +56,8 @@ const MIGRATIONS: readonly string[] = [
     image BLOB NOT NULL
   ) STRICT;
   `,
+  // Why a Falha waits or could not be repeated (#2933): words of a fixed list.
+  'ALTER TABLE failures ADD COLUMN lacking TEXT',
 ]
 
 const open = (path: string) => {

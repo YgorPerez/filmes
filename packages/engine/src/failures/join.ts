@@ -17,6 +17,21 @@ export const FAILURE_STATES = [
 ] as const
 export type FailureState = (typeof FAILURE_STATES)[number]
 
+/** What stopped a Falha from being repeated, or `owner`: it waits for her.
+ * The row outlives the reports, so it takes these words and no others. */
+export const FAILURE_LACKS = [
+  'file',
+  'browser',
+  'app',
+  'device',
+  'network',
+  'account',
+  'server',
+  'steps',
+  'owner',
+] as const
+export type FailureLack = (typeof FAILURE_LACKS)[number]
+
 /** What makes two reports the same Falha, as the row keeps it. A part no
  * report had before is left out while it is undefined: the ones already kept
  * go on matching. */
@@ -72,14 +87,15 @@ const isLater = (
     ? version > than
     : version.localeCompare(than, 'en', { numeric: true }) > 0
 
-/** What an admin is told at once: a Falha never seen, or a fixed one that
- * came back. */
+/** What an admin is told at once: a Falha never seen, a fixed one that came
+ * back, or where the hourly routine left one (#2933). */
 export interface FailureNews extends FailureSignature {
   readonly failure: number
-  readonly state: 'new' | 'returned'
+  readonly state: FailureState
   readonly version: string | null
   /** The version that should have fixed it. */
   readonly fixedIn: string | null
+  readonly lacking?: readonly FailureLack[]
 }
 
 interface Known {
@@ -146,8 +162,9 @@ export const joinFailure = (
     isLater(report.client, version, fixedIn)
   const { first, last } = versionsOf(report, known)
   db.prepare(
-    `UPDATE failures SET state = ?, count = count + ?,
-       first_version = ?, last_version = ?, last_on = ? WHERE id = ?`,
+    `UPDATE failures SET state = ?1, count = count + ?2,
+       lacking = CASE WHEN state = ?1 THEN lacking END,
+       first_version = ?3, last_version = ?4, last_on = ?5 WHERE id = ?6`,
   ).run(returned ? 'returned' : known.state, times, first, last, today, id)
   return {
     failure: id,

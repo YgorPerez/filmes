@@ -1,0 +1,521 @@
+// The way of one Falha through the routine (#2933), a phase at a time, from the report to "corrigida". The agent has
+// a part in one of them; the others are this script's, and each looks at the facts again before it acts.
+
+import { join } from 'node:path'
+import type { FailureLack } from '@filmes/engine'
+import type { AgentRun, Outcome } from './agent.ts'
+import {
+  changeProblems,
+  checksState,
+  leaks,
+  mergeProblems,
+  privateWords,
+  type Change,
+} from './gate.ts'
+import { OWNER, type GitHub, type Published } from './github.ts'
+import type { Proof } from './proof.ts'
+import type { Release } from '../finder-release.ts'
+import { discard } from './sandbox.ts'
+import type { Job, State } from './state.ts'
+import type { Repository } from './workspace.ts'
+
+const MINUTE = 60_000
+const TRIES = 3
+const ROUNDS = 3
+const RETURNS = 2
+/** How long one run waits for GitHub, and how long before the owner hears. */
+const WAIT_MS = 75 * MINUTE
+const LATE_MS = 6 * 60 * MINUTE
+const VERSION_FILE = 'packages/finder/app-version.json'
+
+/** What the steps reach, which a test replaces. */
+export type World = {
+  state: State
+  /** `failures.ts`, with the routine's own folder of cases. */
+  failures: (...argv: string[]) => Promise<{ exit: number; out: string }>
+  workspace: Repository
+  github: Omit<GitHub, 'token'>
+  agent: (run: Omit<AgentRun, 'login'>) => Promise<Outcome | null>
+  prove: (
+    workspace: Repository,
+    folder: string,
+    fix: { base: string; fix: string; changes: Change[] },
+  ) => Promise<Proof>
+  /** The version the live site says it is, or null. */
+  live: () => Promise<string | null>
+  /** Whether the live site passes the deploy's own check. */
+  siteWorks: () => Promise<boolean>
+  release: Release
+  /** Names of this machine's user. */
+  user: readonly string[]
+  now: () => number
+  wait: (ms: number) => Promise<void>
+}
+
+/** Goes on at once, waits for the next run, or is over. */
+type Next = 'on' | 'later' | 'over'
+
+type Kept = Parameters<typeof privateWords>[0]
+
+/** What `failures.ts` printed. */
+async function asked(world: World, ...argv: string[]) {
+  const { exit, out } = await world.failures(...argv)
+  if (exit !== 0) throw new Error(`failures ${argv[0]}: exit ${exit}`)
+  return out
+}
+
+const tell = (
+  world: World,
+  failure: number,
+  state: string,
+  lacking: readonly FailureLack[],
+) =>
+  asked(
+    world,
+    'state',
+    String(failure),
+    state,
+    '--tell',
+    ...(lacking.length > 0 ? ['--lacking', lacking.join(',')] : []),
+  )
+
+/** How the release's lock names it. */
+const holderOf = ({ failure }: Job) => `failure ${failure}`
+
+/** Leaves it with the owner: it waits by its PR, when there is one. */
+async function toOwner(world: World, job: Job): Promise<Next> {
+  if (!job.told) await tell(world, job.failure, 'investigating', ['owner'])
+  job.told = true
+  if (job.native) world.release.free(holderOf(job))
+  if (job.pr === null) return 'over'
+  job.phase = 'blocked'
+  return 'later'
+}
+
+/** A case with nothing left to repeat it from. */
+export async function notRepeated(
+  world: World,
+  failure: number,
+  lacking: readonly FailureLack[],
+): Promise<Next> {
+  await tell(
+    world,
+    failure,
+    'not_repeated',
+    lacking.length > 0 ? lacking : ['steps'],
+  )
+  return 'over'
+}
+
+/** Text for a public page: no mention, link or mark-up of its own. */
+const quoted = (text: string) =>
+  `\`\`\`text\n${text.replaceAll('`', '’')}\n\`\`\``
+
+const bodyOf = (summary: string, explanation: string, tests: string[]) =>
+  [
+    '## Problem\n',
+    summary,
+    '\n## Cause and fix\n',
+    quoted(explanation),
+    '\n## Verification\n',
+    'The hourly routine ran these before the fix, where they fail, and after it, where they pass:\n',
+    quoted(tests.join('\n')),
+    '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)',
+  ].join('\n')
+
+/** One answer of the agent, judged: the reason it goes back, or null. */
+async function judged(
+  world: World,
+  job: Job,
+  { explanation }: Outcome,
+  { secrets, summary }: { secrets: string[]; summary: string },
+): Promise<string | null> {
+  const { workspace } = world
+  const base = job.base!
+  const layer = world.state.at('work')
+  const fix = await workspace.commitOf(
+    { checkout: workspace.checkout, layer },
+    base,
+    `${job.title}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`,
+  )
+  const changes = await workspace.changes(base, fix)
+  const problems = changeProblems(changes)
+  const published = [
+    explanation,
+    ...changes.map(({ path, added }) => `${path}\n${added}`),
+  ]
+  if (published.some((text) => leaks(text, secrets)))
+    problems.push(
+      'the change or the explanation says something of the report that is private (a title, a name, a file, an address)',
+    )
+  if (problems.length > 0) return problems.join('\n')
+  const proof = await world.prove(workspace, world.state.at('proof'), {
+    base,
+    fix,
+    changes,
+  })
+  if (proof.problems.length > 0) return proof.problems.join('\n\n')
+  job.fix = fix
+  job.head = fix
+  job.proof = { commit: fix, tests: proof.tests }
+  job.native = proof.native
+  job.body = bodyOf(summary, explanation, proof.tests)
+  return null
+}
+
+/** What the agent is given of the report, and what must not leave with it. */
+async function caseOf(world: World, report: string) {
+  const { folder, play, playable, untrusted } = JSON.parse(
+    await asked(world, 'prepare', report),
+  ) as {
+    folder: string
+    play: object
+    playable: boolean
+    untrusted: { unmatched: { what: string; here: string | null }[] }
+  }
+  const { data } = (
+    JSON.parse(await asked(world, 'show', report)) as {
+      untrusted: { data: Kept }
+    }
+  ).untrusted
+  return {
+    folder,
+    known: {
+      secrets: [...privateWords(data), ...world.user],
+      summary: await asked(world, 'summary', report),
+    },
+    evidence: [
+      await asked(world, 'show', report, '--fenced'),
+      '',
+      `The case here: ${JSON.stringify({ play, playable })}`,
+      // Words of `failure-case.ts`, without the report's own beside them.
+      `Not as reported: ${untrusted.unmatched.map(({ what }) => what).join(', ') || 'nothing'}`,
+    ].join('\n'),
+  }
+}
+
+/** A new layer over the clone, with the last try's changes. */
+async function layerFor({ state, workspace }: World, job: Job) {
+  const layer = state.at('work')
+  discard(layer)
+  const sandbox = { checkout: workspace.checkout, layer }
+  if (job.fix !== null) {
+    const paths = (await workspace.changes(job.base!, job.fix))
+      .filter(({ status }) => status !== 'D')
+      .map(({ path }) => path)
+    await workspace.place(job.fix, paths, sandbox)
+  }
+  return sandbox
+}
+
+/** The agent once; null when its answer goes back to it. */
+async function round(
+  world: World,
+  job: Job,
+  { known, ...given }: Awaited<ReturnType<typeof caseOf>>,
+  sandbox: AgentRun['sandbox'],
+): Promise<Next | null> {
+  const outcome = await world.agent({
+    ...given,
+    sandbox,
+    report: job.report,
+    feedback: job.feedback,
+  })
+  if (outcome === null) throw new Error('the agent gave no answer')
+  if (outcome.outcome === 'not_repeated' && job.pr === null)
+    return notRepeated(world, job.failure, outcome.lacking)
+  if (outcome.outcome !== 'fixed') return toOwner(world, job)
+  job.feedback = await judged(world, job, outcome, known)
+  if (job.feedback === null) {
+    job.phase = 'proved'
+    return 'on'
+  }
+  world.state.save(job)
+  return null
+}
+
+async function investigate(world: World, job: Job): Promise<Next> {
+  const { state, workspace } = world
+  if (job.tries >= TRIES) return toOwner(world, job)
+  job.tries += 1
+  state.save(job)
+  job.base = await workspace.update(job.base ?? undefined)
+  await asked(world, 'state', String(job.failure), 'investigating')
+  const [given, sandbox] = await Promise.all([
+    caseOf(world, String(job.report)),
+    layerFor(world, job),
+  ])
+  for (let rounds = 0; rounds < ROUNDS; rounds++) {
+    if (state.paused) return 'later'
+    const next = await round(world, job, given, sandbox)
+    if (next !== null) return next
+  }
+  return toOwner(world, job)
+}
+
+/** Pushes the proven commit, with the next version of the app over it when
+ * it needs an APK. */
+async function propose(world: World, job: Job): Promise<Next> {
+  if (world.state.paused) return 'later'
+  if (!job.native) world.release.free(holderOf(job))
+  else if (job.head === job.fix) {
+    const version = await world.release.take(holderOf(job))
+    if (version === null) return 'later'
+    job.head = await world.workspace.commitFile(
+      job.fix!,
+      VERSION_FILE,
+      `{ "code": ${version.code}, "name": "${version.name}" }\n`,
+      `Bump the app to ${version.name}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`,
+    )
+    world.state.save(job)
+  }
+  await world.workspace.push(job.head!, job.branch)
+  job.pr ??= await world.github.open(job.branch, job.title, job.body)
+  job.phase = 'proposed'
+  job.since = world.now()
+  return 'on'
+}
+
+/** Why the commit is not the proven one, from git itself. */
+async function commitProblems({ workspace }: World, job: Job) {
+  const { base, fix, head } = job
+  const problems = changeProblems(await workspace.changes(base!, fix!))
+  if (job.proof?.commit !== fix) problems.push('the proof is of another commit')
+  if (head !== fix) {
+    const over = await workspace.changes(fix!, head!)
+    if (!job.native || over.some(({ path }) => path !== VERSION_FILE))
+      problems.push('there is more over the fix than the version')
+  }
+  return problems
+}
+
+/** Looks every minute, for as long as one run waits. */
+async function until(
+  world: World,
+  look: () => Promise<Next | null>,
+): Promise<Next> {
+  const deadline = world.now() + WAIT_MS
+  for (;;) {
+    const next = await look()
+    if (next !== null) return next
+    if (world.now() > deadline) return 'later'
+    await world.wait(MINUTE)
+  }
+}
+
+const isLate = (world: World, job: Job) => world.now() - job.since > LATE_MS
+
+/** A PR that is no longer open: what GitHub says of it is what counts. */
+function ended(world: World, job: Job, pr: Published): Next | null {
+  if (pr.state === 'MERGED' && pr.merge !== null && pr.head === job.head) {
+    job.merge = pr.merge
+    job.phase = 'merged'
+    job.since = world.now()
+    return 'on'
+  }
+  if (pr.state !== 'CLOSED') return null
+  if (job.native) world.release.free(holderOf(job))
+  return 'over'
+}
+
+/** Red checks: the agent reads what they said, up to twice. */
+async function sentBack(world: World, job: Job, names: string[]) {
+  job.returns += 1
+  job.feedback = `CI failed: ${names.join(', ')}\n${await world.github.failedLogs(job.head!)}`
+  job.phase = 'investigating'
+  return 'on' as const
+}
+
+async function mergeGreen(
+  world: World,
+  job: Job,
+  pr: Published,
+): Promise<Next | null> {
+  if (world.state.paused || (await world.github.masterRed())) return 'later'
+  const { pr: number, branch, head, proof } = job
+  const problems = [
+    ...mergeProblems(pr, { pr: number!, branch, head: head!, proof }, OWNER),
+    ...(await commitProblems(world, job)),
+  ]
+  if (problems.length > 0) return toOwner(world, job)
+  await world.github.merge(number!, head!)
+  return ended(world, job, await world.github.read(number!))
+}
+
+async function merge(world: World, job: Job): Promise<Next> {
+  const { github, workspace } = world
+  const paths = (await workspace.changes(job.base!, job.head!)).map(
+    ({ path }) => path,
+  )
+  return until(world, async () => {
+    const pr = await github.read(job.pr!)
+    const over = ended(world, job, pr)
+    if (over !== null) return over
+    const checks = checksState(await github.checks(job.head!), paths)
+    if (checks.state === 'red')
+      return job.returns < RETURNS && pr.head === job.head
+        ? sentBack(world, job, checks.names)
+        : toOwner(world, job)
+    if (checks.state === 'green' && pr.mergeable !== 'UNKNOWN')
+      return mergeGreen(world, job, pr)
+    return isLate(world, job) ? toOwner(world, job) : null
+  })
+}
+
+/** The version the site and, for an app fixed by an update, the app have,
+ * once it is of a commit with the fix and the site works. */
+async function liveVersion(world: World, job: Job, byUpdate: boolean) {
+  const { workspace, github } = world
+  const has = (commit: string) => workspace.isAncestor(job.merge!, commit)
+  await workspace.fetch()
+  const version = await world.live()
+  const commit = /-([\da-f]{9,40})$/.exec(version ?? '')?.[1]
+  if (commit === undefined || !(await has(commit))) return null
+  if (!(await world.siteWorks())) return null
+  return byUpdate && !(await github.appUpdated(has)) ? null : version
+}
+
+/** The suite that runs after the merge, the app's too when it changed. */
+async function suiteOf(world: World, job: Job, app: boolean) {
+  const has = (commit: string) => world.workspace.isAncestor(job.merge!, commit)
+  const said = await Promise.all(
+    (app
+      ? (['master.yml', 'finder.yml'] as const)
+      : (['master.yml'] as const)
+    ).map((workflow) => world.github.suiteAfterMerge(workflow, has)),
+  )
+  if (said.includes('red')) return 'red'
+  return said.includes('waiting') ? 'waiting' : 'green'
+}
+
+async function confirm(world: World, job: Job): Promise<Next> {
+  const paths = (await world.workspace.changes(job.base!, job.fix!)).map(
+    ({ path }) => path,
+  )
+  const app = paths.some((path) => path.startsWith('packages/finder/'))
+  const byUpdate =
+    (job.client === 'phone' || job.client === 'tv') && !job.native && app
+  return until(world, async () => {
+    const suite = await suiteOf(world, job, app)
+    if (suite === 'green') job.version = await liveVersion(world, job, byUpdate)
+    if (job.version !== null) {
+      job.phase = job.native ? 'release' : 'fixed'
+      return 'on'
+    }
+    if ((suite === 'red' || isLate(world, job)) && !job.told) {
+      await tell(world, job.failure, 'investigating', ['owner'])
+      job.told = true
+    }
+    // Hers to repair: a later run looks for a green suite again.
+    return suite === 'red' ? 'later' : null
+  })
+}
+
+async function publishApk(world: World, job: Job): Promise<Next> {
+  if (world.state.paused) return 'later'
+  try {
+    await world.release.publish(job.merge!, holderOf(job))
+  } catch (error) {
+    // The next run tries again from the start; she hears of it once.
+    if (!job.told) await tell(world, job.failure, 'investigating', ['owner'])
+    job.told = true
+    world.state.save(job)
+    throw error
+  }
+  job.phase = 'fixed'
+  return 'on'
+}
+
+/** The version that has the fix, as the client that failed says its own. The
+ * app says its version code, and keeps it when the fix goes out without an
+ * APK: the suffix says how it did, and only a later code comes after it. */
+async function fixedIn({ workspace }: World, job: Job): Promise<string> {
+  if (job.client !== 'phone' && job.client !== 'tv') return job.version!
+  const { code } = JSON.parse(
+    await workspace.git('show', `${job.merge}:${VERSION_FILE}`),
+  ) as { code: number }
+  if (job.head !== job.fix) return String(code)
+  const app = (await workspace.changes(job.base!, job.fix!)).some(({ path }) =>
+    path.startsWith('packages/finder/'),
+  )
+  return `${code}+${app ? 'update' : 'site'}`
+}
+
+async function settle(world: World, job: Job): Promise<Next> {
+  await asked(
+    world,
+    'state',
+    String(job.failure),
+    'fixed',
+    '--version',
+    await fixedIn(world, job),
+    '--tell',
+  )
+  return 'over'
+}
+
+/** A PR left with the owner: hers to merge, or to close. */
+async function blocked(world: World, job: Job): Promise<Next> {
+  const pr = await world.github.read(job.pr!)
+  if (pr.state === 'CLOSED') return 'over'
+  if (pr.state === 'OPEN' || pr.merge === null) return 'later'
+  // An APK that waited for her is hers to publish.
+  job.native = false
+  job.merge = pr.merge
+  job.phase = 'merged'
+  job.since = world.now()
+  return 'on'
+}
+
+const STEPS = {
+  investigating: investigate,
+  proved: propose,
+  proposed: merge,
+  merged: confirm,
+  release: publishApk,
+  fixed: settle,
+  blocked,
+} as const
+
+/** Takes a Falha as far as it goes now. Where it stopped. */
+export async function advance(world: World, job: Job): Promise<string> {
+  for (;;) {
+    const next = await STEPS[job.phase](world, job)
+    if (next === 'over') {
+      world.state.drop(job.failure)
+      return 'over'
+    }
+    world.state.save(job)
+    if (next === 'later') return job.phase
+  }
+}
+
+/** The branch and the title of a new Falha's fix. */
+export const newJob = (
+  failure: number,
+  report: number,
+  client: Job['client'],
+  code: string,
+  now: number,
+): Job => ({
+  failure,
+  report,
+  client,
+  phase: 'investigating',
+  branch: join('routine', `failure-${failure}-${now.toString(36)}`),
+  tries: 0,
+  returns: 0,
+  feedback: null,
+  base: null,
+  fix: null,
+  proof: null,
+  native: false,
+  title: `Reported failure ${failure}: fix ${code}`,
+  body: '',
+  head: null,
+  pr: null,
+  since: now,
+  merge: null,
+  version: null,
+  told: false,
+})

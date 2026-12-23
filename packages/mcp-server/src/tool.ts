@@ -1,4 +1,5 @@
 import {
+  type FailureNews,
   filmDetails,
   type FilmDetails,
   authorOf,
@@ -101,6 +102,9 @@ export interface ToolContext {
   /** The links `failure_link` opens and deletes, when the server runs in
    * the app. */
   readonly failureLinks?: FailureLinks
+  /** Pushes where a Falha stands to the admins, when the server runs in the
+   * app. */
+  readonly tellAdmins?: (news: FailureNews) => void
 }
 
 export interface Tool<Input extends z.ZodObject = z.ZodObject> {

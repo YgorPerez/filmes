@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { makeEngine, type Vars } from '@filmes/engine'
+import { type FailureNews, makeEngine, type Vars } from '@filmes/engine'
 import { onTestFinished } from 'vite-plus/test'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
@@ -26,11 +26,17 @@ export class App {
   readonly err: string[] = []
   /** The token requests the app answered, by grant. */
   readonly grants: string[] = []
+  /** What the admins were told of a Falha. */
+  readonly told: FailureNews[] = []
   private readonly handler
 
   constructor(fixture: Fixture, vars: Vars = {}) {
     const engine = makeEngine({ ...fixture.vars, ...vars })
-    this.handler = mcpHandler(() => engine)
+    this.handler = mcpHandler(
+      () => engine,
+      undefined,
+      (news) => this.told.push(news),
+    )
     onTestFinished(async () => {
       await this.handler.close()
       await engine.dispose()

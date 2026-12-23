@@ -4,6 +4,7 @@ import { expect, test } from 'vite-plus/test'
 import {
   childBirthYearSet,
   failure,
+  failureNews,
   failureReports,
   failures,
   keepFailureReport,
@@ -77,6 +78,7 @@ test('equal failures are one, whatever the title, the Conta and the browser’s 
   expect(others).toEqual([])
   expect(one).toEqual({
     id: first.failure,
+    lacking: [],
     client: 'site',
     operation: 'playback',
     code: 'media_error_4',
@@ -134,12 +136,20 @@ test('a fixed failure comes back only with a report of a later version', async (
     expect(await state()).toBe(said)
   }
 
+  const lacking = ['file', 'device'] as const
+  const waiting = { state: 'not_repeated', lacking } as const
+  expect(await f.ok(setFailureState(id, waiting), {}, admin)).toMatchObject(
+    waiting,
+  )
+  await keep(f, { version: V3 })
+  expect(await f.ok(failure(id), {}, admin)).toMatchObject(waiting)
+
   const fixed = await f.ok(
     setFailureState(id, { state: 'fixed', version: V2 }),
     {},
     admin,
   )
-  expect(fixed).toMatchObject({ state: 'fixed', fixedIn: V2 })
+  expect(fixed).toMatchObject({ state: 'fixed', fixedIn: V2, lacking: [] })
   // A browser still on a page of before the fix, and one that says no version.
   for (const version of [V1, V2, undefined])
     expect((await keep(f, { version })).news).toBeNull()
@@ -316,6 +326,41 @@ test('the admins are told of a new failure and of one that came back, with its t
     },
   ])
   expect(await told({ version: V3 })).toEqual([])
+})
+
+test('the admins are told where the hourly routine left a failure, and how the fix of an app went out', async () => {
+  const f = useFixture()
+  const ana = await asAdmin(f)
+  await f.ok(subscribePush(ana.owner!, browser(ana.owner!)))
+  const pushed: unknown[] = []
+  const send: NotificationSend = async ({ title, body }) => {
+    pushed.push({ title, body })
+    return 'sent'
+  }
+  await keep(f, { version: V3 })
+  const left = await f.ok(
+    setFailureState(1, { state: 'not_repeated', lacking: ['file', 'device'] }),
+    {},
+    ana,
+  )
+  await f.ok(sendFailureNews(failureNews(left), send))
+  expect(pushed).toMatchObject([
+    {
+      title: 'Falha não repetida: media_error_4',
+      body: `No site, versão ${V3}. Falta: o arquivo, o aparelho`,
+    },
+  ])
+
+  // A fix of the app that went out without an APK says so.
+  pushed.length = 0
+  const updated = { ...failureNews(left), lacking: [], fixedIn: '1106+update' }
+  await f.ok(sendFailureNews({ ...updated, state: 'fixed' }, send))
+  expect(pushed).toMatchObject([
+    {
+      title: 'Falha corrigida: media_error_4',
+      body: `No site, versão ${V3}. Corrigida em 1106 (atualização)`,
+    },
+  ])
 })
 
 test('a child who meets a new failure is not in what the admins are told', async () => {
