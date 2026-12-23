@@ -28,14 +28,16 @@ const TYPE = 'video/mp4; codecs="avc1.640028, mp4a.40.2"'
 const AHEAD = 30
 /** Seconds before the playhead kept for a short seek back. */
 const BEHIND = 15
-/** Pieces in a row that may bring nothing, and the wait after each. */
+/** Pieces in a row that may bring nothing, and the wait after each: at times
+ * the converter answers with no film at all, and the same request works a
+ * second later (#2936). */
 const EMPTY_PIECES = 3
 const RETRY_MS = 1000
 /** A piece that sends nothing for this long is over. */
 const SILENCE_MS = 10_000
-/** The same before its first film, which takes some 3 s: a converter that is
- * down says nothing for 20 s, and the file itself must still open before the
- * player takes the play for a stalled one. */
+/** The same before its first film, which takes some 3 s, over all the pieces
+ * asked: a converter that is down says nothing for 20 s, and the file itself
+ * must still open before the player takes the play for a stalled one. */
 const FIRST_SILENCE_MS = 7000
 /** Seconds a seek may land past the film buffered and still wait for the
  * piece in flight, which gets there before a new one starts. */
@@ -119,8 +121,71 @@ export function convertedFile(file: ConvertedFile): EmbeddedFile | undefined {
       stream.seek(time)
       return stream
     },
+    gives: async (id, time) => {
+      const audio = file.audio[id - 1]
+      if (!audio) return false
+      const over = new AbortController()
+      const signal = AbortSignal.any([
+        over.signal,
+        AbortSignal.timeout(FIRST_SILENCE_MS),
+      ])
+      try {
+        let boxes = 0
+        for await (const _ of filmFrom(file, audio.track, time, signal)) {
+          // The header alone is not film yet.
+          if (++boxes < 2) continue
+          converterWorked()
+          return true
+        }
+      } catch {
+        // Down, or silent for too long.
+      } finally {
+        over.abort()
+      }
+      return false
+    },
     dispose: () => undefined,
   }
+}
+
+/** The whole boxes of the piece that starts at the second `at`, as they come:
+ * the header first, then each fragment. */
+export async function* filmFrom(
+  file: ConvertedFile,
+  audio: string,
+  at: number,
+  signal: AbortSignal,
+) {
+  const { body, ok } = await fetch(pieceAddress(file, audio, Math.floor(at)), {
+    signal,
+    referrerPolicy: 'no-referrer',
+  })
+  if (!ok || !body) return
+  const fragments = new Fragments()
+  const reader = body.getReader()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    for (const bytes of fragments.add(value)) yield placed(bytes)
+  }
+}
+
+/** Real-Debrid counts where each track's data is from its fragment's start,
+ * without the flag that says so (`default-base-is-moof`). Browsers assume it;
+ * Mediabunny goes by the standard and reads the sound from the wrong place
+ * (#2936). */
+function placed(bytes: Uint8Array<ArrayBuffer>) {
+  const view = new DataView(bytes.buffer)
+  const inside = (from: number, to: number, path: readonly string[]) => {
+    for (let at = from; at + 8 <= to; at += view.getUint32(at)) {
+      if (NAME.decode(bytes.subarray(at + 4, at + 8)) !== path[0]) continue
+      if (path.length > 1)
+        inside(at + 8, at + view.getUint32(at), path.slice(1))
+      else view.setUint8(at + 9, view.getUint8(at + 9) | 0x02)
+    }
+  }
+  inside(0, bytes.length, ['moof', 'traf', 'tfhd'])
+  return bytes
 }
 
 const NAME = new TextDecoder()
@@ -213,6 +278,7 @@ class Pieces {
   private async follow(time: number, signal: AbortSignal) {
     let at = Math.floor(time)
     let empty = 0
+    const until = Date.now() + FIRST_SILENCE_MS
     this.asked = at
     // What an earlier place left would fill the browser's buffer.
     if (this.buffer.buffered.length)
@@ -221,7 +287,11 @@ class Pieces {
       this.asked = at
       await this.room(at, signal)
       if (signal.aborted) return
-      const reached = await this.piece(at, signal)
+      const reached = await this.piece(
+        at,
+        this.works ? SILENCE_MS : until - Date.now(),
+        signal,
+      )
       if (signal.aborted) return
       const ended = Math.max(at, reached) >= this.file.duration - ENDING
       if (Math.floor(reached) > at) {
@@ -233,31 +303,31 @@ class Pieces {
       }
       if (ended && (empty > 0 || reached >= this.file.duration - 1))
         return this.end(signal)
-      if (!this.works) {
-        converterFailed(this.file)
+      empty++
+      if (
+        empty >= EMPTY_PIECES ||
+        (!this.works && Date.now() + RETRY_MS >= until)
+      ) {
+        if (!this.works) converterFailed(this.file)
         throw new EmbeddedSwitchError('connection')
       }
-      empty++
-      if (empty >= EMPTY_PIECES) throw new EmbeddedSwitchError('connection')
       await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))
     }
   }
 
-  /** Buffers the piece that starts at `at`, and gives how far the film now
-   * goes without a gap. An answer cut short is how a piece ends. */
-  private async piece(at: number, signal: AbortSignal) {
+  /** Buffers the piece that starts at `at`, which has `patience` ms to begin,
+   * and gives how far the film now goes without a gap. An answer cut short is
+   * how a piece ends. */
+  private async piece(at: number, patience: number, signal: AbortSignal) {
     const fragments = new Fragments()
     const silence = new AbortController()
     let timer = 0
-    const heard = () => {
+    const heard = (wait = this.works ? SILENCE_MS : FIRST_SILENCE_MS) => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(
-        () => silence.abort(),
-        this.works ? SILENCE_MS : FIRST_SILENCE_MS,
-      )
+      timer = window.setTimeout(() => silence.abort(), wait)
     }
     try {
-      heard()
+      heard(patience)
       const { body, ok } = await fetch(
         pieceAddress(this.file, this.audio, at),
         {

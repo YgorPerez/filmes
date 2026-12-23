@@ -41,6 +41,7 @@ const player = {
   watchAnotherLanguage: undefined,
   languageOffer: undefined,
   languageElsewhere: undefined,
+  inFile: undefined,
   maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
@@ -170,9 +171,9 @@ export const LoadingSteps: StoryObj<typeof meta> = {
 
 const choose = () => undefined
 
-const tracks: PanelGroup[] = [
+const [voice, subtitles]: [PanelGroup, PanelGroup] = [
   {
-    label: 'Áudio',
+    label: 'Voz',
     value: 'pt',
     choices: [
       { value: 'pt', label: 'Faixa 1 · Português · estéreo · AAC' },
@@ -182,7 +183,7 @@ const tracks: PanelGroup[] = [
     choose,
   },
   {
-    label: 'Legendas',
+    label: 'Legenda',
     value: 'ass0',
     choices: [
       { value: 'off', label: 'Sem legendas' },
@@ -227,12 +228,19 @@ const frame = [
   ),
 ]
 
-export const Panel: StoryObj<typeof meta> = {
+/** Voz (#2949): the file's tracks alone. */
+export const VoicePanel: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => <PlayerPanel title="Voz" groups={[voice]} onClose={choose} />,
+}
+
+/** Legenda (#2949): the subtitles and their delay. */
+export const SubtitlesPanel: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
-      title="Áudio e legendas"
-      groups={tracks}
+      title="Legenda"
+      groups={[subtitles]}
       onClose={choose}
       footer={<DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />}
     />
@@ -244,8 +252,8 @@ export const SyncedSubtitle: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
-      title="Áudio e legendas"
-      groups={tracks}
+      title="Legenda"
+      groups={[subtitles]}
       onClose={choose}
       footer={
         <>
@@ -262,8 +270,8 @@ export const SpeechSyncedSubtitle: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
-      title="Áudio e legendas"
-      groups={tracks}
+      title="Legenda"
+      groups={[subtitles]}
       onClose={choose}
       footer={
         <>
@@ -281,8 +289,8 @@ export const UnreadableAudio: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
-      title="Áudio e legendas"
-      groups={tracks}
+      title="Legenda"
+      groups={[subtitles]}
       onClose={choose}
       footer={
         <>
@@ -366,7 +374,7 @@ export const Details: StoryObj<typeof meta> = {
                   'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
                 ],
               },
-              { label: 'Áudio', value: 'Faixa 1 · Inglês · 5.1 · AC-3' },
+              { label: 'Voz', value: 'Faixa 1 · Inglês · 5.1 · AC-3' },
               {
                 label: 'Legenda',
                 value: 'Português 1',
@@ -394,16 +402,16 @@ export const Details: StoryObj<typeof meta> = {
 }
 
 /** A browser that cannot switch the file's audio: the source's own, the
- * other sources by language (#2049), and a source with no subtitle. */
+ * other sources by language (#2049). */
 export const PanelAudioBySource: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
-      title="Áudio e legendas"
+      title="Voz"
       onClose={choose}
       groups={[
         {
-          label: 'Áudio',
+          label: 'Voz',
           value: 'current',
           choices: [
             { value: 'current', label: 'Inglês 5.1' },
@@ -416,8 +424,21 @@ export const PanelAudioBySource: StoryObj<typeof meta> = {
           empty: '',
           choose,
         },
+      ]}
+    />
+  ),
+}
+
+/** A source with no subtitle. */
+export const NoSubtitles: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Legenda"
+      onClose={choose}
+      groups={[
         {
-          label: 'Legendas',
+          label: 'Legenda',
           value: '',
           choices: [],
           empty: 'Nenhuma legenda disponível nesta fonte.',

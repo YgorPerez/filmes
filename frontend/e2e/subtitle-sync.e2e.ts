@@ -138,8 +138,10 @@ test('first playback corrects file dialogue in place and keeps one keyboard dela
       v.textTracks[0]?.cues?.[1]?.startTime,
     ]),
   ).toEqual([false, 105])
-  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await page
+    .getByRole('button', { name: 'Legenda', exact: true })
+    .press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   await panel.getByRole('button', { name: '0,1 s depois' }).press('Enter')
   await expect
     .poll(async () => (await showing(video)).start)
@@ -178,7 +180,9 @@ test('a browser without audio selection cannot borrow timing from a dual audio f
   const video = await motorDialogue(page, 2)
   await heard
   await expect.poll(async () => (await showing(video)).start).toBe(4)
-  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  await page
+    .getByRole('button', { name: 'Legenda', exact: true })
+    .press('Enter')
   await expect(page.getByRole('button', { name: 'Desfazer' })).toHaveCount(0)
 })
 
@@ -193,7 +197,9 @@ test('embedded dialogue uses observed intervals and retains the manual off choic
       track.addCue(new VTTCue(start / 1000 + 3, end / 1000 + 3, 'Oi'))
   }, speech)
   await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 1)
-  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  await page
+    .getByRole('button', { name: 'Legenda', exact: true })
+    .press('Enter')
   await page.getByRole('button', { name: 'Desfazer' }).press('Enter')
   await expect.poll(async () => (await showing(video)).start).toBe(4)
   await page.getByRole('radio', { name: 'Sem legendas' }).press('Space')
@@ -211,7 +217,9 @@ test('turning captions off rejects a pending correction', async ({ page }) => {
   )
   const video = await motorDialogue(page, 1, false, promise)
   const request = await asked
-  await page.getByRole('button', { name: 'Áudio e legendas' }).press('Enter')
+  await page
+    .getByRole('button', { name: 'Legenda', exact: true })
+    .press('Enter')
   await page.getByRole('radio', { name: 'Sem legendas' }).press('Space')
   resolve()
   await (await request.response())?.finished()
@@ -238,10 +246,10 @@ async function playSal(page: Page) {
   return { video, body: (await asked).postDataJSON() as object }
 }
 
-/** Opens Áudio e legendas and chooses the subtitle found by the title. */
+/** Opens Legenda and chooses the subtitle found by the title. */
 async function chooseByTitle(page: Page) {
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const byTitle = panel.getByRole('radio', { name: /Português 2.*do título/ })
   await byTitle.click()
   await expect(byTitle).toBeChecked()
@@ -399,7 +407,7 @@ const FIRST_LINE = 'Where did you put the keys?'
 /** Sal e Ferrugem plays `path` from the stand-in server, with the automatic
  * sync on (a test above turns it off); nothing she does here is saved, so no
  * other test finds its position or delay. */
-async function playDialogue(page: Page, path: string) {
+async function playDialogue(page: Page, path: string, download?: string) {
   await engineRun((engine) =>
     engine.run(
       audioProfileSet({ person: 'bruno', profile: DEFAULT_AUDIO_PROFILE }),
@@ -428,6 +436,7 @@ async function playDialogue(page: Page, path: string) {
         url: `http://localhost:${GOOGLE_PORT}/${path}`,
         remux: false,
         sourceDetails: undefined,
+        ...(download && { download, audio: ['en'] }),
       },
     })
   })
@@ -445,12 +454,12 @@ const lineStart = (video: Locator, text: string) =>
     return cue?.startTime
   }, text)
 
-/** Opens Áudio e legendas, paused, with the Portuguese subtitle chosen:
+/** Opens Legenda, paused, with the Portuguese subtitle chosen:
  * an earlier test may have left this film with none. */
 async function choosePortuguese(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const portuguese = panel.getByRole('radio', { name: /^Português/ })
   await portuguese.click()
   await expect(portuguese).toBeChecked()
@@ -508,6 +517,45 @@ test('with no Motor, the browser syncs a subtitle found by the title to the audi
   await expect
     .poll(async () => (await lineStart(video, FIRST_LINE))! - synced)
     .toBeCloseTo(0.1, 1)
+})
+
+test('a Real-Debrid link, which no page may read, is synced by the sound of its converted version (#2936)', async ({
+  page,
+}) => {
+  await page.route('**/api/tv/conversao', (route) =>
+    route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
+        duration: 95,
+        audio: [{ track: 'dia1', language: 'eng', codec: 'aac', channels: 1 }],
+      },
+    }),
+  )
+  // The page cannot hash the file, so the search names it here: the stand-in
+  // gives the lines of the dialogue only for it (found by the title still).
+  await page.route('**/api/tv/legendas', (route) => {
+    const body = route.request().postDataJSON() as object
+    return 'alignment' in body
+      ? route.fallback()
+      : route.fallback({
+          postData: { ...body, hash: '346472a16389c79f', size: 228_312 },
+        })
+  })
+  const aligned = aligning(page)
+  const video = await playDialogue(
+    page,
+    'no-cors/dialogue.webm',
+    'E2EDIALOGUE1',
+  )
+  const panel = await choosePortuguese(page, video)
+  const { alignment } = (await (await aligned).json()) as {
+    alignment: { ratio: number; offset: number } | null
+  }
+  expect(alignment?.ratio).toBe(1)
+  expect(Math.abs(alignment!.offset + 3000)).toBeLessThan(200)
+  await expect(
+    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
+  ).toBeVisible()
 })
 
 test('the browser hears the dialogue of a 5.1 track on its centre channel', async ({
@@ -628,7 +676,7 @@ test('the controls nudge the subtitle half a second, by button and by G and H', 
   await expect.poll(start).toBeCloseTo(before, 3)
   await expect(value).toHaveText(delay!)
   // With the subtitle off, the nudge goes away.
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
   await panel.getByRole('radio', { name: 'Sem legendas' }).click()
   await panel.getByRole('button', { name: 'Fechar' }).click()
   await expect(nudge).toHaveCount(0)

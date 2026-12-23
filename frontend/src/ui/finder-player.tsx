@@ -54,6 +54,7 @@ import {
   PlayIcon,
   SeekIcon,
   SpeechIcon,
+  CaptionsOnIcon,
   SpeedIcon,
   SpinnerIcon,
   VolumeHighIcon,
@@ -108,6 +109,7 @@ import {
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
+  languageBackLabels,
   languageElsewhereLabels,
   languageOfferLabels,
   OTHER_LANGUAGE,
@@ -177,7 +179,13 @@ export type FinderPlayerProps = {
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
-type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
+type PanelKind =
+  | 'episodes'
+  | 'voice'
+  | 'subtitles'
+  | 'details'
+  | 'options'
+  | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
@@ -643,7 +651,7 @@ function useAudioGroup(
   const file = fileAudio(audio, listed, embedded, section, current)
   const alternatives = audioAlternatives(source, player, others)
   return {
-    label: 'Áudio',
+    label: voiceLabel,
     error:
       player.selectedSource && player.failure
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
@@ -729,7 +737,7 @@ function useSubtitleGroup(
     folded: entry.value !== selected && !preferred.has(entry),
   }))
   return {
-    label: 'Legendas',
+    label: subtitlesLabel,
     value: selected,
     choices: choices.length
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
@@ -771,9 +779,11 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
-const [nextLabel, episodesLabel, tracksLabel, optionsLabel] = PLAYER_BAR_ACTIONS
+const [nextLabel, episodesLabel, voiceLabel, subtitlesLabel, optionsLabel] =
+  PLAYER_BAR_ACTIONS
 const PANEL_TITLES = {
-  tracks: tracksLabel,
+  voice: voiceLabel,
+  subtitles: subtitlesLabel,
   details: 'Detalhes',
   speed: optionRowLabel('speed'),
 } as const
@@ -936,12 +946,19 @@ function Panel(props: PanelProps) {
   return (
     <PlayerPanel
       title={PANEL_TITLES[kind]}
-      groups={{ tracks, speed: [speed], details: [] }[kind]}
+      groups={
+        {
+          voice: tracks.slice(0, 1),
+          subtitles: tracks.slice(1),
+          speed: [speed],
+          details: [],
+        }[kind]
+      }
       busy={player.pending && !player.selectedSource}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     >
-      {kind === 'tracks' && player.vlc && (
+      {kind === 'voice' && player.vlc && (
         <VlcOptions
           options={player.vlc}
           app={player.preferredInApp}
@@ -1072,7 +1089,7 @@ function panelFooter(
   { kind, player, video, source, details, episode }: PanelProps,
   tracks: PanelGroup[],
 ) {
-  if (kind === 'tracks' && player.pending && player.selectedSource)
+  if (kind === 'voice' && player.pending && player.selectedSource)
     return (
       <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
         <span role="status">{player.recovering}</span>
@@ -1094,11 +1111,11 @@ function panelFooter(
         </button>
       </div>
     )
-  if (kind === 'tracks') {
+  if (kind === 'subtitles') {
     const subtitles = tracks[1]!
     if (!subtitles.choices.length) return null
     return (
-      <TracksFooter player={player} video={video} chosen={subtitles.value} />
+      <SubtitlesFooter player={player} video={video} chosen={subtitles.value} />
     )
   }
   if (kind === 'details')
@@ -1112,7 +1129,7 @@ function panelFooter(
   return null
 }
 
-/** Áudio and Legendas, each switch told in a notice (#2097). An audio that
+/** Voz and Legenda, each switch told in a notice (#2097). An audio that
  * is another source's is told when that source plays. */
 function told(
   groups: PanelGroup[],
@@ -1182,8 +1199,8 @@ function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
   )
 }
 
-/** The source, audio and subtitle in play, named as Opções › Fonte and Áudio
- * e legendas name them. Without the browser's audio tracks, the audio is what
+/** The source, audio and subtitle in play, named as Opções › Fonte, Voz
+ * and Legenda name them. Without the browser's audio tracks, the audio is what
  * the source says it carries. */
 function playingFacts(
   source: Source,
@@ -1203,11 +1220,11 @@ function playingFacts(
       ],
     },
     {
-      label: 'Áudio',
+      label: voiceLabel,
       value: chosen(audio) ?? playing.audio ?? audioTrackLabel({ position: 1 }),
     },
     {
-      label: 'Legenda',
+      label: subtitlesLabel,
       value: subtitle?.label ?? 'Sem legendas',
       notes: [
         subtitle?.note,
@@ -1217,9 +1234,9 @@ function playingFacts(
   ]
 }
 
-/** Under the audio and subtitles: the automatic sync of the chosen subtitle,
+/** Under the subtitles: the automatic sync of the chosen subtitle,
  * when the server aligned it (#2048), and the delay on top. */
-function TracksFooter({
+function SubtitlesFooter({
   player,
   video,
   chosen,
@@ -1536,7 +1553,7 @@ function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
         <Transport />
         <Volume />
       </div>
-      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:text-center">
+      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:px-2 pointer-fine:@lg:text-center">
         {title}
       </p>
       <div className="flex items-center justify-end gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
@@ -1579,7 +1596,8 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
         </button>
       )}
       {episodes && panelButton('episodes', episodesLabel, <Icon name="list" />)}
-      {panelButton('tracks', tracksLabel, <SpeechIcon />)}
+      {panelButton('voice', voiceLabel, <SpeechIcon />)}
+      {panelButton('subtitles', subtitlesLabel, <CaptionsOnIcon />)}
       {/* With a mouse, as the volume: one click to Velocidade. On a touch
             screen and on a TV it is only in Opções (#2098). */}
       <span className="hidden pointer-fine:@lg:contents">
@@ -2150,30 +2168,6 @@ function useVideo(player: PlayerControls, source: Source) {
   return { video, ref }
 }
 
-/** True while the film plays: the page around the frame goes dark, as a
- * room's lights do (`data-dim`, finder-player.css), and a pause or leaving
- * the film brings it back (#2052). */
-function usePlaying(video: HTMLVideoElement | null) {
-  const subscribe = useCallback(
-    (changed: () => void) => watchPlaying(video, changed),
-    [video],
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => Boolean(video && !video.paused && !video.ended),
-    () => false,
-  )
-}
-
-/** The media events behind usePlaying; returns their cleanup. */
-function watchPlaying(video: HTMLVideoElement | null, changed: () => void) {
-  const events = ['play', 'pause', 'ended', 'emptied']
-  for (const name of events) video?.addEventListener(name, changed)
-  return () => {
-    for (const name of events) video?.removeEventListener(name, changed)
-  }
-}
-
 /** The loading step until the first frame; after it, a stall is the
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
@@ -2419,7 +2413,6 @@ function Skin(props: Props & StyledChoice) {
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const step = useLoading(video)
-  const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   useEffect(() => {
@@ -2432,7 +2425,6 @@ function Skin(props: Props & StyledChoice) {
           ref={setFrame}
           hidden={preview}
           data-player={preview ? undefined : true}
-          data-dim={playing || undefined}
           data-theme="dark"
           className={frameClass}
         >
@@ -2473,7 +2465,7 @@ function Skin(props: Props & StyledChoice) {
               />
               <SwitchNotice text={notice.text} />
               {!step && !player.recovering && !notice.text && (
-                <LanguageNotice player={player} />
+                <LanguageNotice player={player} embedded={embedded} />
               )}
               <Shortcuts />
               <StatusAnnouncer />
@@ -2524,22 +2516,54 @@ function useSwitchNotice(source: Source, loading: boolean) {
 /** Over the picture, bottom left, or beside Voltar on a small player: the
  * language she wanted, while another plays. A new file in it comes first
  * (#2704), then where it plays besides this browser (#2765). */
-function LanguageNotice({ player }: { player: PlayerControls }) {
-  const { languageOffer: offer, languageElsewhere: elsewhere } = player
+function LanguageNotice({
+  player,
+  embedded,
+}: {
+  player: PlayerControls
+  embedded: EmbeddedAudio
+}) {
+  const { languageOffer: offer, languageElsewhere: elsewhere, inFile } = player
+  if (inFile) {
+    const { language, track, close } = inFile
+    const id = embedded.switching ?? embedded.playing
+    const heard = embedded.tracks.find((item) => item.id === id)?.language
+    if (heard && languageBase(heard) === language) return null
+    if (track !== undefined)
+      return (
+        <LanguageOffer
+          labels={languageBackLabels(language)}
+          accept={() => embedded.choose(track)}
+          decline={close}
+        />
+      )
+  }
   const plays = player.preferredInApp ?? elsewhere?.motor
   if (elsewhere && plays && (!offer || offer.status === 'ask'))
     return (
       <LanguageElsewhere elsewhere={elsewhere} app={player.preferredInApp} />
     )
-  return offer ? <LanguageOffer offer={offer} /> : null
+  return offer ? (
+    <LanguageOffer
+      labels={languageOfferLabels(offer.language)[offer.status]}
+      accept={offer.accept}
+      decline={offer.decline}
+      searching={offer.status === 'searching'}
+    />
+  ) : null
 }
 
 function LanguageOffer({
-  offer: { status, language, accept, decline },
+  labels: { note, action },
+  accept,
+  decline,
+  searching = false,
 }: {
-  offer: NonNullable<PlayerControls['languageOffer']>
+  labels: { note?: string; action?: string }
+  accept: () => void
+  decline: () => void
+  searching?: boolean
 }) {
-  const { note, action } = languageOfferLabels(language)[status]
   return (
     <LanguageBox
       note={note}
@@ -2550,7 +2574,7 @@ function LanguageOffer({
           </button>
         )
       }
-      dismiss={status === 'searching' ? 'Cancelar' : 'Agora não'}
+      dismiss={searching ? 'Cancelar' : 'Agora não'}
       onDismiss={decline}
     />
   )

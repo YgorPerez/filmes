@@ -110,19 +110,6 @@
   );
 }
 
-/* While a film plays, the page around the frame goes dark (#2052). An
- * outline, not a fixed layer over the page: the ficha is a size container,
- * which would hold such a layer inside it and over the player. The app's
- * bars, above the page, stay lit. */
-[data-player] {
-  outline: 200vmax solid #0000;
-  transition: outline-color 0.5s;
-}
-[data-player][data-dim] {
-  z-index: 20;
-  outline-color: #000c;
-}
-
 /* The expanded sheet has a persistent header of its own. */
 dialog[data-size='page'] [data-player]:not(:fullscreen) {
   --player-room: 6rem;

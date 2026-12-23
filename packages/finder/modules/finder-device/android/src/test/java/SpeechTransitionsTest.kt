@@ -134,13 +134,13 @@ class SpeechTransitionsTest {
         assertEquals("Oi", dialogue.at(47_010_000))
         assertEquals(20_000L, player.currentPosition)
         assertFalse(player.playWhenReady)
-        fun openTracks(title: String, row: String) {
+        fun openTracks(title: String) {
             views.allViews.filterIsInstance<Button>().single { it.contentDescription == title }.performClick()
-            if (!tv) views.allViews.single {
-                it.isShown && it.contentDescription?.toString()?.startsWith("$row,") == true
+            if (!tv && title == "Legenda") views.allViews.single {
+                it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true
             }.performClick()
         }
-        openTracks("Áudio e legendas", "Legenda")
+        openTracks("Legenda")
         fun pick(label: String) {
             val button = views.allViews.filterIsInstance<Button>().single {
                 it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
@@ -161,10 +161,8 @@ class SpeechTransitionsTest {
         checkChoice()
         assertNotEquals("Oi", dialogue.at(47_010_000))
         val original = collect()
-        if (!tv) {
-            views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
-            openTracks("Áudio e legendas", "Áudio")
-        }
+        views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
+        openTracks("Voz")
         pick("Faixa 2")
         tracks(true, true)
         assertTrue(SimulatedTracks.tracks.groups[1].mediaTrackGroup in player.trackSelectionParameters.overrides)

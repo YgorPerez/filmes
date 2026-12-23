@@ -11,7 +11,8 @@
 // VPS serves has other content. The id and the date are new at each `prepare`:
 // the app takes only an update newer than the one it runs, and keeps the date
 // of an id it already has, so JS that comes back in a revert is a new update
-// (#2867).
+// (#2867). A first connection to the VPS that times out leaves the exit code
+// 75, as in vps.ts (#2953).
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -19,7 +20,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appUpdatePlan, updatesFolder, type VpsPaths } from './deploy-plan.ts'
 import { keyFile } from './ssh-key.ts'
-import { followThePlan, overSsh, targetFrom, type Vps } from './vps.ts'
+import {
+  followThePlan,
+  overSsh,
+  publication,
+  targetFrom,
+  type Vps,
+} from './vps.ts'
 
 /** The types of the assets Metro exports, by extension. */
 const TYPES: Record<string, string> = {
@@ -158,12 +165,12 @@ if (import.meta.main) {
   } else if (mode === 'publish' && dir) {
     const target = targetFrom(process.env)
     if (typeof target === 'string') stop(target)
-    else
-      publishUpdate({
-        dir,
-        vps: overSsh({ ...target, key: keyFile(target.key) }, { say }),
-        say,
+    else {
+      const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
+      publication(() => {
+        publishUpdate({ dir, vps, say })
       })
+    }
   } else
     stop(
       'Usage: node scripts/app-update.ts prepare <export> <runtime version> | publish <export>',

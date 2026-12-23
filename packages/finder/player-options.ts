@@ -36,12 +36,13 @@ export const optionRowLabel = (key: PlayerOptionKey) => LABELS[key]
 
 /** The bar's buttons at the right, in order, on a touch screen and on a TV,
  * web and Android: Velocidade is only in Opções. With a mouse the web also
- * has Velocidade after Áudio e legendas, as it has the volume, and Tela
+ * has Velocidade after Legenda, as it has the volume, and Tela
  * cheia last. */
 export const PLAYER_BAR_ACTIONS = [
   'Próximo episódio',
   'Episódios',
-  'Áudio e legendas',
+  'Voz',
+  'Legenda',
   'Opções',
 ] as const
 
