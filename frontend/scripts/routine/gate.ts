@@ -93,26 +93,29 @@ export type Secrets = {
   words: readonly string[]
 }
 
+/** Whether a text, as `plain` leaves it, has the phrase, with or without
+ * the spaces. */
+function has(said: string, phrase: string) {
+  const secret = plain(phrase)
+  const joined = secret.replaceAll(' ', '')
+  if (joined === '') return false
+  if (said.includes(secret)) return true
+  // `theIntouchables`; a short one is inside other words.
+  return (
+    joined.length >= 8 &&
+    secret.trim().includes(' ') &&
+    said.replaceAll(' ', '').includes(joined)
+  )
+}
+
 /** Whether `text`, bound for a public place, says one of the `secrets`: what
  * the person watched, who she is, or this machine's user. */
 export function leaks(text: string, { phrases, words }: Secrets) {
   // `watchedByMaria` as it is, and as three words.
   const said = plain(text) + plain(text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 '))
-  const together = said.replaceAll(' ', '')
   const each = new Set(said.split(' '))
   return (
-    phrases.some((phrase) => {
-      const secret = plain(phrase)
-      const joined = secret.replaceAll(' ', '')
-      return (
-        joined !== '' &&
-        (said.includes(secret) ||
-          // `theIntouchables`; a short one is inside other words.
-          (joined.length >= 8 &&
-            secret.trim().includes(' ') &&
-            together.includes(joined)))
-      )
-    }) ||
+    phrases.some((phrase) => has(said, phrase)) ||
     words.some((word) => each.has(word)) ||
     /real-debrid\.com\/d\//i.test(text) ||
     /[\w.+-]+@(?!example\.|users\.noreply\.)[\w-]+\.[a-z]{2,}/i.test(text)

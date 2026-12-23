@@ -288,8 +288,7 @@ async function cloned(checkout: string) {
 }
 
 async function install(state: State, say: (line: string) => void) {
-  await cloned(ownFolder(state.folder))
-  await cloned(state.at('repo'))
+  await Promise.all([ownFolder(state.folder), state.at('repo')].map(cloned))
   const folder = join(homedir(), '.config', 'systemd', 'user')
   mkdirSync(folder, { recursive: true })
   for (const [name, text] of Object.entries(units(state.folder)))
@@ -327,8 +326,10 @@ if (import.meta.main) {
   const world = () => realWorld(state)
   const commands: Record<string, () => Promise<number>> = {
     run: async () => {
-      const exit = await runRoutine(world(), say)
-      const late = await behind(ownCode(state)).catch(() => null)
+      const [exit, late] = await Promise.all([
+        runRoutine(world(), say),
+        behind(ownCode(state)).catch(() => null),
+      ])
       if (late) say(`${late} commits behind: pnpm failures:routine update`)
       if (exit !== 0) await warnDesktop()
       return exit
