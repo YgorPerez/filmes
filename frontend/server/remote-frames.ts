@@ -1,4 +1,9 @@
-import type { RemoteInput, RemoteKey, TvScreen } from '@filmes/finder/live'
+import type {
+  RemoteInput,
+  RemoteKey,
+  TitleAnswer,
+  TvScreen,
+} from '@filmes/finder/live'
 
 // What the remote for all of Finder says to the TV and hears back (#3036).
 // Both come from a device, so only the known fields go through. A text can be
@@ -42,6 +47,15 @@ const inputs = new Map<unknown, (m: Frame) => RemoteInput | undefined>([
 export const isInput = (m: Frame) => inputs.has(m.type)
 /** The frame as the TV gets it; none when it says nothing the remote does. */
 export const remoteInput = (m: Frame) => inputs.get(m.type)?.(m)
+
+const ANSWERS: Record<TitleAnswer, true> = {
+  opening: true,
+  asking: true,
+  nobody: true,
+  busy: true,
+}
+export const isTitleAnswer = (answer: unknown): answer is TitleAnswer =>
+  typeof answer === 'string' && Object.hasOwn(ANSWERS, answer)
 
 const record = (value: unknown) =>
   typeof value === 'object' && value !== null ? (value as Frame) : undefined

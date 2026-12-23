@@ -1,4 +1,9 @@
-import type { ClaimRefusal, RemoteFrame, TvScreen } from './live.ts'
+import type {
+  ClaimRefusal,
+  RemoteFrame,
+  TitleAnswer,
+  TvScreen,
+} from './live.ts'
 
 // The phone's side of the TVs that remember it (#3035): it follows which are
 // open, takes one, and takes it again when either side comes back. The one
@@ -14,6 +19,8 @@ export type RemoteLinkState = {
   frame?: RemoteFrame
   /** Where that TV is, the field on it that takes a text and its volume. */
   screen?: TvScreen
+  /** What it did with the last title sent to it (#3037). */
+  answer?: { answer: TitleAnswer }
   /** What the last code or connection came to, for the person to read. */
   notice?: string
 }
@@ -165,6 +172,7 @@ export function remoteLink(
         | { type: 'tvs'; tvs: readonly RemoteTv[] }
         | { type: 'connected'; tv: string; name: string }
         | { type: 'refused'; reason: ClaimRefusal }
+        | { type: 'title'; answer: TitleAnswer }
         | { type: 'closed'; revoked?: boolean; forgotten?: boolean },
     ) {
       switch (frame.type) {
@@ -184,6 +192,9 @@ export function remoteLink(
           return set({ tvs: state.tvs, tv: { id: frame.tv, name: frame.name } })
         case 'screen':
           if (state.tv) set({ ...state, screen: frame })
+          return
+        case 'title':
+          if (state.tv) set({ ...state, answer: { answer: frame.answer } })
           return
         default:
           if (state.tv) set({ ...state, frame })

@@ -263,6 +263,41 @@ test('a remembered phone presses keys, changes the volume and types, with nothin
   }
 })
 
+test('a phone sends an episode to a TV with nothing playing, and only it hears the answer (#3037)', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  const other = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone)
+  await scanned(tv, other, 'bruno')
+  const episode = {
+    film: 'tt9000201',
+    episodeId: 'tt9000211',
+    season: 1,
+    episode: 1,
+  }
+  // Whoever it says it is, the TV hears who the connection is.
+  phone.send({ type: 'title', ...episode, chooser: 'bruno', url: 'private' })
+  expect(await until(tv, 'title')).toEqual({
+    type: 'title',
+    ...episode,
+    chooser: 'iara',
+    controller: phone.id,
+  })
+  tv.send({ type: 'title', controller: phone.id, answer: 'opening' })
+  expect(await until(phone, 'title')).toEqual({
+    type: 'title',
+    answer: 'opening',
+  })
+  other.send({ type: 'title', film: 'tt9000102' })
+  expect(await until(tv, 'title')).toMatchObject({ controller: other.id })
+  tv.send({ type: 'title', controller: other.id, answer: 'nobody' })
+  // Its first answer: the one to the other phone never came here.
+  expect(await until(other, 'title')).toMatchObject({ answer: 'nobody' })
+})
+
 test('removing the phone ends its connection, and only another scan brings it back', async ({
   baseURL,
 }) => {

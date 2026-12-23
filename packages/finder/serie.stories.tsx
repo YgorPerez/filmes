@@ -31,6 +31,7 @@ import {
   type ShowProgressView,
 } from './title-page'
 import { TitleHeader, TitleSections } from './title-sections'
+import { TvAction } from './tv-action'
 import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -83,11 +84,13 @@ function download(target: Season | Episode) {
 /** `ShowEpisodes` of `show-episodes.tsx`, from the story's seasons and her history. */
 function Episodes({
   television,
+  tvOpen,
   viewer,
   header,
   actions,
 }: {
   television: boolean
+  tvOpen: boolean
   header: (play: ReactNode) => ReactNode
   viewer?: ShowProgressView
   actions: ReactNode
@@ -113,6 +116,7 @@ function Episodes({
               <PlayLabel>{primary.label}</PlayLabel>
             </Choice>
           )}
+          {tvOpen && <TvAction play={press} />}
           <Choice onPress={press}>
             <Text className={label}>{chooseEpisode}</Text>
           </Choice>
@@ -182,7 +186,12 @@ function Episodes({
               mark={mark}
               position={resumed ? INTERRUPTED.position : undefined}
               play={press}
-              download={download(item)}
+              download={
+                <>
+                  {tvOpen && <TvAction code={item.code} play={press} />}
+                  {download(item)}
+                </>
+              }
             />
           )
         }}
@@ -191,7 +200,14 @@ function Episodes({
   )
 }
 
-function Serie({ television }: { television: boolean }) {
+/** `tvOpen`: Finder is open on a TV that remembers this phone (#3037). */
+function Serie({
+  television,
+  tvOpen = false,
+}: {
+  television: boolean
+  tvOpen?: boolean
+}) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -217,6 +233,7 @@ function Serie({ television }: { television: boolean }) {
           <>
             <Episodes
               television={television}
+              tvOpen={tvOpen}
               viewer={page?.viewerProgress}
               header={(play) => (
                 <>
@@ -262,6 +279,13 @@ const episodes = async ({ canvas }: Play) => {
 export const Phone = {
   ...phone,
   render: () => <Serie television={false} />,
+  play: episodes,
+}
+
+/** Finder is open on a TV that remembers this phone (#3037). */
+export const PhoneTvOpen = {
+  ...phone,
+  render: () => <Serie television={false} tvOpen />,
   play: episodes,
 }
 

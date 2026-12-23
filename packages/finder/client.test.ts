@@ -1552,7 +1552,7 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
 })
 
 await test('confirmation survives a new sample but cannot replace a different generation', async () => {
-  const { liveController } = await import('./live.ts')
+  const { castTarget, liveController } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((m) => sent.push(m))
   const state = {
@@ -1576,12 +1576,12 @@ await test('confirmation survives a new sample but cannot replace a different ge
     title: 'Estação Norte',
   }
   remote.receive(state)
-  const confirm = remote.cast(target)
+  const confirm = remote.cast(castTarget(target))
   assert.deepEqual(sent, [])
   remote.receive({ ...state, generation: 3, nonce: 'b' })
   confirm?.()
   assert.deepEqual(sent, [])
-  const replace = remote.cast(target)
+  const replace = remote.cast(castTarget(target))
   remote.receive({ ...state, generation: 3, nonce: 'c' })
   replace?.()
   replace?.()

@@ -215,6 +215,8 @@ const SCREENS = [
   'manage-screens.tsx',
   'connect-phone.tsx',
   'phone-header.tsx',
+  'tv-bar.tsx',
+  'tv-action.tsx',
   'tv-picker.tsx',
   'profiles-screen.tsx',
   'session-pages.tsx',

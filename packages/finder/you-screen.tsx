@@ -54,7 +54,10 @@ function landing(app: App, screen: Menu) {
         ...(home.id && {
           household: () => administer(home.id!, undefined, from('household')),
         }),
-        ...(!device.television && { scan: scanQr }),
+        ...(!device.television && {
+          scan: scanQr,
+          remote: () => setScreen({ kind: 'remote', back: from('remote') }),
+        }),
         downloads: () => downloadsFrom(from('downloads')),
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),

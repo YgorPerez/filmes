@@ -1014,6 +1014,8 @@ class FinderRequestsTest {
             reports.add(frame)
         }
         override lateinit var store: FinderStore
+        internal var live: LiveHost? = null
+        override val host: LiveHost? get() = live ?: super.host
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<JSONObject>()
@@ -1086,6 +1088,47 @@ class FinderRequestsTest {
             activity.check()
         } finally {
             controller.pause().stop().destroy()
+            store.signOut()
+        }
+    }
+
+    /** A player opened for a title Teo's phone sent as [chooser] (#3037). */
+    private fun sentTitle(chooser: String, check: QueuedPlayer.() -> Unit) {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val paired = store
+        paired.pair(token)
+        lateinit var server: okhttp3.WebSocketListener
+        val socket = object : okhttp3.WebSocket {
+            override fun request(): okhttp3.Request = error("Unused")
+            override fun queueSize() = 0L
+            override fun send(text: String) = true
+            override fun send(bytes: okio.ByteString) = true
+            override fun close(code: Int, reason: String?) = true
+            override fun cancel() = Unit
+        }
+        val live = LiveHost(app, { paired }, object : okhttp3.WebSocket.Factory {
+            override fun newWebSocket(request: okhttp3.Request, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+                server = listener
+                return socket
+            }
+        }, {})
+        live.onScreen(true)
+        server.onMessage(socket, phones(connected = true).put("type", "opened").put("id", "tv").toString())
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val intent = android.content.Intent().putExtra("viewing", """{"films":[],"household":"home","chooser":"iara","attendees":["bruno","iara"],
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "autoplay":false,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"},
+            "cast":{"type":"title","film":"tt9000101","chooser":"$chooser","controller":"phone"}}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = paired
+        controller.get().live = live
+        val activity = controller.setup().get()
+        try {
+            activity.drain()
+            activity.check()
+        } finally {
+            controller.pause().stop().destroy()
+            live.onScreen(false)
             store.signOut()
         }
     }
@@ -1183,6 +1226,33 @@ class FinderRequestsTest {
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentTitlePlaysAtOnceForTheProfileChosenOnTheTv() = sentTitle("iara") {
+        assertFalse(isFinishing)
+        assertEquals("tt9000101", resolutions().single().getString("film"))
+        assertEquals("iara", resolutions().single().getString("chooser"))
+        assertEquals("""["bruno","iara"]""", resolutions().single().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentTitleAsksForAnotherProfileAndLeavesWhenRefused() = sentTitle("teo") {
+        assertFalse(isFinishing)
+        assertTrue(resolutions().isEmpty())
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals(1, dialog.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().count())
+        dialog.getButton(-2).performClick()
+        drain()
+        assertTrue(resolutions().isEmpty())
+        assertTrue(isFinishing)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentTitleLeavesWithThePhoneThatAskedForIt() = sentTitle("teo") {
+        receive(phones(connected = false))
+        assertTrue(isFinishing)
+        assertTrue(resolutions().isEmpty())
     }
 
     @Config(shadows = [PausedTitle::class])

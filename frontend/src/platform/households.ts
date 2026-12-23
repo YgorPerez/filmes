@@ -6170,6 +6170,22 @@ async function sendDownload(
   return downloadExchange(scope, body, titles.output)
 }
 
+/** With the addons there is no list of titles to look in: the one asked
+ * for counts, and playing it is what finds its source (#3037). */
+async function anyTitle(engine: Engine, film: string) {
+  const show = await engine.run(showEpisodes({ show: film }))
+  const episodes = show.exitCode === 0 ? show.output.episodes : []
+  const codes = new Set(['', ...episodes.flatMap(({ code }) => code ?? [])])
+  return () => new Map([[film, codes]])
+}
+
+/** The titles to look for a cast in: the one asked for, or the Casa's list. */
+async function titlesToCast(engine: Engine, household: string, film: unknown) {
+  return typeof film === 'string' && dynamicSources()
+    ? anyTitle(engine, film)
+    : availableTitles(household)
+}
+
 async function casting(
   engine: Engine,
   token: string | null,
@@ -6181,7 +6197,7 @@ async function casting(
     household,
     attendees,
     token,
-    availableTitles(household),
+    await titlesToCast(engine, household, film),
   )
   const titles = await engine.run(
     read,

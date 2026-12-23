@@ -67,7 +67,7 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
         val image = Base64.decode(invite.getString("qr").substringAfter(','), Base64.DEFAULT)
         picture.setImageBitmap(BitmapFactory.decodeByteArray(image, 0, image.size))
         help.text = "Leia o QR com o celular que tem o app Finder na mesma Casa. Ele vale por poucos minutos e conecta um celular."
-        code.text = "No app do celular, abra Controlar TV e digite ${invite.getString("code")}"
+        code.text = "No app do celular, abra Você › Controlar TV e digite ${invite.getString("code")}"
         main.removeCallbacks(expired)
         main.postDelayed(expired, invite.getLong("expiresIn") * 1000)
     }

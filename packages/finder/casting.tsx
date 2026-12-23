@@ -4,12 +4,13 @@ import {
   type RemoteFrame,
   playbackButtons,
   playbackStatus,
+  castTarget,
   liveController,
 } from './live'
 
 const name = (t: CastTitle) =>
   [t.title, t.item?.code, t.item?.title].filter(Boolean).join(' · ')
-type Confirmation = { label: string; send: () => void }
+type Confirmation = { label: string; send: () => unknown }
 type Button = (title: string, run: () => void, key?: string) => ReactNode
 type CastProps = {
   remote: ReturnType<typeof liveController>
@@ -46,7 +47,7 @@ function castPanel(
     )
   }
   function choose(target: CastTitle) {
-    const send = remote.cast(target)
+    const send = remote.cast(castTarget(target))
     if (send) setPicker({ ...picker, pending: { send, label: name(target) } })
     else close()
   }

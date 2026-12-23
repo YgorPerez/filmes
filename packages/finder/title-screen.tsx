@@ -4,10 +4,11 @@ import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Choice, label, Ratings, ProfileAvatar } from './access'
 import { device, network, pages, request, client, account } from './app-device'
+import { playOnTv, useTvOpen } from './app-remote'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, shelfPlay } from './app-viewing'
-import { phoneAction } from './client'
+import { phoneAction, type Episode } from './client'
 import { DownloadAction } from './downloads'
 import { cardInfo, withProgress } from './home'
 import { clockText } from './live'
@@ -22,6 +23,7 @@ import { SuppliedChoice } from './supplied-choice'
 import { TellSession } from './tell-session'
 import { ActionCell, TitleHeader, TitleSections } from './title-sections'
 import { toast } from './toast'
+import { TvAction } from './tv-action'
 import { type App } from './use-app'
 import { ViewingChoices } from './viewing-choices'
 
@@ -38,6 +40,7 @@ export function titlePage(
     household,
     library,
     playback,
+    playbackTerms,
     posterWidth,
     setScreen,
     setViewingRevision,
@@ -86,6 +89,21 @@ export function titlePage(
     ),
     network,
   )
+  const onTv =
+    !device.television && plays
+      ? (episode?: Episode, row?: boolean) => (
+          <WatchOnTv
+            film={film}
+            episode={episode}
+            row={row}
+            // Her Termos de reprodução (#2611) are asked here, before the
+            // TV plays as her.
+            before={(play) =>
+              playbackTerms.ask(household, [screen.chooser.person], play)
+            }
+          />
+        )
+      : undefined
   return (
     <>
       {!device.television && (
@@ -291,6 +309,7 @@ export function titlePage(
                     </>
                   }
                   initialAttendees={attendees}
+                  onTv={onTv}
                   play={(episode, attendees) =>
                     view(film.id, episode, attendees)
                   }
@@ -305,20 +324,23 @@ export function titlePage(
                   {plays && <GetReady body={playBody(film.id)} />}
                   {header(
                     plays && (
-                      <Choice primary preferred onPress={() => view(film.id)}>
-                        <PlayLabel>
-                          {!device.television
-                            ? phoneAction(
-                                playback,
-                                chooser.person,
-                                film.id,
-                                shelf.unfinished,
-                              )
-                            : resume?.position
-                              ? 'Continuar de ' + clockText(resume.position)
-                              : 'Assistir nesta TV'}
-                        </PlayLabel>
-                      </Choice>
+                      <View className="flex-row flex-wrap items-center gap-2">
+                        <Choice primary preferred onPress={() => view(film.id)}>
+                          <PlayLabel>
+                            {!device.television
+                              ? phoneAction(
+                                  playback,
+                                  chooser.person,
+                                  film.id,
+                                  shelf.unfinished,
+                                )
+                              : resume?.position
+                                ? 'Continuar de ' + clockText(resume.position)
+                                : 'Assistir nesta TV'}
+                          </PlayLabel>
+                        </Choice>
+                        {onTv?.()}
+                      </View>
                     ),
                   )}
                   {actions}
@@ -371,6 +393,36 @@ export function titlePage(
         }}
       </TitleSections>
     </>
+  )
+}
+
+/** Assistir na TV (#3037), while a TV that remembers this phone is open. */
+function WatchOnTv({
+  film,
+  episode,
+  row = false,
+  before,
+}: {
+  film: Film
+  episode?: Episode
+  row?: boolean
+  before: (play: () => void) => void
+}) {
+  if (!useTvOpen()) return null
+  const title = episode
+    ? {
+        film: film.id,
+        episodeId: episode.episode,
+        season: episode.season,
+        episode: episode.number,
+      }
+    : { film: film.id }
+  const name = [film.title, episode?.code].filter(Boolean).join(' · ')
+  return (
+    <TvAction
+      code={row ? episode?.code : undefined}
+      play={() => before(() => playOnTv(title, name))}
+    />
   )
 }
 
