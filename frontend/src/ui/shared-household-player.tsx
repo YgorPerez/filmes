@@ -5,7 +5,7 @@ import {
   type Change,
   type Receipt,
 } from '@filmes/finder/episode-marks'
-import { cardInfo } from '@filmes/finder/home'
+import { cardInfo, runtimeText } from '@filmes/finder/title-card'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import {
   actionLabel,
@@ -21,13 +21,9 @@ import type {
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
 import { Stars } from './ds/stars'
-import { EpisodeAction, FilmPlayer } from './film-watch'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from './shadcn/collapsible'
-import { EpisodePreview, useSeason } from './season-previews'
+import { FilmPlayer } from './film-watch'
+import { EpisodeCard, type EpisodePlay } from './episode-card'
+import { useSeason } from './season-previews'
 import { CasaFace, CasaSections } from './shared-household-title'
 import { activeViewer } from './shared-household-viewer'
 import { useShowControls } from './show-controls'
@@ -283,10 +279,7 @@ function CasaEpisodes({
   details: ReactNode
   viewer?: { person: string; name: string }
   viewerProgress: SharedSelection['viewerProgress']
-  playback: Omit<
-    ComponentProps<typeof EpisodeAction>,
-    'playing' | 'select' | 'episode' | 'advance'
-  > & {
+  playback: Omit<EpisodePlay, 'playing' | 'select' | 'episode' | 'advance'> & {
     details: Film
   }
   seasons: SharedSelection['seasons']
@@ -326,73 +319,30 @@ function CasaEpisodes({
   )
 }
 
-type CasaEpisodeRowProps = {
-  history: ReactNode
-  viewerProgress: ComponentProps<typeof CasaEpisodes>['viewerProgress']
-  interrupted?: string
-  playback: ComponentProps<typeof CasaEpisodes>['playback']
-  playing: boolean
-  select: () => void
-  advance: (id: string, household: string) => void
-  episode: ComponentProps<
-    typeof CasaEpisodes
-  >['seasons'][number]['episodes'][number]
-  preview: ComponentProps<typeof EpisodePreview>['item']
-}
+type CasaEpisode = ComponentProps<
+  typeof CasaEpisodes
+>['seasons'][number]['episodes'][number]
 
-function casaEpisodeRow({
-  history,
-  viewerProgress,
-  interrupted,
-  playback,
-  playing,
-  select,
-  advance,
-  episode,
-  preview,
-}: CasaEpisodeRowProps) {
-  return (
-    <li
-      id={episode.episode}
-      key={episode.episode}
-      className="flex flex-col gap-2 border-b border-line py-2"
-    >
-      <EpisodePreview
-        item={preview}
-        image={playback.details.backdrop ?? playback.details.poster}
-        status={
-          interrupted === episode.episode
-            ? 'Continuar'
-            : viewerProgress?.next === episode.code
-              ? 'A seguir'
-              : null
-        }
-      >
-        {viewerProgress?.watched.includes(episode.episode) && (
-          <span>visto</span>
-        )}
-      </EpisodePreview>
-      <div>
-        <EpisodeAction
-          {...playback}
-          details={{
-            ...playback.details,
-            episodeTitle: preview.title,
-          }}
-          playing={playing}
-          select={select}
-          episode={{
-            episodeId: episode.episode,
-            season: episode.season,
-            episode: episode.number,
-            code: episode.code,
-          }}
-          advance={(id) => advance(id, playback.household)}
-        />
-        {history}
-      </div>
-    </li>
-  )
+/** What an episode's card says and does in the Casa. */
+function casaEpisode(
+  episode: CasaEpisode,
+  item: Film,
+  progress: ComponentProps<typeof CasaEpisodes>['viewerProgress'],
+  runtime: number | null | undefined,
+) {
+  const interrupted = item.position && item.episode?.episode === episode.episode
+  return {
+    art: item.backdrop ?? item.poster,
+    show: item.title,
+    status: interrupted
+      ? 'Continuar'
+      : progress?.next === episode.code
+        ? 'A seguir'
+        : null,
+    facts: runtime ? runtimeText(runtime) : undefined,
+    seen: progress?.watched.includes(episode.episode),
+    fraction: interrupted ? cardInfo(item).percent / 100 : undefined,
+  }
 }
 
 function CasaEpisodePicker({
@@ -433,19 +383,31 @@ function CasaEpisodePicker({
         resume={resume}
         seasons={browse.seasons}
         season={browse.list}
-        row={(episode, playing, select, advance) =>
-          casaEpisodeRow({
-            history: history.action(episode.episode, episode.code),
-            viewerProgress,
-            interrupted,
-            playback,
-            episode,
-            preview: browse.preview(episode),
-            playing,
-            select,
-            advance,
-          })
-        }
+        row={(episode, playing, select, advance) => {
+          const preview = browse.preview(episode)
+          return (
+            <EpisodeCard
+              key={episode.episode}
+              item={preview}
+              settled={browse.settled}
+              {...casaEpisode(episode, item, viewerProgress, preview.runtime)}
+              {...history.action(episode.episode, episode.code)}
+              play={{
+                ...playback,
+                details: { ...item, episodeTitle: preview.title },
+                playing,
+                select,
+                episode: {
+                  episodeId: episode.episode,
+                  season: episode.season,
+                  episode: episode.number,
+                  code: episode.code,
+                },
+                advance: (id) => advance(id, playback.household),
+              }}
+            />
+          )
+        }}
       />
     </>
   )
@@ -517,27 +479,18 @@ function useEpisodeHistory(
     action(episode: string, code: string) {
       const count = counts.get(episode)
       if (!viewer || !progress || !count) return null
+      const inSight = progress.next === code || (!progress.next && count === 1)
       const button = (
         <Button
           variant="quiet"
+          className={inSight ? '-ms-2' : undefined}
           disabled={status === 'saving' || !!retry || status === 'refresh'}
           onClick={() => mark(episode, count)}
         >
           Vi até aqui
         </Button>
       )
-      return progress.next === code || (!progress.next && count === 1) ? (
-        button
-      ) : (
-        <Collapsible>
-          <CollapsibleTrigger
-            render={<Button variant="quiet" icon="chevronDown" />}
-          >
-            Mais opções de {code}
-          </CollapsibleTrigger>
-          <CollapsibleContent>{button}</CollapsibleContent>
-        </Collapsible>
-      )
+      return inSight ? { mark: button } : { more: button }
     },
   }
 }

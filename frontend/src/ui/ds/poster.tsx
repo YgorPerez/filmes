@@ -60,9 +60,9 @@ export function Poster({
   )
 }
 
-/** How far she got in the title, over a poster's foot: `fraction` is the engine's (`playbackPositions`), only strictly
+/** How far she got in the title, over the foot of its picture: `fraction` is the engine's (`playbackPositions`), only strictly
  * between 0 and 1; without it, no bar. */
-function PlaybackBar({ fraction }: { fraction?: number }) {
+export function PlaybackBar({ fraction }: { fraction?: number }) {
   if (fraction === undefined) return null
   return (
     <span className="absolute inset-x-0 bottom-0 h-1 bg-line">

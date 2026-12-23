@@ -1591,10 +1591,21 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const details = yield* (yield* Tmdb)
     .season(show, season)
     .pipe(Effect.orElseSucceed(() => undefined))
+  const rows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
+      show,
+      season,
+    ),
+  )
+  const runtimes = new Map(
+    rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
+  )
   return {
     ...catalog,
     episodes: episodes.map((item) => ({
       ...item,
+      runtime: runtimes.get(item.episode) ?? null,
       ...(item.number === null ? undefined : details?.get(item.number)),
     })),
   }

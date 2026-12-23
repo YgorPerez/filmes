@@ -158,6 +158,8 @@ export type Episode = {
   playable?: boolean
   still?: string
   synopsis?: string
+  /** In minutes; a page kept from before it came has none. */
+  runtime?: number | null
   episode: string
   season: number
   number: number
