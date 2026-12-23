@@ -13,6 +13,17 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-24',
+    title: 'Diário, Perfil, Meu gosto, Amigos e Listas',
+    notes: [
+      'O Diário mostra o que você viu em pôsteres, mês a mês. Toque num para editar ou apagar.',
+      'Seu rosto em Você abre o seu Perfil, com seus Favoritos no alto.',
+      'Meu gosto ficou numa página só.',
+      'Em Amigos, os filmes que alguém viu na mesma semana vêm juntos, e dá para curtir ali mesmo.',
+      'As Listas têm capas, e dá para começar uma pelo card de um filme.',
+    ],
+  },
+  {
     date: '2026-12-23',
     title: 'Início e Explorar redesenhados',
     notes: [

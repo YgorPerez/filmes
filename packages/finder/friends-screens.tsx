@@ -1,8 +1,10 @@
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { useCallback, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { Choice, label, link } from './access'
-import { body } from './cinema'
+import { Image, Platform, Pressable, Text, View } from 'react-native'
+import { Choice, label } from './access'
+import { asset } from './asset'
+import { More } from './card-menu'
+import { Artwork, body } from './cinema'
 import { cn } from './cn'
 import { ListRow, PageTitle } from './page-parts'
 import {
@@ -26,14 +28,19 @@ import {
   type SocialNav,
 } from './social-parts'
 import { BlockRow, blockWhen } from './feed-block'
+import { BLOCK_ROW } from './feed-words'
+import { useColors } from './palette'
+import { useWideRow } from './use-wide-row'
+import { Dialog, DialogContent } from './ui/dialog'
 import { FOLLOW_ROWS } from './you-words'
 import type { FeedItemView, SocialPerson, WriteupView } from './social-views'
 
 type BlockItem = Extract<FeedItemView, { kind: 'block' }>
+type ListItem = Extract<FeedItemView, { kind: 'list' }>
 type SingleItem = Exclude<FeedItemView, BlockItem>
 
 // Amigos on a phone (#2111, #2155): Seguindo, her Feed, and the Resenhas, as the site shows them, with posters, the
-// Curtidas and comments of each, and "Encontrar pessoas". A name opens that Perfil (Seguir, Denunciar, Bloquear), a
+// Curtidas and comments of each; whom she follows and "Encontrar pessoas" wait beside the title (#2987). A name opens that Perfil (Seguir, Denunciar, Bloquear), a
 // Lista item opens the Lista. The engine decides what she sees (who she follows, Bloqueio, Oculto, `canSee`).
 
 /** What an item is about: the film, or the Lista's own title. */
@@ -55,7 +62,7 @@ function PersonLine({
       quiet
       onPress={() => nav.go({ kind: 'profile', handle: person.handle })}
     >
-      <Text className={link}>{words}</Text>
+      <Text className={label}>{words}</Text>
     </Choice>
   )
 }
@@ -90,42 +97,84 @@ function FeedCard({ item, nav }: { item: FeedItemView; nav: SocialNav }) {
   )
 }
 
+/** A Lista's first films, in the places of a block's row: a tap on them
+ * opens it, as its name does. */
+function ListPosters({
+  films,
+  open,
+}: {
+  films: ListItem['list']['preview']
+  open: () => void
+}) {
+  const wide = useWideRow()
+  if (films.length === 0) return null
+  return (
+    <Pressable
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      onPress={open}
+      className="max-w-[560px] flex-row gap-3 pt-1"
+    >
+      {Array.from({ length: BLOCK_ROW }, (_, place) => {
+        const film = films[place]
+        return (
+          <View key={place} className="flex-1">
+            {film && (
+              <Artwork
+                film={{
+                  id: film.film,
+                  title: film.title,
+                  poster: film.poster ?? null,
+                }}
+                lettering={wide || 'small'}
+              />
+            )}
+          </View>
+        )
+      })}
+    </Pressable>
+  )
+}
+
+/** What opens an item, and what stands beside or under its words: the
+ * film's poster, or the Lista's. */
+function partsOf(item: SingleItem, nav: SocialNav) {
+  if (item.kind !== 'list') {
+    const { film, text, rating, spoiler } = item.watch
+    const { openTitle } = nav
+    return {
+      text,
+      rating,
+      spoiler,
+      open: openTitle && (() => openTitle(film)),
+      cover: (
+        <Cover film={film} title={item.watch.title} poster={item.poster} />
+      ),
+    }
+  }
+  const { id, preview, description } = item.list
+  const open = () => nav.go({ kind: 'list', id, owner: item.person.handle })
+  return {
+    text: description,
+    spoiler: false,
+    open,
+    posters: <ListPosters films={preview} open={open} />,
+  }
+}
+
 function SingleCard({ item, nav }: { item: SingleItem; nav: SocialNav }) {
-  const watch = item.kind === 'list' ? null : item.watch
-  const film =
-    item.kind === 'list' ? item.list.preview[0]?.film : item.watch.film
+  const { posters, ...parts } = partsOf(item, nav)
   return (
     <EntryCard
       headline={
         <PersonLine nav={nav} person={item.person} words={feedHeadline(item)} />
       }
       title={itemTitle(item)}
-      rating={watch?.rating}
       details={feedDetails(item)}
-      text={
-        watch?.text ?? (item.kind === 'list' ? item.list.description : null)
-      }
-      spoiler={watch?.spoiler ?? false}
-      cover={
-        film ? (
-          <Cover film={film} title={itemTitle(item)} poster={item.poster} />
-        ) : undefined
-      }
+      {...parts}
     >
-      {item.kind === 'list' && (
-        <Choice
-          quiet
-          onPress={() =>
-            nav.go({
-              kind: 'list',
-              id: item.list.id,
-              owner: item.person.handle,
-            })
-          }
-        >
-          <Text className={link}>Abrir a Lista</Text>
-        </Choice>
-      )}
+      {posters}
       <HeartLine
         nav={nav}
         target={feedTarget(item)}
@@ -178,7 +227,7 @@ function WriteupCard({
 type Tab = 'feed' | 'writeups'
 
 const EMPTY: Record<Tab, string> = {
-  feed: 'Seu Feed está vazio. Encontre alguém acima e siga: o que quem você segue viu e as Listas públicas dela aparecem aqui.',
+  feed: 'Seu Feed está vazio. Encontre alguém e siga: o que quem você segue viu e as Listas públicas dela aparecem aqui.',
   writeups:
     'Nenhuma Resenha pública ainda. Quando alguém com Perfil público escreve o que achou de um filme, aparece aqui.',
 }
@@ -187,8 +236,11 @@ function TabList<T>({
   tab,
   read,
   render,
+  empty,
 }: {
   tab: Tab
+  /** What the empty list offers, under its words. */
+  empty?: ReactNode
   read: (before?: string | null) => Promise<Page<T>>
   render: (item: T, index: number) => ReactNode
 }) {
@@ -196,7 +248,12 @@ function TabList<T>({
   const { pages } = list
   return (
     <>
-      {pages?.items.length === 0 && <Text className={body}>{EMPTY[tab]}</Text>}
+      {pages?.items.length === 0 && (
+        <>
+          <Text className={body}>{EMPTY[tab]}</Text>
+          {empty}
+        </>
+      )}
       {pages?.items.map(render)}
       <PagesFoot list={list} />
     </>
@@ -249,30 +306,89 @@ function FindPeople({ nav }: { nav: SocialNav }) {
   )
 }
 
-/** Amigos: Encontrar pessoas, then Seguindo (her Feed) or the Resenhas. */
-export function FriendsSection({ nav }: { nav: SocialNav }) {
-  const [tab, setTab] = useState<Tab>('feed')
+/** The title, and beside it whom she follows and the search for another,
+ * out of the Feed's way as on the site. */
+function FriendsHead({
+  nav,
+  searching,
+  search,
+}: {
+  nav: SocialNav
+  searching: boolean
+  search: () => void
+}) {
+  const colors = useColors()
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <PageTitle>Amigos</PageTitle>
-      <Text className={body}>Agindo como {nav.actor}</Text>
-      <View className="gap-2">
-        {(['following', 'followers'] as const).map((side) => (
-          <ListRow
-            key={side}
-            title={FOLLOW_ROWS[side]}
-            onPress={() =>
-              nav.go({
-                kind: 'follows',
-                handle: nav.me,
-                name: nav.actor,
-                side,
-              })
-            }
-          />
-        ))}
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1 gap-1">
+          <PageTitle>Amigos</PageTitle>
+          {/* A device many share says whose. */}
+          {nav.paired && <Text className={body}>{nav.actor}</Text>}
+        </View>
+        <Choice
+          quiet
+          accessibilityLabel="Mais em Amigos"
+          expanded={open}
+          onPress={() => setOpen(true)}
+        >
+          <More bare />
+        </Choice>
+        {/* The glyph, not its target, ends on the margin. */}
+        <View className="-mr-[9px]">
+          <Choice
+            quiet
+            accessibilityLabel="Buscar pessoas"
+            expanded={searching}
+            onPress={search}
+          >
+            <Image
+              source={asset('search')}
+              tintColor={colors.brandInk}
+              className="size-6"
+            />
+          </Choice>
+        </View>
       </View>
-      <FindPeople nav={nav} />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent side={Platform.isTV ? 'center' : 'bottom'}>
+          <View className="gap-3 p-4">
+            {(['following', 'followers'] as const).map((side, index) => (
+              <ListRow
+                key={side}
+                title={FOLLOW_ROWS[side]}
+                preferred={index === 0}
+                onPress={() => {
+                  setOpen(false)
+                  nav.go({
+                    kind: 'follows',
+                    handle: nav.me,
+                    name: nav.actor,
+                    side,
+                  })
+                }}
+              />
+            ))}
+          </View>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+/** Amigos: Seguindo (her Feed) or the Resenhas; the search opens over them, and under a Feed with nothing yet. */
+export function FriendsSection({ nav }: { nav: SocialNav }) {
+  const [tab, setTab] = useState<Tab>('feed')
+  const [searching, setSearching] = useState(false)
+  return (
+    <>
+      <FriendsHead
+        nav={nav}
+        searching={searching}
+        search={() => setSearching(!searching)}
+      />
+      {searching && <FindPeople nav={nav} />}
       <Tabs
         value={tab}
         onValueChange={(value) =>
@@ -295,6 +411,7 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
           key="feed"
           tab="feed"
           read={nav.account.feed}
+          empty={!searching && <FindPeople nav={nav} />}
           render={(item, index) => (
             <FeedCard key={`${item.at}-${index}`} item={item} nav={nav} />
           )}

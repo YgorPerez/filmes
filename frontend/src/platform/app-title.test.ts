@@ -426,6 +426,8 @@ test('Meu gosto reopens changes for the selected profile and restores the episod
     rating: 8,
     editable: false,
   })
+  // A row of Notas or of a Veto has its poster (#2987).
+  expect((await phone.tasteView(person)).posters).toHaveProperty(show)
   const other = await read('bruno')
   for (const [action, expected] of [
     ['favorite', { favorite: true }],

@@ -72,7 +72,10 @@ export function Cover({
 }) {
   return (
     <View className="w-16">
-      <Artwork film={{ id: film, title, poster: poster ?? null }} />
+      <Artwork
+        film={{ id: film, title, poster: poster ?? null }}
+        lettering="small"
+      />
     </View>
   )
 }
@@ -412,10 +415,13 @@ export function ReactLine({
   nav,
   target,
   title,
+  own = false,
 }: {
   nav: SocialNav
   target: string
   title: string
+  /** What is hers takes no heart of hers: there she reads the others'. */
+  own?: boolean
 }) {
   if (nav.paired) return null
   return (
@@ -424,7 +430,9 @@ export function ReactLine({
         quiet
         onPress={() => nav.go({ kind: 'reactions', target, title })}
       >
-        <Text className={label}>Curtir e comentar</Text>
+        <Text className={label}>
+          {own ? 'Curtidas e comentários' : 'Curtir e comentar'}
+        </Text>
       </Choice>
     </View>
   )

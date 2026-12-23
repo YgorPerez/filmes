@@ -530,6 +530,35 @@ test('Entrada pessoal: her Listas and the public ones of another Perfil (#2110)'
   expect(theirs.lists.map((list) => list.title)).toEqual(['Da Ana'])
 })
 
+test('Entrada pessoal: a Lista brings the poster of each film it shows, in the Feed and on a Perfil (#2987)', async () => {
+  const { engine, ask, bearer, asAna, asBruno } = await withLists(useFixture())
+  await made(engine, asAna, {
+    title: 'Da praia',
+    items: [{ film: 'tt9000101' }, { film: 'tt9000102' }],
+  })
+  const followed = await engine.run(follow({ handle: asAna.owner }), asBruno)
+  if (followed.exitCode !== 0) throw new Error('no follow')
+  const read = async (path: string) =>
+    (await (await ask(path, bearer('phone'))).json()) as FeedView & ProfileView
+
+  const poster = null
+  expect((await read('feed?blocos=1')).items).toContainEqual(
+    expect.objectContaining({
+      kind: 'list',
+      list: expect.objectContaining({
+        title: 'Da praia',
+        preview: [
+          expect.objectContaining({ film: 'tt9000101', poster }),
+          expect.objectContaining({ film: 'tt9000102', poster }),
+        ],
+      }),
+    }),
+  )
+  expect(await read('perfil?de=' + asAna.owner)).toMatchObject({
+    listCovers: { tt9000101: poster, tt9000102: poster },
+  })
+})
+
 test('Entrada pessoal: a Lista opens only when canSee lets her (#2110)', async () => {
   const { ask, bearer, asAna, ranked, secret } = await withLists(useFixture())
   const theirs = (await (
