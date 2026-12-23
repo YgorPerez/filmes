@@ -4,15 +4,14 @@ import { engineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { isVersion } from './fields.ts'
 import {
-  FAILURE_LACKS,
   FAILURE_STATES,
-  type FailureLack,
   type FailureNews,
   type FailureSignature,
   type FailureState,
 } from './join.ts'
 import { admin, readReport, type KeptReport } from './reports.ts'
 import { withReports } from './store.ts'
+import { FAILURE_LACKS, type FailureLack } from './words.ts'
 
 // The Falhas (#2927) as an admin reads them, and the state she gives each.
 

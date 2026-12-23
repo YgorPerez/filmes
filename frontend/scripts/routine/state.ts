@@ -60,6 +60,17 @@ export type Job = {
   told: boolean
 }
 
+/** Starts of the agent a day, of its retries and returns too. Anyone can make
+ * as many Falhas as they like, and with an account of theirs a Falha is
+ * vouched for: both have a limit. */
+const DAILY = { all: 12, strangers: 6 }
+type Starts = { day: string } & typeof DAILY
+
+const isStarts = (kept: Partial<Starts> | null): kept is Starts =>
+  /^\d{4}-\d\d-\d\d$/.test(String(kept?.day)) &&
+  Number.isSafeInteger(kept?.all) &&
+  Number.isSafeInteger(kept?.strangers)
+
 export type LastRun = {
   started: string
   ended: string
@@ -105,21 +116,43 @@ export class State {
   pause = () => writeFileSync(this.at('paused'), '')
   resume = () => rmSync(this.at('paused'), { force: true })
 
-  /** Starts of the agent, on `day`, for what only strangers reported. */
-  strangers(day: string): number {
-    const file = this.at('strangers.json')
-    if (!existsSync(file)) return 0
-    const kept = JSON.parse(readFileSync(file, 'utf8')) as {
-      day: string
-      starts: number
-    }
-    return kept.day === day ? kept.starts : 0
+  /** The count starts with the first run ever; from then on, one that is not
+   * there was lost. */
+  openCount(today: string) {
+    if (this.last() === null && this.jobs().length === 0)
+      this.write(this.at('starts.json'), { day: today, all: 0, strangers: 0 })
   }
-  countStranger = (day: string) =>
-    this.write(this.at('strangers.json'), {
+
+  /** The starts of the latest day seen, `today` or one after it: a clock that
+   * goes back gives none anew. A count that was lost is a full one. */
+  private starts(today: string): Starts {
+    const file = this.at('starts.json')
+    try {
+      const kept = JSON.parse(readFileSync(file, 'utf8')) as Partial<Starts>
+      if (isStarts(kept))
+        return kept.day < today ? { day: today, all: 0, strangers: 0 } : kept
+    } catch {
+      // Missing or broken: below.
+    }
+    const full = { day: today, ...DAILY }
+    this.write(file, full)
+    return full
+  }
+
+  /** Whether the agent may start once more `today`. */
+  mayStart(today: string, vouched: boolean) {
+    const { all, strangers } = this.starts(today)
+    return all < DAILY.all && (vouched || strangers < DAILY.strangers)
+  }
+
+  countStart(today: string, vouched: boolean) {
+    const { day, all, strangers } = this.starts(today)
+    this.write(this.at('starts.json'), {
       day,
-      starts: this.strangers(day) + 1,
+      all: all + 1,
+      strangers: strangers + (vouched ? 0 : 1),
     })
+  }
 
   private job = (failure: number) => this.at('jobs', `${failure}.json`)
   jobs = (): Job[] =>

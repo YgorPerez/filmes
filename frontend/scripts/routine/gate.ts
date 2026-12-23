@@ -22,6 +22,20 @@ const ALLOWED = [
   /^packages\/finder\/(app|ui)\/.+\.tsx?$/,
   /^packages\/finder\/modules\/finder-device\/android\/src\/.+\.(kt|xml)$/,
 ]
+// Of the product, what holds or guards a secret: it merges with nobody reading it, and only the owner may take that
+// risk. `secret-code.test.ts` fails when a job or a script with a secret loads anything that is not refused.
+const REFUSED = [
+  // What a report may say, the limits, and the schema and migrations of every database: the routine itself relies on
+  // the first two.
+  /^packages\/engine\/src\/(failures|data|rebuild|runtime|sqlite)\//,
+  // Who someone is, and what they may see and do.
+  /^packages\/engine\/src\/(people\/(accounts|consent)|households\/(access|sealed|child-limit|playback-gate)|social\/(visibility|moderation))\.ts$/,
+  /^frontend\/src\/platform\/(owners|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|finder-handoff|form-post|server-env)\.ts$/,
+  /^frontend\/server\/(viewing-grants|administration|debrid-account)\.ts$/,
+  // Loaded by the deploy, by the build of the app and by the routine, beside their keys.
+  /^frontend\/server\/(source-maps|addons\/release)\.ts$/,
+  /^packages\/finder\/app-links\.ts$/,
+]
 const CONFIG = /(^|\/)(\.[^/]*|[^/]*\.config\.[^/]*|(global-)?setup\.ts)$/
 
 export const isTest = (path: string) =>
@@ -54,14 +68,19 @@ export const screensOf = (changes: readonly Change[]) =>
 const TURNED_OFF =
   /\b(?:test|it|describe|suite)(?:\.\w+)*\.(?:skip|only|todo|fixme|fails|skipIf|runIf)\b|\btest\.(?:skip|fixme|fail)\(|@Ignore\b|@Disabled\b/
 
+/** Whether it has a byte or a mark that no reader sees. */
+export const hasUnseen = (text: string) => /[^\P{Cc}\t\n\r]|\p{Cf}/u.test(text)
+
 /** Why the routine may not publish this fix by itself. */
 export function changeProblems(changes: readonly Change[]): string[] {
   const problems = changes.flatMap(({ status, mode, path, added }) => {
     if (!ALLOWED.some((allowed) => allowed.test(path)) || CONFIG.test(path))
       return [`${path} is outside what the routine may change`]
+    if (REFUSED.some((refused) => refused.test(path)))
+      return [`${path} holds or guards a secret: the owner changes it`]
     if (status !== 'D' && mode !== '100644')
       return [`${path} is not a plain file`]
-    if (/[^\P{Cc}\t\n\r]|\p{Cf}/u.test(added))
+    if (hasUnseen(added))
       return [`${path} has bytes or marks that no reader sees`]
     if (!isTest(path)) return []
     if (status === 'D') return [`${path}: a test is deleted`]

@@ -1,15 +1,14 @@
 // The Finder app's updates over the air, from CI to the VPS (#2757, map
-// #2752). `.github/workflows/app-update.yml` runs, in packages/finder:
+// #2752). `.github/workflows/app-update.yml` runs `expo export` and closes the
+// source map of the JS (`app-map.ts`) in a job with no secret, since the app's
+// code may have merged with nobody reading it (#2923). Then, in a job that
+// runs none of that code:
 //
-//   expo export --platform android --output-dir <dir>
 //   node frontend/scripts/app-update.ts prepare <dir> <runtime version>
 //   node frontend/scripts/app-update.ts publish <dir>   (VPS_* as for vps.ts)
 //
-// With `FILMES_SOURCE_MAPS_KEY` and `expo export --source-maps`, `prepare`
-// seals the map of the JS (#2935) and takes the open one out of the export.
-// The JS inside an APK has its own, sent by whoever built the release:
-//
-//   node frontend/scripts/app-update.ts apk-map   (VPS_* and the key)
+// With `FILMES_SOURCE_MAPS_KEY`, `prepare` seals the map for the server
+// (#2935) and takes the one the export had out of it.
 //
 // `prepare` writes `<dir>/update.json`: the manifest the site serves
 // (`frontend/src/platform/app-updates.ts`) without its URLs, with the hash of
@@ -29,16 +28,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import version from '../../packages/finder/app-version.json' with { type: 'json' }
-import { appBundle } from '../server/source-maps.ts'
-import {
-  apkMapPlan,
-  appUpdatePlan,
-  updatesFolder,
-  type VpsPaths,
-} from './deploy-plan.ts'
-import { sealAppMap } from './source-maps.ts'
+import { join } from 'node:path'
+import { appBundle, sealMap } from '../server/source-maps.ts'
+import { appUpdatePlan, updatesFolder, type VpsPaths } from './deploy-plan.ts'
+import { openMap, plainFiles } from './map-box.ts'
 import { keyFile } from './ssh-key.ts'
 import {
   followThePlan,
@@ -95,6 +88,13 @@ function contentOf(bundle: string, assets: readonly string[]) {
     .digest('hex')
 }
 
+const exported = (dir: string) =>
+  (JSON.parse(readFileSync(join(dir, 'metadata.json'), 'utf8')) as Metadata)
+    .fileMetadata.android
+
+/** The JS of the export in `dir`, from its root. */
+export const bundleOf = (dir: string) => exported(dir).bundle
+
 type Update = ReturnType<typeof prepareUpdate>
 
 /** Writes `<dir>/update.json` for the export in `dir`. */
@@ -104,11 +104,13 @@ export function prepareUpdate(
   now = new Date(),
   secret = process.env.FILMES_SOURCE_MAPS_KEY,
 ) {
-  const { bundle, assets } = (
-    JSON.parse(readFileSync(join(dir, 'metadata.json'), 'utf8')) as Metadata
-  ).fileMetadata.android
+  // It goes whole to the VPS, and the site serves what it names.
+  const files = new Set(plainFiles(dir))
+  const { bundle, assets } = exported(dir)
+  for (const path of [bundle, ...assets.map((asset) => asset.path)])
+    if (!files.has(path)) throw new Error(`The export has no file ${path}.`)
   const launchAsset = asset(dir, bundle, 'application/javascript', '.bundle')
-  const files = assets.map(({ path, ext }) =>
+  const listed = assets.map(({ path, ext }) =>
     asset(
       dir,
       path,
@@ -120,17 +122,20 @@ export function prepareUpdate(
     id: randomUUID(),
     content: contentOf(
       bundle,
-      files.map((f) => f.hash),
+      listed.map((f) => f.hash),
     ),
     createdAt: now.toISOString(),
     runtimeVersion: runtime,
     launchAsset,
-    assets: files,
+    assets: listed,
   }
   const map = join(dir, `${bundle}.map`)
   if (secret && existsSync(map)) {
     const name = appBundle(update.id)
-    writeFileSync(join(dir, name), sealAppMap(map, name, secret))
+    writeFileSync(
+      join(dir, name),
+      sealMap(name, openMap(readFileSync(map), secret), secret),
+    )
   }
   rmSync(map, { force: true })
   writeFileSync(join(dir, 'update.json'), `${JSON.stringify(update)}\n`)
@@ -183,39 +188,6 @@ export function publishUpdate({
   }
 }
 
-/** Where Gradle leaves the map of a release's JS. */
-const APK_MAP = resolve(
-  import.meta.dirname,
-  '../../packages/finder/android/app/build/generated/sourcemaps/react/release/index.android.bundle.map',
-)
-
-/** Sends the map of the JS inside the APK of version `code`. */
-export function publishApkMap({
-  map = APK_MAP,
-  code = version.code,
-  secret,
-  vps,
-  say,
-  paths,
-}: {
-  map?: string
-  code?: number
-  secret: string
-  vps: Vps
-  say: (line: string) => void
-  paths?: VpsPaths
-}) {
-  const scratch = mkdtempSync(join(tmpdir(), 'app-map-'))
-  try {
-    const name = appBundle(String(code))
-    const file = join(scratch, name)
-    writeFileSync(file, sealAppMap(map, name, secret))
-    followThePlan({ steps: apkMapPlan({ name, file, paths }), vps, say })
-  } finally {
-    rmSync(scratch, { recursive: true, force: true })
-  }
-}
-
 if (import.meta.main) {
   const [mode, dir, runtime] = process.argv.slice(2)
   const stop = (message: string) => {
@@ -226,21 +198,15 @@ if (import.meta.main) {
   if (mode === 'prepare' && dir && runtime) {
     const { id } = prepareUpdate(dir, runtime)
     say(`Update ${id} for runtime ${runtime}.`)
-  } else if (mode === 'apk-map' && !process.env.FILMES_SOURCE_MAPS_KEY) {
-    stop('FILMES_SOURCE_MAPS_KEY is missing: the one in the GitHub secret.')
-  } else if (mode === 'apk-map' || (mode === 'publish' && dir)) {
-    const secret = process.env.FILMES_SOURCE_MAPS_KEY ?? ''
+  } else if (mode === 'publish' && dir) {
     const target = targetFrom(process.env)
     if (typeof target === 'string') stop(target)
     else {
       const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
-      publication(() => {
-        if (mode === 'publish' && dir) publishUpdate({ dir, vps, say })
-        else publishApkMap({ secret, vps, say })
-      })
+      publication(() => publishUpdate({ dir, vps, say }))
     }
   } else
     stop(
-      'Usage: node scripts/app-update.ts prepare <export> <runtime version> | publish <export> | apk-map',
+      'Usage: node scripts/app-update.ts prepare <export> <runtime version> | publish <export>',
     )
 }

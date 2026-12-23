@@ -23,7 +23,8 @@ import {
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import type { Failure, KeptReport } from '@filmes/engine'
+import type { KeptReport } from '@filmes/engine'
+import { failureReportOf } from '@filmes/engine/failure-fields'
 import { checkLive } from '../check-live.ts'
 import { releaseHere } from '../finder-release.ts'
 import { runAgent } from './agent.ts'
@@ -32,7 +33,14 @@ import { makeGitHub } from './github.ts'
 import { prove } from './proof.ts'
 import { discard } from './sandbox.ts'
 import { State, type Job, type LastRun } from './state.ts'
-import { advance, mayStart, newJob, notRepeated, type World } from './steps.ts'
+import {
+  advance,
+  mayStart,
+  newJob,
+  notRepeated,
+  today,
+  type World,
+} from './steps.ts'
 import { inTurn, run, Workspace } from './workspace.ts'
 
 const SITE = 'finder.temestudo.cloud'
@@ -50,7 +58,17 @@ async function news({ failures }: World): Promise<News['new'] | null> {
   const { exit, out } = await failures('new')
   if (exit === 10) return null
   if (exit !== 0) throw new Error(`the check of new failures: exit ${exit}`)
-  return (JSON.parse(out) as News).new
+  return (JSON.parse(out) as News).new.map(({ failure, vouched }) => ({
+    failure: numberOf(failure),
+    vouched: vouched === true,
+  }))
+}
+
+/** An id of the site's: it goes in a command, a branch and a file's name. */
+function numberOf(id: unknown) {
+  if (!Number.isSafeInteger(id) || Number(id) < 1)
+    throw new Error('the site gave an id that is no number')
+  return Number(id)
 }
 
 /** The Falha as a job of its own, or where it was left with no report. */
@@ -60,13 +78,15 @@ async function take(world: World, failure: number): Promise<Job | string> {
   const { data } = (
     JSON.parse(out) as {
       untrusted: {
-        data: Pick<Failure, 'client' | 'code'> & {
-          reports: KeptReport[]
-        }
+        data: { reports: KeptReport[] }
       }
     }
   ).untrusted
-  const { client, code, reports } = data
+  // The code goes in the PR's title: only one of our own list does.
+  const falha = failureReportOf(data)
+  if (falha === undefined) throw new Error('the failure is not in the form')
+  const { client, code } = falha
+  const { reports } = data
   // With no error, all there is to go by is what a person wrote, which no
   // agent reads. The push that said so already went.
   if (code === 'reported') {
@@ -83,7 +103,7 @@ async function take(world: World, failure: number): Promise<Job | string> {
   if (report === undefined) return notRepeated(world, failure, ['steps'])
   const vouched = known !== undefined
   return newJob(
-    { failure, report: report.id, client, code, vouched },
+    { failure, report: numberOf(report.id), client, code, vouched },
     world.now(),
   )
 }
@@ -159,6 +179,7 @@ export async function runRoutine(world: World, say: (line: string) => void) {
     return 0
   }
   try {
+    state.openCount(today(world))
     const report = await work(world)
     state.ended(report)
     say(JSON.stringify(report))

@@ -1,9 +1,9 @@
 // What `failures.ts` says of a Relatório de falha (#2932): what of it this PC can repeat, and the part that may go
 // to the public repository. Pure: the machine and the report come from the caller.
 
-import type { FailureReport } from '@filmes/engine'
-import { AUDIO_LANGUAGES } from '@filmes/engine'
-import { languageBase } from '@filmes/finder/source-details'
+// It loads nothing of the product, which runs here beside the owner's logins.
+
+import type { AUDIO_LANGUAGES, FailureReport } from '@filmes/engine'
 
 /** What this PC has to repeat a failure with. */
 export type Machine = {
@@ -37,10 +37,33 @@ export type Play = {
   browser: string | null
 }
 
+/** The engine's list, which the type holds equal. */
+const LANGUAGES = [
+  'pt-BR',
+  'en',
+  'es',
+  'fr',
+  'de',
+  'it',
+  'ja',
+  'ko',
+  'zh',
+  'ru',
+  'hi',
+  'ar',
+] as const satisfies typeof AUDIO_LANGUAGES
+
+/** A language without its country, `por` as `pt`; empty for none. */
+export function languageBase(tag: string) {
+  const code = tag.trim().toLowerCase().split(/[-_]/)[0] ?? ''
+  if (code === 'und') return ''
+  return /^[a-z]{3}$/.test(code) ? Intl.getCanonicalLocales(code)[0]! : code
+}
+
 const known = (language: string | undefined) =>
   language === undefined
     ? undefined
-    : AUDIO_LANGUAGES.find((l) => languageBase(l) === languageBase(language))
+    : LANGUAGES.find((l) => languageBase(l) === languageBase(language))
 
 export const playOf = (report: FailureReport, machine: Machine): Play => {
   const episode = report.episodeId !== undefined || report.season !== undefined

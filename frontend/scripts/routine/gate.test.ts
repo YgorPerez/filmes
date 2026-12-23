@@ -62,14 +62,35 @@ test('the routine publishes changes to the product and its tests, and to nothing
     ])
 })
 
+test('what holds or guards a secret, and what the routine itself relies on, is the owner’s to change', () => {
+  for (const path of [
+    'packages/engine/src/failures/fields.ts',
+    'packages/engine/src/data/yaml.ts',
+    'packages/engine/src/data/DataStore.ts',
+    'packages/engine/src/rebuild/migrations.ts',
+    'packages/engine/src/rebuild/schema/10_films.sql',
+    'packages/engine/src/people/accounts.ts',
+    'packages/engine/src/social/visibility.ts',
+    'packages/engine/src/households/playback-gate.ts',
+    'packages/finder/app-links.ts',
+    'frontend/server/source-maps.ts',
+    'frontend/server/viewing-grants.ts',
+    'frontend/src/platform/owners.ts',
+    'frontend/src/platform/mcp-endpoint.ts',
+  ])
+    expect(changeProblems([FIX, TEST, change(path)])).toEqual([
+      expect.stringContaining(path),
+    ])
+})
+
 test('a fix has a test, and no test is deleted, turned off or a link', () => {
   expect(changeProblems([FIX])).toHaveLength(2)
   // No PR runs the e2e, so a fix of the site brings its own.
   expect(changeProblems([FIX, UNIT])).toHaveLength(1)
   expect(
     changeProblems([
-      change('packages/engine/src/failures/join.ts'),
-      change('packages/engine/test/failures/failures.test.ts'),
+      change('packages/engine/src/stats/film-set.ts'),
+      change('packages/engine/test/stats/film-set.test.ts'),
     ]),
   ).toEqual([])
   expect(changeProblems([TEST])).toEqual(['nothing but tests changed'])

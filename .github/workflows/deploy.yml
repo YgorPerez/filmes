@@ -1,8 +1,12 @@
 # Each push to master publishes the app at https://finder.temestudo.cloud
-# (#79, ADR 0006), modeled on pesquisa-relacionamentos' `deploy.yml`. The
-# `build` job runs the frontend's types and tests, builds it, and pushes the
-# image to the registry (ghcr.io/ygorperez/filmes-app:sha-<sha>): the VPS,
-# with one vCPU shared with temestudo, only pulls it. `publish` has
+# (#79, ADR 0006), modeled on pesquisa-relacionamentos' `deploy.yml`. `test`
+# runs the frontend's types and tests, `build` builds it, and `image` pushes
+# the image to the registry (ghcr.io/ygorperez/filmes-app:sha-<sha>): the VPS,
+# with one vCPU shared with temestudo, only pulls it. A fix of the hourly
+# routine reaches master with nobody reading it (#2923), so what runs merged
+# code has no secret and no token that writes, and what has one installs,
+# builds and tests nothing and reads no cache
+# (`frontend/scripts/routine/secret-code.test.ts`). `publish` has
 # `frontend/scripts/vps.ts` pull it over SSH and swap the container without
 # taking the site down, and writes the TTFB of /entrar in each step to the
 # job's summary (`frontend/scripts/ttfb.ts`). `prune` keeps the registry's
@@ -45,13 +49,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Secrets cannot go in an `if:`. This job says whether they exist.
+  # Secrets cannot go in an `if:`. This job says whether they exist, and gives
+  # the build the public key it closes its source maps to (#2929).
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      maps: ${{ steps.maps.outputs.key }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: maps
+        env:
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+        run: |
+          [ -z "$FILMES_SOURCE_MAPS_KEY" ] || echo "key=$(node frontend/scripts/map-box.ts public)" >> "$GITHUB_OUTPUT"
       - id: check
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -64,10 +79,74 @@ jobs:
             echo "::warning title=Deploy skipped::Missing the VPS_HOST and VPS_SSH_KEY secrets (VPS_USER, root by default, and VPS_PORT, 22, are optional). Run frontend/scripts/deploy-wizard.sh. Nothing was published."
           fi
 
-  build:
+  # The frontend's own: the deploy scripts' tests on the fake VPS live there.
+  # The whole suite runs in `master.yml`.
+  test:
     if: inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    steps:
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - &pnpm
+        name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - &node
+        name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - &install
+        name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Types and tests
+        run: |
+          pnpm --filter frontend typecheck
+          pnpm --filter frontend test
+
+  build:
+    needs: secrets
+    if: inputs.rollback == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+
+      # Closes the source maps, which `image` opens and seals. Without the
+      # key the build makes none.
+      - name: Build
+        env:
+          FILMES_SOURCE_MAPS_FOR: ${{ needs.secrets.outputs.maps }}
+        run: pnpm build
+
+      # A tar keeps the names, the modes and the dotted files.
+      - name: Pack the output
+        run: tar -cf "$RUNNER_TEMP/output.tar" -C frontend/.output .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: output
+          path: ${{ runner.temp }}/output.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  image:
+    needs: [test, build]
+    if: inputs.rollback == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
@@ -75,38 +154,36 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: output
+          path: ${{ runner.temp }}/built
 
-      # The frontend's own: the deploy scripts' tests on the fake VPS live
-      # there. The whole suite already ran in the PR (`pr.yml`).
-      - name: Types and tests
+      - name: Unpack the output
         run: |
-          pnpm --filter frontend typecheck
-          pnpm --filter frontend test
+          mkdir "$RUNNER_TEMP/output"
+          tar -xf "$RUNNER_TEMP/built/output.tar" --no-same-owner -C "$RUNNER_TEMP/output"
 
       # The image is public: its source maps go in it only sealed with this
-      # key (#2929). Without it the build makes none.
-      - name: Build
+      # key (#2929).
+      - name: Seal the source maps
         env:
           FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
-        run: pnpm build
+        run: |
+          [ -z "$FILMES_SOURCE_MAPS_KEY" ] || node frontend/scripts/map-box.ts seal "$RUNNER_TEMP/output/server/source-maps"
 
-      # Only the image: its context is the `.output`, nothing is installed
-      # in it. No provenance or SBOM, so each push is one package version
-      # and `prune` counts images.
+      # Only the image: its context is the output, nothing is installed in
+      # it. No provenance or SBOM, so each push is one package version and
+      # `prune` counts images.
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          cache-binary: false
 
       - name: Log in to the registry
         uses: docker/login-action@v3
@@ -115,10 +192,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The layers that did not change come from the last push's image: any
+      # job may write the Actions cache, and only this one writes here. With
+      # no such image, they are made again.
       - name: Build and push the image
         uses: docker/build-push-action@v6
         with:
-          context: frontend/.output
+          context: ${{ runner.temp }}/output
           file: frontend/Dockerfile
           platforms: linux/amd64
           push: true
@@ -127,11 +207,11 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           provenance: false
           sbom: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=registry,ref=ghcr.io/ygorperez/filmes-app:sha-${{ github.event.before || github.sha }}
+          cache-to: type=inline
 
   publish:
-    needs: [secrets, build]
+    needs: [secrets, image]
     if: needs.secrets.outputs.ready == 'true' && inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -275,8 +355,8 @@ jobs:
   # The registry keeps the last 3 images. A failure here only warns: the
   # deploy already went live, or stopped, before it.
   prune:
-    needs: [build, publish, publish-retry]
-    if: always() && needs.build.result == 'success'
+    needs: [image, publish, publish-retry]
+    if: always() && needs.image.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true

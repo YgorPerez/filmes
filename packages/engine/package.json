@@ -7,6 +7,8 @@
     "./sqlite-observer": "./src/sqlite/observer.ts",
     "./sqlite-pool": "./src/sqlite/pool.ts",
     "./failure-words": "./src/failures/words.ts",
+    "./failure-fields": "./src/failures/fields.ts",
+    "./schema-version": "./src/rebuild/schema-version.ts",
     "./billboard-text": "./src/billboard/text.ts",
     "./reading-limits": "./src/reading/limits.ts",
     "./person-colors": "./src/people/colors.ts",

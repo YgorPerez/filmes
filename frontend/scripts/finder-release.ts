@@ -203,16 +203,17 @@ function tidy(world: ReleaseWorld, folder: string) {
 }
 
 /** The build as the sandbox runs it. Gradle asks for a key: it gets one made
- * there, which `release.sh sign` replaces. */
+ * there, which `release.sh sign` replaces. No pnpm: it may be installed under
+ * a home, which the sandbox does not have. */
 const BUILD = `set -eu
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 FINDER_RELEASE_STORE_FILE=$HOME/throwaway.p12
 export FINDER_RELEASE_STORE_PASSWORD=throwaway FINDER_RELEASE_KEY_PASSWORD=throwaway FINDER_RELEASE_KEY_ALIAS=throwaway
 keytool -genkeypair -alias throwaway -keyalg RSA -dname CN=throwaway -storetype PKCS12 \\
   -keystore "$FINDER_RELEASE_STORE_FILE" -storepass throwaway
-pnpm run prebuild
+node --run prebuild
 (cd android && ./gradlew --offline --no-daemon --no-build-cache --max-workers=6 assembleRelease)
 cp android/app/build/outputs/apk/release/Finder-release.apk /out/Finder.apk
-pnpm exec expo-updates runtimeversion:resolve --platform android |
+node_modules/.bin/expo-updates runtimeversion:resolve --platform android |
   node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion)' > /out/runtime
 `
 

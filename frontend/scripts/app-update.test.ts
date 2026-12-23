@@ -8,14 +8,17 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { serveAppUpdate } from '../src/platform/app-updates.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import { sourceMaps } from '../server/source-maps.ts'
-import { prepareUpdate, publishApkMap, publishUpdate } from './app-update.ts'
+import { closeExportMap, publishApkMap } from './app-map.ts'
+import { prepareUpdate, publishUpdate } from './app-update.ts'
+import { publicKeyOf } from './map-box.ts'
 import { aVps, NO_BASH, SHA_1 } from './vps-test-kit.ts'
 
 const RUNTIME = 'f1e2d3c4b5a6'
@@ -117,6 +120,27 @@ function aVpsWithKey() {
   vps.publish(SHA_1, undefined, { updates: privateKey })
   return vps
 }
+
+describe('an export that a compromised build left', () => {
+  it('cannot have a file of the machine, or of the site’s folder, served as its own', () => {
+    const outside = join(tempFolder('outside'), 'users.sqlite')
+    writeFileSync(outside, 'private')
+    const linked = anExport()
+    symlinkSync(outside, join(linked, 'assets/more'))
+    expect(() => prepareUpdate(linked, RUNTIME, NOW)).toThrow(/plain file/)
+
+    const above = anExport()
+    const metadata = join(above, 'metadata.json')
+    writeFileSync(
+      metadata,
+      readFileSync(metadata, 'utf8').replace(
+        'assets/9f8e',
+        relative(above, outside),
+      ),
+    )
+    expect(() => prepareUpdate(above, RUNTIME, NOW)).toThrow(/has no file/)
+  })
+})
 
 describe.skipIf(NO_BASH)('the update key on the VPS', () => {
   it('the deploy installs the key for the container only and names it in app.env', () => {
@@ -232,6 +256,9 @@ describe.skipIf(NO_BASH)('an update sent to the VPS', () => {
     const js = readdirSync(join(dir, '_expo/static/js/android'))[0]!
     const open = join(dir, '_expo/static/js/android', `${js}.map`)
     writeFileSync(open, map)
+    // The job that exports has only the public key.
+    closeExportMap(dir, publicKeyOf(secret))
+    expect(readFileSync(open, 'latin1')).not.toContain('error-facts')
     const { id } = prepareUpdate(dir, RUNTIME, NOW, secret)
     expect(existsSync(open)).toBe(false)
     const said = { vps: vps.vps, paths: vps.paths, say: () => {} }

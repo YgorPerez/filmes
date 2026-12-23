@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
-import { sourceMapFiles } from './scripts/source-maps'
+import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Vitest only needs React and the notices' virtual module (a test that
@@ -84,7 +84,7 @@ const appPlugins = (): PluginOption[] => [
   sourceMapFiles(),
   nitro({
     // The plugin above takes these too.
-    sourcemap: Boolean(process.env.FILMES_SOURCE_MAPS_KEY),
+    sourcemap: hasSourceMaps(),
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [

@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { FAILURE_LACKS, type FailureLack } from '@filmes/engine'
+import { FAILURE_LACKS, type FailureLack } from '@filmes/engine/failure-words'
 import { openGateway, PLACEHOLDER } from './gateway.ts'
 import { discard, HOME, runInSandbox, type Sandbox } from './sandbox.ts'
 

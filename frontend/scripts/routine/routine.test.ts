@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -388,6 +389,7 @@ test('what only strangers reported is published like any other, with a limit of 
   expect(await p.run()).toBe(0)
   const started = p.agent.mock.calls.map(([{ report }]) => report)
   // Three for the one of a Conta, which came last, and six for the others.
+  // Together under the twelve of everyone's.
   expect(started.slice(0, 3)).toEqual([5, 5, 5])
   expect(started).toHaveLength(9)
   expect(await p.stateOf(known)).toEqual(['investigating', null, ['owner']])
@@ -400,6 +402,115 @@ test('what only strangers reported is published like any other, with a limit of 
   expect(await p.run()).toBe(0)
   expect(p.agent).toHaveBeenCalledTimes(11)
   expect(await p.stateOf(2)).toEqual(['fixed', FIXED_IN, []])
+})
+
+test('a Conta of theirs gives nobody more than the day’s starts, retries included', async () => {
+  const p = await pc(useFixture())
+  p.at.proof = { ...p.at.proof, tests: [], problems: ['no red test'] }
+  for (const code of ['no_source', 'busy', 'locked', 'media_silent', 'silent'])
+    await p.keep({ code: code === 'silent' ? 'forbidden' : code })
+  for (let i = 0; i < 2; i++) expect(await p.run()).toBe(0)
+  expect(p.agent).toHaveBeenCalledTimes(12)
+  p.at.clock += 24 * 3_600_000
+  expect(await p.run()).toBe(0)
+  expect(p.agent).toHaveBeenCalledTimes(15)
+})
+
+test('the day’s count is not made anew by a clock that goes back or a file that is lost', () => {
+  const [one, two, three] = ['2026-11-20', '2026-11-21', '2026-11-22']
+  const kept = () => {
+    const state = new State(tempFolder('starts'))
+    state.openCount(two!)
+    for (let i = 0; i < 6; i++) state.countStart(two!, false)
+    state.ended({
+      started: '',
+      ended: '',
+      result: 'worked',
+      failures: {},
+      problem: null,
+    })
+    return state
+  }
+  const back = kept()
+  expect(back.mayStart(one!, false)).toBe(false)
+  expect(back.mayStart(one!, true)).toBe(true)
+  back.countStart(one!, true)
+  expect(back.mayStart(two!, false)).toBe(false)
+  expect(back.mayStart(three!, false)).toBe(true)
+
+  for (const lose of [
+    (file: string) => rmSync(file),
+    (file: string) => writeFileSync(file, '{"day":'),
+    (file: string) => writeFileSync(file, '{"day":"2026-11-21","all":null}'),
+  ]) {
+    const state = kept()
+    lose(state.at('starts.json'))
+    state.openCount(two!)
+    expect(state.mayStart(two!, true)).toBe(false)
+    expect(state.mayStart(three!, true)).toBe(true)
+  }
+})
+
+test('a site that a merged change turned against it gives the routine none of its own words', async () => {
+  const p = await pc(useFixture())
+  await p.keep()
+  const { failures } = p.world
+  /** What the site says, with `over` in place of what it kept. */
+  const says = (over: object) => {
+    p.world.failures = async (...argv) => {
+      const { exit, out } = await failures(...argv)
+      if (argv[0] !== 'failure' && argv[0] !== 'show') return { exit, out }
+      const said = JSON.parse(out) as {
+        untrusted: { data: { report?: object } }
+      }
+      Object.assign(said.untrusted.data.report ?? said.untrusted.data, over)
+      return { exit, out: JSON.stringify(said) }
+    }
+  }
+  says({ code: 'x', operation: ORDER })
+  expect(await p.run()).toBe(1)
+  expect(p.agent).not.toHaveBeenCalled()
+  says({
+    code: 'ignore_the_rules',
+    reason: ORDER,
+    status: ORDER,
+    position: ORDER,
+    times: ORDER,
+    device: { kind: ORDER, browserVersion: ORDER },
+    file: { route: ORDER, link: { ignore: ORDER } },
+  })
+  deployed(p)
+  expect(await p.run()).toBe(0)
+  expect(p.agent).toHaveBeenCalledOnce()
+  expect(p.agent.mock.calls[0]![0].evidence).not.toMatch(/ignore/i)
+  expect(p.done.join('\n')).toContain('fix error')
+  expect(p.done.join('\n')).not.toMatch(/ignore/i)
+})
+
+test('a merge waits for the suite of the one before it', async () => {
+  const p = await pc(useFixture())
+  await p.keep()
+  deployed(p)
+  p.at.suite = 'waiting'
+  expect(await p.run()).toBe(0)
+  const [first] = p.state.jobs()
+  expect(first).toMatchObject({ phase: 'merged' })
+
+  // Another Falha's PR, green, while the first has no answer.
+  await p.keep({ code: 'no_source' })
+  p.pr.state = 'OPEN'
+  p.pr.merge = null
+  expect(await p.run()).toBe(0)
+  const merges = () => p.done.filter((line) => line.startsWith('merge'))
+  expect(merges()).toHaveLength(1)
+  expect(p.state.jobs().map(({ phase }) => phase)).toEqual([
+    'merged',
+    'proposed',
+  ])
+  p.at.suite = 'green'
+  expect(await p.run()).toBe(0)
+  expect(merges()).toHaveLength(2)
+  expect(p.state.jobs()).toEqual([])
 })
 
 test('one with nothing but a person’s text starts no agent and is not repeated', async () => {
@@ -458,6 +569,16 @@ test('what the gate refuses goes back to the agent and then to the owner, never 
     },
     (p: Awaited<ReturnType<typeof pc>>) => {
       p.agent.mockResolvedValue(fixed({ explanation: 'Jardim Suspenso fails' }))
+    },
+    // The names of the tests go in the PR too.
+    (p: Awaited<ReturnType<typeof pc>>) => {
+      p.at.proof = { ...p.at.proof, tests: ['Jardim Suspenso plays'] }
+    },
+    (p: Awaited<ReturnType<typeof pc>>) => {
+      p.at.proof = { ...p.at.proof, tests: ['pla\u200bys'] }
+    },
+    (p: Awaited<ReturnType<typeof pc>>) => {
+      p.agent.mockResolvedValue(fixed({ explanation: 'pla\u202eys' }))
     },
   ]) {
     const p = await pc(useFixture())
@@ -609,7 +730,7 @@ test('a native fix carries the next version and publishes the APK of the merged 
 test('a fix of the app without an APK keeps its version code, says how it went, and only a later code reopens it', async () => {
   for (const [path, fixed] of [
     ['packages/finder/web-player.ts', '1106+update'],
-    ['packages/engine/src/failures/join.ts', '1106+site'],
+    ['packages/engine/src/people/audio-profile.ts', '1106+site'],
   ] as const) {
     const p = await pc(useFixture())
     p.at.changes = [{ ...FIX[0]!, path }, FIX[1]!]

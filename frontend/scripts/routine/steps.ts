@@ -8,6 +8,7 @@ import type { AgentRun, Outcome } from './agent.ts'
 import {
   changeProblems,
   checksState,
+  hasUnseen,
   leaks,
   mergeProblems,
   privateWords,
@@ -27,9 +28,6 @@ const MINUTE = 60_000
 const TRIES = 3
 const ROUNDS = 3
 const RETURNS = 2
-/** Starts of the agent a day for the Falhas that only strangers reported:
- * anyone can make as many of them as they like. */
-const STRANGERS = 6
 /** How long one run waits for GitHub, and how long before the owner hears. */
 const WAIT_MS = 75 * MINUTE
 const LATE_MS = 6 * 60 * MINUTE
@@ -64,11 +62,12 @@ type Next = 'on' | 'later' | 'over'
 
 type Kept = Parameters<typeof privateWords>[0] & { report: FailureReport }
 
-const today = (world: World) => new Date(world.now()).toISOString().slice(0, 10)
+export const today = (world: World) =>
+  new Date(world.now()).toISOString().slice(0, 10)
 
-/** Whether the agent may start for one: always when someone answers for it. */
+/** Whether the agent may start for one, by the day's count (`state.ts`). */
 export const mayStart = (world: World, { vouched }: Pick<Job, 'vouched'>) =>
-  vouched || world.state.strangers(today(world)) < STRANGERS
+  world.state.mayStart(today(world), vouched)
 
 /** What `failures.ts` printed. */
 async function asked(world: World, ...argv: string[]) {
@@ -124,11 +123,15 @@ export async function notRepeated(
 const quoted = (text: string) =>
   `\`\`\`text\n${text.replaceAll('`', '’')}\n\`\`\``
 
+type Page = {
+  summary: string
+  explanation: string
+  tests: readonly string[]
+}
+
 const bodyOf = (
-  summary: string,
-  explanation: string,
-  tests: string[],
-  screens: string[],
+  { summary, explanation, tests }: Page,
+  screens: readonly string[],
 ) =>
   [
     '## Problem\n',
@@ -147,6 +150,36 @@ const bodyOf = (
       : []),
     '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)',
   ].join('\n')
+
+const PRIVATE =
+  'the change, the names of its tests or the explanation says something of the report that is private (a title, a name, a file, an address)'
+const UNSEEN =
+  'the explanation or the name of a test has bytes or marks that no reader sees'
+
+/** What of `secrets` the page's own words do not say already: a film may be
+ * called "Android". */
+const beyond = (own: string, { phrases, words }: Secrets): Secrets => ({
+  phrases: phrases.filter((one) => !leaks(own, { phrases: [one], words: [] })),
+  words: words.filter((one) => !leaks(own, { phrases: [], words: [one] })),
+})
+
+/** Why the PR, as it will be, may not be read by everyone. */
+function pageProblems(
+  { title, body, screens }: Job,
+  { explanation, tests, summary }: Page,
+  secrets: Secrets,
+) {
+  // What the agent wrote may say no secret at all; the whole, none of its own.
+  const written = [explanation, ...tests].join('\n')
+  const page = `${title}\n${body}`
+  const own = `${title}\n${bodyOf({ summary, explanation: '', tests: [] }, screens)}`
+  return [
+    ...(leaks(written, secrets) || leaks(page, beyond(own, secrets))
+      ? [PRIVATE]
+      : []),
+    ...(hasUnseen(page) ? [UNSEEN] : []),
+  ]
+}
 
 /** One answer of the agent, judged: the reason it goes back, or null. */
 async function judged(
@@ -169,10 +202,7 @@ async function judged(
     explanation,
     ...changes.map(({ path, added }) => `${path}\n${added}`),
   ]
-  if (published.some((text) => leaks(text, secrets)))
-    problems.push(
-      'the change or the explanation says something of the report that is private (a title, a name, a file, an address)',
-    )
+  if (published.some((text) => leaks(text, secrets))) problems.push(PRIVATE)
   if (problems.length > 0) return problems.join('\n')
   const proof = await world.prove(workspace, world.state.at('proof'), {
     base,
@@ -180,12 +210,15 @@ async function judged(
     changes,
   })
   if (proof.problems.length > 0) return proof.problems.join('\n\n')
+  const page = { summary, explanation, tests: proof.tests }
+  job.screens = screensOf(changes)
+  job.body = bodyOf(page, job.screens)
+  const said = pageProblems(job, page, secrets)
+  if (said.length > 0) return said.join('\n')
   job.fix = fix
   job.head = fix
   job.proof = { commit: fix, tests: proof.tests }
   job.native = proof.native
-  job.screens = screensOf(changes)
-  job.body = bodyOf(summary, explanation, proof.tests, job.screens)
   return null
 }
 
@@ -251,7 +284,7 @@ async function round(
   { known, ...given }: Awaited<ReturnType<typeof caseOf>>,
   sandbox: AgentRun['sandbox'],
 ): Promise<Next | null> {
-  if (!job.vouched) world.state.countStranger(today(world))
+  world.state.countStart(today(world), job.vouched)
   const outcome = await world.agent({
     ...given,
     sandbox,
@@ -371,7 +404,12 @@ async function mergeGreen(
   job: Job,
   pr: Published,
 ): Promise<Next | null> {
-  if (world.state.paused || (await world.github.masterRed())) return 'later'
+  const { state, github } = world
+  if (state.paused || (await github.masterRed())) return 'later'
+  // One at a time: the suite of the last merge says whether `master` works.
+  const merging = ({ failure, phase }: Job) =>
+    phase === 'merged' && failure !== job.failure
+  if (state.jobs().some(merging)) return 'later'
   const { pr: number, branch, head, proof } = job
   const problems = [
     ...mergeProblems(pr, { pr: number!, branch, head: head!, proof }, OWNER),

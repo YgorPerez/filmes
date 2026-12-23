@@ -3,10 +3,12 @@ import type { SourceMapPayload } from 'node:module'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { parseSync, type Plugin } from 'vite-plus'
 import { sealMap, type BuiltMap } from '../server/source-maps.ts'
+import { closeMap } from './map-box.ts'
 
 // `vp build`'s source maps, taken out of the build before any is written (#2929): the site's files and the image are
 // public. With `FILMES_SOURCE_MAPS_KEY`, each goes sealed to `.output/server/source-maps/`, the pages' in `site` and the
-// server's in `server`. Without it the build makes none.
+// server's in `server`. The deploy's build runs merged code and has no key: with `FILMES_SOURCE_MAPS_FOR`, a public key,
+// it closes them to it (`map-box.ts`). With neither the build makes none.
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const OUT = resolve(import.meta.dirname, '../.output/server/source-maps')
@@ -102,22 +104,35 @@ function builtMap(
   }
 }
 
-/** Metro's map of the app's JavaScript in `file`, sealed as `name` (#2935).
- * Metro says a source from the workspace's root: `/packages/finder/x.ts`. */
-export function sealAppMap(file: string, name: string, secret: string) {
+/** Metro's map of the app's JavaScript in `file` (#2935). Metro says a source
+ * from the workspace's root: `/packages/finder/x.ts`. */
+export function builtAppMap(file: string) {
   const map = JSON.parse(readFileSync(file, 'utf8')) as SourceMapPayload
   const paths = map.sources.map((source) => {
     const path = source.replace(/\?.*$/, '')
     return path.startsWith(`${ROOT}/`) ? path : join(ROOT, path)
   })
-  return sealMap(name, builtMap(map, paths, namedFunctions()), secret)
+  return builtMap(map, paths, namedFunctions())
 }
 
+type Seal = (name: string, map: BuiltMap) => Buffer
+
+/** How this build leaves its maps, from its environment; undefined for none. */
+function sealFrom(env: NodeJS.ProcessEnv): Seal | undefined {
+  const { FILMES_SOURCE_MAPS_KEY: secret, FILMES_SOURCE_MAPS_FOR: publicKey } =
+    env
+  if (secret) return (name, map) => sealMap(name, map, secret)
+  return publicKey ? (_, map) => closeMap(map, publicKey) : undefined
+}
+
+export const hasSourceMaps = (env = process.env) => sealFrom(env) !== undefined
+
 export function sourceMapFiles(
-  secret = process.env.FILMES_SOURCE_MAPS_KEY,
+  env: NodeJS.ProcessEnv = process.env,
   out = OUT,
 ): Plugin | undefined {
-  if (!secret) return undefined
+  const seal = sealFrom(env)
+  if (!seal) return undefined
   const functions = namedFunctions()
   const sealed = new Map<string, Buffer>()
   return {
@@ -142,7 +157,7 @@ export function sourceMapFiles(
           const side = this.environment.name === 'client' ? 'site' : 'server'
           sealed.set(
             join(side, name),
-            sealMap(name, builtMap(map, paths, functions), secret),
+            seal(name, builtMap(map, paths, functions)),
           )
         }
         // The server's own build comes last and empties the folder first.

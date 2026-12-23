@@ -5,8 +5,9 @@
 // from it. What is not known is `other`, and a field that is not named here does not go.
 
 import type { FailureReport } from '@filmes/engine'
-import { languageBase } from '@filmes/finder/source-details'
+import { failureReportOf } from '@filmes/engine/failure-fields'
 import { releaseInfo } from '../../server/addons/release.ts'
+import { languageBase } from '../failure-case.ts'
 
 type Git = (...args: string[]) => Promise<string>
 type Step = NonNullable<FailureReport['steps']>[number]
@@ -110,7 +111,7 @@ const versionOf = (said: string | undefined) =>
 const known = (report: FailureReport, at: Known): FailureReport => ({
   client: report.client,
   operation: report.operation,
-  // The server keeps only codes of its own list (`fields.ts`).
+  // Of our list: `evidenceOf` reads the report by `fields.ts` first.
   code: report.code,
   reason: report.reason,
   status: report.status,
@@ -139,12 +140,11 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
 })
 
 /** The report as the agent, the PR and its title may have it, with the
- * formats that the file's name says. */
-export async function evidenceOf(
-  report: FailureReport,
-  git: Git,
-  commit: string,
-) {
+ * formats that the file's name says. The site's own check of the report is
+ * not relied on: this one runs from the owner's checkout. */
+export async function evidenceOf(sent: unknown, git: Git, commit: string) {
+  const report = failureReportOf(sent)
+  if (report === undefined) throw new Error('the report is not in the form')
   const at = await knownAt(git, commit, report.stack ?? [])
   const { codec, hdr, channels, audioCodec } = releaseInfo(
     '',

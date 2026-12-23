@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { checkDataCheckout, headOf } from './db-build.ts'
+import { buildDatabase, checkDataCheckout, headOf } from './db-build.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** git with a fixed author and nothing of the caller's `GIT_*`. */
@@ -92,5 +92,25 @@ describe('headOf', () => {
   it("is the checkout's commit", () => {
     const { vps } = aDataCheckout()
     expect(headOf(vps)).toBe(git(vps, 'rev-parse', 'HEAD').trim())
+  })
+})
+
+it('the engine builds the database without the way into the VPS', () => {
+  let given: Record<string, string | undefined> = {}
+  buildDatabase({
+    data: '/data',
+    config: '/config',
+    database: '/db.sqlite',
+    env: { PATH: '/bin', VPS_HOST: 'vps', VPS_SSH_KEY: 'a key' },
+    run: (_command, _args, { env }) => {
+      given = env
+      return { status: 0, stdout: '', stderr: '' }
+    },
+  })
+  expect(given).toEqual({
+    PATH: '/bin',
+    FILMES_DADOS: '/data',
+    FILMES_CONFIG: '/config',
+    FILMES_BANCO: '/db.sqlite',
   })
 })

@@ -4,8 +4,14 @@
 
 import type { Workspace } from './workspace.ts'
 
-/** What the routine runs of its own; the rest of the checkout is imported. */
-const OWN = ['frontend/scripts', 'packages/finder/distribution']
+/** What the routine runs of its own, and what that loads of the product. */
+export const OWN = [
+  'frontend/scripts',
+  'frontend/server/addons/release.ts',
+  'frontend/server/source-maps.ts',
+  'packages/engine/src/failures',
+  'packages/finder/distribution',
+]
 
 type Own = Pick<Workspace, 'git' | 'fetch' | 'update' | 'isAncestor'>
 

@@ -5,7 +5,8 @@
 //
 // The rest of the build's environment is the caller's: the dumps
 // (`FILMES_CATALOGO`, or the catalog path of the config's `local.toml`),
-// `FILMES_HOJE`...
+// `FILMES_HOJE`... The deploy's `VPS_*` stay out: the engine has code that
+// merged with nobody reading it (#2923).
 //
 // Runs on plain `node`, which reads TypeScript by itself.
 
@@ -75,7 +76,9 @@ export function buildDatabase({
   const result = run(process.execPath, [REBUILD_SCRIPT], {
     cwd: REPO,
     env: {
-      ...env,
+      ...Object.fromEntries(
+        Object.entries(env).filter(([name]) => !name.startsWith('VPS_')),
+      ),
       FILMES_DADOS: resolve(data),
       FILMES_CONFIG: resolve(config),
       FILMES_BANCO: database,
