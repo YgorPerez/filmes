@@ -284,8 +284,12 @@ function serveClip(
  * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
  * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
  * commentary at 1320 Hz, which this Chrome cannot play as they are.
+ * dts-tracks.mkv runs 20 s: English AAC at 440 Hz, German DTS at 880 Hz and a
+ * stereo German TrueHD commentary at 1320 Hz, which no browser plays (#3128).
  * hevc-tracks.mkv runs 24 s of 10-bit HEVC with an open GOP every 2 s, as x265
  * releases have, German AAC at 880 Hz first and English at 440 Hz second.
+ * hdr-tracks.mkv runs 20 s of HEVC in HDR10 (#3138): #c85028 on the left and
+ * #808080 on the right, with the same two sounds.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
  * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
@@ -304,7 +308,9 @@ const CLIPS = new Set([
   '/audio-tracks.mkv',
   '/audio-tracks-reversed.mkv',
   '/dolby-tracks.mkv',
+  '/dts-tracks.mkv',
   '/hevc-tracks.mkv',
+  '/hdr-tracks.mkv',
   '/dialogue.webm',
   '/dialogue-surround.mkv',
   '/sustained.mkv',
@@ -370,9 +376,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // A Real-Debrid link: the page plays it and cannot read it (#2879). It has
   // the name of a film, or none, which is how the extension's reader asks
   // for it (#3116).
-  const link = /^\/no-cors\/((?:audio|dolby)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
-    url.pathname,
-  )
+  const link =
+    /^\/no-cors\/((?:audio|dolby|dts)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
+      url.pathname,
+    )
   if (link)
     return serveClip(`/${link[1]}.mkv`, request.headers.range, response, false)
   // The same clip from a site that lets the page play it but not read it.

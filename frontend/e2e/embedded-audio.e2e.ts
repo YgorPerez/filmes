@@ -261,6 +261,52 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   await expectMoving(video)
 })
 
+test('an MKV with German DTS sound starts converted, and its TrueHD commentary plays too, each with its own decoder (#3128)', async ({
+  page,
+}) => {
+  const loads: string[] = []
+  page.on('request', (request) => {
+    const decoder = /mediabunny-(ac3|dts|truehd)/.exec(request.url())
+    if (decoder) loads.push(decoder[1]!)
+  })
+  await loginAsBruno(page)
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  const video = await playFile(page, 'dts-tracks.mkv', {
+    language: 'de',
+    position: 4000,
+    remux: true,
+  })
+  // The server ranks such a file with the ones that open here.
+  expect((await resolver).postDataJSON()).toMatchObject({
+    capabilities: {
+      convertAudio: expect.arrayContaining(['DTS', 'TrueHD']) as string[],
+    },
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  expect(new Set(loads)).toEqual(new Set(['dts']))
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 1))
+  await expectTone(page, GERMAN)
+  const dts = await video.getAttribute('src')
+  const audio = await audioGroup(page)
+  await expect(
+    audio.getByRole('radio', { name: /^Faixa 2 · Alemão · mono · DTS$/ }),
+  ).toBeChecked()
+  await audio
+    .getByRole('radio', { name: /^Faixa 3 · Alemão · estéreo · TrueHD/ })
+    .click()
+  await expect(video).not.toHaveAttribute('src', dts!)
+  await page.keyboard.press('Escape')
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+  expect(new Set(loads)).toEqual(new Set(['dts', 'truehd']))
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 14))
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+})
+
 /** Chooses the German AC-3 track and expects `message`, with the file still
  * on the element, paused where it was. */
 async function expectKept(page: Page, video: Locator, message: string) {
@@ -389,21 +435,37 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
   await expectMoving(video)
 })
 
+/** The page finds a Chrome with no HEVC decoder, whatever this computer's
+ * graphics card has. */
+const withoutHevc = (page: Page) =>
+  page.addInitScript(() => {
+    const hevc = /h(?:vc|ev)1/
+    const supported = MediaSource.isTypeSupported.bind(MediaSource)
+    MediaSource.isTypeSupported = (type) => !hevc.test(type) && supported(type)
+    const decodes = VideoDecoder.isConfigSupported.bind(VideoDecoder)
+    VideoDecoder.isConfigSupported = async (config) =>
+      hevc.test(config.codec) ? { supported: false, config } : decodes(config)
+    const media = HTMLMediaElement.prototype
+    media.canPlayType = new Proxy(
+      Reflect.get(media, 'canPlayType') as (type: string) => CanPlayTypeResult,
+      {
+        apply: (can, element, [type]: [string]) =>
+          hevc.test(type) ? '' : Reflect.apply(can, element, [type]),
+      },
+    )
+  })
+
 test('an HEVC file the browser cannot decode plays converted by the page, with its sound, seeks and the other track (#2878)', async ({
   page,
 }) => {
+  await withoutHevc(page)
   await loginAsBruno(page)
   const video = await playFile(page, 'hevc-tracks.mkv', {
     language: 'de',
     position: 5000,
     remux: true,
+    startsWithin: 15_000,
   })
-  test.skip(
-    await page.evaluate(() =>
-      MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.90"'),
-    ),
-    'This Chrome decodes HEVC.',
-  )
   await expect(video).toHaveAttribute('src', /^blob:/)
   await listen(video)
   await expectTone(page, GERMAN)
@@ -418,6 +480,47 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
   await expect(english).toBeChecked()
   await expectTone(page, ENGLISH)
   await expectMoving(video)
+})
+
+/** The colour the video shows at `x` of its width, halfway down. */
+const colourAt = (video: Locator, x: number) =>
+  video.evaluate((v: HTMLVideoElement, across) => {
+    const canvas = new OffscreenCanvas(v.videoWidth, v.videoHeight)
+    const drawing = canvas.getContext('2d')!
+    drawing.drawImage(v, 0, 0)
+    const at = drawing.getImageData(
+      Math.round(v.videoWidth * across),
+      Math.round(v.videoHeight / 2),
+      1,
+      1,
+    )
+    return Array.from(at.data.subarray(0, 3))
+  }, x)
+
+test('an HEVC file in HDR the browser cannot decode plays converted, in the colours of an ordinary screen (#3138)', async ({
+  page,
+}) => {
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hdr-tracks.mkv', {
+    language: 'de',
+    remux: true,
+    startsWithin: 15_000,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 9))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  for (const [across, colour] of [
+    [0.25, [0xc8, 0x50, 0x28]],
+    [0.75, [0x80, 0x80, 0x80]],
+  ] as const) {
+    const shown = await colourAt(video, across)
+    const off = shown.map((level, i) => Math.abs(level - colour[i]!))
+    expect(Math.max(...off), `shown: ${shown.join()}`).toBeLessThan(12)
+  }
 })
 
 test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({

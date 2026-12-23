@@ -31,6 +31,8 @@
     "@hevcjs/mediabunny-plugin": "0.2.0",
     "@jsquash/jpeg": "1.6.0",
     "@mediabunny/ac3": "1.66.8",
+    "@mediabunny/dts": "1.66.8",
+    "@mediabunny/truehd": "1.66.8",
     "@modelcontextprotocol/server": "2.4.0",
     "@resvg/resvg-wasm": "catalog:",
     "@tanstack/react-query": "catalog:",
