@@ -24,7 +24,7 @@ import {
 } from '@filmes/finder/live'
 import {
   playbackLists,
-  volumeNote,
+  remoteNow,
   type remoteKeys,
 } from '@filmes/finder/remote-control'
 import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
@@ -62,12 +62,16 @@ const KEYS = new Map<string, RemoteKey>([
   ['Escape', 'back'],
 ])
 
+/** A shortcut, or a character still being composed. */
+function forBrowser(event: ReactKeyboardEvent) {
+  const { altKey, ctrlKey, metaKey, shiftKey, nativeEvent } = event
+  return altKey || ctrlKey || metaKey || shiftKey || nativeEvent.isComposing
+}
+
 /** The TV's key for one of the keyboard. A field and the progress bar keep
  * their own arrows and Enter, and a button its Enter. */
 function tvKey(event: ReactKeyboardEvent) {
-  const { altKey, ctrlKey, metaKey, shiftKey, nativeEvent } = event
-  if (altKey || ctrlKey || metaKey || shiftKey || nativeEvent.isComposing)
-    return
+  if (forBrowser(event)) return
   const key = KEYS.get(event.key)
   const target = event.target as Element
   if (key === 'back') return key
@@ -351,14 +355,10 @@ function Keys({
 
 /** What the TV takes now besides the keys. */
 function Now({ screen, frame, playback, write, submit }: TvRemoteViewProps) {
-  const field = screen?.field
-  // The last report outlives the player it came from.
-  const playing =
-    frame?.type === 'state' && screen?.at !== 'app' ? frame : undefined
-  const note = volumeNote(screen?.volume)
+  const { note, field, playing, waiting, idle } = remoteNow(screen, frame)
   return (
     <div className="flex min-w-0 grow flex-col gap-lg">
-      {!screen && (
+      {waiting && (
         <p className="text-fg-2">
           Esperando a TV. Se as setas não funcionarem, atualize o Finder nela.
         </p>
@@ -374,7 +374,7 @@ function Now({ screen, frame, playback, write, submit }: TvRemoteViewProps) {
         />
       )}
       {playing && <Playing state={playing} remote={playback} />}
-      {screen && !field && !playing && (
+      {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de
           texto, ele aparece aqui para você digitar.

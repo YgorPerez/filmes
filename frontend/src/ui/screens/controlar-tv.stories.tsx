@@ -104,6 +104,10 @@ export const Keyboard: Story = {
       key('down', 'up'),
     ])
     sent.mockClear()
+    // The browser's shortcuts stay its own.
+    await userEvent.keyboard('{Control>}{ArrowUp}{/Control}')
+    await userEvent.keyboard('{Alt>}{Enter}{/Alt}')
+    await expect(sent).not.toHaveBeenCalled()
     // From a button the arrows still work, and Enter is the button's.
     await userEvent.tab()
     await expect(canvas.getByRole('button', { name: /^Voltar/ })).toHaveFocus()
