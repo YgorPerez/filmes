@@ -55,14 +55,23 @@ type PanelProps = Omit<PopoverProps, 'kind' | 'children' | 'defaultOpen'> & {
   children: ReactNode
 }
 
-/** The room of the screen around the trigger, once it opens. */
-function useTheme(open: boolean) {
+/** Where what opens goes, known once it opens: the room of the screen
+ * around the trigger and, in a sheet, the sheet itself, since a modal
+ * `<dialog>` covers the body and takes no press out of it (#2969). */
+function usePlace(open: boolean) {
   const anchor = useRef<HTMLButtonElement>(null)
-  const [theme, setTheme] = useState<string>()
+  const [place, setPlace] = useState<{
+    theme?: string
+    container?: HTMLElement
+  }>()
   useLayoutEffect(() => {
-    if (open) setTheme(themeOf(anchor.current))
+    if (open)
+      setPlace({
+        theme: themeOf(anchor.current),
+        container: anchor.current?.closest('dialog') ?? undefined,
+      })
   }, [open])
-  return { anchor, theme }
+  return { anchor, open: open && place !== undefined, place }
 }
 
 function MenuPanel({
@@ -77,9 +86,9 @@ function MenuPanel({
   popupClassName,
   children,
 }: PanelProps) {
-  const { anchor, theme } = useTheme(open)
+  const { anchor, place, ...panel } = usePlace(open)
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={panel.open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         ref={anchor}
         aria-label={label}
@@ -91,7 +100,8 @@ function MenuPanel({
         ref={popup}
         aria-label={title}
         align={align}
-        theme={theme}
+        theme={place?.theme}
+        container={place?.container}
         className={popupClassName}
       >
         <MenuRow.Provider value={MenuLinkRow}>{children}</MenuRow.Provider>
@@ -112,9 +122,9 @@ function PopoverPanel({
   popupClassName,
   children,
 }: PanelProps) {
-  const { anchor, theme } = useTheme(open)
+  const { anchor, place, ...panel } = usePlace(open)
   return (
-    <ShadcnPopover open={open} onOpenChange={setOpen}>
+    <ShadcnPopover open={panel.open} onOpenChange={setOpen}>
       <PopoverTrigger
         ref={anchor}
         aria-label={label}
@@ -126,7 +136,8 @@ function PopoverPanel({
         ref={popup}
         aria-label={title}
         align={align}
-        theme={theme}
+        theme={place?.theme}
+        container={place?.container}
         className={popupClassName}
       >
         {children}

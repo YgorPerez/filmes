@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
 import { onScreen } from './screen.fixture'
 import { SAMPLE_CARDS } from './title-samples.fixture'
@@ -72,5 +72,39 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
     await expect(
       canvasElement.querySelector('main :is(a, button)[class~="bg-brand"]'),
     ).toBeNull()
+  },
+}
+
+/** Filtros opens on Rápidos, the row's quick filters over the draft, and
+ * the main facets as chips (#2969): a tap on one shows in both. */
+export const Filters: StoryObj<typeof GalleryScreen> = {
+  args: Filtered.args,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: /^Filtros/ }),
+    )
+    const dialog = await within(document.body).findByRole(
+      'dialog',
+      { name: 'Filtros' },
+      { timeout: 10_000 },
+    )
+    const quick = within(
+      within(dialog).getByRole('region', { name: 'Rápidos' }),
+    )
+    await expect(
+      quick.getAllByRole('button', { name: /^Gênero · 2/ })[0],
+    ).toBeInTheDocument()
+    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Comédia' }),
+    )
+    await waitFor(() =>
+      expect(
+        quick.getAllByRole('button', { name: /^Gênero · 3/ })[0],
+      ).toBeInTheDocument(),
+    )
   },
 }

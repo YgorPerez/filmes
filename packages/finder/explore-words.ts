@@ -59,7 +59,9 @@ export const EXPLORE_WORDS = {
   /** The button in the filter row (#1543): the order on. */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
-  /** Explorar's sheet of what the quick chips do not hold (#1478). */
+  /** Filtros' first section: the row's quick filters (#2969). */
+  quick: 'Rápidos',
+  /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',
   ...KIND_WORDS,
   kinds: 'Tipo de título',

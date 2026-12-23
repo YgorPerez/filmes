@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Group } from './discovery.ts'
+import { exploreChrome } from './explore-chrome.ts'
 import {
   FILTER_SCREEN_WORDS,
   anyOn,
@@ -9,6 +10,7 @@ import {
   clearFacet,
   facetRows,
   facetValues,
+  firstScreen,
 } from './filter-facets.ts'
 
 // The app's two filter screens (#2770, spec #2709 D7): the facets with what
@@ -45,10 +47,83 @@ await test('a facet line says what it includes, then what it leaves out', () => 
   assert.deepEqual(genres, {
     key: 'genero',
     title: 'Gênero',
-    summary: 'Drama, sem Terror',
+    summary: {
+      picks: [
+        { label: 'Drama', excluded: false },
+        { label: 'Terror', excluded: true },
+      ],
+      rest: 0,
+      text: 'Drama, sem Terror',
+    },
     on: true,
   })
   assert.equal(facetRows([GENRES], {})[0]?.summary, null)
+})
+
+await test('Filtros opens on Rápidos and the main facets, the others under Mais filtros', () => {
+  const group = (key: string): Group => ({
+    key,
+    title: key,
+    exclude: `sem-${key}`,
+    options: [{ value: 'x', label: 'X' }],
+  })
+  const rating: Group = {
+    key: 'nota',
+    title: 'Nota mínima no IMDb',
+    options: [{ value: '7', label: '7' }],
+  }
+  const groups = [
+    GENRES,
+    group('clima'),
+    group('decada'),
+    group('servico'),
+    group('pais'),
+    rating,
+    SEEN,
+  ]
+  const chips = exploreChrome(
+    {},
+    {
+      genres: [{ id: 'Drama', label: 'Drama' }],
+      moods: [],
+      countries: [],
+      languages: [],
+      services: [],
+      awards: [],
+      curatedLists: [],
+      tags: [],
+      topRated: { size: 250 },
+      serviceRow: [],
+    },
+  ).quick
+  const draft = {
+    genero: 'Drama',
+    'sem-clima': 'leve',
+    pais: 'Q155',
+    'sem-pais': 'Q30',
+    nota: '7',
+  }
+  const screen = firstScreen(groups, draft, [], chips)
+  assert.deepEqual(
+    screen.quick.map((chip) => chip.text),
+    ['Gênero: Drama', 'Década', 'Nota 7+', 'Onde assistir', 'Já vi'],
+  )
+  assert.deepEqual(
+    screen.main.map((g) => g.key),
+    ['genero', 'clima', 'decada', 'servico'],
+  )
+  assert.deepEqual(
+    screen.rows.map((row) => row.key),
+    ['pais'],
+  )
+  assert.equal(screen.more, 2)
+  // In a group, "Só o que ninguém viu" is a switch, no quick filter.
+  const together = firstScreen(groups, { grupo: 'p2' }, [], chips)
+  assert.equal(together.quick.length, 4)
+  assert.deepEqual(
+    together.rows.map((row) => row.key),
+    ['pais', 'visto'],
+  )
 })
 
 await test('in a group, Ordenar leaves and Já vistos becomes a switch', () => {
@@ -123,7 +198,7 @@ await test('a value a search found stays listed once it is on', () => {
     { value: 'nm1', label: 'Fernanda Montenegro', state: 'include' },
   ])
   assert.equal(
-    facetRows([people], on, found)[0]?.summary,
+    facetRows([people], on, found)[0]?.summary?.text,
     'Fernanda Montenegro',
   )
 })

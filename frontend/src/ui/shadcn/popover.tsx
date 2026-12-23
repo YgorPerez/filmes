@@ -18,14 +18,17 @@ function PopoverContent({
   side = 'bottom',
   sideOffset = 8,
   theme,
+  container,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<PopoverPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'> & {
     /** The room of the screen it opened in (`data-theme`). */
     theme?: string
+    /** Where it is drawn: the body when absent. */
+    container?: HTMLElement
   }) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
         align={align}
         side={side}

@@ -2,12 +2,19 @@ import type { Filters, Group } from '@filmes/finder/discovery'
 import { pick } from '@filmes/finder/discovery'
 import {
   filtersOn,
+  moreOn,
   otherChips,
+  quickOver,
+  unfiltered,
   type ExploreChoice,
   type ExploreChrome,
 } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { GALLERY_PARAMS, LIST_GROUPS } from '@filmes/finder/filter-fields'
+import {
+  GALLERY_PARAMS,
+  LIST_GROUPS,
+  MAIN_GROUPS,
+} from '@filmes/finder/filter-fields'
 import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import {
   discoverySearch,
@@ -39,7 +46,7 @@ import {
   ShelfChips,
 } from './explore-header'
 import { QuickMenu } from './gallery'
-import { GALLERY } from './gallery-query'
+import { GALLERY, labelIn } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 
 // Explorar's header in a Casa session (#2831): the site's own two rows and
@@ -56,8 +63,7 @@ function unlisted(group: Group | FilterGroup, on: object = {}) {
 
 type Names = Readonly<Record<string, Readonly<Record<string, string>>>>
 
-/** The list groups the row's chips hold: the sheet shows the rest. */
-const QUICK = new Set(['genres', 'decades', 'services'])
+const MAIN = new Set<string>(MAIN_GROUPS)
 
 /** The groups too large to list, each found by a search. */
 const SEARCHES: Partial<Record<ListGroup, string>> = {
@@ -71,7 +77,6 @@ const SEARCHES: Partial<Record<ListGroup, string>> = {
 const SHEET = {
   title: EXPLORE_WORDS.filters,
   size: 'center',
-  upTo: (draft: GallerySearch) => serviceOn(draft),
 } as const
 
 const serviceOn = (search: GallerySearch) =>
@@ -143,6 +148,7 @@ function useListGroups(
             id,
             title: group.title,
             options: group.options,
+            main: MAIN.has(id),
             ...(id === 'services' && {
               hint: LIST_FILTERS.servicesHint,
               uncounted: true,
@@ -312,10 +318,15 @@ function QuickChips({
   hrefOf,
   go,
   openFacet,
+  everyFacet = false,
 }: Go<GallerySearch> & {
   quick: ExploreChrome['quick']
   openFacet: (facet: string) => void
+  /** Every list chip opens its screen on the phone, not Gênero's alone:
+   * Filtros' Rápidos (#2969). */
+  everyFacet?: boolean
 }) {
+  const opens = (id: string) => id === 'genres' || (everyFacet && MAIN.has(id))
   return quick.map((chip) =>
     chip.id === 'seen' ? (
       <TriToggle
@@ -341,7 +352,7 @@ function QuickChips({
         foot={chip.foot}
         hrefOf={hrefOf}
         go={go}
-        onPhone={chip.id === 'genres' ? () => openFacet('genres') : undefined}
+        onPhone={opens(chip.id) ? () => openFacet(chip.id) : undefined}
       />
     ),
   )
@@ -497,7 +508,7 @@ function headerRow(
 
 export function CasaExploreHead(props: ExploreHeadProps) {
   const { person, filters, page, open } = props
-  const { groups } = page
+  const { groups, chrome } = page
   const casa = useCasaSearch(props)
   const { search, count, apply } = casa
   const { named, learn } = useListGroups(person, groups, search)
@@ -506,8 +517,7 @@ export function CasaExploreHead(props: ExploreHeadProps) {
   return (
     <ListFilterControls
       applied={search}
-      groups={(state) => named(state).filter(({ id }) => !QUICK.has(id))}
-      named={named}
+      groups={named}
       inline
       pages
       opener={(openSheet, on, band) => (
@@ -537,6 +547,22 @@ export function CasaExploreHead(props: ExploreHeadProps) {
             ? { ...chip, label: topRated.options[0].label }
             : chip,
         )
+      }
+      more={moreOn}
+      clear={unfiltered}
+      quick={
+        chrome &&
+        ((draft, set, openFacet) => (
+          <QuickChips
+            quick={quickOver(chrome.quick, draft, (group, value) =>
+              labelIn(named(galleryListState(draft)))(group, value),
+            )}
+            hrefOf={casa.own.hrefOf}
+            go={set}
+            openFacet={openFacet}
+            everyFacet
+          />
+        ))
       }
       extra={(draft, set) => (
         <Extras groups={groups} draft={draft} set={set} alone={alone} />
