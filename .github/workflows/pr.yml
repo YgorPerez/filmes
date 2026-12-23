@@ -1,17 +1,16 @@
-# The pull request gate, modeled on pesquisa-relacionamentos' `pr.yml`.
+# The checks of a pull request, and the whole suite for the run after a merge
+# (`master.yml`) and the nightly (`nightly.yml`), which call it.
 #
-# A PR into a `spec/*` runs only what its diff affects, using `scripts/affected.ts`:
-# format, lint, types, the suppressions audit,
-# Vitest `--changed` in the folders `scripts/affected.ts` picks (everything
-# when its plan says so) and the e2e specs of what changed, with the smoke
-# spec always. A PR into `master` (which deploys) and a `workflow_call` (the
-# nightly run, `nightly.yml`) run the whole suite: `pnpm check`, with fallow
-# and React Doctor, and every e2e spec.
+# A PR, into `master` or a `spec/*`, runs only what its diff affects
+# (`scripts/affected.ts`): format, lint, types, the suppressions audit, code
+# health against the base, Vitest `--changed` in the folders the plan picks
+# (everything when it says so), the stories and the build with its bundle
+# budget. It runs no e2e: the whole suite, with it, runs after the merge
+# (#3001).
 #
-# `plan` decides that; then the jobs in parallel, each on its own runner
-# (#1192): `check-app` and `check-engine` (the two halves of `pnpm check`),
-# `stories` (each Storybook story in Chrome) and `e2e 1/3` to `e2e 3/3`
-# (the app builds, serves `/` and passes its third of the e2e).
+# `plan` decides that; then the jobs in parallel, each on its own runner:
+# `check-app`, `check-engine`, `stories`, `build` and, in the whole suite,
+# `e2e 1/3` to `e2e 3/3`.
 #
 # Each suite runs through `.github/scripts/run-tests.ts`, which runs a failing
 # test again alone: a flaky one, or one the base branch fails too, gets an
@@ -67,8 +66,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # `affected` on a PR into a `spec/*`, `full` otherwise; with `affected`,
-  # what `scripts/affected.ts` picks from the diff since the base.
+  # `affected` on a PR, `full` otherwise; with `affected`, what
+  # `scripts/affected.ts` picks from the diff since the base.
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -77,9 +76,7 @@ jobs:
       full: ${{ steps.plan.outputs.full }}
       vitest: ${{ steps.plan.outputs.vitest }}
       stories: ${{ steps.plan.outputs.stories }}
-      e2e: ${{ steps.plan.outputs.e2e }}
       skip: ${{ steps.plan.outputs.skip }}
-      shards: ${{ steps.plan.outputs.shards }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -94,21 +91,13 @@ jobs:
 
       - name: Plan
         id: plan
-        env:
-          AFFECTED: ${{ startsWith(github.base_ref || inputs.base, 'spec/') }}
         run: |
-          if [ "$AFFECTED" = true ]; then
+          if [ -n "$TEST_BASE" ]; then
             echo mode=affected >> "$GITHUB_OUTPUT"
-            node scripts/affected.ts "$TEST_BASE" | tee "$RUNNER_TEMP/plan"
-            cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
+            node scripts/affected.ts "$TEST_BASE" > "$RUNNER_TEMP/plan"
+            tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/plan"
           else
             echo mode=full >> "$GITHUB_OUTPUT"
-          fi
-          # Every e2e spec runs in three jobs; a few specs, in one.
-          if [ "$AFFECTED" = true ] && ! grep -qx 'e2e=all' "$RUNNER_TEMP/plan"; then
-            echo 'shards=[1]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'shards=[1,2,3]' >> "$GITHUB_OUTPUT"
           fi
 
   # Fixes format and lint, and hands the fix to `auto-fix-push`. What has no
@@ -342,8 +331,8 @@ jobs:
           retention-days: 7
 
   # The engine's half of `pnpm check` (`check:engine`): its tests, the test
-  # ceiling and fallow. On a PR into a `spec/*`, its Vitest alone, and only
-  # when the plan picked the engine.
+  # ceiling and fallow. On a PR, its Vitest alone, and only when the plan
+  # picked the engine.
   check-engine:
     needs: plan
     if: needs.plan.outputs.mode == 'full' || contains(format(' {0} ', needs.plan.outputs.vitest), ' packages/engine ')
@@ -415,8 +404,8 @@ jobs:
 
   # Storybook builds, and each story opens in a real Chrome at phone and
   # desktop width (`frontend/vitest.stories.config.ts`), with the ubuntu
-  # image's Chrome. On a PR into a `spec/*`, runs only when the plan says
-  # stories are affected.
+  # image's Chrome. On a PR, runs only when the plan says stories are
+  # affected.
   stories:
     needs: plan
     if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.stories == 'true'
@@ -474,17 +463,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The app build, as the deploy will do it, its `/` answering, and the e2e,
-  # in three jobs when every spec runs (Playwright's `--shard`), each with a
-  # build of its own. Skipped on docs-only `spec/*` PRs.
+  # The app build, as the deploy will do it, within its bundle budget, and
+  # its `/` answering.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Bundle budget
+        run: node scripts/bundle-budget.ts
+
+      # The login page answers, and `/` opens to a visitor (#2063) with the
+      # invitation to Entrar.
+      - name: Serve /entrar
+        working-directory: frontend
+        run: |
+          PORT=3000 node .output/server/index.mjs &
+          for _ in $(seq 1 20); do
+            if curl -fsSL http://localhost:3000/entrar -o "$RUNNER_TEMP/login.html"; then
+              grep -q 'Entrar com Google' "$RUNNER_TEMP/login.html"
+              curl -fsSL http://localhost:3000/ -o "$RUNNER_TEMP/home.html"
+              grep -q 'Entre e o Finder escolhe' "$RUNNER_TEMP/home.html"
+              exit $?
+            fi
+            sleep 1
+          done
+          echo '::error::The built app did not answer on /entrar.'
+          exit 1
+
+  # Every e2e spec, in three jobs (Playwright's `--shard`), each with a build
+  # of its own. Never on a PR.
   e2e:
     needs: plan
-    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.e2e != ''
+    if: needs.plan.outputs.mode == 'full'
     name: e2e ${{ matrix.shard }}/${{ strategy.job-total }}
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -510,53 +546,20 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Bundle budget
-        if: matrix.shard == 1
-        run: node scripts/bundle-budget.ts
-
-      # The login page answers, and `/` opens to a visitor (#2063) with the
-      # invitation to Entrar.
-      - name: Serve /entrar
-        working-directory: frontend
-        run: |
-          PORT=3000 node .output/server/index.mjs &
-          for _ in $(seq 1 20); do
-            if curl -fsSL http://localhost:3000/entrar -o "$RUNNER_TEMP/login.html"; then
-              grep -q 'Entrar com Google' "$RUNNER_TEMP/login.html"
-              curl -fsSL http://localhost:3000/ -o "$RUNNER_TEMP/home.html"
-              grep -q 'Entre e o Finder escolhe' "$RUNNER_TEMP/home.html"
-              exit $?
-            fi
-            sleep 1
-          done
-          echo '::error::The built app did not answer on /entrar.'
-          exit 1
-
       # The nightly checks out branches from before the script (#2999).
       - name: CI scripts
         run: test -f .github/scripts/run-tests.ts || git checkout origin/master -- .github/scripts
 
       # The app in Chrome, with a stand-in for Google (`e2e/fake-google.ts`)
-      # and the engine's fixture (`e2e/run.ts`). Every spec, or only the
-      # plan's: `E2E_SPECS` takes their exact names, where Playwright's own
-      # filter takes a part of one. `E2E_BUILT` serves the build of the step above
-      # instead of building again.
+      # and the engine's fixture (`e2e/run.ts`). `E2E_BUILT` serves the build
+      # of the step above instead of building again.
       - name: E2E
         env:
-          SPECS: ${{ needs.plan.outputs.mode == 'full' && 'all' || needs.plan.outputs.e2e }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           E2E_BUILT: '1'
         run: |
-          if [ "$SPECS" = all ]; then
-            args=()
-          else
-            echo "E2E specs: $SPECS"
-            export E2E_SPECS="$SPECS"
-            read -ra args <<< "$SPECS"
-          fi
           node .github/scripts/run-tests.ts e2e --name "e2e $SHARD" \
-            --base "$TEST_BASE" --out "settled/e2e-${SHARD%/*}.json" \
-            -- "${args[@]}" --shard="$SHARD"
+            --out "settled/e2e-${SHARD%/*}.json" -- --shard="$SHARD"
 
       - name: Upload the settled tests
         if: ${{ !cancelled() }}
@@ -580,7 +583,7 @@ jobs:
   # The issue of each test that did not hold the run (#2999), and the PR's
   # one comment (#3000).
   report:
-    needs: [check-app, check-engine, stories, e2e]
+    needs: [check-app, check-engine, stories, build, e2e]
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository) }}

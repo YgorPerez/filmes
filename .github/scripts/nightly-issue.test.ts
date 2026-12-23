@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { decide, ghArgs, readNight, type Job } from './nightly-issue.ts'
+import {
+  decide,
+  ghArgs,
+  KINDS,
+  mergedIn,
+  readNight,
+  type Job,
+} from './nightly-issue.ts'
 
 const runUrl = 'https://github.com/o/r/actions/runs/7'
 const job = (name: string, conclusion: string | null): Job => ({
@@ -121,5 +128,32 @@ describe('ghArgs', () => {
       'b',
     ])
     expect(ghArgs({ kind: 'none' }, 'o/r')).toEqual([])
+  })
+})
+
+describe('after a merge', () => {
+  it('names the PRs merged since the last green run', () => {
+    const suspects = mergedIn([
+      'Merge pull request #10 from o/a',
+      'Ticket #9: a commit',
+      'Merge pull request #12 from o/b',
+    ])
+    expect(suspects).toEqual([12, 10])
+    const run = readNight({
+      jobs: [job('suite / e2e 1/3', 'failure')],
+      suite: 'failure',
+      runUrl,
+      kind: KINDS.master,
+      suspects,
+    })
+    expect(run.state === 'red' && run.body).toContain(
+      'Merged since the last green run: #12, #10.',
+    )
+  })
+
+  it('has its own label and title', () => {
+    expect(ghArgs({ kind: 'create', body: 'b' }, 'o/r', KINDS.master)).toEqual(
+      expect.arrayContaining(['master-red', KINDS.master.title]),
+    )
   })
 })
