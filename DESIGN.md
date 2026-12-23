@@ -477,6 +477,8 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 ### Linha do Cartaz: `billboard.tsx`, `cartaz-list.tsx`
 
+No site, a data, Votar (ou “Retomar votação”) e o ⋯ ficam numa linha só, inteiros a 360px, e a lista começa logo depois dos Presentes (#3132). Até 410px, ao lado da votação, a data desce para title-l.
+
 A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e um motivo em duas linhas no máximo, com os pontos da Força. Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). A partir de 900px, e na TV, a lista tem duas colunas (#2982). O que os limites tiraram é uma linha só depois da lista.
 
 ### Cabeçalho do filme: `film-header.tsx`

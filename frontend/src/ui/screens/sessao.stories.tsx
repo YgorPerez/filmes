@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { LONG_MODEL, MODEL } from '../billboard.fixture'
 import { SessionScreen } from '../sessions'
+import { saveVoting } from '../vote-sides'
 import { onScreen } from './screen.fixture'
 import { OPEN_SESSION, TOLD_SESSION } from './session-samples.fixture'
 
@@ -63,15 +64,50 @@ export const Long: StoryObj<typeof SessionScreen> = {
   },
 }
 
-/** While she still has Votos to give, Votar has a row of its own (#2428). */
+/** The day that takes the most room, "dom, 29 mar". */
+const LONGEST_DATE = '2026-03-29'
+
+/** The date, the vote and the ⋯ on one line, whole and 44px tall; at 360px,
+ * in `phone-swipe.e2e.ts`. */
+async function onOneLine(
+  { canvas }: { canvas: ReturnType<typeof within> },
+  words: string,
+) {
+  const all = [
+    canvas.getByRole('heading', { level: 1 }),
+    canvas.getByRole('link', { name: words }),
+    canvas.getByRole('button', { name: 'Mais ações da Sessão' }),
+  ]
+  const [date, vote, menu] = all.map((part) => part.getBoundingClientRect())
+  await expect(date!.right).toBeLessThan(vote!.left)
+  await expect(vote!.right).toBeLessThan(menu!.left)
+  await expect([vote!.height, menu!.height]).toEqual([44, 44])
+  await expect(vote!.top).toBe(menu!.top)
+  for (const part of all)
+    await expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth)
+}
+
+/** While she still has Votos to give, Votar stands beside the ⋯ (#3132). */
 export const Voting: StoryObj<typeof SessionScreen> = {
   args: {
     page: {
       ...open,
+      session: { ...open.session, date: LONGEST_DATE },
       billboard: MODEL,
       voteLink: '/participar/votar?sessao=s-1',
     },
   },
+  play: (story) => onOneLine(story, 'Votar'),
+}
+
+/** The turns this browser keeps: the longest words fit there too. */
+export const Resuming: StoryObj<typeof SessionScreen> = {
+  args: Voting.args,
+  beforeEach: () => {
+    saveVoting(MODEL.session, {})
+    return () => saveVoting(MODEL.session, null)
+  },
+  play: (story) => onOneLine(story, 'Retomar votação'),
 }
 
 /** A film's row, open among its neighbours. */

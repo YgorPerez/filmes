@@ -526,19 +526,30 @@ type SessionHeadProps = {
   confirms: boolean
 }
 
-/** Keep the date and menu together, then the Presentes and the optional vote. */
+/** The date, the vote while she has one, and the ⋯ on one line (#3132), then the Presentes. Under 410px "Retomar votação"
+ * leaves the date less room than its own size takes, so beside a vote it is a step smaller. */
 function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
   const body = usePageBody()
   const router = useRouter({ warn: false })
   const close = () => setLayer(null)
+  const voteLink = voting(page) ? page.voteLink : undefined
   return (
     <header className="flex flex-col gap-2xs">
-      <div className="flex items-start justify-between gap-md">
-        <h1 className={PAGE_TITLE}>
+      <div className="flex flex-wrap items-center gap-sm">
+        <h1
+          className={cx(
+            PAGE_TITLE,
+            'mr-auto',
+            voteLink && 'max-[410px]:text-title-l',
+          )}
+        >
           <SessionDate date={s.date} />
         </h1>
+        {voteLink && (
+          <VoteButton session={s.id} href={voteLink} outline={confirms} />
+        )}
         <SessionMenu
           page={page}
           open={layer === 'menu'}
@@ -549,9 +560,6 @@ function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
         />
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
-      {page.voteLink && voting(page) && (
-        <VoteButton session={s.id} href={page.voteLink} outline={confirms} />
-      )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
           url={page.sessionLink}
@@ -600,7 +608,7 @@ function VoteButton({
       }}
       className={buttonVariants({
         variant: kept || outline ? 'option' : 'primary',
-        className: 'mt-xs self-start',
+        className: 'max-[410px]:px-group',
       })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
