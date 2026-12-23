@@ -17,9 +17,11 @@ import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
-import { NotFound, OutsideShell } from '#/ui/outside-shell'
+import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
+import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useAppInvite, useServiceWorker, titleOf } from '#/ui/page-pending'
+import { sendWaitingFailures } from '#/ui/page-failures'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -30,6 +32,11 @@ import { siteOrigin } from '#/content/site-origin'
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
+const NotFound = lazy(async () => ({
+  default: (await import('#/ui/not-found')).NotFound,
+}))
+
+reportSheet.load = () => import('#/ui/report-problem')
 
 const loadInvite = () => import('#/ui/app-invite')
 
@@ -106,7 +113,7 @@ function RootNotFound() {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (
@@ -120,7 +127,7 @@ function RootNotFound() {
 
 // A direct visit to Entrar only needs ordinary links. Keep the head (including
 // the manifest and CSS) and register the worker without booting the SPA.
-// On Explore and title pages, start scripts from the end of the document.
+// On Explore, title pages and a visitor's Início, start scripts from the end of the document.
 // Module preloads compete with the stylesheet and the first usable links.
 function ContentFirstHead() {
   return useTags().map((tag) =>
@@ -136,11 +143,11 @@ function Root() {
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
   const contentFirst =
     staticLogin ||
-    pathname === '/explorar' ||
-    pathname.startsWith('/filme/') ||
-    pathname.startsWith('/serie/')
+    (!owner && pathname === '/') ||
+    /^\/(explorar$|filme\/|serie\/)/.test(pathname)
   useServiceWorker()
   useTrackCameFrom()
+  useEffect(sendWaitingFailures, [])
   return (
     // Two scripts mark <html> before hydration: the size of the posters and
     // the intro (`ui/intro.tsx`).
@@ -157,7 +164,7 @@ function Root() {
         <NavigationRecovery />
         <AppInvite />
         {staticLogin ? (
-          <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {localStorage.removeItem('finder.pages.v1');localStorage.removeItem('finder.failures')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}

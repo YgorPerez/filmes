@@ -10,6 +10,14 @@ Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` con
 
 Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas, nenhuma com 30 dias ou mais), o export para o clone do filmes-dados num commit sem pai "nightly export <data>", que substitui o da noite anterior, com as mensagens de `changes` desde o último que o remoto recebeu, e o push com lease pela fila de sempre, com o banner do admin quando falha.
 
+Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-reports.sqlite`; na imagem, `/data/reports.sqlite`), sem backup nem export. `FILMES_FAILURE_REPORTS=on` liga o envio, e o deploy a põe no `app.env` (`volumeStep`, #2934); sem ela, `/api/falhas` recusa e o que já chegou continua legível em Operações até expirar. As Falhas em que eles se juntam (#2927) ficam no mesmo arquivo e não expiram.
+
+As linhas de código de um relatório (#2929) vêm dos source maps, que entram na imagem pública cifrados. O secret `FILMES_SOURCE_MAPS_KEY` do GitHub (32 ou mais letras, dígitos, `-` ou `_`, por exemplo `openssl rand -hex 32`) serve ao deploy, que o grava no `app.env`. O build roda código que ninguém leu (#2923) e não o recebe: ele fecha os maps com uma chave pública tirada do secret (`frontend/scripts/map-box.ts`), e o job `image`, que não roda nada do build, os abre e cifra. Sem o secret, os relatórios trazem as linhas do arquivo do build. Trocar a chave deixa ilegíveis os maps da semana guardados em `/data/source-maps`. Nunca publique um map aberto nem o anexe a uma execução do CI: o repositório é público. O artefato do build tem só os fechados, por um dia.
+
+O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/updates/maps`. O de cada atualização de JavaScript vai com ela, pelo `app-update.yml`, e fica 30 dias. O do JavaScript que vem dentro de um APK sai da máquina que o compilou, logo depois do `assembleRelease` e antes de outra compilação: `node frontend/scripts/app-map.ts apk`, com `FILMES_SOURCE_MAPS_KEY` e as `VPS_*` do deploy no ambiente. Sem ele, um erro das telas daquele APK traz só as linhas do bundle. O Kotlin não precisa de map.
+
+O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
+
 ## Votação compartilhada (#2232)
 
 Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.
@@ -53,6 +61,11 @@ em memória. Compare a ordem de `start`, `media` (erro, silêncio ou parada),
 A duração em ms mede o pedido até a leitura da resposta. Status zero indica
 que não há status HTTP disponível. Não exporte HAR, corpos, exceções, URLs,
 identificadores, dados de reprodução ou credenciais.
+
+Na web, `diagnostics()` mostra só esses eventos. O Relatório de falha leva
+também até 24 passos do player (`source`, `link`, `cache`, `conversion`,
+`track`, `seek`, `recovery`, `link_test`), que `playbackTrace` guarda numa
+lista à parte (#2926).
 
 Nas falhas de chamada ao Real-Debrid, o resolver pode devolver o cabeçalho
 `Finder-Resolver`. O campo `origin` guarda só a operação (`add`, `info`,

@@ -6,7 +6,6 @@ import {
   playbackOutcomeOf,
   type PlaybackRoute,
 } from '../../server/playback-aggregates'
-import { invalid } from './app-reply'
 
 /** How each provider played on devices and networks like the one asking; a
  * client that does not say its own is neutral. */
@@ -17,11 +16,10 @@ export function playbackHistory(value: unknown) {
   )
 }
 
-/** A client's report of how a source played: only the coarse counts are
- * kept. */
+/** Keeps the coarse counts of a client's report of how a source played, and
+ * nothing more; false when the body is no report. */
 export function recordOutcome(body: unknown) {
   const outcome = playbackOutcomeOf(body)
-  if (!outcome) return invalid()
-  aggregates.record(outcome)
-  return new Response(null, { status: 204 })
+  if (outcome) aggregates.record(outcome)
+  return Boolean(outcome)
 }

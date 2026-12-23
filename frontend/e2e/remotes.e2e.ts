@@ -398,8 +398,8 @@ async function openRemote(inside: Page | Locator) {
 /** The Casa's page with the remote open, connected by the TV's code. */
 async function controlledFromSite(tv: LiveDevice, page: Page) {
   await loginAsBruno(page)
-  await page.goto('/casas/casa-do-bruno')
-  const panel = page.getByRole('region', { name: 'Finder TV' })
+  await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
+  const panel = page.getByRole('region', { name: 'Aparelhos' })
   await openRemote(panel)
   const { code } = await invite(tv)
   await panel.getByLabel('Código da TV').fill(code)
@@ -492,7 +492,7 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
 
   // The TV is remembered: no code in the second tab.
   const tab = await page.context().newPage()
-  await tab.goto('/casas/casa-do-bruno')
+  await tab.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
   await openRemote(tab)
   await expect(
     tab.getByRole('application', { name: 'Setas e OK da TV' }),

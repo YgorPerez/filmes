@@ -3,8 +3,10 @@ import { Text, View } from 'react-native'
 import { device, client, account } from './app-device'
 import { type Screen } from './app-screens'
 import { body } from './cinema'
+import { managersLine } from './household-page'
 import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
+import { PROFILE_TITLES } from './profile-sections'
 import { type App } from './use-app'
 
 /** Whose profile to change. */
@@ -20,10 +22,11 @@ export function accountsPage(
         preferred={!screen.profiles.length}
         onPress={back}
       />
-      <PageTitle>Reprodução</PageTitle>
+      <PageTitle>
+        {screen.section ? PROFILE_TITLES[screen.section] : 'Gerenciar perfis'}
+      </PageTitle>
       <Text className={body}>
-        Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
-        histórico. Só você pode autorizar essas mudanças.
+        Escolha seu perfil. Só você pode autorizar as mudanças nele.
       </Text>
       <View className="gap-2">
         {screen.profiles.map(({ person, name }, index) => (
@@ -32,7 +35,13 @@ export function accountsPage(
             title={name}
             detail={'@' + person}
             preferred={index === 0}
-            onPress={() => administer(screen.id, person, screen.menu)}
+            onPress={() =>
+              administer(screen.id, {
+                personal: person,
+                menu: screen.menu,
+                section: screen.section,
+              })
+            }
           />
         ))}
       </View>
@@ -46,6 +55,8 @@ export function administrationPage(
   screen: Extract<Screen, { kind: 'administration' }>,
 ) {
   const { leaveAdministration, open, setPlayback, setSavedThemes } = app
+  const house = screen.household?.from
+  const chooser = house?.menu.back?.chooser
   return (
     <Manage
       account={account}
@@ -53,7 +64,13 @@ export function administrationPage(
       code={screen.code}
       approval={screen.approval}
       personal={screen.personal}
+      section={screen.section}
+      // The picker leads to one page of hers, and a TV asks for a code each time.
+      both={!screen.menu || device.television}
       path={screen.path}
+      part={screen.household?.section}
+      managers={house && managersLine(house.home.members, chooser?.person)}
+      search={chooser && ((query) => client.search(chooser.person, query))}
       television={device.television}
       origin={device.origin}
       send={client.administer}
@@ -61,12 +78,7 @@ export function administrationPage(
         setSavedThemes((saved) => ({ ...saved, [person]: value }))
       }
       serviceStatus={client.serviceStatus}
-      exit={() =>
-        leaveAdministration(
-          screen.personal ? 'playback' : 'household',
-          screen.menu,
-        )
-      }
+      exit={() => leaveAdministration(screen)}
       signedOut={(login) => {
         setPlayback(undefined)
         void open(async () => login)

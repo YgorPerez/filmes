@@ -54,12 +54,6 @@ export type SessionPerson = {
 
 /** A Session, as the list and its page show it. */
 export type SessionItem = {
-  posters?: {
-    id: string
-    title: string
-    src: string | null
-    fraction: number
-  }[]
   id: string
   date: string
   request: string | null

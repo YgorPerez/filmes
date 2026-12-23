@@ -75,7 +75,6 @@ import { Route as OwnerHistoricoIndexRouteImport } from './routes/_owner/histori
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
 import { Route as OwnerListasIdRouteImport } from './routes/_owner/listas/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
-import { Route as OwnerMeuGostoAudioRouteImport } from './routes/_owner/meu-gosto/audio'
 import { Route as OwnerMeuGostoComoEscolheRouteImport } from './routes/_owner/meu-gosto/como-escolhe'
 import { Route as OwnerMeuGostoContaRouteImport } from './routes/_owner/meu-gosto/conta'
 import { Route as OwnerMeuGostoDadosRouteImport } from './routes/_owner/meu-gosto/dados'
@@ -89,6 +88,7 @@ import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/pratel
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as OwnerVoceAjustesRouteImport } from './routes/_owner/voce_.ajustes'
+import { Route as OwnerVocePerfilRouteImport } from './routes/_owner/voce_.perfil'
 import { Route as OwnerVoceSobreRouteImport } from './routes/_owner/voce_.sobre'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
@@ -112,6 +112,8 @@ import { Route as UHandleSeguidoresRouteImport } from './routes/u/$handle/seguid
 import { Route as UHandleSeguindoRouteImport } from './routes/u/$handle/seguindo'
 import { Route as OwnerCasasCasaIndexRouteImport } from './routes/_owner/casas/$casa/index'
 import { Route as OwnerEstatisticasRetrospectivaAnoRouteImport } from './routes/_owner/estatisticas/retrospectiva/$ano'
+import { Route as OwnerOperacoesFalhasNumeroRouteImport } from './routes/_owner/operacoes_.falhas.$numero'
+import { Route as OwnerOperacoesRelatoriosNumeroRouteImport } from './routes/_owner/operacoes_.relatorios.$numero'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
 import { Route as OwnerPessoasPessoaEntregarRouteImport } from './routes/_owner/pessoas/$pessoa/entregar'
 import { Route as OwnerPessoasPessoaEstatisticasRouteImport } from './routes/_owner/pessoas/$pessoa/estatisticas'
@@ -467,11 +469,6 @@ const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   path: '/meu-gosto/',
   getParentRoute: () => OwnerRoute,
 } as any)
-const OwnerMeuGostoAudioRoute = OwnerMeuGostoAudioRouteImport.update({
-  id: '/meu-gosto/audio',
-  path: '/meu-gosto/audio',
-  getParentRoute: () => OwnerRoute,
-} as any)
 const OwnerMeuGostoComoEscolheRoute =
   OwnerMeuGostoComoEscolheRouteImport.update({
     id: '/meu-gosto/como-escolhe',
@@ -537,6 +534,11 @@ const OwnerSessoesNovaRoute = OwnerSessoesNovaRouteImport.update({
 const OwnerVoceAjustesRoute = OwnerVoceAjustesRouteImport.update({
   id: '/voce_/ajustes',
   path: '/voce/ajustes',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerVocePerfilRoute = OwnerVocePerfilRouteImport.update({
+  id: '/voce_/perfil',
+  path: '/voce/perfil',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerVoceSobreRoute = OwnerVoceSobreRouteImport.update({
@@ -658,6 +660,18 @@ const OwnerEstatisticasRetrospectivaAnoRoute =
   OwnerEstatisticasRetrospectivaAnoRouteImport.update({
     id: '/estatisticas/retrospectiva/$ano',
     path: '/estatisticas/retrospectiva/$ano',
+    getParentRoute: () => OwnerRoute,
+  } as any)
+const OwnerOperacoesFalhasNumeroRoute =
+  OwnerOperacoesFalhasNumeroRouteImport.update({
+    id: '/operacoes_/falhas/$numero',
+    path: '/operacoes/falhas/$numero',
+    getParentRoute: () => OwnerRoute,
+  } as any)
+const OwnerOperacoesRelatoriosNumeroRoute =
+  OwnerOperacoesRelatoriosNumeroRouteImport.update({
+    id: '/operacoes_/relatorios/$numero',
+    path: '/operacoes/relatorios/$numero',
     getParentRoute: () => OwnerRoute,
   } as any)
 const OwnerPessoasPessoaIndexRoute = OwnerPessoasPessoaIndexRouteImport.update({
@@ -839,7 +853,6 @@ export interface FileRoutesByFullPath {
   '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
-  '/meu-gosto/audio': typeof OwnerMeuGostoAudioRoute
   '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
   '/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
@@ -851,6 +864,7 @@ export interface FileRoutesByFullPath {
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/voce/ajustes': typeof OwnerVoceAjustesRoute
+  '/voce/perfil': typeof OwnerVocePerfilRoute
   '/voce/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
@@ -882,6 +896,8 @@ export interface FileRoutesByFullPath {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/operacoes/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -963,7 +979,6 @@ export interface FileRoutesByTo {
   '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
-  '/meu-gosto/audio': typeof OwnerMeuGostoAudioRoute
   '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
   '/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
@@ -975,6 +990,7 @@ export interface FileRoutesByTo {
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/voce/ajustes': typeof OwnerVoceAjustesRoute
+  '/voce/perfil': typeof OwnerVocePerfilRoute
   '/voce/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
@@ -1006,6 +1022,8 @@ export interface FileRoutesByTo {
   '/participar/perguntas': typeof ParticiparPerguntasIndexRoute
   '/u/$handle': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/operacoes/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -1090,7 +1108,6 @@ export interface FileRoutesById {
   '/_owner/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/_owner/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/_owner/listas/$id': typeof OwnerListasIdRoute
-  '/_owner/meu-gosto/audio': typeof OwnerMeuGostoAudioRoute
   '/_owner/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/_owner/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
   '/_owner/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
@@ -1102,6 +1119,7 @@ export interface FileRoutesById {
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/_owner/voce_/ajustes': typeof OwnerVoceAjustesRoute
+  '/_owner/voce_/perfil': typeof OwnerVocePerfilRoute
   '/_owner/voce_/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
@@ -1133,6 +1151,8 @@ export interface FileRoutesById {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/_owner/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/_owner/operacoes_/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/_owner/operacoes_/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/_owner/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/_owner/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -1217,7 +1237,6 @@ export interface FileRouteTypes {
     | '/estatisticas/grupo'
     | '/galeria/avaliar'
     | '/listas/$id'
-    | '/meu-gosto/audio'
     | '/meu-gosto/como-escolhe'
     | '/meu-gosto/conta'
     | '/meu-gosto/dados'
@@ -1229,6 +1248,7 @@ export interface FileRouteTypes {
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/voce/ajustes'
+    | '/voce/perfil'
     | '/voce/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
@@ -1260,6 +1280,8 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/estatisticas/retrospectiva/$ano'
+    | '/operacoes/falhas/$numero'
+    | '/operacoes/relatorios/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
@@ -1341,7 +1363,6 @@ export interface FileRouteTypes {
     | '/estatisticas/grupo'
     | '/galeria/avaliar'
     | '/listas/$id'
-    | '/meu-gosto/audio'
     | '/meu-gosto/como-escolhe'
     | '/meu-gosto/conta'
     | '/meu-gosto/dados'
@@ -1353,6 +1374,7 @@ export interface FileRouteTypes {
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/voce/ajustes'
+    | '/voce/perfil'
     | '/voce/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
@@ -1384,6 +1406,8 @@ export interface FileRouteTypes {
     | '/participar/perguntas'
     | '/u/$handle'
     | '/estatisticas/retrospectiva/$ano'
+    | '/operacoes/falhas/$numero'
+    | '/operacoes/relatorios/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
@@ -1467,7 +1491,6 @@ export interface FileRouteTypes {
     | '/_owner/estatisticas/grupo'
     | '/_owner/galeria/avaliar'
     | '/_owner/listas/$id'
-    | '/_owner/meu-gosto/audio'
     | '/_owner/meu-gosto/como-escolhe'
     | '/_owner/meu-gosto/conta'
     | '/_owner/meu-gosto/dados'
@@ -1479,6 +1502,7 @@ export interface FileRouteTypes {
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
     | '/_owner/voce_/ajustes'
+    | '/_owner/voce_/perfil'
     | '/_owner/voce_/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
@@ -1510,6 +1534,8 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/_owner/estatisticas/retrospectiva/$ano'
+    | '/_owner/operacoes_/falhas/$numero'
+    | '/_owner/operacoes_/relatorios/$numero'
     | '/_owner/pessoas/$pessoa/entregar'
     | '/_owner/pessoas/$pessoa/estatisticas'
     | '/_owner/pessoas/$pessoa/importar'
@@ -2071,13 +2097,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerMeuGostoIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
-    '/_owner/meu-gosto/audio': {
-      id: '/_owner/meu-gosto/audio'
-      path: '/meu-gosto/audio'
-      fullPath: '/meu-gosto/audio'
-      preLoaderRoute: typeof OwnerMeuGostoAudioRouteImport
-      parentRoute: typeof OwnerRoute
-    }
     '/_owner/meu-gosto/como-escolhe': {
       id: '/_owner/meu-gosto/como-escolhe'
       path: '/meu-gosto/como-escolhe'
@@ -2167,6 +2186,13 @@ declare module '@tanstack/react-router' {
       path: '/voce/ajustes'
       fullPath: '/voce/ajustes'
       preLoaderRoute: typeof OwnerVoceAjustesRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/voce_/perfil': {
+      id: '/_owner/voce_/perfil'
+      path: '/voce/perfil'
+      fullPath: '/voce/perfil'
+      preLoaderRoute: typeof OwnerVocePerfilRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/voce_/sobre': {
@@ -2328,6 +2354,20 @@ declare module '@tanstack/react-router' {
       path: '/estatisticas/retrospectiva/$ano'
       fullPath: '/estatisticas/retrospectiva/$ano'
       preLoaderRoute: typeof OwnerEstatisticasRetrospectivaAnoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/operacoes_/falhas/$numero': {
+      id: '/_owner/operacoes_/falhas/$numero'
+      path: '/operacoes/falhas/$numero'
+      fullPath: '/operacoes/falhas/$numero'
+      preLoaderRoute: typeof OwnerOperacoesFalhasNumeroRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/operacoes_/relatorios/$numero': {
+      id: '/_owner/operacoes_/relatorios/$numero'
+      path: '/operacoes/relatorios/$numero'
+      fullPath: '/operacoes/relatorios/$numero'
+      preLoaderRoute: typeof OwnerOperacoesRelatoriosNumeroRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/pessoas/$pessoa/': {
@@ -2493,7 +2533,6 @@ interface OwnerRouteChildren {
   OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
   OwnerGaleriaAvaliarRoute: typeof OwnerGaleriaAvaliarRoute
   OwnerListasIdRoute: typeof OwnerListasIdRoute
-  OwnerMeuGostoAudioRoute: typeof OwnerMeuGostoAudioRoute
   OwnerMeuGostoComoEscolheRoute: typeof OwnerMeuGostoComoEscolheRoute
   OwnerMeuGostoContaRoute: typeof OwnerMeuGostoContaRoute
   OwnerMeuGostoDadosRoute: typeof OwnerMeuGostoDadosRoute
@@ -2505,6 +2544,7 @@ interface OwnerRouteChildren {
   OwnerPrateleirasNomeRoute: typeof OwnerPrateleirasNomeRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
   OwnerVoceAjustesRoute: typeof OwnerVoceAjustesRoute
+  OwnerVocePerfilRoute: typeof OwnerVocePerfilRoute
   OwnerVoceSobreRoute: typeof OwnerVoceSobreRoute
   OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
@@ -2516,6 +2556,8 @@ interface OwnerRouteChildren {
   OwnerPessoasIndexRoute: typeof OwnerPessoasIndexRoute
   OwnerSessoesIndexRoute: typeof OwnerSessoesIndexRoute
   OwnerEstatisticasRetrospectivaAnoRoute: typeof OwnerEstatisticasRetrospectivaAnoRoute
+  OwnerOperacoesFalhasNumeroRoute: typeof OwnerOperacoesFalhasNumeroRoute
+  OwnerOperacoesRelatoriosNumeroRoute: typeof OwnerOperacoesRelatoriosNumeroRoute
   OwnerPessoasPessoaEntregarRoute: typeof OwnerPessoasPessoaEntregarRoute
   OwnerPessoasPessoaEstatisticasRoute: typeof OwnerPessoasPessoaEstatisticasRoute
   OwnerPessoasPessoaImportarRoute: typeof OwnerPessoasPessoaImportarRoute
@@ -2543,7 +2585,6 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
   OwnerGaleriaAvaliarRoute: OwnerGaleriaAvaliarRoute,
   OwnerListasIdRoute: OwnerListasIdRoute,
-  OwnerMeuGostoAudioRoute: OwnerMeuGostoAudioRoute,
   OwnerMeuGostoComoEscolheRoute: OwnerMeuGostoComoEscolheRoute,
   OwnerMeuGostoContaRoute: OwnerMeuGostoContaRoute,
   OwnerMeuGostoDadosRoute: OwnerMeuGostoDadosRoute,
@@ -2555,6 +2596,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerPrateleirasNomeRoute: OwnerPrateleirasNomeRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
   OwnerVoceAjustesRoute: OwnerVoceAjustesRoute,
+  OwnerVocePerfilRoute: OwnerVocePerfilRoute,
   OwnerVoceSobreRoute: OwnerVoceSobreRoute,
   OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
@@ -2567,6 +2609,8 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerSessoesIndexRoute: OwnerSessoesIndexRoute,
   OwnerEstatisticasRetrospectivaAnoRoute:
     OwnerEstatisticasRetrospectivaAnoRoute,
+  OwnerOperacoesFalhasNumeroRoute: OwnerOperacoesFalhasNumeroRoute,
+  OwnerOperacoesRelatoriosNumeroRoute: OwnerOperacoesRelatoriosNumeroRoute,
   OwnerPessoasPessoaEntregarRoute: OwnerPessoasPessoaEntregarRoute,
   OwnerPessoasPessoaEstatisticasRoute: OwnerPessoasPessoaEstatisticasRoute,
   OwnerPessoasPessoaImportarRoute: OwnerPessoasPessoaImportarRoute,
@@ -2701,10 +2745,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

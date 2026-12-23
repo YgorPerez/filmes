@@ -5,7 +5,12 @@ import { FeedList, FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
 import { ProfileSearch } from '#/ui/feed'
 import { WRITEUPS } from '#/ui/social-labels'
-import { loadFeed, useFeedPages, useWriteupsPages } from '#/ui/social-queries'
+import {
+  loadFeed,
+  useFeedPages,
+  useHearted,
+  useWriteupsPages,
+} from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/feed'
 import { noindexHead } from '#/ui/route-head'
 
@@ -40,6 +45,7 @@ function FriendsRoute() {
   const { aba } = Route.useSearch()
   const tab: FriendsTab = aba ?? 'feed'
   const { page, list } = useFeedPages()
+  const hearted = useHearted()
   return (
     <FriendsLanding
       person={owner.person}
@@ -59,7 +65,11 @@ function FriendsRoute() {
       tabs={<FriendsTabs current={tab} />}
       heading={tab === 'resenhas' ? WRITEUPS.title : WRITEUPS.tabs.following}
     >
-      {tab === 'resenhas' ? <Writeups /> : <FeedList page={page} more={list} />}
+      {tab === 'resenhas' ? (
+        <Writeups />
+      ) : (
+        <FeedList page={page} more={list} onHeart={hearted} />
+      )}
     </FriendsLanding>
   )
 }
@@ -67,5 +77,5 @@ function FriendsRoute() {
 /** The Resenhas tab, whose pages the loader read. */
 function Writeups(): ReactNode {
   const { page, list } = useWriteupsPages()
-  return <WriteupsList page={page} more={list} />
+  return <WriteupsList page={page} more={list} onHeart={useHearted()} />
 }

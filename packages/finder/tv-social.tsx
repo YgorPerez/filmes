@@ -1,18 +1,13 @@
-import {
-  useCallback,
-  useState,
-  useMemo,
-  useEffect,
-  type ReactNode,
-} from 'react'
+import { useCallback, useState, useMemo, useEffect } from 'react'
 import { BackHandler, Text } from 'react-native'
 import { Choice, label } from './access'
-import { body } from './cinema'
-import { EpisodeHistory } from './episode-history'
+import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
+import { FavoritesScreen } from './favorites-screen'
 import type { TvProfile } from './client'
-import { CreateList, ListEditor } from './list-editor'
+import { ListEditor } from './list-editor'
+import { NewListHead } from './new-list'
+import { NO_LISTS } from './list-card'
 import type { finderClient } from './client'
-import { memberSince, profileCounts } from './personal'
 import {
   Busy,
   Failed,
@@ -23,24 +18,27 @@ import {
   type OpenTitle,
 } from './social-parts'
 import type { PersonalClient } from './personal'
+import { BlockScreen } from './feed-block'
 import { FriendsSection } from './friends-screens'
-import { ListPage, ListRows } from './personal-lists'
+import { ListCards, ListPage } from './personal-lists'
 import { backName } from './page-names'
-import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
-import {
-  Favorites,
-  WatchCard,
-  ProfileScreen,
-  FollowsScreen,
-} from './social-screens'
-import type { ListView } from './social-views'
+import { BackLink, SectionTitle } from './page-parts'
+import { ProfileScreen, FollowsScreen } from './social-screens'
+import type { HistoryView, ListView } from './social-views'
 
+/** `preview` is her own Perfil (`OwnProfile`). */
 export type SocialSection = 'history' | 'lists' | 'preview'
 
 /** The TV client's reads of a Perfil and a Lista. */
 type Reads = Pick<
   ReturnType<typeof finderClient>,
-  'removeEpisode' | 'createList' | 'saveList' | 'search' | 'sharedList'
+  | 'removeEpisode'
+  | 'diary'
+  | 'editDiary'
+  | 'createList'
+  | 'saveList'
+  | 'search'
+  | 'sharedList'
 > & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
@@ -50,132 +48,46 @@ type Reads = Pick<
   ) => Promise<ListView>
 }
 
-/** Histórico or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
- * `create` stands under the title of Listas. */
-function ProfilePage({
-  create,
-  remove,
-  section,
-  page,
-  open,
-  openTitle,
-  friends,
-  back,
-}: {
-  create: ReactNode
-  section: SocialSection
-  remove: (episode: string) => Promise<void>
-  page: TvProfile
-  open: (id: string) => void
-  openTitle?: OpenTitle
-  friends?: () => void
-  back: () => void
-}) {
-  const { profile } = page.profile
-  if (section === 'preview' && page.profile.asFollower !== 'open')
-    return (
-      <>
-        <BackLink label="Você" onPress={back} />
-        <PageTitle>{profile.name}</PageTitle>
-        <Text className={body}>Seu Perfil não está público.</Text>
-        {friends && <ListRow title="Amigos" onPress={friends} />}
-      </>
-    )
-  return (
-    <>
-      <BackLink label="Você" onPress={back} />
-      {section !== 'preview' && (
-        <>
-          <PageTitle>
-            {section === 'history' ? 'Histórico' : 'Listas'}
-          </PageTitle>
-          <Text className={body}>{profile.name}</Text>
-        </>
-      )}
-      {section === 'preview' && (
-        <>
-          <PageTitle>{profile.name}</PageTitle>
-          <Text className={body}>{memberSince(profile.memberSince)}</Text>
-          <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
-          <Text className={body}>Assim os outros veem o seu Perfil.</Text>
-          {friends && <ListRow title="Amigos" onPress={friends} />}
-          <Favorites favorites={page.profile.favorites} />
-        </>
-      )}
-      {section !== 'history' && (
-        <>
-          {section === 'preview' ? <SectionTitle>Listas</SectionTitle> : create}
-          <ListRows
-            lists={page.profile.lists}
-            owner={section === 'preview' ? profile.name : null}
-            open={(list) => open(list.id)}
-          />
-        </>
-      )}
-      {section !== 'lists' && (
-        <>
-          {section === 'preview' && <SectionTitle>Histórico</SectionTitle>}
-          {section === 'history' && (
-            <EpisodeHistory
-              series={page.history.series ?? []}
-              remove={remove}
-              openTitle={openTitle}
-            />
-          )}
-          {!page.history.series?.length && page.history.items.length === 0 && (
-            <Text className={body}>Nenhum registro no Histórico.</Text>
-          )}
-          {page.history.items.map((watch) => (
-            <WatchCard key={watch.id} watch={watch} openTitle={openTitle} />
-          ))}
-        </>
-      )}
-    </>
-  )
-}
-
-/** One shortcut for the active Casa profile. The preview always reads as a follower. */
+/** Diário or Listas of the active Casa profile. */
 export function TvSocial({
   origin,
   section,
   client,
   person,
-  friends,
   back,
+  from,
   openTitle,
 }: {
   origin: string
-  section: SocialSection
+  section: 'history' | 'lists'
   client: Reads
   person: string
-  /** Opens Amigos from her Perfil, where no tab does (#2972). */
-  friends?: () => void
   back: () => void
+  /** The page Voltar goes to: Você, or her Perfil. */
+  from: string
   openTitle?: OpenTitle
 }) {
   const readProfile = useCallback(
-    () => client.socialProfile(person, section !== 'preview'),
-    [client, person, section],
+    () => client.socialProfile(person, true),
+    [client, person],
   )
-  const { value, reload } = useRead(readProfile)
-  const [updated, setUpdated] = useState<{ person: string; page: TvProfile }>()
+  const { value, reload, set } = useRead(readProfile)
   const [opened, setOpened] = useState<string | null>(null)
-  const [link, setLink] = useState('')
   const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
     () =>
       shared
         ? client.sharedList(person, shared)
         : opened
-          ? client.socialList(person, opened, section !== 'preview')
+          ? client.socialList(person, opened, true)
           : Promise.reject(new Error('none')),
-    [client, person, opened, section, shared],
+    [client, person, opened, shared],
   )
   if (opened || shared)
     return (
       <ListPage
         key={opened ?? shared}
-        me={section === 'lists' ? person : undefined}
+        me={person}
         read={readList}
         actions={(view, owner, reloadList) =>
           owner && (
@@ -191,7 +103,7 @@ export function TvSocial({
             />
           )
         }
-        from={section === 'lists' ? 'Listas' : 'Perfil'}
+        from="Listas"
         back={() => {
           setShared(null)
           setOpened(null)
@@ -203,7 +115,7 @@ export function TvSocial({
   if (value === 'failed' || value === 'missing')
     return (
       <>
-        <BackLink label="Você" onPress={back} />
+        <BackLink label={from} onPress={back} />
         <Failed>
           {value === 'missing'
             ? 'Esta Pessoa ainda não tem Perfil no Finder.'
@@ -216,49 +128,152 @@ export function TvSocial({
         )}
       </>
     )
+  const { profile, history } = value
   return (
     <>
-      <ProfilePage
-        create={
-          <CreateList
-            actor={value.profile.profile.name}
+      <BackLink label={from} onPress={back} />
+      {section === 'history' ? (
+        <DiaryPage
+          history={history}
+          change={(next: HistoryView) => set({ ...value, history: next })}
+          openTitle={openTitle}
+          television
+          person={profile.profile.name}
+          read={(before) => client.diary(person, before)}
+          edit={(post) => client.editDiary(person, post)}
+          removeEpisode={(episode) => client.removeEpisode(person, episode)}
+        />
+      ) : (
+        <>
+          <NewListHead
+            title="Listas"
+            detail={profile.profile.name}
+            television
+            empty={profile.lists.length === 0 ? NO_LISTS : undefined}
             create={async (title) =>
               setOpened(await client.createList(person, title))
             }
+            more={(close) => (
+              <SharedLink
+                open={(link) => {
+                  close()
+                  setShared(link)
+                }}
+              />
+            )}
           />
-        }
-        section={section}
-        page={
-          section === 'history' && updated?.person === person
-            ? updated.page
-            : value
-        }
-        remove={async (episode) => {
-          await client.removeEpisode(person, episode)
-          setUpdated({ person, page: await readProfile() })
-        }}
-        open={setOpened}
-        openTitle={openTitle}
-        friends={friends}
-        back={back}
-      />
-      {section === 'lists' && (
-        <>
-          <SectionTitle>Lista compartilhada</SectionTitle>
-          <Field
-            title="Link da Lista"
-            television
-            value={link}
-            change={setLink}
-            limit={256}
+          <ListCards
+            lists={profile.lists}
+            covers={profile.listCovers}
+            open={(list) => setOpened(list.id)}
           />
-          <Choice onPress={() => setShared(link.trim() || null)}>
-            <Text className={label}>Abrir Lista compartilhada</Text>
-          </Choice>
         </>
       )}
     </>
   )
+}
+
+/** Under the form of a new Lista: the way to one someone sent her. */
+function SharedLink({ open }: { open: (link: string) => void }) {
+  const [link, setLink] = useState<string | null>(null)
+  if (link === null)
+    return (
+      <Choice quiet onPress={() => setLink('')}>
+        <Text className={label}>Abrir Lista compartilhada</Text>
+      </Choice>
+    )
+  return (
+    <>
+      <SectionTitle>Lista compartilhada</SectionTitle>
+      <Field
+        title="Link da Lista"
+        television
+        value={link}
+        change={setLink}
+        limit={256}
+      />
+      <Choice onPress={() => link.trim() && open(link.trim())}>
+        <Text className={label}>Abrir</Text>
+      </Choice>
+    </>
+  )
+}
+
+/** The screens a paired device opens over a page, one over the other, each closed by Voltar. */
+function useStack() {
+  const [stack, setStack] = useState<SocialRoute[]>([])
+  const top = stack.at(-1)
+  const pop = useCallback(() => setStack((routes) => routes.slice(0, -1)), [])
+  useEffect(() => {
+    if (!top) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      pop()
+      return true
+    })
+    return () => listener.remove()
+  }, [top, pop])
+  const go = useCallback(
+    (route: SocialRoute) => setStack((routes) => [...routes, route]),
+    [],
+  )
+  return { stack, top, pop, go }
+}
+
+/** The page of `route`; none for what a paired device does not open. */
+function PairedRoute({
+  route,
+  nav,
+  from,
+  back,
+}: {
+  route: SocialRoute
+  nav: SocialNav
+  from: string
+  back: () => void
+}) {
+  const { account } = nav
+  const readList = useCallback(
+    () =>
+      route.kind === 'list'
+        ? account.list(route.id, route.owner)
+        : Promise.reject(new Error('none')),
+    [route, account],
+  )
+  const page = { nav, from, back }
+  switch (route.kind) {
+    case 'profile':
+      return (
+        <ProfileScreen
+          {...page}
+          handle={route.handle}
+          asFollower={route.asFollower}
+        />
+      )
+    case 'follows':
+      return (
+        <FollowsScreen
+          {...page}
+          handle={route.handle}
+          name={route.name}
+          side={route.side}
+        />
+      )
+    case 'diary':
+      return (
+        <ProfileDiaryScreen
+          {...page}
+          handle={route.handle}
+          name={route.name}
+          asFollower={route.asFollower}
+        />
+      )
+    case 'block':
+      return <BlockScreen {...page} route={route} />
+    case 'list':
+      return <ListPage read={readList} back={back} from={from} />
+    default:
+      return null
+  }
 }
 
 /** A paired device always reads as the selected Pessoa, even while inspecting another Perfil. */
@@ -275,24 +290,7 @@ export function PairedFriends({
 }) {
   const account = useMemo(() => client.friends(person), [client, person])
   const { value, reload } = useRead(account.profile)
-  const [stack, setStack] = useState<SocialRoute[]>([])
-  const top = stack.at(-1)
-  const pop = useCallback(() => setStack((routes) => routes.slice(0, -1)), [])
-  useEffect(() => {
-    if (!top) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      pop()
-      return true
-    })
-    return () => listener.remove()
-  }, [top, pop])
-  const readList = useCallback(
-    () =>
-      top?.kind === 'list'
-        ? account.list(top.id, top.owner)
-        : Promise.reject(new Error('none')),
-    [top, account],
-  )
+  const { stack, top, pop, go } = useStack()
   if (value === 'busy') return <Busy />
   if (typeof value !== 'object' || value.profile.handle !== person)
     return (
@@ -307,43 +305,118 @@ export function PairedFriends({
         </Choice>
       </>
     )
-  const from = backName(stack, 'Amigos')
   const nav: SocialNav = {
     account,
     me: person,
     actor: value.profile.name,
     paired: true,
-    go: (route) => setStack((routes) => [...routes, route]),
+    go,
     openTitle,
   }
-  if (top?.kind === 'profile')
+  if (top)
     return (
-      <ProfileScreen
+      <PairedRoute
         key={stack.length}
+        route={top}
         nav={nav}
-        handle={top.handle}
-        from={from}
+        from={backName(stack, 'Amigos')}
         back={pop}
       />
     )
-  if (top?.kind === 'follows')
-    return (
-      <FollowsScreen
-        key={stack.length}
-        nav={nav}
-        handle={top.handle}
-        name={top.name}
-        side={top.side}
-        from={from}
-        back={pop}
-      />
-    )
-  if (top?.kind === 'list')
-    return <ListPage read={readList} back={pop} from={from} />
   return (
     <>
       <BackLink label="Perfil" onPress={back} />
       <FriendsSection nav={nav} />
     </>
+  )
+}
+
+/** Her own Perfil (#2984), which her face over Você opens: as she sees it, with her Avatar and where her Favoritos
+ * change; "Como os outros me veem" reads it as a follower does. */
+export function OwnProfile({
+  origin,
+  client,
+  person,
+  name,
+  open,
+  friends,
+  back,
+  openTitle,
+}: {
+  origin: string
+  client: Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'> &
+    Pick<Reads, 'socialProfile'> & {
+      friends: (person: string) => PersonalClient
+    }
+  person: string
+  name: string
+  /** Her own Diário and Listas, where she edits them. */
+  open: (section: 'history' | 'lists') => void
+  /** Opens Amigos, where no tab does (#2972). */
+  friends?: () => void
+  back: () => void
+  openTitle?: OpenTitle
+}) {
+  const account = useMemo(() => client.friends(person), [client, person])
+  const { stack, top, pop, go } = useStack()
+  const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    if (!picking) return
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPicking(false)
+      return true
+    })
+    return () => listener.remove()
+  }, [picking])
+  const read = useCallback(async () => {
+    const page = await client.socialProfile(person, true)
+    return [page.profile, page.history] as const
+  }, [client, person])
+  const readFavorites = useCallback(
+    async () => (await read())[0].favorites,
+    [read],
+  )
+  const nav: SocialNav = {
+    account,
+    me: person,
+    actor: name,
+    paired: true,
+    origin,
+    go,
+    openTitle,
+  }
+  if (picking)
+    return (
+      <FavoritesScreen
+        person={person}
+        client={client}
+        read={readFavorites}
+        back={() => setPicking(false)}
+      />
+    )
+  if (top)
+    return (
+      <PairedRoute
+        key={stack.length}
+        route={top}
+        nav={nav}
+        from={backName(stack, 'Perfil')}
+        back={pop}
+      />
+    )
+  return (
+    <ProfileScreen
+      nav={nav}
+      handle={person}
+      from="Você"
+      back={back}
+      own={{
+        read,
+        favorites: () => setPicking(true),
+        diary: () => open('history'),
+        lists: () => open('lists'),
+        friends,
+      }}
+    />
   )
 }

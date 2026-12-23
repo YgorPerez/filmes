@@ -98,11 +98,18 @@ export type PushSettingsView = {
   devices: PushDeviceView[]
 }
 
-const KINDS = NOTIFICATION_KINDS.map((kind) => kind.name)
+/** The Falha (#2927) is only an admin's. */
+const kindsFor = (admin: boolean) =>
+  NOTIFICATION_KINDS.map((kind) => kind.name).filter(
+    (kind) => admin || kind !== 'failure',
+  )
 
-const viewOf = (list: ReadonlyArray<PushSubscription>): PushSettingsView => ({
+const viewOf = (
+  list: ReadonlyArray<PushSubscription>,
+  admin: boolean,
+): PushSettingsView => ({
   ready: serverEnv().FILMES_VAPID_CHAVE !== undefined,
-  kinds: KINDS,
+  kinds: kindsFor(admin),
   devices: list.map((s) => ({
     endpoint: s.endpoint,
     device: s.device,
@@ -115,9 +122,10 @@ const viewOf = (list: ReadonlyArray<PushSubscription>): PushSettingsView => ({
 export async function pushSettings(
   person: string,
   engine: Engine,
+  admin = false,
 ): Promise<PushSettingsView | null> {
   const outcome = await engine.run(pushSubscriptions(person))
-  if (outcome.exitCode === 0) return viewOf(outcome.output)
+  if (outcome.exitCode === 0) return viewOf(outcome.output, admin)
   logEngineError(outcome)
   return null
 }
@@ -218,7 +226,7 @@ const refused = (outcome: { output: ErrorOutput }) => {
 async function pushAction(
   request: Request,
   engine: Engine,
-  owner: { person: string } | null,
+  owner: { person: string; admin: boolean } | null,
   origin: string | undefined,
 ): Promise<Response> {
   if (owner === null) return answer(401, { error: 'Entre de novo.' })
@@ -229,7 +237,7 @@ async function pushAction(
   const agent = request.headers.get('user-agent') ?? ''
   const done = await change(engine, owner.person, body, agent)
   if (done.exitCode !== 0) return refused(done)
-  const now = await pushSettings(owner.person, engine)
+  const now = await pushSettings(owner.person, engine, owner.admin)
   return now === null
     ? answer(503, { error: 'indisponível' })
     : answer(200, now)
@@ -238,8 +246,8 @@ async function pushAction(
 // --- the app's -----------------------------------------------------------------
 
 /** Her browsers, for Meu gosto. */
-export const appPushSettings = (person: string) =>
-  pushSettings(person, appEngine())
+export const appPushSettings = (owner: { person: string; admin: boolean }) =>
+  pushSettings(owner.person, appEngine(), owner.admin)
 
 /** `/avisos/inscricao`, for the app. */
 export const servePush = async (request: Request) =>

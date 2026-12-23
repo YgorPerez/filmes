@@ -69,6 +69,8 @@ import {
 } from './actions.ts'
 import { ownRatingCounts } from './facts.ts'
 import { consentMissing } from './consent.ts'
+import { noticeOf, type FailureNotice } from '../failures/choice.ts'
+import { forgetReports } from '../failures/reports.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { type Person, items, type Section } from './Person.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -354,6 +356,8 @@ export interface PersonLogin {
   /** In lower case, as the login compares it. */
   readonly email: string
   readonly admin: boolean
+  /** The strip about the Relatórios de falha she still has (#2925). */
+  readonly failureNotice?: Exclude<FailureNotice, null>
 }
 
 /** An e-mail as the login compares it. */
@@ -1290,21 +1294,22 @@ export const accountLogin = (
   options: { readonly beforeConsent?: boolean } = {},
 ) =>
   Effect.gen(function* () {
-    const { cache, version, hit, account, pending } = yield* readAccounts(
-      (db) => {
+    const { cache, version, hit, account, notice, pending } =
+      yield* readAccounts((db) => {
         const state = ownerCache(db)
         const cached = state.cache.get(id, state.version)
         // Only a login that gave the sign-up step is cached (#2534).
         const missing = !cached && (consentMissing(db, id)?.length ?? 0) > 0
         const refused = missing && !options.beforeConsent
+        const found = cached || refused ? null : accountById(db, id)
         return {
           ...state,
           hit: cached,
           pending: missing,
-          account: cached || refused ? null : accountById(db, id),
+          account: found,
+          notice: noticeOf(db, found),
         }
-      },
-    )
+      })
     const slug = hit?.login.person ?? account?.person
     const email = hit?.login.email ?? account?.email
     if (!slug || !email) return null
@@ -1320,7 +1325,11 @@ export const accountLogin = (
     const person = yield* readPersonBySlug(slug).pipe(
       Effect.orElseSucceed(() => null),
     )
-    const login = person === null ? null : accountsLoginOf(person, email)
+    const signed = person === null ? null : accountsLoginOf(person, email)
+    const login = signed && {
+      ...signed,
+      ...(notice && { failureNotice: notice }),
+    }
     if (login && !pending) cache.set(id, version, { login: { ...login }, file })
     return login
   })
@@ -1555,6 +1564,7 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
     )
     // Her Notas previstas, kept in the cache database outside the store.
     yield* (yield* PredictionStore).forget([...slugs])
+    yield* forgetReports(account.id)
     yield* eraseAccountRows({
       account: account.id,
       email: account.email,

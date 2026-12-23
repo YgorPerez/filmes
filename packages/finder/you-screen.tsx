@@ -6,6 +6,7 @@ import { button } from './app-buttons'
 import { device, pages, client, account } from './app-device'
 import { type Menu, type Shortcut, type Screen } from './app-screens'
 import { PersonalArea } from './personal-screens'
+import { reportsOf } from './reports-screen'
 import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { type App } from './use-app'
@@ -18,9 +19,10 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
 /** Her Perfil, her pages and Ajustes. */
 function landing(app: App, screen: Menu) {
   const {
-    administer,
     back,
     downloadsFrom,
+    openHousehold,
+    report,
     scanQr,
     setScreen,
     shortcut,
@@ -52,7 +54,7 @@ function landing(app: App, screen: Menu) {
           stats: to('stats'),
         }),
         ...(home.id && {
-          household: () => administer(home.id!, undefined, from('household')),
+          household: () => openHousehold(from('household')),
         }),
         ...(!device.television && {
           scan: scanQr,
@@ -62,6 +64,7 @@ function landing(app: App, screen: Menu) {
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),
         about: () => setScreen({ kind: 'about', back: from('about') }),
+        report: () => report(),
       }}
     >
       {shelf && (
@@ -100,11 +103,16 @@ function settingsPage(app: App, screen: Menu) {
       back={back}
       rows={{
         ...(home.id && {
-          playback: () => profileSettings(from('playback')),
+          profile: () => profileSettings(from('profile'), 'profile'),
+          playback: () => profileSettings(from('playback'), 'playback'),
         }),
         device: () => setScreen({ kind: 'device', home, menu: from('device') }),
         ...(ownAccount && {
           account: () => setScreen({ kind: 'you', back: from('account') }),
+        }),
+        ...(shelf && {
+          reports: () =>
+            setScreen(reportsOf(shelf.chooser.person, from('reports'))),
         }),
         ...(shelf &&
           device.television && {

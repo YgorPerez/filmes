@@ -1,20 +1,14 @@
 import { queryOptions, type QueryClient, useQuery } from '@tanstack/react-query'
-import {
-  readRestorePreview,
-  readPushSettings,
-  readTraktPage,
-  LINK_PUSH_PATH,
-  PUSH_KEY_PATH,
-  PUSH_PATH,
-} from '#/content/operations'
+import { readRestorePreview, readPushSettings } from '#/content/import-actions'
+import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/operations'
 import { readMyModeration, readProfileSwitch } from '#/content/owner'
 import { readConnections } from '#/content/connections'
+import { readFailureReportChoice } from '#/content/failure-reports'
 import {
   readMyStart,
   readPersonPage,
   readQueue,
   readMyPrograms,
-  readTasteSummary,
 } from '#/content/people'
 import { type MyTastePart, GRID_PAGE } from '#/content/paths'
 import { readSessionNote, readSurprise } from '#/content/sessions'
@@ -60,11 +54,11 @@ const myModerationQuery = () =>
   })
 
 /** What a part of Meu gosto loads besides her page and her Moderação:
- * Gosto, her glance, Notas, taste and Programas; Dados e apps (#1419, its
- * own page), the connector's leftovers and the restore; Conta
- * (its own page), her Perfil's switch, her browsers' Avisos and her
- * connected phones and apps (#2112). O que
- * você disse reads only her page (#1300). */
+ * her taste, the films that wait for her in the queue; her Notas, nothing
+ * more; her Programas, those; Dados e apps (#1419, its own page), the
+ * connector's leftovers and the restore; Conta (its own page), her Perfil's
+ * switch, her browsers' Avisos, her Relatórios de falha (#2925) and her
+ * connected phones and apps (#2112). */
 async function loadMyTastePart(
   part: MyTastePart,
   person: string,
@@ -72,26 +66,17 @@ async function loadMyTastePart(
 ) {
   switch (part) {
     case 'gosto': {
-      const [trakt, queue, taste, programs] = await Promise.all([
-        readTraktPage(),
-        readQueue(),
-        readTasteSummary(),
-        readMyPrograms(),
-      ])
+      const queue = await readQueue()
       return {
         ...NONE,
-        trakt:
-          trakt.status === 'connected' || trakt.status === 'disconnected'
-            ? trakt.status
-            : null,
         // The films of her imports that wait for her in the queue (#274).
         pending:
           queue?.items.filter((item) => item.people.includes(person)).length ??
           0,
-        taste,
-        programs,
       }
     }
+    case 'programas':
+      return { ...NONE, programs: await readMyPrograms() }
     case 'dados': {
       const [start, restore] = await Promise.all([
         readMyStart(),
@@ -101,29 +86,29 @@ async function loadMyTastePart(
       ])
       return { ...NONE, start, restore }
     }
-    case 'disse':
+    case 'notas':
       return NONE
     case 'conta': {
-      const [profile, push, connections] = await Promise.all([
+      const [profile, push, connections, reports] = await Promise.all([
         readProfileSwitch(),
         readPushSettings(),
         readConnections(),
+        readFailureReportChoice(),
       ])
-      return { ...NONE, profile, push, connections }
+      return { ...NONE, profile, push, connections, reports }
     }
   }
 }
 
 const NONE = {
   start: undefined,
-  trakt: null,
   pending: 0,
-  taste: null,
   profile: null,
   programs: null,
   restore: null,
   push: undefined,
   connections: null,
+  reports: undefined,
 } as const
 
 /** Her page and Moderação, and what the part loads. A switch of tab

@@ -192,7 +192,7 @@ test('another approved device reopens the same Casa after changes, even after a 
       proof: string
     }
     expect(start).toMatchObject({
-      path: '/casas/casa-do-bruno',
+      path: '/casas/casa-do-bruno#tvs',
       household: 'casa-do-bruno',
     })
     expect((await approve(start.code, device.id, outsider)).status).toBe(403)
@@ -266,6 +266,18 @@ test('Casa administration writes as the approving member, with no profile or acc
   await change({ action: 'disconnect', device: other.id })
   expect((await api('perfis', other.deviceToken)).status).toBe(401)
   await change({ action: 'servicos', services: ['8'] })
+  const film = 'tt9000101'
+  expect(
+    await change({ action: 'colecao-por', film, format: 'arquivo' }),
+  ).toMatchObject({ collection: [{ film, format: 'file' }], wanted: [] })
+  expect(await change({ action: 'lista-por', film })).toMatchObject({
+    wanted: [{ film, addedByName: 'Bruno' }],
+  })
+  await change({ action: 'colecao-tirar', film })
+  expect(await change({ action: 'lista-tirar', film })).toMatchObject({
+    collection: [],
+    wanted: [],
+  })
   const debrid = await change({
     action: 'debrid',
     service: 'premiumize',

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  addReaction,
   history,
   makeEngine,
   readSession,
@@ -9,7 +10,9 @@ import {
   yamlToJson,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
+import type { SessionListed } from '@filmes/finder/personal'
 import type { SessionView } from '@filmes/finder/session-view'
+import type { TellForm } from '@filmes/finder/tell'
 import {
   useFixture,
   type Fixture,
@@ -157,6 +160,66 @@ test('Sessões no celular: the list says who is in an open Sessão, and its film
   expect(await listed()).toMatchObject({ people, filmTitle })
 })
 
+test('the Sessões list leads with posters, who was there and their stars (#2981)', async () => {
+  const { engine, get, post, read } = await brunoPhone(useFixture())
+  const open = async (attendees: string[]) => {
+    const opened = await engine.run(recommendSession({ attendees }), {
+      owner: 'bruno',
+    })
+    if (opened.exitCode !== 0) throw new Error('open')
+    return opened.output.session.id
+  }
+  const rows = async () => {
+    const { sessions } = (await (await get('sessoes')).json()) as {
+      sessions: SessionListed[]
+    }
+    return new Map(sessions.map((s) => [s.id, s.row]))
+  }
+  const tonight = await open(['bruno', 'iara'])
+  const cards = (await read(tonight)).cards
+  const listed = (await rows()).get(tonight)
+  expect(listed).toMatchObject({
+    when: 'Hoje',
+    state: 'open',
+    people: [
+      { person: 'bruno', name: 'Você' },
+      { person: 'iara', name: 'Iara' },
+    ],
+  })
+  // Its first films, by the title the Cartaz says, and how many more.
+  expect(listed!.films.map(({ id, title }) => ({ id, title }))).toEqual(
+    cards.slice(0, 3).map(({ id, title }) => ({ id, title })),
+  )
+  expect(listed!.more ?? 0).toBe(cards.length - 3)
+  expect(listed).not.toHaveProperty('chosen')
+
+  // Only Iara's Como foi: the list has her stars, and Contar is still to come.
+  const film = cards[1]!.id
+  const quick = await engine.run(
+    addReaction({ session: tonight, person: 'iara', film, rating: 9 }),
+  )
+  expect(quick.exitCode).toBe(0)
+  expect((await rows()).get(tonight)).toMatchObject({
+    state: 'told',
+    chosen: true,
+    films: [{ id: film, title: cards[1]!.title }],
+    people: [{ name: 'Você' }, { name: 'Iara', rating: 9 }],
+  })
+  expect(await read(tonight)).toMatchObject({ open: false, partial: true })
+  const told = {
+    film,
+    answers: [{ person: 'bruno', rating: 7 }],
+  }
+  expect((await post('sessao-contar', { session: tonight, told })).status).toBe(
+    200,
+  )
+  expect(await read(tonight)).not.toHaveProperty('partial')
+  expect((await rows()).get(tonight)?.people).toEqual([
+    { person: 'bruno', name: 'Você', rating: 7 },
+    { person: 'iara', name: 'Iara', rating: 9 },
+  ])
+})
+
 test('the owner can retry feedback for the confirmed film without duplicating history (#2361)', async () => {
   const { engine, post, read } = await brunoPhone(useFixture())
   const opened = await engine.run(
@@ -252,6 +315,28 @@ test('Pedir filme reopens with the same visible request from words or the guide 
     (await post('sessao-pedir', { attendees, guide: { casa: ['outra'] } }))
       .status,
   ).toBe(400)
+})
+
+test('Sessões no celular: her own phone says who each reason is about, as the site’s Cartaz (#2957)', async () => {
+  const { post, read } = await brunoPhone(useFixture())
+  const { id } = (await (
+    await post('sessao-pedir', { attendees: ['bruno', 'iara'] })
+  ).json()) as { id: string }
+  const { cards } = await read(id)
+  const reasons = cards.flatMap((card) => card.why?.lines ?? [])
+  expect(reasons).toContainEqual(
+    expect.objectContaining({
+      who: expect.arrayContaining(['Você']),
+      strength: expect.stringMatching(/^(strong|moderate|weak)$/u),
+      source: expect.any(String),
+    }),
+  )
+  // In stars, as every screen writes a Nota (#2966).
+  expect(reasons.map((line) => line.text).join(' ')).not.toMatch(/ de 10 /u)
+  const reasoned = cards.filter((card) => card.reason)
+  expect(reasoned.length).toBeGreaterThan(0)
+  for (const { why, reason } of reasoned)
+    expect(why?.lines).toContainEqual(reason)
 })
 
 test('Cartaz retries an interrupted edit, keeps positions and records only the named Já vi (#2359)', async () => {
@@ -352,4 +437,64 @@ test('Início on the phone: tonight, the last Sessão and Refazer, as herself (#
   expect((await post('sessao-pedir', { repeat: 'nada-assim' })).status).toBe(
     404,
   )
+})
+
+test('Contar como foi on the phone: any film the Sessão showed, a Nota for each, then the same screen to correct it (#2958)', async () => {
+  const { engine, post, read } = await brunoPhone(useFixture())
+  const { id: session } = (await (
+    await post('sessao-pedir', { attendees: ['bruno', 'iara'] })
+  ).json()) as { id: string }
+  const [first, second] = (await read(session)).cards.map((card) => card.id)
+  const form = async () =>
+    (await (
+      await post('sessao-contar', { session, form: true })
+    ).json()) as TellForm
+  const tell = async (told: object) =>
+    (await post('sessao-contar', { session, told })).status
+
+  // Nothing was confirmed: every film with its title, and none chosen.
+  const open = await form()
+  expect(open.films.map((film) => film.id)).toContain(second)
+  expect(open.films.every((film) => film.title)).toBe(true)
+  expect(open).not.toHaveProperty('film')
+  expect(open.people).toEqual([
+    { person: 'bruno', name: 'Bruno', you: true },
+    { person: 'iara', name: 'Iara' },
+  ])
+
+  expect(await tell({ film: 'nada', answers: [] })).toBe(400)
+  expect(
+    await tell({ film: second, answers: [{ person: 'teo', rating: 8 }] }),
+  ).toBe(400)
+  expect(
+    await tell({
+      film: second,
+      answers: [
+        { person: 'bruno', rating: 9 },
+        { person: 'iara', level: 'liked' },
+      ],
+    }),
+  ).toBe(200)
+
+  const told = await form()
+  expect(told).toMatchObject({ told: true, film: { id: second } })
+  expect(told.people).toEqual([
+    { person: 'bruno', name: 'Bruno', you: true, rating: 9 },
+    { person: 'iara', name: 'Iara', level: 'liked' },
+  ])
+
+  // Told meanwhile, a plain telling is refused; the correction is not.
+  const other = { film: first, answers: [{ person: 'iara', rating: 7 }] }
+  expect(await tell(other)).toBe(400)
+  expect(await tell({ ...other, correct: true })).toBe(200)
+  const corrected = await form()
+  expect(corrected.film?.id).toBe(first)
+  expect(corrected.people[1]).toMatchObject({ rating: 7 })
+  expect(corrected.people[0]).not.toHaveProperty('rating')
+
+  expect(await tell({ film: null, answers: [], correct: true })).toBe(200)
+  expect((await form()).film).toBe(null)
+  const read2 = await engine.run(readSession(session))
+  if (read2.exitCode !== 0) throw new Error('read')
+  expect(read2.output.frontmatter.get('chosen')).toBe(null)
 })

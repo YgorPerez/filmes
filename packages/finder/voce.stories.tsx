@@ -53,6 +53,7 @@ function Voce({
           downloads: press,
           settings: press,
           about: press,
+          report: press,
         }}
       >
         {choice('Trocar perfil')}
@@ -77,8 +78,10 @@ function Ajustes({ television }: { television: boolean }) {
       <SettingsPage
         back={press}
         rows={{
+          profile: press,
           playback: press,
           device: press,
+          reports: press,
           ...(television ? { import: press, site: press } : { account: press }),
         }}
       />

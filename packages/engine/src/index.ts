@@ -373,6 +373,7 @@ export {
   openSession,
   openSessions,
   readSessionSummary,
+  isPartial,
   recommendationFields,
   sessionContext,
   type OpenSession,
@@ -647,6 +648,30 @@ export {
   readHouseholdAccess,
 } from './households/access.ts'
 export { isBrowserRemote } from './households/Household.ts'
+export {
+  failureReport,
+  failureReportTakesWords,
+  keepFailureReport,
+  type KeptReport,
+} from './failures/reports.ts'
+export { type FailureReport } from './failures/fields.ts'
+export {
+  failure,
+  failureNews,
+  failures,
+  setFailureState,
+  type Failure,
+  type FailureChange,
+} from './failures/failures.ts'
+export { type FailureNews, type FailureState } from './failures/join.ts'
+export { FAILURE_LACKS, type FailureLack } from './failures/words.ts'
+export {
+  failureReportChoice,
+  failureReportsLeave,
+  setFailureReportChoice,
+  type FailureNotice,
+  type FailureReportChoice,
+} from './failures/choice.ts'
 export * from './households/history.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
@@ -686,6 +711,7 @@ export {
   type PushOutcome,
   type Tally as NotificationTally,
   sendSessionInvites,
+  sendFailureNews,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
@@ -696,6 +722,7 @@ export {
   unsubscribePush,
   setPushKinds,
   dropPushSubscription,
+  type FailureNotification,
   type FilmNotification,
   type Notification,
   type NotificationKind,
@@ -1387,6 +1414,8 @@ export {
   type ProfileWatchedPage,
   type SessionPick,
   type WatchedMark,
+} from './social/watched.ts'
+export {
   FEED_PAGE_SIZE,
   type FeedInput,
   type FeedPerson,
@@ -1395,9 +1424,14 @@ export {
   type FeedWatch,
   type FeedCompany,
   type FeedItem,
+  type FeedBlock,
+  type FeedBlockWatch,
+  type WatchBlock,
+  type WatchBlockInput,
+  watchBlock,
   type FeedPage,
   feed,
-} from './social/watched.ts'
+} from './social/feed.ts'
 export * from './social/public-writeups.ts'
 export {
   type SessionWatchPrivacyInput,
@@ -1414,6 +1448,7 @@ export {
   type HistoryPage,
   type HistorySource,
   type HistorySourceKind,
+  type SeenCounts,
 } from './social/history.ts'
 export { WRITEUP_MAX } from './people/watch.ts'
 export {
@@ -1463,6 +1498,8 @@ export {
 export {
   importDayTarget,
   importDayTargetParts,
+  BLOCK_ID,
+  blockTarget,
   watchedTarget,
   watchedTargetParts,
 } from './social/target-names.ts'

@@ -1,5 +1,7 @@
 import type { AdminPage } from './administration'
+import { managersLine } from './household-page'
 import { Manage } from './manage'
+import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN, QR } from './story-you'
@@ -31,6 +33,11 @@ const CASA: AdminPage = {
     { id: 337, name: 'Disney+' },
     { id: 119, name: 'Prime Video' },
   ],
+  collection: [
+    { ...FAROL, format: 'disc' },
+    { ...MILAGRES, format: 'file' },
+  ],
+  wanted: [{ ...MILAGRES, addedByName: 'Iara', addedOn: '2026-11-18' }],
   service: 'premiumize',
   deepl: true,
   openSubtitles: false,
@@ -40,7 +47,13 @@ const CASA: AdminPage = {
 
 const CODE = 'ADM-0123ABCDEF'
 
-function Administrar({ television }: { television: boolean }) {
+function Administrar({
+  television,
+  section,
+}: {
+  television: boolean
+  section?: string
+}) {
   return (
     <ScreenFrame television={television}>
       <Manage
@@ -51,7 +64,10 @@ function Administrar({ television }: { television: boolean }) {
           url: `${ORIGIN}/casas/casa-moreira?aparelho=3f2a9c0d1e4b7f3a&aprovar=${CODE}#tvs`,
           qr: QR,
         }}
-        path="/casas/casa-moreira"
+        path="/casas/casa-moreira#tvs"
+        part={section}
+        managers={managersLine(HOUSEHOLD.members, 'ana')}
+        search={async () => []}
         television={television}
         origin={ORIGIN}
         send={async () => CASA}
@@ -87,6 +103,21 @@ async function reveal({ canvasElement, canvas, userEvent }: Play) {
     throw new Error('The code is on the page before it is asked for.')
   await userEvent.click(canvas.getByText('Não consigo ler o QR'))
   await canvas.findByText(CODE)
+}
+
+/** The QR for the part she tapped, and who can approve. */
+export const PhonePart = {
+  ...phone,
+  render: () => <Administrar television={false} section="Coleção" />,
+}
+
+/** The part she tapped on the Casa opens alone (#2988). */
+export const PhoneCollection = {
+  ...PhonePart,
+  play: async (play: Play) => {
+    await authorize(play)
+    await play.canvas.findByText('Outros ajustes da Casa')
+  },
 }
 
 export const Phone = {

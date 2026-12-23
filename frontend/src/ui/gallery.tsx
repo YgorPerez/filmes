@@ -69,7 +69,6 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Menu, MenuLink } from './ds/popover'
 import { ListFilterControls, useLearned, TriToggle } from './list-filters'
-import { SeenAndRating } from './seen-and-rating'
 import { ServiceLogo } from './explore-tabs'
 import {
   DisplayButton,
@@ -90,7 +89,7 @@ import { weekdayDate } from './dates'
 import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
 import { sameRead, useCardMarks, type CardSends } from './card-marks'
-import { takeSheet } from './came-from'
+import { takeSheet } from './kept-sheet'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
@@ -564,21 +563,15 @@ function Extras({
         options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
         {...selectProps(search, 'votos', change)}
       />
-      <SeenAndRating
-        rating={
-          <Select
-            label={GALLERY.ageRating}
-            hint={
-              // Only a ceiling leaves films out (#1368): "Todos" has no
-              // line to say.
-              search.classificacao === undefined
-                ? undefined
-                : GALLERY.ageRatingHint
-            }
-            options={AGE_RATING_OPTIONS}
-            {...selectProps(search, 'classificacao', change)}
-          />
+      <Select
+        label={GALLERY.ageRating}
+        hint={
+          // Only a ceiling leaves films out (#1368): "Todos" has no line to
+          // say.
+          search.classificacao === undefined ? undefined : GALLERY.ageRatingHint
         }
+        options={AGE_RATING_OPTIONS}
+        {...selectProps(search, 'classificacao', change)}
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
@@ -1612,7 +1605,7 @@ export function GalleryScreen({
 }
 
 const GalleryFilmSheet = lazy(async () => ({
-  default: (await import('./film-view')).GalleryFilmSheet,
+  default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
 /** The `onClick` of a link to a film's page (#990): where a sheet is set

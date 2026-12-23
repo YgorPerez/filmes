@@ -10,7 +10,14 @@ import {
 } from '@filmes/engine'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { BOT, jpegSize, metaOf } from './link-preview-tags'
-import { engineRun, expect, loginAsBruno, ownPerson, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  ownPerson,
+  reactHydrated,
+  test,
+} from './support'
 
 /** A Session of Bruno's with a Presente of this run, its film confirmed or
  * not, and her Como foi link as Contar como foi copies it. */
@@ -37,6 +44,17 @@ async function comoFoiLink(
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}/contar`)
+  // The links wait for a film (#2982). One only picked is not yet written, so
+  // whoever opens the link still sees none.
+  if (!film) {
+    const poster = page
+      .getByRole('region', { name: 'O que vocês viram?' })
+      .getByRole('listitem')
+      .first()
+      .getByRole('button')
+    await reactHydrated(poster)
+    await poster.click()
+  }
   await page.getByRole('button', { name: `Copiar link de ${name}` }).click()
   await expect(
     page.getByText(`Copiado. Agora mande para ${name}.`),

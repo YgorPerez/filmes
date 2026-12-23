@@ -1,6 +1,6 @@
 import { appPublicYearInReviewPage } from './stats'
 import { YearInReviewCard } from '#/ui/year-in-review-card'
-import { cardFilms, type CardFormat } from '#/ui/film-declared'
+import { cardFilms, type CardFormat } from '#/ui/year-in-review-words'
 import { currentOwner } from './owners'
 import type { FetchImage } from './card-image'
 import { serverEnv } from './server-env'

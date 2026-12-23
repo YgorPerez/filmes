@@ -7,13 +7,11 @@ import {
 } from '#/content/session-request'
 import {
   householdListSearch,
-  readHouseholdListSection,
   readHouseholdSeen,
   readHouseholdStats,
   readHouseholdShows,
 } from '#/content/household-collection'
 import {
-  readHouseholdCollection,
   readDefaultsChoices,
   readHouseholdPage,
 } from '#/content/household-collection'
@@ -22,7 +20,7 @@ import { sessionLinkHeaders } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
 import { approvalRequest, type ApprovalSearch } from '#/ui/approval-request'
 import { HouseholdScreen } from '#/ui/household'
-import { NotFound } from '#/ui/outside-shell'
+import { NotFound } from '#/ui/not-found'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Casa's page (#487). One the Dono is not in is the 404, the same as one
@@ -38,21 +36,18 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
   }),
   loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
   loader: async ({ params, deps }) => {
-    // The Lista da Casa (#502) beside the Casa: null for a Casa she is
-    // not in, which is the 404 anyway. Its shows (#526) the same.
-    const [household, choices, collection, list, stats, shows] =
-      await Promise.all([
-        readHouseholdPage({ data: params.casa }),
-        readDefaultsChoices(),
-        readHouseholdCollection({ data: params.casa }),
-        readHouseholdListSection({ data: params.casa }),
-        readHouseholdStats({
-          data: { household: params.casa, year: deps.year },
-        }),
-        readHouseholdShows({ data: params.casa }),
-      ])
+    // Its shows (#526) beside the Casa: null for a Casa she is not in,
+    // which is the 404 anyway.
+    const [household, choices, stats, shows] = await Promise.all([
+      readHouseholdPage({ data: params.casa }),
+      readDefaultsChoices(),
+      readHouseholdStats({
+        data: { household: params.casa, year: deps.year },
+      }),
+      readHouseholdShows({ data: params.casa }),
+    ])
     if (household === 'unknown') throw notFound()
-    return { household, choices, collection, list, stats, shows }
+    return { household, choices, stats, shows }
   },
   // The address of an approval holds its code (#3039).
   headers: () => sessionLinkHeaders,
@@ -66,6 +61,7 @@ function HouseholdRoute() {
   const {
     feito,
     erro,
+    ajustes,
     padroes,
     'padroes-erro': defaultsRefusal,
     colecao,
@@ -75,10 +71,9 @@ function HouseholdRoute() {
   // The router also gives the keys `validateSearch` does not list, as they
   // came. The approval's stay out of it, which runs in every page's entry
   // chunk: `approvalRequest` checks them.
-  const asked = search as ApprovalSearch
+  const approval = approvalRequest(search as ApprovalSearch)
   const { owner } = Route.useRouteContext()
-  const { household, choices, collection, list, stats, shows } =
-    Route.useLoaderData()
+  const { household, choices, stats, shows } = Route.useLoaderData()
   const showDone = readShowDone(search)
   const { casa } = Route.useParams()
   // Which members saw the films the Queremos ver search finds (#1104).
@@ -93,19 +88,19 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
-      approval={approvalRequest(asked)}
+      // The QR of a device opens Ajustes técnicos, on what it asks (#3039).
+      technical={ajustes !== undefined || approval !== undefined}
+      approval={approval}
       defaults={{
         choices,
         saved: padroes === 'salvos',
         refusal: defaultsRefusal,
       }}
       collection={{
-        films: collection,
         notice: colecao,
         refusal: collectionRefusal,
       }}
       list={{
-        section: list,
         notice: lista,
         describe,
       }}

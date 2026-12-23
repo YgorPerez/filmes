@@ -51,6 +51,13 @@ import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
 import type { ServiceStatuses } from '@filmes/finder/administration'
 import {
+  householdTechnicalPath,
+  type HouseholdHome,
+  type HouseholdMember,
+  type HouseholdService,
+  type TechnicalState,
+} from '@filmes/finder/household-page'
+import {
   checkService,
   forgetServiceStatus,
   serviceStatuses,
@@ -74,7 +81,7 @@ import {
   fileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -121,7 +128,10 @@ import {
   addToCollection,
   householdCollection,
   removeFromCollection,
-  type CollectionFilmJson,
+  filmCovers,
+  readHouseholdList,
+  type CollectionJson,
+  type HouseholdList,
   filmPage,
   type Engine,
   type Outcome,
@@ -151,6 +161,8 @@ import {
   playbackCredential,
   playCredential,
   acceptPlaybackTerms,
+  setFailureReportChoice,
+  failureReportChoice,
   playbackGate,
   castTitles,
   filmTileMeta,
@@ -241,17 +253,20 @@ import {
   type HouseholdNotice,
   type HouseholdRefusal,
   type NewHouseholdForm,
+} from '#/content/session-request'
+import {
   parseRestrictions,
   deviceRequestFields,
   parseSessionRequest,
   type SessionRequestEditForm,
   type SessionRequestForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
+import { sessionTelling, tellsWhole } from './session-tell'
 import { TV_SOCIAL } from './finder-tv-social'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
@@ -264,7 +279,8 @@ import { appTitle, appTitleAction, askedOf, writeSeen } from './app-title'
 import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
-import { editBillboard, deviceCriteria } from './billboard-actions'
+import { editBillboard } from './billboard-actions'
+import { deviceCriteria } from './device-request'
 import type { SessionPerson } from './session-item'
 import {
   deviceSessionRead,
@@ -712,12 +728,8 @@ export const appSessionEditPage = (
 // (`content/household-collection.ts`). A Casa she can no longer see goes to the list (`?erro=casa`), as the other
 // Casa forms. Server only.
 
-/** A film of the Coleção as the page shows it. */
-export type CollectionFilm = CollectionFilmJson
-
 /** What the Coleção needs from the engine, as the Dono. */
 interface HouseholdCollectionPort {
-  read(household: string, owner: Owner): Promise<Outcome<CollectionFilm[]>>
   act(
     household: string,
     action: CollectionAction,
@@ -728,14 +740,6 @@ interface HouseholdCollectionPort {
 const householdCollectionFromEngine = (
   engine: Engine,
 ): HouseholdCollectionPort => ({
-  read: async (household, owner) => {
-    const read = await engine.run(householdCollection({ household }), {
-      owner: owner.person,
-    })
-    return read.exitCode === 0
-      ? { exitCode: 0, output: [...read.output.films] }
-      : read
-  },
   act: (household, action, owner) =>
     engine.run(
       action.kind === 'add'
@@ -748,18 +752,6 @@ const householdCollectionFromEngine = (
       { owner: owner.person },
     ),
 })
-
-/** The Coleção for the page; null when it cannot be read (logged). */
-async function collectionOf(
-  port: HouseholdCollectionPort,
-  household: string,
-  owner: Owner,
-): Promise<CollectionFilm[] | null> {
-  const read = await port.read(household, owner)
-  if (read.exitCode === 0) return read.output
-  logEngineError(read)
-  return null
-}
 
 /** `POST /casas/<slug>/colecao`. */
 async function householdCollectionAction(
@@ -790,9 +782,6 @@ async function householdCollectionAction(
 // --- the app's ---------------------------------------------------------------
 
 const appPort = () => householdCollectionFromEngine(appEngine())
-
-export const appHouseholdCollection = (household: string, owner: Owner) =>
-  collectionOf(appPort(), household, owner)
 
 export const serveHouseholdCollection = async (
   request: HouseholdCollectionCommand,
@@ -943,21 +932,13 @@ export const serveHouseholdDefaults = async (
 
 /** A Pessoa as the Casa pages show her: her name, and whether she is a
  * Dono (the tag beside her name). */
-export type HouseholdPerson = { person: string; name: string; owner: boolean }
+export type HouseholdPerson = HouseholdMember
 
 /** A Casa in the list: its members by name, in the order they came in. */
 export type HouseholdEntry = {
   household: string
   name: string
   members: HouseholdPerson[]
-}
-
-/** A Serviço of the Casa; `name` is null for one TMDB's list does not
- * give now (the list did not open, or the service left it). */
-export type HouseholdService = {
-  id: number
-  name: string | null
-  logo: string | null
 }
 
 /** The Serviços section (#494): the Casa's, and TMDB's services of Brazil
@@ -983,6 +964,8 @@ export type HouseholdSessionRow = {
   date: string
   open: boolean
   film: string | null
+  /** The film's poster (#2988); null without one. */
+  poster: string | null
   reactions: HouseholdReaction[]
 }
 
@@ -1003,9 +986,9 @@ export type HouseholdHistoryView = {
   reviewYears: readonly number[]
 }
 
-/** What a Casa's page shows. The sections of the next tickets (Lista)
- * add their fields here. */
-export type HouseholdPage = HouseholdEntry & {
+/** What a Casa's page shows: what the app shows too (`HouseholdHome`,
+ * #2988), and what only the site draws. */
+export type HouseholdPage = HouseholdHome & {
   /** The Dono who created it, by name (the slug when her file is gone). */
   createdBy: string
   /** `YYYY-MM-DD`. */
@@ -1027,6 +1010,9 @@ export type HouseholdPage = HouseholdEntry & {
   history: HouseholdHistoryView | null
 }
 
+/** Who reads a Casa: a Dono in it. */
+type Reader = Pick<Owner, 'person'>
+
 /** What the pages and the forms need from the engine, as the Dono. */
 interface Households {
   /** Every Pessoa, to name the members (another Dono's own Pessoa among
@@ -1037,26 +1023,31 @@ interface Households {
   pickable(owner: Owner): Promise<Outcome<HouseholdPerson[]>>
   /** TMDB's streaming services of Brazil (#494). */
   services(): Promise<Outcome<StreamingServicesJson>>
-  tvs(household: string, owner: Owner): Promise<Outcome<TvDevice[]>>
+  tvs(household: string, owner: Reader): Promise<Outcome<TvDevice[]>>
+  /** Its Coleção (#656) and the Lista da Casa (#502), the latest first,
+   * with their posters; null for one that did not open (logged). */
+  films(household: string, owner: Reader): Promise<HouseholdFilms>
+  /** The posters of `films`, by id. */
+  covers(films: readonly string[]): Promise<Covers>
   /** Its Sessions and the Satisfação over them (#492). */
   history(household: string, owner: Owner): Promise<Outcome<HouseholdHistory>>
   list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
-  read(household: string, owner: Owner): Promise<Outcome<HouseholdJson>>
+  read(household: string, owner: Reader): Promise<Outcome<HouseholdJson>>
   debrid(
     household: string,
-    owner: Owner,
+    owner: Reader,
   ): Promise<Outcome<HouseholdDebridStatus | null>>
   /** When its DeepL key was saved; null without one or when the engine
    * cannot say (the log says why). */
-  deepl(household: string, owner: Owner): Promise<HouseholdDeeplStatus | null>
+  deepl(household: string, owner: Reader): Promise<HouseholdDeeplStatus | null>
   openSubtitles(
     household: string,
-    owner: Owner,
+    owner: Reader,
   ): Promise<Outcome<HouseholdOpenSubtitlesStatus | null>>
   /** Whether the Casa has an Acesso compartilhado, and which (#2135). */
   access(
     household: string,
-    owner: Owner,
+    owner: Reader,
   ): Promise<Outcome<HouseholdAccessStatus | null>>
   /** The live status of the services it configured (#2132); null for
    * one she is not a Dono member of. */
@@ -1071,6 +1062,10 @@ interface Households {
     owner: Owner,
   ): Promise<Outcome<unknown>>
 }
+
+type Covers = Readonly<Record<string, string | null>>
+
+type HouseholdFilms = Pick<HouseholdHome, 'collection' | 'wanted'>
 
 /** The outcome's value through `f`; an error goes on as it is. */
 const mapped =
@@ -1248,10 +1243,42 @@ async function keyChange(
   return done
 }
 
+/** The Coleção and the Lista da Casa with their posters. */
+async function filmsOf(
+  covers: Households['covers'],
+  collection: Outcome<CollectionJson>,
+  wanted: Outcome<HouseholdList>,
+): Promise<HouseholdFilms> {
+  for (const read of [collection, wanted])
+    if (read.exitCode !== 0) logEngineError(read)
+  const owned = succeeded(collection)?.films
+  const listed = succeeded(wanted)?.films
+  const films = [...(owned ?? []), ...(listed ?? [])].map(({ film }) => film)
+  const posters = await covers([...new Set(films)])
+  const poster = (film: string) => posters[film] ?? null
+  return {
+    collection:
+      owned?.map((row) => ({ ...row, poster: poster(row.film) })) ?? null,
+    wanted:
+      listed?.map(({ film, title, year, addedByName, addedOn }) => ({
+        film,
+        title,
+        year,
+        addedByName,
+        addedOn,
+        poster: poster(film),
+      })) ?? null,
+  }
+}
+
 export function householdsFromEngine(
   engine: Engine,
   clock: ServiceClock = SYSTEM_CLOCK,
 ): Households {
+  const covers = async (films: readonly string[]): Promise<Covers> =>
+    films.length === 0
+      ? {}
+      : (succeeded(await engine.run(filmCovers({ films }))) ?? {})
   return {
     people: () => engine.run(readPeople).then(shown),
     pickable: (owner) =>
@@ -1259,6 +1286,15 @@ export function householdsFromEngine(
     services: () => engine.run(streamingServices),
     tvs: (household, owner) =>
       engine.run(householdTvs(household), { owner: owner.person }),
+    films: async (household, owner) => {
+      const as = { owner: owner.person }
+      const [collection, wanted] = await Promise.all([
+        engine.run(householdCollection({ household }), as),
+        engine.run(readHouseholdList({ household }), as),
+      ])
+      return filmsOf(covers, collection, wanted)
+    },
+    covers,
     history: (household, owner) =>
       engine.run(householdHistory({ household }), { owner: owner.person }),
     list: (owner) =>
@@ -1366,6 +1402,94 @@ async function newHouseholdPage(
   return people.output.filter((p) => p.person !== owner.person)
 }
 
+/** What was read of a Casa for the site's page and the app's (#2988). */
+type HouseholdReads = {
+  household: HouseholdJson
+  people: readonly HouseholdPerson[]
+  services: HouseholdServices
+  home: HouseholdHome
+  debrid: HouseholdDebridStatus | null
+  deepl: HouseholdDeeplStatus | null
+  openSubtitles: HouseholdOpenSubtitlesStatus | null
+  access: SharedAccess
+  tvs: TvDevice[] | null
+}
+
+/** The Casa as the site, the phone and the TV show it, read as one of its
+ * Donos; `unknown` when she is in none by that name, null when the engine
+ * cannot run. */
+async function readHome(
+  slug: string,
+  households: Households,
+  owner: Reader,
+): Promise<HouseholdReads | 'unknown' | null> {
+  const [found, people, listed, films, ...technical] = await Promise.all([
+    households.read(slug, owner),
+    households.people(),
+    households.services(),
+    households.films(slug, owner),
+    households.debrid(slug, owner),
+    households.deepl(slug, owner),
+    households.openSubtitles(slug, owner),
+    households.access(slug, owner).then(sharedAccess),
+    households.tvs(slug, owner),
+  ])
+  if (found.exitCode !== 0)
+    return found.output.error.code === 'unknown_household'
+      ? 'unknown'
+      : failed(found)
+  if (people.exitCode !== 0) return failed(people)
+  const services = servicesOf(found.output, listed)
+  const reads = {
+    household: found.output,
+    people: people.output,
+    services,
+    ...technicalReads(technical),
+  }
+  return {
+    ...reads,
+    home: {
+      ...entryOf(found.output, people.output),
+      services: { chosen: services.chosen },
+      ...films,
+      technical: technicalState(reads),
+    },
+  }
+}
+
+type TechnicalReads = Pick<
+  HouseholdReads,
+  'debrid' | 'deepl' | 'openSubtitles' | 'access' | 'tvs'
+>
+
+const technicalReads = ([debrid, deepl, openSubtitles, access, tvs]: [
+  Outcome<HouseholdDebridStatus | null>,
+  HouseholdDeeplStatus | null,
+  Outcome<HouseholdOpenSubtitlesStatus | null>,
+  SharedAccess,
+  Outcome<TvDevice[]>,
+]): TechnicalReads => ({
+  debrid: succeeded(debrid),
+  deepl,
+  openSubtitles: succeeded(openSubtitles),
+  access,
+  tvs: succeeded(tvs),
+})
+
+const technicalState = ({
+  debrid,
+  deepl,
+  openSubtitles,
+  access,
+  tvs,
+}: TechnicalReads): TechnicalState => ({
+  access: access.opened && access.status !== null,
+  devices: tvs?.length ?? null,
+  debrid: debrid?.service ?? null,
+  deepl: deepl !== null,
+  openSubtitles: openSubtitles !== null,
+})
+
 /** `/casas/<slug>`: the Casa, `unknown` when there is none the Dono is in
  * (the 404), null when the engine cannot run. */
 async function householdPage(
@@ -1373,77 +1497,77 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [
-    found,
-    people,
-    pickable,
-    services,
-    history,
-    debrid,
-    tvs,
-    deepl,
-    openSubtitles,
-    access,
-  ] = await Promise.all([
-    households.read(household, owner),
-    households.people(),
+  const [read, pickable, history] = await Promise.all([
+    readHome(household, households, owner),
     households.pickable(owner),
-    households.services(),
     households.history(household, owner),
-    households.debrid(household, owner),
-    households.tvs(household, owner),
-    households.deepl(household, owner),
-    households.openSubtitles(household, owner),
-    households.access(household, owner),
   ])
-  if (found.exitCode !== 0)
-    return found.output.error.code === 'unknown_household'
-      ? 'unknown'
-      : failed(found)
-  if (people.exitCode !== 0) return failed(people)
+  if (read === null || read === 'unknown') return read
   if (pickable.exitCode !== 0) return failed(pickable)
-  const h = found.output
+  const { household: h, people, services, home, ...technical } = read
   const members = new Set(h.members)
-  const creator = people.output.find((p) => p.person === h.createdBy)
+  const creator = people.find((p) => p.person === h.createdBy)
   return {
-    ...entryOf(h, people.output),
+    ...home,
+    ...technical,
     createdBy: creator?.name ?? h.createdBy,
     createdOn: h.createdOn,
     others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
-    services: servicesOf(h, services),
-    debrid: succeeded(debrid),
-    deepl,
-    openSubtitles: succeeded(openSubtitles),
-    access: sharedAccess(access),
-    tvs: succeeded(tvs),
-    history: historyOf(history, people.output),
+    services,
+    history: await historyOf(households, history, people),
   }
 }
 
-/** The Casa's Sessions with names for slugs; null when they did not
- * open (logged). */
-function historyOf(
+/** The Casa of a paired device (#2988), for anyone on it: what it has and
+ * what is on, read as one of the Donos in it. It changes nothing, so it
+ * asks no code. */
+async function deviceHome(engine: Engine, token: string) {
+  const paired = await engine.run(tvProfiles(token))
+  if (paired.exitCode !== 0) return result(paired)
+  const { household, profiles } = paired.output
+  const households = householdsFromEngine(engine)
+  const people = await households.people()
+  const owner =
+    people.exitCode === 0 &&
+    people.output.find(
+      (p) => p.owner && profiles.some((one) => one.person === p.person),
+    )
+  const read = owner && (await readHome(household, households, owner))
+  return read && read !== 'unknown'
+    ? response(read.home)
+    : response({ error: 'unavailable' }, 503)
+}
+
+/** The Casa's Sessions with names for slugs and the posters of what they
+ * saw; null when they did not open (logged). */
+async function historyOf(
+  households: Households,
   history: Outcome<HouseholdHistory>,
   people: readonly HouseholdPerson[],
-): HouseholdHistoryView | null {
+): Promise<HouseholdHistoryView | null> {
   if (history.exitCode !== 0) return failed(history)
   const nameOf = (slug: string) =>
     people.find((p) => p.person === slug)?.name ?? slug
+  const { sessions, satisfaction, reviewYears } = history.output
+  const posters = await households.covers([
+    ...new Set(sessions.flatMap((s) => s.chosen ?? [])),
+  ])
   return {
-    sessions: history.output.sessions.map((s) => ({
+    sessions: sessions.map((s) => ({
       id: s.id,
       date: s.date,
       open: s.open,
       film:
         s.chosen === null ? null : (s.chosenTitle ?? HISTORY.outsideCatalog),
+      poster: (s.chosen !== null && posters[s.chosen]) || null,
       reactions: s.reactions.map((r) => ({
         name: nameOf(r.person),
         rating: r.rating,
         report: r.report,
       })),
     })),
-    satisfaction: history.output.satisfaction.flatMap((m) =>
+    satisfaction: satisfaction.flatMap((m) =>
       m.satisfaction === null
         ? []
         : [
@@ -1455,7 +1579,7 @@ function historyOf(
             },
           ],
     ),
-    reviewYears: history.output.reviewYears,
+    reviewYears,
   }
 }
 
@@ -1549,6 +1673,10 @@ const NOTICES: Record<
   'opensubtitles-remove': 'opensubtitles-removido',
 }
 
+/** A form of Ajustes técnicos (#2988), which hears back there. */
+const isTechnical = (action: string | undefined) =>
+  /^(debrid|deepl|opensubtitles)/.test(action ?? '')
+
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
  * logged-in Dono and goes back to its page with what happened. A deleted
  * Casa goes to the list (`?feito=excluida`), and so does one the Dono can
@@ -1562,8 +1690,10 @@ async function householdAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const back = (query: string) =>
-    destination(`${householdPath(household)}?${query}`)
+  const page = isTechnical(request.data.action)
+    ? householdTechnicalPath(household) + '&'
+    : householdPath(household) + '?'
+  const back = (query: string) => destination(page + query)
   const action = parseHouseholdAction(request.data)
   if (typeof action === 'string') return back(`erro=${action}`)
   const done = await households.act(household, action, poster)
@@ -1616,6 +1746,9 @@ export const serveHouseholdAction = async (
 // they watched (`/api/tv/<action>`).
 
 const invalid = () => response({ error: 'invalid_request' }, 400)
+/** A client's report of how a source played: kept, or no report at all. */
+const outcomeAnswer = (body: unknown) =>
+  recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
 const expired = () => response({ error: 'expired' }, 410)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 const lifetime = 600
@@ -1720,7 +1853,8 @@ async function confirm(
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
     entry.grant = paired.output
     return destination(
-      householdPath(household) + (entry.phone ? '?feito=celular' : '?feito=tv'),
+      householdTechnicalPath(household) +
+        (entry.phone ? '&feito=celular' : '&feito=tv'),
     )
   } finally {
     entry.confirming = false
@@ -1778,7 +1912,7 @@ export async function tvAction(
     })
     return destination(
       result.exitCode === 0
-        ? householdPath(household) + '?feito=desconectada'
+        ? householdTechnicalPath(household) + '&feito=desconectada'
         : '/tv?erro=casa',
     )
   }
@@ -1867,7 +2001,10 @@ async function submitDeviceRequest(
   const form = deviceRequestFields(body)
   if (!form) return invalid()
   const parsed = parseSessionRequest(form)
-  if ('refused' in parsed) return invalid()
+  // The app opens the field (#2956). A 200: its native side drops the body
+  // of a 400, and an older app fails the same with no `session`.
+  if ('refused' in parsed)
+    return response({ films: [], refused: parsed.refused })
   const { attendees, ...options } = parsed.ok
   if (!options.request)
     return result(await engine.run(tvSession(token, attendees, options)))
@@ -3654,11 +3791,51 @@ async function acceptTerms(
   )
 }
 
+/** `POST relatorios` (#2925): whether the failures of `person`'s Conta are
+ * reported on their own, and the strip about it she still has. With
+ * `automatic` or `notice` in the body it changes them first. `reports` is
+ * null for a profile without a Conta. The caller checked who she is. */
+export async function failureReportSettings(
+  engine: Engine,
+  person: string,
+  { automatic, notice }: Record<string, unknown>,
+) {
+  if (automatic !== undefined && typeof automatic !== 'boolean')
+    return invalid()
+  if (notice !== undefined && notice !== 'shown' && notice !== 'closed')
+    return invalid()
+  const stands = await engine.run(
+    automatic === undefined && notice === undefined
+      ? failureReportChoice(person)
+      : setFailureReportChoice({ person, automatic, notice }),
+  )
+  return stands.exitCode === 0
+    ? response({ reports: stands.output })
+    : result(stands)
+}
+
+/** The same on a paired device, for the profile in use: one of its Casa's,
+ * with the PIN given when it has one. */
+async function deviceReports(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0) return result(roster)
+  const profile = roster.output.profiles.find((p) => p.person === body.person)
+  if (!profile) return invalid()
+  return profile.locked
+    ? response({ error: 'profile_locked' }, 403)
+    : failureReportSettings(engine, profile.person, body)
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
   'termos-reproducao': acceptTerms,
+  relatorios: deviceReports,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   baixar: pairedDownload,
   transmitir: casting,
@@ -3776,9 +3953,11 @@ const PLAY: Readonly<Record<string, Play>> = {
         )
       : invalid(),
   'sessao-contar': async (engine, token, body) =>
-    typeof body.person === 'string'
-      ? sessionResponse(engine, body, body.person, token)
-      : invalid(),
+    typeof body.person !== 'string'
+      ? invalid()
+      : tellsWhole(body)
+        ? sessionTelling(engine, body, body.person, token)
+        : sessionResponse(engine, body, body.person, token),
   'sessao-editar': async (engine, token, body) =>
     typeof body.person === 'string'
       ? editBillboard(engine, body, body.person, token)
@@ -4204,7 +4383,7 @@ const PERSONAL_OWN = new Map<
 >([
   ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
   ['continuar', ownHandoff],
-  ['desfecho', async (_, body) => recordOutcome(body)],
+  ['desfecho', async (_, body) => outcomeAnswer(body)],
 ])
 
 async function personalPlayback(
@@ -4446,7 +4625,7 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      return recordOutcome(await request.json().catch(() => null))
+      return outcomeAnswer(await request.json().catch(() => null))
     },
   ],
 ])
@@ -4486,7 +4665,9 @@ async function deviceCommand(
       await engine.run(nameDevice(token, body.name, body.initial === true)),
     )
   if (action === 'administrar' && object(body))
-    return admin.run(engine, token, body)
+    return body.action === 'home'
+      ? deviceHome(engine, token)
+      : admin.run(engine, token, body)
   if (action === 'desbloquear' && object(body))
     return checkPin(engine, token, body.person, body.pin, request).then(
       (value) =>
@@ -4730,8 +4911,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
       { owner: owner.person },
     )
     return sharedRedirect(
-      householdPath(household) +
-        (saved.exitCode === 0 ? '?feito=acesso' : '?erro=acesso'),
+      householdTechnicalPath(household) +
+        (saved.exitCode === 0 ? '&feito=acesso' : '&erro=acesso'),
     )
   }
   return signInBrowser(request, identifier, password, secure, previous)
@@ -4795,6 +4976,58 @@ function selectedProfiles<T extends { person: string }>(
 
 function browserProfiles({ access }: SharedSession) {
   return appEngine().run(sharedProfiles(access, [...access.proofs.values()]))
+}
+
+/** Who was watching on a Casa's browser or device, for a Relatório de falha. */
+export type ReportViewers = {
+  /** The ones the report may name: none unless every one is of this Casa and
+   * unlocked here. */
+  watchers: string[]
+  /** Whose switches must all be on (#2923): hers though she is locked, and
+   * everyone's when nobody is named, since any of them may be there. None can
+   * say for someone who is not of this Casa. */
+  asked: string[] | null
+}
+
+function reportViewers(
+  people: string[],
+  roster: readonly { person: string; locked?: boolean }[],
+): ReportViewers {
+  const known = selectedProfiles(people, roster)
+  const asked = people.length > 0 ? known : roster
+  return {
+    watchers: known?.some((p) => p.locked === true) === false ? people : [],
+    asked: asked && asked.map((p) => p.person),
+  }
+}
+
+/** Who was watching on a Casa's browser (#2924), among the slugs it says:
+ * null for a browser with no Casa, `unknown` when its session is gone or the
+ * engine cannot say. */
+export async function householdViewers(
+  request: Request,
+  people: string[],
+): Promise<ReportViewers | 'unknown' | null> {
+  if (!readCookie(request, cookie)) return null
+  const entry = sharedSession(request)
+  const roster = entry && (await browserProfiles(entry))
+  return roster?.exitCode === 0
+    ? reportViewers(people, roster.output.profiles)
+    : 'unknown'
+}
+
+/** The device a Casa's token is of, for a Relatório de falha of the app
+ * (#2930), and who was watching among the slugs it says. The refusal is never
+ * a 401 or a 410: either would unpair the device. */
+export async function reportingDevice(token: string) {
+  if (!deviceBearer('', token)) return forbidden()
+  const paired = await appEngine().run(tvProfiles(token))
+  if (paired.exitCode !== 0)
+    return result(paired).status === 503
+      ? response({ error: 'unavailable' }, 503)
+      : forbidden()
+  const { id, profiles } = paired.output
+  return { id, viewers: (people: string[]) => reportViewers(people, profiles) }
 }
 
 function selectProfiles(entry: SharedSession, primary: string) {
@@ -5389,7 +5622,7 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
-  ['desfecho', (_, body) => recordOutcome(body)],
+  ['desfecho', (_, body) => outcomeAnswer(body)],
   ['conversao', sharedConversion],
   [
     'legendas',
@@ -5597,7 +5830,7 @@ async function savePin(owner: Owner, person: string, form: FormData) {
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
   const status = saved.exitCode === 0 ? done : 'erro=pin'
-  return sharedRedirect(AUDIO_PROFILE_PATH + '?' + query + status + '#pin')
+  return sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
 }
 
 function validLookupQuery(query: unknown): query is string {

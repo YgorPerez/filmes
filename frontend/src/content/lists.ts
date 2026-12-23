@@ -306,16 +306,6 @@ const showHistoryInput = input({ show: 'mostrar' })
 type ShowHistoryInput = ReturnType<typeof showHistoryInput.read>
 export type ShowHistoryCommand = Command<ShowHistoryInput>
 
-export const reactionsInput = input({
-  action: 'acao',
-  target: 'alvo',
-  id: 'id',
-  text: 'texto',
-  back: 'voltar',
-})
-export type ReactionsInput = ReturnType<typeof reactionsInput.read>
-export type ReactionsCommand = Command<ReactionsInput>
-
 const followInput = input({ action: 'acao' })
 type FollowInput = ReturnType<typeof followInput.read>
 export type FollowCommand = Command<FollowInput>
@@ -360,14 +350,6 @@ export const showHistorySubmit = submit(
   showHistoryMutation,
   showHistoryInput.read,
 )
-
-const reactionsMutation = createServerFn({ method: 'POST' })
-  .validator(reactionsInput.decode)
-  .handler(async ({ data }) => {
-    const { serveReactions } = await import('#/platform/lists')
-    return serveReactions({ ...requestContext(), data })
-  })
-export const reactionsSubmit = submit(reactionsMutation, reactionsInput.read)
 
 const followMutation = createServerFn({ method: 'POST' })
   .validator(

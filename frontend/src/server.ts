@@ -8,7 +8,13 @@ import { engineReady, warmEngine } from '#/platform/engine'
 import { approvalRequestRedirect } from '#/platform/approval-address'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import { startNotificationSender } from '#/platform/operations'
+import {
+  handleFailureReports,
+  keepServerFailure,
+  readSourceMaps,
+  startNotificationSender,
+  tellAdmins,
+} from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
   requestTimings,
@@ -18,6 +24,7 @@ import {
   serverEnv,
   withRequestLog,
 } from '#/platform/server-env'
+import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
 import { previewForBot } from '#/platform/preview-bot'
 import { handleTraktRequest } from '#/platform/imports'
 import { openPageResponse } from '#/platform/open-page'
@@ -44,6 +51,21 @@ startSignUpSweep()
 // rest (#2029, `platform/unsee.ts`).
 void ready.then(() => appUnseenSends().start())
 
+// The server's failures (#2929), into the Relatórios de falha: what a server function throws (`start.ts`), an engine run
+// that ends as `internal` (`platform/server-env.ts`), what an address of the app throws (`answer`, below), what fails
+// with no request, and a page that fails as React draws it, which only reaches React's log.
+receiveServerFailures(keepServerFailure)
+readSourceMaps()
+if (import.meta.env.PROD) {
+  process.on('unhandledRejection', (error) => void serverFailed(error))
+  process.on('uncaughtException', (error) => void serverFailed(error))
+  const { error: log } = console
+  console.error = (...said: unknown[]) => {
+    log(...said)
+    if (String(said[0]).startsWith('Error in renderTo')) serverFailed(said[1])
+  }
+}
+
 // The TanStack Start server, with each request logged without the query
 // (`platform/server-env.ts`). The login's `/auth/*` answers before the app
 // (`platform/auth.ts`), and so do the MCP connector's `/mcp`, `/oauth/*` and
@@ -64,13 +86,31 @@ async function ownRoute(request: Request): Promise<Response | null> {
   for (const route of [
     handleAuthRequest,
     handleTraktRequest,
-    handleMcpRequest,
+    (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
+    handleFailureReports,
   ]) {
     const response = await route(request)
     if (response) return response
   }
   return null
+}
+
+async function answer(
+  request: Request,
+  ...rest: Parameters<typeof handler.fetch>[1][]
+) {
+  try {
+    return previewForBot(
+      request,
+      (await ownRoute(request)) ??
+        openPageResponse(await handler.fetch(request, ...rest)),
+      serverEnv().APP_ORIGIN,
+    )
+  } catch (error) {
+    serverFailed(error)
+    throw error
+  }
 }
 
 export default createServerEntry({
@@ -88,16 +128,9 @@ export default createServerEntry({
       await ready
       return withRequestScope(
         async () =>
-          withServerTiming(
-            previewForBot(
-              request,
-              (await ownRoute(request)) ??
-                openPageResponse(await handler.fetch(request, ...rest)),
-              serverEnv().APP_ORIGIN,
-            ),
-            requestTimings(),
-          ),
+          withServerTiming(await answer(request, ...rest), requestTimings()),
         `${request.method} ${loggedPath(request.url)}`,
+        request.signal,
       )
     },
   ),

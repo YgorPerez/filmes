@@ -69,6 +69,7 @@ function Finder({ children }: { children: ReactNode }) {
     playbackTerms,
     preference,
     rail,
+    report,
     screen,
     segments,
     setScreen,
@@ -150,6 +151,7 @@ function Finder({ children }: { children: ReactNode }) {
           }
           tv={device.television}
           posterWidth={cardWidth}
+          report={report}
           exit={invitation.exit}
         />
       )}

@@ -67,6 +67,7 @@ export const IARA_PAGE: Props<typeof PersonScreen>['page'] = {
   stated: [],
   reports: [],
   seen: [],
+  watched: { films: 12, viewings: 14, shows: 0 },
   openQuestions: [],
   favorites: [],
   predictionError: { films: 11, meanAbsoluteError: 1.2 },

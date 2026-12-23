@@ -170,7 +170,8 @@ test('the Dono reads and changes a Pessoa’s taste', async ({ page }, info) => 
   await addStatedReportAndSeen(page, info)
   await editSeen(page, info)
 
-  // Out again, after the question (#330).
+  // Out again, from its form, after the question (#330, #2985).
+  await page.getByRole('button', { name: 'Editar nunca vê terror' }).click()
   await page.getByRole('button', { name: 'Tirar nunca vê terror' }).click()
   await page
     .getByRole('button', { name: 'Tirar nunca vê terror de vez' })

@@ -18,7 +18,7 @@ for (const system of ['light', 'dark'] as const) {
       const preferred = system === 'dark' ? 'light' : 'dark'
       const root = page.locator('html')
       await expect(root).toHaveCSS('color-scheme', 'dark')
-      await page.goto('/reproducao')
+      await page.goto('/voce/perfil')
       const theme = page.getByLabel('Tema no celular e na web')
       await reactHydrated(theme)
       await theme.selectOption(preferred)

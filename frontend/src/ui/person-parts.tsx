@@ -7,7 +7,6 @@ import { MutationForm } from '#/ui/post-form'
 import {
   createContext,
   useContext,
-  Fragment,
   useEffect,
   useEffectEvent,
   useId,
@@ -31,8 +30,8 @@ import {
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
+import { IconButton } from './ds/button'
 import { FormButton as Button, ShadcnButton } from './shadcn/button'
-import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
@@ -43,116 +42,6 @@ import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 // (its fan-in at most the project's p95).
 
 export { Alert, PlainNotice, PostFailed }
-
-/** A section of the Pessoa's page: a card with its title. */
-export function Section({
-  id,
-  title,
-  lead,
-  plain = false,
-  titleHidden = false,
-  children,
-}: {
-  id: string
-  title: string
-  lead?: string
-  /** No card: a section inside a fold or another card, apart by its
-   * heading and the space around it (#272). */
-  plain?: boolean
-  /** The heading for the screen reader only: the fold around the
-   * section already shows its name (#1421). */
-  titleHidden?: boolean
-  children: ReactNode
-}) {
-  return (
-    <section
-      aria-labelledby={id}
-      className={`flex flex-col gap-xl ${plain ? '' : 'rounded-card border border-rule bg-surface p-xl'}`}
-    >
-      <div className="flex flex-col gap-xs">
-        <h2
-          id={id}
-          className={titleHidden ? 'sr-only' : 'font-display text-title-m'}
-        >
-          {title}
-        </h2>
-        {lead && <p className="text-meta text-ink-2">{lead}</p>}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-/** The items of a section, one per row, or what to say when there are
- * none. */
-export function Items({
-  empty,
-  children,
-}: {
-  empty: string
-  children: ReactNode[]
-}) {
-  return children.length === 0 ? (
-    <p className="text-ink-2">{empty}</p>
-  ) : (
-    <ul className="flex flex-col">{children}</ul>
-  )
-}
-
-/** An item's row, for a list that draws its own `<li>` (#895). */
-const ITEM_ROW =
-  'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
-
-/** What goes in an item's row: the lines, then the actions. */
-function ItemBody({
-  children,
-  actions,
-}: {
-  children: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <>
-      <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
-        {children}
-      </div>
-      {actions}
-    </>
-  )
-}
-
-export function Item({
-  id,
-  children,
-  actions,
-}: {
-  /** For a link to the item (`#id`): an edit comes back to it (#330). */
-  id?: string
-  children: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <li id={id} className={ITEM_ROW}>
-      <ItemBody actions={actions}>{children}</ItemBody>
-    </li>
-  )
-}
-
-/** The line under an item: its parts joined by a middle dot. */
-export function Meta({ parts }: { parts: readonly ReactNode[] }) {
-  return (
-    <span className="text-meta text-ink-2">
-      {parts
-        .filter((part) => part !== null && part !== false && part !== '')
-        .map((part, index) => (
-          <Fragment key={index}>
-            {index > 0 && ' · '}
-            {part}
-          </Fragment>
-        ))}
-    </span>
-  )
-}
 
 /** What the submit buttons of a form say while its post runs (they are
  * disabled then), null when none runs: `Submit` reads it. */
@@ -176,6 +65,8 @@ const RefusedIn = createContext<{
   show: (form: string | null) => void
   /** Whose page: a refusal names her. */
   name: string
+  /** What a form that went through does instead of going to the answer. */
+  stay?: () => void
 } | null>(null)
 
 /** Who a refusal names outside a Pessoa's page. */
@@ -183,17 +74,20 @@ const NO_NAME = 'esta Pessoa'
 
 /** The Pessoa's page's forms (`ActionForm`): the refusal one of them
  * shows in place hides the page's own notice and the refusals the others
- * showed before. `name` is hers, for the refusals. */
+ * showed before. `name` is hers, for the refusals. With `stay`, they sit on
+ * another page than hers (her Perfil), which stays and reads itself again. */
 export function ActionForms({
   name = NO_NAME,
+  stay,
   children,
 }: {
   name?: string
+  stay?: () => void
   children: ReactNode
 }) {
   const [form, show] = useState<string | null>(null)
   return (
-    <RefusedIn.Provider value={{ form, show, name }}>
+    <RefusedIn.Provider value={{ form, show, name, stay }}>
       {children}
     </RefusedIn.Provider>
   )
@@ -283,7 +177,8 @@ export function ActionForm({
     if (kept) return true
     settle(form)
     onDone?.()
-    return false
+    shared?.stay?.()
+    return shared?.stay !== undefined
   })
   const shown = shared === null || shared.form === id ? refused : undefined
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
@@ -665,15 +560,15 @@ export function Submit({
   )
 }
 
-// The tag beside the Dono's name, wherever the Pessoas are listed; inside a chosen Presente chip it takes the chip's
-// ink (#1281).
-
-export function OwnerTag() {
+/** The submit of a form that is one of a row of icons: it keeps its face while the form posts. */
+export function IconSubmit(
+  props: Omit<ComponentProps<typeof IconButton>, 'type' | 'disabled'>,
+) {
   return (
-    <span
-      className={`rounded-pill border border-rule px-2 py-0.5 font-display text-label text-ink-2 uppercase ${CHOSEN_PART_LINE} ${CHOSEN_PART_TEXT}`}
-    >
-      {PERSON.owner}
-    </span>
+    <IconButton
+      type="submit"
+      disabled={useContext(Posting) !== null}
+      {...props}
+    />
   )
 }

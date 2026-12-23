@@ -310,7 +310,7 @@ describe('auth', () => {
       expect(auth.confirmed(current, 'pin:iara')).toBe(false)
       setIdentity({ email: 'bruno@example.org', email_verified: true })
       expect((await confirm())!.headers.get('location')).toBe(
-        '/reproducao?pessoa=iara#pin',
+        '/voce/perfil?pessoa=iara#pin',
       )
       expect(auth.confirmed(current, 'pin:iara')).toBe(true)
       expect(auth.confirmed(current, 'pin:bruno')).toBe(false)
@@ -2399,7 +2399,7 @@ describe('oauth-server', () => {
     const html = await page!.text()
     expect(html).toContain('Finder no celular')
     expect(html).toContain(
-      'ver o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.',
+      'ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.',
     )
     expect(html).not.toContain('Sessões e o gosto das Pessoas')
     await deviceLogin(server, device.user_code!)

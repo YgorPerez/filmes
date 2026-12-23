@@ -1,7 +1,9 @@
+import { blockRow, FEED_ITEM } from './feed-words.ts'
 import { newList, listVersion, type Edit } from './edits.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { backName } from './page-names.ts'
+import { listDetails } from './list-card.ts'
 import {
   appendPage,
   companyText,
@@ -10,15 +12,10 @@ import {
   feedHeadline,
   feedTarget,
   followWords,
-  listDetails,
   listSaveBody,
-  listsWords,
-  memberSince,
   moveItem,
   personalClient,
   signedInState,
-  profileCounts,
-  watchDetails,
   writeupDetails,
 } from './personal.ts'
 import type {
@@ -28,6 +25,7 @@ import type {
   ListJsonView,
   WatchView,
 } from './social-views.ts'
+import { latestDay, PROFILE_WORDS } from './profile-words.ts'
 import { SITE_PAGES } from './site-pages.ts'
 
 const feedWatch: WatchView = {
@@ -52,35 +50,22 @@ const watch: HistoryWatchView = {
   poster: null,
 }
 
-await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the site words (#2102)', () => {
-  assert.equal(watchDetails(watch), '20/11/2026 · Reprise · Finder · Só você')
-  assert.equal(
-    watchDetails({
-      ...watch,
-      day: null,
-      rating: null,
-      rewatch: false,
-      visibility: 'public',
-      source: { kind: 'letterboxd' },
-    }),
-    'Não lembro o dia · Letterboxd',
-  )
-})
-
-await test('a Perfil header says since when, the counts and the follow button (#2155)', () => {
-  assert.equal(memberSince('2026-11-02'), 'No Finder desde novembro de 2026')
+await test('a Perfil says since when, its numbers and the follow button (#2155, #2984)', () => {
+  const { counts, since } = PROFILE_WORDS
+  assert.equal(since('2026-11-02'), 'No Finder desde 2 nov 2026')
   assert.deepEqual(
-    profileCounts({
-      counts: { history: 1, lists: 2, followers: 1, following: 0 },
-    }),
-    ['1 vez no Histórico', '2 Listas', '1 seguidor', 'seguindo 0'],
+    [
+      counts.watched(1),
+      counts.watched(1234),
+      counts.lists(2),
+      counts.followers(1),
+      counts.following(0),
+    ],
+    ['1 filme', '1.234 filmes', '2 Listas', '1 seguidor', '0 seguindo'],
   )
-  assert.equal(
-    profileCounts({
-      counts: { history: 1234, lists: 1, followers: 0, following: 0 },
-    })[0],
-    '1.234 vezes no Histórico',
-  )
+  // The latest of the Diário say the year only when it is another one.
+  assert.equal(latestDay('2026-11-18', '2026-11-20'), '18 nov')
+  assert.equal(latestDay('2025-11-18', '2026-11-20'), '18 nov 2025')
   assert.deepEqual(followWords('Ana', false), {
     state: null,
     action: 'Seguir',
@@ -91,14 +76,27 @@ await test('a Perfil header says since when, the counts and the follow button (#
   })
 })
 
+const COUNTS = { films: 2, viewings: 2, shows: 0 }
+
 await test('the next history page appends to the ones read', () => {
-  const first: HistoryView = { items: [watch], total: 2, next: 'a' }
+  const first: HistoryView = {
+    items: [watch],
+    total: 2,
+    counts: COUNTS,
+    next: 'a',
+  }
   const other = { ...watch, film: 'tt0000002' }
-  const second: HistoryView = { items: [other], total: 3, next: null }
+  const second: HistoryView = {
+    items: [other],
+    total: 3,
+    counts: COUNTS,
+    next: null,
+  }
   assert.deepEqual(appendPage(null, first), first)
   assert.deepEqual(appendPage(first, second), {
     items: [watch, other],
     total: 3,
+    counts: COUNTS,
     next: null,
   })
 })
@@ -186,10 +184,6 @@ await test('a Lista line says what the site says, and one opens at its owner (#2
       { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5', de: 'bruno' } },
     ],
   ])
-  assert.deepEqual(listsWords('Ana'), {
-    heading: 'Listas de Ana',
-    empty: 'Ana não tem nenhuma Lista que você possa ver.',
-  })
 })
 
 await test('she saves a whole Lista, a film moved, as the site editor does (#2155)', async () => {
@@ -233,17 +227,20 @@ await test('she saves a whole Lista, a film moved, as the site editor does (#215
 const ana = { handle: 'ana', name: 'Ana' }
 
 await test('a Feed item opens with what the site says of it, and names what a Curtida is about (#2111, #2155)', () => {
-  const imports: FeedItemView = {
-    kind: 'imports',
-    at: '2023-03-12',
+  const block: FeedItemView = {
+    kind: 'block',
+    at: '2026-11-20',
     person: ana,
-    target: 'imports:ana.letterboxd.2023-03-12',
-    source: { kind: 'letterboxd' },
-    day: '2023-03-12',
-    watches: [feedWatch, feedWatch, feedWatch],
+    id: 'import-letterboxd-2026-11-20',
+    target: 'watches:ana.import-letterboxd-2026-11-20',
+    films: 12,
+    from: '2023-03-12',
+    to: '2026-11-20',
+    source: 'letterboxd',
+    watches: [],
     poster: null,
   }
-  const changed: FeedItemView = {
+  const changed: Extract<FeedItemView, { kind: 'list' }> = {
     kind: 'list',
     at: '2026-11-20',
     person: ana,
@@ -259,7 +256,7 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
     poster: null,
     counts: { hearts: 2, comments: 1 },
   }
-  const session: FeedItemView = {
+  const session: Extract<FeedItemView, { kind: 'session' }> = {
     kind: 'session',
     at: '2026-11-15',
     person: ana,
@@ -276,18 +273,23 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
   }
   assert.equal(feedHeadline(watched), 'Ana reviu')
   assert.equal(feedTarget(watched), 'seen:ana.tt0000001')
-  assert.equal(feedHeadline(imports), 'Ana viu 3 filmes')
-  assert.equal(feedDetails(imports), '12/03/2023 · pelo Letterboxd')
-  assert.equal(feedTarget(imports), 'imports:ana.letterboxd.2023-03-12')
+  assert.equal(feedDetails(watched), 'em 20 nov 2026')
+  const imported = {
+    ...watched,
+    watch: { ...feedWatch, day: null, source: { kind: 'letterboxd' } },
+  }
+  assert.equal(feedDetails(imported), 'sem dia, pelo Letterboxd')
+  assert.equal(feedHeadline(block), 'Ana viu 12 filmes')
+  assert.equal(feedTarget(block), 'watches:ana.import-letterboxd-2026-11-20')
   assert.equal(feedHeadline(changed), 'Ana mudou uma Lista')
-  assert.equal(feedDetails(changed), 'Faroles · 1 filme · numerada')
+  assert.equal(feedDetails(changed), '1 filme · numerada')
   assert.equal(feedTarget(changed), 'list:a1b2c3d4e5')
   assert.equal(countsText(changed.counts), '2 Curtidas · 1 comentário')
   assert.equal(countsText(undefined), '')
   assert.equal(feedHeadline(session), 'Ana viu')
   assert.equal(
     feedDetails(session),
-    'Numa Sessão em 15/11/2026 · com você, Caio e mais 2 pessoas',
+    'numa Sessão em 15 nov 2026 · com você, Caio e mais 2 pessoas',
   )
   assert.equal(companyText({ named: [], you: false, others: 0 }), null)
   assert.equal(
@@ -296,7 +298,52 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
   )
 })
 
-await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => {
+await test('a block says when its films were seen and where they came from (#2960)', () => {
+  const { when } = FEED_ITEM
+  assert.equal(when('20 nov 2026', '20 nov 2026', null), 'em 20 nov 2026')
+  assert.equal(when('16 nov 2026', '20 nov 2026', null), 'de 16 a 20 nov 2026')
+  assert.equal(
+    when('30 nov 2026', '6 dez 2026', 'trakt'),
+    'de 30 nov a 6 dez 2026 pelo Trakt',
+  )
+  assert.equal(
+    when('12 mar 2023', '20 nov 2026', 'letterboxd'),
+    'de 12 mar 2023 a 20 nov 2026 pelo Letterboxd',
+  )
+  assert.equal(when(null, null, 'imdb'), 'sem dia, pelo IMDb')
+  assert.equal(when(null, null, null), 'não lembra quando')
+})
+
+await test('the row of a block shows every film while they fit, else how many more there are (#2960)', () => {
+  assert.deepEqual(blockRow(5, [1, 2, 3, 4, 5]), {
+    shown: [1, 2, 3, 4, 5],
+    rest: 0,
+  })
+  assert.deepEqual(blockRow(12, [1, 2, 3, 4, 5]), {
+    shown: [1, 2, 3, 4],
+    rest: 8,
+  })
+})
+
+await test('the Feed asks for blocks, and a block for its next page (#2960)', async () => {
+  const asked: unknown[] = []
+  const account = personalClient(async (_action, body) => {
+    asked.push(body)
+    return { items: [], next: null, block: { watches: [], next: null } }
+  })
+  await account.feed()
+  await account.block('ana', 'semana-2026-11-16', 'depois')
+  assert.deepEqual(asked, [
+    { op: 'ler', path: 'feed', query: { blocos: '1' } },
+    {
+      op: 'ler',
+      path: 'bloco',
+      query: { de: 'ana', id: 'semana-2026-11-16', antes: 'depois' },
+    },
+  ])
+})
+
+await test('a Resenha says who and when (#2111)', () => {
   assert.equal(
     writeupDetails({
       kind: 'watch',
@@ -307,7 +354,7 @@ await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => 
       counts: { hearts: 1, comments: 2 },
       popular: true,
     }),
-    'Ana · Não lembra quando · 1 Curtida · 2 comentários',
+    'Ana · não lembra quando',
   )
 })
 
