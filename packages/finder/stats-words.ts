@@ -88,6 +88,9 @@ export const STATS = {
     directors: (n: number) => (n === 1 ? 'diretor' : 'diretores'),
     countries: (n: number) => (n === 1 ? 'país' : 'países'),
   },
+  /** The Vezes of the films of the tiles, every viewing (#2959). */
+  viewings: (films: number, times: number) =>
+    `${films === 1 ? 'Visto' : 'Vistos'} ${times === 1 ? '1 vez' : `${count(times)} vezes`}${times > films ? ', com as Reprises' : ''}.`,
   /** The films outside the hours. */
   withoutDuration: (n: number) =>
     n === 1

@@ -62,6 +62,7 @@ import {
   watchlistId,
   type WatchlistEntry,
 } from './people.ts'
+import { seenCounts, type SeenCounts } from '../social/history.ts'
 import { personTasteAnalysis, type TasteAnalysis } from './taste-analysis.ts'
 import { watchParts, type WatchFields } from './watch.ts'
 import {
@@ -198,7 +199,12 @@ export interface PersonView extends PersonSummary {
   /** From her file, then the imported ones and the Feedback comments. */
   readonly stated: readonly StatementJson[]
   readonly reports: readonly StatementJson[]
+  /** The Já vistos written in her file: not all she saw, which `watched`
+   * counts. */
   readonly seen: readonly SeenJson[]
+  /** What she saw, as every screen counts it (#2959); null without a
+   * database. */
+  readonly watched: SeenCounts | null
   readonly openQuestions: readonly OpenQuestionJson[]
   readonly imports: readonly unknown[]
   /** Her Favoritos (#660), in her order; none without a database. */
@@ -484,10 +490,12 @@ export const personView = (
     if (!(yield* Effect.sync(() => existsSync(path))))
       return {
         ...view,
+        watched: null,
         favorites: [],
         ratings: null,
         warning: NO_DATABASE_WARNING,
       }
+    const watched = yield* seenCounts({ person: slug, viewer: slug })
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const imported = yield* importedStated(db, slug, today)
@@ -514,6 +522,7 @@ export const personView = (
         }
         return {
           ...view,
+          watched,
           vetoes: view.vetoes.map(titled),
           stated: statements.map(titled),
           reports: reports.map(titled),

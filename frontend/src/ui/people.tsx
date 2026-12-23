@@ -113,6 +113,7 @@ import type {
 } from '@filmes/engine'
 import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
 import { FavoritePosters } from './favorite-posters'
+import { seenText } from '@filmes/finder/seen-words'
 import { meanStarsLabel } from '@filmes/finder/stars'
 import { TargetField, type Target } from './film-lookup'
 import { useHydrated } from '@tanstack/react-router'
@@ -2187,7 +2188,7 @@ function tasteParts(page: PersonPage) {
     ...(hasReports(page)
       ? [['relatos', PERSON.reports.title, page.reports.length] as const]
       : []),
-    ['vistos', PERSON.seen.title, seenOf(page).length],
+    ['vistos', PERSON.seen.title, page.watched?.films ?? seenOf(page).length],
   ] as const
 }
 
@@ -2806,7 +2807,14 @@ function Seen({ slug, page }: Part) {
   const hint = useSourceHint(seen.source)
   const items = seenOf(page)
   return (
-    <Panel id="vistos" title={seen.title} aside={countOf(items)}>
+    <Panel
+      id="vistos"
+      title={seen.title}
+      aside={page.watched ? seenText(page.watched) : countOf(items)}
+      lead={
+        page.person === page.viewer.person ? seen.ownLead : seen.lead(page.name)
+      }
+    >
       <SpotStatus id="vistos" />
       <TopList items={items} spot="vistos" empty={seen.empty}>
         {items.map((s) => (

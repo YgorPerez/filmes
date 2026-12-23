@@ -247,6 +247,7 @@ import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
+import { sessionTelling, tellsWhole } from './session-tell'
 import { TV_SOCIAL } from './finder-tv-social'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
@@ -3779,9 +3780,11 @@ const PLAY: Readonly<Record<string, Play>> = {
         )
       : invalid(),
   'sessao-contar': async (engine, token, body) =>
-    typeof body.person === 'string'
-      ? sessionResponse(engine, body, body.person, token)
-      : invalid(),
+    typeof body.person !== 'string'
+      ? invalid()
+      : tellsWhole(body)
+        ? sessionTelling(engine, body, body.person, token)
+        : sessionResponse(engine, body, body.person, token),
   'sessao-editar': async (engine, token, body) =>
     typeof body.person === 'string'
       ? editBillboard(engine, body, body.person, token)

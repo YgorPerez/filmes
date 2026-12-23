@@ -2122,8 +2122,11 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
     .getByRole('link', { name: 'Contar como foi' })
     .click()
   await expect(
-    page.getByRole('radio', { name: new RegExp(first, 'u') }),
-  ).toBeChecked()
+    page
+      .getByRole('region', { name: 'O que vocês viram?' })
+      .getByRole('paragraph')
+      .filter({ hasText: first }),
+  ).toBeVisible()
 })
 
 // Surpreenda-me (#652): the Dono draws a film from the Session's list,

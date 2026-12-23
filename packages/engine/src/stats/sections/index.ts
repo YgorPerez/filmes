@@ -728,12 +728,14 @@ const themes = (
     )
   })
 
-// Totals (#610): how many films, how long, by how many directors and from how many countries. A Reprise adds its
-// runtime again; a film without `duracao_min` counts as a film, not in the time, and apart.
+// Totals (#610): how many films, how many times, how long, by how many directors and from how many countries. A later
+// viewing adds its runtime again; a film without `duracao_min` counts as a film, not in the time, and apart.
 
 export interface StatsTotals {
   readonly films: number
-  /** Her time watching, in minutes: each film once, each Reprise again. */
+  /** The Vezes: each film once and each later viewing of it again (#2959). */
+  readonly viewings: number
+  /** Her time watching, in minutes, over the Vezes. */
   readonly minutes: number
   /** Films of the set without a runtime, outside `minutes`. */
   readonly withoutDuration: number
@@ -772,6 +774,7 @@ const totals = (
       )
     return {
       films: set.films.length,
+      viewings: set.films.length + set.repeats.length,
       minutes:
         (runtime === undefined ? 0 : num(runtime, 'minutos')) +
         (repeats === undefined ? 0 : num(repeats, 'minutos')),
@@ -821,7 +824,7 @@ export const decades = (
   })
 
 // Most watched films (#615): her films of the set she watched more than once, by viewings: each film once and each
-// Reprise of the set again, as `totals` counts the time. The most viewings first, then the title.
+// later viewing of the set again, as `totals` counts the Vezes. The most viewings first, then the title.
 
 export interface WatchedFilm extends StatsFilm {
   readonly viewings: number
@@ -959,8 +962,8 @@ const progress = (
 // Séries de TV [show] (#629, map #586): her shows in the period, apart from the films, which the other sections
 // count alone. A period reads her episode history (#513): all time every Episódio visto, a year only those with a
 // watch day in it (an episode marked "sem data" is in no year, as a Já visto without a day is in no calendar). An
-// episode's time is its own runtime, else the show's, else it counts apart. All time, her shows are her Já vistos
-// of a show (a Nota of the show alone counts); in a year, the shows of her episodes there. She started a show in
+// episode's time is its own runtime, else the show's, else it counts apart. All time, her shows are the Séries
+// vistas of her Histórico (#2959; a Nota of the show alone counts); in a year, the shows of her episodes there. She started a show in
 // the year of her first dated episode of it, and finished it on the day she watched its last numbered episode
 // (specials out).
 
@@ -985,7 +988,7 @@ export interface FinishedShowStat {
 }
 
 export interface StatsShows {
-  /** Her shows: all time her Já vistos of a show, a year those with an
+  /** Her shows: all time her Séries vistas (#2959), a year those with an
    * episode in it. */
   readonly shows: number
   /** Her Episódios vistos in the period. */
@@ -1027,10 +1030,10 @@ WHERE v.pessoa = ?1
 ORDER BY v.data, v.episodio_id
 `
 
-/** Her Já vistos of a show; `?2` is 1 for the public set. */
-const SEEN_SHOWS = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM private_facts))
-  AND ${IS_SHOW}`
+/** Her Séries vistas (#2959): a watch in the Histórico or an Episódio visto; `?2` is 1 for the public set. */
+const SEEN_SHOWS = `SELECT filme_id FROM watch_facts WHERE pessoa = ?1
+  AND NOT (?2 AND privada) AND ${IS_SHOW}
+  UNION SELECT serie_id FROM episodios_vistos WHERE pessoa = ?1`
 
 const showsOf = (set: FilmSet) => `
 SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.ano_fim,

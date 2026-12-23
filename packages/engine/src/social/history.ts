@@ -21,7 +21,7 @@ import {
 } from './visibility.ts'
 
 // The Histórico (#1741, map #1740): every time a Pessoa watched a film, with the day, from every source, in one read. A
-// watch is built from her Fatos of the film (`ja_visto` and the Notas she gave):
+// watch is built from her Fatos of the film (the view `watch_facts`: `ja_visto` and the Notas she gave):
 //
 // - the day comes from the Fato that says when she watched it: an
 //   Assistida (the Letterboxd diary, Trakt's history, a Sessão's night, the
@@ -119,10 +119,23 @@ export interface HistoryInput {
 
 export interface HistoryPage {
   readonly items: readonly HistoryItem[]
-  /** How many watches the viewer sees in all. */
+  /** How many watches the viewer sees in all, the Séries de TV's too: the length of the list. */
   readonly total: number
+  /** What the viewer sees of what she saw, counted. */
+  readonly counts: SeenCounts
   /** The `before` of the next page; `null` on the last. */
   readonly next: string | null
+}
+
+/** What a Pessoa saw, as every screen counts it (#2959, map #2937, D31): the Histórico, the Perfil, Meu gosto and the
+ * Estatísticas, whose film set reads the same `watch_facts`. A Série de TV is in `shows` alone. */
+export interface SeenCounts {
+  /** Filmes vistos: the films with a watch in the Histórico, each once. */
+  readonly films: number
+  /** Vezes: every watch of those films, the ones without a day too. */
+  readonly viewings: number
+  /** Séries vistas: the Séries de TV with a watch in the Histórico or an Episódio visto, each once. */
+  readonly shows: number
 }
 
 /** Watches in a page when the request names no size. */
@@ -180,26 +193,19 @@ const RANK: Readonly<Record<HistorySourceKind, number>> = {
   other: 4,
 }
 
-/** Her Fatos that are watches, with the film and what the app watch says. */
+/** Her Fatos that are watches (the view `watch_facts`), with the film and what the app watch says. */
 const FACTS_SQL = `
-  WITH fatos AS (
-    SELECT fato_id, filme_id, data, assistida, fonte, sessao, reprise,
-           NULL AS nota, 'ja_visto' AS tabela
-      FROM ja_visto WHERE pessoa = ?
-    UNION ALL
-    SELECT fato_id, filme_id, data, assistida, fonte, sessao, 0, nota, 'notas'
-      FROM notas
-     WHERE pessoa = ? AND tipo = 'nota' AND par_a_par = 0
-       AND fato_id NOT LIKE 'notas_de_episodios:%'
-  )
-  SELECT x.*, w.entry AS diary_id,
-         w.rewatched AS app_rewatched, w.writeup AS app_writeup,
+  SELECT x.*, w.entry AS diary_id, w.writeup AS app_writeup,
          w.spoiler AS app_spoiler,
-         x.fato_id IN (SELECT fato_id FROM private_facts) AS private,
          ${titleColumnsSql('f')}, f.ano AS year, f.kind AS kind
-    FROM fatos x
+    FROM watch_facts x
     LEFT JOIN watch_notes w ON w.fato_id = x.fato_id
-    LEFT JOIN filmes f ON f.id = x.filme_id`
+    LEFT JOIN filmes f ON f.id = x.filme_id
+   WHERE x.pessoa = ?`
+
+/** Her Séries de TV with a watched Episódio: each is a série she saw, whether or not the Histórico has a watch of it. */
+const EPISODE_SHOWS_SQL =
+  'SELECT DISTINCT serie_id AS show FROM episodios_vistos WHERE pessoa = ?'
 
 /** Her Letterboxd reviews: a Declarado on the day she watched the film whose text is no tag. */
 const REVIEWS_SQL = `
@@ -211,16 +217,6 @@ const REVIEWS_SQL = `
 const str = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null
 
-/** The watch day a Fato gives, or `null`. */
-const dayOf = (row: Row, kind: HistorySourceKind): string | null => {
-  const watched = str(row['assistida'])
-  if (watched !== null) return watched
-  const dated =
-    ((kind === 'netflix' || kind === 'csv') && row['tabela'] === 'ja_visto') ||
-    (kind === 'app' && row['fonte'] === 'Stremio')
-  return dated ? str(row['data']) : null
-}
-
 const factOf = (row: Row): Fact => {
   const id = String(row['fato_id'])
   const session = str(row['sessao'])
@@ -229,7 +225,7 @@ const factOf = (row: Row): Fact => {
     id,
     film: String(row['filme_id']),
     row,
-    day: dayOf(row, kind),
+    day: str(row['day']),
     recorded: String(row['data']),
     source: {
       kind,
@@ -237,8 +233,8 @@ const factOf = (row: Row): Fact => {
       session: kind === 'session' ? session : null,
     },
     rating: typeof row['nota'] === 'number' ? row['nota'] : null,
-    rewatch: row['reprise'] === 1 || row['app_rewatched'] === 1,
-    private: row['private'] === 1,
+    rewatch: row['marcada'] === 1,
+    private: row['privada'] === 1,
     diaryId: str(row['diary_id']),
     text: str(row['app_writeup']),
     spoiler: row['app_spoiler'] === 1,
@@ -422,12 +418,26 @@ interface Keyed {
   readonly key: string
 }
 
+/** What the viewer sees of what she saw, before the marks of a page. */
+interface Seen {
+  readonly rule: Visibility
+  /** The viewer is she, as herself. */
+  readonly self: boolean
+  /** Every watch, newest first. */
+  readonly built: readonly Built[]
+  /** Whether the viewer sees her item of that target. */
+  readonly sees: (visibility: 'public' | 'private', target: string) => boolean
+  /** Whether her Histórico is open to the viewer. */
+  readonly open: boolean
+}
+
 /** Every watch of her Histórico the viewer sees, newest first. */
 interface Read {
   /** The viewer is she, as herself. */
   readonly self: boolean
   /** Whole: the Fonte's name, the Sessão and the Fatos still in. */
   readonly watches: readonly Keyed[]
+  readonly seen: Seen
 }
 
 type Services = DataStore | Environment | Sqlite
@@ -439,14 +449,34 @@ const reviewOfRow = (row: Record<string, unknown>) => ({
   text: String(row['text']),
 })
 
-/** Her Histórico as `viewer` may see it, in one read of her Fatos. A Perfil the viewer does not see is `not_found`, as on
+/** Counts it. A Série de TV she only marked Episódios of has no watch in the Histórico, and is a série she saw. */
+const countsOf = (person: string, { built, sees, open }: Seen) =>
+  Effect.gen(function* () {
+    const marked = open
+      ? yield* (yield* Sqlite).read((db) => db.all(EPISODE_SHOWS_SQL, person))
+      : []
+    const films = built.filter(({ item }) => item.kind === 'film')
+    const shows = built.filter(({ item }) => item.kind === 'show')
+    return {
+      films: new Set(films.map(({ item }) => item.film)).size,
+      viewings: films.length,
+      shows: new Set([
+        ...marked
+          .map((row) => String(row['show']))
+          .filter((show) => sees('public', watchedTarget(person, show))),
+        ...shows.map(({ item }) => item.film),
+      ]).size,
+    } satisfies SeenCounts
+  })
+
+/** What `viewer` may see of what she saw, in one read of her Fatos. A Perfil the viewer does not see is `not_found`, as on
  * the Perfil; she sees hers always. */
-const readHistory = (
+const readSeen = (
   person: string,
   viewer: Viewer,
   as?: ViewAs,
   known?: Visibility,
-): Effect.Effect<Read, EngineError | SqliteError, Services> =>
+): Effect.Effect<Seen, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
     const rule = known ?? (yield* visibilityFor(viewer, as))
     const self = !rule.asFollower && rule.viewer === person
@@ -458,29 +488,43 @@ const readHistory = (
     const showHistory = self ? true : yield* showsHistory(person)
     const { rows, reviews } = yield* (yield* Sqlite).read((db) =>
       Effect.all({
-        rows: db.all(FACTS_SQL, person, person),
+        rows: db.all(FACTS_SQL, person),
         reviews: db.all(REVIEWS_SQL, person),
       }),
     )
     const facts = rows
       .map(factOf)
       .filter(shownFact(rule, person, showHistory, self))
-    const built = watchesOf(person, facts, reviews.map(reviewOfRow)).filter(
-      ({ item }) =>
-        self ||
-        rule.canSee({
-          owner: person,
-          visibility: item.visibility,
-          hidden: false,
-          target: item.target,
-        }),
-    )
+    const sees = (visibility: 'public' | 'private', target: string) =>
+      self || rule.canSee({ owner: person, visibility, hidden: false, target })
+    return {
+      rule,
+      self,
+      sees,
+      open: showHistory,
+      built: watchesOf(person, facts, reviews.map(reviewOfRow)).filter(
+        ({ item }) => sees(item.visibility, item.target),
+      ),
+    }
+  })
+
+/** Her Histórico as `viewer` may see it, each watch with whether he changes it and its Oculto. */
+const readHistory = (
+  person: string,
+  viewer: Viewer,
+  as?: ViewAs,
+  known?: Visibility,
+): Effect.Effect<Read, EngineError | SqliteError, Services> =>
+  Effect.gen(function* () {
+    const seen = yield* readSeen(person, viewer, as, known)
+    const { rule, self, built } = seen
     const trakt =
       self && built.some(({ item }) => item.source.kind === 'trakt')
         ? yield* traktConnected(person)
         : false
     return {
       self,
+      seen,
       watches: built.map(({ item, key }) => ({
         key,
         item: {
@@ -508,7 +552,7 @@ export const history = (
         'invalid_usage',
         `o tamanho da página vai de 1 a ${HISTORY_PAGE_MAX}: ${limit}`,
       )
-    const { self, watches } = yield* readHistory(
+    const { self, watches, seen } = yield* readHistory(
       input.person,
       input.viewer,
       input.as,
@@ -522,12 +566,21 @@ export const history = (
     return {
       items: page.map(({ item }) => readBy(self)(item)),
       total: watches.length,
+      counts: yield* countsOf(input.person, seen),
       next:
         from + limit < watches.length && page.length > 0
           ? page.at(-1)!.key
           : null,
     }
   })
+
+/** What she saw, counted as `viewer` may see it. */
+export const seenCounts = (
+  input: Pick<HistoryInput, 'person' | 'viewer' | 'as'>,
+) =>
+  Effect.flatMap(readSeen(input.person, input.viewer, input.as), (seen) =>
+    countsOf(input.person, seen),
+  )
 
 /** None of a Perfil the viewer does not see. */
 const noneUnseen = <A, R>(

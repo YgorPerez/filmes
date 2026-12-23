@@ -24,6 +24,7 @@ import type { SocialCaller } from './finder-social'
 import { homeSessions, homeShelf } from './home-sessions'
 import { personSessions, repeatFor } from './sessions'
 import { sessionResponse } from './session-response'
+import { sessionTelling, tellsWhole } from './session-tell'
 import { voteNow } from './session-votes'
 
 /** The engine's refusal as the phone reads it: the code, with its status. */
@@ -164,7 +165,9 @@ const ask: SessionAct = async (body, engine, poster) => {
 
 const SESSION_ACTS: Readonly<Record<string, SessionAct>> = {
   'sessao-contar': (body, engine, poster) =>
-    sessionResponse(engine, body, poster.person),
+    tellsWhole(body)
+      ? sessionTelling(engine, body, poster.person)
+      : sessionResponse(engine, body, poster.person),
   'sessao-votar': vote,
   'sessao-editar': (body, engine, poster) =>
     editBillboard(engine, body, poster.person),
