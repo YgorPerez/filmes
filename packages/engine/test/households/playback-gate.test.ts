@@ -17,7 +17,12 @@ import {
   tvProfiles,
 } from '../../src/index.ts'
 import { asAdmin, signUp } from '../data/accounts.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import {
+  engineUsersDb,
+  onSqlite,
+  useFixture,
+  type Fixture,
+} from '../fixture.ts'
 
 // Reprodução liberada (#2610): only a Casa an admin let play gets sources.
 
@@ -142,10 +147,11 @@ test('the migration lets play the Casas that played before it: a debrid key or a
   const { deviceToken } = await asBruno(f, pairTv(withPosition))
   await f.ok(tvPosition(deviceToken, ['bruno'], 'tt9000301', 1000, [0]))
 
-  unmigrate(f.usersDb)
+  unmigrate(engineUsersDb(f))
 
   expect(await f.ok(playbackGate(withKey))).toBe('open')
-  expect(await f.ok(playbackGate(withPosition))).toBe('open')
+  // On the git store the positions are not in the users.sqlite it reads.
+  expect(await f.ok(playbackGate(withPosition))).toBe(onSqlite ? 'open' : 'off')
   expect(await f.ok(playbackGate(neither))).toBe('off')
   // Bruno's position is in the new Casa, so the fixture's Casa, which the
   // fixture alone let play, has neither.
@@ -153,7 +159,8 @@ test('the migration lets play the Casas that played before it: a debrid key or a
 })
 
 /** users.sqlite as it was before #2610: no `household_playback`, its
- * migration and the Termos de reprodução's after it (#2611) not applied.
+ * migration and the ones after it, the Termos de reprodução's (#2611) and the
+ * Relatórios de falha's (#2925), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -164,10 +171,13 @@ function unmigrate(path: string) {
     db.exec('DROP TABLE household_playback')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_on')
+    db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_shown_on')
+    db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
+    db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 1,
+      version - 2,
     )
-    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.exec(`PRAGMA user_version = ${version - 3}`)
   } finally {
     db.close()
   }

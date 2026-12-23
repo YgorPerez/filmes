@@ -4,5 +4,5 @@ export {
   type McpServerOptions,
   INSTRUCTIONS,
 } from './server.ts'
-export { defineTool, type Tool } from './tool.ts'
+export { defineTool, type FailureLinks, type Tool } from './tool.ts'
 export { TOOLS } from './tools/index.ts'

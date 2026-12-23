@@ -78,6 +78,7 @@ async function viewOf({ link, path, search }: Guest): Promise<GuestResponse> {
   if (!link.selected) return { view }
   view.selected = link.selected.name
   view.guest = link.selected.guest
+  view.child = link.selected.child
   if (link.tonight?.confirmed) {
     view.confirmed = link.tonight.title
     view.film = link.tonight.film
@@ -316,6 +317,7 @@ async function reaction(
       films: [],
       version: 0,
       selected: page.name,
+      child: true,
       confirmed: page.film.title,
       film: page.film.id,
       rating: page.rating,

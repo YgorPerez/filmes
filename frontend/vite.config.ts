@@ -4,10 +4,12 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
+import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Vitest only needs React and the notices' virtual module (a test that
@@ -42,6 +44,16 @@ const appPlugins = (): PluginOption[] => [
       },
     },
   }),
+  // `src/start.ts` is the server's alone.
+  {
+    name: 'no-start-in-the-browser',
+    enforce: 'pre',
+    applyToEnvironment: ({ name }) => name === 'client',
+    load: {
+      filter: { id: /\/src\/start\.ts$/ },
+      handler: () => 'export const startInstance = undefined',
+    },
+  },
   routePreloads(),
   // The notices page's data, and the build's check that each library the
   // player loads on demand has its notice and stays out of the normal
@@ -68,7 +80,11 @@ const appPlugins = (): PluginOption[] => [
       }
     },
   },
+  // The maps a Relatório de falha reads (#2929), never beside the files.
+  sourceMapFiles(),
   nitro({
+    // The plugin above takes these too.
+    sourcemap: hasSourceMaps(),
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [
@@ -94,9 +110,28 @@ const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
   readFileSync(new URL('src/ui/tokens.css', import.meta.url), 'utf8'),
 )?.[1]
 
+/** The commit the build is of, with its time in UTC first so that a later
+ * version sorts after: `20261222.153012-7ac8dd0a4`. A Relatório de falha
+ * says it (#2924). */
+function siteVersion() {
+  const git = spawnSync(
+    'git',
+    [
+      'log',
+      '-1',
+      '--date=format-local:%Y%m%d.%H%M%S',
+      '--format=%cd-%h',
+      '--abbrev=9',
+    ],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } },
+  )
+  return git.status === 0 ? git.stdout.trim() : 'dev'
+}
+
 export default defineConfig({
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
+    'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
     'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
   },
   environments: {
@@ -183,11 +218,26 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Operações, the Falhas and their reports (#2927), with what only
+                // they read: an admin's pages cost nobody else a byte.
+                {
+                  name: 'operations-pages',
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-playback)\.tsx$|\/content\/operations-page\.ts$|\/failures\/words\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The Termos de uso and the privacy policy (#2532, #2533) share their layout: one chunk, off every
                 // other page, instead of a route chunk each and one for the layout.
                 {
                   name: 'legal-pages',
                   test: /\/(?:routes\/(?:termos|privacidade)\.tsx\?|ui\/(?:legal-page|terms|privacy-policy)\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The sign-up step and the deletion page it links to (#2925).
+                {
+                  name: 'consent-pages',
+                  test: /\/(?:routes\/aceite\/(?:index|excluir-conta)\.tsx\?|ui\/consent-step\.tsx$|content\/consent\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -240,7 +290,7 @@ export default defineConfig({
                 // the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists)\.ts$/,
+                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -292,6 +342,14 @@ export default defineConfig({
                 {
                   name: 'credits-pages',
                   test: /\/(?:routes\/creditos\.tsx\?|ui\/credits-shell\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What sends a Relatório de falha, on its own or by "Relatar problema"
+                // (#2928): read only once something failed or she pressed the button.
+                {
+                  name: 'failure-reports',
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/web-failure-report\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

@@ -8,6 +8,10 @@ const STEPS = [
   'click',
 ] as const
 
+/** A sheet over it (Relatar problema) takes its own taps and Esc. */
+const covered = () =>
+  document.querySelector('[data-slot="sheet-content"][open]') !== null
+
 /** Esc, or a tap or click outside `inside`, closes it and does nothing else
  * (#2891): no pause, seek, button or link under it hears the tap, on the
  * picture or on the page. A press that turns into a scroll, or that starts
@@ -27,6 +31,7 @@ export function usePanelDismiss(
         outside =
           event.button === 0 &&
           element !== null &&
+          !covered() &&
           !event.composedPath().includes(element)
       // A click with no press behind it (`detail` 0) comes from the keyboard.
       if (!outside || (event.type === 'click' && !event.detail)) return
@@ -35,7 +40,7 @@ export function usePanelDismiss(
       if (event.type === 'click') close()
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || covered()) return
       event.preventDefault()
       event.stopImmediatePropagation()
       close()

@@ -14,7 +14,7 @@ import {
   surpriseParam,
 } from '#/content/sessions'
 import { CardWanted } from '#/ui/household-settings'
-import { NotFound } from '#/ui/outside-shell'
+import { NotFound } from '#/ui/not-found'
 import { SessionAttendees } from '#/ui/session-link'
 import { SessionScreen, type Surprise } from '#/ui/sessions'
 import { sessionNoteQuery, surpriseQuery } from '#/ui/my-taste-queries'

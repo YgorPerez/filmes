@@ -172,6 +172,7 @@ export function SettingsLanding({
     playback: { href: AUDIO_PROFILE_PATH },
     notifications: { href: `${ACCOUNT_PAGE}#avisos` },
     account: { href: ACCOUNT_PAGE },
+    reports: { href: `${ACCOUNT_PAGE}#relatorios` },
     data: { href: MY_DATA_PAGE },
     ...(admin && {
       operations: {

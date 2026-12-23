@@ -18,6 +18,8 @@ import {
   accountLimits,
   accountLogin,
   accountConsent,
+  failureReportChoice,
+  setFailureReportChoice,
   giveConsent,
   type AccountConsent,
   type GiveConsentInput,
@@ -47,6 +49,7 @@ import {
   appEngine,
 } from './engine'
 import {
+  fromThisSite,
   serverEnv,
   tokenHash as hash,
   type AuthDatabase,
@@ -1836,10 +1839,30 @@ const siteLinkGuesses = attemptLimit(SITE_LINK_GUESSES)
  * Nginx takes from `CF-Connecting-IP` only on a connection from Cloudflare
  * (`nginx/cloudflare-ips.conf`, #893). Without the header (no Nginx in
  * front), one bucket. */
-export function clientIpHash(request: Request) {
+export const clientIpHash = (request: Request) => hash(clientIp(request))
+
+function clientIp(request: Request) {
   const forwarded = request.headers.get('x-forwarded-for') ?? ''
-  const ip = forwarded.split(',').at(-1)?.trim() || 'local'
-  return hash(ip)
+  return forwarded.split(',').at(-1)?.trim() || 'local'
+}
+
+/** As `clientIpHash`, with an IPv6 address counted by its /64: that is what
+ * one connection is given, and it may write from any address in it. */
+export function clientNetworkHash(request: Request) {
+  const ip = clientIp(request)
+  // `::ffff:203.0.113.7` is an IPv4 one.
+  if (!ip.includes(':') || ip.includes('.'))
+    return hash(ip.split(':').at(-1) ?? ip)
+  const [start = [], end = []] = ip
+    .split('::')
+    .map((part) => part.split(':').filter(Boolean))
+  const zeros = Array.from<string>({
+    length: Math.max(0, 8 - start.length - end.length),
+  }).fill('0')
+  const network = [...start, ...zeros, ...end]
+    .slice(0, 4)
+    .map((group) => parseInt(group, 16))
+  return hash(network.join(':'))
 }
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
@@ -1926,6 +1949,11 @@ export class Auth {
     const row = db.session(sessionHash, this.now())
     if (!row) return null
     return { email: row.email, account: row.account, hash: sessionHash }
+  }
+
+  /** Whether the browser brings a login's cookie, live or not. */
+  bringsLogin(request: Request) {
+    return Boolean(readCookie(request, this.sessionName))
   }
 
   confirmed(request: Request, scope: string) {
@@ -2411,4 +2439,33 @@ export async function consentGate(request: Request): Promise<Response | null> {
   if (url.pathname === ACCOUNT_DELETION_PAGE)
     return redirect(CONSENT_DELETION_PAGE + url.search)
   return redirect(consentPath(loginBack(url.pathname + url.search)))
+}
+
+/** How her Conta's switch and strip stand; null when the engine could not
+ * say. */
+export async function appFailureReportChoice(owner: Owner) {
+  const read = await appEngine().run(failureReportChoice(owner.person), {
+    owner: owner.person,
+  })
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return null
+}
+
+/** Her strip shown or closed, or her switch turned, from a page of this
+ * site. Fails when it was not saved. */
+export async function serveFailureReportChoice(
+  owner: Owner,
+  request: Request,
+  change: { automatic?: boolean; notice?: 'shown' | 'closed' },
+) {
+  if (!fromThisSite(request, serverEnv().APP_ORIGIN))
+    throw new Error('Forbidden')
+  const saved = await appEngine().run(
+    setFailureReportChoice({ person: owner.person, ...change }),
+    { owner: owner.person },
+  )
+  if (saved.exitCode === 0) return saved.output
+  logEngineError(saved)
+  throw new Error('Not saved')
 }

@@ -51,7 +51,7 @@ function QuickReactionTasteRoute() {
           />
         )}
       </main>
-      <SiteFooter />
+      <SiteFooter child />
     </div>
   )
 }
