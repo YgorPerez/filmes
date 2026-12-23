@@ -37,7 +37,8 @@ import { LinkList } from './ds/fold-row'
 import { YOU_BACK } from './dates'
 import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
-import { Section, SelectField, Submit } from './person-parts'
+import { SelectField, Submit } from './person-parts'
+import { Section } from './section-parts'
 import { usePreviewedWeight } from './link-weight-preview'
 
 // Como o app escolhe (#1000, map #985): Meu gosto's screen where she sets the Candidate minimums, the weight of each

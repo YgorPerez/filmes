@@ -77,20 +77,17 @@ import {
   OwnerTag,
   Alert,
   Disclosure,
-  Meta,
   PlainNotice,
   PostFailed,
   Submit,
   ActionTextField,
   ActionForm,
-  Item,
   ActionForms,
-  Items,
   RemoveForm,
   SelectField,
   useRefusedInPlace,
-  Section,
 } from './person-parts'
+import { Meta, Item, Items, Section } from './section-parts'
 import { RowArrow, Breakable } from './ds/avatar'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'

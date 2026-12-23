@@ -1474,6 +1474,13 @@ export async function serveFailureReports(request: Request) {
     : unavailable()
 }
 
+/** The same as one of the server's own routes: null for any other address. */
+export const handleFailureReports = (request: Request) =>
+  new URL(request.url).pathname === '/api/falhas' &&
+  ['GET', 'POST'].includes(request.method)
+    ? serveFailureReports(request)
+    : null
+
 /** What Operações reads; null when the engine could not say, or when there
  * is none by that number. */
 async function readOrNull<A>(reading: Promise<Outcome<A>>) {

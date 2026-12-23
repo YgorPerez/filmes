@@ -8,6 +8,7 @@ import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import {
+  handleFailureReports,
   keepServerFailure,
   readSourceMaps,
   startNotificationSender,
@@ -85,6 +86,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
     handleTraktRequest,
     (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
+    handleFailureReports,
   ]) {
     const response = await route(request)
     if (response) return response

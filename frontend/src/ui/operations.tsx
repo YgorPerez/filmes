@@ -33,15 +33,13 @@ import { buttonClass } from './ds/button-class'
 import { ValidatedForm } from './post-form'
 import {
   Alert,
-  Section,
   Disclosure,
   Submit,
   PostFailed,
-  Item,
-  Items,
   SelectField,
   ActionTextField,
 } from './person-parts'
+import { Section, Item, Items } from './section-parts'
 import { MODERATION, targetLabel } from './account-labels'
 import {
   operationsActionSubmit,

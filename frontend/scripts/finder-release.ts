@@ -4,6 +4,8 @@
 //   pnpm finder:release lock <who>              # for a release made by hand; `unlock <who>` at its end
 //   pnpm finder:release publish <sha> <who>     # that commit in teste and then in estavel; the lock must be <who>'s
 //
+// `FINDER_RELEASE_NOTES` says what is new in `versions.json`, one note a line; without it, that a failure was fixed.
+//
 // The lock is `LOCK.json` in the releases' folder, `~/.local/share/finder-releases/` (`FINDER_RELEASES_DIR`). It has a
 // name and no process: a release lasts longer than one command, and one that died goes on under the same name. A
 // version on `master` that `teste` does not have yet is a release someone is on, with or without the lock.
@@ -177,7 +179,8 @@ function folderFor(
     join(folder, 'mark.json'),
     JSON.stringify({ code, commit } satisfies Mark),
   )
-  writeFileSync(join(folder, 'notes.txt'), `${NOTES}\n`)
+  const notes = process.env.FINDER_RELEASE_NOTES?.trim() || NOTES
+  writeFileSync(join(folder, 'notes.txt'), `${notes}\n`)
   return { folder, ready }
 }
 
