@@ -3335,7 +3335,9 @@ function browserCapabilities() {
     convertAudio:
       typeof AudioEncoder === 'undefined'
         ? []
-        : ['AC-3', 'E-AC-3'].filter((codec) => !audio.includes(codec)),
+        : ['AC-3', 'E-AC-3', 'DTS', 'TrueHD'].filter(
+            (codec) => !audio.includes(codec),
+          ),
   }
 }
 

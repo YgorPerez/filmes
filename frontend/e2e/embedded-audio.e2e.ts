@@ -261,6 +261,52 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   await expectMoving(video)
 })
 
+test('an MKV with German DTS sound starts converted, and its TrueHD commentary plays too, each with its own decoder (#3128)', async ({
+  page,
+}) => {
+  const loads: string[] = []
+  page.on('request', (request) => {
+    const decoder = /mediabunny-(ac3|dts|truehd)/.exec(request.url())
+    if (decoder) loads.push(decoder[1]!)
+  })
+  await loginAsBruno(page)
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  const video = await playFile(page, 'dts-tracks.mkv', {
+    language: 'de',
+    position: 4000,
+    remux: true,
+  })
+  // The server ranks such a file with the ones that open here.
+  expect((await resolver).postDataJSON()).toMatchObject({
+    capabilities: {
+      convertAudio: expect.arrayContaining(['DTS', 'TrueHD']) as string[],
+    },
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  expect(new Set(loads)).toEqual(new Set(['dts']))
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 1))
+  await expectTone(page, GERMAN)
+  const dts = await video.getAttribute('src')
+  const audio = await audioGroup(page)
+  await expect(
+    audio.getByRole('radio', { name: /^Faixa 2 · Alemão · mono · DTS$/ }),
+  ).toBeChecked()
+  await audio
+    .getByRole('radio', { name: /^Faixa 3 · Alemão · estéreo · TrueHD/ })
+    .click()
+  await expect(video).not.toHaveAttribute('src', dts!)
+  await page.keyboard.press('Escape')
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+  expect(new Set(loads)).toEqual(new Set(['dts', 'truehd']))
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 14))
+  await expectTone(page, COMMENTARY)
+  await expectMoving(video)
+})
+
 /** Chooses the German AC-3 track and expects `message`, with the file still
  * on the element, paused where it was. */
 async function expectKept(page: Page, video: Locator, message: string) {

@@ -1,7 +1,7 @@
 // A file the browser may not open plays from its start through the page's own
 // reader (#2764, map #2761): an MKV with Dolby sound, or one whose first
 // track is not in her language. The video is copied, unless the browser has
-// no decoder for it (#2878), and only Dolby sound is converted
+// no decoder for it (#2878), and only Dolby and DTS sound is converted
 // (embedded-audio-stream.ts, loaded for such a file alone). A Real-Debrid
 // link, which no page may read, comes converted by it (converted-stream.ts).
 // What the browser plays by itself stays with it, and so does a file this page
