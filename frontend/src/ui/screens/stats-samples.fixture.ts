@@ -763,6 +763,7 @@ export const PUBLIC_STATS: PublicStats = {
   },
   totals: {
     films: 11,
+    viewings: 12,
     minutes: 1186,
     withoutDuration: 0,
     directors: 5,

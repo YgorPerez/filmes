@@ -1,3 +1,4 @@
+import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
@@ -11,7 +12,7 @@ import { Choice, label, link, primaryLabel } from './access'
 import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
-import { ListRows, ListScreen, NewList } from './personal-lists'
+import { ListScreen, MyLists } from './personal-lists'
 import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { ImportScreen } from './import-screen'
@@ -34,6 +35,7 @@ import {
   ProfileHeader,
   ProfileScreen,
   ReactionsScreen,
+  SeenLine,
   WatchCard,
 } from './social-screens'
 import { ask } from './question'
@@ -72,6 +74,7 @@ function HistorySection({
   return (
     <>
       <PageTitle>Histórico</PageTitle>
+      <SeenLine history={history} />
       <EpisodeHistory
         series={history.series ?? []}
         remove={remove}
@@ -141,6 +144,8 @@ function RouteScreen({
           from={from}
         />
       )
+    case 'block':
+      return <BlockScreen route={route} nav={nav} from={from} back={back} />
     case 'reactions':
       return (
         <ReactionsScreen
@@ -180,13 +185,10 @@ function RouteScreen({
       return (
         <>
           <BackLink label={from} onPress={back} />
-          <PageTitle>Listas</PageTitle>
-          <NewList nav={nav} actor={state.profile.profile.name} />
-          <ListRows
-            open={(list) =>
-              nav.go({ kind: 'list', id: list.id, owner: list.owner })
-            }
+          <MyLists
+            nav={nav}
             lists={state.profile.lists}
+            covers={state.profile.listCovers}
           />
         </>
       )

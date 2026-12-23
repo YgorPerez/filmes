@@ -47,8 +47,15 @@ export type Screen =
       back?: Screen
     }
   | { kind: 'friends'; back: ShelfScreen }
-  /** The open Sessões and Pedir filme (#2172), back to the home. */
+  /** The open Sessões (#2172), back to the home. */
   | SessionsScreen
+  /** Pedir filme (#2956), back to the Sessões it opened from, or the home. */
+  | {
+      kind: 'ask'
+      access: SessionAccess
+      back: ShelfScreen
+      list?: SessionsScreen
+    }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {
       kind: 'session'

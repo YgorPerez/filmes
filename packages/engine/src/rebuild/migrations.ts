@@ -50,7 +50,48 @@ export type SchemaMigration =
 /** Hand-written migrations for the derived database. Keep each `from` unique
  * so every live version has at most one deterministic path to
  * `SCHEMA_VERSION`. */
-export const SCHEMA_MIGRATIONS: ReadonlyArray<SchemaMigration> = []
+export const SCHEMA_MIGRATIONS: ReadonlyArray<SchemaMigration> = [
+  {
+    // One count of what a Pessoa saw (#2959): `watch_facts`, and `assistidas` over it. Views alone, no data.
+    from: 68718037,
+    to: 144262024,
+    sql: `DROP VIEW assistidas;
+CREATE VIEW watch_facts AS
+SELECT j.fato_id, j.pessoa, j.filme_id, j.data, j.fonte, j.sessao, NULL AS nota,
+       CASE WHEN j.assistida <> '' THEN j.assistida
+            WHEN j.sessao IS NULL
+             AND (j.fato_id LIKE 'netflix:%' OR j.fato_id LIKE 'csv:%'
+                  OR (j.fonte = 'Stremio' AND j.fato_id LIKE 'vistos:%'))
+            THEN j.data END AS day,
+       max(j.reprise, coalesce(w.rewatched, 0)) AS marcada,
+       j.fato_id IN (SELECT fato_id FROM private_facts) AS privada
+FROM ja_visto j LEFT JOIN watch_notes w ON w.fato_id = j.fato_id
+UNION ALL
+SELECT n.fato_id, n.pessoa, n.filme_id, n.data, n.fonte, n.sessao, n.nota,
+       CASE WHEN n.assistida <> '' THEN n.assistida
+            WHEN n.sessao IS NULL AND n.fonte = 'Stremio'
+             AND n.fato_id LIKE 'vistos:%'
+            THEN n.data END,
+       coalesce(w.rewatched, 0),
+       n.fato_id IN (SELECT fato_id FROM private_facts)
+FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
+WHERE n.tipo = 'nota' AND n.par_a_par = 0
+  AND n.fato_id NOT LIKE 'notas_de_episodios:%';
+
+CREATE VIEW assistidas AS
+WITH dias AS (
+    SELECT pessoa, filme_id, day AS data, min(fonte) AS fonte,
+           max(marcada) AS marcada, min(privada) AS privada
+    FROM watch_facts WHERE day IS NOT NULL GROUP BY pessoa, filme_id, day
+)
+SELECT pessoa, filme_id, data, fonte,
+       CASE WHEN marcada = 1
+              OR row_number() OVER (PARTITION BY pessoa, filme_id ORDER BY data) > 1
+            THEN 1 ELSE 0 END AS reprise,
+       privada
+FROM dias;`,
+  },
+]
 
 export interface DatabaseSchemaStatus {
   readonly status: 'up_to_date' | 'migratable' | 'rebuild_required'

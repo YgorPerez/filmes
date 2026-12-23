@@ -238,7 +238,7 @@ void test('the remote and touch screen keep the browsed order until she accepts 
 })
 
 void test('the Sessões and a Sessão on their way light Sessões, not Início (#2711)', () => {
-  for (const kind of ['sessions', 'session']) {
+  for (const kind of ['sessions', 'session', 'ask']) {
     const next = opening({ kind: 'shelf' }, pageOpening(kind, 'list'))
     assert.equal(next.shape, 'list')
     assert.equal(screenTab(next), 'sessions')

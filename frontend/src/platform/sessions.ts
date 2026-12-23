@@ -1,9 +1,12 @@
 import { attendeeSlugs } from './session-selection'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { homeSessions, homeShelf, type HomeShelf } from './home-sessions'
-import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
+import { openFirst, toTell } from '@filmes/finder/session-list'
+import { sessionRows } from './session-rows'
+import { tellFilms } from './session-tell'
+import type { TellFilm } from '@filmes/finder/tell'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { homeHero, homeRows as clientRows } from '@filmes/finder/home'
 import type {
@@ -565,24 +568,18 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
   }
 }
 
-/** The step of Pedir filme the form was posted from (`passo`, #1504), as
- * a query parameter after `sep` to come back to it; none without one. The
- * page's route checks the step. */
-function stepParam(form: RequestCommand['data'], sep: '?' | '&'): string {
+/** The step of Editar o pedido the form was posted from (`passo`, #1504), as
+ * a query parameter to come back to it; none without one. The page's route
+ * checks the step. */
+function stepParam(form: RequestCommand['data']): string {
   const step = form.step?.trim() || undefined
-  return step && /^[a-z]+$/.test(step) ? `${sep}passo=${step}` : ''
+  return step && /^[a-z]+$/.test(step) ? `&passo=${step}` : ''
 }
 
-/** Back to Nova Sessão with the note `token`, on the step the form was
- * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
- * leave her where she was. */
-function backToStep(
-  form: RequestCommand['data'],
-  token: string | undefined,
-): Result {
-  const note = token ? `?nota=${token}` : ''
-  return destination(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
-}
+/** Back to Pedir filme with the note `token`: a Casa, a Programa or "Ler"
+ * fill the form. */
+const backToForm = (token: string | undefined): Result =>
+  destination(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
 
 /** "Salvar como Programa" (#635): saves the form's Climas and Restrições
  * under the name in `programa-nome`, and goes back to `path` with the form
@@ -610,7 +607,7 @@ async function saveProgramAndBack(
     programs,
   )
   return refused === null
-    ? back('programa=salvo', stepParam(form, '&'))
+    ? back('programa=salvo', stepParam(form))
     : back(`erro=${refused}`)
 }
 
@@ -693,7 +690,7 @@ async function readSentence(
     form: mergeReadFields(draftOf(form), read.fields),
     reading: read.reading,
   })
-  return backToStep(form, token)
+  return backToForm(token)
 }
 
 /** The request Recomendar opens (#1071). A sentence "Ler" did not read
@@ -772,7 +769,7 @@ async function applyHousehold(
     reading: notes.recall(form.note?.trim() || undefined)?.reading,
     ...(name !== undefined && { filled: { by: 'household', name } }),
   })
-  return backToStep(form, token)
+  return backToForm(token)
 }
 
 type HouseholdChoice = Extract<
@@ -831,7 +828,7 @@ async function applyPreset(
     reading: notes.recall(form.note?.trim() || undefined)?.reading,
     ...(preset && { filled: { by: 'preset', name: preset.name } }),
   })
-  return backToStep(form, token)
+  return backToForm(token)
 }
 
 /** `draft` with the Programa on top; a child Programa keeps the child's
@@ -975,8 +972,8 @@ export async function sessionRequestAction(
   )
 }
 
-/** `POST /sessoes/nova/preparar` (#1583): Pedir filme's Resumo posts the
- * form here as it opens, and the Recomendação its Recomendar would open is
+/** `POST /sessoes/nova/preparar` (#1583): Pedir filme posts the
+ * form here once it rests, and the Recomendação its Recomendar would open is
  * computed now, written nowhere, for that open to take. Always 204: a
  * request the form would refuse, or a failed preparation, leaves the open
  * to compute (and refuse) as before. Only a Dono, from this site. */
@@ -1094,6 +1091,10 @@ const appSessions = (viewer: string | null = null) =>
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 const appSessionList = (viewer: string) => sessionList(appSessions(viewer))
+
+/** One Session for the app, as `viewer` sees it. */
+export const appSession = (id: string, viewer: string) =>
+  sessionPage(id, appSessions(viewer))
 
 /** The form's choices for the app, for the logged-in Dono `viewer`. */
 export const appRequestOptions = (viewer: string) =>
@@ -1286,6 +1287,9 @@ export type FeedbackSatisfaction = PersonSatisfactionNow & { name: string }
 /** What a Sessão's Feedback form shows. */
 export type FeedbackPage = FeedbackSession & {
   satisfaction: FeedbackSatisfaction[]
+  /** The posters of the films on the shelf, of the ones that left it and
+   * of the film told (#2958), by IMDb id. */
+  covers?: Readonly<Record<string, TellFilm>>
   /** In a Sessão of séries, the episodes of each show on the shelf and the
    * one the night starts at (#523). */
   shows?: Readonly<Record<string, ShowEpisodes>>
@@ -1649,9 +1653,17 @@ export async function appFeedbackPage(
   if (page === null || page === 'unknown') return page
   return {
     ...page,
+    covers: await coversOf(page),
     quickLinks: await quickLinks(id, page, appQuickReactionLink),
   }
 }
+
+/** The posters of what the form offers, and of `told`. */
+const coversOf = (page: FeedbackSession, told: string | null = null) =>
+  tellFilms(appEngine(), [
+    ...[...page.recommendation, ...page.earlier].map((film) => film.id),
+    ...(told === null ? [] : [told]),
+  ])
 
 /** The Como foi link of each Presente but the Dono who looks, and only
  * those `wanted` lets through; none without the site's origin. */
@@ -1701,6 +1713,7 @@ export async function appFeedbackCorrection(
     ...correction,
     page: {
       ...correction.page,
+      covers: await coversOf(correction.page, correction.film),
       quickLinks: await quickLinks(
         id,
         correction.page,
@@ -2271,27 +2284,12 @@ export const appShelfPage = (
   request: { slug: string; cursor: number; size: number },
 ) => shelfPageView(appEngine(), person, request)
 
-/** Rows name the first three recommendations or the film actually watched. */
-export async function appSessionRows(viewer: string) {
+/** What `/sessoes` lists for the logged-in Dono `viewer` (#2981), the ones
+ * not told first; `pendingOnly`, the ones its notice counts. Null when the
+ * engine could not list them. */
+export async function appSessionRows(viewer: string, pendingOnly = false) {
   const sessions = await appSessionList(viewer)
   if (!sessions) return null
-  const visible = sessions.map((s) =>
-    s.open ? s.recommendation.slice(0, 3) : s.chosen ? [s.chosen] : [],
-  )
-  const films = visible.flat().map((f) => f.id)
-  const fractions = await playbackFractions(appEngine(), viewer, films)
-  const ids = new Set(Object.keys(fractions))
-  if (!ids.size) return sessions
-  const covers = await homeShelf(appEngine()).covers([...ids])
-  return sessions.map((session, index) => ({
-    ...session,
-    posters: visible[index]
-      .filter((f) => ids.has(f.id))
-      .map((f) => ({
-        id: f.id,
-        title: f.title ?? '',
-        src: covers[f.id],
-        fraction: fractions[f.id],
-      })),
-  }))
+  const rows = await sessionRows(appEngine(), sessions, viewer)
+  return openFirst(pendingOnly ? toTell(rows) : rows)
 }

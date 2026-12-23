@@ -302,6 +302,31 @@ test('only personal history groups episodes and accepts corrections from local s
   })
 })
 
+test('TV: a Lista made from a card holds its title, and Listas gives the first posters of each (#2986)', async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const post = (action: string, data: Record<string, unknown>) =>
+    api(action, deviceToken, { person: 'bruno', ...data })
+  const made = await post('lista-criar', {
+    title: 'Para o domingo',
+    film: 'tt9000102',
+  })
+  expect(made.status).toBe(200)
+  const { id } = (await made.json()) as { id: string }
+  const { profile } = (await (
+    await post('perfil', { personal: true })
+  ).json()) as { profile: ProfileView }
+  expect(profile.lists.find((list) => list.id === id)).toMatchObject({
+    title: 'Para o domingo',
+    visibility: 'private',
+    items: [{ film: 'tt9000102' }],
+  })
+  expect(profile.listCovers).toHaveProperty('tt9000102')
+  for (const film of [7, 'x'.repeat(40)])
+    expect((await post('lista-criar', { title: 'Outra', film })).status).toBe(
+      400,
+    )
+})
+
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
   const { api, partial } = await protectedPair(useFixture())
   for (const action of ['lista-criar', 'lista-salvar']) {

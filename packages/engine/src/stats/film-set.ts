@@ -16,9 +16,10 @@ import { readFilmList, readFilmLists, type FilmList } from '../social/lists.ts'
 import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
 // The film set of the Estatísticas (#610, map #586): the period picks the films and the viewings a section counts, and every
-// section reads only that. All time, the films are her distinct Já vistos and the repeats every Reprise she has. A year
-// (#614) is her Assistidas of that year: the films are the distinct ones, and every viewing after a film's first in the year
-// is a repeat, so a Reprise of a film first seen before the year counts its runtime once there. A Lista (#631) narrows
+// section reads only that. All time, the films are her Filmes vistos, those of her Histórico (`watch_facts`, #2959). A year
+// (#614) is her Assistidas of that year: the films are the distinct ones. In both, every viewing after a film's first in the
+// period is a repeat, so films and repeats together are the Vezes, and a Reprise of a film first seen before the year counts
+// its runtime once there. A Lista (#631) narrows
 // either to its films. The public set (#630) leaves out what only her "só eu" watches give (an app watch's, #1742, a former
 // Diário entry's among them, or a Sessão's she hid, map #1740: `private_facts`): those Assistidas, and the films only they
 // make Já vistos.
@@ -66,13 +67,9 @@ export const IS_SHOW = `EXISTS (SELECT 1 FROM filmes s
   WHERE s.id = filme_id AND s.kind = 'show')`
 
 /** `?2` is 1 for the public set. */
-const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM private_facts))
+const SEEN = `SELECT DISTINCT filme_id FROM watch_facts WHERE pessoa = ?1
+  AND NOT (?2 AND privada)
   AND ${NOT_SHOW} ORDER BY filme_id`
-
-const REPEATS = `SELECT filme_id FROM assistidas WHERE pessoa = ?1 AND reprise
-  AND NOT (?2 AND privada) AND ${NOT_SHOW}
-  ORDER BY data, filme_id`
 
 /** The Assistidas of `?2`'s year (all when null); `?3` is 1 for public. */
 const VIEWINGS = `SELECT filme_id, data, reprise FROM assistidas
@@ -97,7 +94,7 @@ const allViewings = (
   )
 
 /** Distinct films of the viewings, and every viewing after a film's first. */
-const ofYear = (viewings: ReadonlyArray<Viewing>) => {
+const byFilm = (viewings: ReadonlyArray<Viewing>) => {
   const films = new Set<string>()
   const repeats: Array<string> = []
   for (const { film } of viewings)
@@ -118,15 +115,12 @@ export const filmSet = (
     const open = audience === 'public' ? 1 : 0
     const viewings = yield* allViewings(db, person, year, open)
     const base = { person, audience, year, viewings, within: null }
-    if (year !== null) return { ...base, ...ofYear(viewings) }
-    const ids = (sql: string) =>
-      Effect.map(db.all(sql, person, open), (rows) =>
-        rows.map((row) => text(row, 'filme_id')),
-      )
-    const [films, repeats] = yield* Effect.all([ids(SEEN), ids(REPEATS)], {
-      concurrency: 'unbounded',
-    })
-    return { ...base, films, repeats }
+    const dated = byFilm(viewings)
+    if (year !== null) return { ...base, ...dated }
+    const films = (yield* db.all(SEEN, person, open)).map((row) =>
+      text(row, 'filme_id'),
+    )
+    return { ...base, films, repeats: dated.repeats }
   })
 
 /** The set with only `films`: a Lista's films she saw in the period, and

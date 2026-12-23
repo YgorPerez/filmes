@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
   exportRatings,
+  importLetterboxd,
   block,
   setShowHistory,
   setProfilePublic,
@@ -617,7 +618,7 @@ test('Entrada pessoal: her Feed and the Resenhas, as the site builds them; a Blo
     account,
   })
   if (mine.exitCode !== 0) throw new Error('no feed')
-  const page = await read<FeedView>('feed')
+  const page = await read<FeedView>('feed?blocos=1')
   expect(page.items).toHaveLength(mine.output.items.length)
   const watch = page.items.find((item) => item.kind === 'watch')
   expect(watch).toMatchObject({
@@ -652,12 +653,113 @@ test('Entrada pessoal: her Feed and the Resenhas, as the site builds them; a Blo
 
   const blocked = await engine.run(block({ handle: 'bruno' }), ana)
   if (blocked.exitCode !== 0) throw new Error('no block')
-  expect((await read<FeedView>('feed')).items).toEqual([])
+  expect((await read<FeedView>('feed?blocos=1')).items).toEqual([])
   expect(
     (await read<WriteupsView>('resenhas')).items.some(
       (item) => item.watch.film === 'tt9000101',
     ),
   ).toBe(false)
+})
+
+test('Entrada pessoal: a Finder that asks for blocks gets them and their films by page; an older one, the items it knows (#2960)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const more = await engine.run(
+    personSeen({
+      person: ana.owner,
+      film: 'tt9000102',
+      source: 'página do filme',
+      watched: '2026-11-17',
+    }),
+    ana,
+  )
+  if (more.exitCode !== 0) throw new Error('no watch')
+  const read = async (path: string) => {
+    const response = await ask(path, bearer('phone'))
+    expect(response.status).toBe(200)
+    return (await response.json()) as Record<string, unknown>
+  }
+
+  const id = 'semana-2026-11-16'
+  const films = [{ film: 'tt9000101', rating: 9 }, { film: 'tt9000102' }]
+  const asked = (await read('feed?blocos=1')) as unknown as FeedView
+  expect(asked.items).toMatchObject([
+    {
+      kind: 'block',
+      id,
+      target: `watches:${ana.owner}.${id}`,
+      person: { handle: ana.owner, name: 'Ana' },
+      films: 2,
+      watches: films,
+      counts: { hearts: 0, comments: 0, hearted: false },
+    },
+  ])
+  // An item says what an old Finder draws: each film, alone.
+  expect(await read('feed')).toMatchObject({
+    items: [
+      { kind: 'watch', watch: { film: 'tt9000101' } },
+      { kind: 'watch', watch: { film: 'tt9000102' } },
+    ],
+  })
+
+  const page = `bloco?de=${ana.owner}&id=${id}`
+  expect(await read(page)).toMatchObject({
+    author: { handle: ana.owner, name: 'Ana' },
+    block: { id, films: 2, watches: films, next: null },
+  })
+  for (const bad of [`${page}x`, `${page}&antes=`, 'bloco?de=../x&id=' + id])
+    expect((await ask(bad, bearer('phone'))).status).toBe(400)
+
+  const blocked = await engine.run(block({ handle: 'bruno' }), ana)
+  if (blocked.exitCode !== 0) throw new Error('no block')
+  expect((await ask(page, bearer('phone'))).status).toBe(404)
+})
+
+test('Entrada pessoal: an older Finder gets the films of an import as one import (#2960)', async () => {
+  const fixture = useFixture()
+  const { engine, account, ask, bearer } = await signedIn({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_TMDB_CHAVE: 'chave-de-teste',
+      FILMES_GRAVACOES: RECORDINGS,
+    },
+  })
+  const ana = await anaFollowed(engine, account)
+  const imported = await engine.run(
+    importLetterboxd({
+      person: ana.owner,
+      original: 'letterboxd-ana.zip',
+      content: zipOf([
+        [
+          'diary.csv',
+          'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+            '2024-07-02,Maré Baixa,2015,https://boxd.it/d2,,,,2024-07-01\n' +
+            '2025-01-05,Rio Abaixo,2014,https://boxd.it/d3,3,,,2025-01-04\n',
+        ],
+      ]),
+      author: { name: 'Teste', email: 'teste@example.org' },
+    }),
+    ana,
+  )
+  if (imported.exitCode !== 0) throw new Error('no import')
+  const read = async (path: string) =>
+    (await (await ask(path, bearer('phone'))).json()) as { items: unknown[] }
+
+  expect((await read('feed?blocos=1')).items).toContainEqual(
+    expect.objectContaining({ kind: 'block', films: 2, source: 'letterboxd' }),
+  )
+  expect((await read('feed')).items).toContainEqual(
+    expect.objectContaining({
+      kind: 'imports',
+      source: { kind: 'letterboxd' },
+      day: '2025-01-04',
+      watches: [
+        expect.objectContaining({ title: 'Rio Abaixo' }),
+        expect.objectContaining({ title: 'Maré Baixa' }),
+      ],
+    }),
+  )
 })
 
 /** A POST of the phone, as her Conta. */
@@ -888,7 +990,10 @@ async function moreWatches(
         person: as.owner,
         film,
         source: 'página do filme',
-        watched: `2026-10-${String(index + 1).padStart(2, '0')}`,
+        // A week each, so each is an item of the Feed (#2960).
+        watched: new Date(Date.UTC(2026, 0, 1 + 7 * index))
+          .toISOString()
+          .slice(0, 10),
         text: 'Mais um.',
       }),
       as,
@@ -1160,7 +1265,7 @@ test('a lost create response reopens the same private list and a stale delete sh
   const edit = {
     person: 'bruno',
     id: crypto.randomUUID(),
-    ...newList('Na viagem'),
+    ...newList('Na viagem', 'tt9000102'),
   }
   const send = async (body: unknown) =>
     (await (await act(ask, 'editar', body)).json()) as Answer
@@ -1174,6 +1279,8 @@ test('a lost create response reopens the same private list and a stale delete sh
       ).json()) as ListView
     ).list
   const list = await open()
+  // Made from a card's sheet, it starts with the card's title (#2986).
+  expect(list.items).toMatchObject([{ film: 'tt9000102', note: null }])
   const remove = {
     id: crypto.randomUUID(),
     person: 'bruno',

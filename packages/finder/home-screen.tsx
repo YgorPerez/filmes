@@ -22,6 +22,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
     downloads,
     homeResume,
     household,
+    askFilm,
     library,
     marks,
     navigation,
@@ -128,6 +129,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
         chooser={screen.chooser.name}
         attendees={screen.viewers.map((v) => v.name)}
         openSession={openSession}
+        ask={() => askFilm(screen)}
         repeatSession={async (id) =>
           openSession(await (await sessionAccess(screen)).again(id))
         }

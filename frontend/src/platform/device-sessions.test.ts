@@ -8,7 +8,9 @@ import {
   watchlistAdd,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
+import type { SessionListed } from '@filmes/finder/personal'
 import type { SessionView } from '@filmes/finder/session-view'
+import type { TellForm } from '@filmes/finder/tell'
 import {
   useFixture,
   type Fixture,
@@ -76,6 +78,53 @@ test('the paired phone needs the second profile PIN for session reads and feedba
   ).toMatchObject({ rating: null })
 })
 
+test('the Casa tells how a Sessão went for everyone, only with every PIN open (#2958)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  sessionAuth()
+  const unlocked = await complete('0456')
+  const opened = await api('sessao', unlocked, { attendees: ['bruno', 'iara'] })
+  const { session, films } = (await opened.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  const body = { session, person: 'iara' }
+  const read = async () =>
+    (await (
+      await api('sessao-contar', unlocked, { ...body, form: true })
+    ).json()) as TellForm
+  const told = {
+    film: films[1]!.id,
+    answers: [
+      { person: 'bruno', rating: 6 },
+      { person: 'iara', rating: 9 },
+    ],
+  }
+  expect(
+    (await api('sessao-contar', partial, { ...body, form: true })).ok,
+  ).toBe(false)
+  expect((await api('sessao-contar', partial, { ...body, told })).ok).toBe(
+    false,
+  )
+  // Nobody is "Você" on the room's screen, and no signed link goes to it.
+  const open = await read()
+  expect(open.people).toEqual([
+    { person: 'bruno', name: 'Bruno' },
+    { person: 'iara', name: 'Iara' },
+  ])
+  expect(open).not.toHaveProperty('links')
+  expect((await api('sessao-contar', unlocked, { ...body, told })).status).toBe(
+    200,
+  )
+  expect(await read()).toMatchObject({
+    told: true,
+    film: { id: films[1]!.id },
+    people: [
+      { person: 'bruno', rating: 6 },
+      { person: 'iara', rating: 9 },
+    ],
+  })
+})
+
 test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, with no Evidence', async () => {
   const { call, read } = await casaSessions(useFixture())
   const opened = await call('sessao', { attendees: ['bruno', 'iara'] })
@@ -100,6 +149,12 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card).not.toHaveProperty('predicted')
     expect(card).not.toHaveProperty('seen')
     expect(card).not.toHaveProperty('lines')
+    // The room's row says what anyone may read: no one's taste (#2957).
+    expect(card).not.toHaveProperty('why')
+    expect(Object.keys(card.reason ?? { text: '' })).toEqual(['text'])
+    expect(card.groupTitle?.reasons.join(' · ')).toContain(
+      card.reason?.text ?? '',
+    )
     expect(card.groupTitle?.reasons).toContain(
       'Passou pelas restrições da Sessão.',
     )
@@ -110,6 +165,7 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card.groupTitle).not.toHaveProperty('you')
     expect(card.groupTitle).not.toHaveProperty('lines')
   }
+  expect(view.cards.some((card) => card.reason)).toBe(true)
   expect(view.invite?.code).toMatch(/^[A-Z2-9]{6}$/)
   expect(view.invite?.url).toContain('/participar?')
   expect(await read({ session, revision: view.revision })).toEqual({
@@ -158,6 +214,19 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect(
     await (await call('sessoes', { includeTold: true })).json(),
   ).toMatchObject({ sessions: [{ id: session, told: true }] })
+  // The room's list names everyone, with the stars given so far (#2981).
+  const { sessions } = (await (
+    await call('sessoes', { includeTold: true })
+  ).json()) as { sessions: SessionListed[] }
+  expect(sessions[0]!.row).toMatchObject({
+    chosen: true,
+    films: [{ id: film, title: after.tonight!.title }],
+    people: [
+      { person: 'bruno', name: 'Bruno' },
+      { person: 'iara', name: 'Iara', rating: 8 },
+    ],
+  })
+  expect(sessions[0]!.row).not.toHaveProperty('household')
   expect(await (await tell('iara')).json()).toMatchObject({ film, rating: 8 })
   expect(await (await tell('bruno')).json()).toMatchObject({
     film,
@@ -526,9 +595,13 @@ test('Pedir filme reopens with the same visible request from words or the guide 
   })
   expect(refined.cards).toHaveLength(1)
   expect(refined.request).toContain('leve')
-  expect(
-    (await call('sessao', { attendees, guide: { duracao: ['-1'] } })).status,
-  ).toBe(400)
+  // A refusal about a field is said there (#2956): the app hears its code.
+  const refused = await call('sessao', {
+    attendees,
+    guide: { duracao: ['-1'] },
+  })
+  expect(refused.status).toBe(200)
+  expect(await refused.json()).toEqual({ films: [], refused: 'duracao' })
   expect(
     (await call('sessao', { attendees, guide: { casa: ['outra'] } })).status,
   ).toBe(400)

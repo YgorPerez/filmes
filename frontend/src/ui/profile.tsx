@@ -1,10 +1,10 @@
+import { reactionsSubmit } from '#/content/reactions'
 import { AccountAdministration } from '@filmes/finder/administration'
 import {
   followSubmit,
   profileSwitchSubmit,
   showHistorySubmit,
   moderationActionSubmit,
-  reactionsSubmit,
 } from '#/content/lists'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import { buttonClass } from './ds/button-class'
@@ -1269,9 +1269,11 @@ export function ProfileScreen({
       />
       {favorites}
       {lists}
-      {lists === undefined && profile.counts.history === 0 && (
-        <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
-      )}
+      {lists === undefined &&
+        !profile.counts.history &&
+        !profile.counts.shows && (
+          <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
+        )}
       {history}
     </SocialPage>
   )
@@ -1300,7 +1302,7 @@ function Counts({ profile }: { profile: PublicProfile }) {
   return (
     <ul aria-label={counts.label} className="grid grid-cols-4 gap-2 font-ui">
       <li>
-        <Tile text={counts.history(profile.counts.history)} href="#historico" />
+        <Tile text={counts.watched(profile.counts.watched)} href="#historico" />
       </li>
       <li>
         <Tile text={counts.lists(profile.counts.lists)} href="#listas" />

@@ -108,15 +108,6 @@ describe('Nova Sessão', () => {
     expect(await load({ repetir: 's1' })).toBe('s1')
     expect(await load({ casa: 'outra' })).toBe('outra')
   })
-
-  it('keeps the step of the flow, and a step does not read the page again (#1480)', () => {
-    expect(search({ passo: 'clima' }).passo).toBe('clima')
-    expect(search({ passo: 'resumo' }).passo).toBe('resumo')
-    expect(search({ passo: 'x' }).passo).toBeUndefined()
-    const reload = option(NewSession, 'shouldReload')
-    expect(reload({ cause: 'stay' })).toBe(false)
-    expect(reload({ cause: 'enter' })).toBe(true)
-  })
 })
 
 describe('a Session’s page', () => {

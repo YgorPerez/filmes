@@ -3,7 +3,8 @@
 // target per Pessoa and film whatever marks it (an import, a Nota, a Sessão), so a re-import or a new Nota keeps its
 // Curtidas and comments. `imports:olga.letterboxd.2023-03-12` is the day of one import in her Histórico (#1747, map #1740):
 // the watches the import brought for that day, one item of the Feed. The day is `r<day>` for the ones without a day,
-// gathered by the day they entered.
+// gathered by the day they entered. The Feed gathers more than a day since #2960 and names only its blocks,
+// `watches:olga.semana-2026-11-16` (`watch-blocks.ts`); an import day keeps its page, its Curtidas and comments.
 
 /** The target of her watched mark of `film`. */
 export const watchedTarget = (handle: string, film: string) =>
@@ -38,8 +39,27 @@ export const importDayTargetParts = (
   return match === null ? null : { handle: match[1] ?? '', id: match[2] ?? '' }
 }
 
+/** A Feed block's id (`watch-blocks.ts`): an import of hers, or a week. */
+export const BLOCK_ID = /^(?:semana|import-[a-z]+)-\d{4}-\d{2}-\d{2}$/
+
+/** The target of her Feed block `id`. */
+export const blockTarget = (handle: string, id: string) =>
+  `watches:${handle}.${id}`
+
+/** The Pessoa and the block of a Feed block's target, or `null`. */
+export const blockTargetParts = (
+  target: string,
+): { readonly handle: string; readonly id: string } | null => {
+  const match = /^watches:([0-9a-z-]+)\.([0-9a-z-]+)$/.exec(target)
+  const [, handle, id] = match ?? []
+  return handle === undefined || id === undefined || !BLOCK_ID.test(id)
+    ? null
+    : { handle, id }
+}
+
 /** The Pessoa whose Histórico the target points at, or `null`. */
 export const historyTargetOwner = (target: string): string | null =>
   watchedTargetParts(target)?.handle ??
   importDayTargetParts(target)?.handle ??
+  blockTargetParts(target)?.handle ??
   null

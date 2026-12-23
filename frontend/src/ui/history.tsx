@@ -6,6 +6,7 @@ import {
   episodeLabel,
   type HistorySeries,
 } from '@filmes/finder/social-views'
+import { seenText, type SeenCounts } from '@filmes/finder/seen-words'
 import { removeEpisode } from '#/content/film-page'
 import { myHistoryQuery } from './social-queries'
 import { brDay } from '#/content/form-fields'
@@ -56,7 +57,7 @@ const HISTORY_ROW = 132
 export type HistoryView = {
   series?: readonly HistorySeries[]
   items: readonly HistoryCard[]
-  total: number
+  counts: SeenCounts
   /** Whether a page comes after the last one read. */
   more: boolean
 }
@@ -106,7 +107,7 @@ export function HistoryScreen({
       ) : (
         <>
           <p className="text-meta text-ink-2 tabular-nums">
-            {WATCH_HISTORY.count(history.total)}
+            {seenText(history.counts)}
           </p>
           <HistoryList history={history} more={more} own />
         </>
@@ -140,9 +141,9 @@ export function ProfileHistory({
         className="mb-2 flex items-baseline justify-between gap-2 px-1 text-overline text-fg-2 uppercase"
       >
         {WATCH_HISTORY.section.title}
-        {history.total > 0 && (
+        {history.items.length > 0 && (
           <span className="text-caption normal-case tabular-nums">
-            {WATCH_HISTORY.count(history.total)}
+            {seenText(history.counts)}
           </span>
         )}
       </h2>

@@ -33,7 +33,13 @@ import type {
 } from '@filmes/engine'
 import { capitalized, DJ_PANEL } from './household-settings'
 import { WATCH } from './service-ids'
-import { starsLabel } from '@filmes/finder/stars'
+import {
+  ASK_FILM,
+  ASK_GROUPS,
+  timeOf,
+  type AskGroup,
+} from '@filmes/finder/ask-words'
+import { TELL } from '@filmes/finder/tell'
 import type { SessionLinkView } from '#/platform/session-link'
 import { openStorage } from './billboard-marks'
 import { listed as inWords } from './dates'
@@ -73,25 +79,6 @@ type PresetSummaryFields = {
   readonly onlyOurs?: object
   /** The Painel's steps off the default, by slider (#505). */
   readonly panel?: Readonly<Record<string, number>>
-}
-
-/** "2h", "1h50", "90min"; null with no minutes. */
-export const timeOf = (minutes: number | undefined) => {
-  if (minutes === undefined || !(minutes > 0)) return null
-  const hours = Math.floor(minutes / 60)
-  return hours > 0
-    ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
-    : `${minutes}min`
-}
-
-/** The minutes a time typed says: "100", "1h40", "1h", "1:40", "45min";
- * null when it says none (#1424). */
-export function minutesOf(text: string): number | null {
-  const bare = text.toLowerCase().replace(/\s+/gu, '')
-  const plain = /^(\d+)(?:min|m)?$/u.exec(bare)
-  if (plain) return Number(plain[1])
-  const hours = /^(\d+)(?:h|:)(?:(\d{1,2})(?:min|m)?)?$/u.exec(bare)
-  return hours ? Number(hours[1]) * 60 + Number(hours[2] ?? 0) : null
 }
 
 /** "até 2h", "pelo menos 1h30" (#540), "de 1h30 a 2h"; null with no
@@ -184,17 +171,14 @@ export const REQUEST_STEPS = {
   next: 'Continuar',
   /** The last step's way on: to the summary. */
   toSummary: 'Ver o resumo',
-  /** Every step's way out: the defaults for the steps left. */
-  now: 'Recomendar já',
   /** The summary's word for a step left as it was. */
   any: 'Tanto faz',
-  /** The line on the step she stays on once a chip filled the steps
-   * (#1504). */
+  /** The line under the chip that filled the request (#1504). */
   filled: {
     household: (name: string) =>
-      `${name} preencheu os passos. Siga para conferir ou mudar.`,
+      `${name} preencheu o pedido. Confira ou mude o que quiser.`,
     preset: (name: string) =>
-      `O Programa ${name} preencheu os passos. Siga para conferir ou mudar.`,
+      `O Programa ${name} preencheu o pedido. Confira ou mude o que quiser.`,
   },
   steps: {
     quem: {
@@ -274,7 +258,7 @@ export const REQUEST_STEPS = {
         : 'Puxa a lista para esse lado; não tira filme.'
     },
     chips: 'Climas',
-    hint: 'Um toque puxa, outro é nada de, três voltam ao normal.',
+    hint: ASK_FILM.moodHint,
     stateOf: (mood: string, state: 'include' | 'exclude') =>
       state === 'include' ? mood : `nada de ${mood}`,
     only: 'Só esses climas',
@@ -283,11 +267,9 @@ export const REQUEST_STEPS = {
     /** The summary's line with the switch on: "só leve e pra rir". */
     onlyLine: (moods: readonly string[]) => `só ${inWords(moods)}`,
   },
-  /** The first step's ways to fill the rest at once. */
-  shortcuts: {
-    title: 'Ou vá direto',
-    lead: 'Uma frase, um Programa ou uma Casa preenchem os passos.',
-  },
+  /** The ways to fill the request at once (#2956). */
+  shortcuts: 'Preencher com uma frase ou um Programa',
+  clear: 'Limpar',
   summary: {
     title: 'Resumo da noite',
     lead: 'Toque numa linha para mudar.',
@@ -361,6 +343,25 @@ export function stepEnter(flow: StepFlow) {
         ?.click()
     else flow.next()
   }
+}
+
+/** Enter in a field of Pedir filme never opens the Session half filled: in
+ * the sentence it reads it, in a Programa's name it saves it, and the
+ * searches keep their own (#2956). */
+export function askEnter(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key !== 'Enter') return
+  const target = event.target as HTMLElement
+  if (!(target instanceof HTMLInputElement)) return
+  if (target.name === 'buscar' || target.name === 'pessoa-nova') return
+  if (target.getAttribute('role') === 'combobox') return
+  event.preventDefault()
+  const button = { pedido: 'ler', 'programa-nome': 'salvar-programa' }[
+    target.name
+  ]
+  if (button)
+    target.form
+      ?.querySelector<HTMLButtonElement>(`button[name="${button}"]`)
+      ?.click()
 }
 
 // The Década of Pedir filme's Gênero e época step (#1506, #1531, map #1503) is the list filters' decades
@@ -634,17 +635,12 @@ export function requestOf(data: FormData, extras: NightExtras): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-// Pedir filme step by step (#1480, map #1209): the request's form as twelve questions, one per screen, then the
+// The request step by step (#1480, map #1209), Editar o pedido's alone since #2956: the request's form as twelve questions, one per screen, then the
 // summary, a line per step (#1531, map #1503: every Galeria filter but the order has a step, and there is no
 // Ajustar). The steps are only where a field shows: every field is still the one form's, under the name it always
 // posted, so the summary of Editar o pedido (#1481) reads the same lines from its own form.
 
-export {
-  STEPS,
-  isStepScreen,
-  type Step,
-  type StepScreenId,
-} from '#/content/session-request'
+export { STEPS, type Step, type StepScreenId } from '#/content/session-request'
 
 /** The screen after `screen`, and the one before; null at either end. */
 export const nextOf = (screen: StepScreenId): StepScreenId | null =>
@@ -812,36 +808,81 @@ function similarLine(data: FormData, context: StepContext): string[] {
   ].filter((item): item is string => item !== null)
 }
 
+/** What each step asks, as the form holds it, an item each. */
+function stepItems(
+  data: FormData,
+  context: StepContext,
+): Record<Exclude<Step, 'quem' | 'tipo' | 'tempo'>, readonly string[]> {
+  return {
+    clima: climaLine(data),
+    parecido: similarLine(data, context),
+    onde: whereOf(data, context),
+    limites: limitsLine(data),
+    genero: eraLine(data, context),
+    origem: originLine(data, context),
+    tags: [
+      ...(context.tags ?? []),
+      ...filtersIn(data, ['tags'], context).filter((tag) =>
+        tag.startsWith(ADJUST.excluded('')),
+      ),
+    ],
+    painel: context.panel ?? [],
+    grupo: choicesOf(data),
+  }
+}
+
+const joinedItems = (items: readonly string[]) =>
+  items.length === 0 ? null : items.join(' · ')
+
 /** Each step's line in the summary, as the form holds it: what was asked,
  * or null when the step was left as "tanto faz". */
 export function stepLines(
   data: FormData,
   context: StepContext,
 ): Record<Step, string | null> {
-  const joined = (items: readonly string[]) =>
-    items.length === 0 ? null : items.join(' · ')
+  const items = stepItems(data, context)
   return {
     quem: whoOf(data, context),
     tipo: SESSIONS.form.kinds[data.get('tipo') === 'serie' ? 'serie' : 'filme'],
-    clima: joined(climaLine(data)),
-    parecido: joined(similarLine(data, context)),
-    onde: joined(whereOf(data, context)),
+    clima: joinedItems(items.clima),
+    parecido: joinedItems(items.parecido),
+    onde: joinedItems(items.onde),
     tempo:
       durationOf(
         Number(data.get('duracao')),
         Number(data.get('duracao-min')),
       ) || null,
-    limites: joined(limitsLine(data)),
-    genero: joined(eraLine(data, context)),
-    origem: joined(originLine(data, context)),
-    tags: joined([
-      ...(context.tags ?? []),
-      ...filtersIn(data, ['tags'], context).filter((tag) =>
-        tag.startsWith(ADJUST.excluded('')),
-      ),
-    ]),
-    painel: joined(context.panel ?? []),
-    grupo: joined(choicesOf(data)),
+    limites: joinedItems(items.limites),
+    genero: joinedItems(items.genero),
+    origem: joinedItems(items.origem),
+    tags: joinedItems(items.tags),
+    painel: joinedItems(items.painel),
+    grupo: joinedItems(items.grupo),
+  }
+}
+
+/** Mais ajustes of Pedir filme (#2956): each group's line, null when
+ * nothing in it was set, and how many are set in all. "Só filmes que
+ * ninguém viu" comes on, so it is in the line and not in the count; the
+ * shortest time is a limit here. */
+export function askMore(
+  data: FormData,
+  context: StepContext,
+): { lines: Record<AskGroup, string | null>; set: number } {
+  const items = stepItems(data, context)
+  const least = durationOf(undefined, Number(data.get('duracao-min')))
+  const groups = {
+    ...items,
+    limites: least ? [...items.limites, least] : items.limites,
+  }
+  const { unseen } = SESSIONS.form.night
+  return {
+    lines: Object.fromEntries(
+      ASK_GROUPS.map((group) => [group, joinedItems(groups[group])]),
+    ) as Record<AskGroup, string | null>,
+    set: ASK_GROUPS.flatMap((group) => groups[group]).filter(
+      (item) => item !== unseen,
+    ).length,
   }
 }
 
@@ -1060,7 +1101,7 @@ export const FEEDBACK = {
   unavailable: 'Não deu para abrir a Sessão. O erro ficou registrado.',
 
   form: {
-    title: 'Contar como foi',
+    title: TELL.title,
     unknown: 'Não encontrei essa Sessão.',
     unknownLead: 'O endereço pode estar errado, ou a Sessão é de outro Dono.',
     /** The Session was told already (#272): what they saw, and the way to
@@ -1073,31 +1114,25 @@ export const FEEDBACK = {
     toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
-    correct: 'Corrigir o que contei',
-    correctTitle: 'Corrigir o que contei',
-    correctLead:
-      'Mude o que precisar e grave. No Trakt, só muda o que você mudou.',
-    correctSubmit: 'Gravar a correção',
+    correct: TELL.correct,
+    correctTitle: TELL.correct,
+    correctSubmit: TELL.correctSubmit,
     toList: 'Ver Sessões',
-    label: 'Contar como foi',
+    label: TELL.title,
     /** Said to one when the Session had one Presente (#272). */
-    film: (alone: boolean) =>
-      alone ? 'O que você viu?' : 'O que vocês viram?',
-    other: 'Outro filme',
+    film: TELL.film,
+    /** Brings the posters back over the film chosen (#2958). */
+    change: TELL.change,
+    other: TELL.other(false),
     /** The films that left the shelf in a redo (#272), under one folded
      * line (#1036, #1452). */
-    earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
-    search: 'Título ou ID do IMDb',
-    nothing: (alone: boolean) => (alone ? 'Não vi nada' : 'Não vimos nada'),
-    reactions: (alone: boolean) =>
-      alone ? 'O que você achou?' : 'O que cada um achou?',
-    /** Alone, nothing about the others (#346). */
-    reactionsLead: (alone: boolean) =>
-      alone
-        ? 'Toque nas estrelas para dar a sua nota. Sem reação, o filme fica só como Já visto.'
-        : 'Toque nas estrelas para dar a nota. Para os outros, a nota ou só se gostou. Sem reação, o filme fica só como Já visto.',
+    earlierFolded: TELL.earlier,
+    search: TELL.search,
+    nothing: TELL.nothing,
+    reactions: TELL.reactions,
+    reactionsLead: 'Sem nota, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
-    you: 'Você',
+    you: TELL.you,
     ownRatingLabel: 'Sua nota',
     ownComment: 'Seu comentário',
     reaction: 'Reação',
@@ -1106,32 +1141,20 @@ export const FEEDBACK = {
     /** Folds the Relato under the Nota: one scale per row (#1074). */
     noRatingKnown: 'não sei a nota',
     /** Her own Nota from Como foi, kept as hers (#1074). */
-    theirOwn: (name: string, rating: number) =>
-      `${name} deu ${starsLabel(rating)} pelo Como foi.`,
+    theirOwn: TELL.theirOwn,
     /** Another film chosen over a Feedback Como foi wrote (#1452): only
      * the form counts (#1074), so her Nota goes. `film` is the film she
      * rated, when the shelf has it; `chosen`, what the form records. */
-    dropsTheirOwn: (
-      name: string,
-      rating: number,
-      film: string | null,
-      chosen: string,
-    ) =>
-      `${name} deu ${starsLabel(rating)}${film ? ` a ${film}` : ''} pelo Como foi; gravar com ${chosen} apaga essa nota.`,
+    dropsTheirOwn: TELL.dropsTheirOwn,
     /** What the form records when no title is at hand: "outro filme". */
     anotherFilm: 'outro filme',
     ratingLabel: (name: string) => `Nota de ${name}`,
     reports: 'Relato',
     comment: 'Comentário',
     openComment: 'comentar',
-    submit: 'Gravar e fechar a Sessão',
-    submitting: 'Salvando…',
-    /** Under Gravar while no film is marked (#1358): it stays off. */
-    pickFirst: (alone: boolean) =>
-      alone
-        ? 'Escolha o que você viu, ou “Não vi nada”, para gravar.'
-        : 'Escolha o que vocês viram, ou “Não vimos nada”, para gravar.',
-    /** The bar's button asks before it records (#936). */
+    submit: TELL.submit,
+    submitting: TELL.submitting,
+    /** The button asks before it records (#936). */
     confirm: 'Gravar e fechar a Sessão?',
     confirmLead:
       'Depois de gravar, a Sessão fecha. Se algo sair errado, “Corrigir o que contei” troca o que foi gravado.',
@@ -1145,7 +1168,7 @@ export const FEEDBACK = {
   /** A Sessão of séries (#523): what the Contar says of a show and its
    * episodes where it says film. */
   show: {
-    other: 'Outra série',
+    other: TELL.other(true),
     episode: (alone: boolean) =>
       alone ? 'Até qual episódio você viu?' : 'Até qual episódio vocês viram?',
     episodeLead: (alone: boolean) =>
@@ -1155,10 +1178,8 @@ export const FEEDBACK = {
     episodeLabel: 'Último episódio visto',
     episodeOption: (code: string | null, title: string) =>
       code === null ? title : `${code} · ${title}`,
-    reactionsLead: (alone: boolean) =>
-      alone
-        ? 'A nota vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
-        : 'A nota vai para o último episódio. Para os outros, a nota ou só se gostou. Sem reação, os episódios ficam só como vistos.',
+    reactionsLead:
+      'A nota vai para o último episódio. Sem nota, os episódios ficam só como vistos.',
     refusals: {
       filme:
         'Escolha a série que vocês viram, outra série ou “não vimos nada”.',
@@ -1323,7 +1344,6 @@ type StoredControl = {
 
 export type RequestDraft = {
   controls: StoredControl[]
-  step: string
 }
 
 const keyOf = (owner: string) => `filmes-pedido:${owner}`
@@ -1350,16 +1370,13 @@ export function parseRequestDraft(text: string | null): RequestDraft | null {
         typeof control.value === 'string' &&
         (control.checked === undefined || typeof control.checked === 'boolean'),
     )
-    return {
-      controls,
-      step: typeof value.step === 'string' ? value.step : 'quem',
-    }
+    return { controls }
   } catch {
     return null
   }
 }
 
-export const storedRequestDraft = (owner: string): string | null =>
+const storedRequestDraft = (owner: string): string | null =>
   openStorage()?.getItem(keyOf(owner)) ?? null
 
 export function subscribeRequestDraft(listener: () => void): () => void {

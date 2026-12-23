@@ -1,5 +1,6 @@
 import {
   billboard,
+  isPartial,
   pyStrValue,
   readSession,
   sharedTurnOf,
@@ -13,6 +14,7 @@ import {
   type Billboard,
   type Engine,
   type Outcome,
+  type SessionSummary,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import {
@@ -25,7 +27,8 @@ import {
 } from '@filmes/finder/session-view'
 import { billboardEditor } from './billboard-actions'
 import { homeSessions, homeShelf } from './home-sessions'
-import { sessionItem } from './session-item'
+import { sessionItem, type SessionPerson } from './session-item'
+import { sessionRows } from './session-rows'
 import { sessionInvite } from './session-link'
 import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'
@@ -50,7 +53,8 @@ export async function deviceSessionRead(
 ): Promise<Outcome<SessionView | { same: true }>> {
   const read = await engine.run(tvSessionRead(token, session, voter, shared))
   if (read.exitCode !== 0) return read
-  const { billboard, waiting, date, mine, votes, canVote } = read.output
+  const { billboard, waiting, date, mine, votes, canVote, partial } =
+    read.output
   const open = billboard.open && !billboard.tonight?.confirmed
   const view = await sessionView(
     engine,
@@ -58,6 +62,7 @@ export async function deviceSessionRead(
       billboard,
       waiting,
       date,
+      partial,
       invite: open ? await sessionInvite(engine, session) : null,
       canConfirm: mine,
       editor:
@@ -78,12 +83,54 @@ export async function deviceSessionRead(
   }
 }
 
-/** `sessoes`: the open Sessões of the device's Casa. */
-export const deviceSessions = (
+/** A Sessão of the list, an open one with the words of `withOpenWords`. */
+type Named = SessionSummary & {
+  readonly people?: readonly string[]
+  readonly filmTitle?: string
+}
+
+/** The Sessões an app lists, each with its row (#2981). The fields beside
+ * `row` are what the apps from before it read (#2822). */
+export async function listedSessions(
+  engine: Engine,
+  sessions: readonly Named[],
+  people: readonly SessionPerson[],
+  self?: string,
+) {
+  const known = new Map(people.map((p) => [p.person, p]))
+  const rows = await sessionRows(
+    engine,
+    sessions.map((s) => sessionItem(s, known)),
+    self,
+  )
+  return sessions.map((s, index) => {
+    const film = s.chosen ?? s.tonight
+    return {
+      id: s.id,
+      date: s.date,
+      ...(!s.open && { told: true as const }),
+      ...(film && { film }),
+      ...(s.people && { people: s.people }),
+      ...(s.filmTitle && { filmTitle: s.filmTitle }),
+      row: rows[index]!,
+    }
+  })
+}
+
+/** `sessoes`: the Sessões of the device's Casa. */
+export async function deviceSessions(
   engine: Engine,
   token: string,
   includeTold = false,
-) => engine.run(tvSessions(token, includeTold))
+) {
+  const read = await engine.run(tvSessions(token, includeTold))
+  if (read.exitCode !== 0) return read
+  const { sessions, people } = read.output
+  return {
+    exitCode: 0 as const,
+    output: { sessions: await listedSessions(engine, sessions, people) },
+  }
+}
 
 /** Início's Sessões for `person`, the profile chosen on the device `token`
  * of a Casa: only the Casa's, with everyone named. */
@@ -221,7 +268,7 @@ export async function personSessionView(
   person: string,
 ): Promise<Outcome<SessionView>> {
   const [made, read, votes] = await Promise.all([
-    engine.run(billboard({ session: id })),
+    engine.run(billboard({ session: id }), { owner: person }),
     engine.run(readSession(id)),
     engine.run(sessionVotesOf(id, person)),
   ])
@@ -254,8 +301,10 @@ async function personSource(
   const open = model.open && !model.tonight?.confirmed
   return {
     billboard: model,
+    evidence: attends,
     waiting: waitingOf(front),
     date: pyStrValue(front.get('date') ?? ''),
+    partial: isPartial(front),
     invite: open && attends ? await sessionInvite(engine, model.session) : null,
     canConfirm: attends,
     editor:
