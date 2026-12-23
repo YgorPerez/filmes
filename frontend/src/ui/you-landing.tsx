@@ -2,7 +2,7 @@ import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
 import { Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { Avatar } from './ds/avatar'
 import { Updates } from './updates'
 import { InstallRow } from './install-sheet'
@@ -122,7 +122,10 @@ function RecordLinks({
 let previous: { key: string; handle: string; href: string } | undefined
 function useShortcutFocus(handle: string) {
   const router = useRouter()
-  useEffect(() => {
+  // While the next page's code loads, React hides this one, which drops the
+  // focus. Back then shows it again without mounting it, and only a layout
+  // effect runs again there (#3013).
+  useLayoutEffect(() => {
     const key = router.state.location.state.__TSR_key
     if (!key) return
     if (previous && previous.key === key && previous.handle === handle) {
