@@ -17,13 +17,10 @@ import {
   readDefaultsChoices,
   readHouseholdPage,
 } from '#/content/household-collection'
-import {
-  approvalRequest,
-  approvalSearch,
-  householdSearch,
-} from '#/content/session-request'
+import { householdSearch } from '#/content/session-request'
 import { sessionLinkHeaders } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
+import { approvalRequest, type ApprovalSearch } from '#/ui/approval-request'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/outside-shell'
 import { pendingShape } from '#/ui/page-pending'
@@ -38,7 +35,12 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     ...householdCollectionSearch(search),
     ...householdListSearch(search),
     ...showSearch(search),
-    ...approvalSearch(search),
+    // `approvalRequest` checks them: this runs in every page's entry chunk.
+    ...({
+      aparelho: search.aparelho,
+      aprovar: search.aprovar,
+      perfil: search.perfil,
+    } as ApprovalSearch),
   }),
   loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
   loader: async ({ params, deps }) => {

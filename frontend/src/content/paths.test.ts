@@ -174,14 +174,14 @@ describe('paths', () => {
     for (const page of [
       `${casa}${device}&aprovar=ADM-0123ABCDEF#tvs`,
       `${casa}${device}&aprovar=EU-0123ABCDEF&perfil=iara#tvs`,
-      // The router quotes a value of digits alone.
+      // A value of digits alone may come quoted.
       `${casa}%221234567890123456%22&aprovar=ADM-0123ABCDEF#tvs`,
     ])
       expect(loginBack(page)).toBe(page)
     for (const other of [
       `${casa}${device}#tvs`,
       `${casa}${device}&aprovar=ADM-0123ABCDEF`,
-      `${casa}${device}&aprovar=EU-0123ABCDEF#tvs`,
+      `${casa}${device}&aprovar=//evil.example#tvs`,
       `${casa}${device}&aprovar=ADM-0123ABCDEF&voltar=/x#tvs`,
     ])
       expect(loginBack(other)).toBeUndefined()

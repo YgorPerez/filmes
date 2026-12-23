@@ -39,7 +39,6 @@ import {
   householdDefaultsPath,
   householdListPath,
   type HouseholdListNotice,
-  type ApprovalRequest,
   householdActionPath,
   householdShowsPath,
   type HouseholdNotice,
@@ -48,6 +47,7 @@ import {
   NEW_HOUSEHOLD_POST,
   householdPath,
 } from '#/content/session-request'
+import type { ApprovalRequest } from './approval-request'
 import { WATCH } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {

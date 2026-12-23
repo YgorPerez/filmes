@@ -643,7 +643,7 @@ export const isClaimKey = (value: unknown): value is string =>
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=(?:[0-9a-f]{16}|%22[0-9]{16}%22)&aprovar=(?:ADM-[0-9A-F]{10}|EU-[0-9A-F]{10}&perfil=[a-z0-9-]{1,120})#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%]+&aprovar=[\w-]+(?:&perfil=[\w%-]+)?#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
