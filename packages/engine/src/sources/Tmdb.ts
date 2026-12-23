@@ -16,7 +16,7 @@ import {
   type WatchProviders,
 } from './Source.ts'
 import { createHash } from 'node:crypto'
-import { Context, Effect, Layer } from 'effect'
+import { Context, Effect, Fiber, Layer, Option } from 'effect'
 import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
 import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
@@ -146,6 +146,10 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
 //     temporada-<id>-<season>-pt-BR GET /tv/<id>/season/<season>?language=pt-BR
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
+//     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images
+//                                  &include_image_language=pt,null,en, for the Ficha técnica's
+//                                  cast photos and backdrop (#3178); `credits` is the cast of
+//                                  the latest season
 //
 // A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
 // the same SEARCH profile:
@@ -673,6 +677,22 @@ const extrasRequest = (id: string) =>
     isCurrentExtras,
   ] as const
 
+/** The `extras-tv-<id>` request (#3178). */
+const showExtrasRequest = (id: string) =>
+  [
+    POSTERS,
+    `extras-tv-${id}`,
+    `/tv/${id}`,
+    {
+      language: 'pt-BR',
+      append_to_response: 'credits,images',
+      include_image_language: 'pt,null,en',
+    },
+  ] as const
+
+/** How long a page waits for a show's extras (#3178). */
+const SHOW_EXTRAS_WAIT = '1 second'
+
 /** The TMDB ids of a collection's films (`parts`), in TMDB's order. */
 const partsOf = (answer: CachedAnswer | undefined) =>
   answer === undefined || !truthy(answer.body)
@@ -694,6 +714,32 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
     if (found?.path !== '/movie' || id === undefined) return false
     const cached = yield* cache.peek(POSTERS.folder, `extras-${id}`, today)
     return cached !== undefined && !isCurrentExtras(cached)
+  })
+
+/** The backdrop of each show whose extras the cache holds (#3178). */
+const showBackdropsIn = (
+  cache: SourceCache['Service'],
+  tconsts: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const { today } = yield* Run
+    const read = (keys: ReadonlyArray<string>) =>
+      cache.readMany(POSTERS.folder, keys, today)
+    const finds = yield* read(tconsts.map((id) => `find-${id}-pt-BR`))
+    const shows = tconsts.flatMap((tconst) => {
+      const found = foundOf(finds.get(`find-${tconst}-pt-BR`))
+      const id = idOf(found)
+      return found?.path === '/tv' && id !== undefined
+        ? [{ tconst, key: `extras-tv-${id}` }]
+        : []
+    })
+    const extras = yield* read(shows.map((show) => show.key))
+    return new Map(
+      shows.flatMap(({ tconst, key }) => {
+        const backdrop = backdropOf(extras.get(key)?.body)
+        return backdrop === null ? [] : [[tconst, backdrop] as const]
+      }),
+    )
   })
 
 interface EpisodeDetails {
@@ -842,6 +888,17 @@ export class Tmdb extends Context.Service<
     readonly extras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** Cast and backdrop of a Série de TV (#3178); `null` for a film and
+     * with no answer. A slow answer is `null` too, with a warning, and goes
+     * to the cache when it comes. */
+    readonly showExtras: (
+      tconst: string,
+    ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** The backdrop of each Série de TV whose extras are cached; never asks
+     * TMDB nor creates the cache. */
+    readonly cachedShowBackdrops: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, string>, SourceError, Run>
     /** Whether the cache holds the film's extras from before #1403, which
      * `extras` asks again; never asks TMDB nor creates the cache. */
     readonly staleExtras: (
@@ -863,6 +920,7 @@ export class Tmdb extends Context.Service<
     Effect.gen(function* () {
       const obtain = yield* makeObtain
       const cache = yield* SourceCache
+      const scope = yield* Effect.scope
 
       const ask = askWith(obtain)
       const search = searchWith(ask)
@@ -1139,6 +1197,26 @@ export class Tmdb extends Context.Service<
             if (found?.path !== '/movie' || id === undefined) return null
             return extrasOf(Number(id), yield* ask(...extrasRequest(id)))
           }),
+        showExtras: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return null
+            const asked = yield* Effect.forkIn(
+              ask(...showExtrasRequest(id)),
+              scope,
+            )
+            const answer = yield* Effect.timeoutOption(
+              Fiber.join(asked),
+              SHOW_EXTRAS_WAIT,
+            )
+            if (Option.isSome(answer)) return extrasOf(Number(id), answer.value)
+            yield* (yield* Run).warn(
+              'TMDB demorou a responder; a série sai sem as fotos do elenco e sem a imagem larga',
+            )
+            return null
+          }),
+        cachedShowBackdrops: (tconsts) => showBackdropsIn(cache, tconsts),
         collectionParts: (id) =>
           TMDB_ID.test(String(id))
             ? Effect.map(

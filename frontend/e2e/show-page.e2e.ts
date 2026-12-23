@@ -67,6 +67,39 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   ).toBeVisible()
 })
 
+test('a show has its cast photos and a wide image (#3178)', async ({
+  page,
+}, info) => {
+  const email = `serie-elenco-${info.project.name}@example.org`
+  await addOwner(`Serie Elenco ${info.project.name}`, email)
+  await loginAs(page, email)
+  // No test reaches TMDB: a drawing stands in for each picture.
+  await page.route('https://image.tmdb.org/**', (route) =>
+    route.fulfill({
+      path: route.request().url().includes('/w185/')
+        ? 'src/ui/fixture-posters/tt9000601.svg'
+        : 'src/ui/fixture-posters/tt9000101-backdrop.svg',
+    }),
+  )
+  await page.goto('/serie/tt9050701')
+
+  await expect(page.getByTestId('film-backdrop')).toBeVisible()
+  await snap(page, info, 'serie-imagem-larga')
+  const tab = page.getByRole('tab', { name: 'Elenco' })
+  await reactHydrated(tab)
+  await tab.click()
+  const member = (name: string) =>
+    page.getByRole('listitem').filter({ hasText: name })
+  await expect(member('Nina Teles').locator('img')).toHaveAttribute(
+    'src',
+    'https://image.tmdb.org/t/p/w185/nInAtElEs.jpg',
+  )
+  await expect(member('Nina Teles')).toContainText('Dra. Alice')
+  await expect(member('Otávio Reis').locator('img')).toHaveCount(0)
+  await expect(member('Otávio Reis')).toContainText('OR')
+  await snap(page, info, 'serie-elenco')
+})
+
 test('a show’s id under /filme goes to its /serie page', async ({
   page,
 }, info) => {
