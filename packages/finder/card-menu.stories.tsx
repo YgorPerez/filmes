@@ -114,8 +114,7 @@ type Play = {
 /** A button of the open sheet, which the Modal draws outside the canvas. */
 const find = (words: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
-    (node) =>
-      (node.getAttribute('aria-label') ?? node.textContent) === words,
+    (node) => (node.getAttribute('aria-label') ?? node.textContent) === words,
   )
 
 /** The same, once the site has answered. */

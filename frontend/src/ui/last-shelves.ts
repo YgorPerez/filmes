@@ -76,7 +76,9 @@ const withFacts = (
         ? {
             ...card,
             ...(seen !== undefined && { seen: seen ?? undefined }),
-            ...(watchlist !== undefined && { watchlist: watchlist ?? undefined }),
+            ...(watchlist !== undefined && {
+              watchlist: watchlist ?? undefined,
+            }),
           }
         : card,
     ),

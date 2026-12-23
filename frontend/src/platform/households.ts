@@ -5156,12 +5156,7 @@ export async function householdTitle(
       action,
     )
     if (!choice) return null
-    const done = await runFilmAction(
-      peopleFromEngine(engine),
-      by,
-      choice,
-      film,
-    )
+    const done = await runFilmAction(peopleFromEngine(engine), by, choice, film)
     if (done.exitCode !== 0) return null
   }
   const updated = await read()

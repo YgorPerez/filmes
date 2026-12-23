@@ -3,7 +3,7 @@
 // press on the card (OK held, on the TV) open one sheet, named by the film. It
 // plays, marks Já vi, rates and lists without leaving the page, then opens the
 // details.
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import type { CardMarks } from './card-marks'
 import { CARD_MENU, importedFrom } from './card-menu-words'
@@ -41,29 +41,49 @@ type CardMenuProps = {
   children: (hold: Hold) => ReactNode
 }
 
+/** The two pieces that open the sheet, and which did: it has the focus
+ * back. */
+function openers() {
+  const nodes: Record<'card' | 'dots', ViewNode | null> = {
+    card: null,
+    dots: null,
+  }
+  let last: keyof typeof nodes = 'dots'
+  return {
+    card: (node: ViewNode | null) => {
+      nodes.card = node
+    },
+    dots: (node: ViewNode | null) => {
+      nodes.dots = node
+    },
+    by: (piece: keyof typeof nodes) => {
+      last = piece
+    },
+    node: () => nodes[last],
+  }
+}
+
 export function CardMenu({ inline, children, ...menu }: CardMenuProps) {
   const { film, tv } = menu
-  const dots = useRef<ViewNode>(null)
-  const card = useRef<ViewNode>(null)
-  const opener = useRef(dots)
+  const [opener] = useState(openers)
   const [open, setOpen] = useState(false)
-  const openFrom = (from: typeof dots) => () => {
-    opener.current = from
+  const openFrom = (piece: 'card' | 'dots') => () => {
+    opener.by(piece)
     setOpen(true)
   }
   /** Back on what opened it, as the remote left it. */
   function close() {
     setOpen(false)
-    landFocus(tv, opener.current.current)
+    landFocus(tv, opener.node())
   }
   const more = (
     <Pressable
-      ref={dots}
+      ref={(node: ViewNode | null) => opener.dots(node)}
       focusable
       accessibilityRole="button"
       accessibilityLabel={CARD_MENU.options(film.title)}
       accessibilityState={{ expanded: open }}
-      onPress={openFrom(dots)}
+      onPress={openFrom('dots')}
       className={
         'items-center border-[3px] border-transparent focus:border-fg ' +
         (inline
@@ -77,12 +97,7 @@ export function CardMenu({ inline, children, ...menu }: CardMenuProps) {
       <More bare />
     </Pressable>
   )
-  const held = children({
-    ref: (node) => {
-      card.current = node
-    },
-    onLongPress: openFrom(card),
-  })
+  const held = children({ ref: opener.card, onLongPress: openFrom('card') })
   return (
     <View className={inline ? 'flex-row items-center' : 'pb-1'}>
       {inline ? <View className="flex-1">{held}</View> : held}
@@ -229,7 +244,7 @@ function useSay() {
   const [status, tell] = useState<{ busy?: boolean; notice?: string }>({})
   return {
     ...status,
-    say(send: () => Promise<string>) {
+    say: (send: () => Promise<string>) => {
       if (status.busy) return
       tell({ ...status, busy: true })
       void send()
@@ -266,7 +281,9 @@ function Marks({
         hasTVPreferredFocus={first}
         selected={seen !== null}
         accessibilityState={{ selected: seen !== null, busy }}
-        onPress={() => say(() => marks.see(film, seen === null ? 'seen' : null))}
+        onPress={() =>
+          say(() => marks.see(film, seen === null ? 'seen' : null))
+        }
       >
         <Text>{(seen === null ? '' : '✓ ') + CARD_MENU.seen}</Text>
       </Button>

@@ -77,23 +77,25 @@ export function ShelfScreen({
       back={BACK}
     >
       <MarkedCards sends={sends}>
-      <Shelf
-        films={page.films}
-        grid={(films, render) => (
-          <VirtualGrid
-            items={films}
-            keyOf={(film) => film.id}
-            columns={COLUMNS}
-            estimateRow={POSTER_ROW}
-            onEnd={auto}
-            label={SHELF_PAGE.grid(page.title)}
-            ordered
-            className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
-            renderItem={render}
-          />
-        )}
-        card={(film, priority) => <FilmCard film={film} priority={priority} />}
-      />
+        <Shelf
+          films={page.films}
+          grid={(films, render) => (
+            <VirtualGrid
+              items={films}
+              keyOf={(film) => film.id}
+              columns={COLUMNS}
+              estimateRow={POSTER_ROW}
+              onEnd={auto}
+              label={SHELF_PAGE.grid(page.title)}
+              ordered
+              className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
+              renderItem={render}
+            />
+          )}
+          card={(film, priority) => (
+            <FilmCard film={film} priority={priority} />
+          )}
+        />
       </MarkedCards>
       {hasMore && (
         <LoadMore

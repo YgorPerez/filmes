@@ -73,6 +73,50 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
+/** A card of a row, under its sheet. */
+function RowCard({
+  film: given,
+  row,
+  index,
+  priority,
+  href,
+  marks,
+}: {
+  film: HomeFilm
+  row: string
+  index: number
+  priority: boolean
+  marks?: CardMarks
+  href: (id: string) => string
+}) {
+  const film = marks?.film(given) ?? given
+  const play = cardActions(film, row).primary === 'play'
+  const details = href(film.id)
+  const playback = details + '&continuar=sim'
+  return (
+    <CardMenu
+      href={details}
+      playHref={playback}
+      film={film}
+      row={row}
+      marks={marks?.menu(given)}
+    >
+      <a
+        data-reload
+        href={play ? playback : details}
+        data-home-row={index}
+        aria-label={cardLabel(film) + (play ? ', continuar assistindo' : '')}
+        className={cx(
+          'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+          HERO_FOCUS,
+        )}
+      >
+        <FinderCard menu film={film} priority={priority} />
+      </a>
+    </CardMenu>
+  )
+}
+
 function FinderRow({
   row,
   index,
@@ -94,46 +138,22 @@ function FinderRow({
         {row.title}
       </h2>
       <ol className="flex snap-x snap-mandatory scroll-px-gutter gap-group overflow-x-auto px-gutter -my-2 py-2 [scrollbar-width:none] min-[900px]:scroll-px-gutter-wide min-[900px]:px-gutter-wide">
-        {row.films.map((said, column) => {
-          const film = marks?.film(said) ?? said
-          const play = cardActions(film, row.key).primary === 'play'
-          const details = href(film.id)
-          const playback = details + '&continuar=sim'
-          return (
-            <li
-              key={film.id}
-              className="shrink-0 snap-start"
-              style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
-            >
-              <CardMenu
-                href={details}
-                playHref={playback}
-                film={film}
-                row={row.key}
-                marks={marks?.menu(said)}
-              >
-              <a
-                data-reload
-                href={play ? playback : details}
-                data-home-row={index}
-                aria-label={
-                  cardLabel(film) + (play ? ', continuar assistindo' : '')
-                }
-                className={cx(
-                  'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-                  HERO_FOCUS,
-                )}
-              >
-                <FinderCard
-                  menu
-                  film={film}
-                  priority={index < 2 && column < 6}
-                />
-              </a>
-              </CardMenu>
-            </li>
-          )
-        })}
+        {row.films.map((film, column) => (
+          <li
+            key={film.id}
+            className="shrink-0 snap-start"
+            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
+          >
+            <RowCard
+              film={film}
+              row={row.key}
+              index={index}
+              priority={index < 2 && column < 6}
+              href={href}
+              marks={marks}
+            />
+          </li>
+        ))}
       </ol>
     </section>
   )

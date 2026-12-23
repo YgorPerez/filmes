@@ -81,12 +81,12 @@ import {
 } from './explore-header'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
-import { buttonClass, MENU_LABEL } from './ds/button-class'
+import { buttonClass, CARD_ACTION, MENU_LABEL } from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
 import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
-import { CARD_ACTION, CardMenu } from './ds/card-menu'
+import { CardMenu } from './ds/card-menu'
 import { sameRead, useCardMarks, type CardSends } from './card-marks'
 import { takeSheet } from './came-from'
 import { CATALOG_SEARCH } from './film-search'
@@ -1630,10 +1630,7 @@ export function FilmSheetHost({
   sheet,
   kind,
   children,
-}: Pick<
-  GalleryScreenProps,
-  'sends' | 'sendNominate' | 'sessions' | 'sheet'
-> & {
+}: Pick<GalleryScreenProps, 'sends' | 'sendNominate' | 'sessions' | 'sheet'> & {
   kind?: 'film' | 'show' | ((id: string) => 'film' | 'show')
   children: ReactNode
 }) {

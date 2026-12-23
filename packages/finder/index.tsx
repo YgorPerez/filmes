@@ -43,7 +43,6 @@ function Finder({ children }: { children: ReactNode }) {
     goHome,
     household,
     invitation,
-    marks,
     navigation,
     offline,
     phone,

@@ -9,7 +9,8 @@ import {
 } from 'storybook/test'
 import { sameFacts, useCardMarks, type CardSends } from '../card-marks'
 import { STORY_SENDS } from '../card-marks.fixture'
-import { CARD_ACTION, CardMenu } from './card-menu'
+import { CARD_ACTION } from './button-class'
+import { CardMenu } from './card-menu'
 import { CARD_LINK, FinderCard } from './finder-card'
 import type { HomeFilm } from './finder-home'
 import { dark } from './theme-decorators'
@@ -90,9 +91,9 @@ export const Options: Story = {
       'Assistir',
       'Ver detalhes',
     ])
-    await expect(dialog.getAllByRole('button', { pressed: false })).toHaveLength(
-      12,
-    )
+    await expect(
+      dialog.getAllByRole('button', { pressed: false }),
+    ).toHaveLength(12)
     await userEvent.click(dialog.getByRole('button', { name: 'Fechar' }))
     await waitFor(() => expect(options(canvasElement)).toHaveFocus())
   },

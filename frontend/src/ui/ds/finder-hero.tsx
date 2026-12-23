@@ -155,7 +155,8 @@ function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
     start(async () => {
       const answer = await list({ ...film, watchlist: now }, now === null)
       tell(answer && 'notice' in answer ? answer.notice : '')
-      if (answer && 'watchlist' in answer) say({ on: answer.watchlist, over: from })
+      if (answer && 'watchlist' in answer)
+        say({ on: answer.watchlist, over: from })
     })
   return (
     <>

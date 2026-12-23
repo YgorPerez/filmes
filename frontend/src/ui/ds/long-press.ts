@@ -1,4 +1,9 @@
-import { useEffect, useRef, type PointerEvent, type SyntheticEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  type PointerEvent,
+  type SyntheticEvent,
+} from 'react'
 
 // A finger held on a card (#2968). The browser's own answer to it, the menu
 // of the link or its picture, and the tap the release would make are both

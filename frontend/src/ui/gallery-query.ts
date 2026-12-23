@@ -1,6 +1,10 @@
 import { saveEdit } from '#/content/edits'
 import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
-import { filmActionPath, filmSearch, UNSEE_UNDO_MS } from '#/content/person-action'
+import {
+  filmActionPath,
+  filmSearch,
+  UNSEE_UNDO_MS,
+} from '#/content/person-action'
 import { starsLabel } from '@filmes/finder/stars'
 import type { CardSends, MarkedFilm } from './card-marks'
 import { FILM_ACTIONS } from './film-declared'

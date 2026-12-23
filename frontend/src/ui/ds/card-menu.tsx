@@ -3,10 +3,9 @@ import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import { cardActions } from '@filmes/finder/home'
 import type { SeenMark } from '@filmes/finder/title-card'
 import { Button } from './button'
-import { buttonClass, MENU_ROW } from './button-class'
+import { buttonClass, CARD_ACTION } from './button-class'
 import type { HomeFilm } from './finder-home'
 import { Icon, PlayIcon } from './icons'
-import { cx } from './cx'
 import { HOLDABLE, useLongPress } from './long-press'
 import { preloadSheet, Sheet } from './sheet'
 import { StarScale } from './star-scale'
@@ -44,9 +43,6 @@ type CardMenuProps = {
   /** The card, a link. */
   children: ReactNode
 }
-
-/** An action of the row, under the marks. */
-export const CARD_ACTION = cx(MENU_ROW, 'min-h-12 bg-transparent')
 
 export function CardMenu({ label, children, ...menu }: CardMenuProps) {
   const [open, setOpen] = useState(false)
@@ -103,11 +99,7 @@ function Undo({ marks, close }: Closes & { marks?: CardMenuMarks }) {
   const undo = marks?.onUndo
   if (!undo) return null
   return (
-    <Button
-      type="button"
-      variant="quiet"
-      onClick={() => settle(undo(), close)}
-    >
+    <Button type="button" variant="quiet" onClick={() => settle(undo(), close)}>
       {CARD_MENU.undo}
     </Button>
   )

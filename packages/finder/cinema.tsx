@@ -850,52 +850,52 @@ export function Catalog({
                         }}
                       >
                         {(hold) => (
-                        <Pressable
-                          testID={'poster/' + index + '/' + item.id}
-                          onLongPress={hold.onLongPress}
-                          ref={(node) => {
-                            hold.ref(node as ViewNode | null)
-                            if (
-                              node &&
-                              !onHero &&
-                              row.key === current?.row &&
-                              item.id === current.film.id
-                            )
-                              last.current = node as ViewNode
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={cardLabel(card)}
-                          accessibilityHint={
-                            actions.primary === 'play' && actions.play
-                              ? actions.play
-                              : undefined
-                          }
-                          focusable
-                          hasTVPreferredFocus={landing}
-                          onFocus={(event) => {
-                            last.current = event.currentTarget as ViewNode
-                            // The title she finished left Continuar
-                            // assistindo with its row: the card that took
-                            // the focus may be out of sight (#2709).
-                            if (landing) page.bring(last.current)
-                            show({ id: item.id, row: row.key })
-                            reachHero(false)
-                            expand(false)
-                          }}
-                          onPress={() => {
-                            remember()
-                            if (actions.primary === 'play')
-                              resume(item, row.key)
-                            else select(item, row.key)
-                          }}
-                          className={cn(
-                            'rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
-                            landing && !expanded && 'border-fg',
-                          )}
-                          style={{ width: shelfCardWidth(width, tv) + 12 }}
-                        >
-                          <TitleCard film={card} menu />
-                        </Pressable>
+                          <Pressable
+                            testID={'poster/' + index + '/' + item.id}
+                            onLongPress={hold.onLongPress}
+                            ref={(node) => {
+                              hold.ref(node as ViewNode | null)
+                              if (
+                                node &&
+                                !onHero &&
+                                row.key === current?.row &&
+                                item.id === current.film.id
+                              )
+                                last.current = node as ViewNode
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={cardLabel(card)}
+                            accessibilityHint={
+                              actions.primary === 'play' && actions.play
+                                ? actions.play
+                                : undefined
+                            }
+                            focusable
+                            hasTVPreferredFocus={landing}
+                            onFocus={(event) => {
+                              last.current = event.currentTarget as ViewNode
+                              // The title she finished left Continuar
+                              // assistindo with its row: the card that took
+                              // the focus may be out of sight (#2709).
+                              if (landing) page.bring(last.current)
+                              show({ id: item.id, row: row.key })
+                              reachHero(false)
+                              expand(false)
+                            }}
+                            onPress={() => {
+                              remember()
+                              if (actions.primary === 'play')
+                                resume(item, row.key)
+                              else select(item, row.key)
+                            }}
+                            className={cn(
+                              'rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
+                              landing && !expanded && 'border-fg',
+                            )}
+                            style={{ width: shelfCardWidth(width, tv) + 12 }}
+                          >
+                            <TitleCard film={card} menu />
+                          </Pressable>
                         )}
                       </CardMenu>
                     )

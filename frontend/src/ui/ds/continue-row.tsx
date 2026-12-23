@@ -4,7 +4,8 @@ import type { CardMarks } from '../card-marks'
 import { AppLink } from './button'
 import type { HomeFilm } from './finder-home'
 import { FinderCard } from './finder-card'
-import { CARD_ACTION, CardMenu } from './card-menu'
+import { CARD_ACTION } from './button-class'
+import { CardMenu } from './card-menu'
 import { ShelfItem, ShelfRow } from './shelf-row'
 
 // Continuar assistindo on the signed-in home (#2027): the Finder's row (#1973) as a shelf of the home, with the

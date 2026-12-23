@@ -373,9 +373,7 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
   const person = Route.useRouteContext().owner?.person
   const navigate = useNavigate({ from: Route.fullPath })
   return (
-    <FilmSheetHost
-      sends={person ? cardSends(person) : undefined}
-    >
+    <FilmSheetHost sends={person ? cardSends(person) : undefined}>
       <Releases
         page={releases}
         search={releasesOf(search)}

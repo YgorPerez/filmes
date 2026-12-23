@@ -21,7 +21,7 @@ import type {
   ShelfPageView,
   ShelfView,
 } from '#/platform/sessions'
-import { buttonClass, PAGE_ACTION } from './ds/button-class'
+import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
 
@@ -29,7 +29,7 @@ import { Icon as DsIcon } from './ds/icons'
 
 import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import { CARD_ACTION, CardMenu } from './ds/card-menu'
+import { CardMenu } from './ds/card-menu'
 import {
   sameFacts,
   useCardMarks,
@@ -708,11 +708,7 @@ type RecommendationProps = Pick<HomeProps, 'unfinished'> & {
 
 /** The large recommendation with Assistir (#2830), drawn as the app's and
  * the Casa's. */
-function Recommendation({
-  shelves,
-  unfinished,
-  primary,
-}: RecommendationProps) {
+function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
   const marks = useContext(Marks)
   const resolved = shelves instanceof Promise ? use(shelves) : shelves
   const feature = featureOf(resolved, unfinished)
@@ -809,9 +805,8 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
   // the page opens on the last ones she saw (#2877).
   const shelvesNow = useDeferredValue(given.shelves, given.lastShelves)
   const props = { ...given, shelves: shelvesNow }
-  const { home, shelves, unfinished, name, toTell } = props
+  const { home, shelves, unfinished, name } = props
   const setup = home.setup
-  const recommends = useRecommends(props)
   const catalog = <HomeCatalog {...props} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
@@ -832,6 +827,16 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
         {catalog}
       </FirstVisit>
     )
+  return <OpenHome {...props}>{catalog}</OpenHome>
+}
+
+/** Início past the first visit: tonight's Sessão, or the recommendation. */
+function OpenHome({
+  children,
+  ...props
+}: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
+  const { home, shelves, unfinished, toTell } = props
+  const recommends = useRecommends(props)
   const tonight = tonightOf(home)
   return (
     <main className={PAGE}>
@@ -847,7 +852,7 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
           />
         )}
         <Ask secondary={tonight !== null || recommends} />
-        {catalog}
+        {children}
         <HomeStaleSessions home={home} />
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}

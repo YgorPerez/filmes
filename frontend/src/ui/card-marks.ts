@@ -66,57 +66,61 @@ export type CardMarks = {
   list: (film: MarkedFilm, on: boolean) => Sent<WatchlistAnswer>
 }
 
-/** None without `sends`: a visitor's page. */
-export function useCardMarks(
-  sends: CardSends | undefined,
-  same: SameCard,
-): CardMarks | undefined {
+type Next = Omit<Said, 'over'>
+
+/** What she has said since the page was read, by film. */
+function useSaid(same: SameCard, keep: CardSends['keep']) {
   const [all, setAll] = useState<Readonly<Record<string, Said>>>({})
-  const [held, setHeld] = useState<{ film: string; due: number } | null>(null)
+  const [held, hold] = useState<{ film: string; due: number } | null>(null)
   // "Desfazer" of a Não vi goes when the server lets the removal go.
   useEffect(() => {
     if (!held) return
     const timer = setTimeout(
       () => {
         setAll((now) => expired(now, held.film))
-        setHeld(null)
+        hold(null)
       },
       Math.max(0, held.due - Date.now()),
     )
     return () => clearTimeout(timer)
   }, [held])
-  if (!sends) return undefined
-
-  const saidOf = (film: MarkedFilm) => {
-    const said = all[film.id]
+  const of = (film: MarkedFilm, marks = all) => {
+    const said = marks[film.id]
     return said && same(said.over, film) ? said : undefined
   }
-  const now = <F extends MarkedFilm>(film: F): F => {
-    const said = saidOf(film)
-    if (!said) return film
-    return {
-      ...film,
-      ...(said.seen !== undefined && { seen: said.seen }),
-      ...(said.watchlist !== undefined && { watchlist: said.watchlist }),
-    }
-  }
-  const say = (film: MarkedFilm, next: Omit<Said, 'over'>) => {
-    sends.keep?.(film.id, next)
-    setAll((marks) => {
-      const said = marks[film.id]
-      const kept = said && same(said.over, film) ? said : undefined
+  return {
+    hold,
+    of,
+    /** The card with it. */
+    now: <F extends MarkedFilm>(film: F): F => {
+      const said = of(film)
+      if (!said) return film
       return {
-        ...marks,
-        [film.id]: { ...kept, notice: null, ...next, over: film },
+        ...film,
+        ...(said.seen !== undefined && { seen: said.seen }),
+        ...(said.watchlist !== undefined && { watchlist: said.watchlist }),
       }
-    })
+    },
+    say: (film: MarkedFilm, next: Next) => {
+      keep?.(film.id, next)
+      setAll((marks) => ({
+        ...marks,
+        [film.id]: { ...of(film, marks), notice: null, ...next, over: film },
+      }))
+    },
   }
+}
+
+type SaidState = ReturnType<typeof useSaid>
+
+/** Já vi, her stars, Não vi and Desfazer of a card. */
+function seenActions(sends: CardSends, { of, now, say, hold }: SaidState) {
   /** Sends, then says what the answer does; the card stays as it was when
    * there is none. */
   const answer = async <T extends object>(
     film: MarkedFilm,
     sent: Sent<T>,
-    then: (done: T) => Omit<Said, 'over'>,
+    then: (done: T) => Next,
   ): MarkAnswer => {
     const done = await sent
     if (done === undefined) return 'close'
@@ -125,35 +129,47 @@ export function useCardMarks(
       'notice' in done ? { notice: String(done.notice) } : then(done as T),
     )
   }
+  return {
+    mark: (film: MarkedFilm, said: SeenSaid) => {
+      const kept = of(film)
+      const tokens = typeof kept?.undo === 'object' ? kept.undo : []
+      // Two in a row (Já vi, then her stars) are taken back together.
+      const before = tokens.length ? kept?.before : (now(film).seen ?? null)
+      return answer(film, sends.seen(now(film), said), (done) => ({
+        seen: done.mark,
+        undo: [...tokens, ...done.undo],
+        before,
+      }))
+    },
+    unsee: (film: MarkedFilm) => {
+      const before = now(film).seen ?? null
+      return answer(film, sends.unsee(now(film)), ({ due }) => {
+        hold({ film: film.id, due })
+        return { seen: null, undo: 'unsee', before }
+      })
+    },
+    undo: (film: MarkedFilm) => {
+      const kept = of(film)
+      if (!kept?.undo?.length) return undefined
+      const taken = kept.undo
+      const back = () => ({ seen: kept.before, undo: undefined })
+      return () =>
+        typeof taken === 'string'
+          ? answer(film, sends.restore(now(film)), back)
+          : answer(film, sends.undo(now(film), taken), back)
+    },
+  }
+}
 
-  const mark = (film: MarkedFilm, said: SeenSaid) => {
-    const kept = saidOf(film)
-    const tokens = typeof kept?.undo === 'object' ? kept.undo : []
-    // Two in a row (Já vi, then her stars) are taken back together.
-    const before = tokens.length ? kept?.before : (now(film).seen ?? null)
-    return answer(film, sends.seen(now(film), said), (done) => ({
-      seen: done.mark,
-      undo: [...tokens, ...done.undo],
-      before,
-    }))
-  }
-  const unsee = (film: MarkedFilm) => {
-    const before = now(film).seen ?? null
-    return answer(film, sends.unsee(now(film)), ({ due }) => {
-      setHeld({ film: film.id, due })
-      return { seen: null, undo: 'unsee', before }
-    })
-  }
-  const undo = (film: MarkedFilm) => {
-    const kept = saidOf(film)
-    if (!kept?.undo?.length) return undefined
-    const taken = kept.undo
-    const back = () => ({ seen: kept.before, undo: undefined })
-    return () =>
-      typeof taken === 'string'
-        ? answer(film, sends.restore(now(film)), back)
-        : answer(film, sends.undo(now(film), taken), back)
-  }
+/** None without `sends`: a visitor's page. */
+export function useCardMarks(
+  sends: CardSends | undefined,
+  same: SameCard,
+): CardMarks | undefined {
+  const said = useSaid(same, sends?.keep)
+  if (!sends) return undefined
+  const { of, now, say } = said
+  const { mark, unsee, undo } = seenActions(sends, said)
   const list = async (film: MarkedFilm, on: boolean) => {
     const done = await sends.list(now(film), on)
     if (done && 'watchlist' in done) say(film, { watchlist: done.watchlist })
@@ -171,7 +187,7 @@ export function useCardMarks(
         if ('notice' in done) say(film, { notice: done.notice })
       },
       onUndo: undo(film),
-      notice: saidOf(film)?.notice,
+      notice: of(film)?.notice,
     }),
   }
 }
