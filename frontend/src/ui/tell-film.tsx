@@ -9,59 +9,16 @@ import { Poster } from './ds/poster'
 import { SessionFilmLookup } from './film-lookup'
 import { useSearchCovers } from './film-search'
 import { interestText } from './interest'
+import { NOTHING, shelfOf, type FilmPick } from './film-pick'
 import { FEEDBACK } from './request-summary'
 
 // What they watched, on Contar como foi (#2958, map #2937 D30): the Cartaz's films as posters, then the ones that left
 // it, "Outro filme" and "Não vimos nada". A tap folds the posters into the film chosen, so the stars come right under
 // it; Trocar brings them back.
 
-/** "Não vimos nada", as the form posts it. */
-export const NOTHING = 'nada'
-
-/** Every film the Session showed: the current shelf, then the ones that
- * left it in a redo (#272). */
-export const shelfOf = (page: FeedbackPage) => [
-  ...page.recommendation,
-  ...page.earlier,
-]
-
 /** The film as its poster shows it. */
 const coverOf = (page: FeedbackPage, id: string, title?: string): TellFilm =>
   page.covers?.[id] ?? { id, title: title ?? id }
-
-export type FilmPick = {
-  /** A film's id, `NOTHING`, or none yet. */
-  choice: string | undefined
-  /** The posters show: nothing chosen, or Trocar. */
-  picking: boolean
-  choose: (value: string, title?: string) => void
-  change: () => void
-  /** A film was chosen since the page opened. */
-  touched: boolean
-  /** The title of a film the search found, off the shelf. */
-  found: string | undefined
-}
-
-/** The film chosen on the form, from `first`. */
-export function useFilmPick(first: string | undefined): FilmPick {
-  const [choice, setChoice] = useState(first)
-  const [picking, setPicking] = useState(first === undefined)
-  const [touched, setTouched] = useState(false)
-  const [found, setFound] = useState<string>()
-  return {
-    choice,
-    picking,
-    touched,
-    found,
-    choose(value, title) {
-      setChoice(value)
-      setFound(title)
-      setPicking(false)
-      setTouched(true)
-    },
-    change: () => setPicking(true),
-  }
-}
 
 /** One film to tap: the poster, its title, and how much the Dono wanted to
  * see it on the Cartaz. */
@@ -191,15 +148,20 @@ function Posters({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
   )
 }
 
+/** The film chosen, with its poster; one the search found is off the page's
+ * posters, so its own is asked. */
+function useChosen(page: FeedbackPage, { choice = '', found }: FilmPick) {
+  const known = choice === NOTHING || page.covers?.[choice]
+  const covers = useSearchCovers(known ? [] : [choice])
+  const title = found ?? shelfOf(page).find((film) => film.id === choice)?.title
+  const film = coverOf(page, choice, title)
+  return { ...film, poster: film.poster ?? covers[choice] ?? undefined }
+}
+
 /** The film chosen, beside its poster, with the way back to the others. */
 function ChosenFilm({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
-  const { choice = '', found, change } = pick
-  const nothing = choice === NOTHING
-  const known = page.covers?.[choice]
-  // A film the search found is off the page's posters: its own is asked.
-  const covers = useSearchCovers(nothing || known ? [] : [choice])
-  const film = coverOf(page, choice, found ?? titleOnShelf(page, choice))
-  const poster = film.poster ?? covers[choice] ?? undefined
+  const nothing = pick.choice === NOTHING
+  const film = useChosen(page, pick)
   const again = useRef<HTMLButtonElement>(null)
   // The poster tapped is gone: the focus goes to the way back to it.
   useEffect(() => {
@@ -209,7 +171,7 @@ function ChosenFilm({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
     <div className="flex items-center gap-lg">
       {!nothing && (
         <Poster
-          src={poster}
+          src={film.poster}
           title={film.title}
           sizes="96px"
           priority
@@ -225,16 +187,18 @@ function ChosenFilm({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
         {!nothing && film.year && (
           <p className="text-body-m text-fg-2">{film.year}</p>
         )}
-        <Button ref={again} type="button" variant="secondary" onClick={change}>
+        <Button
+          ref={again}
+          type="button"
+          variant="secondary"
+          onClick={pick.change}
+        >
           {FEEDBACK.form.change}
         </Button>
       </div>
     </div>
   )
 }
-
-const titleOnShelf = (page: FeedbackPage, id: string) =>
-  shelfOf(page).find((film) => film.id === id)?.title
 
 /** What they watched: the posters, or the film chosen. The form posts it as
  * `filme`. */

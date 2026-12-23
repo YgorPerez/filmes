@@ -40,6 +40,10 @@ const isLevel = (value: unknown): value is TellLevel =>
 const isFilm = (value: unknown): value is string =>
   typeof value === 'string' && /^tt\d{1,12}$/u.test(value)
 
+/** A film's id, or the value that stands for none. */
+const isFilmOr = <None>(none: None, value: unknown): value is string | None =>
+  value === none || isFilm(value)
+
 /** The posters of a Sessão's films, by id: the title in Portuguese, the
  * year and, where the Catálogo has one, the poster. */
 export async function tellFilms(
@@ -65,20 +69,36 @@ type Session = {
   attendees: string[]
 }
 
+type Token = Parameters<typeof tvSessionRead>[0]
+
+/** Whether a Casa's device may show every Presente of the Sessão. */
+async function deviceShows(
+  engine: Engine,
+  session: string,
+  person: string,
+  token: Token,
+) {
+  const shown = await engine.run(tvSessionRead(token, session, person))
+  return shown.exitCode === 0 && !shown.output.shared
+}
+
+const isSession = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\w.-]{1,80}$/u.test(value)
+
 /** The Sessão `person` may tell; null when it is not hers, or the Casa may
  * not show one of its Presentes. */
 async function sessionOf(
   engine: Engine,
   session: unknown,
   person: string,
-  token?: Parameters<typeof tvSessionRead>[0],
+  token?: Token,
 ): Promise<Session | null> {
-  if (typeof session !== 'string' || !/^[\w.-]{1,80}$/u.test(session))
+  if (!isSession(session)) return null
+  if (
+    token !== undefined &&
+    !(await deviceShows(engine, session, person, token))
+  )
     return null
-  if (token !== undefined) {
-    const shown = await engine.run(tvSessionRead(token, session, person))
-    if (shown.exitCode !== 0 || shown.output.shared) return null
-  }
   const [listed, told] = await Promise.all([
     engine.run(listSessions),
     engine.run(recordedFeedback(session)),
@@ -90,6 +110,13 @@ async function sessionOf(
     ? { summary, told: told.output, attendees }
     : null
 }
+
+/** An answer the Feedback holds, as the screen has it. */
+const saidOf = (answer: ToldFeedback['reactions'][number], own: boolean) => ({
+  ...(answer.rating != null && { rating: answer.rating }),
+  ...(answer.report && { level: answer.report }),
+  ...(own && { own: true as const }),
+})
 
 /** What each Presente answered, as the screen starts. */
 function peopleOf(
@@ -104,9 +131,7 @@ function peopleOf(
       person,
       name: names.get(person) ?? person,
       ...(person === you && { you: true as const }),
-      ...(answer?.rating != null && { rating: answer.rating }),
-      ...(answer?.report && { level: answer.report }),
-      ...(answer && told?.partial && { own: true as const }),
+      ...(answer && saidOf(answer, !!told?.partial)),
     }
   })
 }
@@ -143,6 +168,34 @@ async function showsOf(
 const chosenOf = ({ summary, told }: Session) =>
   told ? told.chosen : (summary.tonight ?? undefined)
 
+type Titled = { id: string; title?: string | null }
+
+/** The films of the screen: the Cartaz's, the ones that left it in a redo,
+ * and the one that starts chosen. */
+async function filmsOf(
+  engine: Engine,
+  session: Session,
+  shelf: readonly Titled[],
+): Promise<Pick<TellForm, 'films' | 'earlier' | 'film'>> {
+  const { earlier } = session.summary
+  const chosen = chosenOf(session)
+  const all: Titled[] = [...shelf, ...earlier]
+  if (chosen) all.push({ id: chosen })
+  const films = await tellFilms(
+    engine,
+    all.map((film) => film.id),
+  )
+  const filmOf = ({ id, title }: Titled) =>
+    films[id] ?? { id, title: title ?? id }
+  return {
+    films: shelf.map(filmOf),
+    earlier: earlier.map(filmOf),
+    ...(chosen !== undefined && {
+      film: chosen === null ? null : filmOf({ id: chosen }),
+    }),
+  }
+}
+
 /** The Como foi link of each Presente but `you` who said nothing yet. */
 async function linksOf(session: string, people: TellForm['people']) {
   const links = await Promise.all(
@@ -158,17 +211,17 @@ async function linksOf(session: string, people: TellForm['people']) {
 
 async function readForm(engine: Engine, session: Session, you: string | null) {
   const { summary, told } = session
-  const chosen = chosenOf(session)
   const shelf = sessionFilms(summary.recommendation)
-  const ids = [...shelf, ...summary.earlier].map((film) => film.id)
   const [people, films, shows] = await Promise.all([
     engine.run(readPeople),
-    tellFilms(engine, chosen ? [...ids, chosen] : ids),
-    showsOf(engine, session, ids),
+    filmsOf(engine, session, shelf),
+    showsOf(
+      engine,
+      session,
+      [...shelf, ...summary.earlier].map((film) => film.id),
+    ),
   ])
   if (people.exitCode !== 0) return unavailable()
-  const filmOf = ({ id, title }: { id: string; title?: string | null }) =>
-    films[id] ?? { id, title: title ?? id }
   const answers = peopleOf(
     session,
     new Map(people.output.map((p) => [p.slug, p.name])),
@@ -178,11 +231,7 @@ async function readForm(engine: Engine, session: Session, you: string | null) {
   return reply({
     ...(told && !told.partial && { told: true as const }),
     ...shows,
-    films: shelf.map(filmOf),
-    earlier: summary.earlier.map(filmOf),
-    ...(chosen !== undefined && {
-      film: chosen === null ? null : filmOf({ id: chosen }),
-    }),
+    ...films,
     people: answers,
     ...(told?.upTo && { upTo: told.upTo }),
     ...(links.length > 0 && { links }),
@@ -197,28 +246,64 @@ function answerOf(raw: unknown): TellAnswer | null {
   return isLevel(level) && rating === undefined ? { person, level } : null
 }
 
-/** What the screen sent, or null when it cannot be one: a Presente answers
- * once, and "não vimos nada" takes no answer. */
-function toldOf(raw: unknown, attendees: readonly string[]): Told | null {
-  if (!raw || typeof raw !== 'object') return null
-  const { film, answers, upTo, correct } = raw as Record<string, unknown>
-  if (film !== null && !isFilm(film)) return null
-  if (upTo !== undefined && !isFilm(upTo)) return null
-  if (!Array.isArray(answers) || (film === null && answers.length > 0))
-    return null
+/** Each answer, or null when one is not: a Presente answers once. */
+function answersOf(raw: unknown, attendees: readonly string[]) {
+  if (!Array.isArray(raw)) return null
   const left = new Set(attendees)
   const read: TellAnswer[] = []
-  for (const item of answers) {
+  for (const item of raw) {
     const answer = answerOf(item)
     if (!answer || !left.delete(answer.person)) return null
     read.push(answer)
   }
-  return {
-    film,
-    answers: read,
-    ...(upTo !== undefined && { upTo }),
-    ...(correct === true && { correct }),
-  }
+  return read
+}
+
+/** What the screen sent, or null when it cannot be one: "não vimos nada"
+ * takes no answer. */
+function toldOf(raw: unknown, attendees: readonly string[]): Told | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { film, answers: sent, upTo, correct } = raw as Record<string, unknown>
+  if (!isFilmOr(null, film) || !isFilmOr(undefined, upTo)) return null
+  const answers = answersOf(sent, film === null ? [] : attendees)
+  return (
+    answers && {
+      film,
+      answers,
+      ...(upTo && { upTo }),
+      ...(correct === true && { correct }),
+    }
+  )
+}
+
+/** The answers in the words `recordFeedback` reads. */
+const spoken = (answers: readonly TellAnswer[]) => ({
+  ratings: answers.flatMap((a) =>
+    a.rating === undefined ? [] : [`${a.person}=${a.rating}/10`],
+  ),
+  reports: answers.flatMap((a) =>
+    a.level ? [`${a.person}=${LEVELS[a.level]}`] : [],
+  ),
+})
+
+/** The comments a correction keeps: the screen shows none. */
+const commentsKept = (before: ToldFeedback | null, answers: TellAnswer[]) =>
+  (before?.reactions ?? []).flatMap((r) =>
+    r.comment !== null && answers.some((a) => a.person === r.person)
+      ? [`${r.person}=${r.comment}`]
+      : [],
+  )
+
+/** The Nota of the profile chosen on the Casa's device, as hers. */
+async function signNota(
+  engine: Engine,
+  session: string,
+  { film, answers }: Told,
+  person: string,
+) {
+  const rating = answers.find((a) => a.person === person)?.rating
+  if (film !== null && rating !== undefined)
+    await engine.run(addReaction({ session, person, film, rating }))
 }
 
 /** Records it: as `you`, her Conta; or, on a Casa's device, as the Sessão's
@@ -232,33 +317,19 @@ async function record(
 ) {
   const { film, answers, upTo, correct } = told
   const session = summary.id
-  // The screen shows no comment: a correction keeps the ones there were.
-  const answered = new Set(answers.map((a) => a.person))
-  const comments = (correct ? (before?.reactions ?? []) : []).flatMap((r) =>
-    r.comment !== null && answered.has(r.person)
-      ? [`${r.person}=${r.comment}`]
-      : [],
-  )
   const saved = await engine.run(
     recordFeedback({
       session,
       film,
-      ratings: answers.flatMap((a) =>
-        a.rating === undefined ? [] : [`${a.person}=${a.rating}/10`],
-      ),
-      reports: answers.flatMap((a) =>
-        a.level ? [`${a.person}=${LEVELS[a.level]}`] : [],
-      ),
-      comments,
+      ...spoken(answers),
+      comments: correct ? commentsKept(before, answers) : [],
       ...(upTo && { upTo }),
       ...(correct && { correct }),
     }),
     you === null ? {} : { owner: you },
   )
   if (saved.exitCode !== 0) return invalid()
-  const hers = answers.find((a) => a.person === person)?.rating
-  if (you === null && film !== null && hers !== undefined)
-    await engine.run(addReaction({ session, person, film, rating: hers }))
+  if (you === null) await signNota(engine, session, told, person)
   return reply({ ok: true })
 }
 
@@ -268,7 +339,7 @@ export async function sessionTelling(
   engine: Engine,
   body: Record<string, unknown>,
   person: string,
-  token?: Parameters<typeof tvSessionRead>[0],
+  token?: Token,
 ) {
   const session = await sessionOf(engine, body.session, person, token)
   if (!session) return invalid()

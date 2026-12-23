@@ -396,6 +396,19 @@ function dropped(form: TellForm, film: TellFilm | null) {
   )
 }
 
+/** Each Presente's answer as it was told, empty where there is none. */
+const startAnswers = (form: TellForm): Record<string, TellAnswer> =>
+  Object.fromEntries(
+    form.people.map(({ person, rating, level }) => [
+      person,
+      {
+        person,
+        ...(rating !== undefined && { rating }),
+        ...(level && { level }),
+      },
+    ]),
+  )
+
 /** What the screen holds: the film, each answer and the last episode. */
 function useTelling(form: TellForm, start?: TellFilm) {
   const [film, setFilm] = useState<TellFilm | null | undefined>(
@@ -403,18 +416,7 @@ function useTelling(form: TellForm, start?: TellFilm) {
     !form.told && !form.people.some((p) => p.own) && start ? start : form.film,
   )
   const [picking, setPicking] = useState(film === undefined)
-  const [answers, setAnswers] = useState<Record<string, TellAnswer>>(() =>
-    Object.fromEntries(
-      form.people.map(({ person, rating, level }) => [
-        person,
-        {
-          person,
-          ...(rating !== undefined && { rating }),
-          ...(level && { level }),
-        },
-      ]),
-    ),
-  )
+  const [answers, setAnswers] = useState(() => startAnswers(form))
   const [upTo, setUpTo] = useState(form.upTo)
   const show = film ? form.shows?.[film.id] : undefined
   const last = show?.episodes.some((e) => e.episode === upTo)
@@ -447,7 +449,7 @@ function useTelling(form: TellForm, start?: TellFilm) {
     ownOf,
     told,
     change: () => setPicking(true),
-    choose(next: TellFilm | null) {
+    choose: (next: TellFilm | null) => {
       // A Nota from Como foi is about the film she saw, not this one.
       if (next?.id !== form.film?.id)
         setAnswers((all) => ({
