@@ -1123,8 +1123,15 @@ function OwnTaste({ slug, page, pending }: Part & { pending: number }) {
   )
 }
 
+/** How many Notas she gave, and how many are missing for the filmes to know her. */
+function goalOf({ progress, ratings }: PersonPage) {
+  const rated = progress?.rated ?? ratings?.length ?? 0
+  return { rated, missing: (progress?.needed ?? 0) - rated }
+}
+
 /** Why her Notas do not say what she likes yet; null once they are enough. */
-function lackingNotes(page: PersonPage, rated: number, missing: number) {
+function lackingNotes(page: PersonPage) {
+  const { rated, missing } = goalOf(page)
   const { notes } = PERSON
   if (page.ratings === null) return notes.noDatabase
   if (page.ratings.length === 0) return notes.empty(true, page.name)
@@ -1134,9 +1141,8 @@ function lackingNotes(page: PersonPage, rated: number, missing: number) {
 /** What her Notas say she likes, or how many are missing for it. */
 function Likes({ slug, page }: Part) {
   const { notes } = PERSON
-  const rated = page.progress?.rated ?? page.ratings?.length ?? 0
-  const missing = (page.progress?.needed ?? 0) - rated
-  const lacking = lackingNotes(page, rated, missing)
+  const { rated, missing } = goalOf(page)
+  const lacking = lackingNotes(page)
   return (
     <TastePart own id="gosta" title={TASTE_WORDS.likes.title}>
       {lacking && <p className="text-fg-2">{lacking}</p>}
