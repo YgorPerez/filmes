@@ -56,8 +56,8 @@ import {
   RateToggle,
   ShelfChips,
 } from './explore-header'
-import { nounOf, QuickMenu } from './gallery'
-import { GALLERY } from './gallery-query'
+import { QuickMenu } from './gallery'
+import { GALLERY, nounOf } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 import { GridRating } from './shared-household-viewer'
 

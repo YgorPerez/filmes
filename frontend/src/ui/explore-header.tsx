@@ -83,7 +83,7 @@ const FADE = 12
 const PICKED = '[aria-current], [data-on]'
 
 /** Keeps the chip she picked whole in the row (#2970): on coming in, the
- * Destaque or the kind that is on; then each one that turns on, whether she
+ * Destaque or the kind that is on or excluded; then each one that turns on, whether she
  * taps it half out of sight or its words grow. Her own scroll stays. */
 function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
   const router = useRouter({ warn: false })
@@ -99,7 +99,7 @@ function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
     before.current = new Set(on.map((chip) => chip.textContent))
     const picked = was
       ? on.find((chip) => !was.has(chip.textContent))
-      : on.findLast((chip) => chip.getAttribute('aria-current') === 'page')
+      : on.findLast((chip) => chip.matches('[aria-current="page"], a[data-on]'))
     if (!picked) return
     latest.current = picked
     bringWhole(row, picked)

@@ -940,8 +940,9 @@ function browseKinds(search: GallerySearch, side: 'include' | 'exclude') {
   return kinds.length > 0 && { kinds: kinds.map((kind) => FILTER_KIND[kind]) }
 }
 
-/** Editorial picks are mandatory. Other values still use OR within a group. */
-function browseLists(search: GallerySearch, state: ListState) {
+/** Editorial picks are mandatory: they leave the lists, whose other values
+ * still use OR within a group. */
+function editorialPicks(state: ListState) {
   const remaining = { ...state }
   const requiredAwards: string[] = []
   let requiredCuratedList: string | undefined
@@ -952,14 +953,25 @@ function browseLists(search: GallerySearch, state: ListState) {
     if (group === 'awards') requiredAwards.push(value)
     else requiredCuratedList = value
   }
+  return {
+    remaining,
+    required: {
+      ...(requiredAwards.length > 0 && { requiredAwards }),
+      ...(requiredCuratedList && { requiredCuratedList }),
+    },
+  }
+}
+
+/** The query's list filters, its kinds with them. */
+function browseLists(search: GallerySearch, state: ListState) {
+  const { remaining, required } = editorialPicks(state)
   const lists = listFiltersOf(remaining)
   const include = { ...lists?.include, ...browseKinds(search, 'include') }
   const exclude = { ...lists?.exclude, ...browseKinds(search, 'exclude') }
   return {
     ...(Object.keys(include).length > 0 && { include }),
     ...(Object.keys(exclude).length > 0 && { exclude }),
-    ...(requiredAwards.length > 0 && { requiredAwards }),
-    ...(requiredCuratedList && { requiredCuratedList }),
+    ...required,
   }
 }
 

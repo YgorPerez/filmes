@@ -51,6 +51,7 @@ import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
   GALLERY,
+  nounOf,
   useNominations,
   type Nominations,
   type SendNominate,
@@ -926,15 +927,6 @@ const wordsOf = (search: GallerySearch) => {
     empty: GALLERY.titlesEmpty,
     emptyHint: GALLERY.emptyHint,
   }
-}
-
-/** The filter sheet's count of the page's kind: none for films. */
-export const nounOf = (search: GallerySearch) => {
-  const kind = singleKind(search)
-  if (kind === 'filme') return undefined
-  return kind === 'serie'
-    ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-    : { one: 'título', many: 'títulos', none: 'Nenhum título' }
 }
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */

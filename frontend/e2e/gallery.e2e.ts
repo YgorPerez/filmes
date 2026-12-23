@@ -943,6 +943,7 @@ test(
     await page.goto('/explorar')
     await expect(page).toHaveURL(/tipo=serie&sem-tipo=anime$/)
     await reactHydrated(out)
+    await expect(out).toBeInViewport({ ratio: 1 })
     await out.click()
     await expect(page).toHaveURL(/explorar\?tipo=serie$/)
     await expect(kind('Anime')).toBeVisible()
@@ -1386,6 +1387,15 @@ test(
   },
 )
 
+/** The chip that is on in the row; with no kind on (#3172) none is, and the
+ * row starts at its first. */
+async function pickedChip(row: Locator, name?: string | RegExp) {
+  if (!name) return row.getByRole('link').first()
+  const chip = row.getByRole('link', { name, exact: true })
+  await expect(chip).toHaveAttribute('aria-current', 'page')
+  return chip
+}
+
 // #2970: one header for every Destaque. The search, Filtros, Ordenar and
 // Dar notas (Voltar ao Explorar while she rates) stay where they are,
 // whatever list is under them, and the chip she picked is whole.
@@ -1431,11 +1441,7 @@ test(
         rateLeft: Math.round(mode!.x),
       })
       const row = page.locator('[data-chip-row]')
-      // No kind on, no chip on (#3172): the row starts at its first.
-      const chip = picked
-        ? row.getByRole('link', { name: picked, exact: true })
-        : row.getByRole('link').first()
-      if (picked) await expect(chip).toHaveAttribute('aria-current', 'page')
+      const chip = await pickedChip(row, picked)
       await expect
         .poll(async () => {
           const [inside, box] = await Promise.all([

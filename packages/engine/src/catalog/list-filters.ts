@@ -1056,6 +1056,44 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
   }
 }
 
+const isDecade = (value: unknown) =>
+  Number.isInteger(value) && Number(value) % 10 === 0 && Number(value) >= 1800
+
+/** What is wrong with a field's values; undefined when nothing is. */
+function wrongValues(
+  field: ListFilterField,
+  values: unknown,
+): string | undefined {
+  if (!Array.isArray(values)) return `${field}: uma lista de valores`
+  const all = (test: (value: unknown) => boolean, message: string) =>
+    values.every(test) ? undefined : message
+  if (field === 'kinds')
+    return all(
+      (kind) => FILTER_KINDS.some((known) => known === kind),
+      `kinds: cada tipo é um de: ${FILTER_KINDS.join(', ')}`,
+    )
+  if (field === 'decades')
+    return all(
+      isDecade,
+      'decades: cada década é o primeiro ano dela (1980 são os anos 80)',
+    )
+  if (field === 'services')
+    return all(
+      (id) => Number.isSafeInteger(id) && Number(id) > 0,
+      'services: cada serviço é o id de um provedor do TMDB',
+    )
+  if (ITEM_FIELDS.includes(field)) {
+    const wrong: unknown = values.find((id) => !QID.test(String(id)))
+    return wrong === undefined
+      ? undefined
+      : `${field} leva itens do Wikidata (veio '${String(wrong)}')`
+  }
+  return all(
+    (value) => typeof value === 'string' && value.trim() !== '',
+    `${field}: nome vazio`,
+  )
+}
+
 /** Fails `invalid_usage` on a value of the wrong shape: a decade that is
  * not a year ending in 0, an item that is not a QID, a service that is not
  * a provider id, an empty name. The names a config or the vocabulary must
@@ -1079,40 +1117,8 @@ export const checkListFilters = (
       if (side === undefined) continue
       for (const field of LIST_FILTER_FIELDS) {
         const values = valuesOf(side, field)
-        if (!Array.isArray(values))
-          return yield* listFiltersInvalid(`${field}: uma lista de valores`)
-        if (field === 'kinds') {
-          if (!values.every((kind) => FILTER_KINDS.some((k) => k === kind)))
-            return yield* listFiltersInvalid(
-              `kinds: cada tipo é um de: ${FILTER_KINDS.join(', ')}`,
-            )
-        } else if (field === 'decades') {
-          if (
-            !values.every(
-              (d) =>
-                Number.isInteger(d) &&
-                Number(d) % 10 === 0 &&
-                Number(d) >= 1800,
-            )
-          )
-            return yield* listFiltersInvalid(
-              'decades: cada década é o primeiro ano dela (1980 são os anos 80)',
-            )
-        } else if (field === 'services') {
-          if (!values.every((id) => Number.isSafeInteger(id) && Number(id) > 0))
-            return yield* listFiltersInvalid(
-              'services: cada serviço é o id de um provedor do TMDB',
-            )
-        } else if (ITEM_FIELDS.includes(field)) {
-          const wrong = values.find((id) => !QID.test(String(id)))
-          if (wrong !== undefined)
-            return yield* listFiltersInvalid(
-              `${field} leva itens do Wikidata (veio '${String(wrong)}')`,
-            )
-        } else if (
-          !values.every((v) => typeof v === 'string' && v.trim() !== '')
-        )
-          return yield* listFiltersInvalid(`${field}: nome vazio`)
+        const wrong = wrongValues(field, values)
+        if (wrong !== undefined) return yield* listFiltersInvalid(wrong)
       }
     }
   })
