@@ -25,13 +25,14 @@ test.beforeAll(() => {
   makeBrunoAdmin()
 })
 
-/** The number of the last report the server kept of `film`: another test may
- * send one of its own meanwhile. */
+/** The number of the last failed play of `film` the server kept: another test
+ * may send a report of its own meanwhile. */
 function newestReport(film: string) {
   const db = new DatabaseSync(`${engineRoot()}/filmes-reports.sqlite`)
   try {
     const last = db.prepare(
-      `SELECT MAX(id) AS id FROM reports WHERE report ->> '$.film' = ?`,
+      `SELECT MAX(id) AS id FROM reports
+       WHERE report ->> '$.film' = ? AND report ->> '$.code' = 'media_error_4'`,
     )
     return Number(last.get(film)?.id)
   } finally {

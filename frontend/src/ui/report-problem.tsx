@@ -100,6 +100,8 @@ function useOwnInput(
   const close = useEffectEvent(onClose)
   useEffect(() => {
     const element = box.current
+    const over = new AbortController()
+    const { signal } = over
     const stop = (event: Event) => event.stopPropagation()
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -107,13 +109,11 @@ function useOwnInput(
       event.stopPropagation()
       close()
     }
-    const heard = ['keydown', 'pointerdown', 'pointerup']
-    element?.addEventListener('keydown', escape, true)
-    for (const name of heard) element?.addEventListener(name, stop)
-    return () => {
-      element?.removeEventListener('keydown', escape, true)
-      for (const name of heard) element?.removeEventListener(name, stop)
-    }
+    element?.addEventListener('keydown', escape, { capture: true, signal })
+    element?.addEventListener('keydown', stop, { signal })
+    element?.addEventListener('pointerdown', stop, { signal })
+    element?.addEventListener('pointerup', stop, { signal })
+    return () => over.abort()
   }, [box])
 }
 
