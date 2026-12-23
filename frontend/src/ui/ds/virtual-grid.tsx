@@ -139,14 +139,15 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
 }
 
 /** What the grid draws: the rows near the screen, the whole height, and
- * the last row on screen (-1 for none). */
+ * the first and the last row on screen (-1 for none). */
 type Rows = {
   readonly drawn: ReadonlyArray<VirtualItem>
   readonly total: number
+  readonly top: number
   readonly seen: number
 }
 
-const NO_ROWS: Rows = { drawn: [], total: 0, seen: -1 }
+const NO_ROWS: Rows = { drawn: [], total: 0, top: -1, seen: -1 }
 
 type RowOptions = {
   readonly count: number
@@ -212,13 +213,15 @@ class WindowRows {
   readonly read = (): Rows => {
     const drawn = this.virtualizer.getVirtualItems()
     const total = this.virtualizer.getTotalSize()
+    const top = this.virtualizer.range?.startIndex ?? -1
     const seen = this.virtualizer.range?.endIndex ?? -1
     if (
       drawn !== this.rows.drawn ||
       total !== this.rows.total ||
+      top !== this.rows.top ||
       seen !== this.rows.seen
     )
-      this.rows = { drawn, total, seen }
+      this.rows = { drawn, total, top, seen }
     return this.rows
   }
 }
@@ -268,6 +271,7 @@ export function VirtualGrid<T>({
   columns,
   estimateRow,
   onEnd,
+  onNear,
   label,
   className,
   itemClassName,
@@ -283,6 +287,9 @@ export function VirtualGrid<T>({
   estimateRow: number | (() => number)
   /** A row near the end is on screen: the place to fetch the next page. */
   onEnd?: () => void
+  /** The items near the screen, from `from` up to `to`, as they change: what
+   * to read for them. Fewer than are drawn, which may be the whole tail. */
+  onNear?: (from: number, to: number) => void
   label: string
   /** The `<ul>`'s classes: the grid, its columns and gaps. */
   className: string
@@ -321,6 +328,11 @@ export function VirtualGrid<T>({
   useEffect(() => {
     if (rows > 0 && seen >= rows - END_ROWS) onEnd?.()
   }, [seen, rows, onEnd])
+  const top = hydrated ? virtual.top : -1
+  useEffect(() => {
+    if (top < 0) return
+    onNear?.(Math.max(0, top - OVERSCAN) * count, (seen + 1 + OVERSCAN) * count)
+  }, [top, seen, count, onNear])
   const first = drawn[0]
   const last = drawn.at(-1)
   const [from, to] =

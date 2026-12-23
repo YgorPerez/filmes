@@ -1,5 +1,11 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { TITLE_HEADERS, readNamePage } from '#/content/film-page'
+import { useCallback } from 'react'
+import {
+  TITLE_HEADERS,
+  loadNameCovers,
+  readNamePage,
+} from '#/content/film-page'
+import { nameGridSearch } from '#/content/name-grid'
 import { signInPath } from '#/content/paths'
 import { NameScreen, UnknownName } from '#/ui/name-screen'
 import { pendingShape } from '#/ui/page-pending'
@@ -14,6 +20,7 @@ import { OpenShell } from '#/ui/shell'
 // and no Dono action; a Dono reads it in the app shell, as before. Never
 // indexed (`noindex`, in the head and the header).
 export const Route = createFileRoute('/nome/$id')({
+  validateSearch: nameGridSearch,
   loader: async ({ params, context: { origin } }) => {
     const read = await readNamePage({ data: params.id })
     if (read === 'unknown') throw notFound()
@@ -35,7 +42,7 @@ function useFrame() {
   return { owner, path, signIn: signInPath(path) }
 }
 
-const Pending = pendingShape('list')
+const Pending = pendingShape('grid')
 
 function NamePending() {
   return (
@@ -56,9 +63,25 @@ function NameNotFound() {
 function NameRoute() {
   const { page, covers } = Route.useLoaderData()
   const frame = useFrame()
+  const { id } = Route.useParams()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const loadCovers = useCallback(
+    (films: readonly string[]) => loadNameCovers(id, films),
+    [id],
+  )
   return (
     <OpenShell {...frame}>
-      <NameScreen page={page} covers={covers} visitor={!frame.owner} />
+      <NameScreen
+        page={page}
+        covers={covers}
+        loadCovers={loadCovers}
+        search={search}
+        onSearch={(next) =>
+          void navigate({ search: next, replace: true, resetScroll: false })
+        }
+        visitor={!frame.owner}
+      />
     </OpenShell>
   )
 }

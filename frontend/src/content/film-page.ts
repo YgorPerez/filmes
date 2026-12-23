@@ -47,9 +47,8 @@ export const linkContentNotes =
 /** How many films one call asks for: a search's list shows fewer. */
 const MAX_FILMS = 12
 
-/** The ids of `value` that are IMDb film ids, each once, at most
- * `MAX_FILMS`. */
-const coverIds = (value: unknown): readonly string[] =>
+/** The ids of `value` that are IMDb film ids, each once, at most `max`. */
+const coverIds = (value: unknown, max: number): readonly string[] =>
   Array.isArray(value)
     ? [
         ...new Set(
@@ -57,13 +56,13 @@ const coverIds = (value: unknown): readonly string[] =>
             (id): id is string => typeof id === 'string' && /^tt\d+$/.test(id),
           ),
         ),
-      ].slice(0, MAX_FILMS)
+      ].slice(0, max)
     : []
 
 /** The posters of some films, for a logged-in Dono. */
 export const readSearchCovers = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((value: unknown) => coverIds(value))
+  .validator((value: unknown) => coverIds(value, MAX_FILMS))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     if (data.length === 0) return {}
@@ -192,6 +191,31 @@ export const readNamePage = createServerFn({ method: 'GET' })
     const { appNamePage } = await import('#/platform/film-page')
     return appNamePage(data, context.owner)
   })
+
+/** How many of a name's posters one call asks for. */
+const MAX_NAME_POSTERS = 40
+
+const readNamePosters = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => {
+    const { id, films } = (data ?? {}) as { id?: unknown; films?: unknown }
+    return { id: pathSlug(id), films: coverIds(films, MAX_NAME_POSTERS) }
+  })
+  .handler(async ({ data }) => {
+    const { appNameCovers } = await import('#/platform/film-page')
+    return appNameCovers(data.id, data.films)
+  })
+
+/** The posters of titles of the name `id`, for whoever looks (#3179). */
+export async function loadNameCovers(id: string, films: readonly string[]) {
+  const parts = Array.from(
+    { length: Math.ceil(films.length / MAX_NAME_POSTERS) },
+    (_, i) => films.slice(i * MAX_NAME_POSTERS, (i + 1) * MAX_NAME_POSTERS),
+  )
+  const read = await Promise.all(
+    parts.map((part) => readNamePosters({ data: { id, films: part } })),
+  )
+  return Object.assign({}, ...read) as Record<string, string | null>
+}
 
 // The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page and the server, so nothing here imports
 // the engine outside a handler.
