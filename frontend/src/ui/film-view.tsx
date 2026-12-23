@@ -116,12 +116,12 @@ export function FilmView({
         {session?.top}
         <OwnActions key={page.id} {...own} address={address} page={page} />
       </FilmHead>
-      <div className={cx('empty:hidden', column)}>
+      <div className={cx('[&:not(:has(>*>*))]:hidden', column)}>
         <OwnPart page={page} notice={own.notice} />
       </div>
       <div>
         <FilmTabs {...parts} column={column} linked={paged} />
-        <div className={column}>
+        <div className={column} data-paged={paged || undefined}>
           <FilmTabPanel
             {...parts}
             name="episodes"

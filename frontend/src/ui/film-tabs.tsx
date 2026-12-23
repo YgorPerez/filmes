@@ -49,9 +49,11 @@ export function FilmTabs({
       ref={bar}
       data-title-tabs=""
       className={cx(
-        'sticky z-5 border-b border-line bg-canvas',
+        'sticky z-5 border-b border-line',
         // The sheet's body has a margin around it, which the row covers.
-        linked ? 'top-(--page-top,0px)' : '-top-4 -mx-4 px-4',
+        linked
+          ? 'top-(--page-top,0px) bg-canvas'
+          : '-top-4 -mx-4 bg-raised px-4',
       )}
     >
       <div

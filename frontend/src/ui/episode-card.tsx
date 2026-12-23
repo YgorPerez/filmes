@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { synopsisLabel } from '@filmes/finder/title-page'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
+import { cx } from './ds/cx'
 import { Button } from './ds/button'
 import { Icon, PlayIcon } from './ds/icons'
 import { PlaybackBar } from './ds/playback-bar'
@@ -17,6 +18,11 @@ import type { Preview } from './season-previews'
 
 /** No wider than the player goes (`fit` in `finder-player.tsx`), so the
  * picture and the video that takes its place are one size on a low window. */
+/** On a desktop's page the words stand beside the picture, so more than one
+ * episode fits the screen. The last row takes what the picture leaves. */
+const BESIDE =
+  'min-[900px]:in-[[data-paged]]:grid grid-cols-[3fr_2fr] grid-rows-[repeat(7,auto)_1fr] gap-x-6 [&>*]:col-start-2 [&>button]:justify-self-start [&>:first-child]:col-start-1 [&>:first-child]:row-start-1 [&>:first-child]:row-end-9'
+
 const CARD =
   '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] scroll-mt-2xl outline-none'
 
@@ -74,7 +80,7 @@ export function EpisodeCard({
     />
   )
   return (
-    <li id={item.episode} tabIndex={-1} className={CARD}>
+    <li id={item.episode} tabIndex={-1} className={cx(CARD, BESIDE)}>
       {play?.playing ? (
         <Playing {...play} still={still} extras={extras} outcome={outcome} />
       ) : (

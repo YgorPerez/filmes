@@ -106,8 +106,15 @@ export function useTitleTabs(
   useLayoutEffect(() => {
     if (away && bar.current) hold(bar.current, tab)
   }, [away, tab])
+  const opened = useRef(tab)
   useEffect(() => {
-    if (!paged && !first) restorePlace(page.id, bar.current)
+    if (paged || first) return
+    // The sheet opens after its page is drawn, and has no height before.
+    const frame = requestAnimationFrame(() => {
+      if (bar.current && restoredTab(page.id)) hold(bar.current, opened.current)
+      restorePlace(page.id, bar.current)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [paged, first, page.id])
   function choose(next: TitleTab) {
     const to = next === tabs[0] ? '' : TAB_IDS[next]

@@ -276,7 +276,10 @@ function DiaryForm({
   return (
     <details>
       <summary
-        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'w-full sm:w-auto',
+        })}
       >
         <Icon name="plus" size={20} />
         Registrar no diário
