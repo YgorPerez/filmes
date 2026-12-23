@@ -121,7 +121,12 @@ export type WhyLine = {
 }
 
 /** A row of the Ficha técnica in words: "Direção", "Ana Ruiz, Rui Tavares". */
-export type FichaRow = { readonly label: string; readonly value: string }
+export type FichaRow = {
+  readonly label: string
+  readonly value: string
+  /** The names of `value`, when there are more of them than the row shows. */
+  readonly names?: readonly string[]
+}
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
 export type CastEntry = {
@@ -371,15 +376,48 @@ export const TITLE_PAGE = {
     veto: 'Nunca mais',
     unveto: (text: string) => `Tirar o Veto “${text}”`,
   },
+  /** The ⋯ with the title's rare actions. */
+  more: 'Mais opções',
+  /** This phone sends it once there is a connection. */
+  pending: 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
 
-export function titleShortcuts(page: TitlePage) {
-  return (['watch', 'why', 'cast', 'ficha'] as const).filter(
-    (key) =>
-      key === 'watch' || (key === 'why' ? page.you : page.about[key]?.length),
-  )
+/** A menu exists only for three actions or more (map #2937, D37); fewer are
+ * written out. */
+export const inMenu = (actions: number) => actions >= 3
+
+/** The parts of a title's page (map #2937, D25), one at a time under tabs
+ * that stay at its top. */
+export type TitleTab = 'episodes' | 'about' | 'cast'
+
+export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
+  episodes: 'Episódios',
+  about: 'Sobre',
+  cast: 'Elenco',
 }
+
+/** The tabs a title has, in order; it opens on the first. One with nothing
+ * in it is not there. */
+export function titleTabs(title: { kind: 'film' | 'show'; cast: number }) {
+  const has: Record<TitleTab, boolean> = {
+    episodes: title.kind === 'show',
+    about: true,
+    cast: title.cast > 0,
+  }
+  return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
+}
+
+/** A role of the Ficha shows this many names, and the rest on a tap. */
+const FEW_NAMES = 3
+
+export const firstNames = <T>(names: readonly T[]) => ({
+  shown: names.slice(0, FEW_NAMES),
+  more: Math.max(0, names.length - FEW_NAMES),
+})
+
+export const moreNames = (count: number) => `mais ${count}`
+
 export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto'
     ? TITLE_PAGE.actions.unveto(action.text)
@@ -463,6 +501,31 @@ export function seasonFor<
     seasons[0]
   )
 }
+
+/** Where an open season's cards start (#2976): at the episode she stopped in,
+ * else at her next one, so the first card is the one to play. The ones before
+ * it wait behind `earlierEpisodes`. */
+export function seasonStart(
+  episodes: readonly { episode: string; code: string | null }[],
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  const stopped = episodes.findIndex((e) => e.episode === viewer?.interrupted)
+  if (stopped >= 0) return stopped
+  const next = viewer?.next
+  return next
+    ? Math.max(
+        0,
+        episodes.findIndex((e) => e.code === next),
+      )
+    : 0
+}
+
+export const earlierEpisodes = (count: number) =>
+  count === 1
+    ? 'Ver o episódio anterior'
+    : `Ver os ${count} episódios anteriores`
+
+export const hideEarlier = 'Recolher os anteriores'
 
 export const seasonLabel = (number: number) =>
   'Escolher temporada. Temporada ' + number

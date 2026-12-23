@@ -223,6 +223,8 @@ const SCREENS = [
   'session-pages.tsx',
   'show-episodes.tsx',
   'title-screen.tsx',
+  'title-actions.tsx',
+  'title-header.tsx',
   'tv-you-screens.tsx',
   'you-screen.tsx',
   'platform.native.tsx',

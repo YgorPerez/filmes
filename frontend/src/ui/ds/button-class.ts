@@ -31,8 +31,7 @@ export type ButtonVariant =
   | 'danger'
   | 'remove'
   | 'choice'
-  | 'action'
-  | 'action-open'
+  | 'menu'
 export type ButtonSize =
   | 'md'
   | 'lg'
@@ -51,12 +50,6 @@ const QUIET =
   'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline'
 const SECONDARY =
   'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg'
-const ACTION = cx(
-  QUIET,
-  'min-h-14 w-full flex-col gap-1 rounded-md border-(length:--border-width-stroke) border-transparent px-0 text-caption text-fg hover:bg-sunken disabled:opacity-100',
-  CHOSEN_PRESSED,
-)
-
 /** The focus ring over the hero's picture: ink, since the velvet is lost on a dark still. */
 export const HERO_FOCUS =
   'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg'
@@ -78,10 +71,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   remove: cx(QUIET, 'min-h-11 text-error'),
   // The secondary that stays pressed (`aria-pressed`).
   choice: cx(SECONDARY, CHOSEN_PRESSED),
-  // One of the film page's row: the icon over the word. An open panel's button is sunken: a variant set by the
-  // caller, not an `aria-expanded:` class, keeps the CSS budget.
-  action: ACTION,
-  'action-open': cx(ACTION, 'bg-sunken'),
+  // A row of the title page's ⋯: the words from the left edge.
+  menu: 'w-full justify-start gap-3 rounded-sm px-3 text-left text-fg hover:bg-sunken',
 }
 
 type SeatSize = 'seat' | 'seat-dense'
@@ -106,6 +97,10 @@ function seatState({ selected, excluded }: SeatState) {
     ? 'border-brand bg-brand-tint font-bold text-fg'
     : 'border-line-strong bg-raised text-fg hover:border-fg'
 }
+
+/** Assistir and her marks under a title (#2948): the phone's whole column,
+ * and one width from the tablet up. */
+export const HEAD_COLUMN = 'w-full min-[560px]:max-w-88'
 
 /** A page's `lg` action from 900px (#1360): the phone's full width, capped
  * at the content's 320px on a wide page, never a 1000px velvet bar. */

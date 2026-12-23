@@ -32,10 +32,37 @@ export const ComFonte: StoryObj<typeof FilmScreen> = {
   play: async ({ canvas, userEvent }) => {
     const own = () => canvas.getByText('Usar arquivo ou link próprio')
     await expect(own()).not.toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Mais' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Mais opções' }))
     await expect(own()).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: 'Baixar no celular' }),
     ).toBeVisible()
+  },
+}
+
+/** Sobre is open first, in this order, and Elenco one tap or arrow away. */
+export const Abas: StoryObj<typeof FilmScreen> = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tab = (name: string) => canvas.getByRole('tab', { name })
+    await expect(
+      canvas.getAllByRole('tab').map((item) => item.textContent),
+    ).toEqual(['Sobre', 'Elenco'])
+    await expect(tab('Sobre')).toHaveAttribute('aria-selected', 'true')
+    const order = ['sinopse', 'por-que', 'onde-assistir', 'ficha'].map((id) =>
+      canvasElement.querySelector('#' + id)!,
+    )
+    for (const [n, section] of order.slice(1).entries())
+      await expect(
+        order[n]!.compareDocumentPosition(section) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    await userEvent.click(tab('Elenco'))
+    await expect(canvas.getByText('Marta Lume')).toBeVisible()
+    await expect(order[0]).not.toBeVisible()
+    await expect(window.location.hash).toBe('#elenco')
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(tab('Sobre')).toHaveFocus()
+    await expect(order[0]).toBeVisible()
+    await expect(window.location.hash).toBe('')
   },
 }

@@ -819,6 +819,7 @@ export function PersonExportScreen({
   const name = known ? page.name : slug
   return (
     <Screen
+      beside
       title={IMPORT_EXPORT.screen.title(name, own)}
       lead={known ? IMPORT_EXPORT.screen.lead(name, own) : undefined}
       back={{ href: importsPath(slug, own), label: IMPORT_EXPORT.screen.back }}

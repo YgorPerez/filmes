@@ -283,9 +283,7 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await reactHydrated(film)
   await film.click()
   const dialog = page.getByRole('dialog')
-  await expect(
-    dialog.getByRole('button', { name: 'Por que', exact: true }),
-  ).toBeVisible()
+  await expect(dialog.locator('#por-que')).toBeVisible()
   // The phone layout test may already have paused this film for Bruno.
   const start = dialog.getByRole('button', {
     name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
@@ -788,7 +786,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
     v.pause()
     v.currentTime = 18
   })
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   await expect(video).toHaveCSS('object-fit', 'contain')
   await expect(video).toHaveCSS('background-color', 'rgb(0, 0, 0)')
   await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
@@ -807,7 +805,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
     'Até 1080p',
   )
@@ -1306,10 +1304,10 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
     ),
   ).toMatchObject([{ watched: '2026-11-20', rating: 4.5 }])
   await page.reload()
-  // The Nota is on Vi (#1975); the scale under it stays folded.
   await expect(
-    page.getByRole('button', { name: /^Vi .*Nota 4,5 de 5 estrelas/ }),
+    page.getByRole('button', { name: 'Já vi', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText(/Sua nota: 4,5 de 5 estrelas/)).toBeVisible()
 })
 
 test('native subtitles follow the profile, and skipping a Nota keeps the Assistida', async ({
@@ -1464,7 +1462,7 @@ test('an unplayable last source offers an external player and becomes eligible o
 
 /** Opções › Fonte, the list of the other sources (#1939, #2043). */
 async function openSources(page: Page) {
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'Opções' })
     .getByRole('button', { name: /^Fonte/ })
@@ -1638,7 +1636,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')
   const row = page.locator('[id="tt9050733"]')
-  const more = row.getByRole('button', { name: /^Mais opções/ })
+  const more = row.getByRole('button', { name: /^Mais sobre T2E1/ })
   if (await more.isVisible()) await more.click()
   const mark = row.getByRole('button', { name: 'Vi até aqui' })
   page.once('dialog', async (dialog) => {
@@ -2708,12 +2706,12 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await completeAndRewind(page)
   await page.reload()
   await browseSeason(page, 2)
-  await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await expect(season.getByText('Já visto', { exact: true })).toBeVisible()
   await browseSeason(page, 1)
   await expect(
     page
       .getByRole('list', { name: 'Temporada 1' })
-      .getByText('visto', { exact: true }),
+      .getByText('Já visto', { exact: true }),
   ).toHaveCount(0)
   expect(completions).toEqual(['tt9050733'])
   await browseSeason(page, 2)
@@ -5698,10 +5696,9 @@ function linkLeaks(page: Page) {
   return leaked
 }
 
-/** Opens "Usar arquivo ou link próprio", under Mais. */
+/** Opens "Usar arquivo ou link próprio", in the ⋯. */
 async function ownMedia(page: Page) {
-  // Under Mais on the film's page (#2829).
-  const more = page.getByRole('button', { name: 'Mais', exact: true })
+  const more = page.getByRole('button', { name: 'Mais opções' })
   await reactHydrated(more)
   if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })

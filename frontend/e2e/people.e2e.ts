@@ -302,7 +302,8 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
       .getByRole('img', { name: 'Finder' })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
-    expect(title?.x).toBe(brand?.x)
+    // The column is a share of the window: the edges round apart by 1/64px.
+    expect(title?.x).toBeCloseTo(brand!.x, 1)
     edges.push(brand?.x ?? -1)
   }
   expect(new Set(edges).size).toBe(1)

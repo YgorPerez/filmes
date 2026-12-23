@@ -27,7 +27,7 @@ export function ScreenFrame({
   layout?: PageLayout
   /** Entrar and Parear stand in the middle, as `framed` centres them. */
   center?: boolean
-  /** False for a page that scrolls on its own (Início, the filters). */
+  /** False for a page that scrolls on its own (Início, the filters, a title). */
   scrolls?: boolean
   children: ReactNode
 }) {
@@ -69,7 +69,7 @@ export function ScreenFrame({
       </View>
     </ScrollView>
   ) : (
-    children
+    <PageFrameContext value={frame}>{children}</PageFrameContext>
   )
   return (
     // The tab bar reaches under the gesture bar.

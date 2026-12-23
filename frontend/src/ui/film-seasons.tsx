@@ -12,15 +12,15 @@ import {
 } from '#/content/person-action'
 import { confirmEpisodes, episodeCounts } from '@filmes/finder/episode-marks'
 import { BusyLabel, Button } from './ds/button'
-import { type Preview, EpisodePreview, useSeason } from './season-previews'
-import { RowMenu } from './ds/fold-row'
-import { EpisodeAction } from './film-watch'
+import { type Preview, useSeason } from './season-previews'
+import { runtimeText } from '@filmes/finder/title-card'
+import { EpisodeCard } from './episode-card'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
   /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | null) =>
+  meta: (year: number | null, runtime: string | number | null) =>
     [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
@@ -32,30 +32,20 @@ const SHOW_SEASONS = {
     'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
   finished: (code: string | null) =>
     code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
-  watched: 'visto',
   mark: 'Vi até aqui',
   marking: 'Salvando…',
   /** The button's name for a screen reader: up to which episode of which
    * show. */
   markLabel: (code: string | null, show: string) =>
     `Marcar até ${code ?? 'este episódio'} de ${show}`,
-  /** The ⋯ of an episode after the next (#1368). */
-  menuLabel: (code: string | null, show: string) =>
-    `Mais sobre ${code ?? 'este episódio'} de ${show}`,
 } as const
 
-// A Série de TV's seasons on its title page (#529): each season's episodes
-// (code, title, year and runtime), the ones the viewer watched marked, where
-// she stopped and the next episode, and on each episode after the last she
-// watched a "Marcar até aqui" that marks every episode up to it, "sem data"
-// (#520's route, coming back here): in sight on the next episode's row, in
-// the row's ⋯ on the ones after it (#1368), never a button on every row. Specials are not listed: the Progresso
-// leaves them out, and nothing marks up to one. A show the Catálogo has no
-// episodes of says so, never that she finished it (#1042).
-//
-// The redesign (#990): the design system's tones, each episode a row of 44px at least.
-
-const minutes = (n: number | null) => (n === null ? null : `${n}min`)
+// A Série de TV's seasons on its title page (#529): each season's episodes as cards (`episode-card.tsx`, #2976), the ones
+// the viewer watched marked, where she stopped and the next episode, and on each episode after the last she watched a
+// "Vi até aqui" that marks every episode up to it, "sem data" (#520's route, coming back here): in sight on the next
+// episode's card, behind the ⋯ on the ones after it (#1368), never a button on every card. Specials are not listed: the
+// Progresso leaves them out, and nothing marks up to one. A show the Catálogo has no episodes of says so, never that she
+// finished it (#1042).
 
 /** Where she is in the show, above the seasons. With no next episode she
  * finished it only if she saw one: no episode at all is a Catálogo with
@@ -196,64 +186,62 @@ function MarkButtons({
       {inMenu ? (
         <button {...submit} className={MENU_ROW} />
       ) : (
-        <Button {...submit} variant="quiet" />
+        <Button {...submit} variant="quiet" className="-ms-2" />
       )}
     </>
   )
 }
 
-function episodeSummary({
-  page,
-  episode,
-  preview,
-  seen,
-  next,
-}: Pick<EpisodePlaybackProps, 'page' | 'episode'> & {
-  preview: Preview
-  seen: boolean
-  next: boolean
-}) {
-  return (
-    <EpisodePreview
-      item={preview}
-      image={page.details.backdrop ?? page.poster}
-      playable={householdOf(page, episode) !== undefined}
-      status={
-        page.viewer?.episodePlayback?.interrupted === episode.episode
-          ? 'Continuar'
-          : next
-            ? 'A seguir'
-            : null
-      }
-    >
-      {seen && (
-        <span className="text-caption text-fg-2">{SHOW_SEASONS.watched}</span>
-      )}
-      <span className="text-caption text-fg-2">
-        {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
-      </span>
-    </EpisodePreview>
-  )
+/** Where she stands in an episode, and its facts. */
+function standing(
+  page: FilmPage,
+  episode: PageEpisode,
+  mark: 'next' | 'later' | null,
+) {
+  const interrupted =
+    page.viewer?.episodePlayback?.interrupted === episode.episode
+  return {
+    status: interrupted ? 'Continuar' : mark === 'next' ? 'A seguir' : null,
+    facts: SHOW_SEASONS.meta(
+      episode.year,
+      episode.runtime && runtimeText(episode.runtime),
+    ),
+    fraction: interrupted ? page.viewer?.playbackFraction : undefined,
+  }
 }
 
-function EpisodeRow({
+type PageEpisodeCardProps = {
+  preview: Preview
+  settled: boolean
+  episode: PageEpisode
+  page: FilmPage
+  seen: boolean
+  viewerName?: string
+  count: number
+  /** The next episode's "Vi até aqui" in sight, a later one's behind the ⋯,
+   * or none (one she watched, or no viewer). */
+  mark: 'next' | 'later' | null
+  playing: boolean
+  select: () => void
+  advance: (id: string, household: string) => void
+  currentHousehold?: string
+}
+
+/** One episode as the page draws it: what she may play, and what marks it. */
+function PageEpisodeCard({
   preview,
+  settled,
   episode,
+  page,
   seen,
   mark,
   count,
   viewerName,
-  ...playback
-}: EpisodePlaybackProps & {
-  preview: Preview
-  seen: boolean
-  /** The next episode's "Marcar até aqui" in sight, a later one's in the
-   * ⋯, or none (one she watched, or no viewer). */
-  viewerName?: string
-  count: number
-  mark: 'next' | 'later' | null
-}) {
-  const { page } = playback
+  playing,
+  select,
+  advance,
+  currentHousehold,
+}: PageEpisodeCardProps) {
   const button = mark && page.viewer && (
     <MarkUpTo
       viewerName={viewerName}
@@ -264,67 +252,48 @@ function EpisodeRow({
       inMenu={mark === 'later'}
     />
   )
+  const player = playerOf(page, episode, preview.title, currentHousehold)
   return (
-    <li
-      id={episode.episode}
-      tabIndex={-1}
-      className="border-b border-line py-2 last:border-b-0"
-    >
-      {episodeSummary({ page, episode, preview, seen, next: mark === 'next' })}
-      {/* One row; the player, once it plays, takes a whole one. */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 empty:hidden">
-        <EpisodePlayback
-          episode={{ ...episode, title: preview.title }}
-          {...playback}
-        />
-        {mark === 'later' ? (
-          <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
-            {button}
-          </RowMenu>
-        ) : (
-          button
-        )}
-      </div>
-    </li>
+    <EpisodeCard
+      item={preview}
+      settled={settled}
+      art={page.details.backdrop ?? page.poster}
+      show={page.title}
+      {...standing(page, episode, mark)}
+      seen={seen}
+      play={
+        player && {
+          ...player,
+          playing,
+          select,
+          advance: (id) => advance(id, player.household),
+        }
+      }
+      mark={mark === 'next' && button}
+      more={mark === 'later' && button}
+    />
   )
 }
 
-type EpisodePlaybackProps = {
-  episode: PageEpisode
-  page: FilmPage
-  playing: boolean
-  select: () => void
-  advance: (id: string, household: string) => void
-  currentHousehold?: string
-}
-
-/** Her Casa that plays the episode, when one does. */
-const householdOf = (page: FilmPage, { season, number }: PageEpisode) =>
-  page.viewer?.episodePlayback?.households[`${season}:${number}`]
-
-function EpisodePlayback(props: EpisodePlaybackProps) {
-  const { episode, page, playing, select, advance } = props
-  if (!page.viewer?.episodePlayback) return null
-  const playback = page.viewer.episodePlayback
-  const { season, number, code } = episode
-  const household = props.currentHousehold ?? householdOf(page, episode)
-  if (!household || !season || !number || !code) return null
-  return (
-    <div className={playing ? 'min-w-0 basis-full' : undefined}>
-      <EpisodeAction
-        playing={playing}
-        select={select}
-        advance={(id) => advance(id, household)}
-        household={household}
-        film={page.id}
-        details={{ ...page, episodeTitle: episode.title }}
-        person={page.viewer.person}
-        position={0}
-        profile={playback.profile}
-        episode={{ season, episode: number, code, episodeId: episode.episode }}
-      />
-    </div>
-  )
+/** The episode in the player of her Casa that plays it, when one does. */
+function playerOf(
+  page: FilmPage,
+  { season, number, code, episode }: PageEpisode,
+  episodeTitle: string,
+  current: string | undefined,
+) {
+  const playback = page.viewer?.episodePlayback
+  const household = current ?? playback?.households[`${season}:${number}`]
+  if (!page.viewer || !playback || !household) return undefined
+  if (!season || !number || !code) return undefined
+  return {
+    household,
+    film: page.id,
+    details: { ...page, episodeTitle },
+    person: page.viewer.person,
+    profile: playback.profile,
+    episode: { season, episode: number, code, episodeId: episode },
+  }
 }
 
 /** An episode's "Marcar até aqui" by its place in the order against the
@@ -339,6 +308,7 @@ function episodeMarking(page: FilmPage, watched: ReadonlySet<string>) {
   const after = next ? order.indexOf(next.episode) : -1
   const positions = new Map(order.map((id, i) => [id, i]))
   return (episode: string) => ({
+    seen: watched.has(episode),
     count: counts.get(episode) ?? 0,
     mark: counts.has(episode)
       ? markOf(positions.get(episode) ?? -1, after)
@@ -388,7 +358,7 @@ export function ShowSeasons({
       tabIndex={-1}
       id={SEASONS_ANCHOR}
       aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
-      className="flex scroll-mt-6 flex-col gap-4"
+      className="flex scroll-mt-6 flex-col gap-group"
     >
       <h2 id={`${SEASONS_ANCHOR}-titulo`} className="text-title-m">
         {SHOW_SEASONS.title}
@@ -413,15 +383,15 @@ export function ShowSeasons({
         seasons={browse.seasons}
         season={browse.list}
         row={(episode, playing, select, advance, household) => (
-          <EpisodeRow
+          <PageEpisodeCard
             preview={browse.preview(episode)}
+            settled={browse.settled}
             key={episode.episode}
             episode={episode}
             playing={playing}
             select={select}
             advance={advance}
             currentHousehold={household}
-            seen={watched.has(episode.episode)}
             viewerName={viewerProgress?.name}
             {...marking(episode.episode)}
             page={page}

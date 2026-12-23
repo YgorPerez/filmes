@@ -1,5 +1,5 @@
 import { type Kind, FILM_ACTIONS, FILM_PAGE } from './film-declared'
-import { SECTION_IDS, SECTION_SCROLL } from './film-sections'
+import { SECTION_IDS } from './film-sections'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import {
@@ -73,7 +73,7 @@ export function FilmViewWatch({
   const heading = useId()
   if (providers == null)
     return (
-      <section id={SECTION_IDS.watch} className={SECTION_SCROLL}>
+      <section id={SECTION_IDS.watch}>
         <h2 className="text-title-m">{WATCH.title}</h2>
         <p className="text-body-m text-fg-2">{TITLE_PAGE.unavailable}</p>
       </section>
@@ -83,7 +83,7 @@ export function FilmViewWatch({
     <section
       id={SECTION_IDS.watch}
       aria-labelledby={heading}
-      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+      className="flex flex-col gap-3"
     >
       <h2 id={heading} className="text-title-m">
         {WATCH.title}
@@ -151,7 +151,7 @@ export function FilmSynopsis({ page }: { page: FilmPage }) {
     <p
       id={SECTION_IDS.synopsis}
       lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
-      className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
+      className="max-w-[65ch] text-body-l text-pretty"
     >
       {!expanded && page.synopsis.length > 300 ? (
         <>
@@ -171,10 +171,15 @@ export function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
+/** The prizes, the critics, and the films it goes with. */
 export function FilmCollectionsAndReviews({ page }: { page: FilmPage }) {
   return (
     <>
-      {' '}
+      <Lines
+        heading={FILM_PAGE.distinctions}
+        lines={[...page.awards, ...page.curatedLists]}
+      />
+      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
       {page.series.map((series) => (
         <RelatedFilms
           key={series.id}
@@ -188,11 +193,6 @@ export function FilmCollectionsAndReviews({ page }: { page: FilmPage }) {
           films={page.tmdbCollection.films}
         />
       )}
-      <Lines
-        heading={FILM_PAGE.distinctions}
-        lines={[...page.awards, ...page.curatedLists]}
-      />
-      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
     </>
   )
 }

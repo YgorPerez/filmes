@@ -171,3 +171,24 @@ test('confirming across seasons and undoing preserves earlier history', async ({
   await page.reload()
   await expect(page.getByText('Você parou em T1E1.')).toBeVisible()
 })
+
+test('Já vi on a show goes on and off, and takes no day', async ({
+  page,
+}, info) => {
+  const email = `serie-ja-vi-${info.project.name}@example.org`
+  await addOwner(`Serie Já Vi ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto(`/serie/${ESTACAO}`)
+  const seen = page.getByRole('button', { name: 'Já vi', exact: true })
+  await reactHydrated(seen)
+  await expect(seen).toHaveAttribute('aria-pressed', 'false')
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+  await reactHydrated(seen)
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+})

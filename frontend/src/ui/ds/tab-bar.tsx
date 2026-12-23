@@ -39,7 +39,7 @@ export function TabBar({ current, hrefs, shared }: TabBarProps) {
         !shared && 'min-[900px]:border-b',
       )}
     >
-      <div className="mx-auto flex max-w-[1040px] min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4">
+      <div className="mx-auto flex max-w-wide min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4">
         {!shared && (
           <AppLink
             href={homeLink.href}
