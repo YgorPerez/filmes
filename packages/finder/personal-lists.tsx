@@ -248,8 +248,6 @@ export function ListScreen({
               nav={nav}
               target={`list:${view.list.id}`}
               title={view.list.title}
-              hearts={0}
-              comments={0}
             />
           )}
         </>

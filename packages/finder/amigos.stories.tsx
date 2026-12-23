@@ -2,7 +2,8 @@ import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { PairedFriends } from './tv-social'
-import { ACCOUNT, TV_CLIENT } from './story-you'
+import { ACCOUNT, BLOCK_ROUTE, TV_CLIENT } from './story-you'
+import { BlockScreen } from './feed-block'
 
 // Amigos on the phone and the TV (#2723): Encontrar pessoas, then what the
 // ones Ana follows watched and the Resenhas. The phone's tab reads it as her
@@ -26,6 +27,7 @@ export const Phone = {
         account={ACCOUNT}
         openUrl={press}
         back={press}
+        openTitle={press}
         accountChanged={press}
       />
     </ScreenFrame>
@@ -36,7 +38,34 @@ export const TV = {
   ...tv,
   render: () => (
     <ScreenFrame television tab="you">
-      <PairedFriends client={TV_CLIENT} person="ana" back={press} />
+      <PairedFriends
+        client={TV_CLIENT}
+        person="ana"
+        back={press}
+        openTitle={press}
+      />
     </ScreenFrame>
   ),
 }
+
+/** What Iara saw in one week, behind the last place of her row (#2960). */
+const filmsOf = (television: boolean) => () => (
+  <ScreenFrame television={television} tab={television ? 'you' : 'friends'}>
+    <BlockScreen
+      route={BLOCK_ROUTE}
+      nav={{
+        account: ACCOUNT,
+        me: 'ana',
+        actor: 'Ana',
+        paired: television,
+        go: press,
+        openTitle: press,
+      }}
+      from="Amigos"
+      back={press}
+    />
+  </ScreenFrame>
+)
+
+export const PhoneBlock = { ...phone, render: filmsOf(false) }
+export const TVBlock = { ...tv, render: filmsOf(true) }

@@ -138,13 +138,7 @@ export function WatchCard({
       }
     >
       {nav && watch.visibility === 'public' && (
-        <ReactLine
-          nav={nav}
-          target={watch.target}
-          title={titled(watch)}
-          hearts={0}
-          comments={0}
-        />
+        <ReactLine nav={nav} target={watch.target} title={titled(watch)} />
       )}
     </EntryCard>
   )

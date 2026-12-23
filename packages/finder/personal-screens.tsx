@@ -1,3 +1,4 @@
+import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
@@ -143,6 +144,8 @@ function RouteScreen({
           from={from}
         />
       )
+    case 'block':
+      return <BlockScreen route={route} nav={nav} from={from} back={back} />
     case 'reactions':
       return (
         <ReactionsScreen

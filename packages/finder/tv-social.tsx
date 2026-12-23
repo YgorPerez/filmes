@@ -23,6 +23,7 @@ import {
   type OpenTitle,
 } from './social-parts'
 import type { PersonalClient } from './personal'
+import { BlockScreen } from './feed-block'
 import { FriendsSection } from './friends-screens'
 import { ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
@@ -336,6 +337,16 @@ export function PairedFriends({
         handle={top.handle}
         name={top.name}
         side={top.side}
+        from={from}
+        back={pop}
+      />
+    )
+  if (top?.kind === 'block')
+    return (
+      <BlockScreen
+        key={stack.length}
+        route={top}
+        nav={nav}
         from={from}
         back={pop}
       />

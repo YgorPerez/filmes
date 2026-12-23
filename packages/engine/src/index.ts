@@ -1386,6 +1386,8 @@ export {
   type ProfileWatchedPage,
   type SessionPick,
   type WatchedMark,
+} from './social/watched.ts'
+export {
   FEED_PAGE_SIZE,
   type FeedInput,
   type FeedPerson,
@@ -1394,9 +1396,14 @@ export {
   type FeedWatch,
   type FeedCompany,
   type FeedItem,
+  type FeedBlock,
+  type FeedBlockWatch,
+  type WatchBlock,
+  type WatchBlockInput,
+  watchBlock,
   type FeedPage,
   feed,
-} from './social/watched.ts'
+} from './social/feed.ts'
 export * from './social/public-writeups.ts'
 export {
   type SessionWatchPrivacyInput,
@@ -1463,6 +1470,8 @@ export {
 export {
   importDayTarget,
   importDayTargetParts,
+  BLOCK_ID,
+  blockTarget,
   watchedTarget,
   watchedTargetParts,
 } from './social/target-names.ts'

@@ -136,11 +136,22 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   }
   await page.goto('/amigos')
 
-  // The item opens the entry's own page, where she hearts and comments,
-  // and its title opens the film's (#1039).
-  await page.getByRole('link', { name: 'Curtir e comentar' }).click()
+  // The heart is given in place and holds after a reload; the balloon opens
+  // the entry's own page, whose title opens the film's (#1039, #2960).
+  const heart = page.getByRole('button', { name: /^Curtir, / })
+  await reactHydrated(heart)
+  // A retry may find it given already.
+  if ((await heart.getAttribute('aria-pressed')) === 'true') await heart.click()
+  await expect(heart).toHaveAccessibleName('Curtir, 0 curtidas')
+  await heart.click()
+  await expect(heart).toHaveAccessibleName('Curtir, 1 curtida')
+  await expect(heart).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/amigos$/)
+  await page.reload()
+  await expect(heart).toHaveAccessibleName('Curtir, 1 curtida')
+  await page.getByRole('link', { name: 'Comentar, 0 comentários' }).click()
   await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/historico/`))
-  await expect(page.getByRole('button', { name: /Curtir/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Curtiu/ })).toBeVisible()
   await page.getByRole('link', { name: 'O Farol de Areia' }).click()
   await expect(page).toHaveURL(/\/filme\/tt/)
   await page.goto(`/u/${writer.slug}`)
@@ -159,6 +170,52 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
     page.getByRole('heading', { name: 'Seu Feed está vazio' }),
   ).toBeVisible()
   await snap(page, info, 'feed-vazio')
+})
+
+test('what a Pessoa saw in one week is one block, whose last place opens the rest', async ({
+  page,
+  browser,
+}, info) => {
+  const mobile = info.project.name === 'mobile'
+  const [reader, writer] = mobile ? ['Ximena', 'Yara'] : ['Zulmira', 'Wanda']
+  const slug = writer!.toLowerCase()
+  await addOwner(reader!, `${reader!.toLowerCase()}@example.org`)
+  await addOwner(writer!, `${slug}@example.org`)
+  const other = await browser.newPage()
+  try {
+    await loginAs(other, `${slug}@example.org`)
+  } finally {
+    await other.close()
+  }
+  await writeEntry(slug)
+  for (const n of [2, 3, 4, 5, 6])
+    await writeWatch(slug, { film: `tt900010${n}`, watched: '2026-11-18' })
+  await loginAs(page, `${reader!.toLowerCase()}@example.org`)
+  await page.goto(`/u/${slug}`)
+  const follow = page.getByRole('button', { name: 'Seguir', exact: true })
+  if (await follow.isVisible()) {
+    await follow.click()
+    await expect(notice(page)).toContainText('aparecem no seu Feed')
+  }
+
+  await page.goto('/amigos')
+  const title = `${writer} viu 6 filmes`
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByText('de 17 a 18 nov 2026')).toBeVisible()
+  await expect(page.getByText(WRITEUP)).toHaveCount(0)
+  await snap(page, info, 'feed-bloco')
+  await page.getByRole('link', { name: 'Ver os 6 filmes' }).click()
+  await expect(page).toHaveURL(`/u/${slug}/historico/semana-2026-11-16`)
+  await expect(
+    page.getByRole('heading', { level: 1, name: title }),
+  ).toBeVisible()
+  const films = page.getByRole('list', { name: 'Filmes' })
+  await expect(films.getByRole('listitem')).toHaveCount(6)
+  await snap(page, info, 'bloco')
+  await films
+    .getByRole('link', { name: 'O Farol de Areia, 4,5 de 5 estrelas' })
+    .click()
+  await expect(page.getByText(WRITEUP)).toBeVisible()
 })
 
 test('the lists of a Pessoa without a Perfil, and of an unknown handle, are the 404', async ({
