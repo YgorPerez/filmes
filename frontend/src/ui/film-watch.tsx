@@ -423,7 +423,10 @@ export function FilmPlayer({
         <SuppliedMedia playing={source?.url} supply={player.supply} />
         <PhoneDownload {...props} />
       </Extras>
-      <PreferredInApp offer={player.preferredInApp} />
+      {/* The player's own notice says the same while it is open (#3004). */}
+      {!player.languageElsewhere && (
+        <PreferredInApp offer={player.preferredInApp} />
+      )}
       {/* The failed play offers the same button. */}
       {!player.failure?.continueInApp && (
         <HeldContinuation
