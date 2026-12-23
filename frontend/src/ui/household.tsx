@@ -85,13 +85,13 @@ import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
   Alert as ProgramsAlert,
-  Items,
   PlainNotice as ProgramsPlainNotice,
   Submit,
   ActionTextField,
 } from './person-parts'
 import { Meta } from './meta-line'
 import { OwnerTag } from './owner-tag'
+import { Items } from './section-parts'
 import type { HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'

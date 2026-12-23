@@ -122,10 +122,10 @@ jobs:
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
+        # No cache: any job may write it, and `auto-fix-push` pushes this
+        # job's patch.
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -543,7 +543,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The e2e's key (`e2e/servers.ts`), which seals nothing secret.
       - name: Build
+        env:
+          FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key
         run: pnpm build
 
       # The nightly checks out branches from before the script (#2999).

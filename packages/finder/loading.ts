@@ -40,6 +40,7 @@ const TABS: Readonly<Record<string, Tab>> = {
   library: 'you',
   unlock: 'you',
   device: 'you',
+  reports: 'you',
   about: 'you',
   accounts: 'you',
   social: 'you',

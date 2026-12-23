@@ -15,6 +15,7 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
+import { appBundle } from '../server/source-maps.ts'
 
 /** The app on the VPS. */
 export const APP = {
@@ -362,18 +363,22 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
  * da Sessão and push are built from it. */
 const APP_ORIGIN = `https://${APP.host}`
 
-/** The volume, users.sqlite's place in it and the app's address, in
- * `app.env`; the addon settings and MediaFusion's databases the deploy
+/** The volume, users.sqlite's place in it, the app's address and the
+ * Relatórios de falha, on since #2934, in `app.env`, with the source maps' key when the deploy brings it (#2929);
+ * the addon settings and MediaFusion's databases the deploy
  * brings, and the addresses of Comet and our MediaFusion for the app while
  * the VPS has what each needs. */
 function volumeStep(
   paths: VpsPaths,
   settings: AddonSettings,
   stores?: MediaFusionStores,
+  sourceMaps?: string,
 ) {
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
+    FILMES_FAILURE_REPORTS: 'on',
+    ...(sourceMaps && { FILMES_SOURCE_MAPS_KEY: sourceMaps }),
   })}
 echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
 ${addonSettings(paths, settings)}${mediafusionStores(paths, stores)}`
@@ -534,6 +539,10 @@ export function updatesFolder(runtime: string, paths: VpsPaths = ON_VPS) {
   return `${paths.data}/${UPDATES.folder}/${runtime}`
 }
 
+const receiveIn = (root: string) =>
+  String.raw`[ -d "${root}" ] || { echo "The VPS has no ${root}: deploy with the FILMES_UPDATES_KEY secret first (frontend/scripts/updates-wizard.sh)." >&2; exit 1; }
+install -d -m 750 "${root}/.incoming"`
+
 /** Unpacks the update received in `incoming` into `<folder>/<id>/` once,
  * points `current` at it, ends a rollback and keeps only it and the update
  * before. */
@@ -554,6 +563,11 @@ if [ ! -f "${folder}/${id}/update.json" ]; then
   [ -f "${folder}/${id}.part/update.json" ] || { echo "The update has no update.json." >&2; exit 1; }
   mv "${folder}/${id}.part" "${folder}/${id}"
 fi
+install -d -m 750 "${root}/maps"
+if [ -f "${folder}/${id}/${appBundle(id)}" ]; then
+  mv -f "${folder}/${id}/${appBundle(id)}" "${root}/maps/"
+fi
+find "${root}/maps" -name 'finder-*-*.js' -mtime +30 -delete
 rm -f "${incoming}"
 PREVIOUS=$(cat "${folder}/current" 2>/dev/null || true)
 printf '%s
@@ -571,7 +585,8 @@ echo "Update ${id} is live for runtime ${runtime}."`
 /** Publishing an update of the app's JS (#2757): the export, tarred, goes to
  * `updates/.incoming/`, unpacks into `<runtime>/<id>/`, and `current` names
  * it; the folder of the update before stays for a rollback, older ones go. A
- * new update ends a rollback to the embedded bundle. The site serves it at
+ * new update ends a rollback to the embedded bundle. Its sealed source map
+ * (#2935) goes to `updates/maps/` for the 30 days a report may wait. The site serves it at
  * once (`frontend/src/platform/app-updates.ts`): no swap. */
 export function appUpdatePlan({
   runtime,
@@ -597,13 +612,40 @@ export function appUpdatePlan({
   return [
     {
       name: 'Receive',
-      script: String.raw`[ -d "${root}" ] || { echo "The VPS has no ${root}: deploy with the FILMES_UPDATES_KEY secret first (frontend/scripts/updates-wizard.sh)." >&2; exit 1; }
-install -d -m 750 "${root}/.incoming"`,
+      script: receiveIn(root),
       send: { file: tar, to: incoming },
     },
     {
       name: 'Publish',
       script: unpackUpdate({ root, folder, incoming, id, runtime }),
+    },
+  ]
+}
+
+/** The sealed source map of the JS inside an APK (#2935), beside those of the
+ * updates; it stays, as the APK does. */
+export function apkMapPlan({
+  name,
+  file,
+  paths = ON_VPS,
+}: {
+  name: string
+  file: string
+  paths?: VpsPaths
+}): Step[] {
+  const root = `${paths.data}/${UPDATES.folder}`
+  const incoming = `${root}/.incoming/${name}`
+  return [
+    {
+      name: 'Receive',
+      script: receiveIn(root),
+      send: { file, to: incoming },
+    },
+    {
+      name: 'Keep the map',
+      script: String.raw`install -d -m 750 "${root}/maps"
+mv -f "${incoming}" "${root}/maps/${name}"
+chown -R ${NODE_USER} "${root}/maps"`,
     },
   ]
 }
@@ -1162,6 +1204,7 @@ export function publishPlan({
   mediafusion,
   addons = {},
   updates,
+  sourceMaps,
   paths = ON_VPS,
 }: {
   sha: string
@@ -1169,6 +1212,9 @@ export function publishPlan({
   /** The private key the site signs the app's updates with (#2757); without
    * it the VPS keeps the one it has. */
   updates?: string
+  /** What sealed the build's source maps (#2929); without it the VPS keeps
+   * the one it has. */
+  sourceMaps?: string
   /** The addon settings; each one left out keeps the VPS's. */
   addons?: AddonSettings
   /** MediaFusion's databases; without them the VPS keeps the ones it has. */
@@ -1178,6 +1224,10 @@ export function publishPlan({
   checkSha(sha)
   if (data) checkDataRepo(data)
   checkSettings(addons, mediafusion, updates)
+  if (sourceMaps !== undefined && !/^[\w-]{32,}$/.test(sourceMaps))
+    throw new Error(
+      'FILMES_SOURCE_MAPS_KEY is not 32 or more letters, digits, - and _.',
+    )
   return [
     {
       name: 'Upload',
@@ -1185,7 +1235,10 @@ export function publishPlan({
       script: 'rm -rf upload && mkdir -p upload',
     },
     { name: 'Pull', script: pullImage(sha) },
-    { name: 'Volume', script: volumeStep(paths, addons, mediafusion) },
+    {
+      name: 'Volume',
+      script: volumeStep(paths, addons, mediafusion, sourceMaps),
+    },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
     ...(updates
       ? [{ name: 'Updates key', script: updatesKey(updates, paths) }]

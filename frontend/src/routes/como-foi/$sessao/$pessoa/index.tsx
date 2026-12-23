@@ -91,7 +91,7 @@ function QuickReactionRoute() {
           </a>
         )}
       </main>
-      <SiteFooter />
+      <SiteFooter child />
     </div>
   )
 }

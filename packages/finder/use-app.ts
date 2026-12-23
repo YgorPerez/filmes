@@ -20,6 +20,7 @@ import {
   account,
   liveAccount,
   home,
+  openWeb,
 } from './app-device'
 import {
   pageOf,
@@ -76,13 +77,14 @@ import { deadline } from './page-cache'
 import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
+import { optionRowLabel } from './player-options'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type ProfileSection } from './profile-sections'
 import { type MenuRow } from './settings-screens'
-import { toast } from './toast'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
+import { useReports } from './use-reports'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
 import {
@@ -771,6 +773,13 @@ export function useApp() {
   const router = useRouter()
   const pathname = usePathname()
   const segments = useSegments()
+  const report = useReports({
+    screen,
+    shell: shelfShell,
+    guest: invitation.start !== null,
+    pathname,
+    segments,
+  })
   const shownPath = screenPath(screen, device.television)
   const written = useRef<string>(undefined)
   // The paths she came through, as the router's stack holds them: a page
@@ -936,9 +945,7 @@ export function useApp() {
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
-      void device
-        .call('navegador', JSON.stringify({ path: placePath(place) }))
-        .catch(() => toast('Não foi possível abrir o navegador.'))
+      openWeb(placePath(place))
       return
     }
     const filters = place.page === 'explore' ? place.filters : undefined
@@ -1028,7 +1035,13 @@ export function useApp() {
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
           : undefined,
     }))
-    if (!device.television || !shell.target) return entries
+    if (!device.television) return entries
+    const problem = {
+      name: optionRowLabel('report'),
+      icon: 'flag',
+      go: () => report(),
+    }
+    if (!shell.target) return [...entries, problem]
     return [
       ...entries,
       {
@@ -1061,6 +1074,7 @@ export function useApp() {
           )
         },
       },
+      problem,
     ]
   }
   const tvSearch =
@@ -1112,6 +1126,7 @@ export function useApp() {
     profileSettings,
     rail,
     rememberColumn,
+    report,
     returnHome,
     saveOffset,
     screen,

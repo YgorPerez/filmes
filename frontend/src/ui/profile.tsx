@@ -63,7 +63,8 @@ import {
 import { MODERATION, targetSubject, REASON_OPTIONS } from './account-labels'
 import { MY_LISTS } from '#/content/session-request'
 import { Panel } from './ds/panel'
-import { Choices, TextArea } from './ds/field'
+import { Choices } from './ds/field'
+import { TextArea } from './ds/text-area'
 import { Sheet } from './ds/sheet'
 import { cx } from './ds/cx'
 

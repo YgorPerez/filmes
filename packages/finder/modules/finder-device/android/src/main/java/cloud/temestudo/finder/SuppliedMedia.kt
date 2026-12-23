@@ -135,6 +135,7 @@ open class SuppliedActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val media = intent.data ?: return finish()
+        AppCrashes.own(this, true)
         val view = PlayerView(this).apply {
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
             setBackgroundColor(token(R.color.finder_canvas))
@@ -182,6 +183,7 @@ open class SuppliedActivity : Activity() {
     override fun onDestroy() {
         player?.release()
         player = null
+        AppCrashes.own(this, false)
         super.onDestroy()
     }
 }
