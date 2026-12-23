@@ -87,7 +87,6 @@ import {
   listHouseholds,
   readHouseholdList,
   removeFromHouseholdList,
-  type HouseholdListFilm,
   householdProgress,
   markHouseholdEpisodes,
   requestToday,
@@ -1799,30 +1798,9 @@ export const serveReactions = async (request: ReactionsCommand) => {
 // as herself; a Presente posts from the Link da Sessão
 // (`household-list.ts`). Server only.
 
-/** The list's section of a Casa's page: its films, the latest first. */
-export type HouseholdListSection = {
-  films: readonly HouseholdListFilm[]
-}
-
 const failed = (outcome: Outcome<unknown>): null => {
   if (outcome.exitCode !== 0) logEngineError(outcome)
   return null
-}
-
-/** The section of `/casas/<slug>`; null when the engine cannot run (the
- * Casa itself the page already read). */
-async function householdListSection(
-  engine: Engine,
-  household: string,
-  owner: Owner,
-): Promise<HouseholdListSection | null> {
-  const list = await engine.run(readHouseholdList({ household }), {
-    owner: owner.person,
-  })
-  // A Casa she is not in is the page's 404: nothing to log.
-  if (list.exitCode !== 0)
-    return list.output.error.code === 'unknown_household' ? null : failed(list)
-  return { films: list.output.films }
 }
 
 /** What the Queremos ver search says beside each film members saw
@@ -1942,9 +1920,6 @@ export async function householdListAction(
 }
 
 // --- the app's ---------------------------------------------------------------
-
-export const appHouseholdListSection = (household: string, owner: Owner) =>
-  householdListSection(appEngine(), household, owner)
 
 export const appHouseholdSeenLines = (
   household: string,

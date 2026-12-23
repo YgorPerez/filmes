@@ -1,0 +1,549 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { useLocation } from '@tanstack/react-router'
+import { ApprovalForm } from '@filmes/finder/approval'
+import { BrowserCasting } from '@filmes/finder/casting'
+import {
+  DEBRID_STATUS,
+  DebridFields,
+  DeviceList,
+  HOUSEHOLDS,
+  OPEN_SUBTITLES,
+  SERVICE_SITES,
+  type DebridService,
+} from '@filmes/finder/administration'
+import {
+  HOUSEHOLD_PAGE,
+  managersLine,
+  technicalRows,
+  type TechnicalPart,
+} from '@filmes/finder/household-page'
+import { householdActionPath } from '#/content/session-request'
+import { householdActionSubmit, tvSubmit } from '#/content/lists'
+import type { HouseholdPage } from '#/platform/households'
+import { shortDate } from './dates'
+import { AppLink, Button } from './ds/button'
+import { buttonClass, FIELD } from './ds/button-class'
+import { Select } from './ds/field'
+import { FoldSection } from './ds/fold-row'
+import { Alert } from './ds/notice'
+import { HouseholdAccessForm } from './household-access'
+import { HouseholdDeeplSection } from './household-deepl'
+import { SecretField } from './household-field'
+import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
+import {
+  ServiceStatusBadge,
+  useServiceStatus,
+} from './household-service-status'
+import { Submit } from './person-parts'
+import { ValidatedForm } from './post-form'
+import { ServiceSiteLink } from './service-site-link'
+
+// A Casa's Ajustes técnicos (#2988, map #2937, D35), a view of its page
+// (`?ajustes=tecnicos`): the Acesso compartilhado, the devices, the debrid
+// key and the two subtitle services. Each is set once and folded (#2836),
+// under a line that says whether it is on. The Casa's first page says
+// nothing of them but the way here.
+
+const page = HOUSEHOLDS.page
+
+type TechnicalProps = {
+  household: HouseholdPage
+  self: string
+  /** What the page's last form heard back. */
+  answered: string | undefined
+}
+
+/** What a form of the devices hears back: none says `tvs`. */
+const DEVICE_ANSWERS = ['tv', 'celular', 'administracao', 'desconectada']
+
+const isAnswerOf = (id: TechnicalPart, answered: string | undefined) =>
+  id === 'tvs'
+    ? DEVICE_ANSWERS.includes(answered ?? '')
+    : answered?.includes(id) === true
+
+/** Ajustes técnicos: who may change them, then each part, folded. */
+export function HouseholdTechnical(props: TechnicalProps) {
+  const { household, self, answered } = props
+  return (
+    <>
+      <p className="text-body-m text-fg-2">
+        {managersLine(household.members, self)}
+      </p>
+      <div className="flex flex-col gap-group">
+        <SharedAccess {...props} />
+        <HouseholdTvs {...props} />
+        <HouseholdDebridSection
+          household={household.household}
+          debrid={household.debrid}
+          answered={answered}
+        />
+        <SubtitleServices household={household} answered={answered} />
+      </div>
+    </>
+  )
+}
+
+/** The Acesso compartilhado, with whether it is on (#2135). */
+function SharedAccess({ household, answered }: TechnicalProps) {
+  const { access } = household
+  return (
+    <QuietSection
+      id="acesso"
+      title={HOUSEHOLD_PAGE.access}
+      summary={
+        access.opened ? page.access(access.status) : HOUSEHOLD_PAGE.unread
+      }
+      answered={answered}
+    >
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+        Para escolher um perfil e ver as Prateleiras, use um identificador de 4
+        a 48 letras sem acentos, números ou hífens e uma senha de pelo menos 4
+        caracteres. Salvar encerra os acessos compartilhados anteriores.
+      </p>
+      <HouseholdAccessForm household={household.household} />
+    </QuietSection>
+  )
+}
+
+/** A form of the page, with its `acao`: `children` see whether it posts. */
+export function ActionForm({
+  values,
+  slug,
+  action,
+  label,
+  className,
+  children,
+}: {
+  values?: Record<string, string | undefined>
+  slug: string
+  action: 'renomear' | 'por' | 'tirar' | 'excluir' | 'debrid' | 'debrid-remover'
+  label: string
+  className?: string
+  children: (busy: boolean) => ReactNode
+}) {
+  return (
+    <ValidatedForm
+      submit={householdActionSubmit}
+      values={{ ...values, acao: action }}
+      action={householdActionPath(slug)}
+      label={label}
+      className={className}
+    >
+      {(busy) => <>{children(busy)}</>}
+    </ValidatedForm>
+  )
+}
+
+/** A part of the page she sets once and seldom opens again (#2836), folded
+ * under its title and a line of what it holds. A link to it opens it, and
+ * so do the answer of its own form and a service that refuses what is saved
+ * in it. */
+function QuietSection({
+  id,
+  answered,
+  refused = false,
+  children,
+  ...head
+}: {
+  id: TechnicalPart
+  title: string
+  summary?: string
+  /** What the page's last form heard back. */
+  answered: string | undefined
+  /** The service refused the saved key or login: known only once the live
+   * status answers, after the page. */
+  refused?: boolean
+  children: ReactNode
+}) {
+  const [open] = useState(() => isAnswerOf(id, answered))
+  const hash = useLocation({ select: (location) => location.hash })
+  const linked = hash === id
+  useEffect(() => {
+    if (!linked) return
+    const target = document.getElementById(hash)
+    const fold = document.getElementById(id)?.querySelector('details')
+    if (!target || !fold || fold.open) return
+    fold.open = true
+    target.scrollIntoView()
+  }, [linked, hash, id])
+  useEffect(() => {
+    const fold = document.getElementById(id)?.querySelector('details')
+    if (refused && fold) fold.open = true
+  }, [refused, id])
+  return (
+    <FoldSection id={id} open={open} {...head}>
+      {children}
+    </FoldSection>
+  )
+}
+
+function remoteButton(title: string, run: () => void, key = title) {
+  return (
+    <Button key={key} variant="secondary" onClick={run}>
+      {title}
+    </Button>
+  )
+}
+
+const approvalButton = (title: string) => (
+  <Button type="submit" variant="secondary">
+    {title}
+  </Button>
+)
+
+function deviceApprovals(household: HouseholdPage, self: string, id: string) {
+  const approval = {
+    slug: household.household,
+    holder: self,
+    field: FIELD,
+    submit: approvalButton,
+  }
+  return (
+    <>
+      <ApprovalForm {...approval} id={id} />
+      <ApprovalForm {...approval} id={id} personal={self} />
+      {household.members
+        .filter((member) => !member.owner && member.person !== self)
+        .map((member) => (
+          <ApprovalForm
+            key={member.person}
+            {...approval}
+            id={id}
+            personal={member.person}
+            keeper
+          />
+        ))}
+    </>
+  )
+}
+
+/** The Casa's devices, what each one asks to do for a Dono, and the way to
+ * connect one more. */
+function HouseholdTvs({ household, self, answered }: TechnicalProps) {
+  const slug = household.household
+  return (
+    <QuietSection
+      id="tvs"
+      title={HOUSEHOLD_PAGE.devices}
+      summary={
+        technicalRows(household.technical).find(({ id }) => id === 'tvs')
+          ?.detail
+      }
+      answered={answered}
+    >
+      {household.tvs === null ? (
+        <Alert>Não foi possível consultar os aparelhos desta Casa.</Alert>
+      ) : (
+        <DeviceList
+          devices={household.tvs}
+          row={({ id, pairedOn, target, name }, suffix, command) => (
+            <div key={id} className="flex flex-col gap-sm">
+              <ValidatedForm
+                action="/tv"
+                submit={tvSubmit}
+                values={{ casa: household.household, tv: command.device }}
+                className="flex flex-wrap items-center justify-between gap-md"
+              >
+                {(busy) => (
+                  <>
+                    <p>
+                      {name ?? (target ? 'TV' : 'Aparelho')} · {suffix} ·
+                      conectado em {shortDate(pairedOn)}
+                    </p>
+                    <Button type="submit" variant="secondary" disabled={busy}>
+                      {target ? 'Desconectar TV' : 'Desconectar aparelho'}
+                    </Button>
+                    {target && (
+                      <BrowserCasting
+                        household={slug}
+                        person={self}
+                        viewer={
+                          household.members.find(
+                            (member) => member.person === self,
+                          )?.name ?? self
+                        }
+                        id={id}
+                        field={FIELD}
+                        button={remoteButton}
+                      />
+                    )}
+                  </>
+                )}
+              </ValidatedForm>
+              {deviceApprovals(household, self, id)}
+            </div>
+          )}
+        />
+      )}
+      <AppLink
+        href="/tv"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        Conectar uma TV
+      </AppLink>
+    </QuietSection>
+  )
+}
+
+function HouseholdDebridFields({
+  busy,
+  initial,
+}: {
+  busy: boolean
+  initial: DebridService
+}) {
+  const copy = HOUSEHOLDS.page
+  // The link to the key page follows the service picked (#2131).
+  const [service, setService] = useState(initial)
+  return (
+    <DebridFields
+      select={(title, options) => (
+        <Select
+          label={title}
+          name="servico-debrid"
+          required
+          defaultValue={initial}
+          onChange={(event) =>
+            setService(event.currentTarget.value as DebridService)
+          }
+          options={options.map(([value, label]) => ({ value, label }))}
+        />
+      )}
+      secret={(title, limit, hint) => (
+        <>
+          <ServiceSiteLink site={SERVICE_SITES.debrid(service)} />
+          <SecretField
+            label={title}
+            busy={busy}
+            name="chave"
+            maxLength={limit}
+            placeholder={hint}
+          />
+        </>
+      )}
+      submit={(title) => (
+        <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
+      )}
+    />
+  )
+}
+
+async function verifyDebrid(household: string, enabled: boolean) {
+  const response = await fetch('/api/tv/verificar', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ household, enabled: enabled }),
+  })
+  if (!response.ok) throw new Error('Verification failed')
+  const { status } = (await response.json()) as { status: string }
+  const messages: Record<string, string> = {
+    valid:
+      'Chave válida. Conta Premium confirmada. Real-Debrid ativo nas fontes.',
+    invalid_key: 'O Real-Debrid recusou a chave. Salve uma chave válida.',
+    not_premium: 'A chave é válida, mas a conta não tem Premium ativo.',
+    provider_denied: 'O Real-Debrid bloqueou o acesso desta rede ou conta.',
+    disabled: enabled
+      ? 'O servidor está usando um catálogo fixo.'
+      : 'Real-Debrid desativado. A Casa recebe as fontes por torrent.',
+  }
+  return { status, messages }
+}
+/** What a verified key lets the Casa's devices do. */
+const DebridNotice = () => (
+  <p className="text-meta text-ink-2">
+    Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos à
+    sua conta e consumir sua cota. Use apenas conteúdo autorizado. A chave não é
+    enviada aos add-ons de torrent.
+  </p>
+)
+
+// The Casa's debrid service and key (#1812): the key is write-only, so the
+// page only says which service and since when.
+function RealDebrid({
+  household,
+  enabled,
+}: {
+  household: string
+  enabled: boolean
+}) {
+  const [activation, setActive] = useState<boolean>()
+  const active = activation ?? enabled
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  function verify(turnOn: boolean) {
+    setBusy(true)
+    return checkKey(turnOn).finally(() => setBusy(false))
+  }
+  async function checkKey(turnOn: boolean) {
+    try {
+      const { status, messages } = await verifyDebrid(household, turnOn)
+      if (status === 'valid' || status === 'disabled')
+        setActive(status === 'valid')
+      setMessage(
+        messages[status] ?? 'Não foi possível consultar o Real-Debrid agora.',
+      )
+    } catch {
+      setMessage(
+        'Não foi possível verificar a chave. Atualize a página e tente novamente.',
+      )
+    }
+  }
+  return (
+    <div className="flex flex-col items-start gap-sm">
+      <p role="status">
+        {busy
+          ? 'Consultando o Real-Debrid…'
+          : message ||
+            (active
+              ? 'Real-Debrid ativo para esta chave.'
+              : 'Chave salva. Falta verificar e ativar a reprodução.')}
+      </p>
+      <DebridNotice />
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() => void verify(true)}
+      >
+        {active ? 'Verificar chave' : 'Verificar chave e ativar o Real-Debrid'}
+      </Button>
+      {active && (
+        <Button
+          variant="quiet"
+          disabled={busy}
+          onClick={() => void verify(false)}
+        >
+          Desativar o Real-Debrid
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function HouseholdDebridSection({
+  household,
+  debrid,
+  answered,
+}: {
+  household: string
+  debrid: HouseholdPage['debrid']
+  answered: string | undefined
+}) {
+  const copy = HOUSEHOLDS.page
+  const { data: status } = useServiceStatus(household, debrid !== null)
+  return (
+    <QuietSection
+      id="debrid"
+      title={copy.debrid}
+      summary={
+        debrid === null
+          ? 'Sem serviço de debrid'
+          : copy.debridConfigured(
+              copy.debridServices[debrid.service],
+              shortDate(debrid.configuredOn),
+            )
+      }
+      answered={answered}
+      refused={status?.debrid?.state === 'refused'}
+    >
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+        {copy.debridLead}
+      </p>
+      <div className="flex flex-col gap-md">
+        {debrid !== null && (
+          <ServiceStatusBadge
+            household={household}
+            service="debrid"
+            copy={DEBRID_STATUS}
+          />
+        )}
+        {debrid?.service === 'real-debrid' && (
+          <RealDebrid
+            key={household + debrid.configuredOn + String(debrid.torrentio)}
+            household={household}
+            enabled={!!debrid.torrentio}
+          />
+        )}
+        <ActionForm
+          slug={household}
+          action="debrid"
+          label={copy.debrid}
+          className="flex flex-col gap-md"
+          values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
+        >
+          {(busy) => (
+            <HouseholdDebridFields
+              busy={busy}
+              initial={debrid?.service ?? 'real-debrid'}
+            />
+          )}
+        </ActionForm>
+        {debrid !== null && (
+          <ActionForm
+            slug={household}
+            action="debrid-remover"
+            label={copy.debridRemove}
+          >
+            {(busy) => (
+              <Submit disabled={busy}>
+                {busy ? copy.debridRemoving : copy.debridRemove}
+              </Submit>
+            )}
+          </ActionForm>
+        )}
+      </div>
+    </QuietSection>
+  )
+}
+
+/** The two sources of subtitles a Casa may set up, folded. */
+function SubtitleServices({
+  household: { household, deepl, openSubtitles },
+  answered,
+}: {
+  household: HouseholdPage
+  answered: string | undefined
+}) {
+  const { data: status } = useServiceStatus(
+    household,
+    deepl !== null || openSubtitles !== null,
+  )
+  return (
+    <>
+      <QuietSection
+        id="deepl"
+        title={page.deepl}
+        summary={
+          deepl === null
+            ? 'Sem chave do DeepL'
+            : page.deeplConfigured(shortDate(deepl.configuredOn))
+        }
+        answered={answered}
+        refused={status?.deepl?.state === 'refused'}
+      >
+        <HouseholdDeeplSection household={household} deepl={deepl} />
+      </QuietSection>
+      <QuietSection
+        id="opensubtitles"
+        title={OPEN_SUBTITLES.title}
+        summary={
+          openSubtitles === null
+            ? 'Sem conta ligada'
+            : OPEN_SUBTITLES.linked(
+                openSubtitles.username,
+                shortDate(openSubtitles.configuredOn),
+              )
+        }
+        answered={answered}
+        refused={status?.opensubtitles?.state === 'refused'}
+      >
+        <HouseholdOpenSubtitlesSection
+          household={household}
+          account={openSubtitles}
+        />
+      </QuietSection>
+    </>
+  )
+}

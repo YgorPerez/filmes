@@ -42,7 +42,6 @@ export const percent = (value: number) => `${Math.round(value * 100)}%`
 
 export const HISTORY = {
   title: 'Sessões da Casa',
-  lead: 'As Sessões que saíram desta Casa, da mais nova para a mais antiga. A Satisfação de uma Sessão da Casa conta só estas.',
   /** None yet: a Session of the same people opened without the Casa is
    * not one of hers, which a first look does not guess (#973). */
   none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você abrir pela Casa.',
@@ -130,7 +129,7 @@ const year = (y: number | null) => (y === null ? '' : ` (${y})`)
 export const WANTED_COPY = {
   title: 'Queremos ver',
   lead: 'Os filmes que a Casa quer ver. Qualquer um da Casa põe e tira. Nas Sessões da Casa, eles sobem na lista.',
-  empty: 'Ninguém pôs filme ainda. Busque abaixo, ou ponha pelo Cartaz.',
+  edit: 'Pôr ou tirar da lista',
   year,
   added: (name: string, on: string) => `${name} pôs em ${on}`,
   remove: 'Tirar',

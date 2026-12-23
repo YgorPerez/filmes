@@ -40,7 +40,7 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
   expect((await api('token', pollToken)).status).toBe(202)
   const answers = await Promise.all([act(code), act(code)])
   expect(answers).toContainEqual({ to: '/tv?erro=codigo' })
-  expect(answers).toContainEqual({ to: '/casas/' + tvCasa + '?feito=tv' })
+  expect(answers).toContainEqual({ to: '/casas/' + tvCasa + '?ajustes=tecnicos&feito=tv' })
   const { deviceToken, id } = (await (
     await api('token', pollToken)
   ).json()) as { deviceToken: string; id: string }
@@ -67,7 +67,7 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
   expect(profiles.headers.get('cache-control')).toContain('no-store')
   expect(await profiles.json()).toMatchObject({ household: tvCasa })
   expect(await act('', tvOwner, tvOrigin, id)).toEqual({
-    to: '/casas/' + tvCasa + '?feito=desconectada',
+    to: '/casas/' + tvCasa + '?ajustes=tecnicos&feito=desconectada',
   })
   expect((await api('perfis', deviceToken)).status).toBe(401)
   expect((await api('debrid', deviceToken)).status).toBe(401)

@@ -73,6 +73,7 @@ export function ListRow({
   onPress,
   selected,
   expanded,
+  mark,
   preferred = false,
   accessibilityLabel,
   testID,
@@ -89,6 +90,9 @@ export function ListRow({
   /** Whether what it opens in place is open; none for a row that opens a
    * page. */
   expanded?: boolean
+  /** The arrow's place, for a row that acts at once: "×" takes it off, "+"
+   * puts it in. Its name says so in `accessibilityLabel`. */
+  mark?: '×' | '+'
   /** The TV's focus lands here when the page opens. */
   preferred?: boolean
   accessibilityLabel?: string
@@ -122,7 +126,7 @@ export function ListRow({
             expanded === true && 'rotate-180',
           )}
         >
-          {expanded === undefined ? '›' : '⌄'}
+          {mark ?? (expanded === undefined ? '›' : '⌄')}
         </Text>
       </View>
     </Button>

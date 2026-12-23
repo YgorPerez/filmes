@@ -7,16 +7,18 @@ import { Busy, Cover, Failed, Field, card, titled } from './social-parts'
 import type { ListView, ListItemView } from './social-views'
 
 type Match = { id: string; title: string; year?: number | null; kind?: string }
-type Search = (query: string) => Promise<readonly Match[]>
+export type Search = (query: string) => Promise<readonly Match[]>
 
-function AddFilm({
+export function AddFilm({
+  title = 'Filme para a Lista',
   search,
   add,
   items,
 }: {
+  title?: string
   search: Search
   add: (item: ListItemView) => void
-  items: readonly ListItemView[]
+  items: readonly { film: string }[]
 }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<
@@ -38,12 +40,7 @@ function AddFilm({
   }
   return (
     <>
-      <Field
-        title="Filme para a Lista"
-        value={query}
-        change={setQuery}
-        limit={64}
-      />
+      <Field title={title} value={query} change={setQuery} limit={64} />
       {results === 'busy' ? (
         <Busy />
       ) : (

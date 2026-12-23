@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { householdTechnicalPath } from '@filmes/finder/household-page'
 import {
   createHmac,
   timingSafeEqual,
@@ -1786,7 +1787,7 @@ function operation(action: string | null, target: string, self: string) {
     case 'tv':
       return {
         label: 'autorizar um aparelho na Casa ' + target,
-        back: '/casas/' + target + '#tvs',
+        back: householdTechnicalPath(target) + '#tvs',
       }
     case 'conta':
       return {

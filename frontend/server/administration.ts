@@ -3,6 +3,10 @@ import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
 import {
+  addToCollection,
+  addToHouseholdList,
+  removeFromCollection,
+  removeFromHouseholdList,
   claimLinkState,
   accountLogin,
   audioProfile,
@@ -37,8 +41,13 @@ import type {
   DeviceStatuses,
   ServiceStatuses,
 } from '@filmes/finder/administration'
+import { householdTechnicalPath } from '@filmes/finder/household-page'
 import { serviceGroups } from '@filmes/finder/service-ids'
-import { parseHouseholdAction, householdPath } from '#/content/session-request'
+import {
+  parseCollectionAction,
+  parseHouseholdAction,
+  householdPath,
+} from '#/content/session-request'
 
 const response = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -138,7 +147,45 @@ function adminChange(
   if (action === 'disconnect' && typeof device === 'string')
     return async () =>
       (await engine.run(revokeTv(household, device), as)).exitCode === 0
-  return householdChange(port(engine), household, owner, body)
+  return (
+    filmChange(engine, household, owner, body) ??
+    householdChange(port(engine), household, owner, body)
+  )
+}
+
+/** A film in or out of the Coleção or of the Lista da Casa (#2988), with the
+ * words the site's forms use; null for any other change. */
+function filmChange(
+  engine: Engine,
+  household: string,
+  { person }: Owner,
+  body: Record<string, unknown>,
+): Save | null {
+  const { action } = body
+  const [list, verb] = typeof action === 'string' ? action.split('-') : []
+  if (list !== 'colecao' && list !== 'lista') return null
+  const film = text(body.film)
+  const change = parseCollectionAction({
+    action: verb,
+    film,
+    format: list === 'lista' ? 'disco' : text(body.format),
+  })
+  if (typeof change === 'string') return null
+  const input = { household, film: change.film }
+  const as = { owner: person }
+  if (list === 'lista')
+    return async () =>
+      done(
+        change.kind === 'add'
+          ? engine.run(addToHouseholdList(input), as)
+          : engine.run(removeFromHouseholdList(input), as),
+      )
+  return async () =>
+    done(
+      change.kind === 'add'
+        ? engine.run(addToCollection({ ...input, format: change.format }), as)
+        : engine.run(removeFromCollection(input), as),
+    )
 }
 
 /** The value of an outcome that went through; undefined otherwise. */
@@ -207,17 +254,27 @@ async function adminPage(
 ) {
   const data = port(engine)
   const { household } = entry
-  const [found, people, services, tvs, debrid, deepl, openSubtitles, access] =
-    await Promise.all([
-      data.read(household, owner),
-      data.pickable(owner),
-      data.services(),
-      data.tvs(household, owner),
-      data.debrid(household, owner),
-      data.deepl(household, owner),
-      data.openSubtitles(household, owner),
-      data.access(household, owner).then(sharedAccess),
-    ])
+  const [
+    found,
+    people,
+    services,
+    tvs,
+    debrid,
+    deepl,
+    openSubtitles,
+    access,
+    films,
+  ] = await Promise.all([
+    data.read(household, owner),
+    data.pickable(owner),
+    data.services(),
+    data.tvs(household, owner),
+    data.debrid(household, owner),
+    data.deepl(household, owner),
+    data.openSubtitles(household, owner),
+    data.access(household, owner).then(sharedAccess),
+    data.films(household, owner),
+  ])
   if (
     found.exitCode !== 0 ||
     people.exitCode !== 0 ||
@@ -248,6 +305,7 @@ async function adminPage(
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
     ...(access.opened && { access: access.status }),
+    ...films,
   } satisfies Omit<AdminPage, 'saved'>
 }
 
@@ -330,7 +388,8 @@ function start(
   return response({
     code,
     proof,
-    ...(!personal && { path: householdPath(household) }),
+    // Short, to type from a TV: it opens Ajustes técnicos on the devices.
+    ...(!personal && { path: householdPath(household) + '#tvs' }),
   })
 }
 
@@ -404,7 +463,8 @@ async function confirmApproval(
   return new Response(null, {
     status: 303,
     headers: {
-      location: householdPath(entry.household) + '?feito=administracao#tvs',
+      location:
+        householdTechnicalPath(entry.household) + '&feito=administracao#tvs',
       'cache-control': 'private, no-store',
     },
   })

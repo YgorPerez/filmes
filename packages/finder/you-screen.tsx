@@ -18,9 +18,9 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
 /** Her Perfil, her pages and Ajustes. */
 function landing(app: App, screen: Menu) {
   const {
-    administer,
     back,
     downloadsFrom,
+    openHousehold,
     setScreen,
     shortcut,
     switchProfile,
@@ -51,7 +51,7 @@ function landing(app: App, screen: Menu) {
           stats: to('stats'),
         }),
         ...(home.id && {
-          household: () => administer(home.id!, undefined, from('household')),
+          household: () => openHousehold(from('household')),
         }),
         downloads: () => downloadsFrom(from('downloads')),
         settings: () =>

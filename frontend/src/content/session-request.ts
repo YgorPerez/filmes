@@ -1407,10 +1407,12 @@ export function parseHouseholdAction(
   return { kind: action === 'por' ? 'add' : 'remove', person }
 }
 
-/** The query a Casa page keeps: a notice or a refusal it knows. */
+/** The query a Casa page keeps: a notice or a refusal it knows, and its
+ * Ajustes técnicos (#2988). */
 export const householdSearch = (search: Record<string, unknown>) => ({
   feito: isHouseholdNotice(search.feito) ? search.feito : undefined,
   erro: isHouseholdRefusal(search.erro) ? search.erro : undefined,
+  ajustes: search.ajustes === 'tecnicos' ? search.ajustes : undefined,
 })
 
 // The Lista da Casa's forms (#502) and what they hear back. A Dono posts to `POST /casas/<slug>/lista` from the

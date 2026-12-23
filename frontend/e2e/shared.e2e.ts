@@ -18,6 +18,7 @@ import {
   pastSignUpStep,
   velvets,
   unfold,
+  openTechnical,
 } from './support'
 
 // On desktop, the sign-in test and Continuar assistindo both configure the
@@ -27,6 +28,7 @@ test.describe.configure({ mode: 'default' })
 
 async function checkMembershipChanges(page: Page, info: TestInfo) {
   const roster = page.getByRole('region', { name: 'Quem está' })
+  await unfold(roster)
   await roster
     .getByRole('listitem')
     .filter({ hasText: 'Iara' })
@@ -157,6 +159,7 @@ async function configureCasa(
   await expect(page).toHaveURL(casa + '#membros')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
+  await openTechnical(page)
   const access = page.getByRole('region', { name: 'Acesso compartilhado' })
   await unfold(access)
   await page.getByLabel('Identificador da Casa').fill(identifier)
@@ -702,10 +705,11 @@ test(
     expect((await post('open', proof)).status()).toBe(403)
     await loginAsBruno(page)
     await page.goto('/casas/' + slug + '#tvs')
-    const panel = page.locator('details').filter({
+    // The devices are in Ajustes técnicos, and their old address leads there.
+    const panel = page.locator('#tvs details details').filter({
       hasText: 'Administrar no aparelho ' + tv.id.slice(-4).toUpperCase(),
     })
-    await expect(page).toHaveURL('/casas/' + slug + '#tvs')
+    await expect(page).toHaveURL('/casas/' + slug + '?ajustes=tecnicos#tvs')
     await expect(async () => {
       if (!(await panel.getByLabel('Código de administração').isVisible()))
         await panel.locator('summary').click()
@@ -745,7 +749,7 @@ async function checkPersonalApproval(
   const account = (await (
     await post('start', undefined, { personal: 'bruno' })
   ).json()) as { proof: string; code: string }
-  const personal = page.locator('details').filter({
+  const personal = page.locator('#tvs details details').filter({
     hasText: 'Autorizar minha Conta no aparelho ' + id.slice(-4).toUpperCase(),
   })
   await personal.locator('summary').click()

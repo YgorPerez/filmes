@@ -80,7 +80,7 @@ void test('each page lights its own tab', () => {
     assert.equal(screenTab(opening({ kind }, {})), kind)
   }
   assert.equal(screenTab({ kind: 'you' }), 'you')
-  for (const kind of ['social', 'import', 'site'])
+  for (const kind of ['social', 'import', 'site', 'household'])
     assert.equal(screenTab({ kind }), 'you')
 })
 

@@ -657,9 +657,18 @@ export async function newCasa(
   )
 }
 
-/** Opens a section of the Casa's page that starts folded (#2836). */
+/** Opens the editing of a part of the Casa's page, or a part of its Ajustes
+ * técnicos: both start folded (#2836, #2988). */
 export const unfold = (section: Locator) =>
   section.locator('summary').first().click()
+
+/** From the Casa's page to its Ajustes técnicos (#2988). */
+export async function openTechnical(page: Page) {
+  await page.getByRole('link', { name: /^Ajustes técnicos/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Ajustes técnicos',
+  )
+}
 
 export async function expectTouchTarget(control: Locator) {
   const box = await control.boundingBox()

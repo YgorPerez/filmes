@@ -20,6 +20,7 @@ import {
   loginAsBruno,
   newCasa,
   notice,
+  openTechnical,
   openVia,
   reactHydrated,
   recommendNew,
@@ -68,7 +69,9 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await page.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} 2`)
 
-  // The row's Tirar is quiet; its confirmation removes (#1428).
+  // Editing is one tap away (#2988); the row's × asks, and its confirmation
+  // removes (#1428).
+  await unfold(members)
   await members
     .getByRole('listitem')
     .filter({ hasText: 'Quim' })
@@ -110,7 +113,10 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     `Debrid ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  await openTechnical(page)
+  await expect(page.getByText('Quem pode mudar: você.')).toBeVisible()
   const section = page.getByRole('region', { name: 'Serviço de debrid' })
+  await unfold(section)
   await expect(section).toContainText(
     'Só um Dono da Casa pode trocar ou remover.',
   )
@@ -302,7 +308,7 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await newCasa(page, name)
 
   const services = page.getByRole('region', { name: 'Serviços' })
-  // Open from the start (#1044).
+  await unfold(services)
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
   await services.getByRole('checkbox', { name: 'Looke' }).check()
@@ -311,6 +317,9 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await expect(notice(page)).toHaveText('Serviços salvos.')
 
   await page.reload()
+  // Its logos and names are the page's; the form is one tap away.
+  await expect(services.getByRole('listitem')).toHaveText([/Netflix/, /Looke/])
+  await unfold(services)
   await expect(
     services.getByRole('checkbox', { name: 'Netflix' }),
   ).toBeChecked()
@@ -395,6 +404,7 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
     `DeepL ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  await openTechnical(page)
   const section = page.getByRole('region', { name: 'Tradução de legendas' })
   await expect(section).toContainText('com o DeepL Free desta Casa')
   await unfold(section)
@@ -437,6 +447,7 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
     `Legendas ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  await openTechnical(page)
   const section = page.getByRole('region', {
     name: 'Legendas do OpenSubtitles',
   })
@@ -485,7 +496,12 @@ test('each service section links to the service’s site, and the debrid link fo
     `Links ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
-  for (const name of ['Legendas do OpenSubtitles', 'Tradução de legendas'])
+  await openTechnical(page)
+  for (const name of [
+    'Legendas do OpenSubtitles',
+    'Tradução de legendas',
+    'Serviço de debrid',
+  ])
     await unfold(page.getByRole('region', { name }))
   const outside = async (
     region: string,

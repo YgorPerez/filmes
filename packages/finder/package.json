@@ -36,6 +36,7 @@
     "./handoff": "./handoff.ts",
     "./hero-shade": "./hero-shade.ts",
     "./home": "./home.ts",
+    "./household-page": "./household-page.ts",
     "./home-sessions": "./home-sessions.ts",
     "./trailer": "./trailer.ts",
     "./use-trailer": "./use-trailer.ts",
