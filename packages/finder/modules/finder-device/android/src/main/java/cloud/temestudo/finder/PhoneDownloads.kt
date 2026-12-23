@@ -78,7 +78,10 @@ class PhoneDownloads(
 
     private fun library(person: String, pending: List<JSONObject>): JSONArray? {
         val paused = pausedToken != null && pausedToken == device.deviceToken()
-        val ready = device.libraryIfUnlocked(person)?.map { it.json() } ?: return null
+        val ready = device.libraryIfUnlocked(person)?.map {
+            // JSONObject drops a null: a file that never played has no place.
+            it.json().put("position", store.place(person, it.id))
+        } ?: return null
         val rows = pending.filter { it.getString("person") == person }.map { job ->
             if (paused && job.optString("progress") == "queued") Download(job).json().put("progress", "failed")
             else progress?.takeIf { same(it, job) } ?: job

@@ -664,10 +664,12 @@ export function Catalog({
   menu,
   frame,
   notice,
+  saved,
 }: {
-  /** What stands above the rows: when they were saved, and the way to newer
-   * ones. */
+  /** What stands above the rows: the Notas to settle. */
   notice?: ReactNode
+  /** When the TV's kept shelves were saved, and the way to newer ones. */
+  saved?: ReactNode
   offset: { x: number; y: number; index: number }
   saveOffset: (value: { x: number; y: number; index: number }) => void
   /** Her open Sessões: the last answer at once, then read again (#2711). */
@@ -797,6 +799,7 @@ export function Catalog({
     (starts && lead
       ? { film: hero, row: lead.key }
       : initial && start && { film: start, row: initial.key })
+  const tvHero = tv && (!active || !!preview) && !!current
   const shownHero = current && (marks?.film(current.film) ?? current.film)
   // Back from the hero lands on the title's card.
   function leaveHero() {
@@ -847,7 +850,7 @@ export function Catalog({
           tv && (start ? 'ml-[78px]' : 'ml-[254px]'),
         )}
       >
-        {tv && (!active || preview) && current && shownHero && (
+        {tvHero && shownHero && (
           <View className="-mt-[22px] -mr-7 -ml-[78px]">
             <Hero
               tv
@@ -870,7 +873,17 @@ export function Catalog({
                 resume(current.film, current.row)
               }}
             />
+            {/* At the end of its buttons: a line of its own pushed the first
+                shelf's heading out of the page (#2918). */}
+            {saved && (
+              <View className="absolute right-7 bottom-4 flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
+                {saved}
+              </View>
+            )}
           </View>
+        )}
+        {saved && !tvHero && (
+          <View className={edge + ' items-start gap-2'}>{saved}</View>
         )}
         {notice && (
           <View className={edge + ' items-start gap-2'}>{notice}</View>
