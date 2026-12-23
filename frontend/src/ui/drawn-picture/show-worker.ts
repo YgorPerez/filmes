@@ -36,6 +36,12 @@ const LEAST_DETAIL = 0.5
 
 const tell = (message: FromShow) => self.postMessage(message)
 
+/** A message after the one that opens the show. */
+type Word = Exclude<ToShow, { type: 'open' }>
+type Answers = {
+  [Type in Word['type']]: (message: Extract<Word, { type: Type }>) => void
+}
+
 class Show {
   private readonly stretches = new Stretches()
   private readonly frames = new Map<number, Frame>()
@@ -101,34 +107,37 @@ class Show {
     tell({ type: 'failed', reason })
   }
 
-  hear(message: ToShow) {
+  /** What each message of the page does. */
+  private readonly answers: Answers = {
+    packet: ({ packet }) => this.add(packet),
+    end: () => {
+      this.stretches.end()
+      this.tick()
+    },
+    reset: () => this.stretches.clear(),
+    evict: ({ before }) => this.stretches.evict(before),
+    clock: (clock) => {
+      // Said before a seek this worker already knows of: too old.
+      if (clock.seek === this.seeks) this.clock = clock
+    },
+    seek: ({ time, seek }) => {
+      this.seek(time, seek)
+      this.tick()
+    },
+    hidden: ({ hidden }) => {
+      this.hidden = hidden
+      this.tick()
+    },
+    size: (size) => {
+      this.size = size
+      this.resize()
+    },
+  }
+
+  hear(message: Word) {
     if (this.stopped) return
-    switch (message.type) {
-      case 'packet':
-        return this.add(message.packet)
-      case 'end':
-        this.stretches.end()
-        break
-      case 'reset':
-        this.stretches.clear()
-        return
-      case 'evict':
-        return this.stretches.evict(message.before)
-      case 'clock':
-        // Said before a seek this worker already knows of: too old.
-        if (message.seek === this.seeks) this.clock = message
-        return
-      case 'seek':
-        this.seek(message.time, message.seek)
-        break
-      case 'hidden':
-        this.hidden = message.hidden
-        break
-      case 'size':
-        this.size = message
-        return this.resize()
-    }
-    this.tick()
+    const answer = this.answers[message.type] as (message: Word) => void
+    answer(message)
   }
 
   private add(packet: Packet) {
@@ -220,23 +229,31 @@ class Show {
     const missing = this.stretches
       .from(due, READY)
       .filter((next) => !this.has(next))
-    for (const lane of this.lanes)
-      if (lane.stretch && lane.stretch.end <= due) lane.giveUp()
+    this.leavePast(due)
     if (missing[0] === due && !this.coming(due)) this.startOver()
     this.assign(due)
-    const working = this.lanes
+    for (const lane of this.working(due)) this.feed(lane, missing)
+  }
+
+  /** The threads on a stretch the film is past have nothing left to do. */
+  private leavePast(due: number) {
+    for (const lane of this.lanes)
+      if (lane.stretch && lane.stretch.end <= due) lane.giveUp()
+  }
+
+  /** The threads that may go on, the nearest stretch first. */
+  private working(due: number) {
+    return this.lanes
       .filter((lane) => lane.stretch && (!this.catching || lane.brings(due)))
       .sort((a, b) => a.stretch!.start - b.stretch!.start)
-    for (const lane of working) {
-      // The thread the screen waits for goes on with the queue full: the ones
-      // ahead of it may have filled it.
-      while (
-        lane.hungry &&
-        (this.room() || missing.some((next) => lane.brings(next)))
-      )
-        lane.feed()
-      lane.finish()
-    }
+  }
+
+  /** The thread the screen waits for goes on with the queue full: the ones
+   * ahead of it may have filled it. */
+  private feed(lane: Lane, missing: readonly number[]) {
+    const wanted = () => missing.some((next) => lane.brings(next))
+    while (lane.hungry && (this.room() || wanted())) lane.feed()
+    lane.finish()
   }
 
   private room() {
