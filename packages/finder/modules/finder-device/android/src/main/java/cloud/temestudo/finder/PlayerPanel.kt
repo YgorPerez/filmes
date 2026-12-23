@@ -193,6 +193,28 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         else build(null, focused)
     }
 
+    /**
+     * Reads the menu's row [label] again when it changes by itself, as a download's progress does.
+     * Only that row changes: the scroll, the focus and a press on another row stay.
+     */
+    fun renew(label: String) {
+        if (submenu != null) return
+        val row = menu?.invoke()?.firstOrNull { it.label == label } ?: return
+        val shown = body.findViewWithTag<View>("menu:$label") ?: return
+        val value = shown.findViewWithTag<TextView>("value")
+        if (value != null && row.value != null && shown.isClickable == row.live) {
+            value.text = row.value
+            shown.contentDescription = row.spoken()
+            return
+        }
+        val at = body.indexOfChild(shown)
+        val focused = shown.isFocused
+        val fresh = menuRow(row)
+        body.addView(fresh, at)
+        if (focused) fresh.requestFocus()
+        body.removeView(shown)
+    }
+
     /** → opens the focused row of the menu and ← leaves a submenu, as on the web. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isOpen && event.action == KeyEvent.ACTION_DOWN) {
@@ -347,11 +369,10 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     private fun menuRow(row: MenuRow) = LinearLayout(context).apply {
         tag = "menu:" + row.label
         isFocusable = true
-        isClickable = true
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(52)
         setPadding(dp(14), dp(8), dp(10), dp(8))
-        contentDescription = listOfNotNull(row.label, row.value).joinToString(", ")
+        contentDescription = row.spoken()
         background = rowBackground(false)
         val colors = ColorStateList(arrayOf(press, focus, intArrayOf()), intArrayOf(
             token(R.color.finder_on_brand), token(R.color.finder_canvas), token(R.color.finder_fg)))
@@ -380,15 +401,16 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 isDuplicateParentStateEnabled = true
                 addView(label(row.label, colors, "archivo-strong", 2))
                 addView(label(row.value, quiet, "archivo-regular", 3).apply {
+                    tag = "value"
                     textToken(R.dimen.finder_text_body_m)
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
         } else {
             addView(label(row.label, colors, "archivo-strong", 2), LinearLayout.LayoutParams(0, -2, 1f))
-            row.value?.let { addView(label(it, quiet, "archivo-regular", 1), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
+            row.value?.let { addView(label(it, quiet, "archivo-regular", 1).apply { tag = "value" }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
         }
         if (row.opens) addView(icon(R.drawable.player_chevron, quiet), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
-        setOnClickListener {
+        if (row.live) setOnClickListener {
             if (row.opens) opened(row.label)
             else {
                 close()
@@ -397,6 +419,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
+
+    private val MenuRow.live get() = opens || act != null
+    private fun MenuRow.spoken() = listOfNotNull(label, value).joinToString(", ")
 
     private val focus = intArrayOf(android.R.attr.state_focused)
     private val press = intArrayOf(android.R.attr.state_pressed)

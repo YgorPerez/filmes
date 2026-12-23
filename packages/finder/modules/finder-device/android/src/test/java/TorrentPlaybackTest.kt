@@ -269,9 +269,9 @@ class TorrentPlaybackTest {
             idle()
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
-            val baixar = (phone.findViewById<ViewGroup>(android.R.id.content)).allViews
-                .filterIsInstance<Button>().count { it.contentDescription == "Baixar" }
-            assertEquals(1, baixar)
+            val screen = phone.findViewById<ViewGroup>(android.R.id.content)
+            screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+            assertEquals(1, screen.allViews.count { it.tag == "menu:Baixar" })
         }
     }
 

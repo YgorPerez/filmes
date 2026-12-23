@@ -818,7 +818,10 @@ function optionRows(
   picture: PanelGroup,
   appearance: MenuRow,
 ): MenuRow[] {
-  const rows: Record<Exclude<PlayerOptionKey, 'remote'>, MenuRow> = {
+  const rows: Record<
+    Exclude<PlayerOptionKey, 'remote' | 'download'>,
+    MenuRow
+  > = {
     source,
     speed: {
       label: optionRowLabel('speed'),
@@ -841,9 +844,10 @@ function optionRows(
     appearance,
     ...ACTION_ROWS,
   }
-  // Controles conectados is a TV's that receives from phones: the web has none.
+  // Controles conectados is a TV's that receives from phones, and Baixar the
+  // phone app's: the web has neither.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
-    key === 'remote' ? [] : [rows[key]],
+    key === 'remote' || key === 'download' ? [] : [rows[key]],
   )
 }
 

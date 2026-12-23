@@ -21,6 +21,10 @@
       "label": "Aparência da legenda"
     },
     {
+      "key": "download",
+      "label": "Baixar"
+    },
+    {
       "key": "float",
       "label": "Janela flutuante"
     },
