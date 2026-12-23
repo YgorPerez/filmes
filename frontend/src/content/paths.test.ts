@@ -418,9 +418,6 @@ describe('paths', () => {
           onWatchlist: true,
           sort: 'year',
         })
-        expect(
-          browseRequestOf({ 'sem-nota': 7, 'sem-maior_nota': 'sim' }, null),
-        ).toMatchObject({ belowRating: 7, notTopRated: true })
         expect(browseRequestOf({}, 'bruno')).toEqual({
           kind: 'all',
           sort: 'votes',
@@ -445,6 +442,14 @@ describe('paths', () => {
           'iara',
         )
         expect(gallerySearch({ ordem: 'curtos' })).toEqual({ ordem: 'curtos' })
+      })
+    })
+
+    describe('below a Nota and without the Top 250 (#3173)', () => {
+      it('asks the engine for the upper bound and for the others', () => {
+        expect(
+          browseRequestOf({ 'sem-nota': 7, 'sem-maior_nota': 'sim' }, null),
+        ).toMatchObject({ belowRating: 7, notTopRated: true })
       })
     })
 
