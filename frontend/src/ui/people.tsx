@@ -2781,6 +2781,11 @@ function AddStatement({
   )
 }
 
+const seenSource = (s: ReturnType<typeof seenOf>[number]) =>
+  s.rating === null
+    ? PERSON.sourceText(s.source)
+    : PERSON.ratingSource(s.source)
+
 function Seen({ slug, page }: Part) {
   const { seen } = PERSON
   const refused = useRefusedField('vistos')
@@ -2809,13 +2814,9 @@ function Seen({ slug, page }: Part) {
             </AppLink>
             <Meta
               parts={[
-                s.rating === null ? null : (
-                  <Stars key="nota" rating={s.rating * 2} />
-                ),
+                s.rating !== null && <Stars key="nota" rating={s.rating * 2} />,
                 ...dates(s),
-                s.rating === null
-                  ? PERSON.sourceText(s.source)
-                  : PERSON.ratingSource(s.source),
+                seenSource(s),
               ]}
             />
           </EditableItem>

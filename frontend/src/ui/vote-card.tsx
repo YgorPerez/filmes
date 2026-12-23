@@ -5,7 +5,7 @@ import {
   useEffect,
   useId,
 } from 'react'
-import { EvidenceText } from './ds/film-header'
+import { evidenceInStars } from '@filmes/engine/star-wording'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
@@ -44,7 +44,8 @@ function ownPrediction(film: Film, viewer: string | null): string | null {
 /** Her first reason to like the film (#939): the strongest line of her
  * own Evidence that does not weigh against it. */
 function ownReason(film: Film): string | null {
-  return film.sheet?.lines.find((line) => !line.against)?.text ?? null
+  const line = film.sheet?.lines.find(({ against }) => !against)
+  return line ? evidenceInStars(line.text) : null
 }
 
 /** The card's width: the whole poster (2:3) in the space between the bar
@@ -245,11 +246,7 @@ function CardText({
       )}
       {/* Her reason is the card's Evidência: read as body text, in the
           normal width, never a condensed caption (#1298). */}
-      {reason && (
-        <p className="line-clamp-2 text-body-m text-fg">
-          <EvidenceText text={reason} />
-        </p>
-      )}
+      {reason && <p className="line-clamp-2 text-body-m text-fg">{reason}</p>}
     </div>
   )
 }
