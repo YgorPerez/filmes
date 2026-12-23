@@ -488,8 +488,9 @@ function applyRemotes(
 ) {
   app.remotes = remotes
   app.name = tvName(saved)
+  const inCasa = new Set(members)
   // Someone watching left the Casa: this viewing is no longer controlled.
-  if (tv.attendees.some((person) => !members.includes(person))) endViewing(tv)
+  if (tv.attendees.some((person) => !inCasa.has(person))) endViewing(tv)
   for (const c of tv.controllers.values())
     if (!remotes.some((r) => r.id === c.remote))
       reject(c.peer, LIVE_CLOSE.forgotten)
@@ -668,15 +669,22 @@ function attach(phone: Phone, tv: Viewing) {
   show(c)
   tellRemotes(tv)
 }
-async function receivePhone(phone: Phone, m: Frame) {
+/** What a phone says about itself; the rest goes to the TV it controls. */
+const aboutPhone = new Set<unknown>(['watch', 'claim', 'control'])
+/** The Pessoa the phone acts as now, its control included. */
+function actAs(phone: Phone, person: unknown) {
+  if (typeof person !== 'string') return
+  phone.person = person
   const c = controls.get(phone.peer.id)
-  // What the phone sends the TV it controls; the rest is about the phone.
-  if (!['watch', 'claim', 'control'].includes(String(m.type)))
-    return c && command(c, m)
-  if (typeof m.person === 'string' && m.person !== phone.person) {
-    phone.person = m.person
-    if (c) c.person = m.person
-  }
+  if (c) c.person = person
+}
+function receivePhone(phone: Phone, m: Frame) {
+  if (aboutPhone.has(m.type)) return changePhone(phone, m)
+  const c = controls.get(phone.peer.id)
+  return c && command(c, m)
+}
+async function changePhone(phone: Phone, m: Frame) {
+  actAs(phone, m.person)
   if (!(await checkPhone(phone))) return
   if (m.type === 'control') return control(phone, m.id)
   if (m.type === 'claim') await claim(phone, m.code)

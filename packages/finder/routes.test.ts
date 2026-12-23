@@ -369,6 +369,20 @@ void test('a link that comes on Perfis, Entrar or Downloads reaches the app and 
   stop()
 })
 
+void test('a Conectar celular QR reaches the app with its code, and a broken one opens nothing (#3038)', () => {
+  const heard: unknown[] = []
+  const stop = listenLinks((place) => heard.push(place))
+  const link = (path: string) =>
+    redirectSystemPath({ path: site + path, initial: false })
+  assert.equal(link('/controle?codigo=JKLMNPQR'), null)
+  assert.equal(link('/controle?codigo=curto'), null)
+  assert.equal(link('/controle'), null)
+  stop()
+  assert.deepEqual(heard, [{ page: 'control', code: 'JKLMNPQR' }])
+  // The code stays out of the path the router and its errors hold.
+  assert.equal(linkRoute(site + '/controle?codigo=JKLMNPQR'), '/controle')
+})
+
 void test('the app hears each link, the one that launched it first (#2868)', () => {
   const heard: unknown[] = []
   const link = (path: string, initial = false) =>

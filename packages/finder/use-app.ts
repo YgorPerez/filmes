@@ -71,6 +71,7 @@ import { deadline } from './page-cache'
 import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
+import { readQr } from './read-qr'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type MenuRow } from './settings-screens'
 import { toast } from './toast'
@@ -111,7 +112,7 @@ function homeResumeState() {
  * The pages take it whole, as `app`. */
 export function useApp() {
   useEditSync(account, device.television)
-  const invitation = useInvitation()
+  const invitation = useInvitation(device.origin)
   const {
     screen,
     shelfShell,
@@ -860,12 +861,8 @@ export function useApp() {
   }
   /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
-    if (place.page === 'control') {
-      if (device.television) return
-      claimRemote(place.code)
-      if (!shelfShell) toast('Entre na Casa da TV para conectar o celular.')
-      return
-    }
+    // The TV shows this QR, it never opens one.
+    if (place.page === 'control' && device.television) return
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
@@ -881,6 +878,8 @@ export function useApp() {
     // Início is where her launch lands anyway.
     if (!shell) {
       if (place.page !== 'today') waitingPlace.current = place
+      if (place.page === 'control')
+        toast('Entre na Casa da TV para conectar o celular.')
       return
     }
     if (filters) {
@@ -898,6 +897,8 @@ export function useApp() {
     switch (place.page) {
       case 'title':
         return openTitle(shell, place.id)
+      case 'control':
+        return claimRemote(place.code)
       case 'session':
         return void open(
           async () => ({
@@ -918,16 +919,19 @@ export function useApp() {
         return tabActions(shell)[place.page]()
     }
   }
+  /** Ler QR, in Você on the phone (#3038). */
+  const scanQr = () =>
+    void readQr({
+      session: invitation.follow,
+      control: (code) => openPlace({ page: 'control', code }),
+    })
   useEffect(() => {
     if (shownPath && shownPath !== written.current) follow(shownPath)
   })
   const openLink = useEffectEvent((place: Place) => {
     // The invitation is a window over every page: the link's page would open
     // behind it (#2918). It stays while the page has to wait for a login.
-    if (
-      place.page === 'downloads' ||
-      (shelfShell && !['site', 'control'].includes(place.page))
-    )
+    if (place.page === 'downloads' || (shelfShell && place.page !== 'site'))
       invitation.exit()
     openPlace(place)
   })
@@ -1026,6 +1030,7 @@ export function useApp() {
     rememberColumn,
     returnHome,
     saveOffset,
+    scanQr,
     screen,
     segments,
     selected,

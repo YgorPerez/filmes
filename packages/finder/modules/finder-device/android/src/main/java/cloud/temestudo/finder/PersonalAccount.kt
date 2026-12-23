@@ -35,6 +35,12 @@ private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "ret
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
 
+/** And the pages of a Finder QR she read (#3038, `finder-qr.ts`), each with its code: the TV sign-in and an approval. */
+private val QR_PATHS = listOf(
+    Regex("/tv\\?codigo=[A-HJ-NP-Z]{8}"),
+    Regex("/casas/[a-z0-9-]+\\?aparelho=[0-9a-f]{16}&aprovar=(ADM-[0-9A-F]{10}|EU-[0-9A-F]{10}&perfil=[a-z0-9-]+)#tvs"),
+)
+
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
  * flow, in the system browser, with the `finder` scope only. The tokens live only in the encrypted DeviceRecords and
@@ -195,7 +201,7 @@ internal class PersonalAccount(
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {
-        require(path in SITE_PATHS)
+        require(path in SITE_PATHS || QR_PATHS.any { it.matches(path) })
         val (status, body) = authorized { access ->
             post("site", JSONObject().put("path", path).toString(), access)
         }

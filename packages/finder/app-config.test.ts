@@ -18,6 +18,7 @@ import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 import { LINK_HOST } from './app-links.ts'
+import { readInvitation } from './invitation.ts'
 import { linkPlace } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
@@ -318,6 +319,25 @@ await test("a link to the site's film, série, name, Sessão and Explorar opens 
   }
 })
 
+await test('the QRs the app opens are verified links, and the ones the site confirms are not (#3038)', () => {
+  const site = 'https://finder.temestudo.cloud'
+  const session = '/participar?sessao=noite&chave=' + 'a'.repeat(43)
+  assert.ok(verified(site + session))
+  assert.equal(readInvitation(site + session, site), session)
+  assert.ok(verified(site + '/controle?codigo=JKLMNPQR'))
+  assert.deepEqual(linkPlace(site + '/controle?codigo=JKLMNPQR'), {
+    page: 'control',
+    code: 'JKLMNPQR',
+  })
+  for (const path of [
+    '/tv?codigo=ABCDEFGH',
+    '/casas/casa-moreira?aparelho=3f2a9c0d1e4b5a68&aprovar=ADM-0123ABCDEF#tvs',
+    // The guest's steps on the site stay in the browser she is in.
+    '/participar/votar?sessao=noite&chave=' + 'a'.repeat(43),
+  ])
+    assert.ok(!verified(site + path), path)
+})
+
 await test("the site keeps the pages the app has no route for, and its old name's redirect", () => {
   for (const link of [
     'https://finder.temestudo.cloud/',
@@ -342,4 +362,23 @@ await test('Expo registers the package that runs with the app (#2709)', async ()
     stdout,
     /"packages":\["cloud\.temestudo\.finder\.FinderPackage"\]/,
   )
+})
+
+await test('a TV without a camera installs the app: no camera feature is required (#3038)', () => {
+  const manifest = readFileSync(
+    new URL(
+      'modules/finder-device/android/src/main/AndroidManifest.xml',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  assert.match(manifest, /uses-permission [^>]*"android\.permission\.CAMERA"/)
+  // The permission alone implies the first and the last as required.
+  for (const feature of ['camera', 'camera.any', 'camera.autofocus'])
+    assert.ok(
+      manifest.includes(
+        `<uses-feature android:name="android.hardware.${feature}" android:required="false" />`,
+      ),
+      feature,
+    )
 })

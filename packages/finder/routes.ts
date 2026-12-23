@@ -1,7 +1,9 @@
 // The app's pages on the site's paths (#2755, map #2752): Expo Router
 // holds the path of the page she sees, and a link to a path opens it.
 
+import { LINK_HOST } from './app-links.ts'
 import { linkFilters } from './explore-link.ts'
+import { readFinderQr } from './finder-qr.ts'
 
 type Shown = {
   kind: string
@@ -94,10 +96,10 @@ export type Place =
   | { page: 'explore'; filters?: Record<string, string> }
   | { page: 'title'; id: string; show: boolean }
   | { page: 'session'; id: string }
-  /** The QR of a TV's Conectar celular (#3035): the phone becomes its remote. */
-  | { page: 'control'; code: string }
   /** A site page the app has none for: the browser opens it (#2788). */
   | { page: 'site'; path: string }
+  /** Conectar celular's QR (#3038): the TV's code, spent once she is in. */
+  | { page: 'control'; code: string }
 
 const SITES = new Set(['finder.temestudo.cloud', 'cinema.temestudo.cloud'])
 
@@ -153,6 +155,8 @@ function controlPlace(query: string): Place | null {
  * `finder://` link or from the router. The player's, the guest's and the
  * pairing's `finder://` links keep their own handlers. */
 export function linkPlace(link: string): Place | null {
+  const qr = readFinderQr(link, 'https://' + LINK_HOST)
+  if (qr?.kind === 'control') return { page: 'control', code: qr.code }
   const parts = linkParts(link)
   const path = parts && pathParts(parts.pathname)
   if (!path) return null
@@ -202,8 +206,9 @@ export function placePath(place: Place) {
       return (place.show ? '/serie/' : '/filme/') + place.id
     case 'site':
       return place.path
+    // Without its code.
     case 'control':
-      return '/controle?codigo=' + place.code
+      return '/controle'
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
     default:
