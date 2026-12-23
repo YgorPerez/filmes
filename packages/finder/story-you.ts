@@ -4,7 +4,13 @@
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
 import { diaryEntries } from './story-diary'
-import type { finderClient, Profile, TasteItem, TvProfile } from './client'
+import type {
+  finderClient,
+  Profile,
+  TasteItem,
+  TasteView,
+  TvProfile,
+} from './client'
 import { personalClient, type PersonalClient } from './personal'
 import type {
   HouseholdStats,
@@ -495,7 +501,7 @@ export const ACCOUNT: PersonalClient = personalClient(conta, ORIGIN)
 
 type FinderClient = ReturnType<typeof finderClient>
 
-const TASTE: TasteItem[] = [
+const TASTE_ITEMS: TasteItem[] = [
   {
     target: 'tt9000101',
     title: 'O Farol de Areia (2012)',
@@ -520,9 +526,46 @@ const TASTE: TasteItem[] = [
     target: 'tt9000301',
     title: 'Cais (2008)',
     favorite: false,
-    veto: 'Ana',
+    veto: 'nunca mais',
+  },
+  {
+    target: 'terror',
+    title: 'Terror',
+    favorite: false,
+    vetoOnly: true,
+    veto: 'nada de terror',
+  },
+  {
+    target: 'musical',
+    title: 'Musical',
+    favorite: false,
+    vetoOnly: true,
+  },
+  {
+    target: 'guerra',
+    title: 'Guerra',
+    favorite: false,
+    vetoOnly: true,
   },
 ]
+
+const TASTE: TasteView = {
+  items: TASTE_ITEMS,
+  likes: {
+    genres: ['Drama', 'Crime', 'Comédia', 'Romance'],
+    directors: ['Fernando Meirelles', 'Walter Salles', 'Anna Muylaert'],
+    actors: ['Fernanda Montenegro', 'Matheus Nachtergaele'],
+    decades: ['Anos 2000', 'Anos 1990'],
+  },
+  said: [
+    { text: '“adoro os filmes dele”', about: 'ama Walter Salles' },
+    { text: '“comédia romântica me descansa”', about: 'gosta de Romance' },
+  ],
+  compatibility: [
+    { name: 'Bruno', shared: 41, agreement: 0.88 },
+    { name: 'Iara', shared: 27, agreement: 0.76 },
+  ],
+}
 
 /** The TV client's reads of Ana's Perfil, Listas, Gosto, Estatísticas and
  * Amigos: the same data, as the Casa's device asks for it. */
@@ -535,7 +578,7 @@ export const TV_CLIENT: Pick<
   | 'saveList'
   | 'search'
   | 'sharedList'
-  | 'taste'
+  | 'tasteView'
 > & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
@@ -552,7 +595,7 @@ export const TV_CLIENT: Pick<
   saveList: async () => undefined,
   search: async () => [],
   sharedList: async () => LIST,
-  taste: async (person) => (person === 'ana' ? TASTE : []),
+  tasteView: async (person) => (person === 'ana' ? TASTE : { items: [] }),
   socialProfile: async (_person, personal) => ({
     profile: await ACCOUNT.profile(null, !personal),
     history: await ACCOUNT.history(),

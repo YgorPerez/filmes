@@ -109,10 +109,10 @@ function nextStep<S extends BackScreen>(
             }
           : screen.menu,
       )
-    case 'import':
     case 'device':
     case 'site':
       return show(screen.menu)
+    case 'import':
     case 'social':
       return show(screen.back ?? screen.menu)
     case 'about':
