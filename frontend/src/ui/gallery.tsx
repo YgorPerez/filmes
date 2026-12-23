@@ -48,12 +48,6 @@ import {
   useNominations,
   type Nominations,
   type SendNominate,
-  useSeenMarks,
-  type SeenMarks,
-  type SendSeen,
-  useWatchlistMarks,
-  type SendWatchlist,
-  type WatchlistMarks,
   listGroups,
 } from './gallery-query'
 import { AppLink, Button, IconButton } from './ds/button'
@@ -87,12 +81,13 @@ import {
 } from './explore-header'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
-import { buttonClass, MENU_LABEL } from './ds/button-class'
+import { buttonClass, CARD_ACTION, MENU_LABEL } from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
 import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
+import { sameRead, useCardMarks, type CardSends } from './card-marks'
 import { takeSheet } from './came-from'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
@@ -650,7 +645,7 @@ function NominateRows({
 }) {
   if (sessions.length === 0)
     return (
-      <AppLink href={newSessionLike(film.id)} className={MENU_ACTION}>
+      <AppLink href={newSessionLike(film.id)} className={CARD_ACTION}>
         {GALLERY.newSessionLike}
       </AppLink>
     )
@@ -665,15 +660,14 @@ function NominateRows({
         {GALLERY.nominate}
       </p>
       {sessions.map((session) => (
-        <Button
+        <button
           key={session.id}
           type="button"
           onClick={() => onNominate(session.id)}
-          variant="secondary"
-          className="min-h-12"
+          className={CARD_ACTION}
         >
           {GALLERY.nominateTo(weekdayDate(session.date), session.others)}
-        </Button>
+        </button>
       ))}
     </div>
   )
@@ -681,12 +675,10 @@ function NominateRows({
 
 // A poster of the Galeria (#556, #562, redrawn in #992): the one title
 // card (`FinderCard`, #2718) that opens the film's page (`/filme/<id>`),
-// with the "Já vi" seal and her Nota, and Início's ⋯ menu beside its title
-// (`CardMenu`) in place of the row of icons it had under it. The menu
-// holds "Já vi", which opens the 1–10 strip (`Sheet`, at the foot of the
-// screen), "Desfazer" for what she has just said, "Quero ver" (#566) and
-// the Indicação (#567, `NominateRows`). With the JavaScript, a tap on the
-// poster opens the film's sheet over the grid (#990, `FilmSheetHost`).
+// with the "Já vi" seal and her Nota, and Início's menu (`CardMenu`, #2968),
+// which ends in the Indicação (#567, `NominateRows`). With the JavaScript, a
+// tap on the poster opens the film's sheet over the grid (#990,
+// `FilmSheetHost`).
 
 /** A poster's width on the Galeria's grid (2 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -697,134 +689,32 @@ export const GALLERY_SIZES =
 const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
   titlePath(film.id, film.kind ?? 'film')
 
-type Mark = number | 'seen' | null
-
-/** A row of the card's ⋯ menu: the sheet's buttons, as on Início. */
-const MENU_ACTION = buttonClass({ variant: 'secondary', className: 'min-h-12' })
-
-/** A film only an imported list has (#566): the menu says the service to
- * remove it at. */
-function ImportedList({ list }: { list: string | null }) {
-  if (list === null || list === 'filmes') return null
-  return (
-    <p className="flex flex-col py-1">
-      <span className="text-control-m text-fg">{GALLERY.onImported(list)}</span>
-      <span className="text-caption text-fg-2">{GALLERY.removeAt(list)}</span>
-    </p>
-  )
-}
-
-/** "Quero ver" (#566): a toggle for her Lista do Finder, pressed while on
- * it. A film only an imported list has gets none: the menu says where to
- * take it off. */
-function WantToWatch({
-  list,
-  rated,
-  onList,
-}: {
-  list: string | null
-  /** She gave it a Nota: no "Quero ver" to put it on her list (#1558);
-   * one already there still comes off. */
-  rated: boolean
-  onList?: () => void
-}) {
-  const on = list === 'filmes'
-  if (!onList || (list !== null && !on) || (rated && !on)) return null
-  return (
-    <Button
-      type="button"
-      aria-pressed={on}
-      onClick={onList}
-      variant="choice"
-      className="min-h-12"
-    >
-      {on && <Icon name="check" size={18} />}
-      {GALLERY.wantToWatch}
-    </Button>
-  )
-}
-
-type PosterState = GalleryPosterProps & { mark: Mark; open: boolean }
-
-/** Já vi, which opens the 1–10 strip at the foot of the screen, or
- * Desfazer while there is something to take back. Either closes the
- * menu. */
-function SeenAction({
+/** The row's own actions in a card's sheet (#2718, #2968): the Indicação
+ * (#567), or, for a visitor, the ways to Entrar. */
+function PosterActionRows({
   film,
-  mark,
   close,
-}: Pick<PosterState, 'film' | 'mark'> & { close: () => void }) {
-  const { seen, live } = useContext(PosterActions)!
-  if (seen.undoOf(film).length > 0)
-    return (
-      <Button
-        type="button"
-        onClick={() => {
-          close()
-          void seen.undo(film)
-        }}
-        variant="secondary"
-        className="min-h-12"
-      >
-        {GALLERY.undo}
-      </Button>
-    )
-  if (!live.seen) return null
+}: {
+  film: GalleryFilm
+  close: () => void
+}) {
+  const { live, sessions, nominations } = useContext(PosterActions)!
+  if (useVisitorSignIn() !== null)
+    return <VisitorActions title={film.title} className={CARD_ACTION} />
+  if (!sessions) return null
   return (
-    <Button
-      type="button"
-      aria-label={GALLERY.seenButton(film.title, mark)}
-      onClick={() => {
-        close()
-        seen.setOpen(film)
-      }}
-      variant="secondary"
-      className="min-h-12"
-    >
-      {GALLERY.seenAction}
-    </Button>
-  )
-}
-
-/** The card's ⋯ menu (#2718), the same as Início's: Ver detalhes, then
- * Já vi, Quero ver and the Indicação (#567); a visitor's rows go to
- * Entrar. */
-function PosterMenu({ film, mark }: PosterState) {
-  const { lists, live, sessions, nominations } = useContext(PosterActions)!
-  const visitor = useVisitorSignIn() !== null
-  const list = lists.listOf(film)
-  return (
-    <CardMenu film={{ ...film, seen: mark }} row="explorar" href={pathOf(film)}>
-      {(close) =>
-        visitor ? (
-          <VisitorActions title={film.title} className={MENU_ACTION} />
-        ) : (
-          <>
-            <SeenAction film={film} mark={mark} close={close} />
-            <WantToWatch
-              list={list}
-              rated={typeof mark === 'number'}
-              onList={live.list ? () => void lists.toggle(film) : undefined}
-            />
-            <ImportedList list={list} />
-            {sessions && (
-              <NominateRows
-                film={film}
-                sessions={sessions}
-                onNominate={
-                  live.nominate
-                    ? (session) => {
-                        close()
-                        void nominations.nominate(film, session)
-                      }
-                    : undefined
-                }
-              />
-            )}
-          </>
-        )
+    <NominateRows
+      film={film}
+      sessions={sessions}
+      onNominate={
+        live
+          ? (session) => {
+              close()
+              void nominations.nominate(film, session)
+            }
+          : undefined
       }
-    </CardMenu>
+    />
   )
 }
 
@@ -836,17 +726,27 @@ type GalleryPosterProps = {
   originalTitle?: string | null
 }
 
-export function GalleryPoster(props: GalleryPosterProps) {
-  const { seen } = useContext(PosterActions)!
-  const state = {
-    ...props,
-    mark: seen.markOf(props.film),
-    open: seen.open?.id === props.film.id,
-  }
+export function GalleryPoster({ anchor, ...props }: GalleryPosterProps) {
+  const { marks } = useContext(PosterActions)!
+  const { film } = props
+  const card = marks?.film(film) ?? film
+  const visitor = useVisitorSignIn() !== null
   return (
-    <div id={props.anchor} className="relative min-w-0 font-ui text-fg">
-      <GalleryPosterLink {...state} />
-      <PosterMenu {...state} />
+    <div id={anchor} className="relative min-w-0 font-ui text-fg">
+      <CardMenu
+        film={card}
+        row="explorar"
+        href={pathOf(film)}
+        playHref={
+          visitor || film.kind === 'show'
+            ? undefined
+            : pathOf(film) + '#continuar'
+        }
+        marks={marks?.menu(film)}
+        actions={(close) => <PosterActionRows film={film} close={close} />}
+      >
+        <GalleryPosterLink {...props} film={card} />
+      </CardMenu>
     </div>
   )
 }
@@ -856,37 +756,28 @@ function GalleryPosterLink({
   originalTitle,
   film,
   n,
-  mark,
-  open,
-}: PosterState) {
-  const card = { ...film, seen: mark }
+}: Omit<GalleryPosterProps, 'anchor'>) {
   const onOpen = useFilmLinkClick(film.id)
   return (
     <AppLink
       href={pathOf(film)}
       onClick={onOpen}
       data-card-title={film.title}
-      aria-label={[cardLabel(card), originalTitle, date]
+      aria-label={[cardLabel(film), originalTitle, date]
         .filter(Boolean)
         .join(', ')}
       className={CARD_LINK}
     >
       <FinderCard
         menu
-        film={card}
+        film={film}
         priority={n === 1}
         sizes={GALLERY_SIZES}
-        open={open}
         release={date ? { date, originalTitle } : undefined}
       />
     </AppLink>
   )
 }
-
-// The strip opens only on a tap, so Explorar's chunk leaves it out (#1803).
-const RatingStrip = lazy(async () => ({
-  default: (await import('./rating-strip')).RatingStrip,
-}))
 
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
@@ -1321,66 +1212,27 @@ function Page({ children }: { children: ReactNode }) {
   )
 }
 
-/** What the posters post, and whether the script is on to post it. */
+/** What the posters post, and whether the script is on to nominate. */
 function usePosterActions(
-  sendSeen: SendSeen | undefined,
-  sendWatchlist: SendWatchlist | undefined,
+  sends: CardSends | undefined,
   sendNominate: SendNominate | undefined,
 ) {
   const hydrated = useHydrated()
   return {
-    live: {
-      seen: hydrated && sendSeen !== undefined,
-      list: hydrated && sendWatchlist !== undefined,
-      nominate: hydrated && sendNominate !== undefined,
-    },
-    seen: useSeenMarks(sendSeen),
-    lists: useWatchlistMarks(sendWatchlist),
+    live: hydrated && sendNominate !== undefined,
+    marks: useCardMarks(sends, sameRead),
     nominations: useNominations(sendNominate),
   }
 }
 
-const posterStatus = (
-  seen: SeenMarks,
-  lists: WatchlistMarks,
-  nominations: Nominations,
-) =>
-  (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
-  (lists.refused && GALLERY.listRefusals[lists.refused]) ??
-  nominations.reply
-
-/** The foot of the screen: the open poster's strip, and the last post's
- * refusal or the Indicação's reply. */
-function Sheet({
-  seen,
-  lists,
-  nominations,
-}: {
-  seen: SeenMarks
-  lists: WatchlistMarks
-  nominations: Nominations
-}) {
-  const status = posterStatus(seen, lists, nominations)
-  const film = seen.open
-  if (film === null && status === null) return null
+/** The foot of the screen: the Indicação's reply. */
+function Foot({ reply }: Pick<Nominations, 'reply'>) {
+  if (reply === null) return null
   return (
     <div data-action-bar="" className={FOOT}>
-      {status !== null && (
-        <p role="status" className="text-body-m font-semibold">
-          {status}
-        </p>
-      )}
-      {film !== null && (
-        <Suspense>
-          <RatingStrip
-            key={film.id}
-            title={film.title}
-            value={seen.markOf(film) ?? undefined}
-            onRate={(said) => void seen.say(film, said)}
-            onClose={() => seen.setOpen(null)}
-          />
-        </Suspense>
-      )}
+      <p role="status" className="text-body-m font-semibold">
+        {reply}
+      </p>
     </div>
   )
 }
@@ -1678,10 +1530,8 @@ type GalleryScreenProps = {
   onSearch?: (next: GallerySearch, replace?: boolean) => void
   /** Explorar's Chegou tab: one of her Casas has Serviços (#1419). */
   arrivals?: boolean
-  /** Posts a poster's Já vi (#562); none, no "Já vi". */
-  sendSeen?: SendSeen
-  /** Posts a poster's "Quero ver" (#566); none, no toggle. */
-  sendWatchlist?: SendWatchlist
+  /** What the posters' sheets post (#2968); none for a visitor. */
+  sends?: CardSends
   /** The open Sessions where she is a Presente (#567). */
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
@@ -1700,8 +1550,7 @@ export function GalleryScreen({
   pending = false,
   search,
   onSearch,
-  sendSeen,
-  sendWatchlist,
+  sends,
   sessions,
   sendNominate,
   arrivals = false,
@@ -1717,8 +1566,7 @@ export function GalleryScreen({
   return (
     <FilmSheetHost
       sheet={sheet}
-      sendSeen={sendSeen}
-      sendWatchlist={sendWatchlist}
+      sends={sends}
       sendNominate={sendNominate}
       sessions={sessions}
       kind={kindOf}
@@ -1776,21 +1624,17 @@ function useFilmLinkClick(id: string) {
  * `kind` the screen lists, or of each title's own when the screen mixes
  * them (#2713). */
 export function FilmSheetHost({
-  sendSeen,
-  sendWatchlist,
+  sends,
   sendNominate,
   sessions,
   sheet,
   kind,
   children,
-}: Pick<
-  GalleryScreenProps,
-  'sendSeen' | 'sendWatchlist' | 'sendNominate' | 'sessions' | 'sheet'
-> & {
+}: Pick<GalleryScreenProps, 'sends' | 'sendNominate' | 'sessions' | 'sheet'> & {
   kind?: 'film' | 'show' | ((id: string) => 'film' | 'show')
   children: ReactNode
 }) {
-  const actions = usePosterActions(sendSeen, sendWatchlist, sendNominate)
+  const actions = usePosterActions(sends, sendNominate)
   const [local, setFilm] = useState<string | null>(null)
   const controlled = sheet !== undefined
   const film = controlled ? (sheet.film ?? null) : local
@@ -1812,7 +1656,7 @@ export function FilmSheetHost({
     >
       <Page>
         {children}
-        <Sheet {...actions} />
+        <Foot reply={actions.nominations.reply} />
       </Page>
       {film !== null && (
         <Suspense fallback={null}>

@@ -27,10 +27,10 @@ const meta = {
     who: 'Ana viu',
     title: 'O Farol de Areia',
     year: 2012,
-    rating: '8 de 10',
+    rating: '4',
     poster: farol,
     label:
-      'Ana viu O Farol de Areia: Nota 8 de 10 · O Farol de Areia (2012) no Histórico de Ana',
+      'Ana viu O Farol de Areia: 4 de 5 estrelas · O Farol de Areia (2012) no Histórico de Ana',
   },
   decorators: [frame('dark')],
 } satisfies Meta<typeof HistoryLinkCard>
@@ -53,7 +53,7 @@ export const WithNota: Story = {
     const texts = textsOf(canvasElement)
     await expect(texts).toContain('Ana viu')
     await expect(texts).toContain('NOTA')
-    await expect(texts).toContain('8 de 10')
+    await expect(texts).toContain('4')
   },
 }
 
@@ -73,7 +73,7 @@ export const WithoutNota: Story = {
 
 /** A Reprise: "reviu". */
 export const Rewatch: Story = {
-  args: { who: 'Ana reviu', rating: '10 de 10' },
+  args: { who: 'Ana reviu', rating: '4,5' },
   play: async ({ canvasElement }) => {
     await expect(textsOf(canvasElement)).toContain('Ana reviu')
   },

@@ -193,7 +193,17 @@ export async function appTitleAction(
 
 /** Vi sem nota: Dar notas' own write (`personRate`), a Já visto with no
  * Nota and no day she watched it. A title she has seen already, with a
- * Nota or not, stays as it is, so a second press adds nothing. */
+ * Nota or not, stays as it is, so a second press adds nothing: null. */
+export async function writeSeen(engine: Engine, by: Acting, film: string) {
+  const { person } = by
+  const owner = { owner: person }
+  const marks = await engine.run(personSeenOf({ person, films: [film] }), owner)
+  if (marks.exitCode !== 0) return marks
+  if (marks.output[film] !== undefined) return null
+  const input = { person, ratings: [], seen: [film], author: ownerAuthor(by) }
+  return engine.run(personRate(input), owner)
+}
+
 async function seenAction(
   engine: Engine,
   token: string,
@@ -202,21 +212,12 @@ async function seenAction(
   log: Log,
   refused: (outcome: Outcome<never>) => Response,
 ) {
-  const { person, film } = asked
-  const owner = { owner: person }
-  const marks = await engine.run(personSeenOf({ person, films: [film] }), owner)
-  if (marks.exitCode !== 0) return refused(marks)
-  const already = marks.output[film] !== undefined
-  if (!already) {
-    const author = ownerAuthor(profile)
-    const input = { person, ratings: [], seen: [film], author }
-    const done = await engine.run(personRate(input), owner)
-    if (done.exitCode !== 0) {
-      log(done)
-      return reply({ error: 'refused' }, 409)
-    }
+  const done = await writeSeen(engine, profile, asked.film)
+  if (done && done.exitCode !== 0) {
+    log(done)
+    return reply({ error: 'refused' }, 409)
   }
-  const notice = already ? FILM_ACTIONS.notices.igual : 'Salvo como visto.'
+  const notice = done ? 'Salvo como visto.' : FILM_ACTIONS.notices.igual
   return pageReply(
     await pageFor(engine, token, asked, log),
     refused,

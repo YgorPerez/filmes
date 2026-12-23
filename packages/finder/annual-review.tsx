@@ -4,6 +4,7 @@ import { FinderDevice } from './device'
 import { Choice, primaryLabel } from './access'
 import { Artwork, body } from './cinema'
 import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { Stars } from './star-scale'
 import { toast } from './toast'
 import { plural } from './personal-words'
 import {
@@ -56,7 +57,13 @@ function TopRatings({ top }: { top: PersonalReviewStory['top'] }) {
               <Text className="text-control-s text-fg" numberOfLines={2}>
                 {title}
               </Text>
-              <Text className="text-caption text-fg-2">Nota {film.rating}</Text>
+              {film.rating !== null && (
+                <Stars
+                  rating={film.rating}
+                  className="text-caption"
+                  size={14}
+                />
+              )}
             </View>
           )
         })}

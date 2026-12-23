@@ -1,7 +1,8 @@
 import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
+import { starsText } from '@filmes/finder/stars'
 import { formatNumber } from './ds/nota'
 import { CONDENSED, fitText } from './ds/card-text'
-import { CardLine, CardPoster } from './ds/link-card'
+import { CardLine, CardPoster, CardStars } from './ds/link-card'
 import {
   YEAR_IN_REVIEW_CARD,
   cardFilms,
@@ -36,14 +37,25 @@ const withPoster = (
 
 const titleOf = (film: StatsFilm) => film.title ?? film.filmId
 
-/** The film's year and her Nota, the line under its title. */
-const detailOf = (film: StatsFilm) =>
-  [
-    film.year === null ? null : `${film.year}`,
-    film.rating === null ? null : YEAR_IN_REVIEW_CARD.rating(film.rating),
-  ]
-    .filter((part) => part !== null)
-    .join(' · ')
+/** The line under a film's title: her Nota, then the year. */
+function Detail({
+  film,
+  ...line
+}: {
+  film: StatsFilm
+  x: number
+  y: number
+  size: number
+}) {
+  const year = film.year === null ? '' : `${film.year}`
+  const look = { ...line, role: 'body', fill: 'var(--color-fg-2)' } as const
+  if (film.rating === null) return <CardLine {...look}>{year}</CardLine>
+  return (
+    <CardStars {...look}>
+      {[starsText(film.rating), year].filter(Boolean).join(' · ')}
+    </CardStars>
+  )
+}
 
 export function YearInReviewCard({
   review,
@@ -177,15 +189,7 @@ function Story({ review, posters, address }: Part) {
             <CardLine x={208} y={y + 62} role="display" size={52}>
               {fitText(titleOf(film), 792, 52, CONDENSED)}
             </CardLine>
-            <CardLine
-              x={208}
-              y={y + 116}
-              role="body"
-              size={34}
-              fill="var(--color-fg-2)"
-            >
-              {detailOf(film)}
-            </CardLine>
+            <Detail film={film} x={208} y={y + 116} size={34} />
           </g>
         )
       })}
@@ -261,15 +265,7 @@ function Preview({ review, posters, address }: Part) {
             <CardLine x={x} y={462} role="display" size={26}>
               {fitText(titleOf(film), 180, 26, CONDENSED)}
             </CardLine>
-            <CardLine
-              x={x}
-              y={494}
-              role="body"
-              size={20}
-              fill="var(--color-fg-2)"
-            >
-              {detailOf(film)}
-            </CardLine>
+            <Detail film={film} x={x} y={494} size={20} />
           </g>
         )
       })}

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
-import { FilmCard } from './home'
+import { FilmCard, MarkedCards } from './home'
+import type { CardMarks, CardSends } from './card-marks'
+import { CardMenu } from './ds/card-menu'
 import { AppLink } from './ds/button'
 import {
   listOf,
@@ -17,7 +19,7 @@ import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { cardLabel } from '@filmes/finder/home'
 import { starsAmount, starsText } from '@filmes/finder/stars'
 import { titleFacts } from '@filmes/finder/title-facts'
-import { FinderCard, FinderCardSkeleton } from './ds/finder-card'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
 import { SHELF_PAGE } from './session-actions'
@@ -58,8 +60,11 @@ const BACK = { href: '/', label: SHELF_PAGE.back }
 export function ShelfScreen({
   page,
   more,
+  sends,
 }: {
   page: ShelfScreenPage
+  /** What the cards post (#2968). */
+  sends?: CardSends
   /** The next page; none, the grid holds what it has. */
   more?: MorePages
 }) {
@@ -71,23 +76,27 @@ export function ShelfScreen({
       lead={SHELF_PAGE.lead(page.total)}
       back={BACK}
     >
-      <Shelf
-        films={page.films}
-        grid={(films, render) => (
-          <VirtualGrid
-            items={films}
-            keyOf={(film) => film.id}
-            columns={COLUMNS}
-            estimateRow={POSTER_ROW}
-            onEnd={auto}
-            label={SHELF_PAGE.grid(page.title)}
-            ordered
-            className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
-            renderItem={render}
-          />
-        )}
-        card={(film, priority) => <FilmCard film={film} priority={priority} />}
-      />
+      <MarkedCards sends={sends}>
+        <Shelf
+          films={page.films}
+          grid={(films, render) => (
+            <VirtualGrid
+              items={films}
+              keyOf={(film) => film.id}
+              columns={COLUMNS}
+              estimateRow={POSTER_ROW}
+              onEnd={auto}
+              label={SHELF_PAGE.grid(page.title)}
+              ordered
+              className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
+              renderItem={render}
+            />
+          )}
+          card={(film, priority) => (
+            <FilmCard film={film} priority={priority} />
+          )}
+        />
+      </MarkedCards>
       {hasMore && (
         <LoadMore
           loading={more.loading}
@@ -723,11 +732,47 @@ export function ProfileFilm({ item }: { item: Film }) {
   )
 }
 
+/** A card of `/perfis`, with the menu of the one who chooses. */
+function ProfileCard({
+  film,
+  href,
+  priority,
+  marks,
+}: {
+  film: Film
+  href: string
+  priority: boolean
+  marks?: CardMarks
+}) {
+  const card = marks?.film(film) ?? film
+  return (
+    <CardMenu
+      film={card}
+      row="explorar"
+      href={href}
+      playHref={href + '&continuar=sim'}
+      marks={marks?.menu(film)}
+    >
+      <a
+        data-reload
+        href={href}
+        aria-label={cardLabel(card)}
+        className={CARD_LINK}
+      >
+        <FinderCard menu film={card} priority={priority} />
+      </a>
+    </CardMenu>
+  )
+}
+
 export function ProfileShelf({
   films,
   href,
   rate,
+  marks,
 }: {
+  /** What the one who chooses says of the cards (#2968). */
+  marks?: CardMarks
   rate?: (film: Film) => void
   films: readonly Film[]
   href?: (id: string) => string
@@ -753,9 +798,12 @@ export function ProfileShelf({
             <FinderCard film={f} priority={priority} />
           </button>
         ) : href ? (
-          <a data-reload href={href(f.id)} aria-label={cardLabel(f)}>
-            <FinderCard film={f} priority={priority} />
-          </a>
+          <ProfileCard
+            film={f}
+            href={href(f.id)}
+            priority={priority}
+            marks={marks}
+          />
         ) : (
           <FilmCard film={f} priority={priority} />
         )

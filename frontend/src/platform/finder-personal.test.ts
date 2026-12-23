@@ -1343,11 +1343,11 @@ test('a restarted phone keeps a conflict for its author until explicit resolutio
   expect(await open('vera').pending()).toEqual([])
   const resumed = open('bruno')
   const [choice] = await resumed.pending()
-  expect(choice?.current).toContain('7')
+  expect(choice?.current).toContain('3,5 de 5 estrelas')
   expect((await resumed.retry(queued!)).pending).toBe(true)
   expect((await resumed.retry(choice!)).to).toContain('feito=nota')
   expect(await open('bruno').pending()).toEqual([])
-  expect((await other()).current).toContain('9')
+  expect((await other()).current).toContain('4,5 de 5 estrelas')
 })
 
 test('quick marks compare the stamp and a stale choice cannot replace a third rating', async () => {
@@ -1367,10 +1367,10 @@ test('quick marks compare the stamp and a stale choice cannot replace a third ra
   expect(await send('7', 'null')).toMatchObject({ gallery: { mark: 7 } })
   const id = crypto.randomUUID()
   const conflict = await send('9', 'null', id)
-  expect(conflict.current).toBe('Nota 7')
+  expect(conflict.current).toBe('3,5 de 5 estrelas')
   expect(await send('6', '7')).toMatchObject({ gallery: { mark: 6 } })
   expect(await send('9', conflict.conflict!, id)).toMatchObject({
-    current: 'Nota 6',
+    current: '3 de 5 estrelas',
   })
 })
 
@@ -1521,7 +1521,7 @@ test('Gallery undo checks the version and replays the receipt after a lost answe
     undo: gallery.undo.join(','),
   }
   const id = crypto.randomUUID()
-  expect((await send(undo, 'null', id)).current).toBe('Nota 7')
+  expect((await send(undo, 'null', id)).current).toBe('3,5 de 5 estrelas')
   const saved = await send(undo, '7', id)
   expect(saved.gallery).toEqual({ mark: null, undo: [] })
   expect(await send(undo, '7', id)).toEqual(saved)

@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
-import { ratingText } from './ds/nota'
+import { Stars } from './ds/stars'
 import { CutGame, type CutRecord } from './ds/cut-game'
 import { openStorage } from './open-storage'
 import { usePanelDismiss } from './panel-dismiss'
@@ -452,9 +452,11 @@ function PauseScore({ predicted, text }: { predicted: boolean; text: string }) {
   return (
     <p className="text-body-m">
       {predicted ? 'Nota prevista: ' : 'Sua nota: '}
-      <span className={'font-semibold' + (predicted ? ' text-mark-ink' : '')}>
-        {ratingText(text)}
-      </span>
+      <Stars
+        rating={Number(text.replace(',', '.'))}
+        predicted={predicted}
+        className="font-semibold"
+      />
     </p>
   )
 }
@@ -517,7 +519,6 @@ export function FilmFacts({
   episode?: string
   facts: readonly (string | number | null | undefined)[]
   ageRating?: ClassIndRating | null
-  /** "Sua nota 8", "IMDb 7,9". */
   /** Each rating; a Nota prevista in the app's light (DESIGN, Two Lights). */
   ratings?: readonly { text: string; predicted?: boolean }[]
   synopsis?: string | null

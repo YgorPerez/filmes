@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import {
   Keyboard,
   Modal,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { Choice, label } from './access'
+import type { Hold } from './card-menu'
 import { TitleCard } from './cinema'
 import { pageFrame } from './page-frame'
 import { focusFoot, focusRoom, PageFrameContext } from './use-landing'
@@ -176,7 +177,8 @@ export function TvSearch({
   films: readonly Film[]
   selected?: string
   open: (film: Film) => void
-  menu: (film: Film) => ReactNode
+  /** The result with its ⋯ (`CardMenu`). */
+  menu: (film: Film, result: (hold: Hold) => ReactNode) => ReactNode
   children: ReactNode
 }) {
   const [restore, setRestore] = useState(
@@ -210,9 +212,10 @@ export function TvSearch({
             <View className="gap-2">
               {children}
               {films.map((film, index) => (
-                <View key={film.id} className="flex-row items-center">
-                  <View className="flex-1">
+                <Fragment key={film.id}>
+                  {menu(film, (hold) => (
                     <Choice
+                      {...hold}
                       testID={index === 0 ? 'search/first' : 'search/result'}
                       preferred={restore === film.id}
                       onPress={() => open(film)}
@@ -230,9 +233,8 @@ export function TvSearch({
                         </View>
                       </View>
                     </Choice>
-                  </View>
-                  {menu(film)}
-                </View>
+                  ))}
+                </Fragment>
               ))}
             </View>
           </TVFocusGuideView>

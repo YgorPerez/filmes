@@ -7,6 +7,7 @@ import {
   fontOf,
   lettersOf,
 } from './card-text'
+import { StarShape } from './icons'
 import {
   MARK_MIDDLE,
   MARK_SHADE,
@@ -62,6 +63,40 @@ export function CardLine({
     >
       {children}
     </text>
+  )
+}
+
+/** A Nota on a card: the star in the velvet, then its line ("4,5"). */
+export function CardStars({
+  x,
+  y,
+  role,
+  size,
+  fill,
+  children,
+}: {
+  x: number
+  /** The line's baseline. */
+  y: number
+  role: keyof typeof ROLES
+  size: number
+  fill?: string
+  children: ReactNode
+}) {
+  const scale = size / 18
+  return (
+    <>
+      {/* The drawing starts 3 in and ends 19,6 down of its box of 24. */}
+      <g
+        transform={`translate(${x - 3 * scale} ${y - 18.6 * scale}) scale(${scale})`}
+        fill="var(--color-brand-ink)"
+      >
+        <StarShape />
+      </g>
+      <CardLine x={x + size * 1.2} y={y} role={role} size={size} fill={fill}>
+        {children}
+      </CardLine>
+    </>
   )
 }
 

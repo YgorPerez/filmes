@@ -167,7 +167,7 @@ async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
   await expect(wind).toContainText('Nordwind')
   await expect(lost).toContainText('Conta no gosto de Olga')
   // The Nota Olga's file gave Vento Norte, 3.5 of 5 (#932).
-  await expect(wind).toContainText('Olga deu 7 · do Letterboxd')
+  await expect(wind).toContainText('Olga deu 3,5 estrelas · do Letterboxd')
   await snap(page, info, 'fila')
 
   // Something that is not a film: the queue says why, and nothing changes.

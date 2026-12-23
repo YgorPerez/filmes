@@ -52,7 +52,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
     chosen
       .getByRole('listitem')
       .filter({ has: page.locator(`a[href="/sessoes/${opened.session.id}"]`) }),
-  ).toContainText('Você 8 de 10 · Rosa 6 de 10')
+  ).toHaveText(/Você 4.*4 de 5 estrelas · Rosa 3.*3 de 5 estrelas/)
   // No pair of the fixture shares enough rated films: a grid of "poucos
   // filmes" says nothing, and the section stays out (#1362).
   await expect(

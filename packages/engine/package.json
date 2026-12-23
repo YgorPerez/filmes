@@ -11,6 +11,7 @@
     "./person-colors": "./src/people/colors.ts",
     "./merge-fields": "./src/reading/merge-fields.ts",
     "./line-link": "./src/evidence/line-link.ts",
+    "./star-wording": "./src/evidence/star-wording.ts",
     "./terms": "./src/people/terms.ts"
   },
   "scripts": {

@@ -42,7 +42,6 @@ function Finder({ children }: { children: ReactNode }) {
     goHome,
     household,
     invitation,
-    marks,
     navigation,
     offline,
     phone,
@@ -157,7 +156,6 @@ function Finder({ children }: { children: ReactNode }) {
         />
       )}
       {remote}
-      {marks?.scale}
       {phone &&
         screen.kind === 'shelf' &&
         screen.profiles.length > 1 &&
