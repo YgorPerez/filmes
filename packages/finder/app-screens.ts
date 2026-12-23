@@ -2,6 +2,7 @@
 import { type client } from './app-device'
 import {
   type Download,
+  type Downloads,
   type Home,
   type Profile,
   type ShelfData,
@@ -91,9 +92,17 @@ export type Screen =
       timeout?: boolean
       tab?: Tab
     }
-  | Awaited<ReturnType<typeof client.startPhone>>
-  | { kind: 'unlock'; person: string; name: string }
-  | { kind: 'library'; person: string; name: string; films: Download[] }
+  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
+  /** Downloads and its pages, back to Você when it opened them (#2955). */
+  | (Downloads & { menu?: Menu })
+  | { kind: 'unlock'; person: string; name: string; menu?: Menu }
+  | {
+      kind: 'library'
+      person: string
+      name: string
+      films: Download[]
+      menu?: Menu
+    }
   | {
       kind: 'shelf'
       household: string

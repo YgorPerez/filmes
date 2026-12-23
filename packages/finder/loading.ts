@@ -5,7 +5,7 @@ import type { PageShape } from './page-shape.ts'
 // last shelves stay, and only the content area shows the page's skeleton.
 
 /** A tab of the phone's bar and the TV's rail. */
-export type Tab = Destination | 'download'
+export type Tab = Destination
 
 type Screen = {
   switching?: boolean
@@ -32,11 +32,11 @@ const TABS: Readonly<Record<string, Tab>> = {
   sessions: 'sessions',
   session: 'sessions',
   friends: 'friends',
-  downloads: 'download',
-  library: 'download',
-  unlock: 'download',
   menu: 'you',
   you: 'you',
+  downloads: 'you',
+  library: 'you',
+  unlock: 'you',
   device: 'you',
   about: 'you',
   accounts: 'you',
