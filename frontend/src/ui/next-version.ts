@@ -1,6 +1,6 @@
 import type { BlockerFn, useRouter } from '@tanstack/react-router'
 import { syncingEdits, hasPendingEdits } from '#/content/edits'
-import { openDocument } from './came-from'
+import { ARRIVAL_KEY, follow, type Location } from './came-from'
 import { holdsUnsaved, submitting } from './mutation-submit'
 
 // The next version of the site (#3171): its worker waits in the browser, and
@@ -69,6 +69,21 @@ const unfinished = () =>
   document.activeElement?.matches(TYPED) === true ||
   document.querySelector('.ds-toast') !== null ||
   [...document.querySelectorAll('textarea')].some(({ value }) => value !== '')
+
+/** Goes on to `to` in a new document, which keeps the history entry the
+ * router made for it (`arrive`) and the way in. */
+function openDocument(from: Location, to: Location) {
+  follow(from, to)
+  try {
+    sessionStorage.setItem(
+      ARRIVAL_KEY,
+      JSON.stringify([window.location.origin + to.href, to.state]),
+    )
+  } catch {
+    // No storage: the page opens as the first of the tab.
+  }
+  window.location.assign(to.href)
+}
 
 /** Opens the next new page in a document of its own once a version waits.
  * Back and forward stay in this one, which has the pages as she left them. */

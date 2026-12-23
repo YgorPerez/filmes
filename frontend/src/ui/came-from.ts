@@ -4,19 +4,6 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
 
-export const FOLLOWER_VIEW = {
-  /** The link on Amigos and on her own Perfil. */
-  link: 'Como os outros me veem',
-  /** Her Perfil open: what the page below is. */
-  open: 'Assim quem te segue vê seu Perfil.',
-  /** Her Perfil closed: nobody else sees anything. */
-  closed: 'Seu Perfil está fechado: ninguém além de você o vê.',
-  /** Her Perfil hidden by an admin (#603): nobody else sees it either. */
-  hidden: 'Seu Perfil está oculto: ninguém além de você o vê.',
-  /** The way back to her own view of it. */
-  back: 'Voltar ao meu Perfil',
-} as const
-
 export const SHELL = {
   home: homeLink.label,
   /** The way in, on a public page a visitor reads (#594). */
@@ -183,7 +170,7 @@ function markedTab(): Tab | null {
 const pageName = (title: string) =>
   title === 'Finder' ? '' : title.replace(/ · Finder$/, '')
 
-type Location = {
+export type Location = {
   readonly href: string
   readonly pathname: string
   readonly state: { readonly __TSR_key?: string; readonly __TSR_index?: number }
@@ -219,7 +206,7 @@ export function entryFor(
 }
 
 /** Keeps the way in to `to` for the session. */
-function follow(from: Location | undefined, to: Location) {
+export function follow(from: Location | undefined, to: Location) {
   const entry = entryFor(from, to, trail, {
     title: document.title,
     tab: markedTab(),
@@ -232,30 +219,18 @@ function follow(from: Location | undefined, to: Location) {
   return entry
 }
 
-const ARRIVAL_KEY = 'filmes-arrival'
+export const ARRIVAL_KEY = 'filmes-arrival'
 
-/** Goes on to `to` in a new document, which keeps the history entry the
- * router made for it (`arrive`) and the way in. */
-export function openDocument(from: Location, to: Location) {
-  follow(from, to)
-  try {
-    sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify([to.href, to.state]))
-  } catch {
-    // No storage: the page opens as the first of the tab.
-  }
-  window.location.assign(to.href)
-}
-
-/** The other side, before the router reads the history. */
+/** The history entry of a page the version before opened
+ * (`next-version.ts`), before the router reads the history. */
 export function arrive() {
   try {
-    const saved = sessionStorage.getItem(ARRIVAL_KEY)
-    if (!saved) return
+    const [href, state] = JSON.parse(
+      sessionStorage.getItem(ARRIVAL_KEY) ?? '[]',
+    ) as unknown[]
     sessionStorage.removeItem(ARRIVAL_KEY)
-    const [href, state] = JSON.parse(saved) as [string, unknown]
-    const { pathname, search, hash } = window.location
-    if (window.history.state === null && href === pathname + search + hash)
-      window.history.replaceState(state, '')
+    if (href === location.href && !history.state)
+      history.replaceState(state, '')
   } catch {
     // As above.
   }

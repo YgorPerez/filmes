@@ -82,7 +82,8 @@ function observe(
 }
 
 // Snapshot storage is useful only after a service worker can serve the
-// offline reader. A browser without one still gets navigation recovery.
+// offline reader, and so is the watch for the next version (#3171). A
+// browser without one still gets navigation recovery.
 function snapshots(
   router: ReturnType<typeof useRouter>,
   person: string | null,
@@ -91,8 +92,8 @@ function snapshots(
   let stop: (() => void) | undefined
   void navigator.serviceWorker?.ready
     .then(() => import('./saved-pages'))
-    .then(({ listen }) => {
-      if (active) stop = listen(router, person)
+    .then(({ keepUp }) => {
+      if (active) stop = keepUp(router, person)
     })
     .catch(() => {})
   return () => {
@@ -137,26 +138,8 @@ function documents(show: (url: string | null) => void) {
   }
 }
 
-/** Takes a waiting version between two pages. Its code loads only once
- * there is another version than the active one. */
-function nextVersion(router: ReturnType<typeof useRouter>) {
-  const stop = new AbortController()
-  const { signal } = stop
-  void navigator.serviceWorker?.ready.then((reg) => {
-    const load = () => {
-      void import('./next-version')
-        .then(({ takeNextVersion }) => takeNextVersion(router, reg, signal))
-        .catch(() => {})
-    }
-    if (reg.installing || reg.waiting) load()
-    else reg.addEventListener('updatefound', load, { once: true, signal })
-  })
-  return () => stop.abort()
-}
-
 export default function NavigationRecovery() {
   const router = useRouter()
-  useEffect(() => nextVersion(router), [router])
   const { owner } = useRouteContext({ from: '__root__' })
   const person = owner?.person ?? null
   useEffect(() => snapshots(router, person), [router, person])
