@@ -20,7 +20,7 @@ export function devicePage(
   const { id, deviceName } = screen.home
   return (
     <>
-      <BackLink label="Você" onPress={back} />
+      <BackLink label="Ajustes" onPress={back} />
       <PageTitle>{SETTINGS.device.title}</PageTitle>
       <Text className={body}>{SETTINGS.device.lead}</Text>
       {id && (

@@ -478,6 +478,10 @@ test(
     await expect(page.getByRole('link', { name: /^Programas/u })).toHaveCount(0)
     // One door to her taste (#1456): Meu gosto holds Notas and Importar.
     await expect(page.getByRole('link', { name: /^Meu gosto/u })).toHaveCount(1)
+    // The whole of it, Sair included, over the tab bar (#2972).
+    const bar = await page.locator('[data-tab-bar] nav').boundingBox()
+    const leave = await page.getByRole('button', { name: 'Sair' }).boundingBox()
+    expect(leave!.y + leave!.height).toBeLessThanOrEqual(bar!.y)
     await snap(page, info, 'you-390')
 
     await page.goto('/meu-gosto')

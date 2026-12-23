@@ -3,7 +3,7 @@ import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
-import { shortDate, YOU_BACK } from './dates'
+import { shortDate, SETTINGS_BACK } from './dates'
 import { QUICK_REACTION } from './social-labels'
 import type {
   EvaluationJob,
@@ -2100,7 +2100,7 @@ export function Operations({
   const failing = (page.push?.failures ?? 0) > 0
   const push = <PushSection status={page.push} retried={notice === 'enviado'} />
   return (
-    <Screen title={OPERATIONS.title} back={YOU_BACK} wide>
+    <Screen title={OPERATIONS.title} back={SETTINGS_BACK} wide>
       {showRefusal && <Alert>{OPERATIONS.refusals[refusal]}</Alert>}
       {failing && push}
       <div

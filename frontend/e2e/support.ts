@@ -269,22 +269,38 @@ export async function expectSignedInAs(page: Page, name: string) {
 export const landingLink = (page: Page, name: string) =>
   page.getByRole('link', { name: new RegExp(`^${name}(\\s|$)`, 'u') })
 
-/** Você's rows inside the "Amigos e privacidade" fold (#1976). */
-const PRIVACY_ROWS = new Set([
-  'Seguindo',
-  'Seguidores',
-  'Como os outros me veem',
+/** Amigos' rows, behind the ⋯ beside its title (#2972). */
+const FRIENDS_ROWS = new Set([
+  'Quem você segue',
+  'Quem segue você',
   'Pessoas',
   'Bloqueados',
 ])
 
+/** Você's rows inside Ajustes (#2972). */
+const SETTINGS_ROWS = new Set([
+  'Reprodução',
+  'Avisos',
+  'Conta',
+  'Dados',
+  'Operações',
+])
+
+/** Opens the ⋯ of Amigos. */
+export async function openFriendsMenu(page: Page) {
+  const more = page.getByRole('button', { name: 'Mais em Amigos' })
+  await reactHydrated(more)
+  await more.click()
+}
+
 /** A screen through its tab (#987): the tab, then the row of its landing
- * (Hoje's rows are at the end of the home; Você's follows, Pessoas and
- * Bloqueados inside "Amigos e privacidade"). */
+ * (Hoje's rows are at the end of the home; the follows, Pessoas and
+ * Bloqueados behind Amigos' ⋯, the settings in Você's Ajustes). */
 export async function openVia(page: Page, tabName: string, row: string) {
   await tab(page, tabName).click()
-  if (tabName === 'Você' && PRIVACY_ROWS.has(row))
-    await page.locator('summary', { hasText: 'Amigos e privacidade' }).click()
+  if (tabName === 'Amigos' && FRIENDS_ROWS.has(row)) await openFriendsMenu(page)
+  if (tabName === 'Você' && SETTINGS_ROWS.has(row))
+    await landingLink(page, 'Ajustes').click()
   await landingLink(page, row).click()
 }
 
