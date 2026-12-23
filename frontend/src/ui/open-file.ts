@@ -19,9 +19,13 @@ export async function openTracks(
 }
 
 /** The file's tracks for the audio list; undefined when one audio track plays
- * as it is, or `openTracks` gives none. */
+ * as it is, or `openTracks` gives none. A converter that rests still lists
+ * them (#2936): choosing one tries it again. */
 export async function listTracks(url: string, converted?: Conversion) {
-  const file = await openTracks(url, converted)
+  const file = await openTracks(
+    url,
+    converted && { ...converted, ask: converted.about },
+  )
   if (!file || file.tracks.length > 1 || file.tracks[0]?.converts) return file
   file.dispose()
   return undefined
