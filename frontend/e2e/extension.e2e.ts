@@ -170,6 +170,10 @@ test('a read that fails halfway goes on from the converter, at the same point', 
   const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
   expect(time).toBeGreaterThan(5)
   expect(time).toBeLessThan(20)
+  // Nothing of the read that failed answers a seek.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 30))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
 })
 
 test('another site reads no link', async ({ page, baseURL }) => {
