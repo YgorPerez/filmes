@@ -145,3 +145,19 @@ void test('her Início on its way at a cold launch already carries her shell (#2
   assert.equal(shellAfter(undefined, launch), shelf)
   assert.equal(shellAfter(shelf, { kind: 'start' }), shelf)
 })
+
+void test('on the phone, the Sessões light Você and a Sessão from Início lights Início (#2183)', () => {
+  assert.equal(screenTab({ kind: 'sessions' }), 'you')
+  assert.equal(screenTab({ kind: 'session', list: {} }), 'you')
+  assert.equal(screenTab({ kind: 'session' }), 'today')
+})
+
+void test('on the TV, the Sessões keep their page without the rail (#2183)', () => {
+  for (const screen of [
+    { kind: 'sessions' },
+    { kind: 'session' },
+    { kind: 'session', list: {} },
+  ])
+    assert.equal(screenTab(screen, { television: true }), undefined)
+  assert.equal(screenTab({ kind: 'menu' }, { television: true }), 'you')
+})

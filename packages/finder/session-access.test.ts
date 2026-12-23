@@ -4,6 +4,7 @@ import { finderClient } from './client.ts'
 import { personalClient } from './personal.ts'
 import {
   askHint,
+  homeSession,
   casaSessions,
   personalSessions,
   sessionDay,
@@ -107,4 +108,20 @@ void test('a listed Sessão says its day, and Pedir filme waits for enough Prese
   assert.equal(askHint(['iara'], true), null)
   assert.equal(askHint(['iara'], false), 'Escolha duas pessoas ou mais.')
   assert.equal(askHint(['iara', 'teo'], false), null)
+})
+
+void test('Início shows the latest open Sessão, as today’s when opened today (#2183)', () => {
+  const sessions = [
+    { id: 's2', date: '2026-12-18T20:10:00' },
+    { id: 's1', date: '2026-12-17' },
+  ]
+  assert.deepEqual(homeSession(sessions, '2026-12-18'), {
+    id: 's2',
+    title: 'Sessão de hoje',
+  })
+  assert.deepEqual(homeSession(sessions.slice(1), '2026-12-18'), {
+    id: 's1',
+    title: 'Sessão de 17/12',
+  })
+  assert.equal(homeSession([], '2026-12-18'), null)
 })
