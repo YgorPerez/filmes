@@ -86,7 +86,8 @@ prepare)
   tar czf source.tar.gz -C source .
   # Expo asks git whether android/ is generated: without it the APK gets another runtime version than the updates.
   (cd src && git init -q && git add -A && git -c user.name=release -c user.email=release@localhost commit -qm source)
-  quietly install pnpm --dir src install --frozen-lockfile
+  # From inside: Corepack takes the pnpm of the folder it runs in.
+  (cd src && pnpm install --frozen-lockfile) > tmp/install.log 2>&1 || { tail -40 tmp/install.log >&2; exit 1; }
   sha256sum source.tar.gz > prepared.sha256
   ;;
 sign)

@@ -49,7 +49,7 @@ case $3 in
 esac
 `,
   pnpm: `#!/bin/bash
-echo "pnpm $*" >> "$CALLS"
+echo "in \${PWD##*/}: pnpm $*" >> "$CALLS"
 `,
   java: '#!/bin/bash\n',
   go: '#!/bin/bash\n',
@@ -253,10 +253,11 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow('fell')
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1106])
   const built = p.calls()
-  // The commit's code ran in the build, and in nothing beside the keys.
+  // The commit's code ran in the build, and in nothing beside the keys. The
+  // install runs inside `src`: Corepack takes the pnpm of its folder.
   expect(built.trim().split('\n')).toEqual([
-    'pnpm --dir src install --frozen-lockfile',
-    'pnpm --dir src install --frozen-lockfile',
+    'in src: pnpm install --frozen-lockfile',
+    'in src: pnpm install --frozen-lockfile',
     'build',
   ])
 
