@@ -88,6 +88,7 @@ export function ExploreChips({
   facet,
   television,
   preferred = false,
+  returned,
   highlight,
 }: {
   chrome: ExploreChrome
@@ -101,6 +102,8 @@ export function ExploreChips({
   television: boolean
   /** The D-pad starts on the row (no result to start on). */
   preferred?: boolean
+  /** The facet she just left (#2918): the focus goes back to its chip. */
+  returned?: string
 }) {
   const [said, setSaid] = useState('')
   const go = (next: GallerySearch, key?: string) => {
@@ -114,7 +117,9 @@ export function ExploreChips({
     (item) => item.on,
   )
   const start =
-    highlight ?? (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
+    Object.entries(FACET_OF).find(([, key]) => key === returned)?.[0] ??
+    highlight ??
+    (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
   const reveal = (x: number) =>
     scroller.current?.scrollTo({ x: Math.max(0, x - 16), animated: false })
   const choice = (item: ExploreChoice<unknown>, press: () => void) => (

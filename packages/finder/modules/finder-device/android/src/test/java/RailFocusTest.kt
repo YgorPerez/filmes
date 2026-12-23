@@ -3,8 +3,13 @@ package cloud.temestudo.finder
 import android.app.Activity
 import android.app.Application
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import com.facebook.react.uimanager.BackgroundStyleApplicator
+import com.facebook.react.uimanager.LengthPercentage
+import com.facebook.react.uimanager.LengthPercentageType
+import com.facebook.react.uimanager.style.BorderRadiusProp
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,5 +81,20 @@ class RailFocusTest {
         assertTrue(next.requestFocus())
         assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         assertSame(key, root.findFocus())
+    }
+
+    @Test fun theOutlineHasTheCornersOfWhatHoldsTheFocus() {
+        fun box(vararg corners: Pair<BorderRadiusProp, Float>) = View(activity).apply {
+            layout(0, 0, 100, 50)
+            corners.forEach { (corner, dp) ->
+                BackgroundStyleApplicator.setBorderRadius(this, corner, LengthPercentage(dp, LengthPercentageType.POINT))
+            }
+        }
+        fun of(view: View) = view.cornerRadii(10f, 2f).toList()
+        assertEquals(List(8) { 20f }, of(box()))
+        assertEquals(List(8) { 25f }, of(box(BorderRadiusProp.BORDER_RADIUS to 9999f)))
+        assertEquals(List(4) { 20f } + List(4) { 4f }, of(box(
+            BorderRadiusProp.BORDER_TOP_LEFT_RADIUS to 10f, BorderRadiusProp.BORDER_TOP_RIGHT_RADIUS to 10f,
+            BorderRadiusProp.BORDER_BOTTOM_RIGHT_RADIUS to 2f, BorderRadiusProp.BORDER_BOTTOM_LEFT_RADIUS to 2f)))
     }
 }

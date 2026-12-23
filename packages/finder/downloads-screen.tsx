@@ -5,7 +5,7 @@ import { button, signOut } from './app-buttons'
 import { device, client, receiver, home } from './app-device'
 import { type Screen } from './app-screens'
 import { body } from './cinema'
-import { halfWatched } from './client'
+import { downloadPlace, type Download } from './client'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
 import { BackLink, PageTitle } from './page-parts'
 import { PhoneInbox } from './phone-inbox'
@@ -98,6 +98,13 @@ export function libraryPage(
   screen: Extract<Screen, { kind: 'library' }>,
 ) {
   const { afterDownload, downloadsFrom, household, library, shelfShell } = app
+  const place = (film: Download) =>
+    downloadPlace(
+      film,
+      shelfShell?.chooser.person === screen.person
+        ? shelfShell.shelf.unfinished
+        : undefined,
+    )
   return (
     <>
       <BackLink label="Downloads" onPress={() => downloadsFrom(screen.menu)} />
@@ -114,10 +121,7 @@ export function libraryPage(
       <Library
         name={screen.name}
         films={screen.films}
-        continuing={(id) =>
-          shelfShell?.chooser.person === screen.person &&
-          halfWatched(shelfShell.shelf.unfinished, id)
-        }
+        continuing={(film) => place(film) > 0}
         discard={(id, saved) =>
           client.discardDownload(screen.person, id, saved)
         }
@@ -132,7 +136,8 @@ export function libraryPage(
             JSON.stringify({
               offline: true,
               person: screen.person,
-              film,
+              film: film.id,
+              position: place(film),
             }),
           )
         }

@@ -4,7 +4,7 @@ import {
   finderClient,
   chooseViewer,
   type Profile,
-  halfWatched,
+  downloadPlace,
   phoneAction,
   afterViewing,
   updateLibrary,
@@ -302,12 +302,17 @@ await test('a download says Continuar for the film or the episode she left halfw
       },
     },
   ]
-  const half = (id: string) => halfWatched(unfinished, id)
-  assert.ok(half('tt9000101'))
-  assert.ok(half('tt9000702'))
-  assert.ok(!half('tt9000703'))
-  assert.ok(!half('tt9000802'))
-  assert.ok(!halfWatched(undefined, 'tt9000101'))
+  const place = (id: string, position?: number) =>
+    downloadPlace({ id, position }, unfinished)
+  assert.equal(place('tt9000702'), 90000)
+  assert.equal(place('tt9000703'), 0)
+  assert.equal(place('tt9000802'), 0)
+  assert.equal(downloadPlace({ id: 'tt9000702' }, undefined), 0)
+  // What this device played is newer than her shelves, which offline never
+  // hear of it (#2918): stopped, or seen to the end.
+  assert.equal(downloadPlace({ id: 'tt9000102', position: 1200 }, []), 1200)
+  assert.equal(place('tt9000702', 4000), 4000)
+  assert.equal(place('tt9000702', 0), 0)
 })
 
 await test('the film offers the last native position and quality only to its viewer', () => {

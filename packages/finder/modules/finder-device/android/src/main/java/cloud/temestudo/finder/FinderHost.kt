@@ -11,6 +11,8 @@ import android.view.View
 import android.view.Window
 import androidx.core.view.WindowCompat
 import cloud.temestudo.finder.device.R
+import com.facebook.react.uimanager.BackgroundStyleApplicator
+import com.facebook.react.uimanager.style.BorderRadiusProp
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.ReactContext
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
@@ -72,7 +74,6 @@ internal class FinderActivity : ReactActivityLifecycleListener {
         // Android TV may move focus before React subscribes to the first row.
         val density = activity.resources.displayMetrics.density
         val outline = GradientDrawable().apply {
-            cornerRadius = 10 * density
             setStroke((3 * density).toInt(), activity.token(R.color.finder_fg))
         }
         // React can give a view focus before its first layout or before it becomes clickable.
@@ -83,7 +84,11 @@ internal class FinderActivity : ReactActivityLifecycleListener {
                 outlined?.let { if (it.foreground === outline) it.foreground = null }
                 outlined = focused
             }
-            if (focused != null && focused.foreground !== outline) focused.foreground = outline
+            if (focused != null) {
+                val corners = focused.cornerRadii(10f, density)
+                if (!corners.contentEquals(outline.cornerRadii)) outline.cornerRadii = corners
+                if (focused.foreground !== outline) focused.foreground = outline
+            }
             true
         }
         val rail = RailFocus(root)
@@ -94,6 +99,17 @@ internal class FinderActivity : ReactActivityLifecycleListener {
             override fun dispatchKeyEvent(event: KeyEvent) = rail.dispatchKeyEvent(event) || callback.dispatchKeyEvent(event)
         }
     }
+}
+
+/** The view's own corners, as React Native draws them, so the outline lies over its ring: a round chip's is
+ * round (#2918). `fallback` in dp for a view with none. */
+internal fun View.cornerRadii(fallback: Float, density: Float): FloatArray {
+    fun of(corner: BorderRadiusProp) = BackgroundStyleApplicator.getBorderRadius(this, corner)?.resolve(width / density)
+    val all = of(BorderRadiusProp.BORDER_RADIUS)
+    return listOf(BorderRadiusProp.BORDER_TOP_LEFT_RADIUS, BorderRadiusProp.BORDER_TOP_RIGHT_RADIUS,
+        BorderRadiusProp.BORDER_BOTTOM_RIGHT_RADIUS, BorderRadiusProp.BORDER_BOTTOM_LEFT_RADIUS)
+        .map { minOf((of(it) ?: all ?: fallback) * density, minOf(width, height) / 2f) }
+        .flatMap { listOf(it, it) }.toFloatArray()
 }
 
 internal class RailFocus(private val root: View) {

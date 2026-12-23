@@ -71,6 +71,21 @@ class DownloadStore(context: Context) {
 
     fun file(person: String, id: String) = find(person, id)?.let { File(it, "video") }
 
+    /** Where the player left the file, in ms: 0 once it was seen to the end, null when it never played (#2918). */
+    fun place(person: String, id: String): Int? = synchronized(lock) {
+        find(person, id)?.let { File(it, "place") }?.takeIf(File::isFile)?.let { file ->
+            runCatching { String(AtomicFile(file).readFully()).toInt() }.getOrNull()
+        }
+    }
+
+    fun savePlace(person: String, id: String, ms: Int): Unit = synchronized(lock) {
+        val file = AtomicFile(File(find(person, id) ?: return, "place"))
+        // The place is a convenience: a full disk must not stop the film.
+        val output = runCatching { file.startWrite() }.getOrNull() ?: return
+        runCatching { output.write(ms.toString().toByteArray()) }
+            .onSuccess { file.finishWrite(output) }.onFailure { file.failWrite(output) }
+    }
+
     internal fun remove(person: String, id: String) = synchronized(lock) {
         find(person, id)?.let { check(it.deleteRecursively()) }
     }

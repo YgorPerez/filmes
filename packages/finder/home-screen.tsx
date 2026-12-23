@@ -70,6 +70,23 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
       <Catalog
         key={screen.chooser.person}
         frame={frame}
+        saved={
+          kept.length > 0 && (
+            <>
+              <Text className={label}>Salvo em {savedOn(kept[0].savedAt)}</Text>
+              {kept.some((item) => item.changed) &&
+                button('Atualizar Prateleiras', () => {
+                  clearShelves()
+                  setScreen({
+                    ...screen,
+                    recovery: shelfRecovery(
+                      shelfFor(screen.viewers, screen.chooser),
+                    ),
+                  })
+                })}
+            </>
+          )
+        }
         notice={
           <>
             {!device.television && (
@@ -80,19 +97,6 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
                 open={downloads}
               />
             )}
-            {kept.length > 0 && (
-              <Text className={label}>Salvo em {savedOn(kept[0].savedAt)}</Text>
-            )}
-            {kept.some((item) => item.changed) &&
-              button('Atualizar Prateleiras', () => {
-                clearShelves()
-                setScreen({
-                  ...screen,
-                  recovery: shelfRecovery(
-                    shelfFor(screen.viewers, screen.chooser),
-                  ),
-                })
-              })}
             {screen.viewers.length === 1 && (
               <ViewingChoices
                 key={primary.person}
