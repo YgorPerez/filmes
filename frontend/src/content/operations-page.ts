@@ -1,8 +1,6 @@
 import type { Failure, KeptReport } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
 import { consultSql } from './operations'
-import { requestContext } from '#/platform/form-post'
-import { submit } from './form-fields'
 import { ownerMiddleware, requireAdmin } from './owner'
 
 // What the pages of Operações read. Their routes load this file in the loader: it goes in the `operations-pages`
@@ -42,6 +40,15 @@ export const readReplayJob = createServerFn({ method: 'GET' })
     return appReplayJob()
   })
 
+/** A Casa as the Operações list shows it. */
+export type PlaybackHousehold = {
+  household: string
+  name: string
+  members: number
+  /** The day an admin let it play; null while it plays nothing. */
+  enabledOn: string | null
+}
+
 /** Every Casa and whether it plays (#2610); null for anyone but an admin. */
 export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
@@ -49,15 +56,6 @@ export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
     requireAdmin(context.owner)
     const { appPlaybackHouseholds } = await import('#/platform/operations')
     return appPlaybackHouseholds()
-  })
-
-/** The open Denúncias; only an admin. */
-export const readFlagsQueue = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
-    requireAdmin(context.owner)
-    const { appFlagsQueue } = await import('#/platform/lists')
-    return appFlagsQueue()
   })
 
 /** The Falhas (#2927); null when they did not load. Only an admin: the
@@ -130,35 +128,3 @@ export function failureTitle({ title, report }: KeptReport) {
     ? name
     : `${name} T${season}E${episode}`
 }
-
-type PlaybackToggle = { household: string; enabled: boolean } | null
-
-/** The switch's fields: `casa` and `liberar` (`sim` or `nao`). */
-function playbackToggleOf(form: FormData): PlaybackToggle {
-  const household = form.get('casa')
-  const enabled = form.get('liberar')
-  return typeof household === 'string' &&
-    (enabled === 'sim' || enabled === 'nao')
-    ? { household, enabled: enabled === 'sim' }
-    : null
-}
-
-const playbackToggleMutation = createServerFn({ method: 'POST' })
-  .validator((data: PlaybackToggle) =>
-    data &&
-    typeof data.household === 'string' &&
-    typeof data.enabled === 'boolean'
-      ? { household: data.household, enabled: data.enabled }
-      : null,
-  )
-  .handler(async ({ data }) => {
-    const { servePlaybackToggle } = await import('#/platform/operations')
-    return servePlaybackToggle({ ...requestContext(), toggle: data })
-  })
-
-/** Where Operações' switch of a Casa's playback posts (#2610). */
-export const PLAYBACK_TOGGLE_PATH = '/operacoes/reproducao'
-export const playbackToggleSubmit = submit(
-  playbackToggleMutation,
-  playbackToggleOf,
-)

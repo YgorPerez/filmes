@@ -341,6 +341,15 @@ export const readFollowList = createServerFn({ method: 'GET' })
 // What the Moderação screens read (#604, map #459): the admins' queue in Operações, her Bloqueados and her own
 // Perfil's notice in Meu gosto.
 
+/** The open Denúncias; only an admin. */
+export const readFlagsQueue = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appFlagsQueue } = await import('#/platform/lists')
+    return appFlagsQueue()
+  })
+
 /** Her Bloqueados, and the notice of her own Perfil when an admin hid it. */
 export const readMyModeration = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])

@@ -83,6 +83,7 @@ import {
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { OperationsRefusal } from '#/content/operations'
+import type { PlaybackHousehold } from '#/content/operations-page'
 import type {
   SessionRequestForm,
   SessionRequestEditForm,
@@ -1127,15 +1128,6 @@ export const serveOperationsAction = async (request: OperationRequest) => {
 
 // Reprodução liberada (#2610): every Casa, whether it plays, and the admin's switch. The engine refuses
 // anyone but an admin on its own; the page gate only hides the section.
-
-/** A Casa as the Operações list shows it. */
-export type PlaybackHousehold = {
-  household: string
-  name: string
-  members: number
-  /** The day an admin let it play; null while it plays nothing. */
-  enabledOn: string | null
-}
 
 /** Every Casa, by name; null for anyone but an admin, or when the engine
  * cannot answer. */

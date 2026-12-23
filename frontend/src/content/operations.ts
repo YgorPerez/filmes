@@ -1,7 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { within } from './form-fields'
 import { ownerMiddleware, requireOwner } from './owner'
-import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 
 /** What a form did. */
 const OPERATIONS_NOTICES = [
@@ -59,11 +58,3 @@ export const LINK_PUSH_PATH = '/participar/avisos'
 
 /** Where the browser reads the VAPID public key (#577). */
 export const PUSH_KEY_PATH = '/avisos/chave'
-
-export const readTraktPage = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    const { traktPage } = await import('#/platform/imports')
-    setResponseHeader('Cache-Control', 'private, no-store')
-    return traktPage(getRequest())
-  },
-)

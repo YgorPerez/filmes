@@ -345,3 +345,35 @@ export const replySubmit = submit(replyMutation, (form, url) => ({
   session: segment(url, 2),
   input: replyInput.read(form),
 }))
+
+type PlaybackToggle = { household: string; enabled: boolean } | null
+
+/** The switch's fields: `casa` and `liberar` (`sim` or `nao`). */
+function playbackToggleOf(form: FormData): PlaybackToggle {
+  const household = form.get('casa')
+  const enabled = form.get('liberar')
+  return typeof household === 'string' &&
+    (enabled === 'sim' || enabled === 'nao')
+    ? { household, enabled: enabled === 'sim' }
+    : null
+}
+
+const playbackToggleMutation = createServerFn({ method: 'POST' })
+  .validator((data: PlaybackToggle) =>
+    data &&
+    typeof data.household === 'string' &&
+    typeof data.enabled === 'boolean'
+      ? { household: data.household, enabled: data.enabled }
+      : null,
+  )
+  .handler(async ({ data }) => {
+    const { servePlaybackToggle } = await import('#/platform/operations')
+    return servePlaybackToggle({ ...requestContext(), toggle: data })
+  })
+
+/** Where Operações' switch of a Casa's playback posts (#2610). */
+export const PLAYBACK_TOGGLE_PATH = '/operacoes/reproducao'
+export const playbackToggleSubmit = submit(
+  playbackToggleMutation,
+  playbackToggleOf,
+)

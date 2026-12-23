@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { input, type Command, submit, segment, upload } from './form-fields'
 import { ownerMiddleware, requireOwner } from './owner'
 import {
@@ -31,6 +32,15 @@ export const readPushSettings = createServerFn({ method: 'GET' })
     const { appPushSettings } = await import('#/platform/push')
     return appPushSettings(context.owner)
   })
+
+/** What `/trakt` shows. */
+export const readTraktPage = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const { traktPage } = await import('#/platform/imports')
+    setResponseHeader('Cache-Control', 'private, no-store')
+    return traktPage(getRequest())
+  },
+)
 
 export const queueActionInput = input({
   action: 'acao',
