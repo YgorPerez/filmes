@@ -499,15 +499,19 @@ O filme que um Presente põe na Sessão aberta: o Dono pelo Cartaz, os outros pe
 _Evitar_: sugestão, voto
 
 **Cartaz** [billboard, `Billboard`]:
-A Recomendação mostrada como página no T3 Code. Ele responde: em cada filme o Dono marca Já vi, Trocar, estrelas e comentário, e embaixo, depois do último filme, acrescenta contexto ou gosto; o botão Copiar pro chat junta tudo num texto que começa com `#cartaz <sessao> v<n>`, e o Dono cola no chat. Estrelas e comentário medem a Recomendação e ficam na Sessão, sem mexer no gosto; só o Trocar troca filme.
+A Recomendação mostrada como página no T3 Code. Ele responde: em cada filme o Dono marca Já vi, Trocar, a Vontade de ver e comentário, e embaixo, depois do último filme, acrescenta contexto ou gosto; o botão Copiar pro chat junta tudo num texto que começa com `#cartaz <sessao> v<n>`, e o Dono cola no chat. A Vontade de ver e o comentário medem a Recomendação e ficam na Sessão, sem mexer no gosto; só o Trocar troca filme.
 _Evitar_: formulário, painel
 
 **Seção do Cartaz** [billboard section, `BillboardSection`]:
 Os filmes vizinhos do Cartaz que estão ali pelo mesmo Motivo, sob um título com ele e com quem o tem ("Porque você e Iara gostam de Rui Tavares", "Gente de gosto parecido com você gostou"). O Motivo de um filme é o da Evidência a favor mais forte dele entre os Presentes: uma entidade de que gostam, um filme de que gostaram ou os vizinhos de gosto; é gravado na Sessão quando a Recomendação sai. A Aposta tem a seção dela, e o filme sem Motivo a favor fica em "Outras escolhas". A ordem e o tamanho da Recomendação não mudam: um Motivo que volta depois de outro abre outra seção, com o mesmo título e "de novo" (#183).
 _Evitar_: grupo, fileira, categoria
 
+**Vontade de ver** [interest, `Interest`; `stars` na Resposta, `estrelas:` no texto do Cartaz]:
+O quanto o Dono quer ver um filme do Cartaz: nenhuma, pouca, alguma, bastante ou muita. Guarda-se e vai ao Claude como 1 a 5, com os nomes de antes. Não é Nota: mede a Recomendação e não mexe no gosto (#2965).
+_Evitar_: estrelas, nota, interesse
+
 **Resposta** [reply, `replies`]:
-O que o Dono colou do Cartaz (o texto `#cartaz <sessao> v<n>`), gravado na versão da Sessão: a data, as estrelas e o comentário de cada filme e o Acrescentar.
+O que o Dono colou do Cartaz (o texto `#cartaz <sessao> v<n>`), gravado na versão da Sessão: a data, a Vontade de ver e o comentário de cada filme e o Acrescentar.
 _Evitar_: retorno, devolutiva
 
 **Acrescentar** [addition, `addition`]:
@@ -745,7 +749,7 @@ _Evitar_: nota própria, nota de amigo, rating
 
 **Escala de nota** [star scale, `StarScale`]:
 As cinco estrelas com metades em que uma Pessoa dá uma Nota e em que as telas a escrevem ("★ 4,5", lida "4,5 de 5 estrelas"). A Nota guardada, a do motor e a do MCP continuam de 1 a 10, e cada ponto é meia estrela: um 8 são 4 estrelas. A nota do IMDb fica de 0 a 10. Não é a Escala da Pessoa, que é o conjunto das Notas dela.
-_Evitar_: estrelas do Cartaz (medem a Recomendação), nota de 1 a 10 na tela
+_Evitar_: estrelas para a Vontade de ver, nota de 1 a 10 na tela
 
 **Percentil da Nota** [rating percentile, `ratingPercentile`]:
 Onde uma Nota fica na Escala da Pessoa, de 0 a 1: a parte das Notas da escala abaixo dela, mais metade das iguais. A régua tira a Força de uma Nota do percentil, pelos cortes de `[rating_percentile]` em `config/weights.toml`: o top 10% é forte.

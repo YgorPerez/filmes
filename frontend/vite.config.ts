@@ -302,11 +302,13 @@ export default defineConfig({
                 },
                 // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
+                // So can the cap: the two halves import each other, and one reads the other's
+                // words before they exist. A page loads both anyway, so keep it above the group's size.
                 {
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 600000,
+                  maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out.

@@ -274,7 +274,7 @@ export const SEEN_CHECK = {
   tileRating: (rating: string | undefined) =>
     rating === undefined || rating === ''
       ? 'Dar nota'
-      : `Nota ${rating} · mudar`,
+      : `${starsLabel(Number(rating))} · mudar`,
   /** Over the marked films' Notas, under the grid (#1226): a film goes
    * with its Nota only (#1542). */
   ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o filme não vai.',

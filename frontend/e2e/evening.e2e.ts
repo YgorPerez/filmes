@@ -1,4 +1,5 @@
-﻿import { editSessionAttendees } from '@filmes/engine'
+﻿import { starsLabel } from '@filmes/finder/stars'
+import { editSessionAttendees } from '@filmes/engine'
 import type { Browser, Page, TestInfo } from '@playwright/test'
 import {
   callPresente,
@@ -108,7 +109,7 @@ test(
       ] as const) {
         await page
           .getByRole('group', { name: new RegExp('^' + name) })
-          .getByRole('radio', { name: 'Nota ' + rating, exact: true })
+          .getByRole('radio', { name: starsLabel(rating), exact: true })
           .check()
       }
       await page
@@ -119,15 +120,15 @@ test(
         .getByRole('button', { name: 'Sim, gravar e fechar' })
         .click()
       const receipt = page.getByRole('region', { name: 'Sessão contada' })
-      await expect(receipt).toContainText('Você: deu 9 de 10')
+      await expect(receipt).toContainText('Você: deu 4,5')
       await page.reload()
-      await expect(receipt).toContainText(attendee.name + ': deu 8 de 10')
+      await expect(receipt).toContainText(attendee.name + ': deu 4')
       await snap(page, info, 'mixed-receipt', receipt)
       await participant.reload()
       await expect(
         participant.getByRole('link', { name: 'Votar nos filmes' }),
       ).toHaveCount(0)
-      await expect(participant.locator('body')).not.toContainText('deu 9 de 10')
+      await expect(participant.locator('body')).not.toContainText('deu 4,5')
       await expect(
         participant.getByRole('heading', { name: 'Essa Sessão já fechou' }),
       ).toBeVisible()
@@ -207,22 +208,24 @@ test(
           name,
         )
         await guest
-          .getByRole('button', { name: 'Nota ' + rating, exact: true })
+          .getByRole('button', { name: starsLabel(rating), exact: true })
           .click()
         await expect(guest.getByRole('status')).toHaveText(
-          'Anotado: ' + rating + ' de 10',
+          'Anotado: ' + starsLabel(rating),
         )
       }
       for (const { guest, rating } of guests) {
         await guest.getByRole('link', { name: 'Mudar' }).click()
         await expect(
-          guest.getByRole('button', { name: 'Nota ' + rating, exact: true }),
+          guest.getByRole('button', { name: starsLabel(rating), exact: true }),
         ).toHaveAttribute('aria-pressed', 'true')
       }
       await page.reload()
       for (const { name, rating } of guests)
         await expect(
-          page.getByText(name + ' deu ' + rating + ' de 10 pelo Como foi.'),
+          page.getByText(
+            name + ' deu ' + starsLabel(rating) + ' pelo Como foi.',
+          ),
         ).toBeVisible()
       await snap(page, info, 'guest-feedback')
     } finally {

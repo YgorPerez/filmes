@@ -66,7 +66,10 @@ test('Feedback takes another film by title and year', async ({
 
 test('Enter in Feedback keeps the reaction and comment', async ({ page }) => {
   await openFeedback(page)
-  const nine = page.getByRole('radio', { name: 'Nota 9', exact: true })
+  const nine = page.getByRole('radio', {
+    name: '4,5 de 5 estrelas',
+    exact: true,
+  })
   await nine.check()
   await page.getByText('comentar', { exact: true }).click()
   await page.getByLabel('Seu comentário').fill('vale rever')

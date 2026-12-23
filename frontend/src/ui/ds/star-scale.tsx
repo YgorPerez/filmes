@@ -190,7 +190,11 @@ function Radios({
   return (
     <div className={ROW} data-preview={preview ?? undefined} {...handlers}>
       {HALVES.map((rating) => (
-        <label key={rating} className={HALF} {...marks(rating, preview)}>
+        <label
+          key={rating}
+          className={cx(HALF, 'grid *:col-start-1 *:row-start-1')}
+          {...marks(rating, preview)}
+        >
           <input
             type="radio"
             name={name}
@@ -198,7 +202,8 @@ function Radios({
             defaultChecked={chosen === rating}
             required={required}
             aria-label={starsLabel(rating)}
-            className="sr-only"
+            // As big as its half: a screen reader's tap lands on the radio itself.
+            className="size-full cursor-pointer appearance-none opacity-0"
           />
           <Face rating={rating} />
         </label>
@@ -328,6 +333,7 @@ export function Stars({
   rating,
   predicted = false,
   confidence,
+  who,
   forYou = false,
   className,
 }: {
@@ -336,6 +342,8 @@ export function Stars({
   predicted?: boolean
   /** How sure a Nota prevista is, 0 to 1, to the screen reader. */
   confidence?: number | null
+  /** Whose Nota prevista it is, to the screen reader; hers by default. */
+  who?: string
   forYou?: boolean
   className?: string
 }) {
@@ -352,13 +360,14 @@ export function Stars({
         filled
         className={cx('size-[1.05em] shrink-0', !predicted && 'text-brand-ink')}
       />
-      <span aria-hidden="true">
+      {/* On the baseline of the line it is written in. */}
+      <span aria-hidden="true" className="self-baseline">
         {starsText(rating)}
         {forYou && ` ${STAR_SCALE.forYou}`}
       </span>
       <span className="sr-only">
         {predicted
-          ? predictedLabel({ value: rating, confidence })
+          ? predictedLabel({ value: rating, confidence, who })
           : starsLabel(rating)}
       </span>
     </span>
