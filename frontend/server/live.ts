@@ -604,6 +604,9 @@ async function openTv(peer: Peer, household: string) {
   tellPhones(household)
 }
 
+/** The end of what played, or a report of a player with Presentes. */
+const isReport = (tv: Viewing, m: Frame) =>
+  m.type === 'idle' || (tv.attendees.length > 0 && playback(m))
 function receiveApp(tv: Viewing, m: Frame) {
   if (m.type === 'invite') return invite(tv)
   if (m.type === 'forget' && typeof m.remote === 'string')
@@ -611,8 +614,7 @@ function receiveApp(tv: Viewing, m: Frame) {
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
   if (m.type === 'title') return answerTitle(tv, m)
-  if (m.type === 'idle' || (tv.attendees.length > 0 && playback(m)))
-    return publish(tv, m)
+  if (isReport(tv, m)) return publish(tv, m)
 }
 function invite(tv: Viewing) {
   const code = codes.issue(tv.peer.id, tv.household)

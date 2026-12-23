@@ -6179,6 +6179,13 @@ async function anyTitle(engine: Engine, film: string) {
   return () => new Map([[film, codes]])
 }
 
+/** The titles to look for a cast in: the one asked for, or the Casa's list. */
+async function titlesToCast(engine: Engine, household: string, film: unknown) {
+  return typeof film === 'string' && dynamicSources()
+    ? anyTitle(engine, film)
+    : availableTitles(household)
+}
+
 async function casting(
   engine: Engine,
   token: string | null,
@@ -6190,9 +6197,7 @@ async function casting(
     household,
     attendees,
     token,
-    typeof film === 'string' && dynamicSources()
-      ? await anyTitle(engine, film)
-      : availableTitles(household),
+    await titlesToCast(engine, household, film),
   )
   const titles = await engine.run(
     read,
