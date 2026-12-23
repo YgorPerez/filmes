@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from 'storybook/test'
+import { cardLabel } from '@filmes/finder/title-card'
 import { sameFacts, useCardMarks, type CardSends } from '../card-marks'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { CARD_ACTION } from './button-class'
@@ -33,7 +34,7 @@ function Card({
     <CardMenu
       film={card}
       href="/filme/1"
-      playHref="/filme/1#continuar"
+      playHref={sends ? '/filme/1#continuar' : undefined}
       row="para-voce"
       marks={marks?.menu(film)}
       actions={(close) => (
@@ -44,6 +45,7 @@ function Card({
     >
       <a
         href="/filme/1"
+        aria-label={cardLabel(card)}
         className={CARD_LINK}
         onClick={(event) => {
           event.preventDefault()
@@ -60,7 +62,8 @@ export default {
   title: 'Design system/Card menu',
   component: Card,
   args: { sends: STORY_SENDS, onFollow: fn() },
-  parameters: { axe: true, tapTargets: true },
+  // Half a star is 28px wide, as in the star scale's own stories.
+  parameters: { axe: true },
   decorators: [
     (Story) => (
       <div className="m-4 w-36">
@@ -186,6 +189,7 @@ export const Imported: Story = {
 
 /** Nothing to mark without an account. */
 export const Visitor: Story = {
+  parameters: { tapTargets: true },
   args: { sends: undefined },
   play: async ({ canvasElement }) => {
     await userEvent.click(options(canvasElement))

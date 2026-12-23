@@ -752,9 +752,8 @@ test('a poster’s stars write a Nota of 8 and stamp the poster', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const title = label.replace(/ \(\d{4}\).*$/, '')
-  await (
-    await cardMenu(page, poster)
-  )
+  const menu = await cardMenu(page, poster)
+  await menu
     .getByRole('button', { name: '4 de 5 estrelas', exact: true })
     .click()
   // The write is a commit to filmes-dados: slow on a busy machine.
@@ -764,9 +763,8 @@ test('a poster’s stars write a Nota of 8 and stamp the poster', async ({
     timeout: 15_000,
   })
   await snap(page, info, 'galeria-ja-vi')
-  const undo = (await cardMenu(page, poster)).getByRole('button', {
-    name: 'Desfazer',
-  })
+  // The sheet is still open, and takes back what she has just said.
+  const undo = menu.getByRole('button', { name: 'Desfazer' })
   await expect(undo).toBeVisible()
   await page.context().setOffline(true)
   await undo.click()
