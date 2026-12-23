@@ -48,16 +48,9 @@ import {
   feedbackActionSubmit,
   quickReactionSubmit,
 } from '#/content/session-mutations'
-import {
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  useId,
-  type ComponentProps,
-} from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { FieldLabel } from './ds/chip'
-import { InlineIcon, InlineIcon as Icon } from './ds/icons'
+import { InlineIcon } from './ds/icons'
 import { Screen } from './ds/page-head'
 import { MutationForm } from '#/ui/post-form'
 import {
@@ -79,8 +72,6 @@ import {
   Avatars,
   SessionDate,
   PersonAvatar,
-  NightRequest,
-  PriceSticker,
 } from './session-frame'
 import {
   useMutationSubmit,
@@ -89,11 +80,10 @@ import {
 } from './mutation-submit'
 import { buttonVariants } from './session-actions'
 import { Option } from './ds/option'
-import { SessionFilmLookup } from './film-lookup'
 import { StarScale } from './ds/star-scale'
-import { interestText } from './interest'
-import { names, sessionLabel } from './billboard-lines'
-import { FilmTitle } from './ds/film-cover'
+import { names } from './billboard-lines'
+import { NOTHING, shelfOf, useFilmPick } from './film-pick'
+import { FilmChoice } from './tell-film'
 import { Sheet } from './ds/sheet'
 import { Notice, Alert as QuickReactionAlert } from './ds/notice'
 import type { QuickReactionView } from '#/platform/imports'
@@ -2177,7 +2167,7 @@ export function FeedbackScreen({
       ) : page === 'unknown' ? (
         <NotOpen session={session} told={told} />
       ) : (
-        <>
+        <div className="flex flex-col gap-section">
           <Heading page={page} correcting={correcting} />
           <FeedbackForm
             key={`${session} ${film ?? ''}`}
@@ -2191,7 +2181,7 @@ export function FeedbackScreen({
             editAttendees={editAttendees}
             nothing={nothing}
           />
-        </>
+        </div>
       )}
     </SessionFrame>
   )
@@ -2237,8 +2227,8 @@ function NotOpen({
   )
 }
 
-/** The page's head: the title, then who was there and when, and what the
- * Dono asked in her words, on the yellow paper. */
+/** The page's head: the title, then who was there and when. What the Dono
+ * asked is on the Sessão, so the posters start higher (#2958). */
 function Heading({
   page,
   correcting,
@@ -2248,11 +2238,10 @@ function Heading({
 }) {
   const { form } = FEEDBACK
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-group">
       <h1 className="text-display font-stretch-condensed">
         {correcting ? form.correctTitle : form.title}
       </h1>
-      {correcting && <p className="text-fg-2">{form.correctLead}</p>}
       <div className="flex items-center gap-lg">
         <Avatars
           people={page.attendees.map((a) => ({ slug: a.person, name: a.name }))}
@@ -2262,7 +2251,7 @@ function Heading({
             <SessionDate date={page.date} />
           </span>
           {/* The Dono who looks is "Você", as the Cartaz says her (#1358). */}
-          <span className="text-title-m">
+          <span className="text-title-s">
             {names(
               page.attendees.map((a) => ({
                 name: a.owner ? form.you : a.name,
@@ -2271,11 +2260,6 @@ function Heading({
           </span>
         </span>
       </div>
-      <NightRequest
-        items={sessionLabel(page)}
-        note={page.request}
-        added={page.additions}
-      />
     </div>
   )
 }
@@ -2290,26 +2274,6 @@ type FeedbackFormProps = {
   correcting: boolean
   editAttendees: boolean
   nothing: boolean
-}
-
-/** The film chosen, and whether the one told is off the shelf. */
-function useChoice({
-  page,
-  film,
-  nothing,
-}: Pick<FeedbackFormProps, 'page' | 'film' | 'nothing'>) {
-  const listed = shelfOf(page).some((item) => item.id === film)
-  const other = !listed && film !== undefined
-  const [choice, setChoice] = useState(() =>
-    firstChoice(page, film, other, nothing),
-  )
-  // A refusal about the film goes once a film is chosen (#272).
-  const [fixed, setFixed] = useState(false)
-  const choose = (value: typeof choice) => {
-    setChoice(value)
-    setFixed(true)
-  }
-  return { other, choice, choose, fixed }
 }
 
 // A rating already given in Como foi is shown as text. Keep it with the form's state while the reactions fieldset is
@@ -2327,7 +2291,10 @@ function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
 
 function FeedbackForm(props: FeedbackFormProps) {
   const { session, page, film, draft, refusal, correcting } = props
-  const { other, choice, choose, fixed } = useChoice(props)
+  const pick = useFilmPick(firstChoice(page, film, props.nothing))
+  const { choice } = pick
+  // The stars and the button wait for what they watched.
+  const ready = choice !== undefined && !pick.picking
   const { refused, alert, onAnswer } = useRefusalInPlace(
     refusal,
     refusalOn(isFeedbackRefusal, feedbackPath(session)),
@@ -2337,86 +2304,77 @@ function FeedbackForm(props: FeedbackFormProps) {
     <MutationForm
       submit={feedbackActionSubmit}
       values={{
-        ...(choice !== 'nada' && ownRatings(page, draft)),
+        ...(choice !== NOTHING && ownRatings(page, draft)),
         corrigir: correcting ? 'sim' : undefined,
         presentes: props.editAttendees
           ? page.attendees.map((a) => a.person)
           : undefined,
       }}
-
       action={`/feedback/${encodeURIComponent(session)}/enviar`}
       aria-label={FEEDBACK.form.label}
-      className="group/feedback flex flex-col gap-3xl"
-      // Nothing marked, nothing to record (#1358): Enter waits too. The
-      // Catálogo search lives under "Outro filme", a choice already.
+      className="flex flex-col gap-section"
+      // Nothing chosen, nothing to record (#1358): Enter waits too, in the
+      // Catálogo search as well.
       onSubmit={(event) => {
-        if (choice === undefined) event.preventDefault()
-        else onSubmit(event)
+        if (ready) onSubmit(event)
+        else event.preventDefault()
       }}
     >
       <button type="submit" hidden>
         {FEEDBACK.form.submit}
       </button>
-      {refused && !(fixed && FILM_REFUSALS.has(refused)) && (
+      {refused && !(pick.touched && FILM_REFUSALS.has(refused)) && (
         <div ref={alert}>
           <Alert>{refusalText(page, refused)}</Alert>
         </div>
       )}
       <PostFailed failed={failed} />
-      <FilmChoice
+      <FilmChoice page={page} pick={pick} />
+      {ready && <EpisodeChoice page={page} show={choice} upTo={props.upTo} />}
+      <Reactions
         page={page}
-        film={film}
-        other={other}
-        choice={choice}
-        onChoose={choose}
+        draft={draft}
+        shown={ready && choice !== NOTHING}
       />
-      <EpisodeChoice page={page} show={choice} upTo={props.upTo} />
-
-      <Reactions page={page} draft={draft} none={choice === 'nada'} />
-
-      {page.attendees.length > 1 && <Satisfaction page={page} />}
-      {/* In a correction too, for whoever has no reaction yet (#936).
-          Before the bar, which ends the page: a heading after it sat
-          under the stuck bar (#1298). */}
+      {ready && (
+        <SendButton
+          busy={busy !== null}
+          correcting={correcting}
+          drops={droppedNotes(page, draft, choice, pick.found)}
+        />
+      )}
+      {/* In a correction too, for whoever has no reaction yet (#936). */}
       {page.quickLinks && page.quickLinks.length > 0 && (
         <QuickLinks links={page.quickLinks} />
       )}
-      <SendBar
-        busy={busy !== null}
-        correcting={correcting}
-        ready={choice !== undefined}
-        alone={page.attendees.length === 1}
-        drops={droppedNotes(page, draft, choice)}
-      />
+      {page.attendees.length > 1 && <Satisfaction page={page} />}
     </MutationForm>
   )
 }
 
-/** The reactions once a film is chosen; none for "não vimos nada". */
+/** The reactions once a film is chosen; none for "não vimos nada". Hidden,
+ * they keep what was given: Trocar takes nothing away. */
 function Reactions({
   page,
   draft,
-  none,
+  shown,
 }: {
   page: FeedbackPage
   draft: FeedbackDraft | null
-  none: boolean
+  shown: boolean
 }) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
   const theirOwn = new Set(page.theirOwn)
   return (
-    <fieldset
-      disabled={none}
-      className="hidden min-w-0 group-has-[input[name=filme]:checked]/feedback:block group-has-[input[value=nada]:checked]/feedback:hidden"
-    >
-      <Section
+    <fieldset disabled={!shown} hidden={!shown} className="min-w-0">
+      <PlainSection
         id="reacoes"
         title={form.reactions(alone)}
         lead={
           page.kind === 'show'
-            ? FEEDBACK.show.reactionsLead(alone)
-            : form.reactionsLead(alone)
+            ? FEEDBACK.show.reactionsLead
+            : form.reactionsLead
         }
       >
         <div className="flex flex-col">
@@ -2430,17 +2388,40 @@ function Reactions({
             />
           ))}
         </div>
-      </Section>
+      </PlainSection>
     </fieldset>
   )
 }
 
-type SendBarProps = {
+/** A part of the screen on the page's own ground: its title and what it
+ * holds (#2958). */
+function PlainSection({
+  id,
+  title,
+  lead,
+  children,
+}: {
+  id: string
+  title: string
+  lead?: string
+  children: ReactNode
+}) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-group">
+      <div className="flex flex-col gap-xs">
+        <h2 id={id} className="text-title-m">
+          {title}
+        </h2>
+        {lead && <p className="text-body-m text-fg-2">{lead}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+type SendButtonProps = {
   busy: boolean
   correcting: boolean
-  /** A film, another one or "não vimos nada" is marked (#1358). */
-  ready: boolean
-  alone: boolean
   /** The Como foi Notas recording this choice drops (#1452). */
   drops: readonly string[]
 }
@@ -2452,6 +2433,7 @@ function droppedNotes(
   page: FeedbackPage,
   draft: FeedbackDraft | null,
   choice: string | undefined,
+  found: string | undefined,
 ): string[] {
   const { form } = FEEDBACK
   const film = page.partialFilm
@@ -2459,9 +2441,9 @@ function droppedNotes(
   const shelf = shelfOf(page)
   const title = (id: string) => shelf.find((item) => item.id === id)?.title
   const chosen =
-    choice === 'nada'
+    choice === NOTHING
       ? `“${form.nothing(page.attendees.length === 1)}”`
-      : ((choice === 'outro' ? undefined : title(choice)) ?? form.anotherFilm)
+      : (title(choice) ?? found ?? form.anotherFilm)
   const theirOwn = new Set(page.theirOwn)
   return page.attendees.flatMap((attendee) => {
     const rating = theirOwn.has(attendee.person)
@@ -2486,46 +2468,26 @@ function DropsNotice({ drops }: { drops: readonly string[] }) {
   )
 }
 
-/** The way out, a thumb away as the Cartaz's Enviar: it records, or
- * records the correction (#344). The bar's button
- * only asks first (#936): it sits where the thumb rests, and recording
- * closes the Session. The question is the design system's sheet
- * (`ds/sheet`, #1423), rising from the bottom as every other one, not a
- * card of its own in the middle. While the
- * sheet is open the bar hides, so its velvet does not sit under the dialog's (The
- * One Velvet Rule, #1214). With nothing marked, the button stays off
- * and a line says why (#1358). */
-function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
+/** The way out, after the stars and in the page (#2958): it records, or
+ * records the correction (#344). It only asks first (#936), since recording
+ * closes the Session, in the design system's sheet (`ds/sheet`, #1423). */
+function SendButton({ busy, correcting, drops }: SendButtonProps) {
   const { form } = FEEDBACK
-  const why = useId()
   const label = correcting ? form.correctSubmit : form.submit
   const [asking, setAsking] = useState(false)
   return (
     <>
-      <div
-        data-action-bar=""
-        className={`sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe ${asking ? 'invisible' : ''}`}
-      >
-        {!ready && (
-          <p id={why} className="pb-sm text-caption text-fg-2">
-            {form.pickFirst(alone)}
-          </p>
-        )}
-        {drops.length > 0 && (
-          <div className="pb-sm">
-            <DropsNotice drops={drops} />
-          </div>
-        )}
-        <SessionButton
+      <div className="flex flex-col gap-group">
+        <DropsNotice drops={drops} />
+        <Button
           type="button"
-          disabled={busy || !ready}
-          aria-describedby={ready ? undefined : why}
-          variant="primary"
-          className="w-full sm:w-auto"
+          size="lg"
+          disabled={busy}
+          className="w-full min-[600px]:w-auto min-[600px]:self-start"
           onClick={() => setAsking(true)}
         >
           <BusyLabel busy={busy} label={label} pending={form.submitting} />
-        </SessionButton>
+        </Button>
       </div>
       <Sheet
         open={asking}
@@ -2566,26 +2528,14 @@ function ConfirmButtons({
   )
 }
 
-/** The film radio marked first: "não vimos nada" when the corrected
- * Session told it (#344), a film of the list, `outro`, or with none asked,
- * the Hoje é este (#398), else none (#936). */
-function firstChoice(
+/** What starts chosen: "não vimos nada" when the corrected Session told it
+ * (#344), the film told, or with none, the Hoje é este (#398), else none
+ * (#936). */
+const firstChoice = (
   page: FeedbackPage,
   film: string | undefined,
-  other: boolean,
   nothing: boolean,
-): string | undefined {
-  if (nothing) return 'nada'
-  if (shelfOf(page).some((item) => item.id === film)) return film
-  return other ? 'outro' : tonightFilm(page)
-}
-
-/** Every film the Session showed: the current shelf, then the ones that
- * left it in a redo (#272). */
-const shelfOf = (page: FeedbackPage) => [
-  ...page.recommendation,
-  ...page.earlier,
-]
+) => (nothing ? NOTHING : (film ?? tonightFilm(page)))
 
 /** The film a Dono confirmed for tonight (Hoje é este, #398), if the
  * shelf showed it. Nothing else is guessed (#936): the stars of a film
@@ -2629,7 +2579,7 @@ function EpisodeChoice({
   if (options.length === 0) return null
   const told = options.some((o) => o.value === upTo) ? upTo : undefined
   return (
-    <Section
+    <PlainSection
       id="episodio"
       title={FEEDBACK.show.episode(alone)}
       lead={FEEDBACK.show.episodeLead(alone)}
@@ -2641,7 +2591,7 @@ function EpisodeChoice({
         options={options}
         defaultValue={told ?? episodes.start ?? undefined}
       />
-    </Section>
+    </PlainSection>
   )
 }
 
@@ -2650,162 +2600,6 @@ const FILM_REFUSALS: ReadonlySet<FeedbackRefusal> = new Set<FeedbackRefusal>([
   'filme',
   'nada',
 ])
-
-type FilmChoiceProps = {
-  page: FeedbackPage
-  film?: string
-  other: boolean
-  choice?: string
-  onChoose: (value: string) => void
-}
-
-/** The chosen film or a title to look up. `choice` is the radio marked.
- * A film picked in the search is taken in place: its radio when the list
- * has it, else "Outro filme" with its id in the field. */
-function FilmChoice({ page, film, other, choice, onChoose }: FilmChoiceProps) {
-  const { form } = FEEDBACK
-  const alone = page.attendees.length === 1
-  const { title, setTitle, take } = useOtherFilm(page, onChoose)
-  const radio = (value: string) => ({
-    type: 'radio' as const,
-    shape: 'row' as const,
-    name: 'filme',
-    value,
-    checked: choice === value,
-    onChange: (checked: boolean) => {
-      if (checked) onChoose(value)
-    },
-  })
-  return (
-    <Section id="filme" title={form.film(alone)}>
-      {/* Named by the section's heading: one "O que vocês viram?" (#936). */}
-      <fieldset
-        aria-labelledby="filme"
-        className="group/film flex min-w-0 flex-col gap-sm"
-      >
-        <ShelfOptions
-          page={page}
-          radio={radio}
-          initialOpen={opensEarlier(page, choice)}
-        />
-        <Option {...radio('outro')}>
-          {page.kind === 'show' ? FEEDBACK.show.other : form.other}
-        </Option>
-        <OtherFilm
-          title={title}
-          value={other ? film : undefined}
-          take={take}
-          onType={() => setTitle(undefined)}
-        />
-        <Option {...radio('nada')}>{form.nothing(alone)}</Option>
-      </fieldset>
-    </Section>
-  )
-}
-
-/** The title of the film the search field holds, until the Dono types
- * over it; a film picked off the shelf is chosen there. */
-function useOtherFilm(page: FeedbackPage, onChoose: (value: string) => void) {
-  const [title, setTitle] = useState<string>()
-  const take = (picked: { id: string; label: string }) => {
-    const inList = shelfOf(page).some((item) => item.id === picked.id)
-    onChoose(inList ? picked.id : 'outro')
-    setTitle(inList ? undefined : picked.label)
-  }
-  return { title, setTitle, take }
-}
-
-/** "Outro filme": the Catálogo search, under the title picked. */
-function OtherFilm({
-  title,
-  value,
-  take,
-  onType,
-}: {
-  title: string | undefined
-  value: string | undefined
-  take: (picked: { id: string; label: string }) => void
-  onType: () => void
-}) {
-  return (
-    <div className="hidden flex-col gap-sm rounded-md border border-line bg-sunken p-lg group-has-[input[value=outro]:checked]/film:flex">
-      {title && <p className="font-semibold">{title}</p>}
-      <SessionFilmLookup
-        name="busca"
-        label={FEEDBACK.form.search}
-        value={value}
-        answer={null}
-        onPick={take}
-        fill
-        onType={onType}
-      />
-    </div>
-  )
-}
-
-/** The earlier versions' films start folded, unless the film marked is
- * one of them (#1036, #1452): open, a dozen of them sat under the stuck
- * bar, and the reactions came far below the list. */
-const opensEarlier = (page: FeedbackPage, choice: string | undefined) =>
-  page.earlier.some((item) => item.id === choice)
-
-/** The films of the Cartaz, numbered, then the ones of earlier
- * versions, folded under their line unless `open` when the form
- * opened: marking one inside keeps the fold as it is, and the focus. */
-function ShelfOptions({
-  page,
-  radio,
-  initialOpen,
-}: {
-  page: FeedbackPage
-  radio: (value: string) => Omit<ComponentProps<typeof Option>, 'children'>
-  initialOpen: boolean
-}) {
-  const [startsOpen] = useState(() => initialOpen)
-  const earlier = page.earlier.map((item) => (
-    <Option key={item.id} {...radio(item.id)}>
-      <span className="flex items-center gap-md">
-        <FilmTitle title={item.title} titleClassName="text-title-s" />
-        <Interest stars={page.stars[item.id]} />
-      </span>
-    </Option>
-  ))
-  return (
-    <>
-      {page.recommendation.map((item) => (
-        <Option key={item.id} {...radio(item.id)}>
-          <span className="flex items-center gap-md">
-            <PriceSticker compact>{item.position}</PriceSticker>
-            <FilmTitle title={item.title} titleClassName="text-title-s" />
-            <Interest stars={page.stars[item.id]} />
-          </span>
-        </Option>
-      ))}
-      {page.earlier.length > 0 && (
-        <details open={startsOpen} className="group/earlier flex flex-col">
-          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
-            {FEEDBACK.form.earlierFolded(page.earlier.length)}
-            <Icon
-              name="chevron"
-              className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none"
-            />
-          </summary>
-          <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
-        </details>
-      )}
-    </>
-  )
-}
-
-/** The Vontade de ver the Cartaz gave a film, as a quiet note. */
-function Interest({ stars }: { stars: number | undefined }) {
-  if (!stars) return null
-  return (
-    <span className="shrink-0 text-caption font-normal text-fg-2">
-      {interestText(stars)}
-    </span>
-  )
-}
 
 /** The Nota a kept reaction holds, `nota:N`; none for the others. */
 const keptRating = (value: string) => {
@@ -2837,7 +2631,7 @@ function Reaction({
   const value = kept?.reaction ?? ''
   const hers = own ? keptRating(value) : null
   return (
-    <fieldset className="flex min-w-0 flex-col border-line py-lg first:pt-0 not-first:border-t">
+    <fieldset className="group/reaction flex min-w-0 flex-col border-line pt-lg pb-sm first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
           <PersonAvatar
@@ -2848,19 +2642,57 @@ function Reaction({
         </span>
       </legend>
       {hers === null ? (
-        <ReactionChoice attendee={attendee} name={name} value={value} />
+        <ReactionStars attendee={attendee} name={name} value={value} />
       ) : (
-        <p className="clear-left pt-sm text-body text-fg">
+        <p className="clear-left pt-sm text-body-m text-fg">
           {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
         </p>
       )}
-      <ReactionComment attendee={attendee} comment={kept?.comment} />
+      <div className="flex flex-wrap items-center gap-x-xl">
+        {hers === null && (
+          <ReactionPills attendee={attendee} name={name} value={value} />
+        )}
+        <ReactionComment attendee={attendee} comment={kept?.comment} />
+      </div>
     </fieldset>
   )
 }
 
-/** The stars and the pills of a reaction the Dono gives. */
-function ReactionChoice({
+/** The stars of a reaction the Dono gives. */
+function ReactionStars({
+  attendee,
+  name,
+  value,
+}: {
+  attendee: FeedbackAttendee
+  name: string
+  value: string
+}) {
+  const { form } = FEEDBACK
+  return (
+    <div className="clear-left pt-sm">
+      {/* "sem nota" is a pill below, on the same field. */}
+      <StarScale
+        name={name}
+        formValue={(n) => `nota:${n}`}
+        defaultValue={keptRating(value)}
+        label={
+          attendee.owner ? form.ownRatingLabel : form.ratingLabel(attendee.name)
+        }
+        showLabel={false}
+      />
+    </div>
+  )
+}
+
+const FOLD_LINK =
+  'flex min-h-touch cursor-pointer list-none items-center text-control-s text-fg underline underline-offset-4 [&::-webkit-details-marker]:hidden'
+
+/** Under the stars, one line of what she may want and most nights does not:
+ * the Relato of another Presente (gostou, neutro, não gostou, #272) in "não
+ * sei a nota" (#1074), open when it was kept, and "sem nota" once there is
+ * something to take off. A fold that opens takes the whole line. */
+function ReactionPills({
   attendee,
   name,
   value,
@@ -2872,69 +2704,30 @@ function ReactionChoice({
   const { form } = FEEDBACK
   return (
     <>
-      <div className="clear-left pt-sm">
-        {/* "sem nota" is a pill below, on the same field. */}
-        <StarScale
-          name={name}
-          formValue={(n) => `nota:${n}`}
-          defaultValue={keptRating(value)}
-          label={
-            attendee.owner
-              ? form.ownRatingLabel
-              : form.ratingLabel(attendee.name)
-          }
-          showLabel={false}
-        />
+      {!attendee.owner && (
+        <details open={value.startsWith('relato:')} className="open:basis-full">
+          <summary className={FOLD_LINK}>{form.noRatingKnown}</summary>
+          <div className="flex flex-wrap gap-sm pb-sm">
+            {Object.entries(REPORT_CHOICES).map(([report, label]) => (
+              <Option
+                key={report}
+                type="radio"
+                name={name}
+                value={`relato:${report}`}
+                defaultChecked={value === `relato:${report}`}
+              >
+                {label}
+              </Option>
+            ))}
+          </div>
+        </details>
+      )}
+      <div className="order-last py-xs group-has-[input[value='']:checked]/reaction:hidden">
+        <Option type="radio" name={name} value="" defaultChecked={value === ''}>
+          {attendee.owner ? form.noRating : form.none}
+        </Option>
       </div>
-      <ReactionPills attendee={attendee} name={name} value={value} />
     </>
-  )
-}
-
-/** "sem nota" and, for the others, the Relato (gostou, neutro, não
- * gostou, #272) folded in "não sei a nota", so each row shows one scale
- * (#1074); open when the kept reaction is a Relato. */
-function ReactionPills({
-  attendee,
-  name,
-  value,
-}: {
-  attendee: FeedbackAttendee
-  name: string
-  value: string
-}) {
-  const { form } = FEEDBACK
-  const none = (
-    <Option type="radio" name={name} value="" defaultChecked={value === ''}>
-      {attendee.owner ? form.noRating : form.none}
-    </Option>
-  )
-  // The links under the pills stack 44px apart, with no gap of their
-  // own between "não sei a nota" and "comentar" (#1358).
-  if (attendee.owner)
-    return <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
-  return (
-    <div className="flex flex-col">
-      <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
-      <details open={value.startsWith('relato:')} className="flex flex-col">
-        <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
-          {form.noRatingKnown}
-        </summary>
-        <div className="flex flex-wrap gap-sm pb-sm">
-          {Object.entries(REPORT_CHOICES).map(([report, label]) => (
-            <Option
-              key={report}
-              type="radio"
-              name={name}
-              value={`relato:${report}`}
-              defaultChecked={value === `relato:${report}`}
-            >
-              {label}
-            </Option>
-          ))}
-        </div>
-      </details>
-    </div>
   )
 }
 
@@ -2949,10 +2742,8 @@ function ReactionComment({
 }) {
   const { form } = FEEDBACK
   return (
-    <details open={Boolean(comment)} className="flex flex-col">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
-        {form.openComment}
-      </summary>
+    <details open={Boolean(comment)} className="open:basis-full">
+      <summary className={FOLD_LINK}>{form.openComment}</summary>
       <ActionTextField
         name={`comentario.${attendee.person}`}
         label={
@@ -2967,7 +2758,7 @@ function ReactionComment({
 function Satisfaction({ page }: { page: FeedbackPage }) {
   const { satisfaction } = FEEDBACK
   return (
-    <Section
+    <PlainSection
       id="satisfacao"
       title={satisfaction.title}
       lead={satisfaction.lead}
@@ -2986,16 +2777,16 @@ function Satisfaction({ page }: { page: FeedbackPage }) {
               ],
         )}
       </Items>
-    </Section>
+    </PlainSection>
   )
 }
 
-/** The Como foi link of each other Presente (#581): copied and sent, it
+/** The Como foi link of each other Presente (#581), after the stars: copied and sent, it
  * gives her Nota in one tap, without push and without an account. */
 function QuickLinks({ links }: { links: ReadonlyArray<QuickLink> }) {
   const { share } = QUICK_REACTION
   return (
-    <Section id="como-foi" title={share.title} lead={share.lead}>
+    <PlainSection id="como-foi" title={share.title} lead={share.lead}>
       <ul className="flex flex-col gap-md">
         {links.map(({ person, name, url }) => (
           <li key={person} className="flex flex-wrap items-center gap-sm">
@@ -3007,7 +2798,7 @@ function QuickLinks({ links }: { links: ReadonlyArray<QuickLink> }) {
           </li>
         ))}
       </ul>
-    </Section>
+    </PlainSection>
   )
 }
 

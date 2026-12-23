@@ -2,9 +2,17 @@
 // from memory, with no server, and the Presentes of one Sessão.
 import type { SessionListed } from './personal'
 import type { SessionAccess } from './session-access'
+import type { TellFilm } from './tell'
 import type { SessionMember, SessionView } from './session-view'
 
 const done = async () => undefined
+
+const tellFilm = ({ id, title, year, poster }: TellFilm): TellFilm => ({
+  id,
+  title,
+  ...(year && { year }),
+  ...(poster && { poster }),
+})
 
 export const MEMBERS: SessionMember[] = [
   { person: 'iara', name: 'Iara', initial: 'I', color: 1, voted: true },
@@ -23,13 +31,18 @@ export function storySessions({
 }): SessionAccess {
   return {
     personal: false,
-    response: async () => ({
-      name: 'Ana',
-      film: view?.tonight?.film ?? '',
-      title: view?.tonight?.title ?? '',
-      rating: null,
-      others: [],
-      reports: [],
+    form: async () => ({
+      films: (view?.cards ?? []).map(tellFilm),
+      earlier: [],
+      ...(view?.tonight?.confirmed && {
+        film: tellFilm(
+          view.cards.find((card) => card.id === view.tonight?.film) ?? {
+            id: view.tonight.film,
+            title: view.tonight.title,
+          },
+        ),
+      }),
+      people: MEMBERS.map(({ person, name }) => ({ person, name })),
     }),
     tell: done,
     sessions: async () => listed,

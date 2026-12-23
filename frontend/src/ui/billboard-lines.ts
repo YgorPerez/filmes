@@ -503,44 +503,6 @@ export const askedParts = (request: {
   readonly floor?: string
 }) => joinDurations(request.parts.filter((part) => part !== request.floor))
 
-const IN_WORDS = [
-  '',
-  '',
-  'dois',
-  'três',
-  'quatro',
-  'cinco',
-  'seis',
-  'sete',
-  'oito',
-  'nove',
-  'dez',
-]
-
-/** The shelf label of a Session outside the Cartaz (Contar), the same as the Cartaz's (#272): who, as the engine's
- * `requestWho` says it ("Você", "Iara", "Vocês quatro"), the duration, the Climas, the other Restrições. `constraints` are
- * the Session's labels, the duration first. */
-export const sessionLabel = (s: {
-  attendees: readonly { name: string; owner: boolean }[]
-  moods: readonly string[]
-  constraints: readonly string[]
-}): string[] => {
-  const [only] = s.attendees
-  const who =
-    s.attendees.length === 1 && only
-      ? only.owner
-        ? 'Você'
-        : only.name
-      : `Vocês ${IN_WORDS[s.attendees.length] ?? s.attendees.length}`
-  const constraints = joinDurations(s.constraints)
-  return [
-    who,
-    ...constraints.filter(isDuration),
-    ...s.moods,
-    ...constraints.filter((c) => !isDuration(c)),
-  ]
-}
-
 export const SESSION_SHEET = {
   /** Over each Presente's tab: what the app knows of each one. */
   people: 'Fatos de cada um',
