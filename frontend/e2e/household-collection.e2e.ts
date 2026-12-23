@@ -15,6 +15,7 @@ import {
   openFilmRow,
   snap,
   test,
+  unfold,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -22,7 +23,7 @@ test.beforeEach(async ({ page }, info) => {
     await page.setViewportSize({ width: 360, height: 780 })
 })
 
-const EMPTY = 'A Casa ainda não tem nenhum filme na Coleção.'
+const EMPTY = 'Os filmes que a Casa tem em disco ou em arquivo.'
 
 /** A Session of the Casa with Só o que temos on Netflix, through the
  * engine, as the MCP `recommend` opens it. */
@@ -52,9 +53,8 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
 }, info) => {
   const slug = await newCasa(page, `Coleção ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
-  // Folded until opened (#938), with how many films it has.
-  await expect(collection).toContainText('os filmes em disco ou arquivo')
   await expect(collection).toContainText(EMPTY)
+  await unfold(collection)
   // Sal e Ferrugem has no streaming offer in Brazil (the TMDB recordings).
   await collection
     .getByRole('combobox', { name: 'Filme para a Coleção' })
@@ -71,6 +71,11 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
     /Sal e Ferrugem \(2023\)\s*arquivo/,
   )
   await snap(page, info, 'casa-colecao')
+  // The page itself shows the poster, which opens the film (#2988).
+  await page.reload()
+  await expect(
+    collection.getByRole('link', { name: 'Sal e Ferrugem (2023)' }),
+  ).toHaveAttribute('href', /^\/filme\/tt/)
 
   const opened = await openWithNetflix(slug)
   // The Cartaz names it by TMDB's pt-BR title (#470).
@@ -84,6 +89,7 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
 test('"Tirar" takes a film out of the Coleção', async ({ page }, info) => {
   const slug = await newCasa(page, `Tirar ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
+  await unfold(collection)
   await collection
     .getByRole('combobox', { name: 'Filme para a Coleção' })
     .fill('Noite de Estreia')
@@ -94,12 +100,13 @@ test('"Tirar" takes a film out of the Coleção', async ({ page }, info) => {
   await collection.getByRole('button', { name: 'Pôr na Coleção' }).click()
   await expect(notice(page)).toHaveText('Filme na Coleção.')
 
-  // The row's Tirar is quiet; its confirmation removes (#1428).
+  // The row's × asks; its confirmation removes (#1428).
   await collection.locator('summary', { hasText: 'Noite de Estreia' }).click()
   await collection
     .getByRole('button', { name: 'Tirar Noite de Estreia da Coleção' })
     .click()
   await expect(notice(page)).toHaveText('Filme fora da Coleção.')
+  await page.reload()
   await expect(collection).toContainText(EMPTY)
   const opened = await openWithNetflix(slug)
   expect(opened.films.map((f) => f.title)).not.toContain('Noite de Estreia')
@@ -110,7 +117,8 @@ test('the keyboard alone picks a film for the Coleção (#924)', async ({
 }, info) => {
   await newCasa(page, `Teclado ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
-  // Folded until opened (#938).
+  await collection.locator('summary').first().focus()
+  await page.keyboard.press('Enter')
   const box = collection.getByRole('combobox', { name: 'Filme para a Coleção' })
   await box.focus()
   await page.keyboard.type('Noite de Estreia')

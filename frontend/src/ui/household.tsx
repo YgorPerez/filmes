@@ -1,25 +1,18 @@
 import { Input } from './shadcn/input'
-import { BrowserCasting } from '@filmes/finder/casting'
-import { ApprovalForm } from '@filmes/finder/approval'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
 import { serviceGroups } from '@filmes/finder/service-ids'
+import { MemberList } from '@filmes/finder/administration'
 import {
-  DebridFields,
-  DeviceList,
-  MemberList,
-  SERVICE_SITES,
-  type DebridService,
-  DEBRID_STATUS,
-  OPEN_SUBTITLES,
-} from '@filmes/finder/administration'
-import { ServiceSiteLink } from './service-site-link'
-import { HouseholdAccessForm } from './household-access'
-import { PickField, SecretField } from './household-field'
-import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
-import {
-  ServiceStatusBadge,
-  useServiceStatus,
-} from './household-service-status'
+  filmCount,
+  HOUSEHOLD_PAGE,
+  householdTechnicalPath,
+  serviceName,
+  technicalLine,
+  type OwnedFilm,
+  type WantedFilm,
+} from '@filmes/finder/household-page'
+import { PickField } from './household-field'
+import { HouseholdForm, HouseholdTechnical } from './household-technical'
 import {
   type ReactNode,
   useEffect,
@@ -29,7 +22,7 @@ import {
   type RefObject,
   type ComponentProps,
 } from 'react'
-import { buttonClass, FIELD, formButtonClass } from './ds/button-class'
+import { buttonClass, formButtonClass } from './ds/button-class'
 import {
   type CollectionNotice,
   type CollectionRefusal,
@@ -58,7 +51,6 @@ import {
   householdCreateSubmit,
 } from '#/content/lists'
 import type {
-  CollectionFilm,
   DefaultsChoices,
   HouseholdHistoryView,
   HouseholdReaction,
@@ -67,7 +59,9 @@ import type {
   HouseholdPerson,
   HouseholdEntry,
 } from '#/platform/households'
-import { FoldSection, FoldRow, RowMenu } from './ds/fold-row'
+import { FoldRow, RowMenu } from './ds/fold-row'
+import { LinkList } from './ds/link-list'
+import { FoldSection } from './ds/fold-section'
 import { Option } from './ds/option'
 import { ValidatedForm, useHydrated } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
@@ -82,7 +76,11 @@ import {
 } from './household-settings'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './request-summary'
-import { householdYearInReviewPath, sessionPath } from '#/content/paths'
+import {
+  filmPath,
+  householdYearInReviewPath,
+  sessionPath,
+} from '#/content/paths'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
@@ -95,21 +93,21 @@ import {
 } from './person-parts'
 import { Meta } from './meta-line'
 import { OwnerTag } from './owner-tag'
-import type { HouseholdListSection, HouseholdShowsView } from '#/platform/lists'
+import type { HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'
-import { Select, TextField } from './ds/field'
-import { useLocation } from '@tanstack/react-router'
+import { TextField } from './ds/field'
+import { useLocation, useRouter } from '@tanstack/react-router'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
 import { ShowListSection, type ShowFormTarget } from './stale-sessions'
-import { HouseholdDeeplSection } from './household-deepl'
 import { SHOW_PROGRESS } from './import-status'
 import type { GroupStatsPage } from '#/platform/stats'
 import { personColors } from '@filmes/engine/person-colors'
 import { Icon, InlineIcon } from './ds/icons'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
+import { Poster } from './ds/poster'
 import { Avatar } from './ds/avatar'
 import { RowArrow } from './ds/row-arrow'
 import { programsSubmit } from '#/content/people-mutations'
@@ -126,55 +124,149 @@ import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './billboard-lines'
 import { Checkbox } from './shadcn/checkbox'
 import { Label } from './shadcn/label'
 
-// A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation under it, whose button is the danger one.
-// A danger outline on every row of Quem está, the Coleção and Queremos ver read as alarm; the colour waits for the
-// step that removes.
+// A list row's "Tirar" (#1428): a × that opens the confirmation under it, whose button is the danger one. Its word on
+// every row of Quem está, the Coleção and Queremos ver was the same button twenty times (#2988).
 
 function RemoveFold({
   label,
   what,
   children,
 }: {
-  /** The quiet button: "Tirar". */
+  /** What the × does: "Tirar". */
   label: string
-  /** What it takes off, for a screen reader: each row's "Tirar" says
-   * which. */
+  /** What it takes off: each row's × says which. */
   what: string
   /** The form with the danger button that removes. */
   children: ReactNode
 }) {
   return (
-    <details className="flex flex-col items-end">
-      <summary
-        className={buttonClass({
-          variant: 'quiet',
-          className: 'w-fit cursor-pointer list-none',
-        })}
-      >
-        {label}
-        <span className="sr-only"> {what}</span>
+    <details className="flex flex-col items-end open:basis-full">
+      <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-fg-2 hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+        <Icon name="close" size={20} />
+        <span className="sr-only">
+          {label} {what}
+        </span>
       </summary>
-      <div className="pt-xs">{children}</div>
+      <div className="flex justify-end pt-xs">{children}</div>
     </details>
   )
 }
 
+/** A part of the Casa's first page (#2988): what it has, and the fold that
+ * edits it. Open, the fold lists the same things with what changes them, so
+ * the part's own drawing leaves. */
+function EditablePart({
+  id,
+  title,
+  aside,
+  answer,
+  edit,
+  open,
+  state,
+  children,
+}: {
+  id: string
+  title: string
+  aside?: ReactNode
+  /** What its form heard back. */
+  answer?: ReactNode
+  /** The fold's words: what it lets her change. */
+  edit: string
+  /** Its form came back refused. */
+  open: boolean
+  state: ReactNode
+  /** The editing; null when it could not be read. */
+  children: ReactNode
+}) {
+  return (
+    <Panel id={id} title={title} aside={aside}>
+      {answer}
+      <div className="group/part -mb-2 flex flex-col gap-group">
+        <div className="group-has-[details[open]]/part:hidden">{state}</div>
+        {children !== null && (
+          <FoldRow summary={edit} open={open}>
+            {children}
+          </FoldRow>
+        )}
+      </div>
+    </Panel>
+  )
+}
+
+/** The posters of a part, each the film's page; a line of words with none. */
+function PosterStrip({
+  label,
+  films,
+  empty,
+}: {
+  label: string
+  films: readonly {
+    film: string
+    title: string
+    year: number | null
+    poster: string | null
+  }[]
+  empty: string
+}) {
+  if (films.length === 0)
+    return <p className="text-body-m text-pretty text-fg-2">{empty}</p>
+  return (
+    <ul
+      aria-label={label}
+      className="-mx-4 flex gap-group overflow-x-auto scroll-px-4 px-4 py-1 [scrollbar-width:none]"
+    >
+      {films.map(({ film, title, year, poster }) => (
+        <li key={film} className="w-20 shrink-0">
+          <AppLink
+            href={filmPath(film)}
+            aria-label={COLLECTION.titled(title, year)}
+            className="block rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+          >
+            <Poster src={poster} title={title} sizes="80px" />
+          </AppLink>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A film of a part's editing: its poster, its title and a line, and the ×
+ * that asks before it takes it off. */
+function EditedFilm({
+  film: { title, year, poster },
+  line,
+  children,
+}: {
+  film: { title: string; year: number | null; poster: string | null }
+  line: string
+  children: ReactNode
+}) {
+  return (
+    <li className="flex min-h-touch flex-wrap items-center gap-group border-line py-2 not-first:border-t">
+      <Poster
+        src={poster}
+        title={title}
+        sizes="40px"
+        className="w-10 shrink-0"
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-title-s">{COLLECTION.titled(title, year)}</span>
+        <span className="text-caption text-fg-2">{line}</span>
+      </span>
+      {children}
+    </li>
+  )
+}
+
 const COLLECTION = {
-  title: 'Coleção',
-  lead: 'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
-  empty: 'A Casa ainda não tem nenhum filme na Coleção.',
-  /** The folded section's line (#938); empty, what goes there, not one
-   * more "nenhum" on the page (#1239). */
-  count: (films: number) =>
-    films === 0
-      ? 'os filmes em disco ou arquivo'
-      : films === 1
-        ? '1 filme'
-        : `${films} filmes`,
+  title: HOUSEHOLD_PAGE.collection,
+  empty:
+    'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
+  edit: 'Pôr ou tirar da Coleção',
   /** The Coleção could not be read: the page says so, without the forms. */
   unavailable:
     'Não deu para abrir a Coleção agora. Tente de novo daqui a pouco.',
-  formats: { disc: 'disco', file: 'arquivo' },
+  formats: HOUSEHOLD_PAGE.formats,
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
   /** The search's field: the Casa's page has two (#924). */
@@ -201,7 +293,8 @@ const COLLECTION = {
 } as const
 
 const SERVICES = {
-  title: 'Serviços',
+  title: HOUSEHOLD_PAGE.services,
+  edit: 'Mudar os serviços',
   lead: 'Os streamings que a Casa tem. O “só o que temos” deixa só os filmes que um deles tem.',
   common: 'Os mais comuns',
   search: 'Outro serviço',
@@ -212,10 +305,6 @@ const SERVICES = {
   offline:
     'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr.',
   none: 'A Casa ainda não tem nenhum serviço.',
-  /** The folded section's line with none (#1239): what to do there. */
-  pick: 'escolha os streamings da Casa',
-  /** A Serviço of the Casa that TMDB's list does not give now. */
-  unknownName: (id: number) => `Serviço ${id}`,
   /** The way to the Chegou page (#1176). */
   arrivals: 'Ver o que chegou nestes serviços',
   save: 'Salvar serviços',
@@ -225,7 +314,6 @@ const SERVICES = {
 
 const HOUSEHOLD_STATS = {
   title: 'Estatísticas da Casa',
-  lead: 'Todas as Sessões desta Casa: o que pediram, o que viram e quem puxou a escolha. A Satisfação conta só as Sessões da Casa.',
   /** The folded section's line (#938); with no Session there is no
    * section (#1461). */
   count: (sessions: number) =>
@@ -237,27 +325,16 @@ const HOUSEHOLD_STATS = {
 // A Casa's Coleção (#656), on its page after the Serviços: the films it has on disc or as a file, which Só o que
 // temos lets through even with no streaming offer. Each film says how the Casa has it and has its "Tirar"; under them
 // the Catálogo search and disco or arquivo put one more in (a film it has already only changes the format). Each form
-// is a plain post to `/casas/<slug>/colecao`. Folded by default (#938), with how
-// many films it has; it opens when its form came back.
+// is a plain post to `/casas/<slug>/colecao`. The page shows the posters; the rest is one tap away (#2988).
 
 /** One film: its title, how the Casa has it, and "Tirar". */
-function FilmRow({
-  household,
-  film,
-}: {
-  household: string
-  film: CollectionFilm
-}) {
-  const title = COLLECTION.titled(film.title, film.year)
+function FilmRow({ household, film }: { household: string; film: OwnedFilm }) {
   return (
-    <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
-      <span className="flex min-w-0 flex-1 basis-[200px] flex-wrap items-baseline gap-x-sm">
-        <span className="font-display text-row-title">{title}</span>
-        <span className="text-meta text-ink-2">
-          {COLLECTION.formats[film.format]}
-        </span>
-      </span>
-      <RemoveFold label={COLLECTION.remove} what={title}>
+    <EditedFilm film={film} line={COLLECTION.formats[film.format]}>
+      <RemoveFold
+        label={COLLECTION.remove}
+        what={COLLECTION.titled(film.title, film.year)}
+      >
         <ValidatedForm
           submit={householdCollectionSubmit}
           values={{ acao: 'tirar', filme: film.film }}
@@ -265,24 +342,22 @@ function FilmRow({
           label={COLLECTION.removeLabel(film.title)}
         >
           {(busy) => (
-            <>
-              <Button
-                type="submit"
-                disabled={busy}
-                // The confirmation is the danger step (#1428).
-                variant="danger"
-              >
-                <BusyLabel
-                  busy={busy}
-                  label={COLLECTION.removeLabel(film.title)}
-                  pending={COLLECTION.removing}
-                />
-              </Button>
-            </>
+            <Button
+              type="submit"
+              disabled={busy}
+              // The confirmation is the danger step (#1428).
+              variant="danger"
+            >
+              <BusyLabel
+                busy={busy}
+                label={COLLECTION.removeLabel(film.title)}
+                pending={COLLECTION.removing}
+              />
+            </Button>
           )}
         </ValidatedForm>
       </RemoveFold>
-    </li>
+    </EditedFilm>
   )
 }
 
@@ -343,29 +418,39 @@ function HouseholdCollectionSection({
   refusal,
 }: {
   household: string
-  films: readonly CollectionFilm[] | null
+  films: HouseholdPage['collection']
   /** What the last post of the section did. */
   notice?: CollectionNotice
   refusal?: CollectionRefusal
 }) {
   return (
-    <FoldSection
+    <EditablePart
       id="colecao"
       title={COLLECTION.title}
-      summary={films === null ? undefined : COLLECTION.count(films.length)}
-    >
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-        {COLLECTION.lead}
-      </p>
-      {notice && <PlainNotice>{COLLECTION.notices[notice]}</PlainNotice>}
-      {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
-      {films === null ? (
-        <Alert>{COLLECTION.unavailable}</Alert>
-      ) : (
+      aside={films?.length ? filmCount(films) : undefined}
+      answer={
         <>
-          {films.length === 0 ? (
-            <p className="text-meta text-ink-2">{COLLECTION.empty}</p>
-          ) : (
+          {notice && <PlainNotice>{COLLECTION.notices[notice]}</PlainNotice>}
+          {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
+        </>
+      }
+      edit={COLLECTION.edit}
+      open={refusal !== undefined}
+      state={
+        films === null ? (
+          <Alert>{COLLECTION.unavailable}</Alert>
+        ) : (
+          <PosterStrip
+            label={COLLECTION.title}
+            films={films}
+            empty={COLLECTION.empty}
+          />
+        )
+      }
+    >
+      {films && (
+        <>
+          {films.length > 0 && (
             <ul aria-label={COLLECTION.title} className="flex flex-col">
               {films.map((film) => (
                 <FilmRow key={film.film} household={household} film={film} />
@@ -380,7 +465,7 @@ function HouseholdCollectionSection({
           />
         </>
       )}
-    </FoldSection>
+    </EditablePart>
   )
 }
 
@@ -409,7 +494,11 @@ function HouseholdDefaultsSection({
 }) {
   const summary = presetSummary(defaults, choices?.sliders)
   return (
-    <Panel id="padroes" title={copy.title} lead={copy.lead}>
+    <Panel
+      id="padroes"
+      title={copy.title}
+      lead={summary ? undefined : copy.lead}
+    >
       {saved && <PlainNotice>{copy.saved}</PlainNotice>}
       {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
       <p className="font-medium text-pretty">{summary || copy.none}</p>
@@ -482,7 +571,7 @@ function HouseholdHistorySection({
       (s) => year === null || s.date.startsWith(year + '-'),
     ) ?? []
   return (
-    <Panel id="ano-da-casa" title={HISTORY.title} lead={HISTORY.lead}>
+    <Panel id="ano-da-casa" title={HISTORY.title}>
       {history && (
         <HouseholdYears household={household} history={history} year={year} />
       )}
@@ -554,14 +643,27 @@ function HistorySessions({ history }: { history: HouseholdHistoryView }) {
           <li key={s.id} className="border-rule not-first:border-t">
             <AppLink
               href={sessionPath(s.id)}
-              className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
+              className="flex min-h-touch items-center gap-group py-sm text-ink no-underline hover:underline"
             >
-              <span className="font-semibold">
-                {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
+              {s.film !== null && (
+                <Poster
+                  src={s.poster}
+                  title={s.film}
+                  sizes="40px"
+                  className="w-10 shrink-0"
+                />
+              )}
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="font-semibold">
+                  {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
+                </span>
+                <Meta
+                  parts={[
+                    weekdayDate(s.date),
+                    ...s.reactions.map(reactionText),
+                  ]}
+                />
               </span>
-              <Meta
-                parts={[weekdayDate(s.date), ...s.reactions.map(reactionText)]}
-              />
             </AppLink>
           </li>
         ))}
@@ -621,32 +723,22 @@ function ListedFilms({
   films,
 }: {
   household: string
-  films: HouseholdListSection['films']
+  films: readonly WantedFilm[]
 }) {
-  if (films.length === 0)
-    return <p className="text-meta text-ink-2">{t.empty}</p>
   return (
-    <ul className="flex flex-col">
+    <ul aria-label={t.title} className="flex flex-col">
       {films.map((film) => (
-        <li
+        <EditedFilm
           key={film.film}
-          className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t"
+          film={film}
+          line={t.added(film.addedByName, shortDate(film.addedOn))}
         >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-display text-row-title">
-              {film.title}
-              <span className="font-body text-ink-2">{t.year(film.year)}</span>
-            </span>
-            <span className="text-meta text-ink-2">
-              {t.added(film.addedByName, shortDate(film.addedOn))}
-            </span>
-          </span>
           <RemoveForm
             household={household}
             film={film.film}
             title={film.title}
           />
-        </li>
+        </EditedFilm>
       ))}
     </ul>
   )
@@ -693,37 +785,52 @@ function HouseholdListAddForm({
   )
 }
 
-/** The section. `section` is null when the engine could not read the
- * list. */
+/** The section. `films` is null when the engine could not read the list. */
 function HouseholdListPanel({
   household,
-  section,
+  films,
   notice,
   describe,
 }: {
   household: string
-  section: HouseholdListSection | null
+  films: HouseholdPage['wanted']
   notice?: HouseholdListNotice
   /** What the search says beside a film members saw (#1104). */
   describe?: Describe
 }) {
+  const refused = notice === 'falha' || notice === 'filme'
   return (
-    <Panel id="lista" title={t.title} lead={t.lead}>
-      {notice &&
-        (notice === 'falha' || notice === 'filme' ? (
+    <EditablePart
+      id="lista"
+      title={t.title}
+      aside={films?.length ? filmCount(films) : undefined}
+      answer={
+        notice &&
+        (refused ? (
           <Alert>{t.notices[notice]}</Alert>
         ) : (
           <PlainNotice>{t.notices[notice]}</PlainNotice>
-        ))}
-      {section === null ? (
-        <Alert>{t.failedList}</Alert>
-      ) : (
+        ))
+      }
+      edit={t.edit}
+      open={refused}
+      state={
+        films === null ? (
+          <Alert>{t.failedList}</Alert>
+        ) : (
+          <PosterStrip label={t.title} films={films} empty={t.lead} />
+        )
+      }
+    >
+      {films && (
         <>
-          <ListedFilms household={household} films={section.films} />
+          {films.length > 0 && (
+            <ListedFilms household={household} films={films} />
+          )}
           <HouseholdListAddForm household={household} describe={describe} />
         </>
       )}
-    </Panel>
+    </EditablePart>
   )
 }
 
@@ -735,8 +842,7 @@ function HouseholdListPanel({
 // id), and "dados: JustWatch" goes wherever its data shows. Without the
 // list, the Casa's own are there to take out, and nothing to put in.
 // With Serviços, a link leads to the Chegou page (#1176): what arrived on
-// them. Folded by default (#938): a Casa sets them once, and its summary names
-// the ones it has; it opens when its form came back.
+// them. The page shows the logos it has; the form is one tap away (#2988).
 
 /** At most this many search results show at once. */
 const MATCHES = 8
@@ -756,7 +862,7 @@ function Toggle({
   checked: boolean
   onChange: (checked: boolean) => void
 }) {
-  const name = service.name ?? SERVICES.unknownName(service.id)
+  const name = serviceName(service)
   return (
     <li className="flex">
       <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
@@ -871,291 +977,96 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   )
 }
 
-/** The fold's summary: the Casa's services, or what to do with none. */
-const summaryOf = (services: HouseholdServices) =>
-  services.chosen.length === 0
-    ? SERVICES.pick
-    : services.chosen
-        .map((s) => s.name ?? SERVICES.unknownName(s.id))
-        .join(', ')
-
-type HouseholdServicesSectionProps = {
-  /** The Casa's slug. */
-  household: string
-  services: HouseholdServices
-  /** Open from the start (#1044): the default. */
-  open?: boolean
+/** The services it has, by logo and name. */
+function ChosenServices({ chosen }: Pick<HouseholdServices, 'chosen'>) {
+  if (chosen.length === 0)
+    return <p className="text-body-m text-pretty text-fg-2">{SERVICES.lead}</p>
+  return (
+    <div className="flex flex-col gap-1">
+      <ul
+        aria-label={SERVICES.title}
+        className="flex flex-wrap gap-x-4 gap-y-group"
+      >
+        {chosen.map((service) => (
+          <li key={service.id} className="flex items-center gap-2 text-body-m">
+            <ServiceLogo name={serviceName(service)} logo={service.logo} />
+            {serviceName(service)}
+          </li>
+        ))}
+      </ul>
+      <AppLink
+        href={ARRIVALS_HREF}
+        className="flex min-h-touch items-center self-start text-body-m text-fg underline underline-offset-3"
+      >
+        {SERVICES.arrivals}
+      </AppLink>
+    </div>
+  )
 }
 
 function HouseholdServicesSection({
   household,
   services,
-  open = true,
-}: HouseholdServicesSectionProps) {
+  refused,
+}: {
+  /** The Casa's slug. */
+  household: string
+  services: HouseholdServices
+  /** Its form came back refused. */
+  refused: boolean
+}) {
+  return (
+    <EditablePart
+      id="servicos"
+      title={SERVICES.title}
+      edit={SERVICES.edit}
+      open={refused}
+      state={<ChosenServices chosen={services.chosen} />}
+    >
+      <ServicesForm household={household} services={services} />
+    </EditablePart>
+  )
+}
+
+function ServicesForm({
+  household,
+  services,
+}: {
+  household: string
+  services: HouseholdServices
+}) {
   const boxes = useRef<HTMLDivElement>(null)
   const { picked, toggle } = usePicked(services, boxes)
   const { offered, common, rest, unlisted } = serviceGroups(services)
   return (
-    <FoldSection
-      id="servicos"
-      title={SERVICES.title}
-      summary={summaryOf(services)}
-      open={open}
+    <ValidatedForm
+      submit={householdActionSubmit}
+      values={{ acao: 'servicos' }}
+      action={householdActionPath(household)}
+      label={SERVICES.title}
+      className="flex flex-col gap-lg"
     >
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-        {SERVICES.lead}
-      </p>
-      <ValidatedForm
-        submit={householdActionSubmit}
-        values={{ acao: 'servicos' }}
-        action={householdActionPath(household)}
-        label={SERVICES.title}
-        className="flex flex-col gap-lg"
-      >
-        {(busy) => (
-          <>
-            {offered === null && (
-              <p className="text-meta text-ink-2">
-                {SERVICES.offline}
-                {unlisted.length === 0 && ` ${SERVICES.none}`}
-              </p>
-            )}
-            <div ref={boxes} className="flex flex-col gap-lg">
-              <ServiceChoices
-                common={[...common, ...unlisted]}
-                listed={offered !== null}
-                rest={rest}
-                picked={picked}
-                toggle={toggle}
-              />
-            </div>
-            <ServicesSubmit busy={busy} listed={offered !== null} />
-          </>
-        )}
-      </ValidatedForm>
-      {services.chosen.length > 0 && (
-        <AppLink
-          href={ARRIVALS_HREF}
-          className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
-        >
-          {SERVICES.arrivals}
-        </AppLink>
-      )}
-    </FoldSection>
-  )
-}
-
-function HouseholdDebridFields({
-  busy,
-  initial,
-}: {
-  busy: boolean
-  initial: DebridService
-}) {
-  const copy = HOUSEHOLDS.page
-  // The link to the key page follows the service picked (#2131).
-  const [service, setService] = useState(initial)
-  return (
-    <DebridFields
-      select={(title, options) => (
-        <Select
-          label={title}
-          name="servico-debrid"
-          required
-          defaultValue={initial}
-          onChange={(event) =>
-            setService(event.currentTarget.value as DebridService)
-          }
-          options={options.map(([value, label]) => ({ value, label }))}
-        />
-      )}
-      secret={(title, limit, hint) => (
+      {(busy) => (
         <>
-          <ServiceSiteLink site={SERVICE_SITES.debrid(service)} />
-          <SecretField
-            label={title}
-            busy={busy}
-            name="chave"
-            maxLength={limit}
-            placeholder={hint}
-          />
+          {offered === null && (
+            <p className="text-meta text-ink-2">
+              {SERVICES.offline}
+              {unlisted.length === 0 && ` ${SERVICES.none}`}
+            </p>
+          )}
+          <div ref={boxes} className="flex flex-col gap-lg">
+            <ServiceChoices
+              common={[...common, ...unlisted]}
+              listed={offered !== null}
+              rest={rest}
+              picked={picked}
+              toggle={toggle}
+            />
+          </div>
+          <ServicesSubmit busy={busy} listed={offered !== null} />
         </>
       )}
-      submit={(title) => (
-        <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
-      )}
-    />
-  )
-}
-
-async function verifyDebrid(household: string, enabled: boolean) {
-  const response = await fetch('/api/tv/verificar', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, enabled: enabled }),
-  })
-  if (!response.ok) throw new Error('Verification failed')
-  const { status } = (await response.json()) as { status: string }
-  const messages: Record<string, string> = {
-    valid:
-      'Chave válida. Conta Premium confirmada. Real-Debrid ativo nas fontes.',
-    invalid_key: 'O Real-Debrid recusou a chave. Salve uma chave válida.',
-    not_premium: 'A chave é válida, mas a conta não tem Premium ativo.',
-    provider_denied: 'O Real-Debrid bloqueou o acesso desta rede ou conta.',
-    disabled: enabled
-      ? 'O servidor está usando um catálogo fixo.'
-      : 'Real-Debrid desativado. A Casa recebe as fontes por torrent.',
-  }
-  return { status, messages }
-}
-/** What a verified key lets the Casa's devices do. */
-const DebridNotice = () => (
-  <p className="text-meta text-ink-2">
-    Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos à
-    sua conta e consumir sua cota. Use apenas conteúdo autorizado. A chave não é
-    enviada aos add-ons de torrent.
-  </p>
-)
-
-// The Casa's debrid service and key (#1812): the key is write-only, so the
-// page only says which service and since when.
-function RealDebrid({
-  household,
-  enabled,
-}: {
-  household: string
-  enabled: boolean
-}) {
-  const [activation, setActive] = useState<boolean>()
-  const active = activation ?? enabled
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-  function verify(turnOn: boolean) {
-    setBusy(true)
-    return checkKey(turnOn).finally(() => setBusy(false))
-  }
-  async function checkKey(turnOn: boolean) {
-    try {
-      const { status, messages } = await verifyDebrid(household, turnOn)
-      if (status === 'valid' || status === 'disabled')
-        setActive(status === 'valid')
-      setMessage(
-        messages[status] ?? 'Não foi possível consultar o Real-Debrid agora.',
-      )
-    } catch {
-      setMessage(
-        'Não foi possível verificar a chave. Atualize a página e tente novamente.',
-      )
-    }
-  }
-  return (
-    <div className="flex flex-col items-start gap-sm">
-      <p role="status">
-        {busy
-          ? 'Consultando o Real-Debrid…'
-          : message ||
-            (active
-              ? 'Real-Debrid ativo para esta chave.'
-              : 'Chave salva. Falta verificar e ativar a reprodução.')}
-      </p>
-      <DebridNotice />
-      <Button
-        variant="secondary"
-        disabled={busy}
-        onClick={() => void verify(true)}
-      >
-        {active ? 'Verificar chave' : 'Verificar chave e ativar o Real-Debrid'}
-      </Button>
-      {active && (
-        <Button
-          variant="quiet"
-          disabled={busy}
-          onClick={() => void verify(false)}
-        >
-          Desativar o Real-Debrid
-        </Button>
-      )}
-    </div>
-  )
-}
-
-/** The Casa's debrid service, when it was saved, and how it answers now
- * (#2134). */
-function DebridConfigured({
-  household,
-  debrid,
-}: {
-  household: string
-  debrid: NonNullable<HouseholdPage['debrid']>
-}) {
-  const copy = HOUSEHOLDS.page
-  return (
-    <>
-      <p className="text-meta text-ink-2">
-        {copy.debridConfigured(
-          copy.debridServices[debrid.service],
-          shortDate(debrid.configuredOn),
-        )}
-      </p>
-      <ServiceStatusBadge
-        household={household}
-        service="debrid"
-        copy={DEBRID_STATUS}
-      />
-    </>
-  )
-}
-
-function HouseholdDebridSection({
-  household,
-  debrid,
-}: {
-  household: string
-  debrid: HouseholdPage['debrid']
-}) {
-  const copy = HOUSEHOLDS.page
-  return (
-    <Panel id="debrid" title={copy.debrid} lead={copy.debridLead}>
-      <div className="flex flex-col gap-md">
-        {debrid !== null && (
-          <DebridConfigured household={household} debrid={debrid} />
-        )}
-        {debrid?.service === 'real-debrid' && (
-          <RealDebrid
-            key={household + debrid.configuredOn + String(debrid.torrentio)}
-            household={household}
-            enabled={!!debrid.torrentio}
-          />
-        )}
-        <ActionForm
-          slug={household}
-          action="debrid"
-          label={copy.debrid}
-          className="flex flex-col gap-md"
-          values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
-        >
-          {(busy) => (
-            <HouseholdDebridFields
-              busy={busy}
-              initial={debrid?.service ?? 'real-debrid'}
-            />
-          )}
-        </ActionForm>
-        {debrid !== null && (
-          <ActionForm
-            slug={household}
-            action="debrid-remover"
-            label={copy.debridRemove}
-          >
-            {(busy) => (
-              <Submit disabled={busy}>
-                {busy ? copy.debridRemoving : copy.debridRemove}
-              </Submit>
-            )}
-          </ActionForm>
-        )}
-      </div>
-    </Panel>
+    </ValidatedForm>
   )
 }
 
@@ -1255,9 +1166,6 @@ function HouseholdStatsSection({
       }
       boxed={false}
     >
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-        {HOUSEHOLD_STATS.lead}
-      </p>
       {stats === null ? (
         <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
       ) : (
@@ -1272,93 +1180,13 @@ function HouseholdStatsSection({
   )
 }
 
-// A Casa's page (#487, `/casas/<slug>`): its name, who is in it, and, at the
-// bottom, renaming and deleting it. The page is the anchor the next tickets
-// add sections to, each a section component of its own placed between the
-// members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
-// Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
-// assistindo (#526), Sessões (#492) and Estatísticas (#626). Serviços,
-// Coleção and Estatísticas fold (#938), but start open (#1044): folded,
-// each was a hidden third tap. Acesso compartilhado, DeepL and OpenSubtitles
-// are set once, so they start folded (#2836, `QuietSection`). Renomear and
-// Excluir are in the head's ⋯: Excluir's fold is its confirmation.
+// A Casa's page (#487, `/casas/<slug>`). It opens on people and what the Casa has (#2988, map #2937, D35): Quem está,
+// Serviços (#494), Coleção (#656) and Queremos ver (#502), each showing what it holds with its editing folded one tap
+// away; then Padrões (#489), the way to Ajustes técnicos (`household-technical.tsx`), Continuar assistindo (#526),
+// Sessões (#492) and Estatísticas (#626). No key, code or technical term is on it. Renomear and Excluir are in the
+// head's ⋯: Excluir's fold is its confirmation.
 
 const page = HOUSEHOLDS.page
-
-/** A form of the page, with its `acao`: `children` see whether it posts. */
-function ActionForm({
-  values,
-  slug,
-  action,
-  label,
-  className,
-  children,
-}: {
-  values?: Record<string, string | undefined>
-  slug: string
-  action: 'renomear' | 'por' | 'tirar' | 'excluir' | 'debrid' | 'debrid-remover'
-  label: string
-  className?: string
-  children: (busy: boolean) => ReactNode
-}) {
-  return (
-    <ValidatedForm
-      submit={householdActionSubmit}
-      values={{ ...values, acao: action }}
-      action={householdActionPath(slug)}
-      label={label}
-      className={className}
-    >
-      {(busy) => <>{children(busy)}</>}
-    </ValidatedForm>
-  )
-}
-
-/** A part of the page she sets once and seldom opens again (#2836), folded
- * under its title and a line of what it holds. A link to it, or to one of
- * its `anchors`, opens it, and so do the answer of its own form and a
- * service that refuses what is saved in it. */
-function QuietSection({
-  id,
-  anchors = [],
-  answered,
-  refused = false,
-  children,
-  ...head
-}: {
-  id: string
-  title: string
-  summary?: string
-  /** Other addresses that live inside it. */
-  anchors?: readonly string[]
-  /** What the page's last form heard back. */
-  answered: string | undefined
-  /** The service refused the saved key or login: known only once the live
-   * status answers, after the page. */
-  refused?: boolean
-  children: ReactNode
-}) {
-  const [open] = useState(() => answered?.includes(id) === true)
-  const hash = useLocation({ select: (location) => location.hash })
-  const linked = hash === id || anchors.includes(hash)
-  useEffect(() => {
-    if (!linked) return
-    const target = document.getElementById(hash)
-    const fold = document.getElementById(id)?.querySelector('details')
-    if (!target || !fold || fold.open) return
-    fold.open = true
-    target.scrollIntoView()
-  }, [linked, hash, id])
-  useEffect(() => {
-    const fold = document.getElementById(id)?.querySelector('details')
-    if (refused && fold) fold.open = true
-  }, [refused, id])
-  return (
-    <FoldSection id={id} open={open} {...head}>
-      {children}
-    </FoldSection>
-  )
-}
 
 /** The initial her avatar shows. */
 const initialOf = (name: string) => name.trim().charAt(0).toUpperCase()
@@ -1371,6 +1199,31 @@ type MemberRowProps = {
   last: boolean
 }
 
+/** Her avatar and name, DONO when she is one, and "você". */
+function MemberName({
+  member,
+  color,
+  self,
+  last = false,
+}: Omit<MemberRowProps, 'slug' | 'last'> & { last?: boolean }) {
+  return (
+    <>
+      <Avatar
+        person={{ color, initial: initialOf(member.name), name: member.name }}
+      />
+      <span className="text-title-s">{member.name}</span>
+      {member.owner && <OwnerTag />}
+      {(self || last) && (
+        <span className="text-caption text-fg-2">
+          {[self ? page.you : null, last ? page.lastOwner : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      )}
+    </>
+  )
+}
+
 /** A member: her avatar and name, DONO when she is one, and "Tirar", but
  * for the last Dono, who stays (the engine refuses it too). Herself:
  * "Sair da Casa", which says what it does and asks first (#1044). */
@@ -1378,23 +1231,12 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
   return (
     <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
       <span className="flex min-w-0 flex-wrap items-center gap-sm">
-        <Avatar
-          person={{ color, initial: initialOf(member.name), name: member.name }}
-        />
-        <span className="font-display text-row-title">{member.name}</span>
-        {member.owner && <OwnerTag />}
-        {(self || last) && (
-          <span className="text-meta text-ink-2">
-            {[self ? page.you : null, last ? page.lastOwner : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        )}
+        <MemberName member={member} color={color} self={self} last={last} />
       </span>
       {!last && self && <LeaveRow slug={slug} member={member} />}
       {!last && !self && (
         <RemoveFold label={page.remove} what={member.name}>
-          <ActionForm
+          <HouseholdForm
             values={{ pessoa: member.person }}
             slug={slug}
             action="tirar"
@@ -1417,7 +1259,7 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
                 </Button>
               </>
             )}
-          </ActionForm>
+          </HouseholdForm>
         </RemoveFold>
       )}
     </li>
@@ -1437,7 +1279,7 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
       >
         {page.leave}
       </summary>
-      <ActionForm
+      <HouseholdForm
         values={{ pessoa: member.person }}
         slug={slug}
         action="tirar"
@@ -1457,26 +1299,68 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
             </Button>
           </>
         )}
-      </ActionForm>
+      </HouseholdForm>
     </details>
   )
 }
 
-type MembersProps = {
+/** Who is in it: each one's face and name. */
+function MemberFaces({
+  household,
+  self,
+  colorOf,
+}: {
   household: HouseholdPage
   self: string
+  colorOf: (person: string) => number
+}) {
+  return (
+    <ul
+      aria-label={page.members}
+      className="flex flex-wrap gap-x-6 gap-y-group"
+    >
+      {household.members.map((member) => (
+        <li key={member.person} className="flex items-center gap-2">
+          <MemberName
+            member={member}
+            color={colorOf(member.person)}
+            self={member.person === self}
+          />
+        </li>
+      ))}
+    </ul>
+  )
 }
 
-/** Who is in the Casa, and the form that puts one more in. */
-function Members({ household, self }: MembersProps) {
+/** Who is in the Casa, and the editing: each one's "Tirar" and the form that
+ * puts one more in. */
+function Members({
+  household,
+  self,
+  refused,
+}: {
+  household: HouseholdPage
+  self: string
+  /** Its form came back refused. */
+  refused: boolean
+}) {
   const colors = personColors(household.members.map((m) => m.person))
+  const colorOf = (person: string) => colors.get(person) ?? 1
   return (
-    <Panel
+    <EditablePart
       id="membros"
       title={page.members}
-      lead="Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém o perfil e o histórico."
+      edit={page.editMembers}
+      open={refused}
+      state={
+        <MemberFaces household={household} self={self} colorOf={colorOf} />
+      }
     >
-      <ul className="flex flex-col">
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+        Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém
+        o perfil e o histórico.
+      </p>
+      <ul aria-label={page.members} className="flex flex-col">
         <MemberList
           members={household.members}
           row={(member, last) => (
@@ -1484,7 +1368,7 @@ function Members({ household, self }: MembersProps) {
               key={member.person}
               slug={household.household}
               member={member}
-              color={colors.get(member.person) ?? 1}
+              color={colorOf(member.person)}
               self={member.person === self}
               last={last}
             />
@@ -1496,14 +1380,14 @@ function Members({ household, self }: MembersProps) {
       ) : (
         <AddMember household={household} />
       )}
-    </Panel>
+    </EditablePart>
   )
 }
 
 /** "Pôr na Casa": whom, among the Pessoas not in it. */
 function AddMember({ household }: { household: HouseholdPage }) {
   return (
-    <ActionForm
+    <HouseholdForm
       slug={household.household}
       action="por"
       label={page.add}
@@ -1532,7 +1416,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
           </Button>
         </>
       )}
-    </ActionForm>
+    </HouseholdForm>
   )
 }
 
@@ -1543,7 +1427,7 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {page.deleteLead}
       </p>
-      <ActionForm
+      <HouseholdForm
         slug={household.household}
         action="excluir"
         label={page.delete}
@@ -1564,7 +1448,7 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
             />
           </Button>
         )}
-      </ActionForm>
+      </HouseholdForm>
     </FoldRow>
   )
 }
@@ -1593,7 +1477,7 @@ function Manage({
         open={nameRefused}
         rule={false}
       >
-        <ActionForm
+        <HouseholdForm
           slug={household.household}
           action="renomear"
           label={page.rename}
@@ -1613,7 +1497,7 @@ function Manage({
               <RenameSubmit busy={busy} />
             </>
           )}
-        </ActionForm>
+        </HouseholdForm>
       </FoldRow>
       <DeleteRow household={household} />
     </RowMenu>
@@ -1647,13 +1531,16 @@ type HouseholdScreenProps = {
     ComponentProps<typeof HouseholdDefaultsSection>,
     'slug' | 'defaults' | 'hasServices'
   >
-  /** The Coleção and what its forms heard back (#656). */
+  /** What the Coleção's forms heard back (#656). */
   collection?: Omit<
     ComponentProps<typeof HouseholdCollectionSection>,
-    'household'
+    'household' | 'films'
   >
-  /** The Lista da Casa's section (#502), which its route reads apart. */
-  list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
+  /** What the Lista da Casa's heard (#502), and who saw a film of its
+   * search. */
+  list?: Omit<ComponentProps<typeof HouseholdListPanel>, 'household' | 'films'>
+  /** Ajustes técnicos (#2988), in the page's place. */
+  technical?: boolean
   year?: number
   /** Its Estatísticas (#626), which its route reads apart; null when they
    * did not open. */
@@ -1700,192 +1587,135 @@ function HouseholdHead({
   )
 }
 
-/** The Casa's page. `household` is null when the engine cannot run on this
- * server; `self` is the logged-in Dono's Pessoa. */
+/** The Casa's page, or its Ajustes técnicos. `household` is null when the
+ * engine cannot run on this server; `self` is the logged-in Dono's Pessoa. */
 export function HouseholdScreen(props: HouseholdScreenProps) {
-  const { household, refusal } = props
+  const { household, notice, refusal, self } = props
+  if (household === null)
+    return (
+      <Screen title={HOUSEHOLDS.title} back={HOUSEHOLDS_BACK}>
+        <Alert>{HOUSEHOLDS.unavailable}</Alert>
+      </Screen>
+    )
+  if (props.technical)
+    return (
+      <Screen
+        title={HOUSEHOLD_PAGE.technical}
+        back={{
+          href: householdPath(household.household),
+          label: household.name,
+        }}
+      >
+        <HouseholdHead notice={notice} refusal={refusal} />
+        <HouseholdTechnical
+          household={household}
+          self={self}
+          answered={refusal ?? notice}
+        />
+      </Screen>
+    )
   return (
     <Screen
-      title={household === null ? HOUSEHOLDS.title : household.name}
-      lead={
-        household === null
-          ? undefined
-          : page.meta(
-              household.members.length,
-              household.createdBy,
-              shortDate(household.createdOn),
-            )
-      }
-      back={{ href: '/casas', label: page.back }}
-      actions={
-        household === null ? undefined : (
-          <Manage household={household} refusal={refusal} />
-        )
-      }
-    >
-      {household === null ? (
-        <Alert>{HOUSEHOLDS.unavailable}</Alert>
-      ) : (
-        <HouseholdSections {...props} household={household} />
+      wide
+      title={household.name}
+      lead={page.meta(
+        household.members.length,
+        household.createdBy,
+        shortDate(household.createdOn),
       )}
+      back={HOUSEHOLDS_BACK}
+      actions={<Manage household={household} refusal={refusal} />}
+    >
+      <HouseholdHead notice={notice} refusal={refusal} />
+      <div className="flex flex-col gap-section">
+        <HouseholdParts {...props} household={household} />
+        <HouseholdRest {...props} household={household} />
+      </div>
     </Screen>
   )
 }
 
-/** The Acesso compartilhado, folded, with whether it is on (#2135), and
- * the way to connect a TV, which had a panel of its own (#2836). */
-function SharedAccess({
-  household,
-  answered,
-}: {
-  household: HouseholdPage
-  answered: string | undefined
-}) {
-  const { access, tvs } = household
-  return (
-    <QuietSection
-      id="acesso"
-      title="Acesso compartilhado"
-      summary={access.opened ? page.access(access.status) : undefined}
-      anchors={TV_ANCHOR}
-      answered={answered}
-    >
-      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
-        Para escolher um perfil e ver as Prateleiras, use um identificador de 4
-        a 48 letras sem acentos, números ou hífens e uma senha de pelo menos 4
-        caracteres. Salvar encerra os acessos compartilhados anteriores.
-      </p>
-      <HouseholdAccessForm household={household.household} />
-      <AppLink
-        // With no TV there is no Finder TV panel: its address is here.
-        id={tvs?.length === 0 ? 'tvs' : undefined}
-        href="/tv"
-        className={buttonClass({
-          variant: 'quiet',
-          className: 'self-start px-0',
-        })}
-      >
-        Conectar uma TV
-      </AppLink>
-    </QuietSection>
-  )
+const HOUSEHOLDS_BACK = { href: '/casas', label: page.back }
+
+/** The parts of Ajustes técnicos had their addresses on the first page until
+ * #2988: a link saved then still leads to its part. */
+function useOldAddress(slug: string) {
+  const router = useRouter()
+  const hash = useLocation({ select: (location) => location.hash })
+  useEffect(() => {
+    if (/^(acesso|tvs|debrid|deepl|opensubtitles)$/.test(hash))
+      void router.navigate({
+        href: `${householdTechnicalPath(slug)}#${hash}`,
+        replace: true,
+      })
+  }, [router, slug, hash])
 }
 
-const TV_ANCHOR = ['tvs']
+type HouseholdPartsProps = HouseholdScreenProps & { household: HouseholdPage }
 
-/** The two sources of subtitles a Casa may set up, folded. */
-function SubtitleServices({
-  household: { household, deepl, openSubtitles },
-  answered,
-}: {
-  household: HouseholdPage
-  answered: string | undefined
-}) {
-  const { data: status } = useServiceStatus(
-    household,
-    deepl !== null || openSubtitles !== null,
-  )
-  return (
-    <>
-      <QuietSection
-        id="deepl"
-        title={page.deepl}
-        summary={
-          deepl === null
-            ? 'Sem chave do DeepL'
-            : page.deeplConfigured(shortDate(deepl.configuredOn))
-        }
-        answered={answered}
-        refused={status?.deepl?.state === 'refused'}
-      >
-        <HouseholdDeeplSection household={household} deepl={deepl} />
-      </QuietSection>
-      <QuietSection
-        id="opensubtitles"
-        title={OPEN_SUBTITLES.title}
-        summary={
-          openSubtitles === null
-            ? 'Sem conta ligada'
-            : OPEN_SUBTITLES.linked(
-                openSubtitles.username,
-                shortDate(openSubtitles.configuredOn),
-              )
-        }
-        answered={answered}
-        refused={status?.opensubtitles?.state === 'refused'}
-      >
-        <HouseholdOpenSubtitlesSection
-          household={household}
-          account={openSubtitles}
-        />
-      </QuietSection>
-    </>
-  )
-}
-
-function HouseholdAdministration({
+/** Who is in it, what it has and how its Sessões start, two abreast on a
+ * wide screen, then the way to Ajustes técnicos. */
+function HouseholdParts({
   household,
   self,
+  refusal,
   defaults,
-  answered,
-}: Pick<HouseholdScreenProps, 'self' | 'defaults'> & {
-  household: HouseholdPage
-  answered: string | undefined
-}) {
+  collection,
+  list,
+}: HouseholdPartsProps) {
+  const slug = household.household
+  useOldAddress(slug)
+  const refusedBy = (...of: HouseholdRefusal[]) =>
+    refusal !== undefined && of.includes(refusal)
   return (
     <>
-      <Members household={household} self={self} />
-      <SharedAccess household={household} answered={answered} />
-      <HouseholdTvs household={household} self={self} />
+      <div className="flex flex-col gap-section min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-4">
+        <Members
+          household={household}
+          self={self}
+          refused={refusedBy('pessoa', 'quem', 'fora', 'ultimo-dono')}
+        />
+        <HouseholdServicesSection
+          household={slug}
+          services={household.services}
+          refused={refusedBy('servico', 'servicos-fora')}
+        />
+        <HouseholdCollectionSection
+          household={slug}
+          films={household.collection}
+          {...collection}
+        />
+        <HouseholdListPanel
+          household={slug}
+          films={household.wanted}
+          {...list}
+        />
+      </div>
       {defaults && (
         <HouseholdDefaultsSection
-          slug={household.household}
+          slug={slug}
           defaults={household.defaults}
           hasServices={household.services.chosen.length > 0}
           {...defaults}
         />
       )}
-      <HouseholdServicesSection
-        household={household.household}
-        services={household.services}
+      <LinkList
+        items={[
+          {
+            href: householdTechnicalPath(slug),
+            label: HOUSEHOLD_PAGE.technical,
+            hint: technicalLine(household.technical),
+          },
+        ]}
       />
-      <HouseholdDebridSection
-        household={household.household}
-        debrid={household.debrid}
-      />
-      <SubtitleServices household={household} answered={answered} />
     </>
   )
 }
 
-function HouseholdSections({
-  household,
-  self,
-  notice,
-  refusal,
-  defaults,
-  collection,
-  list,
-  stats,
-  year,
-  shows,
-}: HouseholdScreenProps & { household: HouseholdPage }) {
+/** What the Casa did: its series, its Sessões and its Estatísticas. */
+function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
   return (
     <>
-      <HouseholdHead notice={notice} refusal={refusal} />
-      <HouseholdAdministration
-        household={household}
-        self={self}
-        defaults={defaults}
-        answered={refusal ?? notice}
-      />
-      {collection && (
-        <HouseholdCollectionSection
-          household={household.household}
-          {...collection}
-        />
-      )}
-      {list && <HouseholdListPanel household={household.household} {...list} />}
       {shows && <HouseholdShows {...shows} />}
       <HouseholdHistorySection
         household={household.household}
@@ -2318,106 +2148,6 @@ export function ProgramList({
   )
 }
 
-function remoteButton(title: string, run: () => void, key = title) {
-  return (
-    <Button key={key} variant="secondary" onClick={run}>
-      {title}
-    </Button>
-  )
-}
-
-const approvalButton = (title: string) => (
-  <Button type="submit" variant="secondary">
-    {title}
-  </Button>
-)
-
-function deviceApprovals(household: HouseholdPage, self: string, id: string) {
-  const approval = {
-    slug: household.household,
-    holder: self,
-    field: FIELD,
-    submit: approvalButton,
-  }
-  return (
-    <>
-      <ApprovalForm {...approval} id={id} />
-      <ApprovalForm {...approval} id={id} personal={self} />
-      {household.members
-        .filter((member) => !member.owner && member.person !== self)
-        .map((member) => (
-          <ApprovalForm
-            key={member.person}
-            {...approval}
-            id={id}
-            personal={member.person}
-            keeper
-          />
-        ))}
-    </>
-  )
-}
-
-/** The Casa's devices; nothing while it has none. */
-function HouseholdTvs({
-  household,
-  self,
-}: {
-  household: HouseholdPage
-  self: string
-}) {
-  const slug = household.household
-  if (household.tvs?.length === 0) return null
-  return (
-    <Panel id="tvs" title="Finder TV">
-      {household.tvs === null ? (
-        <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
-      ) : (
-        <DeviceList
-          devices={household.tvs}
-          row={({ id, pairedOn, target, name }, suffix, command) => (
-            <div key={id} className="flex flex-col gap-sm">
-              <ValidatedForm
-                action="/tv"
-                submit={tvSubmit}
-                values={{ casa: household.household, tv: command.device }}
-                className="flex flex-wrap items-center justify-between gap-md"
-              >
-                {(busy) => (
-                  <>
-                    <p>
-                      {name ?? (target ? 'TV' : 'Aparelho')} · {suffix} ·
-                      conectado em {shortDate(pairedOn)}
-                    </p>
-                    <Button type="submit" variant="secondary" disabled={busy}>
-                      {target ? 'Desconectar TV' : 'Desconectar aparelho'}
-                    </Button>
-                    {target && (
-                      <BrowserCasting
-                        household={slug}
-                        person={self}
-                        viewer={
-                          household.members.find(
-                            (member) => member.person === self,
-                          )?.name ?? self
-                        }
-                        id={id}
-                        field={FIELD}
-                        button={remoteButton}
-                      />
-                    )}
-                  </>
-                )}
-              </ValidatedForm>
-              {deviceApprovals(household, self, id)}
-            </div>
-          )}
-        />
-      )}
-    </Panel>
-  )
-}
-
 const pairingErrors = {
   codigo: 'O código não vale mais. Confira o código na TV ou peça outro.',
   casa: 'Não foi possível conectar a TV a essa Casa. Confira se você ainda faz parte dela.',
@@ -2527,8 +2257,7 @@ function TvPairingForm({
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
             sugestões de cada pessoa da Casa e registrar filmes e notas em nome
-            dela. Você pode desconectar {phone ? 'o celular' : 'a TV'} na página
-            da Casa.
+            dela. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>
             <BusyLabel

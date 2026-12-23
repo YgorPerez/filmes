@@ -5,7 +5,7 @@ import { loginBack } from '#/content/paths'
 
 describe('Finder shared Casa login', () => {
   const password = 'uma senha da fixture'
-  const saved = '/casas/casa-do-bruno?feito=acesso'
+  const saved = '/casas/casa-do-bruno?ajustes=tecnicos&feito=acesso'
 
   test('a Dono can reset Casa credentials while shared sign-in is throttled on the same IP', async () => {
     const post = householdRequests(useFixture(), '192.0.2.1')

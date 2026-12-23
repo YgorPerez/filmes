@@ -1,6 +1,7 @@
 import { VisibilitySwitch } from './visibility'
 import { shortDate } from './dates'
 import type { ReactNode } from 'react'
+import type { OwnedFilm, WantedFilm } from './household-page'
 import type { PlaybackPreferences } from './settings'
 /** "Bruno, Iara e Teo". */
 const names = (list: readonly string[]) =>
@@ -38,6 +39,7 @@ export const HOUSEHOLDS = {
     meta: (members: number, by: string, on: string) =>
       `${people(members)} · criada por ${by} em ${on}`,
     members: 'Quem está',
+    editMembers: 'Pôr ou tirar pessoas',
     you: 'você',
     lastOwner: 'último Dono',
     remove: 'Tirar',
@@ -269,6 +271,10 @@ export type AdminPage = {
   devices: string[]
   chosen: number[]
   offered: { id: number; name: string }[]
+  /** Its Coleção and Lista da Casa (#2988); null for one that did not
+   * open. */
+  collection: OwnedFilm[] | null
+  wanted: WantedFilm[] | null
   service?: string
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean

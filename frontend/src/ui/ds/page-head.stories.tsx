@@ -6,7 +6,7 @@ import { Panel } from './panel'
 import { ScreenBackLink } from './screen-back-link'
 import { dark, light } from './theme-decorators'
 import { buttonClass } from './button-class'
-import { LinkList } from './fold-row'
+import { LinkList } from './link-list'
 import { Columns } from './stat-tile'
 import { TabBar } from './tab-bar'
 
