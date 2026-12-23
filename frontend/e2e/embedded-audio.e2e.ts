@@ -464,6 +464,7 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
     language: 'de',
     position: 5000,
     remux: true,
+    startsWithin: 15_000,
   })
   await expect(video).toHaveAttribute('src', /^blob:/)
   await listen(video)
@@ -504,6 +505,7 @@ test('an HEVC file in HDR the browser cannot decode plays converted, in the colo
   const video = await playFile(page, 'hdr-tracks.mkv', {
     language: 'de',
     remux: true,
+    startsWithin: 15_000,
   })
   await expect(video).toHaveAttribute('src', /^blob:/)
   await listen(video)
