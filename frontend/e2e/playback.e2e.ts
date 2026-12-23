@@ -1638,7 +1638,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   await expectTitleBeforeEpisodes(page, start)
   await snap(page, info, 'casa-episodes')
   const row = page.locator('[id="tt9050733"]')
-  const more = row.getByRole('button', { name: /^Mais opções/ })
+  const more = row.getByRole('button', { name: /^Mais sobre T2E1/ })
   if (await more.isVisible()) await more.click()
   const mark = row.getByRole('button', { name: 'Vi até aqui' })
   page.once('dialog', async (dialog) => {
@@ -2695,12 +2695,12 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await completeAndRewind(page)
   await page.reload()
   await browseSeason(page, 2)
-  await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await expect(season.getByText('Já visto', { exact: true })).toBeVisible()
   await browseSeason(page, 1)
   await expect(
     page
       .getByRole('list', { name: 'Temporada 1' })
-      .getByText('visto', { exact: true }),
+      .getByText('Já visto', { exact: true }),
   ).toHaveCount(0)
   expect(completions).toEqual(['tt9050733'])
   await browseSeason(page, 2)

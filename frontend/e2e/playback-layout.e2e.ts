@@ -65,6 +65,52 @@ test(
   },
 )
 
+test(
+  'an episode plays in its picture and moves nothing around it',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await keepPositionsInPage(page)
+    await page.goto('/serie/tt9050703')
+    const card = page.locator('[id="tt9050732"]')
+    const start = card.getByRole('button', { name: 'Reproduzir T1E2' })
+    await reactHydrated(start)
+    await start.scrollIntoViewIfNeeded()
+    await snap(page, info, 'episode-card')
+    // Against the card's own top: the page may scroll to the video.
+    const around = () =>
+      card.evaluate((li) => {
+        const at = li.getBoundingClientRect()
+        const picture = li
+          .querySelector('video, button[aria-label^="Reproduzir"]')!
+          .getBoundingClientRect()
+        return [
+          picture.left - at.left,
+          picture.top - at.top,
+          picture.width,
+          picture.height,
+          li.querySelector('h3')!.getBoundingClientRect().top - at.top,
+          at.height,
+          li.closest('ul')!.getBoundingClientRect().height,
+        ].map(Math.round)
+      })
+    const before = await around()
+    await start.click()
+    const video = page.getByLabel('Reprodução de T1E2')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    expect(await around()).toEqual(before)
+    await snap(page, info, 'episode-card-playing')
+    const whole = () => page.evaluate(() => Boolean(document.fullscreenElement))
+    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+    await expect.poll(whole).toBe(true)
+    await page.getByRole('button', { name: 'Sair da tela cheia' }).press('f')
+    await expect.poll(whole).toBe(false)
+    await expect.poll(around).toEqual(before)
+  },
+)
+
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
   page,
 }, info) => {

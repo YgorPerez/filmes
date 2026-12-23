@@ -206,6 +206,7 @@ const episode = (season: number, number: number): Episode => ({
   code: `T${season}:E${number}`,
   title: TITLES[(number - 1 + season) % TITLES.length]!,
   synopsis: SYNOPSES[number % SYNOPSES.length],
+  runtime: 28 + number,
   playable: true,
 })
 

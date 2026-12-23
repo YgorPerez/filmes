@@ -7,6 +7,8 @@ import {
   titleShortcuts,
   showAction,
   seasonFor,
+  seasonStart,
+  earlierEpisodes,
   breakdownLines,
   offerGroups,
   type WatchOffers,
@@ -162,6 +164,21 @@ await test('browse a long series from the interruption, next episode or first se
     8,
   )
   assert.equal(seasonFor(seasons)?.number, 1)
+})
+
+await test('a season opens on the episode she stopped in, else on her next one', () => {
+  const episodes = [1, 2, 3, 4].map((n) => ({
+    episode: String(n),
+    code: 'T1E' + n,
+  }))
+  assert.equal(seasonStart(episodes, { next: 'T1E3' }), 2)
+  assert.equal(seasonStart(episodes, { interrupted: '2', next: 'T1E3' }), 1)
+  // Another season, a show she finished, and nobody watching.
+  assert.equal(seasonStart(episodes, { interrupted: '9', next: 'T2E1' }), 0)
+  assert.equal(seasonStart(episodes, { next: null }), 0)
+  assert.equal(seasonStart(episodes), 0)
+  assert.equal(earlierEpisodes(1), 'Ver o episódio anterior')
+  assert.equal(earlierEpisodes(3), 'Ver os 3 episódios anteriores')
 })
 
 await test('an action and its undo are one button, so the focus stays on it (#2884)', () => {

@@ -1,12 +1,14 @@
 import { Button } from './ds/button'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  earlierEpisodes,
+  hideEarlier,
   seasonFor,
   seasonLabel,
-  synopsisLabel,
+  seasonStart,
 } from '@filmes/finder/title-page'
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
-import { Icon, PlayIcon } from './ds/icons'
+import { Icon } from './ds/icons'
 
 export type Preview = {
   episode: string
@@ -14,6 +16,7 @@ export type Preview = {
   code: string | null
   still?: string
   synopsis?: string
+  runtime?: number | null
 }
 
 function useSeasonDetails(
@@ -21,7 +24,10 @@ function useSeasonDetails(
   season: number | undefined,
   access: boolean | SeasonSelection,
 ) {
-  const [details, setDetails] = useState<ReadonlyMap<string, Preview>>()
+  const [read, setRead] = useState<{
+    season: number
+    rows: ReadonlyMap<string, Preview>
+  }>()
   useEffect(() => {
     if (season === undefined || !access) return
     const household = access === true ? undefined : access
@@ -29,17 +35,21 @@ function useSeasonDetails(
     void readSeason({ data: { show, season, household } }).then(
       (rows) => {
         if (!controller.signal.aborted)
-          setDetails(new Map(rows.map((e) => [e.episode, e])))
+          setRead({ season, rows: new Map(rows.map((e) => [e.episode, e])) })
       },
       () => {
-        if (!controller.signal.aborted) setDetails(undefined)
+        if (!controller.signal.aborted) setRead({ season, rows: new Map() })
       },
     )
     return () => {
       controller.abort()
     }
   }, [show, season, access])
-  return details
+  return {
+    rows: read?.rows,
+    // A visitor's are never read.
+    settled: !access || read?.season === season,
+  }
 }
 
 export function useSeason<
@@ -81,13 +91,66 @@ export function useSeason<
     seasons: seasons.filter(
       (s) => s === chosen || s.episodes.some((e) => e.episode === playing),
     ),
-    list: (number: number, children: ReactNode) => (
-      <div key={number} hidden={number !== season}>
-        <ul aria-label={'Temporada ' + number}>{children}</ul>
-      </div>
-    ),
-    preview: (episode: Preview) => details?.get(episode.episode) ?? episode,
+    list: (number: number, children: ReactNode) => {
+      const episodes = seasons.find((s) => s.number === number)?.episodes ?? []
+      return (
+        <div key={number} hidden={number !== season}>
+          <SeasonList
+            number={number}
+            start={seasonStart(episodes, { interrupted, next })}
+            playing={episodes.findIndex((e) => e.episode === playing)}
+          >
+            {children}
+          </SeasonList>
+        </div>
+      )
+    },
+    preview: (episode: Preview) =>
+      details.rows?.get(episode.episode) ?? episode,
+    /** The stills and synopses of the season she reads came, or never will. */
+    settled: details.settled,
   }
+}
+
+/** The cards of a season from `start` on, so the one to play is the first in
+ * view (#2976), and the ones before it behind a button. Where it starts holds
+ * while the season is open: a card must not leave from over the one playing. */
+function SeasonList({
+  number,
+  start,
+  playing,
+  children,
+}: {
+  number: number
+  start: number
+  /** The place of the episode playing, -1 with none here. */
+  playing: number
+  children: ReactNode
+}) {
+  const [from, setFrom] = useState(start)
+  const [open, setOpen] = useState(false)
+  if (playing >= 0 && playing < from) setFrom(playing)
+  return (
+    <div className="flex flex-col items-start gap-group">
+      {from > 0 && (
+        <Button
+          type="button"
+          variant="quiet"
+          className="-ms-2"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? hideEarlier : earlierEpisodes(from)}
+        </Button>
+      )}
+      <ul
+        aria-label={'Temporada ' + number}
+        className="flex w-full flex-col gap-section"
+      >
+        {Children.toArray(children).slice(open ? 0 : from)}
+      </ul>
+    </div>
+  )
 }
 
 type SelectorProps = {
@@ -174,124 +237,5 @@ function Selector({ seasons, current, select }: SelectorProps) {
         </div>
       )}
     </div>
-  )
-}
-
-/** An episode's still beside its title; without one, the tone alone. The
- * title says the code, once. */
-export function EpisodePreview({
-  item,
-  image,
-  status,
-  playable = true,
-  children,
-}: {
-  item: Preview
-  image?: string | null
-  status?: string | null
-  /** It plays here, so the still says so. */
-  playable?: boolean
-  children?: ReactNode
-}) {
-  return (
-    <div className="@container w-full min-w-0">
-      <div className="flex flex-col gap-3 @min-[320px]:flex-row">
-        <Still urls={[item.still, image]} playable={playable} />
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1 wrap-anywhere">
-          <h3 className="text-title-s">
-            {item.code && item.code + ' · '}
-            {item.title}
-          </h3>
-          {status && (
-            <span className="text-title-s text-brand-ink">{status}</span>
-          )}
-          {children}
-          <EpisodeSynopsis item={item} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** The first of `urls` that loads. */
-function Still({
-  urls,
-  playable,
-}: {
-  urls: readonly (string | null | undefined)[]
-  playable: boolean
-}) {
-  const [failed, fail] = useState<ReadonlySet<string>>(new Set())
-  const [loaded, setLoaded] = useState<string>()
-  const src = urls.find((url) => url && !failed.has(url))
-  return (
-    <div
-      aria-hidden="true"
-      className="relative flex aspect-video w-full shrink-0 items-center justify-center self-start overflow-hidden rounded-sm bg-sunken text-fg-2 @min-[320px]:w-[108px]"
-    >
-      {!playable && <Icon name="film" size={24} />}
-      {src && (
-        <img
-          key={src}
-          alt=""
-          loading="lazy"
-          className="absolute inset-0 size-full object-cover"
-          style={{ opacity: loaded === src ? 1 : 0 }}
-          src={src}
-          onLoad={() => setLoaded(src)}
-          onError={() => fail(new Set([...failed, src]))}
-        />
-      )}
-      {playable && (
-        <span className="relative flex size-8 items-center justify-center rounded-full bg-canvas text-fg">
-          <PlayIcon />
-        </span>
-      )}
-    </div>
-  )
-}
-
-function EpisodeSynopsis({ item }: { item: Preview }) {
-  const [expanded, expand] = useState(false)
-  const [overflow, measure] = useState(false)
-  const text = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    const node = text.current
-    if (!item.synopsis || !node || expanded) return
-    const observer = new ResizeObserver(() =>
-      measure(node.scrollHeight > node.clientHeight),
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [expanded, item.synopsis])
-  return (
-    item.synopsis && (
-      <>
-        <p
-          ref={text}
-          className={
-            'text-body-m text-fg-2 ' + (expanded ? '' : 'line-clamp-2')
-          }
-        >
-          {item.synopsis}
-        </p>
-        {overflow && (
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-12"
-            aria-expanded={expanded}
-            aria-label={
-              (expanded ? 'Recolher' : 'Ler') +
-              ' sinopse de ' +
-              (item.code ?? item.title)
-            }
-            onClick={() => expand(!expanded)}
-          >
-            {synopsisLabel(expanded)}
-          </Button>
-        )}
-      </>
-    )
   )
 }

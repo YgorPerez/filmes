@@ -4,7 +4,7 @@ import { Choice, label } from './access'
 import type { Episode, Season } from './client'
 import { DownloadAction } from './downloads'
 import { BackLink } from './page-parts'
-import { PhoneEpisode, SeasonSelector } from './phone-episodes'
+import { PhoneEpisode, SeasonCards, SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
 import { EpisodePicker } from './screens'
 import { ScreenFrame } from './story-screen'
@@ -24,9 +24,11 @@ import {
   titleClient,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
+import { cardInfo } from './title-card'
 import {
   chooseEpisode,
   seasonFor,
+  seasonStart,
   showAction,
   type ShowProgressView,
 } from './title-page'
@@ -138,49 +140,61 @@ function Episodes({
         seasons={[chosen]}
         resume={INTERRUPTED.episode}
         season={(number, rows) => (
-          <View key={number} style={{ gap: 8 }}>
+          <View key={number} className="gap-group">
             <SeasonSelector
               seasons={SEASONS}
               chosen={chosen}
               select={setCurrent}
               download={download(chosen)}
             />
-            {rows}
+            <SeasonCards
+              key={number}
+              start={
+                viewer &&
+                seasonStart(chosen.episodes, {
+                  interrupted: INTERRUPTED.episode,
+                  next: viewer.next,
+                })
+              }
+            >
+              {rows}
+            </SeasonCards>
           </View>
         )}
         row={(item, resumed) => {
           const watched = progress.watched.includes(item.episode)
           const next = viewer ? viewer.next === item.code : resumed
-          const mark =
-            !watched &&
-            (next ? (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={`Vi até aqui, ${item.code}, ${progress.name}`}
-                onPress={press}
-              >
-                <Text className={label}>Vi até aqui</Text>
-              </Choice>
-            ) : (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={'Mais sobre ' + item.code}
-                onPress={press}
-              >
-                <Text className={label}>•••</Text>
-              </Choice>
-            ))
+          const mark = !watched && next && (
+            <Choice
+              quiet
+              compact
+              accessibilityLabel={`Vi até aqui, ${item.code}, ${progress.name}`}
+              onPress={press}
+            >
+              <Text className={label}>Vi até aqui</Text>
+            </Choice>
+          )
+          const menu = !watched && !next && (
+            <Choice
+              quiet
+              compact
+              accessibilityLabel={'Mais sobre ' + item.code}
+              onPress={press}
+            >
+              <Text className={label}>•••</Text>
+            </Choice>
+          )
           return (
             <PhoneEpisode
               key={item.episode}
               preferred={false}
               item={item.number % 2 ? item : { ...item, still: FILM.backdrop! }}
+              seriesImage={SHOW.backdrop}
               watched={watched}
-              resumed={resumed}
+              percent={resumed && resume ? cardInfo(resume).percent : 0}
               next={next}
               mark={mark}
+              menu={menu}
               position={resumed ? INTERRUPTED.position : undefined}
               play={press}
               download={download(item)}

@@ -8,15 +8,17 @@ import { confirmEpisodes, episodeCounts } from './episode-marks'
 import { type ViewNode } from './native-refs'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
-import { PhoneEpisode, SeasonSelector } from './phone-episodes'
+import { PhoneEpisode, SeasonCards, SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
 import { ask } from './question'
 import { EpisodePicker } from './screens'
 import { useShowProgress } from './show-progress'
 import { theme } from './theme'
+import { cardInfo, type CardProgress } from './title-card'
 import {
   showAction,
   seasonFor,
+  seasonStart,
   chooseEpisode,
   caughtUpLabel,
   type ShowProgressView,
@@ -50,7 +52,7 @@ export function ShowEpisodes({
   actions: ReactNode
   show: string
   seriesImage?: string | null
-  resume?: { episode?: Episode; position: number }
+  resume?: CardProgress & { episode?: Episode; position: number }
   paired?: (season: number, episodeId?: string) => ReactNode
   download: (target: Season | Episode) => ReactNode
   initialAttendees: string[]
@@ -206,6 +208,14 @@ export function ShowEpisodes({
     chosen.episodes.find((e) => e.episode === interrupted) ??
     chosen.episodes.find((e) => e.code === viewer?.next) ??
     chosen.episodes[0]
+  // A code she looked for is in sight, wherever she is in the show.
+  const found = chosen.episodes.findIndex((e) => e.code === lookupCode)
+  const start = viewer
+    ? Math.min(
+        seasonStart(chosen.episodes, { interrupted, next: viewer.next }),
+        found < 0 ? chosen.episodes.length : found,
+      )
+    : undefined
   const focus = episodesFocus(step, !!primary)
   return (
     <>
@@ -309,7 +319,7 @@ export function ShowEpisodes({
         seasons={[chosen]}
         resume={interrupted}
         season={(_, rows) => (
-          <View style={{ gap: 8 }}>
+          <View className="gap-group">
             <SeasonSelector
               seasons={seasons}
               chosen={chosen}
@@ -324,7 +334,9 @@ export function ShowEpisodes({
                 </>
               }
             />
-            {rows}
+            <SeasonCards key={chosen.number} start={start}>
+              {rows}
+            </SeasonCards>
           </View>
         )}
         row={(item, resumed) => {
@@ -332,50 +344,47 @@ export function ShowEpisodes({
           const undo = history.undo === item.episode
           const next = viewer ? viewer.next === item.code : resumed
           const count = counts.get(item.episode) ?? 0
-          const mark =
-            progress &&
-            !history.busy &&
-            !history.failed &&
-            (undo || !watched) &&
-            (!undo && !next && menu !== item.episode ? (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={'Mais sobre ' + item.code}
-                onPress={() => setMenu(item.episode)}
-              >
-                <Text className={label}>•••</Text>
-              </Choice>
-            ) : (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={
-                  (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
-                  item.code +
-                  ', ' +
-                  progress.name
+          const marks =
+            progress && !history.busy && !history.failed && (undo || !watched)
+          const folded = !undo && !next && menu !== item.episode
+          const more = marks && folded && (
+            <Choice
+              quiet
+              compact
+              accessibilityLabel={'Mais sobre ' + item.code}
+              onPress={() => setMenu(item.episode)}
+            >
+              <Text className={label}>•••</Text>
+            </Choice>
+          )
+          const mark = marks && !folded && (
+            <Choice
+              quiet
+              compact
+              accessibilityLabel={
+                (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
+                item.code +
+                ', ' +
+                progress.name
+              }
+              onPress={() => {
+                setCurrent(item.season)
+                const change = () => {
+                  setMenu(undefined)
+                  void history.change(item.episode)
                 }
-                onPress={() => {
-                  setCurrent(item.season)
-                  const change = () => {
-                    setMenu(undefined)
-                    void history.change(item.episode)
-                  }
-                  if (undo || count <= 1) change()
-                  else
-                    ask({
-                      title: 'Vi até aqui',
-                      text: confirmEpisodes(progress.name, count),
-                      answers: [{ text: 'Confirmar', onPress: change }],
-                    })
-                }}
-              >
-                <Text className={label}>
-                  {undo ? 'Desfazer' : 'Vi até aqui'}
-                </Text>
-              </Choice>
-            ))
+                if (undo || count <= 1) change()
+                else
+                  ask({
+                    title: 'Vi até aqui',
+                    text: confirmEpisodes(progress.name, count),
+                    answers: [{ text: 'Confirmar', onPress: change }],
+                  })
+              }}
+            >
+              <Text className={label}>{undo ? 'Desfazer' : 'Vi até aqui'}</Text>
+            </Choice>
+          )
           return (
             <PhoneEpisode
               key={item.episode}
@@ -384,9 +393,10 @@ export function ShowEpisodes({
               item={details?.get(item.episode) ?? item}
               seriesImage={seriesImage}
               watched={watched}
-              resumed={resumed}
+              percent={resumed && resume ? cardInfo(resume).percent : 0}
               next={next}
               mark={mark}
+              menu={more}
               position={resumed ? resume?.position : undefined}
               play={() => play(item, attendees)}
               download={

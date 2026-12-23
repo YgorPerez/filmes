@@ -472,6 +472,31 @@ export function seasonFor<
   )
 }
 
+/** Where an open season's cards start (#2976): at the episode she stopped in,
+ * else at her next one, so the first card is the one to play. The ones before
+ * it wait behind `earlierEpisodes`. */
+export function seasonStart(
+  episodes: readonly { episode: string; code: string | null }[],
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  const stopped = episodes.findIndex((e) => e.episode === viewer?.interrupted)
+  if (stopped >= 0) return stopped
+  const next = viewer?.next
+  return next
+    ? Math.max(
+        0,
+        episodes.findIndex((e) => e.code === next),
+      )
+    : 0
+}
+
+export const earlierEpisodes = (count: number) =>
+  count === 1
+    ? 'Ver o episódio anterior'
+    : `Ver os ${count} episódios anteriores`
+
+export const hideEarlier = 'Recolher os anteriores'
+
 export const seasonLabel = (number: number) =>
   'Escolher temporada. Temporada ' + number
 export const synopsisLabel = (expanded: boolean) =>

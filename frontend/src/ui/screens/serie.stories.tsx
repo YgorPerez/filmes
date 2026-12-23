@@ -30,7 +30,7 @@ export const ComFonte: StoryObj<typeof FilmScreen> = {
       viewerProgress: { watched: ['tt9000711'], next: 'T1E2' },
     },
   },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(
       canvas.getByRole('button', { name: 'Assistir T1E2' }),
     ).toBeVisible()
@@ -38,11 +38,17 @@ export const ComFonte: StoryObj<typeof FilmScreen> = {
     await expect(canvasElement.querySelectorAll('main .bg-brand')).toHaveLength(
       1,
     )
-    // An episode's still sits beside its title, on the phone too.
-    const title = canvas.getByRole('heading', { name: 'T1E2 · Episódio 2' })
-    const still = title.parentElement!.previousElementSibling!
-    await expect(still.getBoundingClientRect().right).toBeLessThan(
-      title.getBoundingClientRect().left,
+    // The one to play is the first card in view, its picture over its name.
+    const [card] = canvas.getAllByRole('listitem').filter((item) => item.id)
+    await expect(card).toHaveTextContent(/T1E2 · Episódio 2.*A seguir/)
+    await expect(
+      canvas.queryByRole('heading', { name: 'T1E1 · Episódio 1' }),
+    ).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Ver o episódio anterior' }),
     )
+    await expect(
+      canvas.getByRole('heading', { name: 'T1E1 · Episódio 1' }),
+    ).toBeVisible()
   },
 }
