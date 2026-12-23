@@ -467,21 +467,25 @@ async function rateFromResults(
     if (route.request().method() === 'POST') await route.abort()
     else await route.continue()
   })
-  await scale.getByRole('button', { name: 'Nota 8' }).click()
+  await scale
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   await expect(
     page.getByText('Não foi possível confirmar a nota.'),
   ).toBeVisible()
   await page.unroute('**/*')
-  const retry = scale.getByRole('button', { name: 'Nota 8' })
+  const retry = scale.getByRole('button', {
+    name: '4 de 5 estrelas',
+    exact: true,
+  })
   if (info.project.name === 'mobile') await retry.tap()
   else await retry.press('Enter')
   await expect(scale).toHaveCount(0)
   await expect(poster).toBeFocused()
   await poster.click()
-  await expect(scale.getByRole('button', { name: 'Nota 8' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(
+    scale.getByRole('button', { name: '4 de 5 estrelas', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await choose('Concluir · Iara')
   await expect(page).toHaveURL(address)

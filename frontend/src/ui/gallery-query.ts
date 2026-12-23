@@ -1,7 +1,7 @@
 import { saveEdit } from '#/content/edits'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
-import { ratingText } from './ds/nota'
+import { starsLabel } from '@filmes/finder/stars'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
   nominateFromGallerySubmit,
@@ -335,6 +335,10 @@ const notes = (n: number) => (n === 1 ? '1 nota' : `${n} notas`)
  * "no gosto" (#941), as people say it (#1364). */
 const tasteOf = (self: boolean) => (self ? 'no seu gosto' : 'no gosto')
 
+/** A digit key's Nota, as it is stored: 1 to 5 stars. */
+export const digitRating = (key: string) =>
+  /^[1-5]$/.test(key) ? Number(key) * 2 : null
+
 export const GALLERY_RATING = {
   title: 'Dar notas',
   /** The shelf that opens the Sagas picker (#1508). */
@@ -344,7 +348,7 @@ export const GALLERY_RATING = {
   /** The Sagas shelf's lead (#1558). */
   sagasLead: 'Escolha uma saga e marque o que você viu.',
   /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
-  keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
+  keys: 'No teclado, as teclas 1 a 5 dão as estrelas, e as setas andam de meia em meia.',
   /** Whose taste, for another Pessoa; her own page is just "Dar notas"
    * (#1558): "Avaliando o seu gosto" read as a judgment of her taste. */
   as: (name: string) => `Avaliando como ${name}`,
@@ -358,7 +362,6 @@ export const GALLERY_RATING = {
   /** Before the film's title in the strip's heading, for the screen
    * reader: the dialog's name is the heading, "Nota de <título>" (#1600). */
   stripLead: 'Nota de',
-  ratingOf: (n: number) => `Nota ${n}`,
   notSeen: 'Não vi',
   /** A Já vi without a Nota (#1977). */
   seenNoRating: 'Vi sem nota',
@@ -542,11 +545,11 @@ export const GALLERY = {
   /** The next page did not come. */
   moreFailed: 'Não deu para trazer mais filmes.',
   retry: 'Tentar de novo',
-  /** The poster's button that opens the 1–10 strip. */
+  /** The poster's button that opens the strip of stars. */
   seenButton: (title: string, mark: number | 'seen' | null) =>
     mark === null
       ? `Já vi ${title}`
-      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${ratingText(mark)}`}`,
+      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${starsLabel(mark)}`}`,
   /** The ⋯ menu's row that opens the strip (#2718). */
   seenAction: 'Já vi',
   undo: 'Desfazer',

@@ -1081,21 +1081,6 @@ function KeepersFold({
   )
 }
 
-// The mark of the rating screens (#148): a Nota on the orange disc of the chosen Nota. The Força's dots are
-// `StrengthMark` (`ds/evidence-line.tsx`, #1216).
-
-/** A Nota already given, on the orange disc of the chosen Nota. */
-export function RatingDisc({ children }: { children: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-grid size-9 shrink-0 place-items-center rounded-round bg-sticker-orange font-display text-rating-disc text-on-sticker tabular-nums"
-    >
-      {children}
-    </span>
-  )
-}
-
 // The taste analysis on the Pessoa page (#404), next to her Notas and the prediction error: the genres, directors,
 // actors and decades she rates above her own median, each a fold with the films and Notas behind it; the first five
 // open, the rest behind "Ver todos" (#1364).

@@ -36,10 +36,9 @@
   --color-case-edge: #17181b;
   --color-case-ink-2: #b9bec7;
   --color-shelf-label: #f7f7f2;
-  /* The four stickers, one role each (The Four Stickers Rule); their text
+  /* The sticker, and the text on it and on the ClassInd badges, which
    * is always `on-sticker` (The Sticker Ink Rule). */
   --color-on-sticker: #121417;
-  --color-sticker-orange: #ff7a1a;
   --color-sticker-yellow: #ffd23f;
   /* The bars of a chart: the room's second text, a quiet neutral at 3:1
    * or more on the room. Velvet is what she chose or will do, and a page
@@ -124,8 +123,6 @@
   --text-avatar: 11px;
   --text-avatar--font-weight: 700;
   /* The Nota already given, in the orange disc of the rating screen. */
-  --text-rating-disc: 15px;
-  --text-rating-disc--font-weight: 800;
   /* Permanent Marker (`font-hand`): short phrases only (The Hand Is Short
    * Rule). "Falta contar como foi". */
   --text-hand-large: 19px;
