@@ -105,7 +105,6 @@ class Start {
     })
     if (!(await reading) || refused || this.stopped) return
     const read = await this.read()
-    if (read && !read.needed) this.plays(read.track)
     if (!read?.needed || refused || this.stopped) return
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
@@ -127,6 +126,7 @@ class Start {
     // A browser without the picture's decoder may play the sound alone.
     const needed =
       track !== file.tracks[0] || track.converts || file.pictureConverts
+    if (!needed) this.plays(track.id)
     return { track: track.id, needed }
   }
 

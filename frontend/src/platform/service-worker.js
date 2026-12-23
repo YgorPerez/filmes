@@ -34,11 +34,7 @@ self.addEventListener('message', (event) => {
     return
   }
   if (event.data?.type === 'finder-video-said') {
-    const video = videos.get(event.source?.id)
-    const held = video?.url === event.data.url
-    event.ports[0]?.postMessage(
-      held ? (video.answered ? 'answered' : 'idle') : 'none',
-    )
+    sayVideo(event)
     return
   }
   if (event.data === 'finder-slow') {
@@ -327,6 +323,13 @@ function registerVideo({ source, data }) {
   if (!data.scope || !/^[a-f0-9]{64}$/.test(data.fileId)) return
   if (videos.size >= 64) videos.delete(videos.keys().next().value)
   videos.set(source.id, data)
+}
+
+/** What this worker did with the file of a play that failed (#2926). */
+function sayVideo({ source, data, ports }) {
+  const video = videos.get(source.id)
+  const held = video?.url === data.url
+  ports[0].postMessage(held ? (video.answered ? 'answered' : 'idle') : 'none')
 }
 
 const VIDEO = 'finder-video-v1'

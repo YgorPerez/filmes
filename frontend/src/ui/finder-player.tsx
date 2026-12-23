@@ -10,7 +10,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useEffectEvent,
   useRef,
   Fragment,
   useState,
@@ -610,9 +609,10 @@ function chooseFileTrack(
   audio: AudioOptions,
   video: HTMLVideoElement | null,
   embedded: EmbeddedAudio,
+  heard: PlayerControls['audioChosen'],
 ) {
   if (value.startsWith(EMBEDDED))
-    return embedded.choose(Number(value.slice(EMBEDDED.length)))
+    return embedded.choose(Number(value.slice(EMBEDDED.length)), heard)
   if ((audio?.options.length ?? 0) <= 1) return
   audio?.setValue(value)
   const list = (video as { audioTracks?: EventTarget } | null)?.audioTracks
@@ -662,7 +662,7 @@ function useAudioGroup(
         return void player.chooseSource(other.first.next, other.language)
       player.vlc?.dismiss()
       if (player.pending) player.stopRecovery(false)
-      chooseFileTrack(value, audio, video, embedded)
+      chooseFileTrack(value, audio, video, embedded, player.audioChosen)
     },
   }
 }
@@ -2047,6 +2047,21 @@ type WorkerFile = {
   note: PlayerControls['note']
 }
 
+/** Whether the page may read the link, as the service worker's cache needs. */
+async function pageReads(
+  { href }: URL,
+  { note }: WorkerFile,
+  signal: AbortSignal,
+) {
+  const { readable, status = 0 } = await readLink(href, signal)
+  const ok = status >= 200 && status < 300
+  if (signal.aborted) return ok
+  const reason = readable ? 'readable' : 'unreadable'
+  note({ step: 'link', reason, status })
+  if (!ok) note({ step: 'cache', reason: 'left_out' })
+  return ok
+}
+
 /** Starts once the service worker knows the file, or at once when it has
  * nothing to do with it; gives what cancels a start still waiting. The
  * browser reads a link the page may not read by itself from its first byte:
@@ -2061,7 +2076,7 @@ function afterWorker(file: WorkerFile, start: () => void) {
     !fileId ||
     (outside && (unreadable || resolved.protocol !== 'https:'))
   ) {
-    if (worker) note({ step: 'cache', reason: 'left_out' })
+    note({ step: 'cache', reason: 'left_out' })
     start()
     return () => undefined
   }
@@ -2093,17 +2108,10 @@ function afterWorker(file: WorkerFile, start: () => void) {
     }
   }
   if (outside)
-    void readLink(resolved.href, signal).then(({ readable, status }) => {
+    void pageReads(resolved, file, signal).then((ok) => {
       if (signal.aborted) return
-      note({
-        step: 'link',
-        reason: readable ? 'readable' : 'unreadable',
-        status,
-      })
-      // The worker's cache needs to read it as the page does.
-      if (status && status >= 200 && status < 300) return register()
-      note({ step: 'cache', reason: 'left_out' })
-      start()
+      if (ok) register()
+      else start()
     })
   else register()
   return () => left.abort()
@@ -2420,11 +2428,6 @@ function Skin(props: Props & StyledChoice) {
   const playing = usePlaying(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
-  const { outcome } = embedded
-  const audioChosen = useEffectEvent(player.audioChosen)
-  useEffect(() => {
-    if (outcome) audioChosen(outcome.language, outcome.failed)
-  }, [outcome])
   useEffect(() => {
     if (!preview) reveal(frame)
   }, [frame, preview])
