@@ -1,46 +1,24 @@
-import { useState, type ComponentType, type ReactNode } from 'react'
-import { SHELL } from './came-from'
-
-type Who = {
-  /** The profiles in use on a Casa's browser. */
-  watchers: readonly string[]
-  /** A child chosen on a Session's link, whom the server cannot tell. */
-  child?: boolean
-}
-
-export type ReportSheetProps = Who & { onClose: () => void }
-
-type LoadSheet = () => Promise<{
-  ReportSheet: ComponentType<ReportSheetProps>
-}>
-
-let loadSheet: LoadSheet | undefined
-
-/** `__root.tsx` names the sheet (`report-problem.tsx`), which loads when the
- * button is pressed: the sheet has buttons and links of its own, and they
- * would import this file back. */
-export function sheetOfReport(load: LoadSheet) {
-  loadSheet = load
-}
+import { useState, type ReactNode } from 'react'
+import { loadReportSheet, REPORT, type Reporter } from './report-sheet'
 
 /** "Relatar problema" (#2928): the last thing of every page's frame, and in
- * the player's Opções. Every page loads this one: not compiled, it is half the size, and it draws
- * a button. */
+ * the player's Opções. Every page loads this one: not compiled, it is
+ * half the size, and it draws a button. */
 export function ReportProblem({
   className = 'mx-auto mt-auto min-h-11 px-4 font-ui text-caption text-fg-2 underline underline-offset-3 hover:text-fg',
   onPress,
-  children = SHELL.report,
+  children = REPORT,
   ...who
 }: {
   className?: string
   onPress?: () => void
   children?: ReactNode
-} & Partial<Who>) {
+} & Partial<Reporter>) {
   'use no memo'
   const [sheet, setSheet] = useState<ReactNode>()
   const open = () => {
     onPress?.()
-    void loadSheet?.().then(
+    void loadReportSheet().then(
       ({ ReportSheet }) =>
         setSheet(
           <ReportSheet

@@ -1,5 +1,5 @@
 import type { FailureReport } from '@filmes/engine'
-import { playingNow } from '@filmes/finder/failure-report'
+import { playingNow, type Failure } from '@filmes/finder/failure-report'
 import {
   sendByButton,
   siteReport,
@@ -13,9 +13,8 @@ import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
 import SheetDialog from './ds/sheet-dialog'
-import { SHELL } from './came-from'
-import type { ReportSheetProps } from './report-button'
 import { Facts, FileFacts, Steps } from './report-facts'
+import { REPORT, type ReportSheetProps } from './report-sheet'
 import { whatFacts, whereFacts } from './report-values'
 
 // The sheet of "Relatar problema" (#2928), which its button (`ReportProblem`, `report-button.tsx`) loads when pressed.
@@ -23,7 +22,7 @@ import { whatFacts, whereFacts } from './report-values'
 // reports does not hold it. On a Perfil infantil, which only the server knows, it takes no text and no image.
 
 const COPY = {
-  title: SHELL.report,
+  title: REPORT,
   lead: 'Mande o que está acontecendo agora, para a gente repetir e consertar.',
   text: 'O que aconteceu?',
   textHint: 'Se quiser. Não escreva senha nem chave.',
@@ -55,7 +54,7 @@ function happening(route: string | undefined) {
       ? '/entrar'
       : // An index route ends in a slash: `/filme/$id/`.
         route?.replace(/(?<=.)\/$/, '')
-  const failure = { operation: 'page' as const, code: 'reported', page }
+  const failure: Failure = { operation: 'page', code: 'reported', page }
   // Nothing about a file of her own leaves, its title included.
   if (play === null) return [failure, []] as const
   const film = /\btt\d{7,10}\b/.exec(location.href)?.[0]
@@ -99,15 +98,20 @@ function useOwnKeys(box: RefObject<HTMLDivElement | null>) {
   }, [box])
 }
 
+/** The title as the page names it, for her to read; the report says its id. */
+const titleHere = (film: string | undefined) =>
+  film && (document.querySelector('h1')?.textContent || film)
+
 function useReport(
   who: readonly string[],
   hers: { text?: string; image?: string },
 ) {
   const router = useRouter({ warn: false })
-  const [{ watchers, report }] = useState(() => {
+  const [{ watchers, report, title }] = useState(() => {
     const [failure, playing] = happening(router?.state.matches.at(-1)?.routeId)
     return {
       watchers: playing.length > 0 ? playing : who,
+      title: titleHere(failure.film),
       report: siteReport(
         import.meta.env.FINDER_VERSION,
         failure,
@@ -129,7 +133,7 @@ function useReport(
     setState(status === 204 ? 'sent' : 'open')
     if (status !== 204) setProblem(status === 429 ? COPY.busy : COPY.failed)
   }
-  return { report, words, state, problem, send }
+  return { report, title, words, state, problem, send }
 }
 
 export function ReportSheet({
@@ -139,7 +143,7 @@ export function ReportSheet({
 }: ReportSheetProps) {
   const [text, setText] = useState('')
   const [image, setImage] = useState<string>()
-  const { report, words, state, problem, send } = useReport(
+  const { report, title, words, state, problem, send } = useReport(
     watchers,
     child ? {} : { text: text.trim() || undefined, image },
   )
@@ -159,13 +163,11 @@ export function ReportSheet({
               {COPY.close}
             </Button>
           ) : (
-            <Button
-              size="lg"
-              disabled={words === undefined || state === 'sending'}
-              onClick={() => void send()}
-            >
-              {state === 'sending' ? COPY.sending : COPY.send}
-            </Button>
+            <SendButton
+              busy={state === 'sending'}
+              ready={words !== undefined}
+              send={send}
+            />
           )
         }
       >
@@ -186,7 +188,7 @@ export function ReportSheet({
                 <ImageField image={image} change={setImage} />
               </>
             )}
-            <WhatGoes report={report} />
+            <WhatGoes report={report} title={title} />
             <p className="text-caption text-pretty text-fg-2">
               {words === false || child ? COPY.plain : COPY.kept}
             </p>
@@ -195,6 +197,22 @@ export function ReportSheet({
         )}
       </SheetDialog>
     </div>
+  )
+}
+
+function SendButton({
+  busy,
+  ready,
+  send,
+}: {
+  busy: boolean
+  ready: boolean
+  send: () => Promise<void>
+}) {
+  return (
+    <Button size="lg" disabled={busy || !ready} onClick={() => void send()}>
+      {busy ? COPY.sending : COPY.send}
+    </Button>
   )
 }
 
@@ -253,20 +271,19 @@ function ImageField({
 }
 
 /** Everything the report says, by the names Operações gives it. */
-function WhatGoes({ report }: { report: FailureReport }) {
-  const { film, file, steps } = report
+function WhatGoes({
+  report,
+  title,
+}: {
+  report: FailureReport
+  title: string | undefined
+}) {
+  const { file, steps } = report
   return (
     <section aria-label={COPY.what} className="flex flex-col gap-3">
       <h3 className="text-title-s">{COPY.what}</h3>
       <Facts
-        facts={[
-          [
-            'Título',
-            film && (document.querySelector('h1')?.textContent || film),
-          ],
-          ...whatFacts(report),
-          ...whereFacts(report),
-        ]}
+        facts={[['Título', title], ...whatFacts(report), ...whereFacts(report)]}
       />
       {(file || steps) && (
         <details>

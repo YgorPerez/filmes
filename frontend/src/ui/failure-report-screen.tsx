@@ -139,6 +139,28 @@ export function FailureScreen({
   )
 }
 
+/** What she wrote and sent with it, by "Relatar problema" (#2928). */
+function Hers({ text, image }: { text?: string; image: string | null }) {
+  return (
+    <>
+      {text && (
+        <Section id="texto" title={COPY.text}>
+          <p className="break-words whitespace-pre-wrap">{text}</p>
+        </Section>
+      )}
+      {image && (
+        <Section id="imagem" title={COPY.image}>
+          <img
+            src={`data:image/jpeg;base64,${image}`}
+            alt={COPY.image}
+            className="max-w-full"
+          />
+        </Section>
+      )}
+    </>
+  )
+}
+
 /** One report, whole. */
 export function FailureReportScreen({
   kept,
@@ -147,7 +169,7 @@ export function FailureReportScreen({
   kept: KeptReport & { image: string | null }
 }) {
   const { report } = kept
-  const { film, text } = report
+  const { film } = report
   const title = film ? (
     <AppLink href={filmPath(film)} className="underline">
       {failureTitle(kept)}
@@ -173,20 +195,7 @@ export function FailureReportScreen({
           ]}
         />
       </Section>
-      {text && (
-        <Section id="texto" title={COPY.text}>
-          <p className="break-words whitespace-pre-wrap">{text}</p>
-        </Section>
-      )}
-      {kept.image && (
-        <Section id="imagem" title={COPY.image}>
-          <img
-            src={`data:image/jpeg;base64,${kept.image}`}
-            alt={COPY.image}
-            className="max-w-full"
-          />
-        </Section>
-      )}
+      <Hers text={report.text} image={kept.image} />
       <Section id="onde" title={COPY.where}>
         <Facts
           facts={[

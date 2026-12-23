@@ -238,8 +238,14 @@ test('from the player’s Opções a problem goes with the file and the last ste
   page,
 }, info) => {
   await loginAsBruno(page)
-  // The film stays unstarted for the tests after this one.
-  await page.route('**/api/tv/posicao', (route) => route.abort())
+  // The film stays unstarted for the tests after this one: a play reads its
+  // position, and no new one is saved.
+  await page.route('**/api/tv/posicao', (route) => {
+    const { position, revisions } = route.request().postDataJSON()
+    return position === undefined
+      ? route.continue()
+      : route.fulfill({ json: { revisions } })
+  })
   await page.route('**/api/tv/resolver', (route) =>
     route.fulfill({
       json: {

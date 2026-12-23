@@ -163,8 +163,6 @@ export const SHELL = {
   signIn: 'Entrar',
   /** The first stop of the Tab key, past the bars (#1060). */
   skip: 'Pular para o conteúdo',
-  /** At the foot of every page and in the player's Opções (#2928). */
-  report: 'Relatar problema',
   /** The strip under the bar while pushes keep failing, for an admin
    * (here, not in `operations`, so the shell does not load the
    * Operações copy, #898). */
