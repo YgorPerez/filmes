@@ -79,6 +79,10 @@ Nitro accepts `/api/tv/ao-vivo` through the Nginx upgrade map. A single process 
 
 A remote acts as the TV's own remote control. It needs membership and a remembered phone, never a PIN proof: a locked profile's PIN is still asked on the TV. Reports contain playback fields only. Each playback command consumes a nonce for the last report and the TV checks its media generation, sample and monotonic age. The TV sends actual state after actions, on seek completion and every 2.5 seconds. A report expires after ten seconds. Never log typed text, codes or PINs.
 
+The same connection carries the remote for all of Finder (#3036): `key`, `volume`, `text` and `submit` to the TV, with the same check on every delivery and no nonce, and `screen` back, with where the TV is, its volume and the focused field's name and kind. `screen` never holds a field's value. A key goes `down` and `up`; the phone repeats `down` every second while it is held and the TV lets go after 2.5 seconds of silence, so a phone that drops does not leave an arrow pressed.
+
+The TV needs no accessibility service and no system permission, so the remote works only inside Finder. Arrows and OK enter by `InputMethodManager.dispatchKeyEventFromInputMethod`, because `ViewRootImpl` moves the focus only for keys that pass its own input stages: dispatching to the decor view reaches the views and moves nothing. Back goes straight to the focused window instead, because Android 16 takes it before those stages. Dialogs have their own window, found with `WindowInspector` from Android 10 on; below that the keys reach only the activity.
+
 Apps from before #3035, and the site until #3040, keep the older frames: the TV opens a viewing with `host`, each sender asks with `request`, someone approves on the TV, and the approval ends with the viewing, the connection or 30 idle minutes. `host` still requires `target`. A TV on `open` never shows in their `list`. Keep the resolver deployment gate above in place.
 
 ## Shared web access (#1845)

@@ -18,6 +18,7 @@ import { playbackLists, volumeNote, type remoteKeys } from './remote-control'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Text } from './ui/text'
+import { useViewport } from './viewport-root'
 
 export type RemoteViewProps = {
   /** The TV's name; none while the phone controls none. */
@@ -36,9 +37,15 @@ export type RemoteViewProps = {
   picker: ReactNode
 }
 
+/** A phone this low, or one lying down, gets lower keys. */
+const SHORT = 720
+
 export function RemoteView(props: RemoteViewProps) {
   const { tv, back, leave, picker } = props
   const typing = useKeyboardShown()
+  const { width, height } = useViewport()
+  // Lying down, the keys go beside the rest.
+  const beside = width > height
   return (
     <View className="flex-1 bg-canvas">
       <View className="flex-row items-center justify-between gap-2 border-b border-line px-gutter py-2">
@@ -55,16 +62,20 @@ export function RemoteView(props: RemoteViewProps) {
           </Button>
         )}
       </View>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        style={{ flex: 1 }}
-        contentContainerClassName="gap-4 p-gutter"
-      >
-        <PageTitle>{tv ?? 'Controlar TV'}</PageTitle>
-        {tv === undefined ? picker : <Now {...props} />}
-      </ScrollView>
-      {/* The keyboard needs the room, and she is not pressing keys then. */}
-      {tv !== undefined && !typing && <Keys {...props} />}
+      <View className={beside ? 'flex-1 flex-row' : 'flex-1'}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={{ flex: 1 }}
+          contentContainerClassName="gap-4 p-gutter"
+        >
+          <PageTitle>{tv ?? 'Controlar TV'}</PageTitle>
+          {tv === undefined ? picker : <Now {...props} />}
+        </ScrollView>
+        {/* The keyboard needs the room, and she is not pressing keys then. */}
+        {tv !== undefined && !typing && (
+          <Keys {...props} short={height < SHORT} beside={beside} />
+        )}
+      </View>
     </View>
   )
 }
@@ -198,7 +209,7 @@ function Playing({ state, remote }: { state: Playback; remote: Remote }) {
                 accessibilityState={{ selected: option.selected }}
                 onPress={option.run}
               >
-                <Text className="text-body">{option.label}</Text>
+                <Text>{option.label}</Text>
               </Button>
             ))}
           </View>
@@ -269,25 +280,33 @@ function Progress({ state, remote }: { state: Playback; remote: Remote }) {
 }
 
 /** The keys: the arrows around OK, Voltar and Início, and the volume. */
-function Keys({ keys, volume, screen }: RemoteViewProps) {
+function Keys({
+  keys,
+  volume,
+  screen,
+  short,
+  beside,
+}: RemoteViewProps & { short: boolean; beside: boolean }) {
   const key = (name: RemoteKey) => ({
     onPressIn: () => keys.down(name),
     onPressOut: () => keys.up(name),
     onPress: () => keys.press(name),
   })
+  const pad = 'm-0 w-[84px] items-center ' + (short ? 'h-[50px]' : 'h-[70px]')
+  const wide = 'm-0 flex-1 items-center ' + (short ? 'h-[50px]' : 'h-14')
   const arrow = (name: 'up' | 'down' | 'left' | 'right', label: string) => (
-    <Button
-      {...key(name)}
-      accessibilityLabel={label}
-      className="m-0 h-[70px] w-[84px] items-center"
-    >
+    <Button {...key(name)} accessibilityLabel={label} className={pad}>
       <Chevron to={name} />
     </Button>
   )
-  const wide = 'm-0 h-14 flex-1 items-center'
   const muted = screen?.volume?.muted
   return (
-    <View className="gap-3 border-t border-line px-gutter pb-4 pt-3">
+    <View
+      className={
+        'gap-3 border-line px-gutter pb-4 pt-3 ' +
+        (beside ? 'w-[360px] border-l' : 'border-t')
+      }
+    >
       <View className="items-center gap-1.5">
         {arrow('up', 'Para cima')}
         <View className="flex-row gap-1.5">
@@ -296,7 +315,7 @@ function Keys({ keys, volume, screen }: RemoteViewProps) {
             variant="primary"
             {...key('ok')}
             accessibilityLabel="OK"
-            className="m-0 h-[70px] w-[84px] items-center"
+            className={pad}
           >
             <Text>OK</Text>
           </Button>
