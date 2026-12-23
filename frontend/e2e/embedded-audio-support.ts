@@ -20,6 +20,7 @@ export async function playFile(
     position = 0,
     remux = false,
     converted,
+    startsWithin,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -29,6 +30,10 @@ export async function playFile(
     /** A Real-Debrid link with a converted version, and the languages the
      * addons name (#2879). */
     converted?: string[]
+    /** How long the picture may take, in ms, when the page converts it: the
+     * CI has no graphics card, so its processor decodes, colours and encodes
+     * (#3138). */
+    startsWithin?: number
   } = {},
 ) {
   await page.route('**/api/tv/posicao', (route) => {
@@ -75,7 +80,9 @@ export async function playFile(
   const video = page.getByLabel('Reprodução do filme')
   await video.waitFor({ state: 'visible' })
   await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
+      timeout: startsWithin,
+    })
     .toBeGreaterThan(0)
   return video
 }

@@ -197,8 +197,8 @@ export type Capabilities = {
   repackage?: readonly string[]
   /** Audio codecs it converts to one it plays (AC-3 to AAC, #2572). */
   convertAudio?: readonly string[]
-  /** Video codecs it converts to one it plays, up to 1080p and without HDR
-   * (HEVC to H.264, #2878). */
+  /** Video codecs it converts to one it plays, up to 1080p (HEVC to H.264,
+   * #2878), and `HDR` when it converts a picture in HDR too (#3138). */
   convertVideo?: readonly string[]
   /** It plays Real-Debrid's converted version of a link, whatever the file
    * (#2879). */
@@ -270,11 +270,14 @@ const containerOf = (stream: Stream) =>
 const decodesVideo = ({ codec }: Stream, { video }: Capabilities) =>
   !codec || !video || video.includes(codec)
 
-/** Whether the page converts the picture itself (#2878): HDR would lose its
- * colours, and 2160p is too much work. */
+/** Whether the page converts the picture itself (#2878): 2160p is too much
+ * work, and HDR needs its colours changed (#3138). A release that names only
+ * Dolby Vision may have no HDR10 picture to change. */
 const convertsVideo = (stream: Stream, { convertVideo }: Capabilities) =>
   Boolean(stream.codec && convertVideo?.includes(stream.codec)) &&
-  !stream.hdr?.length &&
+  (!stream.hdr?.length ||
+    (Boolean(convertVideo?.includes('HDR')) &&
+      stream.hdr.some((format) => format !== 'DV'))) &&
   (stream.resolution ?? 0) <= 1080
 
 /** Whether the audio is converted on the device: false when it plays as it
