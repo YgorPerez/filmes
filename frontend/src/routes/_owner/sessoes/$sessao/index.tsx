@@ -5,7 +5,7 @@ import {
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import { isNoteToken, isReplyRefusal, isSessionNotice } from '#/content/owner'
 import { within } from '#/content/form-fields'
 import {
@@ -242,12 +242,11 @@ function PhoneSwipeOver({
       forgetPhoneAsk()
       start()
     })
-    const stop = onOpenVoting(session, start)
-    return () => {
-      cancelAnimationFrame(frame)
-      stop()
-    }
+    return () => cancelAnimationFrame(frame)
   }, [session])
+  // In the commit that gives Votar its press: a later effect missed a press
+  // that waited for the page to hydrate, and nothing opened (#3003).
+  useLayoutEffect(() => onOpenVoting(session, start), [session])
   const close = () => {
     setOpen(null)
     void router.invalidate()
