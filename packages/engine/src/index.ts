@@ -655,12 +655,18 @@ export {
 export { type FailureReport } from './failures/fields.ts'
 export {
   failure,
+  failureNews,
   failures,
   setFailureState,
   type Failure,
   type FailureChange,
 } from './failures/failures.ts'
-export { type FailureNews, type FailureState } from './failures/join.ts'
+export {
+  FAILURE_LACKS,
+  type FailureLack,
+  type FailureNews,
+  type FailureState,
+} from './failures/join.ts'
 export {
   failureReportChoice,
   failureReportsLeave,

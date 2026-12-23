@@ -262,6 +262,8 @@ export interface McpServerOptions {
   readonly adminJobs?: AdminJobs
   /** Opens and deletes the links of `failure_link` as this Pessoa. */
   readonly failureLinks?: FailureLinks
+  /** Pushes where a Falha stands to the admins (`set_failure_state`). */
+  readonly tellAdmins?: ToolContext['tellAdmins']
 }
 
 export const SERVER_INFO = { name: 'filmes', version: '0.2.0' }
@@ -284,13 +286,18 @@ const contextOf = (
     sessionLink,
     adminJobs,
     failureLinks,
-  }: Pick<McpServerOptions, 'sessionLink' | 'adminJobs' | 'failureLinks'>,
+    tellAdmins,
+  }: Pick<
+    McpServerOptions,
+    'sessionLink' | 'adminJobs' | 'failureLinks' | 'tellAdmins'
+  >,
 ): ToolContext => {
   const token = ctx.mcpReq._meta?.progressToken
   return {
     ...(sessionLink && { sessionLink }),
     ...(adminJobs && { adminJobs }),
     ...(failureLinks && { failureLinks }),
+    ...(tellAdmins && { tellAdmins }),
     progress: (event: EvaluationProgress) =>
       token === undefined
         ? Effect.void
@@ -344,6 +351,7 @@ export function createMcpServer({
   sessionLink,
   adminJobs,
   failureLinks,
+  tellAdmins,
 }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of tools.filter((t) => !t.admin || admin !== false))
@@ -372,7 +380,12 @@ export function createMcpServer({
         const outcome = await engine.run(
           tool.run(
             input as never,
-            contextOf(ctx, { sessionLink, adminJobs, failureLinks }),
+            contextOf(ctx, {
+              sessionLink,
+              adminJobs,
+              failureLinks,
+              tellAdmins,
+            }),
           ),
           options,
         )

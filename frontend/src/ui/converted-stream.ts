@@ -309,7 +309,9 @@ class Pieces {
         (!this.works && Date.now() + RETRY_MS >= until)
       ) {
         if (!this.works) converterFailed(this.file)
-        throw new EmbeddedSwitchError('connection')
+        throw new EmbeddedSwitchError(
+          this.works || !navigator.onLine ? 'connection' : 'converter',
+        )
       }
       await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))
     }

@@ -2451,6 +2451,11 @@ function Skin(props: Props & StyledChoice) {
   const step = useLoading(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
+  const wanted = useLanguageNotice(frame, {
+    player,
+    embedded,
+    waits: Boolean(preview || step || player.recovering || notice.text),
+  })
   useEffect(() => {
     if (!preview) reveal(frame)
   }, [frame, preview])
@@ -2500,17 +2505,54 @@ function Skin(props: Props & StyledChoice) {
                 embedded={embedded}
               />
               <SwitchNotice text={notice.text} />
-              {!step && !player.recovering && !notice.text && (
-                <LanguageNotice player={player} embedded={embedded} />
-              )}
+              {wanted.over}
               <Shortcuts />
               <StatusAnnouncer />
             </>
           )}
         </Container>
+        {wanted.under}
       </Player>
     </I18nProvider>
   )
+}
+
+/** Below it, the picture has no room for a notice clear of the controls: the
+ * container's `@lg`. */
+const ROOMY_PX = 512
+
+/** The player is small and not in fullscreen, so what it says at length goes
+ * under the picture (#3004). */
+function useSmallPicture(frame: HTMLElement | null) {
+  const [small, setSmall] = useState(false)
+  useEffect(() => {
+    if (!frame) return
+    const measure = () =>
+      setSmall(frame.clientWidth < ROOMY_PX && !document.fullscreenElement)
+    const resized = new ResizeObserver(measure)
+    resized.observe(frame)
+    document.addEventListener('fullscreenchange', measure)
+    return () => {
+      resized.disconnect()
+      document.removeEventListener('fullscreenchange', measure)
+    }
+  }, [frame])
+  return small
+}
+
+/** The notice of the language she wanted, over the picture or under it; it
+ * waits while something else is said there. */
+function useLanguageNotice(
+  frame: HTMLElement | null,
+  {
+    waits,
+    ...props
+  }: { player: PlayerControls; embedded: EmbeddedAudio; waits: boolean },
+) {
+  const under = useSmallPicture(frame)
+  if (waits) return {}
+  const notice = <LanguageNotice {...props} under={under} />
+  return under ? { under: notice } : { over: notice }
 }
 
 const NOTICE_MS = 4000
@@ -2549,15 +2591,18 @@ function useSwitchNotice(source: Source, loading: boolean) {
   return { text: loading ? null : text, tell: setText }
 }
 
-/** Over the picture, bottom left, or beside Voltar on a small player: the
+/** Over the picture, bottom left, or under it on a small player (#3004): the
  * language she wanted, while another plays. A new file in it comes first
  * (#2704), then where it plays besides this browser (#2765). */
 function LanguageNotice({
   player,
   embedded,
+  under,
 }: {
   player: PlayerControls
   embedded: EmbeddedAudio
+  /** Under the picture, not over it. */
+  under: boolean
 }) {
   const { languageOffer: offer, languageElsewhere: elsewhere, inFile } = player
   if (inFile) {
@@ -2571,13 +2616,18 @@ function LanguageNotice({
           labels={languageBackLabels(language)}
           accept={() => embedded.choose(track, player.audioChosen)}
           decline={close}
+          under={under}
         />
       )
   }
   const plays = player.preferredInApp ?? elsewhere?.motor
   if (elsewhere && plays && (!offer || offer.status === 'ask'))
     return (
-      <LanguageElsewhere elsewhere={elsewhere} app={player.preferredInApp} />
+      <LanguageElsewhere
+        elsewhere={elsewhere}
+        app={player.preferredInApp}
+        under={under}
+      />
     )
   return offer ? (
     <LanguageOffer
@@ -2585,6 +2635,7 @@ function LanguageNotice({
       accept={offer.accept}
       decline={offer.decline}
       searching={offer.status === 'searching'}
+      under={under}
     />
   ) : null
 }
@@ -2594,14 +2645,17 @@ function LanguageOffer({
   accept,
   decline,
   searching = false,
+  under,
 }: {
   labels: { note?: string; action?: string }
   accept: () => void
   decline: () => void
   searching?: boolean
+  under: boolean
 }) {
   return (
     <LanguageBox
+      under={under}
       note={note}
       action={
         action && (
@@ -2619,31 +2673,29 @@ function LanguageOffer({
 function LanguageElsewhere({
   elsewhere,
   app,
+  under,
 }: {
   elsewhere: NonNullable<PlayerControls['languageElsewhere']>
   app: PlayerControls['preferredInApp']
+  under: boolean
 }) {
-  const { language, motor, close } = elsewhere
-  const { note, action, brief } = languageElsewhereLabels(
+  const { language, converter, motor, close } = elsewhere
+  const { note, action } = languageElsewhereLabels(
     language,
     app ? 'app' : 'motor',
-  )
-  const label = (
-    <>
-      <span className="@lg:hidden">{brief}</span>
-      <span className="hidden @lg:inline">{action}</span>
-    </>
+    converter,
   )
   return (
     <LanguageBox
+      under={under}
       note={note}
       action={
         app ? (
-          <FinderLink {...app} label={label} className={languageAction} />
+          <FinderLink {...app} label={action} className={languageAction} />
         ) : (
           motor && (
             <AppLink href={motor} rel="noreferrer" className={languageAction}>
-              {label}
+              {action}
             </AppLink>
           )
         )
@@ -2654,43 +2706,43 @@ function LanguageElsewhere({
   )
 }
 
-const languageAction = tap + ' min-h-11 px-3 text-control-m @lg:px-4'
+const languageAction = tap + ' min-h-11 shrink-0 px-4 text-control-m'
 
 function LanguageBox({
   note,
   action,
   dismiss,
   onDismiss,
+  under,
 }: {
   note?: string
   action?: ReactNode
   dismiss: string
   onDismiss: () => void
+  under: boolean
 }) {
   return (
-    <div className="absolute top-1 right-2 z-30 flex items-center rounded-md bg-canvas/90 text-fg @lg:top-auto @lg:right-auto @lg:bottom-28 @lg:left-4 @lg:gap-2 @lg:px-3 @lg:py-2">
+    <div
+      data-theme="dark"
+      className={
+        'flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2 font-ui text-fg ' +
+        (under
+          ? 'mt-2 w-full bg-sunken'
+          : // A small fullscreen has room under the top bar.
+            'absolute inset-x-2 top-16 z-30 bg-canvas/90 @lg:inset-x-auto @lg:top-auto @lg:bottom-28 @lg:left-4 @lg:max-w-[calc(100%-2rem)]')
+      }
+    >
       {note && (
-        <p
-          role="status"
-          className={
-            (action ? 'sr-only @lg:not-sr-only' : 'px-3') +
-            ' text-control-m @lg:text-body-m'
-          }
-        >
+        <p role="status" className="text-body-m">
           {note}
         </p>
       )}
-      {action}
-      <button
-        type="button"
-        aria-label={dismiss}
-        className={languageAction}
-        onClick={onDismiss}
-      >
-        {/* On a small player the words would reach Voltar and Detalhes. */}
-        <InlineIcon name="close" className="size-5 @lg:hidden" />
-        <span className="hidden @lg:inline">{dismiss}</span>
-      </button>
+      <div className={'flex flex-wrap items-center' + (under ? ' -ms-4' : '')}>
+        {action}
+        <button type="button" className={languageAction} onClick={onDismiss}>
+          {dismiss}
+        </button>
+      </div>
     </div>
   )
 }
