@@ -3,6 +3,7 @@
 // of the same Perfil, Gosto and Estatísticas, with no server.
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
+import { diaryEntries } from './story-diary'
 import type { finderClient, Profile, TasteItem, TvProfile } from './client'
 import { personalClient, type PersonalClient } from './personal'
 import type {
@@ -99,24 +100,25 @@ const HISTORY: HistoryView = {
       ],
     },
   ],
-  items: [
-    watch('tt9000101', 'O Farol de Areia', 2012, '2026-11-19', 9, {
-      poster: farol,
-      text: 'A última cena no farol ainda está comigo.',
-    }),
-    watch('tt9000601', 'Milagres de Domingo', 2019, '2026-11-12', 7, {
-      poster: milagres,
-      source: { kind: 'session' },
-    }),
-    watch('tt9000301', 'Cais', 2008, '2026-10-30', 6, { rewatch: true }),
-    watch('tt9000401', 'Noite de Inverno', 1997, null, null, {
-      source: { kind: 'letterboxd' },
-      visibility: 'private',
-    }),
-  ],
-  total: 4,
-  counts: { films: 31, viewings: 42, shows: 4 },
+  items: [],
+  total: 1010,
+  counts: { films: 731, viewings: 1010, shows: 4 },
   next: null,
+}
+
+/** Years of entries, the last ones without a day. */
+const ENTRIES = diaryEntries(1000, 10)
+
+/** A page of the Diário, whose cursor is the place of its first entry. */
+function diaryPage(before?: string | null): HistoryView {
+  const from = Number(before ?? 0)
+  const next = from + 60
+  return {
+    ...HISTORY,
+    items: ENTRIES.slice(from, next),
+    next: next < ENTRIES.length ? String(next) : null,
+    ...(from > 0 && { series: undefined }),
+  }
 }
 
 const LISTS: ListJsonView[] = [
@@ -388,7 +390,7 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     ...(query.de === 'iara' ? FRIEND : PROFILE),
     ...(query.como === 'seguidor' && { asFollower: 'open' }),
   }),
-  historico: () => HISTORY,
+  historico: (query) => diaryPage(query.antes && String(query.antes)),
   listas: () => ({ person: 'ana', lists: LISTS }),
   lista: () => LIST,
   feed: () => FEED,
@@ -463,6 +465,8 @@ const TASTE: TasteItem[] = [
 export const TV_CLIENT: Pick<
   FinderClient,
   | 'removeEpisode'
+  | 'diary'
+  | 'editDiary'
   | 'createList'
   | 'saveList'
   | 'search'
@@ -478,6 +482,8 @@ export const TV_CLIENT: Pick<
   friends: (person: string) => PersonalClient
 } = {
   removeEpisode: async () => undefined,
+  diary: async (_person, before) => diaryPage(before),
+  editDiary: async () => ({ ok: true }),
   createList: async () => LISTS[0]!.id,
   saveList: async () => undefined,
   search: async () => [],

@@ -817,10 +817,10 @@ export function finderClient(request: Request) {
       return page
     },
     /** The page of her Diário after `before`; the first without it. */
-    async diary(person: string, before?: string | null) {
+    async diary(person: string, before?: string | null, personal = true) {
       const page = (await request('diario', {
         person,
-        personal: true,
+        ...(personal && { personal }),
         ...(before && { before }),
       })) as HistoryView
       if (!Array.isArray(page?.items)) throw new Error('Invalid diary response')

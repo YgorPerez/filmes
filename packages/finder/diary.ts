@@ -31,6 +31,9 @@ export const DIARY = {
     return name === undefined ? 'de um import' : `pelo ${name}`
   },
   openTitle: 'Abrir a página do título',
+  /** The app's sheet. */
+  close: 'Fechar',
+  back: 'Voltar',
   rewatch: 'revisto',
   onlyYou: 'só você',
   hidden: 'oculto',

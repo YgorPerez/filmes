@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
 import { body } from './cinema'
 import {
@@ -8,7 +8,6 @@ import {
   listsWords,
   memberSince,
   profileCounts,
-  watchDetails,
 } from './personal'
 import { ListRows } from './personal-lists'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
@@ -19,20 +18,14 @@ import {
   Failed,
   Field,
   FlagChoices,
-  ReactLine,
   titled,
   useAct,
   useRead,
   type SocialNav,
-  type OpenTitle,
 } from './social-parts'
-import type {
-  HistoryView,
-  FavoriteView,
-  HistoryWatchView,
-  ProfileView,
-} from './social-views'
-import { seenText } from './seen-words'
+import type { FavoriteView, ProfileView } from './social-views'
+import { DIARY } from './diary'
+import { DiaryPosters } from './diary-screen'
 import { ask } from './question'
 import { FOLLOW_ROWS } from './you-words'
 
@@ -106,47 +99,6 @@ export function ProfileHeader({
       </View>
       <Favorites favorites={view.favorites} />
     </View>
-  )
-}
-
-/** What her Histórico has, counted as the Perfil and the Estatísticas count it. */
-export function SeenLine({ history }: { history: HistoryView }) {
-  if (history.items.length === 0 && !history.series?.length) return null
-  return <Text className={body}>{seenText(history.counts)}</Text>
-}
-
-export function WatchCard({
-  watch,
-  nav,
-  openTitle: given,
-}: {
-  watch: HistoryWatchView
-  nav?: SocialNav
-  openTitle?: OpenTitle
-}) {
-  const openTitle = given ?? nav?.openTitle
-  return (
-    <EntryCard
-      title={titled(watch)}
-      rating={watch.rating}
-      details={watchDetails(watch)}
-      text={watch.text}
-      spoiler={watch.spoiler}
-      open={openTitle && (() => openTitle(watch.film))}
-      cover={
-        <Cover film={watch.film} title={watch.title} poster={watch.poster} />
-      }
-    >
-      {nav && watch.visibility === 'public' && (
-        <ReactLine
-          nav={nav}
-          target={watch.target}
-          title={titled(watch)}
-          hearts={0}
-          comments={0}
-        />
-      )}
-    </EntryCard>
   )
 }
 
@@ -241,7 +193,7 @@ export function ProfileScreen({
       ]),
     [nav.account, handle, asFollower],
   )
-  const { value, reload } = useRead(read)
+  const { value, reload, set } = useRead(read)
   if (value === 'busy')
     return (
       <>
@@ -288,10 +240,15 @@ export function ProfileScreen({
       />
       {history && history.items.length > 0 && (
         <>
-          <SectionTitle>Histórico</SectionTitle>
-          {history.items.map((watch, index) => (
-            <WatchCard key={`${watch.id}-${index}`} watch={watch} nav={nav} />
-          ))}
+          <SectionTitle>{DIARY.title}</SectionTitle>
+          <DiaryPosters
+            history={history}
+            change={(next) => set([view, next])}
+            read={(before) => nav.account.history(before, handle, asFollower)}
+            nav={nav}
+            openTitle={nav.openTitle}
+            television={Platform.isTV}
+          />
         </>
       )}
     </>
