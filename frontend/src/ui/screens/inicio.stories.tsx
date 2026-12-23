@@ -3,7 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { Home } from '../home'
 import { onScreen, STORY_OWNER } from './screen.fixture'
-import { OPEN_SESSION } from './session-samples.fixture'
+import { OPEN_SESSION, TOLD_SESSION } from './session-samples.fixture'
 import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
 
 // `/`, Início as a Dono reads it (#987): the recommendation, Pedir filme,
@@ -207,5 +207,44 @@ export const NoShelves: Story = {
   args: { shelves: Promise.resolve({ failed: true, shelves: [] }) },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(velvets(canvasElement)).toEqual(['Pedir filme']))
+  },
+}
+
+/** Última Sessão, counted: what each one gave, in stars (#2965). */
+export const Told: Story = {
+  args: {
+    home: {
+      person: STORY_OWNER.person,
+      setup: null,
+      latest: TOLD_SESSION,
+      mcpUrl: null,
+      today: '2026-11-20',
+      covers: {},
+      stale: [],
+      reactions: [
+        {
+          person: 'bruno',
+          predicted: '8,3',
+          rating: '6',
+          reaction: null,
+          comment: null,
+        },
+        {
+          person: 'iara',
+          predicted: null,
+          rating: '9',
+          reaction: null,
+          comment: null,
+        },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    const [bruno, iara] = within(
+      await canvas.findByRole('list', { name: 'O que cada um achou' }),
+    ).getAllByRole('listitem')
+    await expect(bruno).toHaveTextContent('Nota prevista para você: 4 de 5')
+    await expect(bruno).toHaveTextContent('3 de 5 estrelas')
+    await expect(iara).toHaveTextContent('4,5 de 5 estrelas')
   },
 }

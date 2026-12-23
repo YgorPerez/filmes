@@ -35,6 +35,10 @@ await test('a predicted Nota rounds to the nearest half and never leaves the sca
     predictedLabel({ value: 8.6 }),
     'Nota prevista para você: 4,5 de 5 estrelas',
   )
+  assert.equal(
+    predictedLabel({ value: 7.1, who: 'Iara' }),
+    'Nota prevista para Iara: 3,5 de 5 estrelas',
+  )
 })
 
 await test('a mean keeps its decimal', () => {

@@ -89,7 +89,8 @@ import {
 import { buttonVariants } from './session-actions'
 import { Option } from './ds/option'
 import { SessionFilmLookup } from './film-lookup'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './ds/star-scale'
+import { interestText } from './interest'
 import { names, sessionLabel } from './billboard-lines'
 import { FilmTitle } from './ds/film-cover'
 import { Sheet } from './ds/sheet'
@@ -2764,7 +2765,7 @@ function ShelfOptions({
     <Option key={item.id} {...radio(item.id)}>
       <span className="flex items-center gap-md">
         <FilmTitle title={item.title} titleClassName="text-title-s" />
-        <Stars stars={page.stars[item.id]} />
+        <Interest stars={page.stars[item.id]} />
       </span>
     </Option>
   ))
@@ -2775,7 +2776,7 @@ function ShelfOptions({
           <span className="flex items-center gap-md">
             <PriceSticker compact>{item.position}</PriceSticker>
             <FilmTitle title={item.title} titleClassName="text-title-s" />
-            <Stars stars={page.stars[item.id]} />
+            <Interest stars={page.stars[item.id]} />
           </span>
         </Option>
       ))}
@@ -2795,12 +2796,12 @@ function ShelfOptions({
   )
 }
 
-/** The stars the Cartaz gave a film, as a quiet note: "4 de 5 ★". */
-function Stars({ stars }: { stars: number | undefined }) {
+/** The Vontade de ver the Cartaz gave a film, as a quiet note. */
+function Interest({ stars }: { stars: number | undefined }) {
   if (!stars) return null
   return (
     <span className="shrink-0 text-caption font-normal text-fg-2">
-      {FEEDBACK.form.stars(stars)}
+      {interestText(stars)}
     </span>
   )
 }
@@ -2812,7 +2813,7 @@ const keptRating = (value: string) => {
 }
 
 /** One Presente's reaction (#272): her avatar in the Session's colour and
- * her name ("Você" for the Dono who looks, #346), the 1 to 10, then "sem nota" and, for the others, the Relato
+ * her name ("Você" for the Dono who looks, #346), the stars, then "sem nota" and, for the others, the Relato
  * (gostou, neutro, não gostou) inside "não sei a nota", which the Dono
  * does not give about herself; then "comentar". Every row has the same parts in the
  * same place. Filled with what the Catálogo search `kept`. */
@@ -2857,7 +2858,7 @@ function Reaction({
   )
 }
 
-/** The 1 to 10 and the pills of a reaction the Dono gives. */
+/** The stars and the pills of a reaction the Dono gives. */
 function ReactionChoice({
   attendee,
   name,
@@ -2871,9 +2872,8 @@ function ReactionChoice({
   return (
     <>
       <div className="clear-left pt-sm">
-        {/* The one scale of a Nota (#923), with its anchors (#1215);
-            "sem nota" is a pill below, on the same field. */}
-        <RatingScale
+        {/* "sem nota" is a pill below, on the same field. */}
+        <StarScale
           name={name}
           formValue={(n) => `nota:${n}`}
           defaultValue={keptRating(value)}
@@ -3075,8 +3075,8 @@ export function QuickReactionExpired() {
 }
 
 /** The Como foi page (#581): the film's cover and "Como foi <filme>,
- * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
- * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
+ * <nome>?", the stars, and "Não vi"; once
+ * she answered, "Anotado: 4 de 5 estrelas" with Mudar and, for a Dono, the way to
  * the Session; for a guest, open Session or counted, Traga o seu gosto
  * (#1295, #1356). A refused key says the link expired, with the way to the
  * home (#1239); without a film yet, a
@@ -3145,7 +3145,7 @@ export function QuickReaction({
   )
 }
 
-/** The one Nota scale (`rating-draft.ts`, #1215), each cell posting its
+/** The stars, each half posting its
  * Nota, then "Não vi"; on Mudar, her saved Nota is marked (#1074). */
 function Buttons({
   action,
@@ -3172,8 +3172,9 @@ function Buttons({
           )}
 
           <p className="text-body-m text-fg-2">{QUICK_REACTION.lead}</p>
-          <div className="w-full max-w-[360px]">
-            <RatingScale
+          {/* The digits' room on the left too: the stars stand centred. */}
+          <div className="w-full max-w-94 pl-12">
+            <StarScale
               submit="nota"
               value={current}
               disabled={busy}

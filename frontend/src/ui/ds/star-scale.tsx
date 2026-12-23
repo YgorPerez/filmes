@@ -328,6 +328,7 @@ export function Stars({
   rating,
   predicted = false,
   confidence,
+  who,
   forYou = false,
   className,
 }: {
@@ -336,6 +337,8 @@ export function Stars({
   predicted?: boolean
   /** How sure a Nota prevista is, 0 to 1, to the screen reader. */
   confidence?: number | null
+  /** Whose Nota prevista it is, to the screen reader; hers by default. */
+  who?: string
   forYou?: boolean
   className?: string
 }) {
@@ -352,13 +355,14 @@ export function Stars({
         filled
         className={cx('size-[1.05em] shrink-0', !predicted && 'text-brand-ink')}
       />
-      <span aria-hidden="true">
+      {/* On the baseline of the line it is written in. */}
+      <span aria-hidden="true" className="self-baseline">
         {starsText(rating)}
         {forYou && ` ${STAR_SCALE.forYou}`}
       </span>
       <span className="sr-only">
         {predicted
-          ? predictedLabel({ value: rating, confidence })
+          ? predictedLabel({ value: rating, confidence, who })
           : starsLabel(rating)}
       </span>
     </span>

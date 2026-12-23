@@ -61,7 +61,7 @@ import { SAGA_FILM_FIELD, type NominateAnswer } from '#/content/gallery-search'
 import { linkSeenCheckSubmit } from '#/content/people-mutations'
 import { ValidatedForm } from './post-form'
 import type { TitleKind } from './billboard-lines'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './ds/star-scale'
 import { Sheet } from './ds/sheet'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { OPENING } from '@filmes/finder/page-shape'
@@ -727,7 +727,7 @@ function FilmToggle({
 /** The marked films' Notas, after the grid: the shared Escala de nota
  * (#923), one per film, in the grid's order (#1226); a film goes with its
  * Nota only, so the scale has no "Sem nota" (#1542).
- * A tile is too narrow for ten 44px cells; each marked tile links to its
+ * A tile is too narrow for the stars; each marked tile links to its
  * scale, and the scale tells the tile the Nota chosen (#1291). */
 function MarkedRatings({
   films,
@@ -754,7 +754,7 @@ function MarkedRatings({
             onRate(film.id, input.value)
           }}
         >
-          <RatingScale
+          <StarScale
             name={`nota-${film.id}`}
             label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))}
             ends={false}
