@@ -137,6 +137,7 @@ describe('historyPage', () => {
       expect(await historyPage(engine, 'beto', 'ana')).toEqual({
         items: [],
         total: 0,
+        counts: { films: 0, viewings: 0, shows: 0 },
         next: null,
       })
       const own = await historyPage(engine, 'beto', 'beto')
