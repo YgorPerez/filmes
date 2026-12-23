@@ -329,10 +329,12 @@ export const VirtualGridAtTheEnd: VirtualGridStory = {
   args: virtualGridMeta.args,
   play: async ({ canvasElement, args }) => {
     const list = within(canvasElement).getByRole('list', { name: 'Filmes' })
-    window.scrollTo(0, document.documentElement.scrollHeight)
-    await waitFor(() =>
-      expect(within(list).getByText('Filme 600')).toBeInTheDocument(),
-    )
+    // Scrolled on each try: Chrome can drop a scroll made in the frame in
+    // which the page grew, and put it back at the top.
+    await waitFor(async () => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      await expect(within(list).getByText('Filme 600')).toBeInTheDocument()
+    })
     await expect(within(list).queryByText('Filme 1')).toBeNull()
     await waitFor(() => expect(args.onEnd).toHaveBeenCalled())
     window.scrollTo(0, 0)

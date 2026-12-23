@@ -900,8 +900,13 @@ const catalogDetails = (
           backdrop: null,
           attributions: [],
         }
-        const belowFloor = belowFilmFloor(text(row, 'kind'), num(row, 'votos'))
-        return [details, extras.get(film), belowFloor] as const
+        const kind = text(row, 'kind')
+        return {
+          details,
+          stored: extras.get(film),
+          show: kind === 'show',
+          belowFloor: belowFilmFloor(kind, num(row, 'votos')),
+        }
       }),
     )
   })
@@ -1005,18 +1010,32 @@ export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
     const found = yield* sqlite.read((db) =>
       catalogDetails(db, request.films, labels),
     )
-    return yield* Effect.forEach(found, ([details, stored, belowFloor]) =>
-      Effect.gen(function* () {
-        const extras =
-          stored === undefined ? yield* tmdb.extras(details.id) : stored
-        const sheet = belowFloor
-          ? yield* tmdb.detailsByImdbId(details.id)
-          : null
-        return {
-          details: fillDetails(withExtras(details, extras), sheet),
-          sheet,
-        }
-      }),
+    // Asked together, so that slow answers hold the caller once (#3178).
+    const shows = new Map(
+      yield* Effect.forEach(
+        found.filter((row) => row.show),
+        ({ details: { id } }) =>
+          Effect.map(tmdb.showExtras(id), (extras) => [id, extras] as const),
+        { concurrency: ON_DEMAND_CONCURRENCY },
+      ),
+    )
+    return yield* Effect.forEach(
+      found,
+      ({ details, stored, show, belowFloor }) =>
+        Effect.gen(function* () {
+          const extras =
+            stored ??
+            (show
+              ? (shows.get(details.id) ?? null)
+              : yield* tmdb.extras(details.id))
+          const sheet = belowFloor
+            ? yield* tmdb.detailsByImdbId(details.id)
+            : null
+          return {
+            details: fillDetails(withExtras(details, extras), sheet),
+            sheet,
+          }
+        }),
     )
   })
 

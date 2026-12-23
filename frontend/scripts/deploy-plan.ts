@@ -56,6 +56,12 @@ const APP_MEMORY = {
   nodeOptions: '--max-old-space-size=1024',
 } as const
 
+/** The app's CPU weight, of docker's 1024. The two containers of a swap share
+ * the one vCPU for the minutes the new one reloads and warms up: a quarter
+ * of the weight leaves the pages people open on the old one the CPU they
+ * ask for (#3168), and costs the warm-up only what they use. */
+const APP_CPU_SHARES = { warming: 256, live: 1024 } as const
+
 /** The self-hosted Stremio addons (#1933, map #1932): Comet, which source
  * resolution asks beside the public addons, and Prowlarr, the indexer
  * manager Comet searches through. Neither publishes a port to the internet:
@@ -853,6 +859,7 @@ probe_new_container() {
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
     --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
+    --cpu-shares ${APP_CPU_SHARES.warming} \
     --network ${ADDONS.network} -v ${paths.data}:/data \
     -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
   # With a database, the probe is /saude, which opens it: code of another
@@ -970,6 +977,7 @@ ${undo}
   echo "nginx -t refused the new configuration; the old app stays live." >&2
   exit 1
 fi
+docker update --cpu-shares ${APP_CPU_SHARES.live} "$NEW" >/dev/null || echo "Warning: the live app keeps the CPU weight of the warm-up." >&2
 ${reloadNginx(paths.nginxPid)}
 ${finishSwap(paths)}`
 }
