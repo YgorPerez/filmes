@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   withCorrection,
   draftFor,
-  listedSessions,
   sessionPageInput,
   surpriseInput,
   surpriseParam,
   toldSession,
 } from './sessions'
-import type { SessionRow } from '@filmes/finder/session-list'
 import { rateModeInput, programsInput } from '#/content/form-fields'
 import {
   galleryHref,
@@ -561,32 +559,9 @@ describe('sessions', () => {
   })
 
   // What the Sessions' server functions decide before and after the
-  // engine: which Sessions "para contar" lists, the Session page's input,
-  // and the told Session a Feedback link finds.
+  // engine: the Session page's input and the told Session a Feedback link finds.
 
   describe('the Sessions server functions', () => {
-    it('lists every Session, the ones not told first, or only the ones to tell', () => {
-      const row = (id: string, state: SessionRow['state']): SessionRow => ({
-        id,
-        date: '2026-11-19',
-        when: 'Ontem',
-        people: [],
-        films: [],
-        state,
-      })
-      const rows = [
-        row('contada', 'told'),
-        row('de-hoje', 'open'),
-        row('para-contar', 'to-tell'),
-      ]
-      const ids = (pendingOnly: boolean) =>
-        listedSessions(rows, pendingOnly)?.map((s) => s.id)
-      expect(ids(false)).toEqual(['de-hoje', 'para-contar', 'contada'])
-      expect(ids(true)).toEqual(['para-contar'])
-      expect(listedSessions(null, true)).toBeNull()
-      expect(listedSessions(null, false)).toBeNull()
-    })
-
     it('takes the Session’s slug and only a note’s token', () => {
       expect(sessionPageInput({ session: 's1', note: 'tok-1' })).toEqual({
         session: 's1',

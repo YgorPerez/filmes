@@ -3,6 +3,7 @@ import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { homeSessions, homeShelf, type HomeShelf } from './home-sessions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
+import { openFirst, toTell } from '@filmes/finder/session-list'
 import { sessionRows } from './session-rows'
 import { tellFilms } from './session-tell'
 import type { TellFilm } from '@filmes/finder/tell'
@@ -2283,9 +2284,12 @@ export const appShelfPage = (
   request: { slug: string; cursor: number; size: number },
 ) => shelfPageView(appEngine(), person, request)
 
-/** What `/sessoes` lists for the logged-in Dono `viewer` (#2981); null when
- * the engine could not list them. */
-export async function appSessionRows(viewer: string) {
+/** What `/sessoes` lists for the logged-in Dono `viewer` (#2981), the ones
+ * not told first; `pendingOnly`, the ones its notice counts. Null when the
+ * engine could not list them. */
+export async function appSessionRows(viewer: string, pendingOnly = false) {
   const sessions = await appSessionList(viewer)
-  return sessions && sessionRows(appEngine(), sessions, viewer)
+  if (!sessions) return null
+  const rows = await sessionRows(appEngine(), sessions, viewer)
+  return openFirst(pendingOnly ? toTell(rows) : rows)
 }

@@ -1,4 +1,3 @@
-import { openFirst, toTell, type SessionRow } from '@filmes/finder/session-list'
 import { createServerFn } from '@tanstack/react-start'
 import {
   isNoteToken,
@@ -19,18 +18,8 @@ export const readSessions = createServerFn({ method: 'GET' })
   .handler(async ({ context, data: pendingOnly }) => {
     requireOwner(context.owner)
     const { appSessionRows } = await import('#/platform/sessions')
-    return listedSessions(
-      await appSessionRows(context.owner.person),
-      pendingOnly,
-    )
+    return appSessionRows(context.owner.person, pendingOnly)
   })
-
-/** The Sessions `/sessoes` lists, the ones not told first. "Para contar":
- * the ones its notice counts (#2981). */
-export const listedSessions = (
-  sessions: SessionRow[] | null,
-  pendingOnly: boolean,
-) => sessions && openFirst(pendingOnly ? toTell(sessions) : sessions)
 
 /** A Session that was already told: what they saw (#272). Undefined when
  * `session` is not one. */
