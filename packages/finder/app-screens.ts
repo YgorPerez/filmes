@@ -80,6 +80,8 @@ export type Screen =
       kind: 'administration'
       id: string
       code: string
+      /** The site's page with the code filled in, and its QR (#3039). */
+      approval?: { url: string; qr: string }
       personal?: string
       path?: string
       /** Her Você, when she came from it: leaving goes back to it. */

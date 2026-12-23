@@ -67,12 +67,8 @@ void test('the invite says where to type the code', () => {
     code: 'QH63Z6',
   }
   assert.equal(
-    inviteWords(invite, true),
-    'Leia o QR com o celular ou digite o código em cinema.temestudo.cloud/participar.',
-  )
-  assert.equal(
-    inviteWords(invite, false),
-    'Digite o código em cinema.temestudo.cloud/participar.',
+    inviteWords(invite),
+    'Abra cinema.temestudo.cloud/participar e digite este código:',
   )
 })
 

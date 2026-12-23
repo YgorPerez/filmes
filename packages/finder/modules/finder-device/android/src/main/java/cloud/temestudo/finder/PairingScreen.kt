@@ -35,17 +35,17 @@ internal fun qrImage(url: String, context: Context): String {
 }
 
 /**
- * A Sessão's view (#2156) with its invite's QR on the TV: only a Link da Sessão of this Finder's own site, so a
- * server answer can never make the TV show a QR to somewhere else.
+ * A Sessão's view (#2156) with its invite's QR, on the TV and the phone (#3039): only a Link da Sessão of this
+ * Finder's own site, so a server answer can never make the device show a QR to somewhere else.
  */
-internal fun sessionScreen(view: JSONObject, television: Boolean, context: Context): JSONObject {
+internal fun sessionScreen(view: JSONObject, context: Context): JSONObject {
     val invite = view.optJSONObject("invite") ?: return view
     val url = invite.optString("url")
     if (!url.startsWith("$ORIGIN/participar?")) {
         view.remove("invite")
         return view
     }
-    if (television) invite.put("qr", qrImage(url, context))
+    invite.put("qr", qrImage(url, context))
     return view
 }
 
@@ -55,6 +55,19 @@ internal fun controlInvite(frame: JSONObject, context: Context): JSONObject? {
     val url = "$ORIGIN/controle?codigo=$code"
     if (!code.matches(Regex("[A-HJ-NP-Z]{8}")) || frame.optString("url") != url) return null
     return frame.put("qr", qrImage(url, context))
+}
+
+private val APPROVAL = Regex(
+    "/casas/[a-z0-9-]+[?]aparelho=[0-9a-f]{16}&aprovar=(ADM-[0-9A-F]{10}|EU-[0-9A-F]{10}&perfil=[a-z0-9-]+)#tvs",
+)
+
+/**
+ * The QR of an address the app made (`finder-qr.ts`, #3039): only the approval of an administration on this Finder's
+ * own site, matched whole.
+ */
+internal fun finderQr(url: String, context: Context): JSONObject {
+    require(url.startsWith("$ORIGIN/") && url.removePrefix(ORIGIN).matches(APPROVAL)) { "Unsupported QR" }
+    return JSONObject().put("qr", qrImage(url, context))
 }
 
 internal fun membershipUrl(household: String, television: Boolean): String? =

@@ -4,7 +4,6 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
-  Image,
   Modal,
   ScrollView,
   Share,
@@ -59,6 +58,7 @@ import {
 } from './session-view'
 import { BarRoom } from './viewport-root'
 import { landFocus } from './tv-focus'
+import { HiddenCode, QrFirst } from './qr-first'
 import { ask } from './question'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
@@ -68,7 +68,7 @@ import { ask } from './question'
 // Who votes here (#2172), her Conta on a signed-in phone or the profile
 // chosen on the TV, gives each card her Sim or Não, as the Link's swipe.
 
-/** The invite as the device has it: on the TV, with its QR drawn natively. */
+/** The invite as the device has it, with its QR drawn natively. */
 type DeviceInvite = SessionInvite & { qr?: string }
 
 export type SessionScreenProps = {
@@ -985,29 +985,41 @@ function Members({ view }: { view: SessionView }) {
   )
 }
 
-/** Chamar (#1533): the TV shows the QR and the Código; the phone, the Código
- * and the link to share. */
+/** Chamar (#1533): the QR for the others' phones, the Código behind its link
+ * (#3039), and on the phone the link to share. */
 function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
-  const qr = tv && invite.qr
-  return (
-    <View className={tv ? 'flex-row gap-4' : 'gap-4'}>
-      {qr && (
-        <Image
-          source={{ uri: qr }}
-          accessibilityLabel={'QR para entrar na Sessão: ' + invite.url}
-          className="w-50 h-50"
+  const { url, code, qr } = invite
+  const help = inviteWords(invite)
+  const share = !tv && (
+    <Choice onPress={() => void Share.share({ message: url })}>
+      <Text className={label}>Compartilhar o link</Text>
+    </Choice>
+  )
+  if (!qr)
+    return (
+      <View className="gap-4">
+        {share}
+        <HiddenCode
+          television={tv}
+          link="Mostrar o código"
+          code={code}
+          help={help}
         />
-      )}
-      <View className={tv ? 'flex-1 gap-2' : 'gap-2'}>
-        <Text className="text-display text-fg">{invite.code}</Text>
-        <Text className={body}>{inviteWords(invite, !!qr)}</Text>
-        {!tv && (
-          <Choice onPress={() => void Share.share({ message: invite.url })}>
-            <Text className={label}>Compartilhar o link</Text>
-          </Choice>
-        )}
       </View>
-    </View>
+    )
+  return (
+    <QrFirst
+      television={tv}
+      qr={qr}
+      label="QR para entrar na Sessão"
+      code={code}
+      codeHelp={help}
+    >
+      <Text className={body}>
+        Leia o QR com a câmera do celular para entrar na Sessão e votar.
+      </Text>
+      {share}
+    </QrFirst>
   )
 }
 

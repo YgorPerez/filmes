@@ -295,9 +295,25 @@ export type Downloads = {
   profiles: Pick<Profile, 'person' | 'name' | 'locked'>[]
   revoked?: boolean
 }
-export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
+export type Pairing = {
+  kind: 'pair'
+  code: string
+  url: string
+  qr?: string
+  /** Where she came back from: the TV's focus is on the way there. */
+  from?: 'password' | 'downloads'
+}
+export type LoginPage = {
+  kind: 'login'
+  refused?: boolean
+  from?: 'pair' | 'downloads'
+  /** The TV could not get its QR (#3039). */
+  noQr?: true
+  /** The TV's QR, which Back returns to. */
+  back?: Pairing
+}
 export type Home =
-  | { kind: 'login'; refused?: boolean; from?: 'pair' | 'downloads' }
+  | LoginPage
   | Pairing
   | {
       kind: 'profiles'
@@ -546,13 +562,36 @@ export function finderClient(request: Request) {
       return { kind: 'login' }
     }
   }
-  async function challenge(): Promise<Pairing> {
-    const { code, url, qr } = (await request('codigo')) as Pairing
-    return { kind: 'pair', code, url, qr }
+  // The site keeps few pending pairings per address (#3039), so coming back
+  // to the pairing shows the one she had: only its end asks for another.
+  let pairing: Promise<Pairing> | undefined
+  function challenge(): Promise<Pairing> {
+    if (pairing) return pairing
+    const asked = request('codigo').then((answer) => {
+      const { code, url, qr } = answer as Pairing
+      return { kind: 'pair' as const, code, url, qr }
+    })
+    pairing = asked
+    asked.catch(() => {
+      if (pairing === asked) pairing = undefined
+    })
+    return asked
+  }
+  /** Where a TV without a Casa starts (#3039): its QR, or the password with
+   * the reason when there is none. A refused password stays on its form. */
+  async function entrance(login: LoginPage): Promise<Home> {
+    if (login.refused) return login
+    try {
+      const pair = await challenge()
+      return login.from === 'downloads' ? { ...pair, from: login.from } : pair
+    } catch {
+      return { ...login, from: login.from ?? 'pair', noQr: true }
+    }
   }
   return {
     home,
     challenge,
+    entrance,
     async administer(this: void, body: Record<string, unknown>) {
       const result = (await request('administrar', body)) as
         | AccountPage
@@ -618,6 +657,7 @@ export function finderClient(request: Request) {
         if (!needsPairing(error)) throw error
         return { kind: 'login', refused: true }
       }
+      pairing = undefined
       return home()
     },
     downloads,
@@ -739,8 +779,10 @@ export function finderClient(request: Request) {
         if (status === 'pending') return pair
       } catch (error) {
         if (!needsPairing(error)) throw error
+        pairing = undefined
         return challenge()
       }
+      pairing = undefined
       return home()
     },
     async profiles() {

@@ -8,7 +8,7 @@ import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
-import { body, codeStyle, alert } from './cinema'
+import { body, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
@@ -36,6 +36,7 @@ import {
   ReactionsScreen,
   WatchCard,
 } from './social-screens'
+import { HiddenCode } from './qr-first'
 import { ask } from './question'
 import { toast } from './toast'
 
@@ -424,23 +425,25 @@ export function PersonalArea({
           {backButton}
           <PageTitle>Entrar com a sua Conta</PageTitle>
           <Text className={body}>
-            Confira no navegador se o código é o mesmo e entre com o Google.
-            Depois volte ao Finder.
+            Entre com o Google no navegador. Depois volte ao Finder.
           </Text>
           {state.notice && (
             <Text accessibilityRole="alert" className={alert}>
               {state.notice}
             </Text>
           )}
-          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
-            {state.pairing.code}
-          </Text>
           <Choice onPress={() => openUrl(state.pairing.url)}>
             <Text className={label}>Abrir o navegador</Text>
           </Choice>
           <Choice primary onPress={() => void confirm(state.pairing)}>
             <Text className={primaryLabel}>Já confirmei</Text>
           </Choice>
+          <HiddenCode
+            television={false}
+            link="Mostrar o código"
+            code={state.pairing.code}
+            help="Confira se o navegador mostra este mesmo código:"
+          />
         </>
       )
     case 'locked':

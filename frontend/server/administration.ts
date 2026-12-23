@@ -330,6 +330,8 @@ function start(
   return response({
     code,
     proof,
+    // The device puts it in the approval's QR (#3039).
+    household,
     ...(!personal && { path: householdPath(household) }),
   })
 }

@@ -2,10 +2,10 @@ import type { AdminPage } from './administration'
 import { Manage } from './manage'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
-import { ACCOUNT, ORIGIN } from './story-you'
+import { ACCOUNT, ORIGIN, QR } from './story-you'
 
-// Administrar a Casa on the phone and the TV (#2723): the code a Dono types
-// on the site, then, once she says Já autorizei, the Casa's settings folded
+// Administrar a Casa on the phone and the TV (#2723): the QR a Dono reads
+// (#3039), then, once she says Já autorizei, the Casa's settings folded
 // by area. Outside her shell, so no tabs.
 
 export default {
@@ -38,13 +38,19 @@ const CASA: AdminPage = {
   saved: true,
 }
 
+const CODE = 'ADM-0123ABCDEF'
+
 function Administrar({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television}>
       <Manage
         account={ACCOUNT}
-        id="aparelho-7f3a"
-        code="482913"
+        id="3f2a9c0d1e4b7f3a"
+        code={CODE}
+        approval={{
+          url: `${ORIGIN}/casas/casa-moreira?aparelho=3f2a9c0d1e4b7f3a&aprovar=${CODE}#tvs`,
+          qr: QR,
+        }}
         path="/casas/casa-moreira"
         television={television}
         origin={ORIGIN}
@@ -61,6 +67,7 @@ function Administrar({ television }: { television: boolean }) {
 }
 
 type Play = {
+  canvasElement: HTMLElement
   canvas: {
     getByText: (text: string) => HTMLElement
     findByText: (text: string) => Promise<HTMLElement>
@@ -74,6 +81,14 @@ async function authorize({ canvas, userEvent }: Play) {
   await canvas.findByText('Casa Moreira')
 }
 
+/** The code is nowhere on the page before it is asked for. */
+async function reveal({ canvasElement, canvas, userEvent }: Play) {
+  if (canvasElement.innerHTML.includes(CODE))
+    throw new Error('The code is on the page before it is asked for.')
+  await userEvent.click(canvas.getByText('Não consigo ler o QR'))
+  await canvas.findByText(CODE)
+}
+
 export const Phone = {
   ...phone,
   render: () => <Administrar television={false} />,
@@ -85,3 +100,12 @@ export const TV = {
   render: () => <Administrar television />,
   play: authorize,
 }
+
+/** Before anyone approves. */
+export const PhoneAsking = { ...Phone, play: undefined }
+
+export const PhoneCode = { ...Phone, play: reveal }
+
+export const TVAsking = { ...TV, play: undefined }
+
+export const TVCode = { ...TV, play: reveal }

@@ -18,7 +18,9 @@ import {
   readHouseholdPage,
 } from '#/content/household-collection'
 import { householdSearch } from '#/content/session-request'
+import { sessionLinkHeaders } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
+import { approvalRequest, type ApprovalSearch } from '#/ui/approval-request'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/outside-shell'
 import { pendingShape } from '#/ui/page-pending'
@@ -27,6 +29,9 @@ import { pendingShape } from '#/ui/page-pending'
 // that does not exist (#485).
 export const Route = createFileRoute('/_owner/casas/$casa/')({
   validateSearch: (search: Record<string, unknown>) => ({
+    // The approval's own keys, as they came: `approvalRequest` checks them
+    // outside the entry chunk, where this runs.
+    ...(search as ApprovalSearch),
     ...householdSearch(search),
     ano: searchYear(search.ano) ?? undefined,
     ...householdDefaultsSearch(search),
@@ -52,6 +57,8 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     if (household === 'unknown') throw notFound()
     return { household, choices, collection, list, stats, shows }
   },
+  // The address of an approval holds its code (#3039).
+  headers: () => sessionLinkHeaders,
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
   pendingComponent: pendingShape('person'),
@@ -85,6 +92,7 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
+      approval={approvalRequest(search)}
       defaults={{
         choices,
         saved: padroes === 'salvos',

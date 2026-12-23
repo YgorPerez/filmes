@@ -23,7 +23,9 @@ import { BackLink, ListRow, PageTitle } from './page-parts'
 import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
-import { heading, codeStyle, body } from './cinema'
+import { heading, body } from './cinema'
+import { ApprovalQr, type Approval } from './approval-qr'
+import { HiddenCode } from './qr-first'
 import {
   Choice,
   Credential,
@@ -50,6 +52,7 @@ type Props = {
   television: boolean
   id: string
   code: string
+  approval?: Approval
   path?: string
   personal?: string
   /** The app's address, where the Avatars are (#1951). */
@@ -95,6 +98,7 @@ export function Manage({
   account,
   id,
   code,
+  approval,
   path,
   personal,
   origin,
@@ -194,7 +198,7 @@ export function Manage({
     }
     if (result === 'denied') {
       setMessage(
-        'Não foi possível confirmar este perfil. Confira a Conta ou use o código.',
+        'Não foi possível confirmar este perfil. Confira a Conta ou autorize em outro celular.',
       )
       return
     }
@@ -265,6 +269,23 @@ export function Manage({
     })
     return () => listener.remove()
   })
+  function openPage(url: string) {
+    // The browser is part of the approval: these settings wait for it.
+    hooks.picker(true)
+    Linking.openURL(url).catch(() => {
+      hooks.picker(false)
+      setMessage('Não foi possível abrir o navegador.')
+    })
+  }
+  const approvalProps = {
+    television,
+    device: id,
+    code,
+    personal,
+    approval,
+    openPage,
+    authorized: () => void change({ action: 'open' }),
+  }
   return (
     <>
       {personal && (
@@ -309,12 +330,20 @@ export function Manage({
             <>
               <Text className={body}>
                 Entre na conta de @{personal} para editar este perfil ou
-                autorize com um código.
+                autorize em outro celular.
               </Text>
               {pairing && (
-                <Text selectable className={codeStyle}>
-                  {pairing.code}
-                </Text>
+                <>
+                  <Choice onPress={() => openPage(pairing.url)}>
+                    <Text className={label}>Abrir o navegador</Text>
+                  </Choice>
+                  <HiddenCode
+                    television={false}
+                    link="Mostrar o código"
+                    code={pairing.code}
+                    help="Confira se o navegador mostra este mesmo código:"
+                  />
+                </>
               )}
               <Choice primary preferred onPress={retryVerification}>
                 <Text className={primaryLabel}>
@@ -327,48 +356,17 @@ export function Manage({
               </Choice>
               <Choice quiet onPress={() => setManual(!manual)}>
                 <Text className={link}>
-                  {manual ? 'Ocultar código' : 'Autorizar com código'}
+                  {manual ? 'Ocultar o QR' : 'Autorizar em outro celular'}
                 </Text>
               </Choice>
             </>
           )}
           {(!personal || television || manual) && (
             <>
-              <Text className={body}>
-                Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Finder
-                TV, procure o aparelho {id.slice(-4).toUpperCase()}.
-              </Text>
-              <Text className={body}>
-                Em “
-                {personal
-                  ? 'Autorizar minha Conta no aparelho'
-                  : 'Administrar no aparelho'}
-                ”, digite o código em até 5 minutos.
-              </Text>
-              {personal && (
-                <Text className={body}>
-                  Para um perfil sem Conta, o responsável confirma a própria
-                  Conta em “Autorizar só o PIN de @{personal}”.
-                </Text>
-              )}
-              <Text
-                selectable
-                className={codeStyle}
-                style={{ letterSpacing: 3 }}
-              >
-                {code}
-              </Text>
-              <Choice
-                preferred={!personal || television}
+              <ApprovalQr
+                {...approvalProps}
                 primary={!personal || television}
-                onPress={() => void change({ action: 'open' })}
-              >
-                <Text
-                  className={!personal || television ? primaryLabel : label}
-                >
-                  Já autorizei
-                </Text>
-              </Choice>
+              />
               {web && !personal && (
                 <>
                   <Text className={body}>
@@ -468,17 +466,7 @@ export function Manage({
                     Confirmar Conta para importar, exportar CSV, usar o ZIP ou
                     alterar o PIN de @{data.person}
                   </Text>
-                  <Text className={body}>
-                    Na página da Casa, em Finder TV, escolha Autorizar minha
-                    Conta no aparelho {id.slice(-4).toUpperCase()} e digite o
-                    código.
-                  </Text>
-                  <Text selectable className={codeStyle}>
-                    {code}
-                  </Text>
-                  <Choice onPress={() => void change({ action: 'open' })}>
-                    <Text className={label}>Já autorizei</Text>
-                  </Choice>
+                  <ApprovalQr {...approvalProps} />
                 </>
               ) : (
                 <PinSettings
