@@ -177,10 +177,11 @@
   --spacing-bar-safe: max(8px, env(safe-area-inset-bottom));
 
   /* The page's column (#921): `max-w-page`, the 720px of most pages, and
-   * `max-w-wide`, the one wide variant (1040px from 900px). The bar, the
-   * footer and the page take the same one, so they start on one edge. */
+   * `max-w-wide`, the desktop's column from 900px (#2962): 1040px, then
+   * 84% of the window up to 1440px. The bar and the page take the same one,
+   * so they start on one edge. */
   --container-page: 720px;
-  --container-wide: 1040px;
+  --container-wide: clamp(1040px, 84vw, 1440px);
   /* A full-screen layer's breath under the top safe area (the swipe's
    * card, #377). */
   --spacing-top-safe: max(14px, env(safe-area-inset-top));

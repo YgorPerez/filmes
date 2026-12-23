@@ -89,38 +89,23 @@ void test('a quick chip says what it leaves out too', () => {
   )
 })
 
-void test('Rápidos in Filtros says of a draft what the row says once it applies', () => {
-  const row = exploreChrome({ genero: 'Drama' }, options).quick
-  const label = () => 'Prime Video'
-  const draft = {
-    'sem-genero': 'Drama',
-    decada: 1990,
-    nota: 7.5,
-    servico: 119,
-    visto: 'nao',
-  } as const
-  const quick = quickOver(row, draft, label)
+void test('Rápidos in Filtros keeps Nota mínima and Já vi, over the draft', () => {
+  const row = exploreChrome({ genero: 'Drama', visto: 'sim' }, options).quick
+  const draft = { decada: 1990, nota: 7.5, visto: 'nao' } as const
+  const quick = quickOver(row, draft)
   assert.deepEqual(
-    quick.map((chip) => [chip.text, chip.on]),
+    quick.map((chip) => [chip.id, chip.text, chip.on]),
     [
-      ['Gênero: sem Drama', true],
-      ['Década: anos 90', true],
-      ['Nota 7,5+', true],
-      ['Onde assistir: Prime Video', true],
-      ['Não vi', true],
+      ['rating', 'Nota 7,5+', true],
+      ['seen', 'Não vi', true],
     ],
   )
   // A choice there goes on from the draft, not from the row.
-  const drama = quick[0]?.choices.find((c) => c.key === 'Drama')
-  assert.deepEqual(drama?.next, {
-    decada: 1990,
-    nota: 7.5,
-    servico: 119,
-    visto: 'nao',
-  })
+  const any = quick[0]?.choices.find((c) => c.key === 'todas')
+  assert.deepEqual(any?.next, { decada: 1990, visto: 'nao' })
   assert.deepEqual(
-    quickOver(quick, {}, label).map((chip) => chip.text),
-    ['Gênero', 'Década', 'Nota mínima', 'Onde assistir', 'Já vi'],
+    quickOver(quick, {}).map((chip) => chip.text),
+    ['Nota mínima', 'Já vi'],
   )
 })
 

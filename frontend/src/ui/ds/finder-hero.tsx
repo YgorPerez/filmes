@@ -1,12 +1,6 @@
 import { heroAction, HERO_LIST, titleFacts } from '@filmes/finder/title-facts'
-import { trailerStart, type TrailerDevice } from '@filmes/finder/home'
-import {
-  lazy,
-  Suspense,
-  useState,
-  useSyncExternalStore,
-  useTransition,
-} from 'react'
+import type { TrailerDevice } from '@filmes/finder/home'
+import { lazy, Suspense, useState, useTransition } from 'react'
 import { Button, AppLink } from './button'
 import { buttonClass, HERO_FOCUS } from './button-class'
 import { cx } from './cx'
@@ -15,6 +9,7 @@ import { Icon, PlayIcon } from './icons'
 import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from './logo'
 import { ShadcnSkeleton } from '../shadcn/skeleton'
 import { TmdbImage } from './tmdb-image'
+import { useTrailerStart } from './trailer-start'
 
 const HeroTrailer = lazy(async () => ({
   default: (await import('./hero-trailer')).HeroTrailer,
@@ -48,44 +43,6 @@ const WORDS =
   'flex flex-col bg-canvas px-gutter pb-gutter min-[600px]:w-full min-[600px]:bg-transparent min-[600px]:py-10'
 const LINES =
   'flex flex-col gap-2 min-[600px]:w-[calc(50%-1rem)] min-[600px]:max-w-108'
-
-/** The device, read after hydration: the server renders no trailer. */
-function readDevice(): TrailerDevice {
-  const nav = navigator as Navigator & {
-    deviceMemory?: number
-    connection?: { saveData?: boolean }
-  }
-  return {
-    memory: nav.deviceMemory,
-    saveData: nav.connection?.saveData === true,
-    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  }
-}
-let device: TrailerDevice | null = null
-const once = () => () => {}
-const snapshot = () => (device ??= readDevice())
-
-/** Neither a phone upright nor one on its side: only there does a trailer
- * play, or its code load (D6). */
-const ROOMY = '(min-width: 600px) and (min-height: 480px)'
-const resized = (changed: () => void) => {
-  const room = matchMedia(ROOMY)
-  room.addEventListener('change', changed)
-  return () => room.removeEventListener('change', changed)
-}
-
-/** How the film's trailer starts here; never on a phone, nor before the
- * device is read. */
-function useTrailerStart(film: HomeFilm, fixed?: TrailerDevice) {
-  const read = useSyncExternalStore(once, snapshot, () => null)
-  const roomy = useSyncExternalStore(
-    resized,
-    () => matchMedia(ROOMY).matches,
-    () => false,
-  )
-  const device = fixed ?? read
-  return roomy && device ? trailerStart(film.trailer, device) : 'never'
-}
 
 /** Where the picture goes. With both, the poster fills the phone's and the
  * backdrop the wide one. A backdrop alone stays whole enough over the words
@@ -125,7 +82,7 @@ export function HeroFade() {
   return (
     <div
       aria-hidden="true"
-      className="h-24 shrink-0 bg-linear-to-t from-canvas to-transparent min-[600px]:hidden"
+      className="h-24 shrink-0 hero-fade min-[600px]:hidden"
     />
   )
 }
@@ -336,7 +293,7 @@ export function FinderHero({
   reload,
   trailerDevice,
 }: FinderHeroProps) {
-  const start = useTrailerStart(film, trailerDevice)
+  const start = useTrailerStart(film.trailer, trailerDevice)
   const [asked, ask] = useState(false)
   return (
     <section

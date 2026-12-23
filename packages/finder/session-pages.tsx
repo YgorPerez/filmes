@@ -50,7 +50,10 @@ export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
       viewers={screen.back.viewers.map((v) => v.person)}
       chosen={screen.back.chooser.person}
       back={back}
-      backLabel={screen.list ? 'Sessões' : 'Início'}
+      picks={screen.picks}
+      backLabel={
+        screen.list ? 'Sessões' : (screen.back.film?.title ?? 'Início')
+      }
       open={(id) => setScreen({ ...screen, kind: 'session', id })}
     />
   )
@@ -70,7 +73,13 @@ export function sessionPage(
       tv={device.television}
       access={screen.access}
       back={back}
-      backLabel={screen.list ? 'Voltar às Sessões' : 'Voltar às Prateleiras'}
+      backLabel={
+        screen.list
+          ? 'Voltar às Sessões'
+          : screen.back.film
+            ? 'Voltar'
+            : 'Voltar às Prateleiras'
+      }
       posterWidth={cardWidth}
       originCard={screen.originCard}
       open={(card) =>

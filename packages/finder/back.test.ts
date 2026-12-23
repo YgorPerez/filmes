@@ -201,6 +201,16 @@ void test('her other pages go back to where they opened, else to Início', () =>
     step: 'show',
     to: list,
   })
+  // Or from the title it asks for more like (#2978).
+  const title = { kind: 'shelf', film: { id: 'tt1' } }
+  assert.deepEqual(backStep({ kind: 'ask', back: title }, true), {
+    step: 'show',
+    to: title,
+  })
+  assert.deepEqual(
+    backStep({ kind: 'shelf', film: { id: 'tt2' }, from: title }, true),
+    { step: 'show', to: title },
+  )
   assert.deepEqual(backStep({ kind: 'ask', back: home }, true), {
     step: 'show',
     to: home,

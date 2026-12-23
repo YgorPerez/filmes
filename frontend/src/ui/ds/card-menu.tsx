@@ -59,6 +59,25 @@ function Options(props: CardOptionsProps) {
   return options.draw(now, props, null)
 }
 
+/** What a ⋯ opens, a card's or an episode's (#2977): named by the title it
+ * is of, its actions one under the other. */
+export function OptionsSheet({
+  children,
+  ...sheet
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Sheet {...sheet}>
+      <div className="flex flex-col gap-3">{children}</div>
+    </Sheet>
+  )
+}
+
 export function CardMenu({ label, children, ...menu }: CardMenuProps) {
   const [open, setOpen] = useState(false)
   const dots = useRef<HTMLButtonElement>(null)
@@ -97,14 +116,14 @@ export function CardMenu({ label, children, ...menu }: CardMenuProps) {
           <Icon name="more" size={20} />
         </button>
       </div>
-      <Sheet
+      <OptionsSheet
         open={open}
         onClose={close}
         title={film.title}
         action={<Undo marks={menu.marks} close={close} />}
       >
         <Options {...menu} close={close} />
-      </Sheet>
+      </OptionsSheet>
     </div>
   )
 }

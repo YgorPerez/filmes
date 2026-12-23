@@ -57,7 +57,7 @@ import {
   ShelfChips,
 } from './explore-header'
 import { QuickMenu } from './gallery'
-import { GALLERY, labelIn } from './gallery-query'
+import { GALLERY } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 import { GridRating } from './shared-household-viewer'
 
@@ -330,15 +330,11 @@ function QuickChips({
   hrefOf,
   go,
   openFacet,
-  everyFacet = false,
 }: Go<GallerySearch> & {
   quick: ExploreChrome['quick']
-  openFacet: (facet: string) => void
-  /** Every list chip opens its screen on the phone, not Gênero's alone:
-   * Filtros' Rápidos (#2969). */
-  everyFacet?: boolean
+  /** None over Filtros' draft, where Gênero is no quick filter. */
+  openFacet?: (facet: string) => void
 }) {
-  const opens = (id: string) => id === 'genres' || (everyFacet && MAIN.has(id))
   return quick.map((chip) =>
     chip.id === 'seen' ? (
       <TriToggle
@@ -364,7 +360,11 @@ function QuickChips({
         foot={chip.foot}
         hrefOf={hrefOf}
         go={go}
-        onPhone={opens(chip.id) ? () => openFacet(chip.id) : undefined}
+        onPhone={
+          openFacet && chip.id === 'genres'
+            ? () => openFacet(chip.id)
+            : undefined
+        }
       />
     ),
   )
@@ -598,17 +598,11 @@ export function CasaExploreHead(props: ExploreHeadProps) {
       clear={unfiltered}
       quick={
         chrome &&
-        ((draft, set, openFacet) => (
+        ((draft, set) => (
           <QuickChips
-            quick={quickOver(
-              chrome.quick,
-              draft,
-              labelIn(named(galleryListState(draft))),
-            )}
+            quick={quickOver(chrome.quick, draft)}
             hrefOf={casa.own.hrefOf}
             go={set}
-            openFacet={openFacet}
-            everyFacet
           />
         ))
       }

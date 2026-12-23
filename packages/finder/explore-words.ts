@@ -64,7 +64,8 @@ export const EXPLORE_WORDS = {
   /** The order on, for the apps that still draw it in the row (#1543). */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
-  /** Filtros' first section: the row's quick filters (#2969). */
+  /** Filtros' first section: the row's quick filters with no facet open
+   * under it (#2969, #3131). */
   quick: 'Rápidos',
   /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',

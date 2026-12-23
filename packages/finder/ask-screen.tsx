@@ -34,16 +34,24 @@ export type AskScreenProps = {
   /** Who is on the shelves: the Presentes it starts with. */
   viewers: string[]
   chosen: string
+  /** What it asks from the start: the Parecido of a title's page (#2978). */
+  picks?: Picks
   back: () => void
   backLabel: string
   open: (id: string) => void
 }
 
-function useAsk({ access, profiles, viewers, open }: AskScreenProps) {
+function useAsk({
+  access,
+  profiles,
+  viewers,
+  open,
+  picks: start = {},
+}: AskScreenProps) {
   const [attendees, setAttendees] = useState(() =>
     viewers.filter((id) => profiles.some((p) => p.person === id)),
   )
-  const [picks, setPicks] = useState<Picks>({})
+  const [picks, setPicks] = useState(start)
   const [words, setWords] = useState('')
   const [asking, setAsking] = useState(false)
   const { fail, clear, ...refusal } = useRefusal()

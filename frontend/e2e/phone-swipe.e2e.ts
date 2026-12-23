@@ -1364,7 +1364,7 @@ networkTest(
 )
 
 test(
-  'the Cartaz resumes the same turn below the Presentes',
+  'the Cartaz resumes the same turn from beside the ⋯',
   { tag: '@layout' },
   async ({ page }) => {
     const mobile = test.info().project.name === 'mobile'
@@ -1392,28 +1392,33 @@ test(
     ).toBeVisible()
     const film = await dialog.getByRole('article').innerText()
     await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
-    if (mobile) await page.setViewportSize({ width: 320, height: 740 })
     await page.reload()
     await expect(sessionMenuButton(page)).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
-    await snap(page, test.info(), 'cartaz-header')
     const resume = page.getByRole('link', { name: 'Retomar votação' })
     await expect(resume).toBeVisible()
-    const people = await page
-      .locator('header p')
-      .filter({ hasText: 'Alexandre Rodrigues' })
-      .boundingBox()
-    const date = await page
-      .getByRole('heading', { name: 'sex, 20 nov' })
-      .boundingBox()
-    const menu = await sessionMenuButton(page).boundingBox()
-    expect(date!.x + date!.width).toBeLessThan(menu!.x)
-    expect(people!.y).toBeGreaterThanOrEqual(menu!.y + menu!.height)
-    const action = await resume.boundingBox()
-    expect(action!.y).toBeGreaterThan(people!.y + people!.height)
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(page.viewportSize()!.width)
+    // The date, the vote and the ⋯ share a line, whole, on the narrowest
+    // phones too, and the Presentes come next (#3132).
+    for (const width of mobile ? [320, 360, 390] : [1280]) {
+      await page.setViewportSize({ width, height: 740 })
+      await snap(page, test.info(), `cartaz-header-${width}`)
+      const [date, action, menu, people] = await Promise.all(
+        [
+          page.getByRole('heading', { name: 'sex, 20 nov' }),
+          resume,
+          sessionMenuButton(page),
+          page.locator('header p').filter({ hasText: 'Alexandre Rodrigues' }),
+        ].map((part) => part.boundingBox()),
+      )
+      expect(date!.x + date!.width).toBeLessThan(action!.x)
+      expect(action!.x + action!.width).toBeLessThan(menu!.x)
+      expect([action!.y, action!.height]).toEqual([menu!.y, 44])
+      expect(menu!.height).toBe(44)
+      expect(people!.y).toBeGreaterThanOrEqual(menu!.y + menu!.height)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width)
+    }
     if (mobile) await resume.tap()
     else await resume.press('Enter')
     await expect(dialog).toContainText('Vez de ' + host.name)
