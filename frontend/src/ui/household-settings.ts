@@ -35,7 +35,6 @@ export const HOUSEHOLD_DEFAULTS = {
     chosen: (name: string) => `Começando da ${name}`,
     clear: 'Sem Casa',
   },
-  sessionHouseholdDeleted: 'Casa excluída',
 }
 
 export const percent = (value: number) => `${Math.round(value * 100)}%`

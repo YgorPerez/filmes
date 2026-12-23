@@ -4,7 +4,7 @@ import {
   SESSION_DELETED_NOTICE,
 } from '#/content/paths'
 import { readSessions } from '#/content/sessions'
-import { SessionList } from '#/ui/sessions'
+import { SessionList } from '#/ui/session-list'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/sessoes/')({

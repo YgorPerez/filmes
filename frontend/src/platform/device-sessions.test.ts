@@ -8,6 +8,7 @@ import {
   watchlistAdd,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
+import type { SessionListed } from '@filmes/finder/personal'
 import type { SessionView } from '@filmes/finder/session-view'
 import type { TellForm } from '@filmes/finder/tell'
 import {
@@ -213,6 +214,19 @@ test('Finder TV: once it confirms Hoje é este, the Sessão closes the Votos and
   expect(
     await (await call('sessoes', { includeTold: true })).json(),
   ).toMatchObject({ sessions: [{ id: session, told: true }] })
+  // The room's list names everyone, with the stars given so far (#2981).
+  const { sessions } = (await (
+    await call('sessoes', { includeTold: true })
+  ).json()) as { sessions: SessionListed[] }
+  expect(sessions[0]!.row).toMatchObject({
+    chosen: true,
+    films: [{ id: film, title: after.tonight!.title }],
+    people: [
+      { person: 'bruno', name: 'Bruno' },
+      { person: 'iara', name: 'Iara', rating: 8 },
+    ],
+  })
+  expect(sessions[0]!.row).not.toHaveProperty('household')
   expect(await (await tell('iara')).json()).toMatchObject({ film, rating: 8 })
   expect(await (await tell('bruno')).json()).toMatchObject({
     film,

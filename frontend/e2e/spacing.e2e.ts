@@ -31,7 +31,7 @@ test(
     test.skip(info.project.name === 'desktop', 'the tab bar is at the top')
     await loginAsBruno(page)
     // Short enough for every screen to scroll to its end.
-    await page.setViewportSize({ width: 412, height: 360 })
+    await page.setViewportSize({ width: 412, height: 320 })
     const ends: Record<string, number> = {}
     for (const path of SCREENS) {
       await page.goto(path)
