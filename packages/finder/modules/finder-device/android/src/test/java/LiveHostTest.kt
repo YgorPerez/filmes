@@ -1,0 +1,173 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.os.Looper
+import java.time.Duration
+import javax.crypto.KeyGenerator
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** The TV's connection to its phones (#3035), against a server the test plays. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class LiveHostTest {
+    private class Connection(val listener: WebSocketListener) : WebSocket {
+        val sent = mutableListOf<JSONObject>()
+        var ended = false
+        override fun request(): Request = error("Unused")
+        override fun queueSize() = 0L
+        override fun send(text: String) = sent.add(JSONObject(text))
+        override fun send(bytes: okio.ByteString) = false
+        override fun close(code: Int, reason: String?) = false
+        override fun cancel() { ended = true }
+    }
+
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val key = KeyGenerator.getInstance("AES").generateKey()
+    private lateinit var store: FinderStore
+    private val connections = mutableListOf<Connection>()
+    private val told = mutableListOf<JSONObject>()
+    private var now = 0L
+    private lateinit var host: LiveHost
+
+    @Before fun pairedTv() {
+        store = FinderStore(app) { key }
+        store.pair("home.secret")
+        val factory = object : WebSocket.Factory {
+            override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
+                assertEquals("Bearer home.secret", request.header("Authorization"))
+                return Connection(listener).also { connections.add(it) }
+            }
+        }
+        host = LiveHost(app, { store }, factory, { told.add(it) }, { now })
+    }
+
+    @After fun signOut() { store.signOut() }
+
+    private fun later(seconds: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    private fun server(frame: String) {
+        connections.last().let { it.listener.onMessage(it, frame) }
+        later()
+    }
+    private fun closed(code: Int) {
+        connections.last().let { it.listener.onClosing(it, code, "") }
+        later()
+    }
+    private fun phones(connected: Boolean) = """"remotes":[{"id":"p1","name":"Celular da Iara","connected":$connected}]"""
+
+    private class Player : LiveHost.Viewing {
+        val received = mutableListOf<JSONObject>()
+        override val attendees = JSONArray(listOf("iara", "teo"))
+        override fun receive(frame: JSONObject) { received.add(frame) }
+        fun types() = received.map { it.getString("type") }
+    }
+
+    @Test fun theConnectionLastsWhileFinderIsOnTheScreen() {
+        assertTrue(connections.isEmpty())
+        host.onScreen(true)
+        val first = connections.single()
+        first.listener.onOpen(first, okhttp3.Response.Builder().request(Request.Builder().url("$ORIGIN/").build())
+            .protocol(okhttp3.Protocol.HTTP_1_1).code(101).message("").build())
+        later()
+        assertEquals("""{"type":"open","household":"home"}""", first.sent.single().toString())
+        server("""{"type":"opened","id":"tv",${phones(false)}}""")
+        assertEquals(listOf(Remote("p1", "Celular da Iara", false)), host.remotes)
+        host.onScreen(false)
+        assertTrue(first.ended)
+        later(120)
+        assertEquals(1, connections.size)
+        host.onScreen(true)
+        assertEquals(2, connections.size)
+    }
+
+    @Test fun aLostConnectionComesBackByItselfLessAndLessOften() {
+        host.onScreen(true)
+        closed(4000)
+        later(2)
+        assertEquals(1, connections.size)
+        later(1)
+        assertEquals(2, connections.size)
+        closed(4000)
+        later(5)
+        assertEquals(2, connections.size)
+        later(1)
+        assertEquals(3, connections.size)
+        // The server answered: the next loss starts over.
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        closed(1006)
+        later(3)
+        assertEquals(4, connections.size)
+    }
+
+    @Test fun aRevokedTvConnectsAgainOnlyAfterItSignsIn() {
+        host.onScreen(true)
+        closed(1008)
+        later(120)
+        assertEquals(1, connections.size)
+        host.signedIn()
+        assertEquals(2, connections.size)
+    }
+
+    @Test fun thePlayerBorrowsTheConnection() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val player = Player()
+        host.attach(player)
+        assertEquals("""{"type":"viewing","attendees":["iara","teo"]}""", connections.last().sent.last().toString())
+        server("""{"type":"pause","generation":1,"sample":2}""")
+        assertEquals(listOf("pause"), player.types())
+        // A new connection announces it again, and the phones show as gone meanwhile.
+        closed(4000)
+        assertFalse(host.remotes.single().connected)
+        assertEquals("remotes", player.types().last())
+        later(3)
+        host.report(player, JSONObject().put("type", "ready"))
+        assertTrue(connections.last().sent.isEmpty())
+        server("""{"type":"opened","id":"tv",${phones(false)}}""")
+        assertEquals("viewing", connections.last().sent.single().getString("type"))
+        // The player that took its place keeps the connection.
+        val next = Player()
+        host.attach(next)
+        host.detach(player)
+        assertEquals(2, connections.last().sent.size)
+        host.detach(next)
+        assertEquals("[]", connections.last().sent.last().getJSONArray("attendees").toString())
+    }
+
+    @Test fun aPageAsksOnlyForTheCodeAndToForgetAPhone() {
+        host.onScreen(true)
+        host.page("open", "")
+        assertEquals("closed", told.last().getString("type"))
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        host.page("open", "")
+        assertEquals("opened", told.last().getString("type"))
+        host.page("send", """{"type":"invite"}""")
+        host.page("send", """{"type":"forget","remote":"p1","more":"no"}""")
+        host.page("send", """{"type":"viewing","attendees":["iara"]}""")
+        assertEquals(listOf("""{"type":"invite"}""", """{"type":"forget","remote":"p1"}"""), connections.last().sent.map { it.toString() })
+        server("""{"type":"invite","code":"ABCDEFGH","url":"https://elsewhere.example/controle?codigo=ABCDEFGH","expiresIn":300}""")
+        assertEquals("opened", told.last().getString("type"))
+    }
+
+    @Test fun onlyARecentCommandHoldsAnUpdate() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        assertFalse(host.busy())
+        server("""{"type":"pause","generation":1,"sample":2}""")
+        assertTrue(host.busy())
+        now += 5 * 60_000
+        assertFalse(host.busy())
+    }
+}

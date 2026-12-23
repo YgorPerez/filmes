@@ -301,7 +301,6 @@ export type Home =
   | Pairing
   | {
       kind: 'profiles'
-      target: boolean
       membershipUrl?: string
       deviceName?: string
       id?: string
@@ -514,7 +513,6 @@ export function finderClient(request: Request) {
         profiles,
         household,
         id,
-        target,
         deviceName,
         membershipUrl,
         last,
@@ -523,7 +521,6 @@ export function finderClient(request: Request) {
       } = (await request('perfis')) as {
         profiles: Profile[]
         household: string
-        target?: boolean
         membershipUrl?: string
         deviceName?: string
         id?: string
@@ -538,7 +535,6 @@ export function finderClient(request: Request) {
         profiles,
         household,
         ...(remembered && { last: remembered }),
-        target: target === true,
         ...(id && { id }),
         ...(deviceName && { deviceName }),
         ...(membershipUrl && { membershipUrl }),

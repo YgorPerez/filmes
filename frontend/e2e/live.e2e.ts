@@ -7,12 +7,7 @@ import type {
 import { finderClient } from '@filmes/finder/client'
 import { writeFileSync, rmSync } from 'node:fs'
 import { liveController, type RemoteFrame } from '@filmes/finder/live'
-import {
-  pairTv,
-  revokeTv,
-  removeHouseholdMember,
-  setProfilePin,
-} from '@filmes/engine'
+import { revokeTv, removeHouseholdMember, setProfilePin } from '@filmes/engine'
 import {
   engineRun,
   engineRoot,
@@ -22,46 +17,13 @@ import {
   snap,
   pastSignUpStep,
 } from './support'
+import { device, household, type LiveDevice as Receiver } from './live-device'
 
 test.describe.configure({ mode: 'default' })
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
   'These device grants and the server clock belong to one fixture run',
 )
-const household = 'casa-do-bruno'
-async function device(origin: string, target: boolean) {
-  const { deviceToken, id } = await engineRun((engine) =>
-    engine.run(pairTv(household, target), { owner: 'bruno' }),
-  )
-  return connectDevice(origin, deviceToken, id)
-}
-async function connectDevice(origin: string, deviceToken: string, id: string) {
-  // Node supports upgrade headers. The DOM constructor types only describe browser protocols.
-  const options = { headers: { Authorization: 'Bearer ' + deviceToken } }
-  const socket = new WebSocket(
-    origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
-    options as unknown as string[],
-  )
-  const messages: Record<string, unknown>[] = []
-  socket.onmessage = (e) =>
-    messages.push(JSON.parse(String(e.data)) as Record<string, unknown>)
-  await new Promise<void>((resolve, reject) => {
-    socket.onopen = () => resolve()
-    socket.onerror = () => reject(new Error('Upgrade failed'))
-  })
-  return {
-    socket,
-    headers: options.headers,
-    reconnect: () => connectDevice(origin, deviceToken, id),
-    id,
-    send: (message: object) => socket.send(JSON.stringify(message)),
-    async next() {
-      await expect.poll(() => messages.length).toBeGreaterThan(0)
-      return messages.shift()!
-    },
-  }
-}
-
 test('only a paired TV can host a viewing', async ({ baseURL }) => {
   const phone = await device(baseURL!, false)
   const tv = await device(baseURL!, true)
@@ -254,9 +216,7 @@ async function replaceDuringCountdown(
   })
 }
 
-test('the Dono identifies a receiving TV when approving its pairing', async ({
-  page,
-}, info) => {
+test('the Dono connects a TV, which says it is one', async ({ page }, info) => {
   await loginAsBruno(page)
   const response = await page.request.post('/api/tv/codigo', {
     headers: { 'X-Finder-Device': 'android-tv' },
@@ -267,9 +227,8 @@ test('the Dono identifies a receiving TV when approving its pairing', async ({
   }
   await page.goto(url)
   await page.getByRole('combobox', { name: 'Casa' }).selectOption(household)
-  await page
-    .getByRole('checkbox', { name: 'É uma Android TV ou Fire TV Stick' })
-    .check()
+  // The TV says it is one: nothing to tick.
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
   await snap(page, info, 'pair')
   await page.getByRole('button', { name: 'Conectar TV' }).click()
   await expect(page.getByText('TV conectada.')).toBeVisible()
@@ -332,11 +291,7 @@ test('a viewing survives a title change but never carries approval through expir
   }
 })
 
-async function expectFreshApproval(
-  tv: Awaited<ReturnType<typeof device>>,
-  phone: Awaited<ReturnType<typeof device>>,
-  id: unknown,
-) {
+async function expectFreshApproval(tv: Receiver, phone: Receiver, id: unknown) {
   const replacement = await tv.reconnect()
   try {
     replacement.send({
@@ -1043,7 +998,6 @@ test('two approved senders share one decision per TV sample including the next e
   }
 })
 
-type Receiver = Awaited<ReturnType<typeof device>>
 async function replaceFromBrowser(
   tv: Receiver,
   panel: Locator,

@@ -6,6 +6,7 @@ import { aboutPage } from './about-screen'
 import { device } from './app-device'
 import { pageOf, layoutOf, type ShelfScreen, type Screen } from './app-screens'
 import { Brand } from './cinema'
+import { connectPage } from './connect-screen'
 import { devicePage } from './device-screen'
 import { downloadsPage, unlockPage, libraryPage } from './downloads-screen'
 import { errorPage } from './error-screen'
@@ -53,6 +54,7 @@ const views: Views = {
   menu: youPage,
   you: personalPage,
   friends: personalPage,
+  connect: connectPage,
   social: socialPage,
   import: importPage,
   site: sitePage,

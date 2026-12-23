@@ -27,7 +27,10 @@ class FinderPackage : Package {
     override fun createApplicationLifecycleListeners(context: Context) = listOf(object : ApplicationLifecycleListener {
         override fun onCreate(application: Application) {
             DownloadStore(application).discardInterrupted()
-            application.registerActivityLifecycleCallbacks(OnScreen(TorrentEngine::onScreen))
+            application.registerActivityLifecycleCallbacks(OnScreen { shown ->
+                TorrentEngine.onScreen(shown)
+                LiveHost.of(application)?.onScreen(shown)
+            })
             // The artwork cache's size (VideoCache), before React Native starts Fresco with its default.
             if (!Fresco.hasBeenInitialized()) Fresco.initialize(application, VideoCache.images(application).frescoConfig)
             // The JavaScript the updater before expo-updates downloaded, 16 MB at most (#2867).

@@ -1,6 +1,15 @@
+import { finderQrUrl } from '@filmes/finder/finder-qr'
+import { LIVE_CLOSE } from '@filmes/finder/live'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
+import { attemptLimit } from '#/platform/attempt-limit'
+import { CODE_LIFETIME, connectCodes } from './connect-codes'
+
+// Two kinds of TV share this socket (ADR 0014, "Live controls"). An app from
+// before #3035 connects with `host` for one viewing and approves each sender.
+// Since then the TV connects with `open` while Finder is on its screen, and a
+// phone it remembers takes the control with no approval.
 
 type Peer = {
   id: string
@@ -17,6 +26,34 @@ type Viewing = {
   state?: Frame
   reported: number
   controllers: Map<string, Controller>
+  /** What an `open` TV is and remembers, as last read; none on a `host`. */
+  app?: {
+    name: string
+    remotes: readonly SavedRemote[]
+    /** The last list the TV was told. */
+    told?: string
+    /** Its reads and writes run one at a time: a late read must not undo a
+     * claim. */
+    work: Promise<unknown>
+  }
+}
+type SavedRemote = { id: string; name: string; person: string }
+type TvRemotes = {
+  id: string
+  household: string
+  deviceName?: string
+  members: string[]
+  remotes: SavedRemote[]
+}
+/** A phone's connection, for as long as its app is open. */
+type Phone = {
+  peer: Peer
+  household: string
+  person: string
+  /** Its device id, which the TVs remember. */
+  id: string
+  /** The last list of TVs it was told. */
+  told?: string
 }
 type Controller = {
   peer: Peer
@@ -25,35 +62,61 @@ type Controller = {
   approved: boolean
   active: number
   nonce?: string
+  /** The phone's device id, on a TV that remembers it. */
+  remote?: string
 }
 const hosts = new Map<string, Viewing>()
 const controls = new Map<string, Controller>()
+const phones = new Map<string, Phone>()
+const codes = connectCodes()
+const attempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
 const send = (peer: Peer, data: Frame) => peer.send(JSON.stringify(data))
 const integer = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 const idle = 30 * 60_000
 
+/** The app could not answer now. It says nothing about the access, so the
+ * device connects again instead of taking itself as revoked. */
+class TryAgain extends Error {}
+
 function leave(peer: Peer) {
   const tv = hosts.get(peer.id)
   if (tv) {
     hosts.delete(peer.id)
-    for (const c of tv.controllers.values()) reject(c.peer)
+    codes.end(peer.id)
+    if (tv.app) leaveTv(tv)
+    else for (const c of tv.controllers.values()) reject(c.peer)
   }
+  phones.delete(peer.id)
   leaveController(peer)
+}
+/** The phones of a TV that closed stay connected, and hear that it left. */
+function leaveTv(tv: Viewing) {
+  for (const id of tv.controllers.keys()) controls.delete(id)
+  tv.controllers.clear()
+  tellPhones(tv.household)
 }
 function leaveController(peer: Peer) {
   const c = controls.get(peer.id)
   if (c) {
     controls.delete(peer.id)
     c.tv.controllers.delete(peer.id)
-    if (hosts.has(c.tv.peer.id))
-      send(c.tv.peer, { type: 'left', controller: peer.id })
+    if (!hosts.has(c.tv.peer.id)) return
+    if (c.tv.app) tellRemotes(c.tv)
+    else send(c.tv.peer, { type: 'left', controller: peer.id })
   }
 }
-function reject(peer: Peer) {
+function reject(peer: Peer, code: number = LIVE_CLOSE.revoked) {
   queues.delete(peer.id)
   leave(peer)
-  peer.close(1008)
+  peer.close(code)
+}
+
+/** Whether the app gave the access; it throws when it could not say. */
+function answered(result: Response) {
+  if (result.ok) return true
+  if (result.status === 429 || result.status >= 500) throw new TryAgain()
+  return false
 }
 
 // Dispatch through Start so every check has a fresh Conta and DataStore read.
@@ -61,7 +124,7 @@ async function profiles(authorization: string) {
   const result = await serverFetch('/api/tv/perfis', {
     headers: { authorization },
   })
-  if (!result.ok) return
+  if (!answered(result)) return
   return (await result.json()) as {
     id: string
     target: boolean
@@ -113,10 +176,21 @@ async function browserMember(peer: Peer, household: string, person: string) {
     headers: { origin, cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ household, person }),
   })
-  if (result.ok) return 'Navegador · ' + person
+  if (answered(result)) return 'Navegador · ' + person
+}
+
+/** The device id of a phone of the Casa whose `person` is still in it. A
+ * profile with a PIN counts: the phone acts as the TV's own remote, and the
+ * TV still asks for the PIN. */
+async function phoneOf(peer: Peer, household: string, person: string) {
+  const authorization = peer.request.headers.get('authorization')
+  const grant = authorization && (await profiles(authorization))
+  if (!grant || grant.target || grant.household !== household) return
+  return grant.profiles.some((p) => p.person === person) ? grant.id : undefined
 }
 
 async function current(c: Controller) {
+  if (c.remote !== undefined) return remembered(c)
   if (
     Date.now() - c.active >= (c.approved ? idle : 60_000) ||
     !(await member(c.peer, c.tv.household, c.person))
@@ -217,7 +291,18 @@ function playingState({
   }
 }
 
+/** A connected phone still in the Casa, and still on the TV's list. */
+async function remembered(c: Controller) {
+  const phone = await phoneOf(c.peer, c.tv.household, c.person)
+  if (phone === undefined || phone !== c.remote) {
+    reject(c.peer)
+    return false
+  }
+  return controls.get(c.peer.id) === c
+}
+
 async function active(tv: Viewing) {
+  if (tv.app) return (await changeRemotes(tv, {})) && hosts.has(tv.peer.id)
   return (
     (await device(tv.peer, tv.household, tv.attendees, true)) &&
     hosts.has(tv.peer.id)
@@ -225,6 +310,7 @@ async function active(tv: Viewing) {
 }
 async function receiveTv(tv: Viewing, m: Frame) {
   if (!(await active(tv))) return reject(tv.peer)
+  if (tv.app) return receiveApp(tv, m)
   if (m.type === 'approve' || m.type === 'disconnect') return decide(tv, m)
   return publish(tv, m)
 }
@@ -240,11 +326,17 @@ async function publish(tv: Viewing, m: Frame) {
   await Promise.all(
     [...controllers.values()].map(async (c) => {
       c.nonce = undefined
-      if (!(await current(c)) || !c.approved) return
-      if (tv.state) report(c)
-      else send(c.peer, { type: 'idle' })
+      // One phone that cannot be checked now does not close the TV.
+      const allowed = await current(c).catch(() =>
+        reject(c.peer, LIVE_CLOSE.again),
+      )
+      if (allowed && c.approved) show(c)
     }),
   )
+}
+function show(c: Controller) {
+  if (c.tv.state) report(c)
+  else send(c.peer, { type: 'idle' })
 }
 
 const transport = new Set<unknown>(['play', 'pause'])
@@ -297,13 +389,13 @@ async function deliver(c: Controller, m: Frame, basis: Frame) {
 function apply(c: Controller, m: Frame, basis: Frame) {
   const { peer, tv } = c
   const action = instruction(m, basis)
-  if (!action) return reject(peer)
+  if (!action) return c.remote === undefined ? reject(peer) : undefined
   c.active = Date.now()
   tv.state = undefined
   send(tv.peer, {
     ...action,
     ...(m.type === 'start' || m.type === 'replace'
-      ? { chooser: c.person, controller: peer.id }
+      ? { chooser: c.person, controller: c.remote ?? peer.id }
       : {}),
     generation: basis.generation,
     sample: basis.sample,
@@ -330,12 +422,17 @@ function validAttendees(people: unknown): people is string[] {
   )
 }
 
+/** One connection per TV: the newer one stands. */
+function replaceTv(id: string) {
+  const old = [...hosts.values()].find((tv) => tv.id === id)
+  if (old) reject(old.peer)
+}
+
 async function host(peer: Peer, household: string, attendees: unknown) {
   if (!validAttendees(attendees)) return reject(peer)
   const id = await device(peer, household, attendees, true)
   if (!id) return reject(peer)
-  const old = [...hosts.values()].find((tv) => tv.id === id)
-  if (old) reject(old.peer)
+  replaceTv(id)
   hosts.set(peer.id, {
     peer,
     household,
@@ -357,6 +454,255 @@ async function ask(peer: Peer, tv: Viewing, person: string, label: string) {
   send(tv.peer, { type: 'request', controller: peer.id, label })
 }
 
+// The TV with Finder open, and the phones it remembers (#3035).
+
+/** Reads what the TV remembers, after `change`, and applies it. False when
+ * the TV no longer has access to its Casa. */
+function changeRemotes(tv: Viewing, change: object) {
+  const { app } = tv
+  if (!app) return Promise.resolve(false)
+  const run = async () => {
+    const saved = await savedRemotes(tv.peer, change)
+    if (saved?.id !== tv.id || saved.household !== tv.household) return false
+    if (hosts.get(tv.peer.id) === tv) applyRemotes(tv, app, saved)
+    return true
+  }
+  const result = app.work.then(run, run)
+  app.work = result.catch(() => {})
+  return result
+}
+async function savedRemotes(peer: Peer, change: object) {
+  const authorization = peer.request.headers.get('authorization')
+  if (!authorization) return
+  const result = await serverFetch('/api/tv/controles', {
+    method: 'POST',
+    headers: { authorization, 'content-type': 'application/json' },
+    body: JSON.stringify(change),
+  })
+  if (answered(result)) return (await result.json()) as TvRemotes
+}
+function applyRemotes(
+  tv: Viewing,
+  app: NonNullable<Viewing['app']>,
+  { remotes, members, ...saved }: TvRemotes,
+) {
+  app.remotes = remotes
+  app.name = tvName(saved)
+  // Someone watching left the Casa: this viewing is no longer controlled.
+  if (tv.attendees.some((person) => !members.includes(person))) endViewing(tv)
+  for (const c of tv.controllers.values())
+    if (!remotes.some((r) => r.id === c.remote))
+      reject(c.peer, LIVE_CLOSE.forgotten)
+  tellRemotes(tv)
+  tellPhones(tv.household)
+}
+const tvName = ({ id, deviceName }: Pick<TvRemotes, 'id' | 'deviceName'>) =>
+  deviceName ?? 'TV ' + id.slice(-4).toUpperCase()
+
+function endViewing(tv: Viewing) {
+  tv.attendees = []
+  tv.state = undefined
+  for (const c of tv.controllers.values()) {
+    c.nonce = undefined
+    send(c.peer, { type: 'idle' })
+  }
+}
+
+const connected = (tv: Viewing) =>
+  (tv.app?.remotes ?? []).map(({ id, name }) => ({
+    id,
+    name,
+    connected: [...tv.controllers.values()].some((c) => c.remote === id),
+  }))
+/** Tells the TV its phones when they change: one came, left or was renamed. */
+function tellRemotes(tv: Viewing) {
+  const { app } = tv
+  // Before `opened` there is nothing to change.
+  if (app?.told === undefined) return
+  const remotes = connected(tv)
+  const told = JSON.stringify(remotes)
+  if (told === app.told) return
+  app.told = told
+  send(tv.peer, { type: 'remotes', remotes })
+}
+
+async function openTv(peer: Peer, household: string) {
+  const saved = await savedRemotes(peer, {})
+  if (saved?.household !== household) return reject(peer)
+  // It may have closed while the app answered.
+  if (!queues.has(peer.id)) return
+  replaceTv(saved.id)
+  const { remotes } = saved
+  const app: NonNullable<Viewing['app']> = {
+    name: tvName(saved),
+    remotes,
+    work: Promise.resolve(),
+  }
+  const tv: Viewing = {
+    peer,
+    household,
+    attendees: [],
+    id: saved.id,
+    reported: 0,
+    controllers: new Map(),
+    app,
+  }
+  hosts.set(peer.id, tv)
+  const list = connected(tv)
+  app.told = JSON.stringify(list)
+  send(peer, { type: 'opened', id: tv.id, remotes: list })
+  tellPhones(household)
+}
+
+function receiveApp(tv: Viewing, m: Frame) {
+  if (m.type === 'invite') return invite(tv)
+  if (m.type === 'forget' && typeof m.remote === 'string')
+    return changeRemotes(tv, { forget: m.remote })
+  if (m.type === 'viewing') return startViewing(tv, m.attendees)
+  if (m.type === 'idle' || (tv.attendees.length > 0 && playback(m)))
+    return publish(tv, m)
+}
+function invite(tv: Viewing) {
+  const code = codes.issue(tv.peer.id, tv.household)
+  const origin = process.env.APP_ORIGIN ?? new URL(tv.peer.request.url).origin
+  send(tv.peer, {
+    type: 'invite',
+    code,
+    url: finderQrUrl({ kind: 'control', code }, origin),
+    expiresIn: CODE_LIFETIME,
+  })
+}
+/** The player opened for these Presentes; for none, it closed. */
+function startViewing(tv: Viewing, attendees: unknown) {
+  endViewing(tv)
+  if (validAttendees(attendees)) tv.attendees = attendees
+}
+
+/** The open TVs that remember the phone. */
+const phoneTvs = (phone: Phone) =>
+  [...hosts.values()].flatMap(({ id, household, app }) =>
+    household === phone.household && app?.remotes.some((r) => r.id === phone.id)
+      ? [{ id, name: app.name }]
+      : [],
+  )
+function tellPhones(household: string) {
+  for (const phone of phones.values())
+    if (phone.household === household && phone.told !== undefined)
+      enqueue(phone.peer, () => tellTvs(phone))
+}
+/** Tells the phone its TVs, when they changed or it `asked`. */
+async function tellTvs(phone: Phone, asked = false) {
+  if (!asked && JSON.stringify(phoneTvs(phone)) === phone.told) return
+  if (!(await checkPhone(phone))) return
+  const tvs = phoneTvs(phone)
+  phone.told = JSON.stringify(tvs)
+  send(phone.peer, { type: 'tvs', tvs })
+}
+async function checkPhone(phone: Phone) {
+  const { peer, household, person } = phone
+  if ((await phoneOf(peer, household, person)) === phone.id)
+    return phones.get(peer.id) === phone
+  reject(peer)
+  return false
+}
+
+async function joinPhone(
+  peer: Peer,
+  m: Frame,
+  household: string,
+  person: string,
+) {
+  const id = await phoneOf(peer, household, person)
+  if (id === undefined) return reject(peer)
+  if (!queues.has(peer.id)) return
+  const phone: Phone = { peer, household, person, id }
+  phones.set(peer.id, phone)
+  if (m.type === 'claim') await claim(phone, m.code)
+  if (phones.has(peer.id)) await tellTvs(phone, true)
+}
+/** The scan is the consent: the TV showed the code, and the phone is of the
+ * same Casa. */
+async function claim(phone: Phone, code: unknown) {
+  const refuse = (reason: string) =>
+    send(phone.peer, { type: 'refused', reason })
+  if (typeof code !== 'string' || attempts.waiting(phone.id, Date.now()))
+    return refuse('invalid')
+  const claimed = codes.claim(code, phone.household)
+  if ('refused' in claimed) {
+    attempts.wrong(phone.id, Date.now())
+    return refuse(claimed.refused)
+  }
+  const tv = hosts.get(claimed.tv)
+  if (!tv) return refuse('expired')
+  const remember = { phone: phone.id, person: phone.person }
+  try {
+    if (!(await changeRemotes(tv, { remember }))) return refuse('invalid')
+  } catch (error) {
+    codes.restore(code)
+    throw error
+  }
+  attach(phone, tv)
+}
+async function control(phone: Phone, id: unknown) {
+  const tv = [...hosts.values()].find(
+    (h) => h.app && h.id === id && h.household === phone.household,
+  )
+  if (tv && !(await active(tv))) reject(tv.peer)
+  else if (tv?.app?.remotes.some((r) => r.id === phone.id) && canAttach(phone))
+    return attach(phone, tv)
+  // It closed, or forgot this phone: the list says which are left.
+  return tellTvs(phone, true)
+}
+const canAttach = (phone: Phone) => phones.get(phone.peer.id) === phone
+function attach(phone: Phone, tv: Viewing) {
+  const { peer, id: remote, person } = phone
+  if (!canAttach(phone) || !hosts.has(tv.peer.id)) return
+  // The same phone again, over a connection that is dead or about to be.
+  for (const c of tv.controllers.values())
+    if (c.remote === remote && c.peer !== peer) reject(c.peer, LIVE_CLOSE.again)
+  leaveController(peer)
+  const c = { peer, tv, person, approved: true, active: Date.now(), remote }
+  tv.controllers.set(peer.id, c)
+  controls.set(peer.id, c)
+  send(peer, { type: 'connected', tv: tv.id, name: tv.app?.name })
+  show(c)
+  tellRemotes(tv)
+}
+async function receivePhone(phone: Phone, m: Frame) {
+  const c = controls.get(phone.peer.id)
+  // What the phone sends the TV it controls; the rest is about the phone.
+  if (!['watch', 'claim', 'control'].includes(String(m.type)))
+    return c && command(c, m)
+  if (typeof m.person === 'string' && m.person !== phone.person) {
+    phone.person = m.person
+    if (c) c.person = m.person
+  }
+  if (!(await checkPhone(phone))) return
+  if (m.type === 'control') return control(phone, m.id)
+  if (m.type === 'claim') await claim(phone, m.code)
+  if (canAttach(phone)) await tellTvs(phone, true)
+}
+
+/** A device removed on the site, or a Pessoa who left, while nothing is being
+ * sent: every open connection is checked again now and then. */
+const CHECK_EVERY = 15_000
+function checkAll() {
+  for (const tv of hosts.values())
+    if (tv.app)
+      enqueue(tv.peer, async () => {
+        if (!(await stillOpen(active(tv)))) reject(tv.peer)
+      })
+  for (const phone of phones.values())
+    enqueue(phone.peer, () => stillOpen(checkPhone(phone)))
+}
+/** Nothing is being delivered: an app that cannot answer now closes nobody. */
+const stillOpen = (check: Promise<unknown>) =>
+  check.catch((error) => {
+    if (error instanceof TryAgain) return true
+    throw error
+  })
+setInterval(checkAll, CHECK_EVERY).unref()
+
 async function discover(
   peer: Peer,
   m: Frame,
@@ -365,7 +711,10 @@ async function discover(
 ) {
   const label = await member(peer, household, person)
   if (!label) return reject(peer)
-  const available = [...hosts.values()].filter((h) => h.household === household)
+  // Only the TVs that can still approve a sender.
+  const available = [...hosts.values()].filter(
+    (h) => h.household === household && !h.app,
+  )
   if (m.type === 'list')
     return send(peer, { type: 'list', ids: available.map((h) => h.id) })
   const target = available.find((h) => m.type === 'request' && h.id === m.id)
@@ -376,36 +725,49 @@ function join(peer: Peer, m: Frame) {
   const { household, attendees, person } = m
   if (!householdId(household)) return reject(peer)
   if (m.type === 'host') return host(peer, household, attendees)
+  if (m.type === 'open') return openTv(peer, household)
   if (typeof person !== 'string') return reject(peer)
+  if (m.type === 'watch' || m.type === 'claim')
+    return joinPhone(peer, m, household, person)
   return discover(peer, m, household, person)
 }
 function receive(peer: Peer, m: Frame) {
   const tv = hosts.get(peer.id)
   if (tv) return receiveTv(tv, m)
+  const phone = phones.get(peer.id)
+  if (phone) return receivePhone(phone, m)
   const c = controls.get(peer.id)
   if (c) return command(c, m)
   return join(peer, m)
 }
 
 const queues = new Map<string, Promise<void>>()
+/** One thing at a time for each connection. A failure never says what the
+ * frame held: it can be a PIN. */
+function enqueue(peer: Peer, work: () => unknown) {
+  const previous = queues.get(peer.id)
+  if (!previous) return
+  queues.set(
+    peer.id,
+    previous
+      .then(async () => {
+        if (queues.has(peer.id)) await work()
+        if (!queues.has(peer.id)) leave(peer)
+      })
+      .catch((error: unknown) =>
+        reject(peer, error instanceof TryAgain ? LIVE_CLOSE.again : undefined),
+      ),
+  )
+}
 export default defineWebSocketHandler({
   open(peer) {
     queues.set(peer.id, Promise.resolve())
   },
   message(peer, message) {
-    const previous = queues.get(peer.id)
-    if (!previous) return
+    if (!queues.has(peer.id)) return
     const raw = message.text()
     if (raw.length > 2048) return reject(peer)
-    queues.set(
-      peer.id,
-      previous
-        .then(async () => {
-          if (queues.has(peer.id)) await receive(peer, JSON.parse(raw) as Frame)
-          if (!queues.has(peer.id)) leave(peer)
-        })
-        .catch(() => reject(peer)),
-    )
+    enqueue(peer, () => receive(peer, JSON.parse(raw) as Frame))
   },
   close(peer) {
     queues.delete(peer.id)

@@ -16,7 +16,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A temporary chooser belongs to one approved connection and never changes the shell's selection. */
+/** A temporary chooser belongs to one phone's connection and never changes the shell's selection. */
 internal class CastHandoff(
     private val tv: ViewingActivity,
     private val token: String,
@@ -93,7 +93,7 @@ internal class CastHandoff(
         declined = decline
         checkAccess({
             val roster = tv.requests.castRoster(token)
-            check(roster.getBoolean("target") && roster.getString("household") == household)
+            check(roster.getString("household") == household)
             val people = roster.getJSONArray("profiles")
             fun find(id: String) = (0 until people.length()).map { people.getJSONObject(it) }.first { it.getString("person") == id }
             profile = find(person)

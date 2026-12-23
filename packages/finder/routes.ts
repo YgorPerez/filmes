@@ -41,6 +41,7 @@ const PATHS: Readonly<Record<string, string>> = {
   about: '/voce/sobre',
   import: '/voce/importar',
   site: '/voce/no-site',
+  connect: '/voce/conectar-celular',
   administration: '/voce/administrar',
   downloads: '/downloads',
   login: '/entrar',
@@ -93,6 +94,8 @@ export type Place =
   | { page: 'explore'; filters?: Record<string, string> }
   | { page: 'title'; id: string; show: boolean }
   | { page: 'session'; id: string }
+  /** The QR of a TV's Conectar celular (#3035): the phone becomes its remote. */
+  | { page: 'control'; code: string }
   /** A site page the app has none for: the browser opens it (#2788). */
   | { page: 'site'; path: string }
 
@@ -141,6 +144,11 @@ function catalogPlace(page: 'explore' | 'search', query: string): Place {
   return Object.keys(filters).length ? { page: 'explore', filters } : { page }
 }
 
+function controlPlace(query: string): Place | null {
+  const code = /^codigo=([A-HJ-NP-Z]{8})$/.exec(query)?.at(1)
+  return code === undefined ? null : { page: 'control', code }
+}
+
 /** The page a link opens (#2755): the site's paths, from the site, from a
  * `finder://` link or from the router. The player's, the guest's and the
  * pairing's `finder://` links keep their own handlers. */
@@ -152,6 +160,7 @@ export function linkPlace(link: string): Place | null {
   if (rest.length > 1) return null
   const [sub] = rest
   if (second === undefined) {
+    if (first === 'controle') return controlPlace(parts.query)
     const place = PAGES[first] ?? null
     return place?.page === 'explore' || place?.page === 'search'
       ? catalogPlace(place.page, parts.query)
@@ -193,6 +202,8 @@ export function placePath(place: Place) {
       return (place.show ? '/serie/' : '/filme/') + place.id
     case 'site':
       return place.path
+    case 'control':
+      return '/controle?codigo=' + place.code
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
     default:

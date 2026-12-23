@@ -21,6 +21,7 @@ import {
   liveAccount,
   home,
 } from './app-device'
+import { claimRemote } from './app-remote'
 import {
   pageOf,
   type ProfilesHome,
@@ -36,7 +37,7 @@ import {
   shelfFor,
   lastShelfMemory,
 } from './app-shelves'
-import { showViewing, playbackDetails } from './app-viewing'
+import { showViewing } from './app-viewing'
 import { avatarImage } from './avatars'
 import { backStep } from './back'
 import { useCardMarks } from './card-marks'
@@ -51,12 +52,7 @@ import {
 } from './client'
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
-import {
-  playbackChooser,
-  launchPhoneViewing,
-  listenHandoff,
-  type readHandoff,
-} from './handoff'
+import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
 import { returnToShelf } from './home'
 import { listenLinks } from './incoming-link'
 import { useInvitation } from './invitation-screen'
@@ -326,7 +322,6 @@ export function useApp() {
             films: [],
           },
         )),
-        target: home.target,
         ...(home.playback === false && { playback: home.playback }),
         viewers,
         chooser,
@@ -399,7 +394,6 @@ export function useApp() {
         kind: 'shelf',
         household: next.household,
         shelf: { title: '', films: [] },
-        target: next.target,
         viewers: start.viewers,
         chooser: start.chooser,
         profiles: next.profiles,
@@ -866,6 +860,12 @@ export function useApp() {
   }
   /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
+    if (place.page === 'control') {
+      if (device.television) return
+      claimRemote(place.code)
+      if (!shelfShell) toast('Entre na Casa da TV para conectar o celular.')
+      return
+    }
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
@@ -924,7 +924,10 @@ export function useApp() {
   const openLink = useEffectEvent((place: Place) => {
     // The invitation is a window over every page: the link's page would open
     // behind it (#2918). It stays while the page has to wait for a login.
-    if (place.page === 'downloads' || (shelfShell && place.page !== 'site'))
+    if (
+      place.page === 'downloads' ||
+      (shelfShell && !['site', 'control'].includes(place.page))
+    )
       invitation.exit()
     openPlace(place)
   })
@@ -961,37 +964,15 @@ export function useApp() {
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
           : undefined,
     }))
-    if (!device.television || !shell.target) return entries
+    if (!device.television) return entries
     return [
       ...entries,
       {
-        name: 'Receber do celular',
-        icon: 'receiver',
+        name: 'Conectar celular',
+        icon: 'connect',
         go: () => {
-          const { viewers, chooser, target, shelf } = shell
-          const attendees = viewers.map((v) => v.person)
-          const selected = playbackChooser(attendees, chooser, viewers[0])
-          const films = [
-            ...shelf.films,
-            ...(shelf.rows ?? []).flatMap((row) => row.films),
-          ]
-          watch(
-            JSON.stringify({
-              household,
-              attendees,
-              target,
-              chooser: selected.person,
-              playbackProfile: selected.playbackProfile,
-              films: [
-                ...(shelf.unfinished ?? []).filter(
-                  (f) => !films.some((item) => item.id === f.id),
-                ),
-                ...films,
-              ]
-                .filter((item) => item.kind !== 'show')
-                .map(playbackDetails),
-            }),
-          )
+          interrupt()
+          setScreen({ kind: 'connect', back: shell })
         },
       },
     ]

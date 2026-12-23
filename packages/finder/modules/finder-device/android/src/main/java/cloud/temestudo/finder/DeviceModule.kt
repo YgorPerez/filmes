@@ -109,6 +109,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket(store) { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
+    /** The TV's side of the same connection (#3035). */
+    private val host by lazy { LiveHost.of(context) }
     private val deliveryWorker = Executors.newSingleThreadScheduledExecutor()
     private fun retryDepartures(delay: Long = 5) {
         if (deliveryWorker.isShutdown || !store.hasDepartures()) return
@@ -176,7 +178,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     fun updateScreen(safe: Boolean) { safeScreen = safe }
 
     private val updates = AppUpdates(context, {
-        safeScreen && !editing && !remote.connected() && !playback.active() &&
+        safeScreen && !editing && !remote.busy() && host?.busy() != true && !playback.active() &&
             reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
             worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
     })
@@ -202,8 +204,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     fun control(action: String, body: String) {
-        if (reactApplicationContext.isTelevision()) return
         reactApplicationContext.runOnUiQueueThread {
+            host?.let { return@runOnUiQueueThread it.page(action, body) }
             when (action) {
                 "open" -> store.deviceToken()?.let { remote.connect(it, body) }
                 "send" -> remote.send(body)
@@ -227,7 +229,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     private fun login(action: String, body: String? = null): Pair<Int, String> {
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action")
-        if (action == "codigo")
+        // What it is, so that a phone never takes the place of a TV (#3035).
+        if (action != "token")
             builder.header("X-Finder-Device", if (reactApplicationContext.isTelevision()) "android-tv" else "android-phone")
         if (action == "token") builder.header("Authorization", "Bearer ${requireNotNull(pending)}")
         builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
@@ -645,6 +648,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                             downloads.cancel()
                             pending = null
                             promise.resolve(store.acceptGrant(result))
+                            reactApplicationContext.runOnUiQueueThread { host?.signedIn() }
                         }
                         return@execute
                     }

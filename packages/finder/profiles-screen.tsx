@@ -61,7 +61,6 @@ export function profilesPage(
               kind: 'shelf',
               household: screen.household,
               shelf: saved,
-              target: screen.target,
               viewers,
               chooser,
               profiles: screen.profiles,

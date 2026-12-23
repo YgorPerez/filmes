@@ -49,6 +49,14 @@ internal fun sessionScreen(view: JSONObject, television: Boolean, context: Conte
     return view
 }
 
+/** The code of "Conectar celular" with its QR (#3035); null unless it leads to this Finder's own site. */
+internal fun controlInvite(frame: JSONObject, context: Context): JSONObject? {
+    val code = frame.optString("code")
+    val url = "$ORIGIN/controle?codigo=$code"
+    if (!code.matches(Regex("[A-HJ-NP-Z]{8}")) || frame.optString("url") != url) return null
+    return frame.put("qr", qrImage(url, context))
+}
+
 internal fun membershipUrl(household: String, television: Boolean): String? =
     if (!television && household.matches(Regex("[a-z0-9-]+")))
         "$ORIGIN/casas/$household#membros"

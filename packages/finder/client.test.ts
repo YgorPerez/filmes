@@ -167,7 +167,6 @@ await test('returning from Google keeps the code until approval and opens the ch
   approved = true
   assert.deepEqual(await client.resume(start), {
     kind: 'profiles',
-    target: false,
     household: 'casa-do-bruno',
     profiles: [{ person: 'bruno', name: 'Bruno' }],
   })
@@ -181,7 +180,6 @@ await test('the pairing moves on alone once approved, asking one question at a t
   }
   const home = {
     kind: 'profiles' as const,
-    target: true,
     household: 'casa-do-bruno',
     profiles: [],
   }
@@ -498,7 +496,6 @@ await test('a Casa no admin let play comes home without playback; one that plays
     kind: 'profiles',
     household: 'casa',
     profiles,
-    target: false,
     playback: false,
   })
   assert.equal('playback' in (await home(true)), false)
@@ -521,7 +518,6 @@ await test('the Termos de reprodução come home while a profile has to accept t
     kind: 'profiles',
     household: 'casa',
     profiles,
-    target: false,
     playbackTerms: terms,
   })
   await client.acceptPlaybackTerms('casa', 'bruno', 1)
@@ -1021,7 +1017,6 @@ await test('an unpaired installation can enter a Casa before requesting a QR cha
   assert.deepEqual(await client.startPhone(), { kind: 'login' })
   assert.deepEqual(await client.signIn('sala-azul', ' uma senha comprida '), {
     kind: 'profiles',
-    target: false,
     household: 'casa-do-bruno',
     profiles: [{ person: 'iara', name: 'Iara' }],
     id: '1234abcd',
@@ -1074,19 +1069,6 @@ await test('a group opens its own recommendations and records one rating per cho
   })
   assert.deepEqual((await client.group(attendees)).films, [film])
   await client.watched(film.id, attendees, { bruno: 6, iara: 9 })
-})
-
-await test('only an approved receiver gets the TV controls', async () => {
-  for (const target of [false, true]) {
-    const client = finderClient(async () => ({
-      household: 'casa-do-bruno',
-      profiles: [],
-      target,
-    }))
-    const screen = await client.home()
-    assert.equal(screen.kind, 'profiles')
-    assert.equal(screen.target, target)
-  }
 })
 
 await test('a refused password stays on the Casa form without requesting a pairing code', async () => {

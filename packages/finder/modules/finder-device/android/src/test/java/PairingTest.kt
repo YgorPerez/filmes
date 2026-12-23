@@ -51,6 +51,20 @@ class PairingTest {
         assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
     }
 
+    @Test fun conectarCelularScansToThisSiteAndNeverToAnother() {
+        val app = RuntimeEnvironment.getApplication()
+        val invite = { url: String -> JSONObject().put("code", "ABCDEFGH").put("url", url) }
+        val url = "$ORIGIN/controle?codigo=ABCDEFGH"
+        val bytes = Base64.decode(controlInvite(invite(url), app)!!.getString("qr").substringAfter(','), Base64.DEFAULT)
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        val source = RGBLuminanceSource(image.width, image.height, pixels)
+        assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
+        for (other in listOf("https://elsewhere.example/controle?codigo=ABCDEFGH", "$ORIGIN/controle?codigo=HGFEDCBA", "$ORIGIN/tv?codigo=ABCDEFGH"))
+            assertNull(controlInvite(invite(other), app))
+    }
+
     @Test fun aSessionInviteScansToItsLinkOnTheTvAndNeverToAnotherSite() {
         val url = "$ORIGIN/participar?sessao=2026-11-20-iara-teo&chave=abc"
         val view = { link: String -> JSONObject().put("invite", JSONObject().put("url", link).put("code", "QH63Z6")) }

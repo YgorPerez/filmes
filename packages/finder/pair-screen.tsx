@@ -49,8 +49,7 @@ export function PairScreen({
           <View style={{ flex: 1, gap: 14 }}>
             <Text className={body}>
               {pairing.qr ? 'Leia o QR com o celular ou abra ' : 'Abra '}
-              {pairing.url}. Para controlar a TV pelo celular, deixe marcado
-              Android TV ou Fire TV Stick.
+              {pairing.url}.
             </Text>
             <Text className={codeStyle} style={{ letterSpacing: 3 }}>
               {pairing.code}

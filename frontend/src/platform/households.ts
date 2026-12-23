@@ -1,4 +1,5 @@
 import { viewingGrants } from '../../server/viewing-grants'
+import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -108,6 +109,9 @@ import {
   signInHousehold,
   signInDevice,
   signOutDevice,
+  forgetRemote,
+  rememberRemote,
+  tvRemotes,
   sharedProfiles,
   sharedShelves,
   type HouseholdAccess,
@@ -273,8 +277,6 @@ import { playerFilm } from '#/content/player-details'
 import {
   confirmation,
   finderSigningKey,
-  attemptLimit,
-  type AttemptLimit,
   clientIpHash,
   readCookie,
   type Owner,
@@ -1697,7 +1699,6 @@ async function confirm(
   { code, household }: { code: string; household: string },
   owner: Owner,
   engine: Engine,
-  target: boolean,
 ) {
   prune(exchange)
   const { pending, attempts, now } = exchange
@@ -1711,7 +1712,7 @@ async function confirm(
   // Reserve synchronously before yielding to the Casa write.
   entry.confirming = true
   try {
-    const paired = await engine.run(pairTv(household, target && entry.target), {
+    const paired = await engine.run(pairTv(household, entry.target), {
       owner: owner.person,
     })
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
@@ -1748,13 +1749,8 @@ export function tvPairing(
     start: (origin: string, client: string, device: string | null = null) =>
       start(exchange, origin, client, device),
     poll: (token: string) => poll(exchange, token),
-    confirm: (
-      code: string,
-      household: string,
-      owner: Owner,
-      engine: Engine,
-      target = false,
-    ) => confirm(exchange, { code, household }, owner, engine, target),
+    confirm: (code: string, household: string, owner: Owner, engine: Engine) =>
+      confirm(exchange, { code, household }, owner, engine),
   }
 }
 
@@ -1789,7 +1785,6 @@ export async function tvAction(
     household,
     poster,
     engine,
-    request.data.target === 'sim',
   )
 }
 
@@ -4269,7 +4264,13 @@ async function deviceLogin(request: Request, engine: Engine) {
     typeof body.password !== 'string'
   )
     return invalid()
-  const login = await engine.run(signInDevice(body.identifier, body.password))
+  const login = await engine.run(
+    signInDevice(
+      body.identifier,
+      body.password,
+      request.headers.get('x-finder-device') === 'android-tv',
+    ),
+  )
   if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
@@ -4376,6 +4377,25 @@ async function deviceProfiles(
   })
 }
 
+/** The phones a TV remembers (#3035), for its live connection: reads them,
+ * or remembers or forgets one first. */
+async function remotes(engine: Engine, token: string, body: unknown) {
+  if (!object(body)) return invalid()
+  const { remember, forget } = body
+  if (typeof forget === 'string')
+    return result(await engine.run(forgetRemote(token, forget)))
+  if (remember === undefined) return result(await engine.run(tvRemotes(token)))
+  if (
+    !object(remember) ||
+    typeof remember.phone !== 'string' ||
+    typeof remember.person !== 'string'
+  )
+    return invalid()
+  return result(
+    await engine.run(rememberRemote(token, remember.phone, remember.person)),
+  )
+}
+
 /** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
 const DEVICE_ANSWERS = new Map<
   string,
@@ -4397,6 +4417,11 @@ const DEVICE_ANSWERS = new Map<
       deviceProfiles(request, engine, delivery, token),
   ],
   ['debrid', (_, engine, __, token) => debrid(engine, token)],
+  [
+    'controles',
+    async (request, engine, __, token) =>
+      remotes(engine, token, await request.json().catch(() => null)),
+  ],
   ['retomar', takeHandoff],
   [
     'desfecho',
