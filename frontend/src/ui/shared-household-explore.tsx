@@ -69,7 +69,6 @@ const SEARCHES: Partial<Record<ListGroup, string>> = {
 }
 
 const SHEET = {
-  toggle: true,
   title: EXPLORE_WORDS.filters,
   size: 'center',
   upTo: (draft: GallerySearch) => serviceOn(draft),

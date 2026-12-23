@@ -3,8 +3,8 @@ import { Filtros } from './story-filters'
 import { framed, phone, tv } from './story-rooms'
 
 // One facet of the filters on the phone and the TV (#2770, #2723, path
-// `/explorar/filtros/$faceta`): Gênero, with Incluir and Excluir, what is
-// on marked, and the count at the foot. Voltar goes up to Screens/Filtros.
+// `/explorar/filtros/$faceta`): Gênero, what is on or left out
+// marked, and the count at the foot. Voltar goes up to Screens/Filtros.
 
 export default {
   title: 'Screens/Faceta',

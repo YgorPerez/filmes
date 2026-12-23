@@ -46,7 +46,6 @@ export type FilterGroup = {
   /** A tap only marks and unmarks: no "excluded" state, where leaving a
    * value out means nothing (the services under Só o que temos, #1645). */
   includeOnly?: boolean
-  selection?: 'include' | 'exclude'
   /** A group too large to list (people, tags): a field that finds values
    * as she types, shown as chips under it. */
   search?: {

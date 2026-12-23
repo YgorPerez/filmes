@@ -454,7 +454,9 @@ test('a logo turns its service on, and the offer type says what counts', async (
     page.getByRole('link', { name: 'Guardiões: Hora Final (2026)' }),
   ).toBeVisible()
   await snap(page, info, 'galeria-servicos')
-  await pick(page, 'Onde assistir', 'Netflix')
+  await pick(page, 'Onde assistir', 'Netflix , incluído')
+  await expect(page).toHaveURL(/\/explorar\?sem-servico=8$/)
+  await pick(page, 'Onde assistir', 'Netflix , excluído')
   await expect(page).toHaveURL(/\/explorar$/)
   await expect(menu).toBeHidden()
 
@@ -1104,7 +1106,7 @@ test(
 )
 
 test(
-  'the sheet clears a repeated choice and still allows exclusion',
+  'three taps on a value include it, exclude it and take it off',
   { tag: '@layout' },
   async ({ page }) => {
     await loginAsBruno(page)
@@ -1118,11 +1120,11 @@ test(
     const award = facet.getByRole('button', { name: /^Palma de Ouro/ })
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'include')
-    await award.click()
-    await expect(award).toHaveAttribute('data-state', 'none')
-    await facet.getByText('Excluir', { exact: true }).click()
+    // The browser puts a space before a visually hidden word.
+    await expect(award).toHaveAccessibleName('Palma de Ouro , incluído')
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'exclude')
+    await expect(award).toHaveAccessibleName('Palma de Ouro , excluído')
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'none')
     if (onPhone(page))
