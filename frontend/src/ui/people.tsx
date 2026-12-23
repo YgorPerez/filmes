@@ -1653,7 +1653,6 @@ function NoteRow({
   own: boolean
   removable: boolean
 }) {
-  const { notes } = PERSON
   const title = item?.title ?? r.title ?? r.filmId
   return (
     <>
@@ -1678,29 +1677,55 @@ function NoteRow({
             ]}
           />
         </div>
-        {/* The words, not their 44px, stand on the margin. */}
-        <span className="-mx-2 flex shrink-0 items-center gap-xs">
-          {own && (
-            <AppLink
-              href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
-              aria-label={notes.changeLabel(title)}
-              className={buttonClass({ variant: 'quiet' })}
-            >
-              {notes.change}
-            </AppLink>
-          )}
-          {removable && (
-            <RemoveForm
-              slug={slug}
-              what="seen"
-              id={r.factId}
-              label={notes.removeWhat(title)}
-              quiet
-            />
-          )}
-        </span>
+        <NoteActions
+          slug={slug}
+          rating={r}
+          title={title}
+          own={own}
+          removable={removable}
+        />
       </div>
     </>
+  )
+}
+
+/** What she may do with a Nota: change hers, or take out one the site keeps.
+ * The words, not their 44px, stand on the margin. */
+function NoteActions({
+  slug,
+  rating,
+  title,
+  own,
+  removable,
+}: {
+  slug: string
+  rating: RatingLine
+  title: string
+  own: boolean
+  removable: boolean
+}) {
+  const { notes } = PERSON
+  return (
+    <span className="-mx-2 flex shrink-0 items-center gap-xs">
+      {own && (
+        <AppLink
+          href={`${RATINGS_PATH}?filme=${encodeURIComponent(rating.filmId)}`}
+          aria-label={notes.changeLabel(title)}
+          className={buttonClass({ variant: 'quiet' })}
+        >
+          {notes.change}
+        </AppLink>
+      )}
+      {removable && (
+        <RemoveForm
+          slug={slug}
+          what="seen"
+          id={rating.factId}
+          label={notes.removeWhat(title)}
+          quiet
+        />
+      )}
+    </span>
   )
 }
 

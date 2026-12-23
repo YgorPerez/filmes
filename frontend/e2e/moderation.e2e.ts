@@ -31,6 +31,17 @@ async function sees(page: Page, handle: string) {
   return response?.status() === 200
 }
 
+/** The "⋯" of a Perfil opens its actions; a tap before the page hydrates opens
+ * nothing, so it taps again until they are there. */
+async function openMore(page: Page, name: string) {
+  await expect(async () => {
+    await page.getByRole('button', { name: `Mais sobre ${name}` }).click()
+    await expect(page.getByRole('button', { name: 'Denunciar' })).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+}
+
 test('a Denúncia reaches the admins, who hide the Perfil; its author sees the notice', async ({
   browser,
 }, info) => {
@@ -42,7 +53,7 @@ test('a Denúncia reaches the admins, who hide the Perfil; its author sees the n
   // Nina reports Otto's Perfil.
   await nina.goto('/u/otto')
   await expect(nina.getByRole('heading', { name: 'otto' })).toBeVisible()
-  await nina.getByRole('button', { name: 'Mais sobre otto' }).click()
+  await openMore(nina, 'otto')
   await nina.getByRole('button', { name: 'Denunciar' }).click()
   const dialog = nina.getByRole('dialog', {
     name: 'Denunciar o Perfil de otto?',
@@ -94,7 +105,7 @@ test('a Bloqueio hides both ways until Desbloquear', async ({
   const rui = await as(browser, 'rui@example.org')
 
   await rui.goto('/u/lia')
-  await rui.getByRole('button', { name: 'Mais sobre lia' }).click()
+  await openMore(rui, 'lia')
   await rui.getByRole('button', { name: 'Bloquear' }).click()
   const dialog = rui.getByRole('dialog', { name: 'Bloquear lia?' })
   await snap(rui, info, 'moderation-block-dialog')
