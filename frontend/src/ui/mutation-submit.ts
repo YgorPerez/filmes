@@ -283,6 +283,13 @@ export function useMarkedAtHydration(
 // holds what is unsaved and says it with `useBeforeUnload`; the route, which has the router, asks with
 // `useLeaveQuestion`. Once the piece's own form is on its way (`sent`), nothing asks.
 
+let unsavedPieces = 0
+function countUnsaved(delta: number) {
+  unsavedPieces += delta
+}
+/** Whether a piece on the page holds changes not saved. */
+export const holdsUnsaved = () => unsavedPieces > 0
+
 /** The browser asks before the page goes away while `unsaved`, but not
  * for the page's own POST (`sent`, set as it leaves). */
 export function useBeforeUnload(
@@ -295,7 +302,11 @@ export function useBeforeUnload(
       if (!sent.current) event.preventDefault()
     }
     window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
+    countUnsaved(1)
+    return () => {
+      countUnsaved(-1)
+      window.removeEventListener('beforeunload', ask)
+    }
   }, [unsaved, sent])
 }
 
