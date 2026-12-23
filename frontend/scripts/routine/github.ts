@@ -34,6 +34,82 @@ type Run = {
   updated_at: string
 }
 
+type Api = <A>(path: string) => Promise<A>
+type Runs = (path: string) => Promise<Run[]>
+
+/** The checks of one commit, the newest run of each. */
+const checksOf =
+  (api: Api) =>
+  async (commit: string): Promise<Check[]> => {
+    const [{ check_runs: checks }, { statuses }] = await Promise.all([
+      api<{
+        check_runs: {
+          name: string
+          app: { slug: string }
+          status: string
+          conclusion: string | null
+        }[]
+      }>(`commits/${commit}/check-runs?filter=latest&per_page=100`),
+      api<{ statuses: { context: string; state: string }[] }>(
+        `commits/${commit}/status`,
+      ),
+    ])
+    return [
+      ...checks.map(({ name, app, status, conclusion }) => ({
+        name,
+        app: app.slug,
+        status,
+        conclusion,
+      })),
+      ...statuses.map(({ context, state }) => ({
+        name: context,
+        app: 'status',
+        status: state === 'pending' ? 'in_progress' : 'completed',
+        conclusion: state === 'pending' ? null : state,
+      })),
+    ]
+  }
+
+/** What the suite of `master` said of a commit that has the merge. A
+ * newer merge cancels the older run, and its own tests both. */
+const suiteAfterMerge =
+  (runs: Runs) =>
+  async (
+    workflow: 'master.yml' | 'finder.yml',
+    contains: (commit: string) => Promise<boolean>,
+  ): Promise<'green' | 'red' | 'waiting'> => {
+    const ran = (
+      await runs(
+        `workflows/${workflow}/runs?branch=master&event=push&status=completed&per_page=20`,
+      )
+    ).filter(({ conclusion }) => conclusion !== 'cancelled')
+    const has = await inTurn(ran, ({ head_sha: sha }) => contains(sha))
+    const ours = ran.filter((_, i) => has[i])
+    if (ours.some(({ conclusion }) => conclusion === 'success')) return 'green'
+    return ours.length > 0 ? 'red' : 'waiting'
+  }
+
+/** Whether the app's JavaScript of a deploy that has `commit` went out:
+ * the update runs once that deploy ended. */
+const appUpdated =
+  (runs: Runs) => async (contains: (deployed: string) => Promise<boolean>) => {
+    const [updates, deploys] = await Promise.all(
+      ['app-update.yml', 'deploy.yml'].map((workflow) =>
+        runs(`workflows/${workflow}/runs?status=success&per_page=10`),
+      ),
+    )
+    const has = await inTurn(deploys!, ({ head_sha: sha }) => contains(sha))
+    const deploy = deploys!.find((_, i) => has[i])
+    return (
+      deploy !== undefined &&
+      updates!.some(
+        // Both clocks are GitHub's, to the second.
+        ({ created_at: at }) =>
+          Date.parse(at) >= Date.parse(deploy.updated_at) - 5000,
+      )
+    )
+  }
+
 export function makeGitHub(execute: Execute = run) {
   const gh = async (...args: string[]) => {
     const { stdout } = await execute('gh', args, {
@@ -45,13 +121,16 @@ export function makeGitHub(execute: Execute = run) {
     })
     return stdout.trim()
   }
-  const api = async <A>(path: string): Promise<A> =>
+  const api: Api = async <A>(path: string) =>
     JSON.parse(await gh('api', `repos/${REPO}/${path}`)) as A
   const runs = async (path: string) =>
     (await api<{ workflow_runs: Run[] }>(`actions/${path}`)).workflow_runs
 
   return {
     token: () => tokenOf(execute),
+    checks: checksOf(api),
+    suiteAfterMerge: suiteAfterMerge(runs),
+    appUpdated: appUpdated(runs),
 
     /** Opens the PR of `branch`, or finds the one a run that died opened. */
     open: async (branch: string, title: string, body: string) => {
@@ -113,37 +192,6 @@ export function makeGitHub(execute: Execute = run) {
       }
     },
 
-    /** The checks of one commit, the newest run of each. */
-    checks: async (commit: string): Promise<Check[]> => {
-      const [{ check_runs: checks }, { statuses }] = await Promise.all([
-        api<{
-          check_runs: {
-            name: string
-            app: { slug: string }
-            status: string
-            conclusion: string | null
-          }[]
-        }>(`commits/${commit}/check-runs?filter=latest&per_page=100`),
-        api<{ statuses: { context: string; state: string }[] }>(
-          `commits/${commit}/status`,
-        ),
-      ])
-      return [
-        ...checks.map(({ name, app, status, conclusion }) => ({
-          name,
-          app: app.slug,
-          status,
-          conclusion,
-        })),
-        ...statuses.map(({ context, state }) => ({
-          name: context,
-          app: 'status',
-          status: state === 'pending' ? 'in_progress' : 'completed',
-          conclusion: state === 'pending' ? null : state,
-        })),
-      ]
-    },
-
     /** The end of what the failed jobs of a commit said. */
     failedLogs: async (commit: string) => {
       const failed = (await runs(`runs?head_sha=${commit}&per_page=20`)).filter(
@@ -172,44 +220,6 @@ export function makeGitHub(execute: Execute = run) {
     masterRed: async () =>
       (await api<unknown[]>('issues?labels=master-red&state=open&per_page=1'))
         .length > 0,
-
-    /** What the suite of `master` said of a commit that has the merge. A
-     * newer merge cancels the older run, and its own tests both. */
-    suiteAfterMerge: async (
-      workflow: 'master.yml' | 'finder.yml',
-      contains: (commit: string) => Promise<boolean>,
-    ): Promise<'green' | 'red' | 'waiting'> => {
-      const ran = (
-        await runs(
-          `workflows/${workflow}/runs?branch=master&event=push&status=completed&per_page=20`,
-        )
-      ).filter(({ conclusion }) => conclusion !== 'cancelled')
-      const has = await inTurn(ran, ({ head_sha: sha }) => contains(sha))
-      const ours = ran.filter((_, i) => has[i])
-      if (ours.some(({ conclusion }) => conclusion === 'success'))
-        return 'green'
-      return ours.length > 0 ? 'red' : 'waiting'
-    },
-
-    /** Whether the app's JavaScript of a deploy that has `commit` went out:
-     * the update runs once that deploy ended. */
-    appUpdated: async (contains: (deployed: string) => Promise<boolean>) => {
-      const [updates, deploys] = await Promise.all(
-        ['app-update.yml', 'deploy.yml'].map((workflow) =>
-          runs(`workflows/${workflow}/runs?status=success&per_page=10`),
-        ),
-      )
-      const has = await inTurn(deploys!, ({ head_sha: sha }) => contains(sha))
-      const deploy = deploys!.find((_, i) => has[i])
-      return (
-        deploy !== undefined &&
-        updates!.some(
-          // Both clocks are GitHub's, to the second.
-          ({ created_at: at }) =>
-            Date.parse(at) >= Date.parse(deploy.updated_at) - 5000,
-        )
-      )
-    },
   }
 }
 

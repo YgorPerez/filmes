@@ -208,6 +208,24 @@ export type Proof = {
   native: boolean
 }
 
+/** What the results of the two sides do not prove. */
+function resultProblems(
+  is: Ran,
+  was: Ran,
+  { served, tests }: { served: boolean; tests: string[] },
+) {
+  const problems: string[] = []
+  if ([...is.results.values()].includes('failed'))
+    problems.push(`a test fails with the fix:\n${is.said}`)
+  if (served && ![...is.results.keys()].some((name) => name.startsWith(SMOKE)))
+    problems.push(`${SMOKE} did not run with the fix:\n${is.said}`)
+  if (tests.length === 0)
+    problems.push(
+      `no test failed before the fix and passes after it. Before:\n${was.said}`,
+    )
+  return problems
+}
+
 /** Runs the tests of `fix` before and after it. `folder` is emptied. */
 export async function prove(
   workspace: Repository,
@@ -250,15 +268,7 @@ export async function prove(
       ([name, now]) => now === 'passed' && was.results.get(name) === 'failed',
     )
     .map(([name]) => name)
-  const problems: string[] = []
-  if ([...is.results.values()].includes('failed'))
-    problems.push(`a test fails with the fix:\n${is.said}`)
-  if (served && ![...is.results.keys()].some((name) => name.startsWith(SMOKE)))
-    problems.push(`${SMOKE} did not run with the fix:\n${is.said}`)
-  if (tests.length === 0)
-    problems.push(
-      `no test failed before the fix and passes after it. Before:\n${was.said}`,
-    )
+  const problems = resultProblems(is, was, { served, tests })
   const check = await runInSandbox(after, {
     command: ['pnpm', 'exec', 'vp', 'check'],
     timeoutMs: 15 * MINUTE,

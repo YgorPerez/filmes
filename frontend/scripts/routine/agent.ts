@@ -91,6 +91,24 @@ export type AgentRun = {
   claude?: string
 }
 
+function promptOf(report: number, evidence: string, feedback: string | null) {
+  const instructions = readFileSync(
+    join(import.meta.dirname, 'prompt.md'),
+    'utf8',
+  ).replaceAll('{report}', String(report))
+  return [
+    instructions,
+    ...(feedback === null
+      ? []
+      : [
+          '## The last try\n\nIts changes are in the checkout. They were not published:\n',
+          feedback,
+        ]),
+    '## The report\n',
+    evidence,
+  ].join('\n')
+}
+
 export async function runAgent({
   sandbox,
   folder,
@@ -111,10 +129,6 @@ export async function runAgent({
     hosts,
     ...(api !== undefined && { api }),
   })
-  const instructions = readFileSync(
-    join(import.meta.dirname, 'prompt.md'),
-    'utf8',
-  ).replaceAll('{report}', String(report))
   try {
     const { output } = await runInSandbox(sandbox, {
       command: [
@@ -155,17 +169,7 @@ export async function runAgent({
         [door, '/door'],
         [cases, `${HOME}/case`],
       ],
-      input: [
-        instructions,
-        ...(feedback === null
-          ? []
-          : [
-              '## The last try\n\nIts changes are in the checkout. They were not published:\n',
-              feedback,
-            ]),
-        '## The report\n',
-        evidence,
-      ].join('\n'),
+      input: promptOf(report, evidence, feedback),
       timeoutMs: TIMEOUT_MS,
     })
     return outcomeOf(output)
