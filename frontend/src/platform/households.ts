@@ -110,6 +110,7 @@ import {
   signInDevice,
   signOutDevice,
   forgetRemote,
+  isBrowserRemote,
   rememberRemote,
   tvRemotes,
   sharedProfiles,
@@ -275,6 +276,7 @@ import {
 } from './device-sessions'
 import { playerFilm } from '#/content/player-details'
 import {
+  authFromEnvironment,
   confirmation,
   finderSigningKey,
   clientIpHash,
@@ -4096,7 +4098,6 @@ const PERSONAL_PLAY: Readonly<
   >
 > = {
   baixar: pairedDownload,
-  transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
   conversao: conversionPlayback,
@@ -4105,15 +4106,14 @@ const PERSONAL_PLAY: Readonly<
   'termos-reproducao': acceptTerms,
 }
 
-/** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,
- * only for her own browser), and the ones `personalPlayback` answers on its own. */
+/** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions and the ones `personalPlayback` answers on its own. */
 const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
   'verificar',
   'continuar',
   'desfecho',
   'posicao',
   'assistida',
-  ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
+  ...Object.keys(PERSONAL_PLAY),
 ])
 
 const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
@@ -4303,9 +4303,7 @@ export async function tvRequest(
         )
       : response({ error: 'unavailable' }, 503)
   if (
-    (action === 'transmitir' ||
-      action === 'impressao' ||
-      personalAction(action)) &&
+    (action === 'impressao' || personalAction(action)) &&
     owner &&
     !request.headers.has('authorization')
   ) {
@@ -4377,14 +4375,15 @@ async function deviceProfiles(
   })
 }
 
-/** The phones a TV remembers (#3035), for its live connection: reads them,
- * or remembers or forgets one first. */
+/** The phones and browsers a TV remembers (#3035), for its live connection:
+ * reads them, or remembers or forgets one first. */
 async function remotes(engine: Engine, token: string, body: unknown) {
   if (!object(body)) return invalid()
   const { remember, forget } = body
   if (typeof forget === 'string')
     return result(await engine.run(forgetRemote(token, forget)))
-  if (remember === undefined) return result(await engine.run(tvRemotes(token)))
+  if (remember === undefined)
+    return result(await forgetSignedOut(engine, token))
   if (
     !object(remember) ||
     typeof remember.phone !== 'string' ||
@@ -4393,6 +4392,25 @@ async function remotes(engine: Engine, token: string, body: unknown) {
     return invalid()
   return result(
     await engine.run(rememberRemote(token, remember.phone, remember.person)),
+  )
+}
+
+/** What the TV remembers, without the browsers that signed out of the site: a
+ * phone's grant leaves the Casa with it, and a login is not there. */
+async function forgetSignedOut(engine: Engine, token: string) {
+  const saved = await engine.run(tvRemotes(token))
+  if (saved.exitCode !== 0) return saved
+  const browsers = saved.output.remotes.filter(({ id }) => isBrowserRemote(id))
+  if (browsers.length === 0) return saved
+  const auth = authFromEnvironment()
+  const gone = browsers.filter(({ id }) => !auth.hasBrowserRemote(id))
+  if (gone.length === 0) return saved
+  const forgotten = await Promise.all(
+    gone.map(({ id }) => engine.run(forgetRemote(token, id))),
+  )
+  return (
+    forgotten.find(({ exitCode }) => exitCode !== 0) ??
+    (await engine.run(tvRemotes(token)))
   )
 }
 
@@ -4484,10 +4502,11 @@ export async function serveTv(request: Request, action: string) {
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {
     const { owner, origin } = await identity(request)
+    const id = owner && authFromEnvironment().browserRemote(request)
     if (
       !origin ||
       request.headers.get('origin') !== origin ||
-      !owner ||
+      !id ||
       request.method !== 'POST' ||
       request.headers.has('authorization')
     )
@@ -4503,16 +4522,12 @@ export async function serveTv(request: Request, action: string) {
       readHousehold({ household: body.household }),
       { owner: owner.person },
     )
-    return response(
-      {},
-      casa.exitCode === 0 && casa.output.members.includes(owner.person)
-        ? 200
-        : 403,
-    )
+    return casa.exitCode === 0 && casa.output.members.includes(owner.person)
+      ? response({ id })
+      : response({}, 403)
   }
   if (
     (action === 'aprovar' ||
-      action === 'transmitir' ||
       action === 'impressao' ||
       personalAction(action)) &&
     !request.headers.has('authorization')
@@ -6190,7 +6205,6 @@ async function casting(
   engine: Engine,
   token: string | null,
   { household, attendees, film }: Record<string, unknown>,
-  owner?: Owner,
 ) {
   if (typeof household !== 'string' || !strings(attendees)) return invalid()
   const read = castTitles(
@@ -6199,10 +6213,7 @@ async function casting(
     token,
     await titlesToCast(engine, household, film),
   )
-  const titles = await engine.run(
-    read,
-    owner ? { owner: owner.person } : undefined,
-  )
+  const titles = await engine.run(read)
   if (titles.exitCode !== 0 || film === undefined) return result(titles)
   if (typeof film !== 'string') return invalid()
   const allowed = await engine.run(childMayPlay(attendees, film))

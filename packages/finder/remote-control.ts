@@ -1,6 +1,7 @@
 import type {
   liveController,
   Playback,
+  RemoteFrame,
   RemoteInput,
   RemoteKey,
   TvScreen,
@@ -93,4 +94,20 @@ export function volumeNote(volume: TvScreen['volume']) {
     return 'Esta TV não deixa o Finder mudar o volume. Use o controle da TV.'
   if (volume?.unconfirmed)
     return 'A TV não confirmou a mudança. Se o som não mudou, use o controle da TV ou da caixa de som.'
+}
+
+/** What the TV takes now besides the keys: the field it is on and what it
+ * plays; `idle` when neither, `waiting` before it says anything. */
+export function remoteNow(screen?: TvScreen, frame?: RemoteFrame) {
+  const field = screen?.field
+  // The last report outlives the player it came from.
+  const playing =
+    frame?.type === 'state' && screen?.at !== 'app' ? frame : undefined
+  return {
+    note: volumeNote(screen?.volume),
+    field,
+    playing,
+    waiting: !screen,
+    idle: screen !== undefined && !field && !playing,
+  }
 }

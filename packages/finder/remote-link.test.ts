@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { connectCode, remoteLink } from './remote-link.ts'
+import { BROWSER_WORDS, connectCode, remoteLink } from './remote-link.ts'
 
 const iara = { household: 'casa-do-bruno', person: 'iara' }
 const tv = { id: 'aabbccdd', name: 'TV da sala' }
 
 /** The link over a wire that records, with a clock the test runs. */
-function phone() {
+function phone(words?: typeof BROWSER_WORDS) {
   const wire: object[] = []
   let timer: { run: () => void; ms: number } | undefined
   const link = remoteLink(
@@ -19,6 +19,7 @@ function phone() {
       timer = { run, ms }
       return () => (timer = undefined)
     },
+    words,
   )
   return {
     link,
@@ -171,4 +172,25 @@ void test('a typed code takes any case, spaces and hyphens', () => {
   assert.equal(connectCode('ABCDEFG'), undefined)
   // I and O are in no code.
   assert.equal(connectCode('ABCDEFGO'), undefined)
+})
+
+void test('a browser speaks of itself, and leaves the TV to the tab that took it', () => {
+  const { link, said, waits, later } = phone(BROWSER_WORDS)
+  link.follow(iara)
+  link.receive({ type: 'connected', tv: tv.id, name: tv.name })
+  said()
+  link.receive({ type: 'closed', taken: true })
+  assert.match(link.state().notice!, /outra aba/i)
+  assert.equal(waits(), 3000)
+  later()
+  assert.deepEqual(said(), [{ open: { type: 'watch', ...iara } }])
+  link.receive({ type: 'tvs', tvs: [tv] })
+  // Two tabs that took it from each other would never stop.
+  assert.deepEqual(said(), [])
+  link.receive({ type: 'closed', forgotten: true })
+  assert.match(link.state().notice!, /navegador/)
+  link.receive({ type: 'closed', revoked: true })
+  assert.match(link.state().notice!, /navegador/)
+  link.receive({ type: 'refused', reason: 'household' })
+  assert.doesNotMatch(link.state().notice!, /celular/)
 })

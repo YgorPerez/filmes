@@ -63,7 +63,8 @@ export function connectPhonePage(request: Request) {
         'Conectar o celular à TV',
         `<p>O celular controla a TV pelo app Finder, com a mesma Casa da TV. Abra o app para conectar.</p>
 <p><a class="button" href="finder://controle?codigo=${code}">Abrir no Finder</a></p>
-<p>O código vale por poucos minutos e conecta um celular só.</p>`,
+<p>Sem o app? Entre no site, abra a página da Casa, toque em Controlar TV e digite <strong>${code}</strong>.</p>
+<p>O código vale por poucos minutos e conecta um aparelho só.</p>`,
       )
     : devicePage(
         'Conectar o celular à TV',

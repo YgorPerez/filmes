@@ -78,6 +78,7 @@ import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
 import {
   type Household,
+  isBrowserRemote,
   type RemoteGrant,
   type TvGrant,
   readHouseholds,
@@ -320,7 +321,7 @@ export const nameDevice = Effect.fnUntraced(function* (
   )
 })
 
-/** The phones this TV remembers (#3035), each by its own name now, and who
+/** The phones and browsers this TV remembers (#3035), each by its name now, and who
  * is in the Casa, for the checks of its live connection. */
 export const tvRemotes = Effect.fnUntraced(function* (token: string) {
   const { h, id, all, deviceName } = yield* paired(token)
@@ -333,11 +334,14 @@ export const tvRemotes = Effect.fnUntraced(function* (token: string) {
     members: all.map((p) => p.slug),
     remotes: [...(grants.get(id)?.remotes ?? [])].flatMap(
       ([remote, { person }]) => {
-        const phone = grants.get(remote)
         const owner = names.get(person)
-        return phone && owner !== undefined
-          ? [{ id: remote, name: phone.name ?? 'Celular de ' + owner, person }]
-          : []
+        const phone = grants.get(remote)
+        if (owner === undefined || !(phone || isBrowserRemote(remote)))
+          return []
+        const name = phone
+          ? (phone.name ?? 'Celular de ' + owner)
+          : 'Navegador de ' + owner
+        return [{ id: remote, name, person }]
       },
     ),
   }
@@ -367,10 +371,11 @@ const changeRemotes = Effect.fnUntraced(function* (
   return yield* tvRemotes(token)
 })
 
-/** The TV of `token` accepts the phone from now on, brought by `person`. */
+/** The TV of `token` accepts the phone or the browser from now on, brought by
+ * `person`. */
 export const rememberRemote = Effect.fnUntraced(function* (
   token: string,
-  phone: string,
+  remote: string,
   person: string,
 ) {
   const addedOn = yield* requestToday
@@ -378,18 +383,19 @@ export const rememberRemote = Effect.fnUntraced(function* (
     token,
     'remember remote',
     (remotes, { h, grants, id }) => {
-      const grant = grants.get(phone)
-      if (phone === id || !grant || grant.target || !h.members.includes(person))
+      const grant = grants.get(remote)
+      const phone = remote !== id && grant?.target === false
+      if (!(phone || isBrowserRemote(remote)) || !h.members.includes(person))
         return false
-      remotes.set(phone, { person, addedOn })
+      remotes.set(remote, { person, addedOn })
       return true
     },
   )
 })
 
-export const forgetRemote = (token: string, phone: string) =>
+export const forgetRemote = (token: string, remote: string) =>
   changeRemotes(token, 'forget remote', (remotes) => {
-    remotes.delete(phone)
+    remotes.delete(remote)
     return true
   })
 

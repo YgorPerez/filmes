@@ -1552,7 +1552,7 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
 })
 
 await test('confirmation survives a new sample but cannot replace a different generation', async () => {
-  const { castTarget, liveController } = await import('./live.ts')
+  const { liveController } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((m) => sent.push(m))
   const state = {
@@ -1566,22 +1566,17 @@ await test('confirmation survives a new sample but cannot replace a different ge
   }
   const target = {
     film: 'tt9050703',
-    item: {
-      season: 2,
-      number: 1,
-      episode: 'tt9050733',
-      code: 'T2E1',
-      title: 'Linha Nova',
-    },
-    title: 'Estação Norte',
+    season: 2,
+    episode: 1,
+    episodeId: 'tt9050733',
   }
   remote.receive(state)
-  const confirm = remote.cast(castTarget(target))
+  const confirm = remote.cast(target)
   assert.deepEqual(sent, [])
   remote.receive({ ...state, generation: 3, nonce: 'b' })
   confirm?.()
   assert.deepEqual(sent, [])
-  const replace = remote.cast(castTarget(target))
+  const replace = remote.cast(target)
   remote.receive({ ...state, generation: 3, nonce: 'c' })
   replace?.()
   replace?.()
@@ -1589,16 +1584,13 @@ await test('confirmation survives a new sample but cannot replace a different ge
     {
       type: 'replace',
       nonce: 'c',
-      film: target.film,
-      season: 2,
-      episode: 1,
-      episodeId: 'tt9050733',
+      ...target,
     },
   ])
 })
 
 await test('buttons from the previous title cannot spend the new nonce', async () => {
-  const { liveController, playbackButtons } = await import('./live.ts')
+  const { liveController, playbackSteps } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   const first = {
@@ -1611,12 +1603,12 @@ await test('buttons from the previous title cannot spend the new nonce', async (
     duration: 60000,
   }
   remote.receive(first)
-  const advance = playbackButtons(first, remote)[2]!
+  const advance = playbackSteps(first, remote)[2]!
   const second = { ...first, film: 'tt9000101', generation: 2, nonce: 'b' }
   remote.receive(second)
   advance.run()
   assert.deepEqual(sent, [])
-  playbackButtons(second, remote)[2]!.run()
+  playbackSteps(second, remote)[2]!.run()
   assert.deepEqual(sent, [{ type: 'seek', position: 12000, nonce: 'b' }])
 })
 
@@ -1642,7 +1634,7 @@ await test('an episode replacement can be confirmed during the next offer', asyn
 })
 
 await test('remote offers cancellation only during countdown and spends the next command once', async () => {
-  const { liveController, playbackButtons } = await import('./live.ts')
+  const { liveController, playbackSteps } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   const state = {
@@ -1655,14 +1647,14 @@ await test('remote offers cancellation only during countdown and spends the next
     countdown: true,
   }
   remote.receive(state)
-  const buttons = playbackButtons(state, remote)
+  const buttons = playbackSteps(state, remote)
   assert.deepEqual(
     buttons.map((b) => b.label),
     ['Cancelar contagem', 'Próximo episódio'],
   )
   buttons[0].run()
   remote.receive({ ...state, nonce: 'manual', countdown: false })
-  const manual = playbackButtons({ ...state, countdown: false }, remote)
+  const manual = playbackSteps({ ...state, countdown: false }, remote)
   assert.deepEqual(
     manual.map((b) => b.label),
     ['Próximo episódio'],
@@ -1676,7 +1668,7 @@ await test('remote offers cancellation only during countdown and spends the next
 })
 
 await test('stale buttons leave the same episode’s new controls usable', async () => {
-  const { liveController, playbackButtons } = await import('./live.ts')
+  const { liveController, playbackSteps } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   const playing = {
@@ -1692,9 +1684,9 @@ await test('stale buttons leave the same episode’s new controls usable', async
   const offer = { ...playing, playing: false, countdown: true, nonce: 'offer' }
   const manual = { ...offer, countdown: false, nonce: 'manual' }
   remote.receive(playing)
-  const buttons = playbackButtons(playing, remote)
+  const buttons = playbackSteps(playing, remote)
   remote.receive(offer)
-  const [cancel, next] = playbackButtons(offer, remote)
+  const [cancel, next] = playbackSteps(offer, remote)
   buttons[1]!.run()
   buttons[2]!.run()
   assert.deepEqual(sent, [])
@@ -1703,7 +1695,7 @@ await test('stale buttons leave the same episode’s new controls usable', async
 
   remote.receive(manual)
   cancel!.run()
-  playbackButtons(manual, remote)[0]!.run()
+  playbackSteps(manual, remote)[0]!.run()
   assert.deepEqual(sent.slice(1), [{ type: 'next', nonce: 'manual' }])
 
   remote.receive({ ...playing, nonce: 'resumed' })

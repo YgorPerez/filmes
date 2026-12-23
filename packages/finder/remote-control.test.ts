@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { liveController, type Playback } from './live.ts'
-import { playbackLists, remoteKeys, volumeNote } from './remote-control.ts'
+import {
+  playbackLists,
+  remoteKeys,
+  remoteNow,
+  volumeNote,
+} from './remote-control.ts'
 import { remoteLink } from './remote-link.ts'
 
 function keypad() {
@@ -139,4 +144,38 @@ void test('the link keeps where the TV is apart from what it plays', () => {
   assert.deepEqual(link.state().frame, playing)
   link.receive({ type: 'closed' })
   assert.equal(link.state().screen, undefined)
+})
+
+void test('the remote shows the field and the title of the TV, and waits for it to speak', () => {
+  const shown = (...given: Parameters<typeof remoteNow>) => {
+    const { field, playing, waiting, idle } = remoteNow(...given)
+    return { field, playing, waiting, idle }
+  }
+  const quiet = {
+    field: undefined,
+    playing: undefined,
+    waiting: false,
+    idle: false,
+  }
+  const app = { type: 'screen' as const, at: 'app' as const }
+  const field = { secret: true, numeric: true, label: 'PIN de Ana' }
+  assert.deepEqual(shown(), { ...quiet, waiting: true })
+  assert.deepEqual(shown(app), { ...quiet, idle: true })
+  assert.deepEqual(shown({ ...app, field }), { ...quiet, field })
+  assert.deepEqual(shown({ ...app, at: 'player' }, playing), {
+    ...quiet,
+    playing,
+  })
+  // An older TV reports what it plays and never its screen.
+  assert.deepEqual(shown(undefined, playing), {
+    ...quiet,
+    playing,
+    waiting: true,
+  })
+  // The last report outlives the player it came from.
+  assert.deepEqual(shown(app, playing), { ...quiet, idle: true })
+  assert.deepEqual(shown({ ...app, at: 'player' }, { type: 'idle' }), {
+    ...quiet,
+    idle: true,
+  })
 })
