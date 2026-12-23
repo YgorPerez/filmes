@@ -135,6 +135,11 @@ async function verifySignPlacement(
   const height = panel.getByRole('slider', { name: /Altura da legenda/ })
   await height.fill('45')
   await expect.poll(() => heightPercent(cue)).toBeCloseTo(45, 1)
+  // The arrows move the slider, and ← does not leave the menu (#3029).
+  await height.press('ArrowLeft')
+  await expect(height).toHaveValue('44')
+  await height.press('ArrowRight')
+  await expect(height).toHaveValue('45')
   expect(await top(sign)).toBeCloseTo(anchor, 0)
 }
 
