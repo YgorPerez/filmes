@@ -367,14 +367,14 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       piece(converted[1]!, Number(url.searchParams.get('t') ?? 0)),
     )
   }
-  // A Real-Debrid link: the page plays it and cannot read it (#2879).
-  if (url.pathname === '/no-cors/audio-tracks.mkv')
-    return serveClip(
-      '/audio-tracks.mkv',
-      request.headers.range,
-      response,
-      false,
-    )
+  // A Real-Debrid link: the page plays it and cannot read it (#2879). It has
+  // the name of a film, or none, which is how the extension's reader asks
+  // for it (#3116).
+  const link = /^\/no-cors\/((?:audio|dolby)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
+    url.pathname,
+  )
+  if (link)
+    return serveClip(`/${link[1]}.mkv`, request.headers.range, response, false)
   // The same clip from a site that lets the page play it but not read it.
   if (url.pathname === '/no-cors/dialogue.webm')
     return serveClip('/dialogue.webm', request.headers.range, response, false)

@@ -280,6 +280,9 @@ Uma Pessoa com Idade da criança, no Finder: o seletor a marca "Infantil", e o F
 O programa que roda no PC de quem assiste no site e toca torrent sem debrid: escuta só no loopback e só atende a origem do site. No celular, o mesmo papel é do servidor local dentro do app (#1938, #1940).
 _Evitar_: motor (o motor é o `packages/engine`)
 
+**Extensão do Finder** [browser extension, `packages/extension`]:
+A extensão do Chrome, do Edge e do Brave no computador que deixa a página do Finder ler os links do Real-Debrid. Com ela, a própria página toca qualquer faixa de áudio do arquivo, sem o Motor do filmes e sem o conversor do Real-Debrid (#3116).
+
 **Qualidade de reprodução** [playback quality, `resolution`]:
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes. O limite de Qualidade [`maxResolution`] é a maior altura que o player pode escolher. Auto (0) mantém o limite do aparelho.
 

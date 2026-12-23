@@ -54,6 +54,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
+    "@filmes/extension": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@playwright/test": "1.64.0",
     "@rolldown/plugin-babel": "^0.2.4",

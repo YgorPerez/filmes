@@ -10,6 +10,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { Conversion } from '@filmes/finder/converted-file'
+import { extensionVersion } from '@filmes/finder/extension'
 import { pictureTooSlow } from '@filmes/finder/picture-conversion'
 import {
   failureOf,
@@ -86,7 +87,9 @@ class Start {
 
   async open() {
     // Likely in her language: the browser has it while the server answers.
-    if (this.converted?.oneLanguage) return this.openAtOnce(this.converted)
+    // With the extension the page reads the link itself (#3116).
+    if (this.converted?.oneLanguage && !extensionVersion())
+      return this.openAtOnce(this.converted)
     const read = await this.read()
     if (this.stopped) return
     if (!read) return this.asItIs()
@@ -170,7 +173,8 @@ class Start {
   }
 
   private note(reason: string, origin?: SwitchFailure) {
-    const format = this.converted ? 'server' : 'device'
+    const converter = this.file?.reader === 'converter'
+    const format = converter ? 'server' : 'device'
     this.from().note?.({
       step: 'conversion',
       reason,
@@ -214,7 +218,7 @@ class Start {
     const { video, file } = this
     const first = file?.tracks[0]
     if (
-      !this.converted ||
+      file?.reader !== 'converter' ||
       !first ||
       first.converts ||
       file.pictureConverts ||

@@ -67,6 +67,10 @@ describe('planForDiff', () => {
     expect(
       planForDiff(['scripts/verify-push.ts', '.github/scripts/x.ts']).vitest,
     ).toEqual(['.'])
+    // The browser extension's tests run there too.
+    expect(planForDiff(['packages/extension/src/manifest.ts']).vitest).toEqual([
+      '.',
+    ])
   })
 
   it('text runs nothing', () => {

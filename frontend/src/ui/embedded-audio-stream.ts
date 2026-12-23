@@ -148,6 +148,12 @@ class Reader {
   }
 }
 
+/** How long the file says it is: finding its last packet takes a read of its
+ * end, a wait before the film starts (#3116). MSE corrects a wrong one as the
+ * film comes. */
+const duration = async (input: Input) =>
+  (await input.getDurationFromMetadata()) ?? input.computeDuration()
+
 /** Reads the file's tracks; undefined when it has no video or no audio, or
  * cannot be read from this page (CORS, no ranges, another format). */
 export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
@@ -159,11 +165,12 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       reader.dispose()
       return undefined
     }
-    const converts = await Promise.all(
-      audio.map(async (track) => !(await playsNatively(track))),
-    )
-    const pictureConverts = !(await playsPicture(video))
-    const duration = await reader.input.computeDuration()
+    // Together: each may wait on a read of its own (#3116).
+    const [converts, pictureConverts, length] = await Promise.all([
+      Promise.all(audio.map(async (track) => !(await playsNatively(track)))),
+      playsPicture(video).then((plays) => !plays),
+      duration(reader.input),
+    ])
     const chosen = async (id: number) => {
       // The reader may have opened the file again since.
       const current = await reader.tracks()
@@ -176,6 +183,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       }
     }
     return {
+      reader: 'page',
       pictureConverts,
       tracks: audio.map((track, index) => ({
         id: track.id,
@@ -192,7 +200,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
         ...(converts[index] ? { converts: true as const } : {}),
       })),
       play: async (element, id, time, lost) => {
-        const stream = await begin(element, reader, await chosen(id), duration)
+        const stream = await begin(element, reader, await chosen(id), length)
         try {
           stream.seek(time)
           await stream.ready(time)
@@ -204,7 +212,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
         return stream
       },
       start: async (element, id, time, lost) => {
-        const stream = await begin(element, reader, await chosen(id), duration)
+        const stream = await begin(element, reader, await chosen(id), length)
         stream.lost = (error) => lost(error.reason)
         stream.seek(time)
         return stream

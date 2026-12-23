@@ -83,15 +83,19 @@ export const languageUnheardNote = (name: string, converter = false) =>
 /** While another language plays for the wanted one: where it plays. */
 export const languageElsewhereLabels = (
   code: string,
-  way: 'app' | 'motor',
+  way: 'app' | 'extension' | 'motor',
   converter?: boolean,
 ) => {
   const name = inSentence(code)
   // The button is short: "português", not "português (Brasil)".
   const short = name.replace(/ \(.*\)$/, '')
   const note = languageUnheardNote(name, converter)
-  return way === 'app'
-    ? { note, action: `Continuar em ${short} no app` }
+  if (way === 'app') return { note, action: `Continuar em ${short} no app` }
+  return way === 'extension'
+    ? {
+        note: note + ' Com a extensão do Finder, o áudio toca aqui.',
+        action: 'Instalar a extensão',
+      }
     : {
         note: note + ' Com o Motor do filmes, o áudio toca aqui.',
         action: 'Instalar o Motor',
