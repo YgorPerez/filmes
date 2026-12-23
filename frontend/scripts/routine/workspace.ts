@@ -58,6 +58,7 @@ export type Repository = Pick<
   | 'commitFile'
   | 'changes'
   | 'place'
+  | 'alreadySays'
   | 'push'
 >
 
@@ -198,7 +199,10 @@ export class Workspace {
       const [, mode = '', , , status = ''] = parts[i]!.split(' ')
       const path = parts[i + 1]!
       const diff = await this.git(
+        '--literal-pathspecs',
         'diff',
+        // Else git says only that a binary file differs.
+        '--text',
         '--no-ext-diff',
         '--no-textconv',
         '--unified=0',
@@ -207,13 +211,39 @@ export class Workspace {
         '--',
         path,
       )
-      const added = diff
-        .split('\n')
-        .filter((line) => line.startsWith('+') && !line.startsWith('+++ '))
+      const lines = diff.split('\n')
+      // What comes before the first `@@` is git's: after it, a line that says
+      // `++ x` looks like its `+++ x`.
+      const added = lines
+        .slice(lines.findIndex((line) => line.startsWith('@@')) + 1)
+        .filter((line) => line.startsWith('+'))
         .map((line) => line.slice(1))
         .join('\n')
       return { status, mode, path, added }
     })
+  }
+
+  /** Which of `words` are in the repository at `commit`: one that is there
+   * tells nobody anything. */
+  async alreadySays(words: readonly string[], commit: string) {
+    if (words.length === 0) return []
+    const said = await this.git(
+      'grep',
+      '-I',
+      '-h',
+      '-o',
+      '-i',
+      '-w',
+      '-F',
+      '-m1',
+      ...words.flatMap((word) => ['-e', word]),
+      commit,
+    ).catch((error: { code?: number }) => {
+      if (error.code === 1) return ''
+      throw error
+    })
+    const there = new Set(said.toLowerCase().split('\n'))
+    return words.filter((word) => there.has(word))
   }
 
   /** Writes these files of `commit` over the checkout of a new sandbox. */

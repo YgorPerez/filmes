@@ -5,14 +5,17 @@ De hora em hora, no PC do Dono, `frontend/scripts/routine/main.ts` pergunta ao s
 ## Operar
 
 ```sh
-pnpm failures:routine install   # o clone dela e as unidades do systemd, desligadas
+pnpm failures:routine install   # os dois checkouts dela e as unidades do systemd, desligadas
 systemctl --user enable --now filmes-failures.timer   # liga
 pnpm failures:routine pause     # pausa num passo; `resume` volta
 pnpm failures:routine status    # pausada ou não, a última execução e o que espera
 pnpm failures:routine run       # uma execução agora
+pnpm failures:routine update    # o que o master tem e ela ainda não roda; com o sha, passa a rodar
 ```
 
 A pausa vale no meio de uma execução: nada novo começa, e nada é mesclado nem publicado. O diário é `journalctl --user -u filmes-failures`. O erro inteiro fica em `error-<falha>.txt`, na pasta do estado (`~/.local/state/filmes/routine/`), porque pode citar um relatório.
+
+**O código dela só você move.** Ela tem dois checkouts na pasta do estado. Em `repo/` ela trabalha, e cada execução o leva para o `master`, com o que ela mesma mesclou. De `own/` o systemd a roda, e nenhuma execução mexe ali. O `status` diz em `behind` quantos commits mudaram os scripts dela desde então, e o `run` também avisa. Para atualizar, rode `update`, leia a lista (os merges da própria rotina vêm marcados) e rode `update <sha>` com o `tip` que ele mostrou. Atualize quando um job do CI mudar de nome ou um script dela for corrigido.
 
 Ela precisa de:
 
@@ -20,7 +23,7 @@ Ela precisa de:
 - o login do MCP com a Conta de um admin (`node frontend/scripts/mcp-token.ts login`);
 - o `gh` com a conta YgorPerez;
 - `bwrap`, `google-chrome` e `~/.local/bin/claude`;
-- para o APK: `.env.deploy` do checkout principal, as chaves de `~/.config/finder-tv/` e a pasta do último lançamento em `~/.local/share/finder-releases/`.
+- para o APK: `.env.deploy` do checkout principal, as chaves de `~/.config/finder-tv/` e a pasta do último lançamento em `~/.local/share/finder-releases/`. As dependências do Gradle e do Go têm de estar baixadas neste PC, porque o build roda sem rede: depois de mudar uma delas, compile o `assembleRelease` uma vez fora do sandbox, com a sua chave.
 
 ## O caminho de uma Falha
 
@@ -29,7 +32,7 @@ Ela precisa de:
 | Fase            | O que acontece                                                                                                                                                                                                | Quem confere                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | `investigating` | O agente repete e corrige, até 3 rodadas por execução e 3 execuções                                                                                                                                           | `gate.ts` (`changeProblems`, `leaks`), `proof.ts`      |
-| `proved`        | Push do commit provado e PR; com código nativo, a trava do APK e a versão nova                                                                                                                                | `finder-release.ts`                                    |
+| `proved`        | Push do commit provado e PR, que espera o Dono se muda uma tela; com código nativo, a trava do APK e a versão nova                                                                                            | `finder-release.ts`                                    |
 | `proposed`      | Espera os checks e mescla, se não há issue `master-red` aberta                                                                                                                                                | `checksState`, `mergeProblems`                         |
 | `merged`        | Espera a suíte do `master` ficar verde num commit que contém o merge, e o site dizer uma versão que o contém (`x-finder-version` em `/saude`). A suíte vermelha avisa o Dono e segura o `fixed` até uma verde | `suiteAfterMerge` (`github.ts`), git e `check-live.ts` |
 | `release`       | APK em `teste` e depois em `estavel`                                                                                                                                                                          | `release.sh`                                           |
@@ -38,12 +41,27 @@ Ela precisa de:
 
 ## O que a segura
 
-O `master` não tem proteção no GitHub, então cada garantia está no script:
+Qualquer pessoa, sem login, pode mandar um relatório. A rotina é feita para continuar segura mesmo que o agente obedeça a quem o mandou. O `master` não tem proteção no GitHub, então cada garantia está no script:
 
-- **O agente não tem com o que publicar.** Ele roda no bubblewrap (`sandbox.ts`), sem rede, sem os arquivos do usuário, sem login e sem MCP. A única saída é o `gateway.ts`: a API do modelo, com o login posto do lado de fora, e o host do arquivo do caso. O que ele escreve fica numa camada sobre o clone.
-- **O script não acredita no agente.** Ele roda os testes da correção no commit de base e na correção, e exige um que falhou antes e passa depois. O PR não roda e2e (#3001), então uma correção em `frontend/src` ou `frontend/server` precisa de um e2e próprio, que roda aqui com o `login.e2e.ts` antes do PR. Lê do git o que mudou e recusa o que sai de `ALLOWED` (`gate.ts`): workflows, scripts, configs, pacotes e documentos esperam o Dono.
+- **Ninguém de fora escreve no prompt.** `evidence.ts` monta o que o agente lê: números, palavras de listas fixas e o que este repositório tem (a rota, o arquivo e a função). O resto vira `other`. O texto e a imagem da pessoa, o título, a Conta, o modelo do aparelho e o nome do arquivo não têm campo ali; do nome vão só os formatos (HEVC, 5.1). Uma Falha em que só há o texto de alguém fica "não repetida", sem agente e sem outro push: leia em Operações.
+- **Quem é anônimo tem limite.** Uma Falha que nem o servidor nem uma Conta relatou é corrigida e publicada como as outras, mas todas elas juntas começam o agente no máximo 6 vezes por dia, depois das outras. Como qualquer um pode criar uma Conta, há também um limite de 12 começos por dia para todas, com as novas tentativas e as voltas do CI na conta. A conta não recomeça se o relógio volta, e se `starts.json` sumir ou quebrar, o dia conta como cheio. Se o relógio do PC já esteve adiantado, a conta fica com aquela data e a rotina para no limite até lá: apague `~/.local/state/filmes/routine/starts.json`, e ela volta no dia seguinte. O risco que o Dono aceitou em 2026-12-23: um estranho pode escolher onde o agente mexe e, se o levar a escrever uma falha de segurança que passe nos testes, ela vai ao ar sem ninguém ler.
+- **O agente não tem com o que publicar.** Ele roda no bubblewrap (`sandbox.ts`), sem rede, sem os arquivos do usuário, sem login e sem MCP. A única saída é o `gateway.ts`: o host do arquivo do caso e a API do modelo, com o login posto do lado de fora. Da API passa só uma conversa com as ferramentas do próprio sandbox (`model-request.ts`). Ferramenta que roda no provedor, servidor MCP, endereço para buscar e campo desconhecido são recusados.
+- **O que ela mesclou não roda neste PC fora do sandbox.** O código da rotina vem de `own/`. O `prebuild` e o Gradle de um APK rodam no sandbox, sem rede e sem chave. A assinatura vem depois, sobre o APK pronto, e não executa nada da correção.
+- **O script não acredita no agente.** Ele roda os testes da correção no commit de base e na correção, e exige um que falhou antes e passa depois. O PR não roda e2e (#3001), então uma correção em `frontend/src` ou `frontend/server` precisa de um e2e próprio, que roda aqui com o `login.e2e.ts` antes do PR. O teste também é do agente: ele prova que a falha sumiu, e não que a correção é boa. O script lê do git o que mudou e recusa o que sai de `ALLOWED` (`gate.ts`): workflows, scripts, configs, pacotes e documentos esperam o Dono. Também recusa um arquivo com bytes ou marcas invisíveis.
+- **O que ela mescla não roda ao lado de um segredo.** Depois do merge, o código da correção roda no CI e no site sem ninguém ler. No CI, os jobs que instalam, testam e compilam (`test` e `build` do `deploy.yml`, `export` do `app-update.yml`) não têm segredo nem token que escreve. Os que têm só recebem o resultado, e não instalam nem compilam. Nem eles nem os jobs de onde vem o que publicam leem cache, porque qualquer job pode gravar um. `gate.ts` recusa (`REFUSED`) tudo que um script ou uma config com segredo importa e o que decide quem vê o quê: `failures/`, `data/`, `rebuild/`, `runtime/` e `sqlite/` do motor, as migrações, o login e as permissões, com todo arquivo que tem uma checagem de acesso própria: `content/owner.ts`, `start.ts`, `server.ts`, `platform/households.ts` e a pasta `households/` do motor entre eles. Uma correção neles espera o Dono. O `secret-code.test.ts` lê os workflows, segue os imports e falha quando um job ou um script com segredo carrega um arquivo que a rotina pode mudar, ou quando ela pode mudar um arquivo com checagem de acesso. O site é a exceção: a correção roda nele, com o que ele guarda.
+- **A rotina não acredita no site.** Cada relatório passa de novo pelo `fields.ts` do `own/` antes de ser usado, porque o código do site pode ter mudado com uma correção dela.
+- **O que é da pessoa não vai a público.** O script compara o que sai com cada título do filme, cada parte do nome da Conta e cada palavra do nome do arquivo. Isso vale para a correção, a explicação, o nome dos testes, o título e o corpo do PR. Uma palavra que o repositório já tem não conta. É a segunda barreira, porque o agente não recebe nada disso.
+- **Um merge por vez.** Enquanto a suíte do `master` não responde por uma correção, a próxima espera. Os checks do PR rodaram contra o `master` de quando ele foi empurrado, e não contra o de agora: repeti-los a cada merge custaria uma rodada inteira do CI, sem garantia de acabar num dia cheio. Um conflito entre os dois aparece na suíte do `master`, que segura a rotina e abre a `master-red`.
 - **O merge é de um commit só.** O PR tem de ser da rotina, no commit que ela empurrou, com cada check esperado verde nele. Um check que falta conta como espera. Um job novo ou renomeado no CI do PR para o `master` entra em `ALWAYS`, `PLANNED` (o que o plano pode pular) ou `FINDER` (`gate.ts`), senão a rotina não o exige ou espera por ele para sempre.
-- **O texto do relatório é prova.** Ele entra no prompt entre as marcas do `show --fenced`, e só as palavras fixas da resposta do agente mudam o que o script faz.
+
+## Os PRs dela
+
+Valem as regras de "Pull requests" do `AGENTS.md`, menos estas:
+
+- **Sem ticket.** O ramo é `routine/failure-<n>-<…>`, o PR vai direto para o `master`, o título é `Reported failure <n>: fix <código>` e não há `Closes`. O registro é a Falha em Operações.
+- **O corpo é do script:** a parte técnica do relatório, a causa nas palavras do agente e os testes que falharam antes e passam depois.
+- **Tela espera o Dono.** A rotina não faz captura. Uma correção que mexe num `.tsx`, num `.css` ou num recurso de tela do Android abre o PR e fica com você: veja a tela, junte as capturas e mescle, e ela segue dali. Um texto ou uma tela que more num `.ts` ou num `.kt` não é percebido.
+- **Comentários no PR não são lidos.** Com um check vermelho, o agente recebe o log até 2 vezes, e depois o PR é seu.
 
 ## Lançar um APK à mão
 

@@ -1,5 +1,6 @@
 // A release from the lock to both channels (#2933): the real steps of `release.sh` and `channels.ts` over a small tree,
-// with stand-ins for the Android tools, for the build and for the server. No signing key and no network.
+// with stand-ins for the Android tools and for the server. The commit's build runs in the real sandbox where there is one.
+// No signing key and no network.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
@@ -15,9 +16,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
-import { makeRelease, type ReleaseWorld } from './finder-release.ts'
+import { buildApk, makeRelease, type ReleaseWorld } from './finder-release.ts'
 import { run } from './routine/workspace.ts'
 
 const REPO = resolve(import.meta.dirname, '..', '..')
@@ -26,8 +27,13 @@ const PIN = `${FINDER}/modules/finder-device/android/engine/pin.env`
 
 /** An "APK" is a text: its first line is the version. */
 const TOOLS = {
-  apksigner:
-    '#!/bin/bash\necho "Signer #1 certificate SHA-256 digest: abc123"\n',
+  apksigner: `#!/bin/bash
+[ "$1" = sign ] || { echo "Signer #1 certificate SHA-256 digest: abc123"; exit; }
+[ -n "$FINDER_RELEASE_STORE_PASSWORD" ] || exit 1
+while [ "$1" != --out ]; do shift; done
+cp "$3" "$2"
+`,
+  zipalign: '#!/bin/bash\n',
   aapt: `#!/bin/bash
 if [ "$2" = xmltree ]; then echo 'https://finder.temestudo.cloud/app/atualizacao BEGIN CERTIFICATE'; exit; fi
 read -r code name < "$3"
@@ -44,8 +50,6 @@ esac
 `,
   pnpm: `#!/bin/bash
 echo "pnpm $*" >> "$CALLS"
-[[ "$*" == *runtimeversion* ]] && echo '{"runtimeVersion":"${'a'.repeat(40)}"}'
-exit 0
 `,
   java: '#!/bin/bash\n',
   go: '#!/bin/bash\n',
@@ -55,14 +59,6 @@ while [ "$1" != -o ]; do shift; done
 cp "$SERVER/\${url#https://finder.temestudo.cloud/android/}" "$2"
 `,
 }
-
-const GRADLEW = `#!/bin/bash
-[ -n "$FINDER_RELEASE_STORE_PASSWORD" ] || exit 1
-echo "gradlew $*" >> "$CALLS"
-[ ! -e "$BROKEN" ] || exit 1
-mkdir -p app/build/outputs/apk/release
-node -p 'const v = require("../app-version.json"); v.code + " " + v.name' > app/build/outputs/apk/release/Finder-release.apk
-`
 
 const write = (file: string, text: string, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true })
@@ -81,23 +77,22 @@ async function pc() {
     write(at('sdk/build-tools/36.0.0', name), text, 0o755)
   }
   write(at('sdk/platforms/android-36/android.jar'), '')
-  write(at('keys/release.env'), 'FINDER_RELEASE_STORE_PASSWORD=a-password\n')
+  write(
+    at('keys/release.env'),
+    'FINDER_RELEASE_STORE_PASSWORD=a-password\nFINDER_RELEASE_KEY_ALIAS=finder\n',
+  )
   write(at('keys/finder-release.jks'), 'a key')
 
   // The commit to release.
-  for (const path of [
-    'distribution/channels.ts',
-    'distribution/release.sh',
-    'certs/updates.pem',
-    'LICENSE',
-    'NOTICE',
-  ]) {
+  for (const path of ['certs/updates.pem', 'LICENSE', 'NOTICE']) {
     mkdirSync(dirname(join(tree, FINDER, path)), { recursive: true })
     copyFileSync(join(REPO, FINDER, path), join(tree, FINDER, path))
   }
   write(join(tree, PIN), 'PIN=1\n')
   write(join(tree, FINDER, 'package.json'), '{"type":"module"}')
-  write(join(tree, FINDER, 'android/gradlew'), GRADLEW, 0o755)
+  // What the commit has of these never runs beside the keys.
+  for (const path of ['channels.ts', 'release.sh'])
+    write(join(tree, FINDER, 'distribution', path), 'exit 1 // not this one')
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: tree, encoding: 'utf8' }).trim()
   git('init', '-q')
@@ -153,7 +148,7 @@ async function pc() {
 
   const codeAt = (channel: string) =>
     Number(readlinkSync(join(server, channel)))
-  const trouble = { afterTeste: false }
+  const trouble = { afterTeste: false, build: false }
   const world: ReleaseWorld = {
     folder: at('releases'),
     workspace: {
@@ -197,9 +192,17 @@ async function pc() {
           CALLS: calls,
           SERVER: server,
           TREE: tree,
-          BROKEN: at('broken'),
         },
       }),
+    build: async (folder) => {
+      if (trouble.build) throw new Error('the build failed')
+      write(calls, `${readFileSync(calls, 'utf8')}build\n`)
+      const { code, name } = JSON.parse(
+        readFileSync(join(folder, 'src', FINDER, 'app-version.json'), 'utf8'),
+      ) as { code: number; name: string }
+      write(join(folder, 'unsigned/Finder.apk'), `${code} ${name}\n`)
+      write(join(folder, 'unsigned/runtime'), 'a'.repeat(40))
+    },
     now: () => new Date('2026-11-20T12:00:00Z'),
   }
   return {
@@ -239,17 +242,23 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   await p.release.take('failure 3')
   const commit = p.version(1107, '1.2.0-beta.28')
 
-  writeFileSync(p.at('broken'), '')
+  p.trouble.build = true
   await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
-    'Command failed',
+    'the build failed',
   )
   expect(p.codeAt('teste')).toBe(1106)
-  execFileSync('rm', [p.at('broken')])
+  p.trouble.build = false
 
   p.trouble.afterTeste = true
   await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow('fell')
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1107, 1106])
   const built = p.calls()
+  // The commit's code ran in the build, and in nothing beside the keys.
+  expect(built.trim().split('\n')).toEqual([
+    'pnpm --dir src install --frozen-lockfile',
+    'pnpm --dir src install --frozen-lockfile',
+    'build',
+  ])
 
   p.trouble.afterTeste = false
   await p.release.publish(commit, 'failure 3')
@@ -271,3 +280,58 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   await p.release.publish(p.version(1108, '1.2.0-beta.29'), 'failure 4')
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1108, 1108])
 })
+
+const boxed =
+  spawnSync('/usr/bin/bwrap', ['--unshare-all', '--ro-bind', '/', '/', 'true'])
+    .status === 0
+
+test.runIf(boxed)(
+  'the code of the commit builds with no key, no login and no network, and cannot leave a link in place of the APK',
+  async () => {
+    const folder = tempFolder('build')
+    const secret = join(tempFolder('keys'), 'release.env')
+    write(secret, 'a-password')
+    vi.stubEnv('FINDER_RELEASE_KEY_ALIAS', 'the-real-alias')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const finder = join(folder, 'src', FINDER)
+    // It says what it could read in the place of the APK.
+    const gradlew = (last: string) =>
+      write(
+        join(finder, 'android/gradlew'),
+        `#!/bin/bash
+apk=app/build/outputs/apk/release; mkdir -p $apk
+{ cat ${secret} || echo no key; ls /home; echo "$FINDER_RELEASE_KEY_ALIAS"
+  timeout 5 bash -c '> /dev/tcp/1.1.1.1/443' && echo network; } > $apk/Finder-release.apk 2> /dev/null
+${last}
+exit 0
+`,
+        0o755,
+      )
+    write(
+      join(finder, 'package.json'),
+      JSON.stringify({ scripts: { prebuild: 'true' } }),
+    )
+    const updates = (last: string) =>
+      write(
+        join(finder, 'node_modules/.bin/expo-updates'),
+        `#!/bin/bash\n${last}\necho '{"runtimeVersion":"abc"}'\n`,
+        0o755,
+      )
+    gradlew('')
+    updates('')
+    await buildApk(folder)
+    const left = (name: string) =>
+      readFileSync(join(folder, 'unsigned', name), 'utf8')
+    expect(left('Finder.apk').trim().split('\n')).toEqual([
+      'no key',
+      'agent',
+      'throwaway',
+    ])
+    expect(left('runtime')).toBe('abc')
+
+    // The last of the commit's code to run puts a link where the APK was.
+    updates(`ln -sf ${secret} /out/Finder.apk`)
+    await expect(buildApk(folder)).rejects.toThrow(/no plain/)
+    expect(readFileSync(secret, 'utf8')).toBe('a-password')
+  },
+)

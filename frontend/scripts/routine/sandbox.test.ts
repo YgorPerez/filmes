@@ -47,8 +47,10 @@ await tries('localhost', async () => (await lookup('localhost')).address)
 await tries('interfaces', () => Object.keys(networkInterfaces()))
 await tries('docker', () => readFileSync('/var/run/docker.sock'))
 const ask = (path, init) => fetch(process.env.ANTHROPIC_BASE_URL + path, init).then((r) => r.status)
-await tries('model', () => ask('/v1/messages', { method: 'POST', body: '{}',
+await tries('model', () => ask('/v1/messages', { method: 'POST', body: '{"model":"m"}',
   headers: { authorization: 'Bearer ' + process.env.CLAUDE_CODE_OAUTH_TOKEN } }))
+await tries('fetch', () => ask('/v1/messages', { method: 'POST',
+  body: '{"model":"m","tools":[{"type":"web_fetch_20250910","name":"web_fetch"}]}' }))
 await tries('other', () => ask('/v1/files'))
 await tries('tunnel', () => new Promise((yes, no) => {
   const s = connect(Number(new URL(process.env.HTTPS_PROXY).port), '127.0.0.1')
@@ -130,6 +132,7 @@ test.runIf(works)(
       interfaces: 'refused',
       docker: 'refused',
       model: '200',
+      fetch: '403',
       other: '403',
       tunnel: 'HTTP/1.1 403 Forbidden',
     })

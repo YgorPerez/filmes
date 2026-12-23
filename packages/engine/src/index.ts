@@ -660,12 +660,8 @@ export {
   type Failure,
   type FailureChange,
 } from './failures/failures.ts'
-export {
-  FAILURE_LACKS,
-  type FailureLack,
-  type FailureNews,
-  type FailureState,
-} from './failures/join.ts'
+export { type FailureNews, type FailureState } from './failures/join.ts'
+export { FAILURE_LACKS, type FailureLack } from './failures/words.ts'
 export {
   failureReportChoice,
   failureReportsLeave,

@@ -1,0 +1,158 @@
+// What of a Relatório de falha the agent reads (#2933). Anyone can send one, with no login, so nothing in it that a
+// person could have worded goes in the prompt: each field here is a number, one of a fixed list, or something this
+// repository has (a route, a file, a function). The person's text and image,
+// the title, the Conta, the device's model and the file's name have no field here; of the name go the formats read
+// from it. What is not known is `other`, and a field that is not named here does not go.
+
+import type { FailureReport } from '@filmes/engine'
+import { failureReportOf } from '@filmes/engine/failure-fields'
+import { releaseInfo } from '../../server/addons/release.ts'
+import { languageBase } from '../failure-case.ts'
+
+type Git = (...args: string[]) => Promise<string>
+type Step = NonNullable<FailureReport['steps']>[number]
+type Frame = NonNullable<FailureReport['stack']>[number]
+type File = NonNullable<FailureReport['file']>
+
+/** What the repository says at one commit. */
+type Known = {
+  routes: ReadonlySet<string>
+  /** The text of each file of the stack that is there. */
+  files: ReadonlyMap<string, string>
+}
+
+const BROWSERS = 'samsung edge opera firefox chrome safari brave'
+const SYSTEMS = 'android ios windows chromeos macos linux'
+const CONTAINERS = 'mkv mp4 m4v avi webm mov ts m2ts wmv direct'
+const CODECS = 'av1 hevc h.264 h264 h265 vp9 mpeg2 xvid'
+const PROVIDERS = 'torrentio mediafusion comet brazuca'
+const TYPES =
+  'video/mp4 video/webm video/x-matroska video/quicktime video/mp2t application/octet-stream application/json text/html text/plain'
+/** The steps of a play and how each went, as the players write them
+ * (`note` and `media` in the players of `packages/finder`). */
+const STEPS =
+  'start replacement retry selection media seek track source recovery conversion link link_test cache torrent'
+const REASONS =
+  'success malformed network_timeout none preparing provider account rules session profile playback server network request app file unknown silent stalled error asked landed elsewhere audio subtitle audio_failed subtitle_failed manual kept replacement automatic new_search next_file same_file playing readable unreadable opened unavailable left_out given started failed resting available format connection converter memory video conversion slow'
+const FORMATS = `json unreadable none device server download torrent direct`
+const ORIGIN =
+  /^(add|info|select|link)\/(rejected|malformed|timeout|transport|local)$/
+const LANGUAGES =
+  'ar bg cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nl no off pl pt ro ru sk sl sr sv ta te th tr uk vi zh'
+
+const oneOf = (words: string, said: string | undefined) =>
+  said === undefined
+    ? undefined
+    : words.split(' ').includes(said)
+      ? said
+      : 'other'
+const language = (said: string | undefined) =>
+  said === undefined ? undefined : oneOf(LANGUAGES, languageBase(said))
+const languages = (said: readonly string[] | undefined) =>
+  said && [...new Set(said.map((one) => language(one)!))]
+
+async function knownAt(git: Git, commit: string, stack: readonly Frame[]) {
+  const tree = await git('show', `${commit}:frontend/src/routeTree.gen.ts`)
+  const routes = new Set(
+    [...tree.matchAll(/^  id: '([^']+)'/gm)].map(([, route]) => route!),
+  )
+  const files = new Map<string, string>()
+  await Promise.all(
+    [...new Set(stack.map(({ file }) => file))].map(async (file) => {
+      if (file === undefined || !/^(frontend|packages)\//.test(file)) return
+      const text = await git('show', `${commit}:${file}`).catch(() => null)
+      if (text !== null) files.set(file, text)
+    }),
+  )
+  return { routes, files }
+}
+
+const stepOf = (step: Step): Step => ({
+  step: oneOf(STEPS, step.step),
+  ago: step.ago,
+  duration: step.duration,
+  status: step.status,
+  reason: oneOf(REASONS, step.reason),
+  format: oneOf(`${FORMATS} ${CONTAINERS} ${TYPES}`, step.format),
+  origin:
+    step.origin === undefined || ORIGIN.test(step.origin)
+      ? step.origin
+      : oneOf(REASONS, step.origin),
+  language: language(step.language),
+  position: step.position,
+})
+
+/** A line of ours, and the function when the file has one of that name. */
+function frameOf({ files }: Known, { file, line, column, name }: Frame): Frame {
+  const text = file === undefined ? undefined : files.get(file)
+  if (text === undefined) return { file: 'other' }
+  const has =
+    name !== undefined && text.split(/[^\w$]+/).some((word) => word === name)
+  return { file, line, column, name: has ? name : undefined }
+}
+
+const fileOf = (file: File): File => ({
+  container: oneOf(CONTAINERS, file.container),
+  codec: oneOf(CODECS, file.codec),
+  resolution: file.resolution,
+  audio: languages(file.audio),
+  subtitles: languages(file.subtitles),
+  provider: oneOf(PROVIDERS, file.provider),
+  route: file.route,
+  link: file.link && { ...file.link, type: oneOf(TYPES, file.link.type) },
+})
+
+/** The version, as the site and the app write theirs. */
+const versionOf = (said: string | undefined) =>
+  said === undefined || /^(20\d{6}\.\d{6}-[\da-f]{9}|\d{1,7})$/.test(said)
+    ? said
+    : 'other'
+
+const known = (report: FailureReport, at: Known): FailureReport => ({
+  client: report.client,
+  operation: report.operation,
+  // Of our list: `evidenceOf` reads the report by `fields.ts` first.
+  code: report.code,
+  reason: report.reason,
+  status: report.status,
+  route:
+    report.route === undefined || at.routes.has(report.route)
+      ? report.route
+      : 'other',
+  stack: report.stack?.map((frame) => frameOf(at, frame)),
+  waited: report.waited,
+  times: report.times,
+  version: versionOf(report.version),
+  file: report.file && fileOf(report.file),
+  position: report.position,
+  audio: language(report.audio),
+  subtitle: language(report.subtitle),
+  device: report.device && {
+    kind: report.device.kind,
+    network: report.device.network,
+    browser: oneOf(BROWSERS, report.device.browser),
+    browserVersion: report.device.browserVersion,
+    engine: oneOf('blink webkit gecko', report.device.engine) as 'blink',
+    system: oneOf(SYSTEMS, report.device.system),
+    systemVersion: report.device.systemVersion,
+  },
+  steps: report.steps?.map(stepOf),
+})
+
+/** The report as the agent, the PR and its title may have it, with the
+ * formats that the file's name says. The site's own check of the report is
+ * not relied on: this one runs from the owner's checkout. */
+export async function evidenceOf(sent: unknown, git: Git, commit: string) {
+  const report = failureReportOf(sent)
+  if (report === undefined) throw new Error('the report is not in the form')
+  const at = await knownAt(git, commit, report.stack ?? [])
+  const { codec, hdr, channels, audioCodec } = releaseInfo(
+    '',
+    '',
+    report.file?.name,
+  )
+  return {
+    report: known(report, at),
+    named: { codec, hdr, channels, audioCodec },
+  }
+}

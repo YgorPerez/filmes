@@ -315,8 +315,25 @@ export const readReport = Effect.fnUntraced(function* (
 
 export const admin = requireAdmin('só um admin lê os relatórios de falha')
 
+/** Every title the Catálogo has for a film: what `failures.ts` keeps out of
+ * a public place. */
+const titlesOf = (film: string) =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.map(
+        db.all(
+          `SELECT titulo FROM titulos WHERE filme_id = ?1
+           UNION SELECT titulo FROM filmes WHERE id = ?1
+           UNION SELECT titulo_original FROM filmes WHERE id = ?1 AND titulo_original IS NOT NULL`,
+          film,
+        ),
+        (rows) => rows.map((row) => text(row, 'titulo')),
+      ),
+    ),
+  )
+
 /** One report by its number, for an admin, with its image (a JPEG, in
- * base64); null once it is deleted. */
+ * base64) and every title of its film; null once it is deleted. */
 export const failureReport = Effect.fnUntraced(function* (id: number) {
   yield* admin
   const { today } = yield* Run
@@ -325,8 +342,10 @@ export const failureReport = Effect.fnUntraced(function* (id: number) {
   )
   if (row === undefined) return null
   const image = row['image'] as Uint8Array | null
+  const kept = yield* readReport(row)
   return {
-    ...(yield* readReport(row)),
+    ...kept,
+    titles: kept.report.film ? yield* titlesOf(kept.report.film) : [],
     image: image && Buffer.from(image).toString('base64'),
   }
 })

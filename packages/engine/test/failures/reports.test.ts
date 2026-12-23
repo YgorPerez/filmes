@@ -83,8 +83,9 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
     report: { ...REPORT, position: 755 },
   })
   // Only the one read by its number brings its image.
-  const { image, ...listed } = kept!
+  const { image, titles, ...listed } = kept!
   expect(image).toBeNull()
+  expect(titles).toContain('Maré Baixa')
   expect(await keptReports(f, admin)).toEqual([listed])
   expect(await f.ok(failureReport(id + 1), {}, admin)).toBeNull()
 })

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FailureReport } from './fields.ts'
+import type { FailureLack } from './words.ts'
 
 // Equal Relatórios de falha are one Falha (#2927). What makes them equal is technical and nothing else: never the
 // title or the Conta. The Falha's row has no personal data, so it stays after its reports expire, and one seen
@@ -16,21 +17,6 @@ export const FAILURE_STATES = [
   'returned',
 ] as const
 export type FailureState = (typeof FAILURE_STATES)[number]
-
-/** What stopped a Falha from being repeated, or `owner`: it waits for her.
- * The row outlives the reports, so it takes these words and no others. */
-export const FAILURE_LACKS = [
-  'file',
-  'browser',
-  'app',
-  'device',
-  'network',
-  'account',
-  'server',
-  'steps',
-  'owner',
-] as const
-export type FailureLack = (typeof FAILURE_LACKS)[number]
 
 /** What makes two reports the same Falha, as the row keeps it. A part no
  * report had before is left out while it is undefined: the ones already kept

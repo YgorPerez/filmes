@@ -1,4 +1,5 @@
-// Where the routine runs code it did not write: the agent, and the tests of what the agent changed. bubblewrap gives
+// Where the routine runs code it did not write: the agent, the tests of what the agent changed, and the build of an APK
+// that has it. bubblewrap gives
 // a machine with no network, none of this user's files, no login, no key and no socket of the desktop. The checkout
 // is there under an overlay: what is written goes to `layer`, and the checkout outside stays as it was.
 
@@ -49,6 +50,8 @@ export type SandboxRun = {
   readable?: readonly (readonly [string, string])[]
   /** Folders of this machine the run may change: `[here, inside]`. */
   writable?: readonly (readonly [string, string])[]
+  /** Folders whose changes stay in the layer, like the checkout's. */
+  layered?: readonly (readonly [string, string])[]
 }
 
 /** A seccomp filter (x86-64) that refuses netlink sockets. Chrome finds no
@@ -114,19 +117,36 @@ function android(layer: string) {
 }
 
 /** `bwrap`'s arguments. */
+/** The files of /etc that name the user and the hosts, without this
+ * machine's. */
+function names(layer: string) {
+  const accounts = join(layer, 'passwd')
+  const { uid, gid } = { uid: process.getuid!(), gid: process.getgid!() }
+  writeFileSync(accounts, `agent:x:${uid}:${gid}::${HOME}:/bin/bash\n`)
+  // The app's stand-in servers listen on `localhost`.
+  const hosts = join(layer, 'hosts')
+  writeFileSync(hosts, '127.0.0.1 localhost\n')
+  return [
+    ...pair('--ro-bind', accounts, '/etc/passwd'),
+    ...pair('--ro-bind', hosts, '/etc/hosts'),
+  ]
+}
+
 function sandboxArgs(
   { checkout, layer }: Sandbox,
-  { command, cwd = '.', env = {}, readable = [], writable = [] }: SandboxRun,
+  {
+    command,
+    cwd = '.',
+    env = {},
+    readable = [],
+    writable = [],
+    layered = [],
+  }: SandboxRun,
 ): string[] {
   const home = join(layer, 'home')
   const temporary = join(layer, 'tmp')
   mkdirSync(home, { recursive: true })
   mkdirSync(temporary, { recursive: true })
-  const accounts = join(layer, 'passwd')
-  const { uid, gid } = { uid: process.getuid!(), gid: process.getgid!() }
-  writeFileSync(accounts, `agent:x:${uid}:${gid}::${HOME}:/bin/bash\n`)
-  const hosts = join(layer, 'hosts')
-  writeFileSync(hosts, '127.0.0.1 localhost\n')
   const node = dirname(realpathSync(process.execPath))
   const corepack = join(homedir(), '.cache', 'node', 'corepack')
   return [
@@ -143,9 +163,7 @@ function sandboxArgs(
       `/${name}`,
     ]),
     ...ETC.flatMap((name) => pair('--ro-bind-try', `/etc/${name}`)),
-    ...pair('--ro-bind', accounts, '/etc/passwd'),
-    // The app's stand-in servers listen on `localhost`.
-    ...pair('--ro-bind', hosts, '/etc/hosts'),
+    ...names(layer),
     ...pair('--ro-bind-try', '/opt/google/chrome'),
     '--proc',
     '/proc',
@@ -158,6 +176,9 @@ function sandboxArgs(
     ...android(layer),
     ...overlay(checkout, join(layer, 'files')),
     ...readable.flatMap(([here, inside]) => pair('--ro-bind', here, inside)),
+    ...layered.flatMap(([here, inside], i) =>
+      overlay(here, join(layer, `layered-${i}`), inside),
+    ),
     ...writable.flatMap(([here, inside]) => pair('--bind', here, inside)),
     '--chdir',
     join(checkout, cwd),

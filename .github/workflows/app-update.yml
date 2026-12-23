@@ -8,6 +8,10 @@
 # new APK. A push that leaves the JS as it was sends nothing. A manual run
 # publishes the current master without waiting for a deploy.
 #
+# `export` runs the app's code, which may have merged with nobody reading it
+# (#2923), so it has no secret; `publish`, which has them, installs and builds
+# nothing (`frontend/scripts/routine/secret-code.test.ts`).
+#
 # When the first SSH connection times out on every attempt, `publish-retry`
 # publishes once more from a fresh runner, as in `deploy.yml` (#2953). An
 # update already live is not sent again.
@@ -35,7 +39,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Secrets cannot go in an `if:`. This job says whether they exist.
+  # Secrets cannot go in an `if:`. This job says whether they exist, and gives
+  # the export the public key it closes its source map to (#2935).
   secrets:
     # Not after a deploy run by hand, which may be a rollback.
     if: >-
@@ -46,7 +51,17 @@ jobs:
     timeout-minutes: 2
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      maps: ${{ steps.maps.outputs.key }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: maps
+        env:
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+        run: |
+          [ -z "$FILMES_SOURCE_MAPS_KEY" ] || echo "key=$(node frontend/scripts/map-box.ts public)" >> "$GITHUB_OUTPUT"
       - id: check
         env:
           FILMES_UPDATES_KEY: ${{ secrets.FILMES_UPDATES_KEY }}
@@ -60,8 +75,56 @@ jobs:
             echo "::notice title=App update skipped::Missing the FILMES_UPDATES_KEY secret (or VPS_HOST and VPS_SSH_KEY). Run frontend/scripts/updates-wizard.sh. Nothing was published."
           fi
 
-  publish:
+  export:
     needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      runtime: ${{ steps.export.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit that was deployed, which master may have passed.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        # No cache: any job may write it, and the update is made of this.
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+
+      # The runtime version the APK computed at its build, from the same
+      # sources (`runtimeVersion: fingerprint` in app.config.ts).
+      - name: Export the app's JS
+        id: export
+        working-directory: packages/finder
+        env:
+          MAPS_FOR: ${{ needs.secrets.outputs.maps }}
+        run: |
+          RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
+          [ -n "$RUNTIME" ] || { echo "::error::No runtime version."; exit 1; }
+          echo "runtime=$RUNTIME" >> "$GITHUB_OUTPUT"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/update" ${MAPS_FOR:+--source-maps}
+          [ -z "$MAPS_FOR" ] || node ../../frontend/scripts/app-map.ts close "$RUNNER_TEMP/update" "$MAPS_FOR"
+          tar -cf "$RUNNER_TEMP/update.tar" -C "$RUNNER_TEMP/update" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: ${{ runner.temp }}/update.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      - &not-published
+        name: Say the update did not go out
+        if: failure()
+        run: |
+          echo "::error title=App update not published::Publishing the update of $(git rev-parse HEAD) failed. The installed apps may stay without it until the next push to master that deploys. To try again now, run this workflow by hand on master."
+
+  publish:
+    needs: [secrets, export]
     if: needs.secrets.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -73,28 +136,24 @@ jobs:
     steps: &publish-steps
       - uses: actions/checkout@v4
         with:
-          # The commit that was deployed, which master may have passed.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: ${{ runner.temp }}/exported
 
-      # The runtime version the APK computed at its build, from the same
-      # sources (`runtimeVersion: fingerprint` in app.config.ts).
-      - name: Export the app's JS
-        working-directory: packages/finder
-        # Seals the source map `prepare` takes out of the export (#2935).
+      # Seals the source map (#2935) and writes the manifest.
+      - name: Prepare the update
         env:
           FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+          RUNTIME: ${{ needs.export.outputs.runtime }}
         run: |
-          RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
-          [ -n "$RUNTIME" ] || { echo "::error::No runtime version."; exit 1; }
-          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/update" ${FILMES_SOURCE_MAPS_KEY:+--source-maps}
-          node ../../frontend/scripts/app-update.ts prepare "$RUNNER_TEMP/update" "$RUNTIME"
+          mkdir "$RUNNER_TEMP/update"
+          tar -xf "$RUNNER_TEMP/exported/update.tar" --no-same-owner -C "$RUNNER_TEMP/update"
+          node frontend/scripts/app-update.ts prepare "$RUNNER_TEMP/update" "$RUNTIME"
 
       - name: Select SSH transport
         id: tunnel
@@ -123,13 +182,10 @@ jobs:
           fi
           exit "$status"
 
-      - name: Say the update did not go out
-        if: failure()
-        run: |
-          echo "::error title=App update not published::Publishing the update of $(git rev-parse HEAD) failed. The installed apps may stay without it until the next push to master that deploys. To try again now, run this workflow by hand on master."
+      - *not-published
 
   publish-retry:
-    needs: publish
+    needs: [publish, export]
     if: needs.publish.outputs.retry == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

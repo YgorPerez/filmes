@@ -22,6 +22,21 @@ const ALLOWED = [
   /^packages\/finder\/(app|ui)\/.+\.tsx?$/,
   /^packages\/finder\/modules\/finder-device\/android\/src\/.+\.(kt|xml)$/,
 ]
+// Of the product, what holds or guards a secret: it merges with nobody reading it, and only the owner may take that
+// risk. `secret-code.test.ts` fails when a job or a script with a secret loads anything that is not refused.
+const REFUSED = [
+  // What a report may say, the limits, and the schema and migrations of every database: the routine itself relies on
+  // the first two.
+  /^packages\/engine\/src\/(failures|data|rebuild|runtime|sqlite)\//,
+  // Who someone is, and what they may see and do: every file with an access check of its own.
+  /^packages\/engine\/src\/(households\/|(people\/(accounts|consent|profile-approval)|social\/(visibility|moderation))\.ts$)/,
+  /^frontend\/src\/(start|server|content\/owner)\.ts$/,
+  /^frontend\/src\/platform\/(owners|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|form-post|server-env|households|lists|people|operations|push|imports|trakt|invitation|paired-download|session-(link|votes)|finder-(handoff|personal|import|tv-social|cursors))\.ts$/,
+  /^frontend\/server\/(viewing-grants|administration|debrid-account|failure-link|live|signaling|file-transfer|person-csv|account-zip)\.ts$/,
+  // Loaded by the deploy, by the build of the app and by the routine, beside their keys.
+  /^frontend\/server\/(source-maps|addons\/release)\.ts$/,
+  /^packages\/finder\/app-links\.ts$/,
+]
 const CONFIG = /(^|\/)(\.[^/]*|[^/]*\.config\.[^/]*|(global-)?setup\.ts)$/
 
 export const isTest = (path: string) =>
@@ -42,20 +57,51 @@ export function runnerOf(path: string) {
 const SITE = /^frontend\/(src|server)\//
 const isSite = (path: string) => SITE.test(path) && !isTest(path)
 
+/** What a person sees. No check here compares two pictures, so the owner
+ * does. */
+const isScreen = (path: string) =>
+  !isTest(path) && /\.(tsx|css)$|\/res\/.+\.xml$/.test(path)
+
+/** The files that keep a good fix waiting for the owner. */
+export const screensOf = (changes: readonly Change[]) =>
+  changes.map(({ path }) => path).filter(isScreen)
+
 const TURNED_OFF =
   /\b(?:test|it|describe|suite)(?:\.\w+)*\.(?:skip|only|todo|fixme|fails|skipIf|runIf)\b|\btest\.(?:skip|fixme|fail)\(|@Ignore\b|@Disabled\b/
 
+/** Whether it has a byte or a mark that no reader sees. */
+export const hasUnseen = (text: string) => /[^\P{Cc}\t\n\r]|\p{Cf}/u.test(text)
+
+/** Why the routine may not change this file by itself. */
+function placeProblem(path: string) {
+  if (!ALLOWED.some((allowed) => allowed.test(path)) || CONFIG.test(path))
+    return `${path} is outside what the routine may change`
+  return REFUSED.some((refused) => refused.test(path))
+    ? `${path} holds or guards a secret: the owner changes it`
+    : null
+}
+
+function testProblem({ status, path, added }: Change) {
+  if (!isTest(path)) return null
+  if (status === 'D') return `${path}: a test is deleted`
+  return TURNED_OFF.test(added) ? `${path}: a test is turned off` : null
+}
+
+function fileProblem(change: Change) {
+  const { status, mode, path, added } = change
+  const place = placeProblem(path)
+  if (place !== null) return place
+  if (status !== 'D' && mode !== '100644') return `${path} is not a plain file`
+  return hasUnseen(added)
+    ? `${path} has bytes or marks that no reader sees`
+    : testProblem(change)
+}
+
 /** Why the routine may not publish this fix by itself. */
 export function changeProblems(changes: readonly Change[]): string[] {
-  const problems = changes.flatMap(({ status, mode, path, added }) => {
-    if (!ALLOWED.some((allowed) => allowed.test(path)) || CONFIG.test(path))
-      return [`${path} is outside what the routine may change`]
-    if (status !== 'D' && mode !== '100644')
-      return [`${path} is not a plain file`]
-    if (!isTest(path)) return []
-    if (status === 'D') return [`${path}: a test is deleted`]
-    return TURNED_OFF.test(added) ? [`${path}: a test is turned off`] : []
-  })
+  const problems = changes
+    .map(fileProblem)
+    .filter((problem) => problem !== null)
   if (!changes.some(({ path }) => runnerOf(path) !== null))
     problems.push('no test changed')
   if (
@@ -70,43 +116,80 @@ export function changeProblems(changes: readonly Change[]): string[] {
 
 const plain = (text: string) =>
   ` ${text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+    .normalize('NFKD')
+    .replace(/[\p{M}\p{Cf}]/gu, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()} `
 
-const says = (said: string, words: string) =>
-  words.trim() !== '' && said.includes(words)
+/** What of a report must not be said in public: whole, and word by word. */
+export type Secrets = {
+  phrases: readonly string[]
+  words: readonly string[]
+}
+
+/** Whether a text, as `plain` leaves it, has the phrase, with or without
+ * the spaces. */
+function has(said: string, phrase: string) {
+  const secret = plain(phrase)
+  const joined = secret.replaceAll(' ', '')
+  if (joined === '') return false
+  if (said.includes(secret)) return true
+  // `theIntouchables`; a short one is inside other words.
+  return (
+    joined.length >= 8 &&
+    secret.trim().includes(' ') &&
+    said.replaceAll(' ', '').includes(joined)
+  )
+}
 
 /** Whether `text`, bound for a public place, says one of the `secrets`: what
  * the person watched, who she is, or this machine's user. */
-export function leaks(text: string, secrets: readonly string[]) {
-  const said = plain(text)
+export function leaks(text: string, { phrases, words }: Secrets) {
+  // `watchedByMaria` as it is, and as three words.
+  const said = plain(text) + plain(text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 '))
+  const each = new Set(said.split(' '))
   return (
-    secrets.some((secret) => says(said, plain(secret))) ||
+    phrases.some((phrase) => has(said, phrase)) ||
+    words.some((word) => each.has(word)) ||
     /real-debrid\.com\/d\//i.test(text) ||
     /[\w.+-]+@(?!example\.|users\.noreply\.)[\w-]+\.[a-z]{2,}/i.test(text)
   )
 }
 
-/** Every string of a report that is not one of its technical words. */
+/** Words of three letters or more, as `leaks` compares them. */
+const wordsOf = (text: string) =>
+  plain(text)
+    .split(' ')
+    .filter((word) => /\p{L}{3}/u.test(word))
+
+/** Every string of a report that is not one of its technical words: each
+ * title, name and text whole, and each part of a title, of a name and of the
+ * file's name alone. */
 export function privateWords(kept: {
   account: string | null
   title: { title: string } | null
+  titles?: readonly string[]
   report: Record<string, unknown>
-}): string[] {
+}): Secrets {
+  const { film, episodeId, text } = kept.report
   const file = (kept.report.file ?? {}) as Record<string, unknown>
-  const text = kept.report.text
-  return [
+  const strings = (...values: unknown[]) =>
+    values.filter((value) => typeof value === 'string')
+  const named = strings(
     kept.account,
     kept.title?.title,
-    kept.report.film,
-    kept.report.episodeId,
+    ...(kept.titles ?? []),
     file.name,
-    file.infoHash,
-    ...(typeof text === 'string' ? text.split(/[\n.!?]+/) : []),
-  ].filter((word): word is string => typeof word === 'string' && word !== '')
+  )
+  return {
+    phrases: [
+      ...named,
+      ...strings(film, episodeId, file.infoHash),
+      ...strings(text).flatMap((said) => said.split(/[\n.!?]+/)),
+    ],
+    words: [...new Set(named.flatMap(wordsOf))],
+  }
 }
 
 export type Check = {

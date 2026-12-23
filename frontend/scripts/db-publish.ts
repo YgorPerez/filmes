@@ -49,7 +49,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { SCHEMA_VERSION } from '@filmes/engine'
+import { SCHEMA_VERSION } from '@filmes/engine/schema-version'
 import {
   REPO,
   type Runner,

@@ -2,14 +2,18 @@
 # One APK release, a step at a time, on the machine that has the signing keys. `frontend/scripts/finder-release.ts`
 # runs the steps in order, holds the lock and does what is on the server (README, "Canais Android").
 #
-#   release.sh check | prepare <sha> | build | test | promote | verify teste|estavel
+#   release.sh check | prepare <sha> | sign | test | promote | verify teste|estavel
+#
+# The code of the commit runs in no step here, beside the keys: `finder-release.ts` builds it in a sandbox between
+# `prepare` and `sign`, and leaves `unsigned/Finder.apk` and `unsigned/runtime`.
 #
 # From the environment: RELEASE_DIR (this release's own folder), PREVIOUS_DIR (the last one's), RELEASE_REPO (a clone
 # that has the commit), RELEASE_CODE, RELEASE_NAME, TESTE and ESTAVEL (the codes the channels point to now) and
-# RELEASE_SITE. Never enable tracing: the build reads the signing passwords.
+# RELEASE_SITE. Never enable tracing: `sign` reads the signing passwords.
 set +x
 set -Eeuo pipefail
 umask 077
+here=$(cd "$(dirname "$0")" && pwd)
 D=$RELEASE_DIR P=$PREVIOUS_DIR CODE=$RELEASE_CODE NAME=$RELEASE_NAME
 cd "$D"
 keys=${FINDER_KEYS:-$HOME/.config/finder-tv}
@@ -31,7 +35,7 @@ quietly() { # <log> <command…>: its output only when it fails
 }
 
 check() {
-  for f in java node pnpm go aapt apksigner unzip; do command -v "$f" > /dev/null; done
+  for f in java node pnpm go aapt apksigner zipalign unzip; do command -v "$f" > /dev/null; done
   for f in release.env finder-release.jks; do
     test -s "$keys/$f"
     test "$(stat -c %a "$keys/$f")" = 600
@@ -58,9 +62,7 @@ verify_apk() { # the signer, the version, the architectures and the updates of F
   # The runtime version CI publishes the updates for.
   unzip -p Finder.apk assets/fingerprint > tmp/fingerprint
   grep -Eqx '[a-f0-9]{40,64}' tmp/fingerprint
-  (cd src/packages/finder && pnpm exec expo-updates runtimeversion:resolve --platform android) |
-    node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion)' |
-    cmp - tmp/fingerprint
+  cmp unsigned/runtime tmp/fingerprint
 }
 
 case ${1:-} in
@@ -87,20 +89,19 @@ prepare)
   quietly install pnpm --dir src install --frozen-lockfile
   sha256sum source.tar.gz > prepared.sha256
   ;;
-build)
+sign)
   sha256sum --quiet -c prepared.sha256
-  quietly prebuild pnpm --dir src/packages/finder run prebuild
-  signed() {
-    cd src/packages/finder/android
+  (
     set -a
     # shellcheck source=/dev/null
     source "$keys/release.env"
     set +a
-    export FINDER_RELEASE_STORE_FILE="$keys/finder-release.jks"
-    ./gradlew --no-daemon --no-build-cache --max-workers=6 assembleRelease
-  }
-  (signed) > tmp/build.log 2>&1 || { tail -40 tmp/build.log >&2; exit 1; }
-  cp src/packages/finder/android/app/build/outputs/apk/release/Finder-release.apk Finder.apk
+    # In place of the throwaway key the sandbox signed it with.
+    quietly sign apksigner sign --ks "$keys/finder-release.jks" --ks-key-alias "$FINDER_RELEASE_KEY_ALIAS" \
+      --ks-pass env:FINDER_RELEASE_STORE_PASSWORD --key-pass env:FINDER_RELEASE_KEY_PASSWORD \
+      --out Finder.apk unsigned/Finder.apk
+  )
+  zipalign -c -P 16 4 Finder.apk
   verify_apk
   sha256sum Finder.apk source.tar.gz > SHA256SUMS
   ;;
@@ -113,16 +114,15 @@ test)
   test -d "web/$ESTAVEL" || cp -a "$P/web/$ESTAVEL" web/
   ln -s "$TESTE" web/teste
   ln -s "$ESTAVEL" web/estavel
-  # channels.ts reads the updates certificate beside it, from src.
   FINDER_RELEASE_NOTES=$(cat notes.txt) quietly test \
-    node src/packages/finder/distribution/channels.ts test "$D/web" "$old" "$D/Finder.apk" "$D/source.tar.gz"
+    node "$here/channels.ts" test "$D/web" "$old" "$D/Finder.apk" "$D/source.tar.gz"
   (cd "web/$CODE" && sha256sum --quiet -c ../../SHA256SUMS && sha256sum Finder.apk index.html versions.json source.tar.gz) > tmp/staged
   mv tmp/staged teste.sha256
   ;;
 promote)
   (cd "web/$CODE" && sha256sum --quiet -c ../../teste.sha256)
   test "$(readlink web/estavel)" = "$CODE" ||
-    node src/packages/finder/distribution/channels.ts promote "$D/web" "$P/web/$ESTAVEL/Finder.apk" "$CODE"
+    node "$here/channels.ts" promote "$D/web" "$P/web/$ESTAVEL/Finder.apk" "$CODE"
   ;;
 verify)
   [[ $2 == teste || $2 == estavel ]]
@@ -133,7 +133,7 @@ verify)
   done < teste.sha256
   ;;
 *)
-  echo "check | prepare <sha> | build | test | promote | verify teste|estavel" >&2
+  echo "check | prepare <sha> | sign | test | promote | verify teste|estavel" >&2
   exit 2
   ;;
 esac
