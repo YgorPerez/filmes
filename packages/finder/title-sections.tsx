@@ -6,6 +6,7 @@
 // header (title-header.tsx). On the TV each row is focusable in D-pad order:
 // the actions, the tabs, then what the open one holds.
 
+import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
@@ -38,7 +39,6 @@ import {
   moreNames,
   BREAKDOWN,
   breakdownLines,
-  offerGroups,
   type CastEntry,
   type FichaRow,
   type TitlePage,
@@ -310,8 +310,8 @@ function AboutPart({
         (page.watch ? (
           <Watch page={page} television={television} />
         ) : (
-          <Section title={TITLE_PAGE.watch}>
-            <Text className={quiet}>{TITLE_PAGE.unavailable}</Text>
+          <Section title={WATCH.title}>
+            <Text className={quiet}>{WATCH.unavailable}</Text>
           </Section>
         ))}
       {!!page?.friends?.friends.length && (
@@ -418,10 +418,8 @@ function Watch({ page, television }: SectionProps) {
   const watch = page.watch!
   const groups = offerGroups(watch)
   return (
-    <Section title={TITLE_PAGE.watch}>
-      {groups.length === 0 && (
-        <Text className={quiet}>{TITLE_PAGE.noOffer}</Text>
-      )}
+    <Section title={WATCH.title}>
+      {groups.length === 0 && <Text className={quiet}>{WATCH.none}</Text>}
       {groups.map((group) => (
         <View key={group.label} className="gap-1.5">
           <Text className={small}>{group.label}</Text>
@@ -447,7 +445,9 @@ function Watch({ page, television }: SectionProps) {
           </View>
         </View>
       ))}
-      <Text className={small}>{TITLE_PAGE.checked(watch.checkedOn)}</Text>
+      <Text
+        className={small}
+      >{`${WATCH.attribution} · ${WATCH.checked(watch.checkedOn)}`}</Text>
     </Section>
   )
 }
@@ -645,7 +645,7 @@ function FichaLine({
   return (
     <View className="border-b border-line">
       <ReadingRow television={television} className="mx-[-3px] flex-row gap-4">
-        <Text className={small + ' w-28 pt-0.5'}>{role}</Text>
+        <Text className={small + ' w-28 pt-2'}>{role}</Text>
         <Text className={text + ' flex-1 py-1.5'}>
           {folded ? shown.join(', ') : value}
         </Text>

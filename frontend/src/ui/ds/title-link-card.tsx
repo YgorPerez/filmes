@@ -37,8 +37,7 @@ const TITLE_SIZE = 76
 const TITLE_LEADING = 80
 
 /** The seal's square: the age on an outlined square, in the room's own
- * colours (the ClassInd's official ones are the old theme's tokens, which
- * the server does not read). */
+ * colours, so the poster stays the card's one colour. */
 const SEAL = 48
 
 function Seal({

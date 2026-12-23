@@ -269,7 +269,7 @@ export const PhoneParecidos = {
     await play.userEvent.click(
       play.canvas.getByRole('tab', { name: 'Parecidos' }),
     )
-    button('Nova Sessão parecida com este')
+    button('Pedir filme parecido com este')
     similar()
   },
 }

@@ -5,9 +5,8 @@ import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
 export const SETTINGS = {
   menu: 'Configurações',
   withoutPin:
-    'Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico e agir em nome deste perfil, por exemplo, dando notas e editando listas.',
-  pinAccess:
-    'O PIN abre o perfil. Para mudar o PIN ou administrar a Casa, é preciso confirmar uma Conta com permissão.',
+    'Sem PIN, qualquer pessoa da Casa pode abrir este perfil, dar notas e mudar as listas dele.',
+  pinAccess: 'Para mudar o PIN, confirme a sua Conta.',
 
   profile: {
     title: 'Meu perfil',
@@ -26,6 +25,14 @@ export const SETTINGS = {
   reports: {
     title: 'Relatórios de falha',
     lead: 'Quando um filme não abre ou algo quebra, o Finder manda um relatório ao nosso servidor, com o título, o arquivo, o aparelho e os últimos passos, para a gente repetir a falha e consertar. Só a administração lê, e ele é apagado em 30 dias.',
+    switch: 'Mandar relatórios de falha sozinho',
+    on: 'Ligado em todos os seus aparelhos.',
+    off: 'Desligado em todos os seus aparelhos. O botão Relatar problema continua funcionando.',
+    more: 'O que vai em um relatório',
+    failed: 'Não deu para mudar agora. Confira a conexão e tente de novo.',
+    /** The strip about the policy that announced them. */
+    see: 'Ver ou desligar',
+    seen: 'Entendi',
   },
   household: {
     title: 'Minha Casa',
@@ -100,21 +107,39 @@ export const THEME_OPTIONS: Options = [
   ['dark', 'Escuro'],
 ]
 
+/** The words of each preference, on the site, the phone and the TV. */
+export const PLAYBACK_LABELS = {
+  theme: 'Tema no celular e na web',
+  preferredAudioLanguage: 'Idioma de áudio preferido',
+  fallbackAudioLanguage: 'Idioma de áudio alternativo',
+  subtitleLanguage: 'Idioma das legendas',
+  subtitlesOnlyWhenAudioDiffers:
+    'Só mostrar legendas quando o áudio não estiver no meu idioma',
+  subtitleAutosync:
+    'Sincronizar automaticamente as legendas feitas para outra versão do filme',
+  autoplay: 'Reproduzir o próximo episódio automaticamente',
+  autoSkip: 'Pular aberturas e resumos automaticamente',
+} as const
+
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [
-  ['theme', 'Tema no celular e na web', THEME_OPTIONS],
-  ['preferredAudioLanguage', 'Idioma de áudio preferido', PREFERRED_AUDIO],
-  ['fallbackAudioLanguage', 'Idioma de áudio alternativo', LANGUAGES],
-  ['subtitleLanguage', 'Idioma das legendas', LANGUAGES],
+  ['theme', PLAYBACK_LABELS.theme, THEME_OPTIONS],
+  [
+    'preferredAudioLanguage',
+    PLAYBACK_LABELS.preferredAudioLanguage,
+    PREFERRED_AUDIO,
+  ],
+  ['fallbackAudioLanguage', PLAYBACK_LABELS.fallbackAudioLanguage, LANGUAGES],
+  ['subtitleLanguage', PLAYBACK_LABELS.subtitleLanguage, LANGUAGES],
   ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
   ['subtitleStyle', 'Cor da legenda', SUBTITLE_STYLES],
 ] as const
 
 export const PLAYBACK_SWITCHES = [
-  ['autoplay', 'Reproduzir o próximo episódio automaticamente'],
+  ['autoplay', PLAYBACK_LABELS.autoplay],
   [
     'subtitlesOnlyWhenAudioDiffers',
-    'Só mostrar legendas quando o áudio não estiver no meu idioma',
+    PLAYBACK_LABELS.subtitlesOnlyWhenAudioDiffers,
   ],
 ] as const
 

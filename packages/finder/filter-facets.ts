@@ -1,3 +1,4 @@
+import { EXPLORE_WORDS } from './explore-words.ts'
 import type { CatalogMemory } from './catalog-memory.ts'
 import { pick, type Filters, type Group, type Option } from './discovery.ts'
 import type { TriState } from './filter-cycle.ts'
@@ -57,7 +58,7 @@ export const FILTER_SCREEN_WORDS = {
     total === null
       ? 'Ver títulos'
       : total === 0
-        ? 'Nenhum título com esses filtros'
+        ? EXPLORE_WORDS.none
         : `Ver ${upTo ? 'até ' : ''}${total.toLocaleString('pt-BR')} ${total === 1 ? 'título' : 'títulos'}`,
 }
 

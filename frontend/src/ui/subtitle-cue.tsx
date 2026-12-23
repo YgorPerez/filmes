@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
+  SAMPLE_CUE,
   cueData,
   subtitleHeight,
   type SubtitleAppearance,
@@ -23,8 +24,6 @@ export type CueRoom = {
 }
 
 const NO_ROOM: CueRoom = { bottom: 0, top: 0 }
-
-export const SAMPLE_CUE = 'Assim fica a legenda.'
 
 /** Where the lines sit: near the bottom, a little higher or at the top,
  * and never under the controls. */

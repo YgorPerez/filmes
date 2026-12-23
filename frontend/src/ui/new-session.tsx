@@ -166,6 +166,7 @@ import {
   type AskGroup,
   type AskPlace,
 } from '@filmes/finder/ask-words'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { FoldRow } from './ds/fold-row'
 import { flushSync } from 'react-dom'
@@ -267,14 +268,14 @@ function MoodStep({
     onFilters(filtersWith(filters, moods, next, on))
   }
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       <div
         role="group"
         aria-label={clima.chips}
-        className="flex flex-col gap-sm"
+        className="flex flex-col gap-2"
       >
         <p className="text-caption text-fg-2">{clima.hint}</p>
-        <div className="flex flex-wrap gap-sm">
+        <div className="flex flex-wrap gap-2">
           {moods.map((mood) => (
             <TriChip
               key={mood}
@@ -310,7 +311,7 @@ function MoodStep({
         ))}
       </div>
       {pulled.length > 0 && (
-        <div className="flex items-center gap-sm self-start">
+        <div className="flex items-center gap-2 self-start">
           <Switch
             aria-labelledby="climas-so"
             aria-describedby="climas-so-dica"
@@ -352,7 +353,7 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
       </p>
     )
   return (
-    <div role="radiogroup" aria-label={form.kind} className="flex gap-sm">
+    <div role="radiogroup" aria-label={form.kind} className="flex gap-2">
       {KINDS.map(({ value, label }) => (
         <Option
           key={value}
@@ -369,7 +370,7 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
 }
 
 /** A group's title inside the card: a step under a section's. */
-const CHOICE_TITLE = 'font-display text-field-label'
+const CHOICE_TITLE = 'text-control-s'
 
 /** Where Pedir filme posts its form ahead of Recomendar (#1583). */
 const PREPARE_PATH = '/sessoes/nova/preparar'
@@ -406,8 +407,8 @@ function usePrepare(data: FormData | null) {
 }
 
 type Asked = Partial<SessionRequestForm>
-const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'
-const requestFieldsPills = 'flex flex-wrap gap-sm'
+const grid = 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+const requestFieldsPills = 'flex flex-wrap gap-2'
 const inputValue = (value: number | string | undefined) =>
   value === undefined ? undefined : String(value)
 
@@ -459,7 +460,7 @@ function TimeChips({
   onOther: () => void
 }) {
   return (
-    <div className="flex flex-wrap gap-sm">
+    <div className="flex flex-wrap gap-2">
       {TIME_CHIPS.map((chip) => (
         <TimeChip
           key={chip.label}
@@ -551,7 +552,7 @@ function Duration({ maxDuration, labelledBy }: DurationProps) {
       id="duracao"
       role="group"
       aria-labelledby={labelledBy}
-      className="flex scroll-mt-2xl flex-col gap-sm"
+      className="flex scroll-mt-4 flex-col gap-2"
     >
       <TimeChips
         pressed={other ? null : minutes}
@@ -839,7 +840,7 @@ function OfferTypes({ asked }: { asked: Asked }) {
     ),
   )
   return (
-    <fieldset className="flex flex-col gap-sm">
+    <fieldset className="flex flex-col gap-2">
       <legend className={CHOICE_TITLE}>{gallery.offers}</legend>
       <p className="text-caption text-fg-2">{gallery.offersHint}</p>
       <div className={requestFieldsPills}>
@@ -883,7 +884,7 @@ const AGE_RATING_OPTIONS = [
 function OriginExtras({ asked }: { asked: Asked }) {
   const { gallery } = REQUEST_WORDS
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       <TopRated on={asked.filters?.topRated === true} />
       <Select
         name="classificacao"
@@ -1078,7 +1079,7 @@ function PresentChild({
   const present = useMarkedPresentes(anchor, selected)
   const youngest = youngestPresent(people, present)
   return (
-    <div ref={anchor} className="flex flex-col gap-xs empty:hidden">
+    <div ref={anchor} className="flex flex-col gap-1.5 empty:hidden">
       {youngest && (
         <>
           <div ref={controlValues({ [PRESENT_CHILD_SHOWN]: 'sim' })}>
@@ -1203,7 +1204,7 @@ function SimilarChoices({
   onPick: (film: ChosenFilm & { label: string }) => void
 }) {
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <p className="text-caption">
         {SESSIONS.form.reading.similarAmbiguous(ambiguity.words)}
       </p>
@@ -1239,7 +1240,7 @@ function ReadingSaid({
   return (
     <>
       {/* A plain line under the field, not a box like it (#1353). */}
-      <p role="status" className="-mt-sm text-meta text-fg-2">
+      <p role="status" className="-mt-2 text-caption text-fg-2">
         {lines.map((line) => (
           <span key={line} className="block">
             {line}
@@ -1281,9 +1282,9 @@ function Sentence({
   return (
     <div
       ref={controlValues({ [READ_SENTENCE]: reading ? text : undefined })}
-      className="flex flex-col gap-lg"
+      className="flex flex-col gap-3"
     >
-      <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <ActionTextField
             name="pedido"
@@ -1315,7 +1316,7 @@ function Sentence({
 
 // --- the Nova Sessão form ------------------------------------------------------
 
-const pills = 'flex flex-wrap gap-sm'
+const pills = 'flex flex-wrap gap-2'
 
 /** The form's fields as "Ler" left them; none before a reading. */
 type NewSessionAsked = Partial<SessionRequestForm>
@@ -1449,12 +1450,12 @@ export function NewSession(props: NewSessionProps) {
   return (
     <SessionFrame wide back={SESSIONS.today} backTo="/">
       <div className="flex flex-col gap-group">
-        <div className="flex items-center justify-between gap-md">
+        <div className="flex items-center justify-between gap-2.5">
           <h1 className={PAGE_TITLE}>{SESSIONS.form.title}</h1>
           {options !== null && (
             <AppLink
               href="/sessoes/nova?limpar=sim"
-              className="inline-flex min-h-touch items-center text-link underline"
+              className={buttonClass({ variant: 'quiet', className: '-mr-2' })}
             >
               {REQUEST_WORDS.clear}
             </AppLink>
@@ -2014,7 +2015,7 @@ function Question({
     <section
       id={id}
       aria-labelledby={`${id}-titulo`}
-      className="flex scroll-mt-2xl flex-col gap-group"
+      className="flex scroll-mt-4 flex-col gap-group"
     >
       <h2 id={`${id}-titulo`} className="text-title-m">
         {title}
@@ -2090,7 +2091,7 @@ function RequestShortcuts({ form, state }: AskProps) {
         owner={owner?.name}
       />
       {options.presets.length > 0 && (
-        <div className="flex flex-wrap gap-x-sm gap-y-md">
+        <div className="flex flex-wrap gap-x-2 gap-y-2.5">
           <PresetChips
             presets={options.presets}
             fields={state.heard.fields}
@@ -2139,12 +2140,12 @@ function MoreGroups({ form }: { form: MoreForm }) {
     <details
       id="mais-ajustes"
       open={opened !== null}
-      className="scroll-mt-2xl overflow-hidden rounded-md border border-line bg-raised"
+      className="scroll-mt-4 overflow-hidden rounded-md border border-line bg-raised"
     >
       <summary className={cx(MORE_ROW, 'min-h-14')}>
         <h2 className="flex-1 text-title-m">{ASK_FILM.more}</h2>
         {set && (
-          <span className="shrink-0 text-meta font-semibold text-brand-ink">
+          <span className="shrink-0 text-caption font-semibold text-brand-ink">
             {set}
           </span>
         )}
@@ -2166,7 +2167,7 @@ function MoreGroups({ form }: { form: MoreForm }) {
 }
 
 const MORE_ROW =
-  'flex cursor-pointer list-none items-center gap-md px-4 py-2.5 select-none hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
+  'flex cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 select-none hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
 
 const Chevron = () => (
   <InlineIcon
@@ -2208,7 +2209,7 @@ function MoreGroup({
           </span>
           <Chevron />
         </summary>
-        <div className="flex flex-col gap-xl px-4 pt-2 pb-xl">
+        <div className="flex flex-col gap-3.5 px-4 pt-2 pb-3.5">
           <RefusedHere place={group} refused={refused} />
           {children}
         </div>
@@ -2514,7 +2515,7 @@ function BarButtons({
   const { form } = SESSIONS
   const disabled = busy !== null
   return (
-    <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
+    <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2">
       {today && (
         <SessionButton
           type="button"
@@ -2582,7 +2583,7 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
           line takes the room left, on two lines at most, and only a pair
           of buttons too wide for the phone goes under it, still at the
           end. */}
-        <div className="flex flex-wrap items-center gap-md">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* While it asks, the question says who: the line's "Para vocês
             dois" would be a stray caption beside the two buttons (#1353). */}
           <p className={ACTION_BAR_LINE}>
@@ -2688,7 +2689,7 @@ function Rule({
   const chosen = ruleChoice(asked.rule)
   return (
     <AdjustSection title={form.rule}>
-      <div className="flex flex-col gap-sm" role="radiogroup">
+      <div className="flex flex-col gap-2" role="radiogroup">
         {Object.keys(RULE_CHOICES).map((value) => (
           <Option
             key={value}
@@ -2722,7 +2723,7 @@ function SeriesOrder({ asked }: { asked: NewSessionAsked }) {
   const { form } = SESSIONS
   return (
     <AdjustSection title={form.seriesOrder} lead={form.seriesOrderLead}>
-      <div className="flex flex-col gap-sm" role="radiogroup">
+      <div className="flex flex-col gap-2" role="radiogroup">
         {(
           Object.keys(
             SERIES_ORDER_CHOICES,
@@ -2777,7 +2778,7 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
     return (
       <div
         key={preset.name}
-        className="flex w-full min-w-0 flex-col items-start gap-2xs min-[560px]:w-auto min-[560px]:max-w-72"
+        className="flex w-full min-w-0 flex-col items-start gap-1 min-[560px]:w-auto min-[560px]:max-w-72"
       >
         <FormButton
           type="submit"
@@ -2796,7 +2797,7 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
         </FormButton>
         <p
           id={`${id}-${index}`}
-          className="w-full px-sm text-caption text-pretty text-fg-2"
+          className="w-full px-2 text-caption text-pretty text-fg-2"
         >
           {presetSummary(preset.fields)}
         </p>
@@ -2836,11 +2837,9 @@ function ChildAge({ age, youngest, optional }: ChildAgeProps) {
         (a, b) => a.value - b.value,
       )
   return (
-    <fieldset className="flex flex-col gap-sm">
-      <legend className="font-display text-control text-ink">
-        {form.youngestAge}
-      </legend>
-      <p className="text-caption text-fg-2">
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-control-s text-fg">{form.youngestAge}</legend>
+      <p className="text-body-m text-fg-2">
         {youngest !== null && youngest.age === age
           ? form.youngestAgeOf(youngest.name, age)
           : form.youngestAgeLead}
@@ -2924,8 +2923,8 @@ function GroupCard({
   onToggle: (checked: boolean) => void
 }) {
   return (
-    <label className="flex min-w-0 cursor-pointer flex-col gap-xs rounded-md border border-line bg-raised p-sm has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-disabled:cursor-default has-disabled:opacity-60">
-      <span className="flex items-start gap-xs">
+    <label className="flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-md border border-line bg-raised p-2 has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-disabled:cursor-default has-disabled:opacity-60">
+      <span className="flex items-start gap-1.5">
         <Checkbox
           name="grupo"
           value={String(group.id)}
@@ -2940,7 +2939,7 @@ function GroupCard({
       <span className="line-clamp-2 text-caption text-fg-2">
         {group.labels.join(' · ')}
       </span>
-      <span className="grid grid-cols-3 gap-2xs" aria-hidden="true">
+      <span className="grid grid-cols-3 gap-1" aria-hidden="true">
         {group.films.map((film) => (
           <SessionCover
             key={film.id}
@@ -2975,7 +2974,7 @@ function GroupPickBar({
   waits: boolean
 }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-sm border-t border-line bg-raised px-4 pt-sm pb-bar-safe">
+    <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-2 border-t border-line bg-raised px-4 pt-2 pb-sheet-foot">
       <p
         aria-live="polite"
         className="me-auto text-caption font-bold text-fg tabular-nums"
@@ -3020,9 +3019,9 @@ function GroupCards({
   onToggle: (id: string, on: boolean) => void
 }) {
   return (
-    <fieldset ref={boxes} className="flex flex-col gap-md">
+    <fieldset ref={boxes} className="flex flex-col gap-2.5">
       <legend className="sr-only">{GROUP_PICK.legend}</legend>
-      <div className="grid max-w-[880px] grid-cols-2 gap-sm min-[560px]:gap-md">
+      <div className="grid max-w-[880px] grid-cols-2 gap-2 min-[560px]:gap-2.5">
         {choices.map((group) => (
           <GroupCard
             key={group.id}
@@ -3066,7 +3065,7 @@ export function GroupPickQuestion({
   const { marked: picked, mark } = useMarkedAtHydration(boxes, () => [])
   const { max, choices } = groups
   return (
-    <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
+    <section aria-labelledby="pergunta" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <ScreenBackLink back={{ href: back, label: GROUP_PICK.back }} />
         <h1 id="pergunta" className={PAGE_TITLE}>
@@ -3086,7 +3085,7 @@ export function GroupPickQuestion({
         }}
         action="/participar/perguntas/grupos"
         label={GROUP_PICK.title}
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-2.5"
       >
         {(busy) => (
           <>
@@ -3482,10 +3481,7 @@ function EditWords({
   refused: Refused
 }) {
   return (
-    <div
-      id={placeId('frase')}
-      className="flex scroll-mt-2xl flex-col gap-group"
-    >
+    <div id={placeId('frase')} className="flex scroll-mt-4 flex-col gap-group">
       <RefusedHere place="frase" refused={refused} />
       <ActionTextField
         name="pedido"
@@ -3503,7 +3499,7 @@ function EditWords({
 function SaveBar({ line, busy }: { line: string; busy: string | null }) {
   return (
     <div data-action-bar="" className={ACTION_BAR}>
-      <div className="flex flex-wrap items-center gap-md">
+      <div className="flex flex-wrap items-center gap-2.5">
         <p role="status" className={ACTION_BAR_LINE}>
           {busy === '' ? SESSIONS.editAttendees.redoing : line}
         </p>

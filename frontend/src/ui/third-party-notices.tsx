@@ -26,11 +26,11 @@ const LINK =
 
 function Texts({ notice }: { notice: Notice }) {
   return notice.texts.map(({ title, text }) => (
-    <details key={title} className="flex flex-col gap-xs">
-      <summary className="min-h-touch cursor-pointer content-center text-fg-2">
+    <details key={title} className="flex flex-col gap-1.5">
+      <summary className="min-h-control cursor-pointer content-center text-fg-2">
         {PAGE.license}: {title}
       </summary>
-      <pre className="max-h-[60vh] overflow-auto rounded-sm bg-rule/30 p-md text-source whitespace-pre-wrap">
+      <pre className="max-h-[60vh] overflow-auto rounded-sm bg-line/30 p-2.5 text-caption whitespace-pre-wrap">
         {text}
       </pre>
     </details>
@@ -73,7 +73,7 @@ function Entry({ notice, nested }: { notice: Notice; nested?: boolean }) {
       {notice.includes.length > 0 && (
         <ul
           aria-label={`${PAGE.includes}: ${notice.name}`}
-          className="flex flex-col gap-lg pl-lg"
+          className="flex flex-col gap-3 pl-3"
         >
           {notice.includes.map((part) => (
             <Entry key={part.name} notice={part} nested />

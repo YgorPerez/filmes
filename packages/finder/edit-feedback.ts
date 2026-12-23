@@ -1,3 +1,4 @@
+import { PENDING_EDITS } from './edit-words'
 import type { Answer } from './edits'
 import { ask } from './question'
 import { toast } from './toast'
@@ -35,21 +36,21 @@ export async function leaveAccount(edits: ExitEdits, leave: () => void) {
   }
   ask({
     title: 'Há alterações suas neste aparelho.',
-    text: 'Enviar exige internet. Trocar de perfil mantém suas alterações.',
+    text: PENDING_EDITS.leave.note,
     answers: [
       {
-        text: 'Enviar e sair',
+        text: PENDING_EDITS.leave.send,
         onPress: () => void finish(true).catch(storageFailed),
       },
       {
-        text: 'Descartar e sair',
+        text: PENDING_EDITS.leave.discard,
         onPress: () =>
           ask({
-            title: 'Descartar suas alterações pendentes e sair?',
-            text: 'Não é possível desfazer.',
+            title: PENDING_EDITS.leave.confirm,
+            text: PENDING_EDITS.leave.final,
             answers: [
               {
-                text: 'Descartar',
+                text: PENDING_EDITS.discard(false),
                 danger: true,
                 onPress: () => void finish(false).catch(storageFailed),
               },

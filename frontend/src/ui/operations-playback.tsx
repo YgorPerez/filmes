@@ -67,12 +67,12 @@ export function PlaybackSection({
   return (
     <Section id="reproducao" title={COPY.title} lead={COPY.lead}>
       {notice && (
-        <p role="status" className="text-meta text-ink-2">
+        <p role="status" className="text-caption text-fg-2">
           {COPY.done[notice]}
         </p>
       )}
       {households === null ? (
-        <p className="text-ink-2">{COPY.unavailable}</p>
+        <p className="text-fg-2">{COPY.unavailable}</p>
       ) : (
         <Items empty={COPY.empty}>
           {households.map((casa) => (

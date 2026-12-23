@@ -1,7 +1,7 @@
 // The Feed's words (ADR 0017): what a Feed item says, next to its contract (`FeedItemView` in social-views.ts), so the
 // site, the phone and the TV say it the same. Only words here: the web's entry chunk imports it.
 
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 
 /** Where an import came from, by its source kind. */
 const SOURCES: Readonly<Record<string, string>> = {

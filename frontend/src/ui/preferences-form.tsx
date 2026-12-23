@@ -100,7 +100,7 @@ export function PreferencesForm({
       ref={form}
       inert={!useHydrated()}
       aria-label={label}
-      className="flex flex-col gap-xl"
+      className="flex flex-col gap-3.5"
       onChange={changed}
     >
       <input type="hidden" name="pessoa" value={person} />

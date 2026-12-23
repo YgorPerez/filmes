@@ -48,7 +48,7 @@ export default {
   ...onScreen('/casas/casa-do-bruno'),
   decorators: [
     (Story) => (
-      <div className="mx-auto w-full max-w-5xl p-lg">
+      <div className="mx-auto w-full max-w-5xl p-3">
         <Story />
         <button type="button">Depois do controle</button>
       </div>

@@ -8,10 +8,6 @@ import { BESIDE, COLUMN, LEVEL, PAGE_TITLE, STAYS } from './page-title'
 // screen has its own action bar), the title in the condensed display face, one line under it of what the screen is
 // for, and the screen's own actions at the right of the title. The column is the app's (`max-w-page`), and
 // the desktop's from 900px (`max-w-wide`), with the 16px gutter, on the room's canvas.
-//
-// A screen that has moved may still hold an old piece that other tabs share (a Pessoa's sections, the film search, a
-// chart). `ds-bridge` (`bridge.css`) points the old colour and font names at the room's inside the screen, so those
-// pieces read as the room until they move too.
 
 export function Screen({
   title,
@@ -35,7 +31,7 @@ export function Screen({
   children: ReactNode
 }) {
   return (
-    <main className="ds-bridge bg-canvas font-ui text-fg">
+    <main className="bg-canvas font-ui text-fg">
       <div
         className={cx(
           'mx-auto px-gutter pt-2 min-[900px]:pt-6',

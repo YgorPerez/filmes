@@ -85,16 +85,23 @@ function androidColor(value: string) {
   return ('#' + argb).toUpperCase()
 }
 
+/** Colours no Kotlin draws, the Pessoas' and the age ratings': a line more in
+ * the resources is native code, and an installed APK takes no update over the
+ * air from another (#2757). Take a name out of here when Kotlin needs it. */
+const WEB_ONLY = /^(?:on)?(?:person|classind)/i
+
 /** `res/values/finder_theme.xml`: the theme for the Kotlin chrome. */
 export function themeResources() {
   const lines = [
     '<?xml version="1.0" encoding="utf-8"?>',
     '<!-- Written by packages/finder/theme-resources.ts from theme.ts (#1949). -->',
     '<resources>',
-    ...Object.entries(color).map(
-      ([name, value]) =>
-        `    <color name="finder_${snake(name)}">${androidColor(value)}</color>`,
-    ),
+    ...Object.entries(color)
+      .filter(([name]) => !WEB_ONLY.test(name))
+      .map(
+        ([name, value]) =>
+          `    <color name="finder_${snake(name)}">${androidColor(value)}</color>`,
+      ),
     ...Object.entries(text).map(
       ([name, style]) =>
         `    <dimen name="finder_text_${snake(name)}">${style.fontSize}sp</dimen>`,

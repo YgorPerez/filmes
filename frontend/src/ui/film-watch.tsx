@@ -58,7 +58,7 @@ import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
-import { REMOVE_CONTINUE } from './remove-continue'
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { FILM_WATCH } from './watch-labels'
 import { removeFromContinue } from '#/content/continue-watching'
 
@@ -253,7 +253,7 @@ export function AfterFilm(props: FilmPlayerProps) {
   }
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
-    <section className="grid gap-sm">
+    <section className="grid gap-2">
       <p>{details?.title}</p>
       {responseSession ? (
         <a

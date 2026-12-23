@@ -1,3 +1,4 @@
+import { listed } from '@filmes/finder/words'
 import type {
   ReportLevel,
   StatsShows,
@@ -197,7 +198,7 @@ function ShowAll({
           className="shrink-0 group-open/all:rotate-180"
         />
       </summary>
-      <div className="pt-md">{children}</div>
+      <div className="pt-2.5">{children}</div>
     </details>
   )
 }
@@ -220,12 +221,12 @@ function StatsTitles({
       {titles.map((film, index) => (
         <div key={film.filmId} className="flex flex-col">
           {film.seen !== undefined && film.seen !== titles[index - 1]?.seen && (
-            <span className="text-meta-strong text-ink-2">
+            <span className="text-caption font-bold text-fg-2">
               {film.seen ? STATS.seen : STATS.missing}
             </span>
           )}
           <AppLink
-            className="flex min-h-11 items-center text-body text-ink underline"
+            className="flex min-h-11 items-center text-body-m text-fg underline"
             href={titlePath(film.filmId, 'film')}
           >
             <span className="min-w-0 wrap-anywhere">
@@ -305,9 +306,9 @@ function RankingBars({
   const flat = ties(items)
   const format = view === 'watched' ? undefined : meanNota
   const rest = items.slice(PREVIEW)
-  if (items.length === 0) return <p className="text-ink-2">{STATS.fewRated}</p>
+  if (items.length === 0) return <p className="text-fg-2">{STATS.fewRated}</p>
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <BarList
         caption={caption}
         items={items.slice(0, PREVIEW)}
@@ -366,7 +367,7 @@ function CrewSlip({ parts }: { parts: readonly ShownRanking[] }) {
   if (part === undefined) return null
   return (
     <Panel id="elenco-e-equipe" title={STATS.crewTitle}>
-      <div className="flex flex-col gap-md">
+      <div className="flex flex-col gap-2.5">
         <div className="scrollbar-pointer -mx-1 overflow-x-auto px-1">
           <div className="w-max min-w-full">
             <Segmented
@@ -476,9 +477,9 @@ function BarFilms({ bars }: { bars: readonly StatsCalendarBar[] }) {
             key={b.id}
             id={b.id}
             aria-label={b.name}
-            className="hidden scroll-mt-lg flex-col gap-xs rounded-plate bg-surface-2 p-sm target:flex"
+            className="hidden scroll-mt-3 flex-col gap-1.5 rounded-xs bg-sunken p-2 target:flex"
           >
-            <p className="text-meta-strong text-ink">{b.name}</p>
+            <p className="text-caption font-bold text-fg">{b.name}</p>
             <StatsTitles titles={b.titles} search={null} />
             <AppLink
               className="inline-flex min-h-11 items-center self-start text-control-s text-brand-ink"
@@ -506,11 +507,11 @@ function CalendarSlip({
   return (
     <Panel id="calendario" title={copy.title}>
       <CalendarTiles calendar={calendar} year={year} />
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         {copy.streakSpan(streak.start, streak.end)}
       </p>
       {year === null && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {copy.undated(repeats.first + repeats.repeats)}
         </p>
       )}
@@ -537,7 +538,7 @@ function CalendarTiles({ calendar, year }: CalendarProps) {
   const { streak, repeats, released } = calendar
   if (streak === null) return null
   return (
-    <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <StatTile value={streak.weeks} label={copy.streak(streak.weeks)} />
       <StatTile
         value={calendar.busyDays}
@@ -733,7 +734,7 @@ function CompareBody({
 function Tiles({ page }: { page: CompareStats }) {
   const { tiles } = COMPARE
   return (
-    <div className="grid grid-cols-2 gap-sm sm:grid-cols-3">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {page.agreement !== null && (
         <StatTile
           value={COMPARE.percent(page.agreement)}
@@ -750,9 +751,9 @@ function Tiles({ page }: { page: CompareStats }) {
 function Sides({ sides }: { sides: readonly [Shown, Shown] }) {
   return (
     <Panel id="cada-pessoa" title={COMPARE.eachOne}>
-      <div className="grid grid-cols-2 gap-sm">
+      <div className="grid grid-cols-2 gap-2">
         {sides.map((shown) => (
-          <div key={shown.side.person} className="flex min-w-0 flex-col gap-sm">
+          <div key={shown.side.person} className="flex min-w-0 flex-col gap-2">
             <Who shown={shown} />
             <StatTile
               value={shown.side.films}
@@ -774,7 +775,7 @@ function Sides({ sides }: { sides: readonly [Shown, Shown] }) {
 /** Her initial in her colour and her name. */
 function Who({ shown }: { shown: Shown }) {
   return (
-    <h3 className="flex min-w-0 items-center gap-xs text-body font-semibold text-ink">
+    <h3 className="flex min-w-0 items-center gap-1.5 text-body-m font-semibold text-fg">
       <Avatar person={shown} />
       <span className="truncate">{capitalized(shown.name)}</span>
     </h3>
@@ -821,7 +822,7 @@ function Films({
   // An empty list is one line, not a card that says only that (#1455).
   if (films.length === 0)
     return (
-      <p id={id} className="text-meta text-ink-2">
+      <p id={id} className="text-body-m text-fg-2">
         {COMPARE.emptyLine(copy.title, none)}
       </p>
     )
@@ -832,7 +833,7 @@ function Films({
       aside={String(films.length)}
       lead={copy.lead}
     >
-      <div className="flex flex-col gap-sm">
+      <div className="flex flex-col gap-2">
         <FilmList films={films.slice(0, PREVIEW)} names={[mine, theirs]} />
         {films.length > PREVIEW && (
           <ShowAll count={films.length}>
@@ -861,9 +862,9 @@ function FilmList({
   names: readonly [string, string]
 }) {
   return (
-    <ul className="flex flex-col gap-2xs">
+    <ul className="flex flex-col gap-1">
       {films.map((film) => (
-        <li key={film.filmId} className="flex flex-wrap gap-x-sm">
+        <li key={film.filmId} className="flex flex-wrap gap-x-2">
           <span>{COMPARE.film(film.title, film.year)}</span>
           <Meta
             parts={[
@@ -986,7 +987,7 @@ function Paired({
   )
   return (
     <Panel id={id} title={title} lead={COMPARE.shareLead}>
-      <div className="flex flex-col gap-md">
+      <div className="flex flex-col gap-2.5">
         <Legend sides={sides} />
         <PairRows
           caption={COMPARE.caption(title)}
@@ -1030,17 +1031,17 @@ function PairRows({
       aria-label={caption}
       data-chart
       start={start}
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-2.5"
     >
       {rows.map((row) => (
         <li
           key={row.label}
-          className="grid gap-2xs sm:grid-cols-[minmax(0,12rem)_1fr] sm:items-center sm:gap-md"
+          className="grid gap-1 sm:grid-cols-[minmax(0,12rem)_1fr] sm:items-center sm:gap-2.5"
         >
-          <span className="min-w-0 truncate text-body text-ink">
+          <span className="min-w-0 truncate text-body-m text-fg">
             {row.label}
           </span>
-          <span className="flex min-w-0 flex-col gap-2xs">
+          <span className="flex min-w-0 flex-col gap-1">
             {sides.map((shown, index) => (
               <ShareBar
                 key={shown.side.person}
@@ -1061,10 +1062,10 @@ function Legend({ sides }: { sides: readonly [Shown, Shown] }) {
   return (
     <ul
       aria-hidden="true"
-      className="flex flex-wrap gap-md text-meta text-ink-2"
+      className="flex flex-wrap gap-2.5 text-caption text-fg-2"
     >
       {sides.map((shown) => (
-        <li key={shown.side.person} className="flex items-center gap-2xs">
+        <li key={shown.side.person} className="flex items-center gap-1">
           <Avatar person={shown} />
           {capitalized(shown.name)}
         </li>
@@ -1086,18 +1087,15 @@ function ShareBar({
   max: number
 }) {
   return (
-    <span className="grid grid-cols-[1ch_1fr_4ch] items-center gap-xs">
-      <span
-        aria-hidden="true"
-        className="text-caption font-semibold text-ink-2"
-      >
+    <span className="grid grid-cols-[1ch_1fr_4ch] items-center gap-1.5">
+      <span aria-hidden="true" className="text-caption font-semibold text-fg-2">
         {shown.initial}
       </span>
       <Bar
         share={share === null || max === 0 ? 0 : share / max}
         color={shown.color}
       />
-      <span className="text-right text-meta text-ink tabular-nums">
+      <span className="text-right text-caption text-fg tabular-nums">
         <span className="sr-only">{capitalized(shown.name)}: </span>
         {share === null || share === 0 ? (
           <>
@@ -1130,19 +1128,19 @@ function FilmRows({
   start?: number
 }) {
   return (
-    <ol aria-label={caption} start={start} className="flex flex-col gap-xs">
+    <ol aria-label={caption} start={start} className="flex flex-col gap-1.5">
       {films.map((film) => (
         <li
           key={film.film}
-          className="flex items-baseline justify-between gap-sm border-b border-rule"
+          className="flex items-baseline justify-between gap-2 border-b border-line"
         >
           <AppLink
             href={filmPath(film.film)}
-            className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere text-body text-ink underline"
+            className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere text-body-m text-fg underline"
           >
             {filmName(film)}
           </AppLink>
-          <span className="shrink-0 text-meta text-ink-2 tabular-nums">
+          <span className="shrink-0 text-caption text-fg-2 tabular-nums">
             <Stars rating={film.rating} /> ·{' '}
             {STATS.crowd.row(film.imdb, film.difference)}
           </span>
@@ -1163,8 +1161,8 @@ function Strip({
   if (films.length === 0) return null
   const rest = films.slice(PREVIEW)
   return (
-    <div className="flex min-w-0 flex-col gap-sm">
-      <h3 className="font-display text-meta-strong text-ink">{title}</h3>
+    <div className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-title-s text-fg">{title}</h3>
       <FilmRows caption={title} films={films.slice(0, PREVIEW)} />
       {rest.length > 0 && (
         <ShowAll count={films.length}>
@@ -1195,7 +1193,7 @@ function CrowdSlip({
       title={copy.title}
       lead={copy.lead(who, crowd.mean, crowd.shareAbove)}
     >
-      <div className="grid gap-lg sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Strip title={copy.above} films={crowd.mostAbove} />
         <Strip title={copy.below} films={crowd.mostBelow} />
       </div>
@@ -1240,18 +1238,18 @@ function RowList({
   own: boolean
 }) {
   return (
-    <ol aria-label={caption} start={start} className="flex flex-col gap-md">
+    <ol aria-label={caption} start={start} className="flex flex-col gap-2.5">
       {rows.map((row) => (
         <li key={row.key}>
           <FoldRow
             rule={false}
             summary={
-              <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-sm text-body">
-                  <span className="min-w-0 wrap-anywhere text-ink">
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-body-m">
+                  <span className="min-w-0 wrap-anywhere text-fg">
                     {row.label}
                   </span>
-                  <span className="min-w-0 wrap-anywhere text-meta text-ink-2 tabular-nums">
+                  <span className="min-w-0 wrap-anywhere text-caption text-fg-2 tabular-nums">
                     {STATS.progress.of(row.seen, row.total)}
                     {row.note === undefined ? '' : ` · ${row.note}`}
                   </span>
@@ -1289,8 +1287,8 @@ function Rows({
   if (seen.length === 0) return null
   const rest = seen.slice(PREVIEW)
   return (
-    <div className="flex flex-col gap-sm">
-      <h3 className="font-display text-meta-strong text-ink">{title}</h3>
+    <div className="flex flex-col gap-2">
+      <h3 className="text-title-s text-fg">{title}</h3>
       <RowList caption={title} rows={seen.slice(0, PREVIEW)} own={own} />
       {rest.length > 0 && (
         <ShowAll
@@ -1395,14 +1393,12 @@ function ProgressSlip({ progress, person, year, own }: ProgressSlipProps) {
       <Rows title={copy.series} rows={series} own={own} />
       <Rows title={copy.filmLists} rows={filmLists} own={own} />
       {watchlist !== undefined && watchlist.listed > 0 && (
-        <div className="flex flex-col gap-sm">
-          <h3 className="font-display text-meta-strong text-ink">
-            {copy.watchlist}
-          </h3>
+        <div className="flex flex-col gap-2">
+          <h3 className="text-title-s text-fg">{copy.watchlist}</h3>
           <FoldRow
             rule={false}
             summary={
-              <span className="text-body text-ink">
+              <span className="text-body-m text-fg">
                 {copy.watchlistLead(
                   watchlist.current,
                   watchlist.listed,
@@ -1495,16 +1491,16 @@ function Finished({ shows }: { shows: ShowsSectionsProps['shows'] }) {
   if (shows.finished.length === 0) return null
   return (
     <Panel id="series-terminadas" title={copy.finished}>
-      <ul className="flex flex-col gap-sm">
+      <ul className="flex flex-col gap-2">
         {shows.finished.map((show) => (
-          <li key={show.showId} className="flex flex-col gap-2xs">
+          <li key={show.showId} className="flex flex-col gap-1">
             <AppLink
               href={filmPath(show.showId)}
-              className="wrap-anywhere text-body text-ink underline"
+              className="wrap-anywhere text-body-m text-fg underline"
             >
               {show.title ?? show.showId}
             </AppLink>
-            <span className="text-meta text-ink-2 tabular-nums">
+            <span className="text-caption text-fg-2 tabular-nums">
               {copy.finishedOn(show.date)}
             </span>
           </li>
@@ -1524,8 +1520,8 @@ function ShowTiles({
   const { tiles } = STATS.shows
   const hours = Math.round(shows.minutes / 60)
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <StatTile value={shows.shows} label={tiles.shows(shows.shows)} />
         <StatTile
           value={shows.episodes}
@@ -1537,7 +1533,7 @@ function ShowTiles({
           label={tiles.finished(shows.finished.length)}
         />
       </div>
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         {STATS.shows.started(shows.started, year)}
         {shows.withoutDuration > 0 &&
           ` ${STATS.shows.withoutDuration(shows.withoutDuration)}`}
@@ -1680,7 +1676,7 @@ function StatsYearTabs({
   ]
   const review = reviewOf(current, reviewYears, links)
   return (
-    <div className="flex flex-col items-start gap-md">
+    <div className="flex flex-col items-start gap-2.5">
       <YearTabs
         tabs={tabs}
         current={current}
@@ -1702,8 +1698,10 @@ export function YearTabs({
   current: number | null
   pathOf: (year: number | null) => string
 }) {
+  // One period is no choice (#2990).
+  if (tabs.length < 2) return null
   return (
-    <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
+    <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-2">
       {tabs.map((year) => (
         <AppLink
           key={year ?? 'all'}
@@ -1749,12 +1747,7 @@ export function StatsScreen({
     label: STATS.back(own, name),
   })
   return (
-    <Screen
-      title={STATS.title(own, name)}
-      lead={STATS.lead(own, name, year)}
-      back={back}
-      wide
-    >
+    <Screen title={STATS.title(own, name)} back={back} wide>
       {page !== null && (
         <PeriodTabs
           stats={page.stats}
@@ -1783,7 +1776,7 @@ export function StatsScreen({
             year === null ? (
               <Empty slug={slug} own={own} name={name} />
             ) : (
-              <p className="text-ink-2">{STATS.emptyYear(own, name, year)}</p>
+              <p className="text-fg-2">{STATS.emptyYear(own, name, year)}</p>
             )
           }
         />
@@ -1802,8 +1795,8 @@ function Empty({
   name: string
 }) {
   return (
-    <div className="flex flex-col items-start gap-md">
-      <p className="text-ink-2">{STATS.empty(own, name)}</p>
+    <div className="flex flex-col items-start gap-2.5">
+      <p className="text-fg-2">{STATS.empty(own, name)}</p>
       <AppLink href={importsPath(slug, own)} className={buttonClass()}>
         {STATS.importLink}
       </AppLink>
@@ -1826,7 +1819,7 @@ function PeriodTabs({
 }) {
   const switchable = kind !== 'films' || stats.tabs.shows
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {switchable && <StatsKindTabs current={kind} href={kindHref} />}
       {children}
     </div>
@@ -1863,7 +1856,7 @@ function KindBody({
   const shows = hasShows(stats.shows)
   const who = own ? null : name
   const noShows = (
-    <p className="text-ink-2">{STATS.shows.empty(own, name, year)}</p>
+    <p className="text-fg-2">{STATS.shows.empty(own, name, year)}</p>
   )
   if (kind === 'films')
     return films ? (
@@ -1920,9 +1913,7 @@ function AllBody({
       ) : (
         noFilms
       )}
-      <h2 className="font-display text-row-title text-ink">
-        {STATS.shows.title}
-      </h2>
+      <h2 className="text-title-s text-fg">{STATS.shows.title}</h2>
       {shows ? (
         <ShowsSections
           shows={stats.shows}
@@ -1941,7 +1932,7 @@ function AllTiles({ stats }: { stats: ShownStats }) {
   const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
   const { tiles } = STATS
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-sm">
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
       <StatTile
         value={stats.shows.shows}
         label={STATS.shows.tiles.shows(stats.shows.shows)}
@@ -2029,8 +2020,8 @@ function StatsTiles({ totals }: { totals: ShownStats['totals'] }) {
   const hours = Math.round(totals.minutes / 60)
   const { tiles } = STATS
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <StatTile value={totals.films} label={tiles.films(totals.films)} />
         <StatTile value={hours} label={tiles.hours(hours)} />
         <StatTile
@@ -2043,12 +2034,12 @@ function StatsTiles({ totals }: { totals: ShownStats['totals'] }) {
         />
       </div>
       {totals.films > 0 && (
-        <p className="text-meta text-ink-2 tabular-nums">
+        <p className="text-caption text-fg-2 tabular-nums">
           {STATS.viewings(totals.films, totals.viewings)}
         </p>
       )}
       {totals.withoutDuration > 0 && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {STATS.withoutDuration(totals.withoutDuration)}
         </p>
       )}
@@ -2222,8 +2213,8 @@ function YearInReviewShare({
   const hydrated = useHydrated()
   const [failed, setFailed] = useState(false)
   return (
-    <div className="flex flex-col gap-xs">
-      <div className="flex flex-wrap gap-sm">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {hydrated && (
           <Button
             type="button"
@@ -2243,7 +2234,7 @@ function YearInReviewShare({
           {copy.download}
         </AppLink>
       </div>
-      <p role="status" className="text-meta text-ink-2 empty:hidden">
+      <p role="status" className="text-caption text-fg-2 empty:hidden">
         {failed && copy.failed}
       </p>
     </div>
@@ -2252,7 +2243,7 @@ function YearInReviewShare({
 
 // A Pessoa's Retrospectiva (#624, map #586), at
 // `/pessoas/<slug>/retrospectiva/<ano>`: her year as a story read top to
-// bottom in the page's column (#1044: a narrower one sat off the title), the poster as its image (DESIGN.md, Fita):
+// bottom in the page's column (#1044: a narrower one sat off the title), the poster as its image:
 // the numbers, the first film, the milestones, her top 5, who appeared
 // most, the year in numbers, her Sessions, and the last film. Her Perfil
 // (#627) tells the same story without her Sessions. "Filmes / Séries /
@@ -2365,9 +2356,9 @@ function ReviewSoon({
   statsHref?: string
 }) {
   return (
-    <section className="flex flex-col gap-sm">
+    <section className="flex flex-col gap-2">
       <h2 className="text-title-m text-fg">{text.title}</h2>
-      <p className="text-ink-2">{text.body}</p>
+      <p className="text-fg-2">{text.body}</p>
       {statsHref !== undefined && text.link !== undefined && (
         <AppLink
           href={statsHref}
@@ -2420,7 +2411,7 @@ function ReviewBody({
           <YearStoryView review={review} covers={covers} kind={kind} />
         </>
       ) : (
-        <p className="text-ink-2">{empty(kind)}</p>
+        <p className="text-fg-2">{empty(kind)}</p>
       )}
     </>
   )
@@ -2429,7 +2420,7 @@ function ReviewBody({
 /** The story's chapters: one under the other, and two to a line from 900px
  * (#2962), under the numbers, which take the whole line. */
 const STORY =
-  'flex w-full flex-col gap-2xl min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:*:first:col-span-2 min-[900px]:*:last:even:col-span-2'
+  'flex w-full flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:*:first:col-span-2 min-[900px]:*:last:even:col-span-2'
 
 /** The story, read top to bottom. */
 function YearStoryView({
@@ -2444,7 +2435,7 @@ function YearStoryView({
 }) {
   if (kind === 'shows')
     return (
-      <div className="flex w-full flex-col gap-2xl">
+      <div className="flex w-full flex-col gap-4">
         <ShowsChapter shows={review.shows} />
       </div>
     )
@@ -2478,10 +2469,10 @@ function FilmsStory({
       )}
       {review.milestones.length > 0 && (
         <Chapter id="marcos" title={copy.milestones}>
-          <ol className="flex flex-col gap-md">
+          <ol className="flex flex-col gap-2.5">
             {review.milestones.map((viewing) => (
-              <li key={viewing.count} className="flex flex-col gap-xs">
-                <p className="font-display text-meta-strong text-ink">
+              <li key={viewing.count} className="flex flex-col gap-1.5">
+                <p className="text-caption font-bold text-fg">
                   {copy.milestone(viewing.count)}
                 </p>
                 <Viewed viewing={viewing} year={review.year} covers={covers} />
@@ -2532,7 +2523,7 @@ const titleOf = (film: { title: string | null; filmId: string }) =>
 const labelOf = (film: StatsFilm) =>
   `${titleOf(film)}${film.year === null ? '' : ` (${film.year})`}`
 
-/** The film's tape, small, beside the words about it: the card is as
+/** The film's cover, small, beside the words about it: the card is as
  * big as what it says (#1370), not a 200px spine in a wide panel. */
 function FilmLine({
   film,
@@ -2544,7 +2535,7 @@ function FilmLine({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex items-center gap-md">
+    <div className="flex items-center gap-2.5">
       <FilmCover
         small
         poster={covers[film.filmId] ?? null}
@@ -2552,7 +2543,7 @@ function FilmLine({
         sizes="64px"
         className="w-16 shrink-0"
       />
-      <p className="flex min-w-0 flex-col gap-2xs">{children}</p>
+      <p className="flex min-w-0 flex-col gap-1">{children}</p>
     </div>
   )
 }
@@ -2571,11 +2562,11 @@ function Viewed({
     <FilmLine film={viewing} covers={covers}>
       <AppLink
         href={titlePath(viewing.filmId, 'film')}
-        className="wrap-anywhere text-body text-ink underline"
+        className="wrap-anywhere text-body-m text-fg underline"
       >
         {labelOf(viewing)}
       </AppLink>
-      <span className="text-meta text-ink-2 tabular-nums">
+      <span className="text-caption text-fg-2 tabular-nums">
         {shortDate(viewing.date, year)}
       </span>
     </FilmLine>
@@ -2586,8 +2577,8 @@ function YearInReviewTiles({ totals }: { totals: YearInReview['totals'] }) {
   const hours = Math.round(totals.minutes / 60)
   const { tiles } = YEAR_IN_REVIEW
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="grid grid-cols-3 gap-sm">
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <StatTile value={totals.films} label={tiles.films(totals.films)} />
         <StatTile value={hours} label={tiles.hours(hours)} />
         <StatTile
@@ -2596,7 +2587,7 @@ function YearInReviewTiles({ totals }: { totals: YearInReview['totals'] }) {
         />
       </div>
       {totals.withoutDuration > 0 && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {YEAR_IN_REVIEW.withoutDuration(totals.withoutDuration)}
         </p>
       )}
@@ -2614,9 +2605,9 @@ function Top({
   const copy = YEAR_IN_REVIEW
   return (
     <Chapter id="maiores-notas" title={copy.top.title}>
-      <ol className="flex flex-col gap-md">
+      <ol className="flex flex-col gap-2.5">
         {top.map((film, i) => (
-          <li key={film.filmId} className="flex items-center gap-md">
+          <li key={film.filmId} className="flex items-center gap-2.5">
             <span className="w-6 text-title-m text-fg tabular-nums">
               {i + 1}
             </span>
@@ -2627,15 +2618,18 @@ function Top({
               sizes="56px"
               className="w-14"
             />
-            <span className="flex min-w-0 flex-col gap-2xs">
+            <span className="flex min-w-0 flex-col gap-1">
               <AppLink
                 href={titlePath(film.filmId, 'film')}
-                className="wrap-anywhere text-body text-ink underline"
+                className="wrap-anywhere text-body-m text-fg underline"
               >
                 {labelOf(film)}
               </AppLink>
               {film.rating !== null && (
-                <Stars rating={film.rating} className="text-meta text-ink-2" />
+                <Stars
+                  rating={film.rating}
+                  className="text-caption text-fg-2"
+                />
               )}
             </span>
           </li>
@@ -2647,17 +2641,17 @@ function Top({
 
 function Person({ role, item }: { role: string; item: StatsItem }) {
   return (
-    <div className="flex flex-col gap-2xs">
-      <dt className="text-meta text-ink-2">{role}</dt>
+    <div className="flex flex-col gap-1">
+      <dt className="text-caption text-fg-2">{role}</dt>
       <dd>
         <FoldRow
           rule={false}
           summary={
-            <span className="flex min-w-0 flex-col gap-2xs wrap-anywhere">
-              <span className="font-display text-meta-strong text-ink">
+            <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+              <span className="text-caption font-bold text-fg">
                 {item.label}
               </span>
-              <span className="text-meta text-ink-2 tabular-nums">
+              <span className="text-caption text-fg-2 tabular-nums">
                 {YEAR_IN_REVIEW.people.films(item.films)}
               </span>
             </span>
@@ -2681,7 +2675,7 @@ function People({
   if (director === null && actor === null) return null
   return (
     <Chapter id="quem-mais-apareceu" title={copy.title}>
-      <dl className="grid gap-lg sm:grid-cols-2">
+      <dl className="grid gap-3 sm:grid-cols-2">
         {director && <Person role={copy.director} item={director} />}
         {actor && <Person role={copy.actor} item={actor} />}
       </dl>
@@ -2694,7 +2688,7 @@ function Numbers({ review }: { review: YearStory }) {
   const { repeats, released, streak, year } = review
   return (
     <Chapter id="em-numeros" title={copy.title}>
-      <ul className="flex flex-col gap-sm text-body text-ink">
+      <ul className="flex flex-col gap-2 text-body-m text-fg">
         <li>{copy.repeats(repeats.first, repeats.repeats)}</li>
         <li>{copy.released(year, released.inYear, released.earlier)}</li>
         {streak && (
@@ -2723,23 +2717,21 @@ function Sessions({
   const copy = YEAR_IN_REVIEW.sessions
   return (
     <Chapter id="sessoes" title={copy.title}>
-      <p className="text-body text-ink">{copy.count(count)}</p>
+      <p className="text-body-m text-fg">{copy.count(count)}</p>
       {choice && (
-        <div className="flex flex-col gap-xs">
-          <p className="font-display text-meta-strong text-ink">
-            {copy.favourite}
-          </p>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-caption font-bold text-fg">{copy.favourite}</p>
           <FilmLine
             film={{ filmId: choice.film, title: choice.title }}
             covers={covers}
           >
             <AppLink
               href={titlePath(choice.film, 'film')}
-              className="wrap-anywhere text-body text-ink underline"
+              className="wrap-anywhere text-body-m text-fg underline"
             >
               {choice.title ?? choice.film}
             </AppLink>
-            <span className="text-meta text-ink-2 tabular-nums">
+            <span className="text-caption text-fg-2 tabular-nums">
               {choice.rating === null ? (
                 copy.liked
               ) : (
@@ -2762,24 +2754,24 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
   const hours = Math.round(shows.minutes / 60)
   return (
     <Chapter id="series" title={copy.title}>
-      <ul className="flex flex-col gap-sm text-body text-ink">
+      <ul className="flex flex-col gap-2 text-body-m text-fg">
         <li>{copy.lead(shows.episodes, shows.shows)}</li>
         <li>{copy.hours(hours)}</li>
         <li>{copy.started(shows.started)}</li>
       </ul>
       {shows.mostWatched.length > 0 && (
-        <div className="flex flex-col gap-xs">
-          <p className="font-display text-meta-strong text-ink">{copy.most}</p>
-          <ol className="flex flex-col gap-sm">
+        <div className="flex flex-col gap-1.5">
+          <p className="text-caption font-bold text-fg">{copy.most}</p>
+          <ol className="flex flex-col gap-2">
             {shows.mostWatched.slice(0, 5).map((show, i) => (
-              <li key={show.showId} className="flex items-baseline gap-md">
+              <li key={show.showId} className="flex items-baseline gap-2.5">
                 <span className="w-6 text-title-m text-fg tabular-nums">
                   {i + 1}
                 </span>
-                <span className="flex min-w-0 flex-col gap-2xs">
+                <span className="flex min-w-0 flex-col gap-1">
                   <AppLink
                     href={titlePath(show.showId, 'show')}
-                    className="wrap-anywhere text-body text-ink underline"
+                    className="wrap-anywhere text-body-m text-fg underline"
                   >
                     {STATS.shows.label(
                       show.title ?? STATS.shows.outsideCatalog,
@@ -2787,7 +2779,7 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                       show.endYear,
                     )}
                   </AppLink>
-                  <span className="text-meta text-ink-2 tabular-nums">
+                  <span className="text-caption text-fg-2 tabular-nums">
                     {copy.episodes(show.episodes)}
                   </span>
                 </span>
@@ -2804,11 +2796,11 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
 function FinishedChapter({ shows }: { shows: YearStory['shows'] }) {
   if (!shows.finished.length) return null
   return (
-    <div className="flex flex-col gap-xs">
-      <p className="font-display text-meta-strong text-ink">
+    <div className="flex flex-col gap-1.5">
+      <p className="text-caption font-bold text-fg">
         {YEAR_IN_REVIEW.shows.finished}
       </p>
-      <ul className="flex flex-col gap-2xs text-body text-ink">
+      <ul className="flex flex-col gap-1 text-body-m text-fg">
         {shows.finished.map((show) => (
           <li key={show.showId}>
             <AppLink
@@ -2817,7 +2809,7 @@ function FinishedChapter({ shows }: { shows: YearStory['shows'] }) {
             >
               {show.title ?? STATS.shows.outsideCatalog}
             </AppLink>
-            <span className="text-meta text-ink-2 tabular-nums">
+            <span className="text-caption text-fg-2 tabular-nums">
               {' · '}
               {shortDate(show.date, Number(show.date.slice(0, 4)))}
             </span>
@@ -2854,7 +2846,6 @@ export function PublicStatsScreen({
   return (
     <Screen
       title={STATS.title(false, name)}
-      lead={STATS.lead(false, name, year)}
       back={{ href: `/u/${handle}`, label: PUBLIC_STATS.back(name) }}
       wide
     >
@@ -2884,7 +2875,7 @@ export function PublicStatsScreen({
           own={false}
           name={name}
           noFilms={
-            <p className="text-ink-2">
+            <p className="text-fg-2">
               {year === null
                 ? PUBLIC_STATS.empty(name)
                 : STATS.emptyYear(false, name, year)}
@@ -2948,30 +2939,20 @@ export function PublicYearInReviewScreen({
 }
 
 /** "Bruno", "Bruno e Iara", "Bruno, Iara e Teo". */
-const together = (names: readonly string[]) =>
-  names.length <= 1
-    ? names.join('')
-    : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
-
 const GROUP_STATS = {
   /** "Estatísticas de Iara e Teo"; with the Dono who looks, "Suas
    * estatísticas com Iara" (#1096). */
   title: (names: readonly string[]) =>
     names[0] !== YOU
-      ? `Estatísticas de ${together(names)}`
+      ? `Estatísticas de ${listed(names)}`
       : names.length === 1
         ? 'Suas estatísticas'
-        : `Suas estatísticas com ${together(names.slice(1))}`,
-  lead: (names: readonly string[]) =>
-    names.length === 1
-      ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
-      : `As Sessões que ${together(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
-  unavailable:
-    'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
+        : `Suas estatísticas com ${listed(names.slice(1))}`,
+  unavailable: STATS.unavailable,
   empty: (names: readonly string[]) =>
     names.length === 1
       ? `${capitalized(names[0] ?? '')} ainda não esteve em nenhuma Sessão.`
-      : `${capitalized(together(names))} ainda não dividiram uma Sessão.`,
+      : `${capitalized(listed(names))} ainda não dividiram uma Sessão.`,
   newSession: 'Pedir filme',
   tiles: {
     sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),
@@ -2992,7 +2973,7 @@ const GROUP_STATS = {
     none: 'Nenhuma Sessão contada ainda. Conte como foi, e o filme escolhido aparece aqui.',
     caption: 'Filmes escolhidos, com a reação de cada um',
     untitled: 'Filme sem título',
-    pickedBy: (names: readonly string[]) => `puxou: ${together(names)}`,
+    pickedBy: (names: readonly string[]) => `puxou: ${listed(names)}`,
     reaction: (reaction: ReportLevel | null) =>
       reaction === null
         ? 'sem reação'
@@ -3009,7 +2990,7 @@ const GROUP_STATS = {
     title: 'Mais trocados',
     lead: 'Os filmes trocados em mais Sessões.',
     caption: 'Filmes trocados, em quantas Sessões',
-    by: (names: readonly string[]) => `trocado por ${together(names)}`,
+    by: (names: readonly string[]) => `trocado por ${listed(names)}`,
   },
   moods: {
     title: 'Climas pedidos',
@@ -3046,11 +3027,11 @@ const GROUP_YEAR_IN_REVIEW = {
   /** The Casa's name, or the group's names. */
   title: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `Retrospectiva de ${year} de ${together(names)}`
+      ? `Retrospectiva de ${year} de ${listed(names)}`
       : `${household}: Retrospectiva de ${year}`,
   lead: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `O ${year} de ${together(names)} no cinema, contado pelas Sessões que dividiram.`
+      ? `O ${year} de ${listed(names)} no cinema, contado pelas Sessões que dividiram.`
       : `O ${year} no cinema, contado pelas Sessões que saíram desta Casa.`,
   backToHousehold: 'Casa',
   backToGroup: 'Estatísticas do grupo',
@@ -3058,14 +3039,14 @@ const GROUP_YEAR_IN_REVIEW = {
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `${together(names)} não dividiram nenhuma Sessão em ${year}.`
+      ? `${listed(names)} não dividiram nenhuma Sessão em ${year}.`
       : `Nenhuma Sessão saiu desta Casa em ${year}.`,
   /** A year not offered yet (#927). */
   soon: (household: string | null, names: readonly string[], year: number) => ({
     title: `Ainda pouco em ${year}`,
     body:
       household === null
-        ? `A Retrospectiva de ${year} de ${together(names)} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
+        ? `A Retrospectiva de ${year} de ${listed(names)} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
         : `A Retrospectiva de ${year} desta Casa abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
   }),
   tiles: GROUP_STATS.tiles,
@@ -3134,12 +3115,7 @@ export function GroupStatsScreen({
   // Você, the tab the page is under (#1039, #1372).
   const back = useBack(YOU_BACK)
   return (
-    <Screen
-      title={GROUP_STATS.title(names)}
-      lead={GROUP_STATS.lead(names) + (year === null ? '' : ' Ano: ' + year)}
-      back={back}
-      wide
-    >
+    <Screen title={GROUP_STATS.title(names)} back={back} wide>
       {page && <GroupYearTabs page={page} year={year} slugs={slugs} />}
       {page && (
         <ReviewYears
@@ -3156,8 +3132,8 @@ export function GroupStatsScreen({
       {page === null ? (
         <GroupStatsAlert>{GROUP_STATS.unavailable}</GroupStatsAlert>
       ) : page.stats.sessions === 0 ? (
-        <div className="flex flex-col items-start gap-md">
-          <p className="text-ink-2">{GROUP_STATS.empty(names)}</p>
+        <div className="flex flex-col items-start gap-2.5">
+          <p className="text-fg-2">{GROUP_STATS.empty(names)}</p>
           <NewSessionLink>{GROUP_STATS.newSession}</NewSessionLink>
         </div>
       ) : (
@@ -3284,8 +3260,8 @@ function MostSwapped({
 function GroupStatsTiles({ stats }: { stats: GroupStats }) {
   const { tiles } = GROUP_STATS
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="grid grid-cols-3 gap-sm">
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <StatTile
           value={stats.sessions}
           label={tiles.sessions(stats.sessions)}
@@ -3300,7 +3276,7 @@ function GroupStatsTiles({ stats }: { stats: GroupStats }) {
         />
       </div>
       {stats.sessions > 0 && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {tiles.redos(stats.versionsPerSession)}
         </p>
       )}
@@ -3322,25 +3298,25 @@ function Chosen({
   return (
     <Panel id="escolhidos" title={copy.title} lead={copy.lead}>
       {chosen.length === 0 ? (
-        <p className="text-ink-2">{copy.none}</p>
+        <p className="text-fg-2">{copy.none}</p>
       ) : (
-        <ol aria-label={copy.caption} className="flex flex-col gap-md">
+        <ol aria-label={copy.caption} className="flex flex-col gap-2.5">
           {chosen.map((c) => (
-            <li key={c.session} className="flex items-center gap-sm">
+            <li key={c.session} className="flex items-center gap-2">
               <FilmCover
                 small
                 title={c.title ?? copy.untitled}
                 poster={covers[c.film] ?? null}
                 sizes="40px"
               />
-              <div className="flex min-w-0 flex-col gap-2xs">
+              <div className="flex min-w-0 flex-col gap-1">
                 <AppLink
                   href={sessionPath(c.session)}
-                  className="font-medium text-ink text-pretty"
+                  className="font-medium text-fg text-pretty"
                 >
                   {c.title ?? copy.untitled}
                 </AppLink>
-                <span className="text-meta text-ink-2">
+                <span className="text-caption text-fg-2">
                   {shortDate(c.date)}
                   {c.reactions.map((r) => (
                     <Fragment key={r.person}>
@@ -3350,7 +3326,7 @@ function Chosen({
                   ))}
                 </span>
                 {c.pickedBy.length > 0 && (
-                  <span className="text-meta text-ink-2">
+                  <span className="text-caption text-fg-2">
                     {copy.pickedBy(c.pickedBy.map(name))}
                   </span>
                 )}
@@ -3458,14 +3434,14 @@ function Bets({
   if (!bets.some((bet) => bet.rate !== null)) return null
   return (
     <Panel id="apostas" title={copy.title} lead={copy.lead}>
-      <ul className="flex flex-col gap-sm">
+      <ul className="flex flex-col gap-2">
         {members.map((person) => {
           const bet = bets.find((b) => b.person === person.slug)
           return (
-            <li key={person.slug} className="flex items-center gap-sm">
+            <li key={person.slug} className="flex items-center gap-2">
               <Avatar person={person} />
               <span className="font-medium">{person.name}</span>
-              <span className="text-meta text-ink-2 tabular-nums">
+              <span className="text-caption text-fg-2 tabular-nums">
                 {bet === undefined || bet.rate === null
                   ? copy.none
                   : copy.rate(bet.successes, bet.failures, bet.rate)}
@@ -3492,7 +3468,7 @@ function Compatibility({
   if (pairs.length === 0) return null
   const rows = members.flatMap((a, i) =>
     members.slice(i + 1).map((b) => ({
-      names: capitalized(together([a.name, b.name])),
+      names: capitalized(listed([a.name, b.name])),
       pair: pairs.find(
         ({ people }) => people.includes(a.slug) && people.includes(b.slug),
       ),
@@ -3504,12 +3480,12 @@ function Compatibility({
         {rows.map(({ names, pair }) => (
           <li
             key={names}
-            className="flex min-h-11 items-center justify-between gap-md py-2 not-first:border-t not-first:border-line"
+            className="flex min-h-11 items-center justify-between gap-2.5 py-2 not-first:border-t not-first:border-line"
           >
-            <span className="min-w-0 wrap-anywhere text-body text-ink">
+            <span className="min-w-0 wrap-anywhere text-body-m text-fg">
               {names}
             </span>
-            <span className="shrink-0 text-meta text-ink-2 tabular-nums">
+            <span className="shrink-0 text-caption text-fg-2 tabular-nums">
               {pair === undefined
                 ? copy.few
                 : copy.value(pair.agreement, pair.shared)}
@@ -3534,7 +3510,7 @@ export function ReviewYears({
   if (years.length === 0) return null
   return (
     <nav aria-label={GROUP_YEAR_IN_REVIEW.reviews}>
-      <ul className="flex flex-wrap gap-x-md gap-y-xs">
+      <ul className="flex flex-wrap gap-x-2.5 gap-y-1.5">
         {years.map((year) => (
           <li key={year}>
             <ReviewLink year={year} href={pathOf(year)} />
@@ -3577,13 +3553,13 @@ function HouseholdShare({ slug, year }: { slug: string; year: number }) {
   const hydrated = useHydrated()
   if (!hydrated) return null
   return (
-    <div className="flex flex-col items-start gap-xs">
+    <div className="flex flex-col items-start gap-1.5">
       <ShareButton
         url={window.location.origin + householdYearInReviewPath(slug, year)}
         title={'Retrospectiva de ' + year}
         text={'Retrospectiva de ' + year}
       />
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         Só quem tem acesso à Casa pode abrir o link.
       </p>
     </div>
@@ -3610,7 +3586,7 @@ function GroupReviewBody({
     )
   if (page.review.sessions === 0)
     return (
-      <p className="text-ink-2">
+      <p className="text-fg-2">
         {GROUP_YEAR_IN_REVIEW.empty(household, names, year)}
       </p>
     )
@@ -3727,7 +3703,7 @@ function Story({ review, covers, members }: StoryProps) {
 function GroupYearInReviewTiles({ review }: { review: GroupYearInReview }) {
   const { tiles } = GROUP_YEAR_IN_REVIEW
   return (
-    <div className="grid grid-cols-3 gap-sm">
+    <div className="grid grid-cols-3 gap-2">
       <StatTile
         value={review.sessions}
         label={tiles.sessions(review.sessions)}
@@ -3761,11 +3737,11 @@ function Highlight({
     <FilmLine film={{ filmId: choice.film, title }} covers={covers}>
       <AppLink
         href={sessionPath(choice.session)}
-        className="wrap-anywhere text-body text-ink underline"
+        className="wrap-anywhere text-body-m text-fg underline"
       >
         {title}
       </AppLink>
-      <span className="text-meta text-ink-2 tabular-nums">
+      <span className="text-caption text-fg-2 tabular-nums">
         {mean && (
           <>
             {GROUP_YEAR_IN_REVIEW.liked.mean}{' '}
@@ -3795,11 +3771,11 @@ function GroupYearInReviewSatisfaction({
   const copy = GROUP_YEAR_IN_REVIEW.satisfaction
   return (
     <Panel id="satisfacao" title={copy.title} lead={copy.lead}>
-      <ul className="flex flex-col gap-sm">
+      <ul className="flex flex-col gap-2">
         {members.map((person) => (
-          <li key={person.slug} className="flex items-center gap-sm">
+          <li key={person.slug} className="flex items-center gap-2">
             <Avatar person={person} />
-            <span className="text-body tabular-nums">
+            <span className="text-body-m tabular-nums">
               {copy.value(
                 person.name,
                 point.people.find((p) => p.person === person.slug)
@@ -3810,7 +3786,7 @@ function GroupYearInReviewSatisfaction({
         ))}
       </ul>
       {point.disagreement !== null && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {copy.disagreement(point.disagreement)}
         </p>
       )}

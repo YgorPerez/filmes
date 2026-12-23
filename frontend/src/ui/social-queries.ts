@@ -329,6 +329,21 @@ export function followListView(
   }
 }
 
+/** Reads the start of a follow list into its query: false where the Perfil
+ * has none for who looks. */
+export async function loadFollowList(
+  client: QueryClient,
+  handle: string,
+  side: FollowSide,
+): Promise<boolean> {
+  const query = followListQuery(handle, side)
+  const first = (await client.ensureInfiniteQueryData(query)).pages[0] ?? null
+  if (first === 'unknown' || first === null)
+    client.removeQueries({ queryKey: query.queryKey })
+  if (first === null) throw new Error('follow list unavailable')
+  return first !== 'unknown'
+}
+
 /** Reads the Perfil at `handle` and the start of its Diário into their
  * queries: false where it has none for who looks. */
 export async function loadProfile(

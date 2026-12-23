@@ -192,7 +192,7 @@ function Episodes({ series }: { series: readonly HistorySeries[] }) {
                     {mark.editable && (
                       <button
                         type="button"
-                        aria-label={`Desmarcar ${mark.code ?? mark.title}`}
+                        aria-label={DIARY.unmark(mark.code ?? mark.title)}
                         disabled={status === 'busy'}
                         onClick={() => void remove(mark.episode)}
                         className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink disabled:opacity-50"

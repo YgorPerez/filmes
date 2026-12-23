@@ -117,7 +117,7 @@ const changedCount = (values: ChoiceValues, defaults: ChoiceValues) => {
 
 /** The fields of a section, two to a line from 900px (#2962). */
 const FIELDS =
-  'flex flex-col gap-lg min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start'
+  'flex flex-col gap-3 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start'
 
 function Minimums({ settings }: { settings: ChoiceSettingsJson }) {
   const { values, defaults } = settings
@@ -126,7 +126,7 @@ function Minimums({ settings }: { settings: ChoiceSettingsJson }) {
     <Section id="minimos" title={minimums.title} lead={minimums.lead}>
       {(['film', 'show'] as const).map((kind) => (
         <fieldset key={kind} className={FIELDS}>
-          <legend className="mb-md font-display text-body font-bold">
+          <legend className="mb-2.5 text-body-m font-bold">
             {minimums[kind]}
           </legend>
           <SelectField
@@ -178,7 +178,7 @@ function WeightField({ entry }: { entry: WeightEntry }) {
   } = entry
   const { onChange, panel } = usePreviewedWeight(link, stepValue(value))
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <SelectField
         name={name}
         label={label}
@@ -205,7 +205,7 @@ function Weights({
 }) {
   return (
     <Section id={id} title={title} lead={lead}>
-      <div className={cx(FIELDS, 'gap-xl')}>
+      <div className={cx(FIELDS, 'gap-3.5')}>
         {entries.map((entry) => (
           <WeightField key={entry.name} entry={entry} />
         ))}
@@ -241,11 +241,11 @@ function ResetForm({ person }: { person?: string }) {
       values={{ acao: 'padrao', pessoa: person }}
       action={CHOICE_ACTION}
       label={CHOICE.reset}
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy) => (
         <>
-          <p className="text-meta text-ink-2">{CHOICE.resetLead}</p>
+          <p className="text-body-m text-fg-2">{CHOICE.resetLead}</p>
 
           <Submit disabled={busy}>{CHOICE.reset}</Submit>
         </>
@@ -299,7 +299,7 @@ export function ChoiceSettingsScreen({
     <Screen beside title={title} lead={CHOICE.lead} back={back}>
       {done && <PlainNotice>{CHOICE_DONE[done]}</PlainNotice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
-      <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
+      <p className="text-caption text-fg-2">{CHOICE.changed(changed)}</p>
       <ValidatedForm
         submit={choiceSettingsSubmit}
         values={{ pessoa: person }}
@@ -308,7 +308,7 @@ export function ChoiceSettingsScreen({
         key={JSON.stringify(values)}
         action={CHOICE_ACTION}
         label={title}
-        className="flex flex-col gap-xl"
+        className="flex flex-col gap-section"
       >
         {(busy) => (
           <>

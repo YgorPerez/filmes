@@ -18,7 +18,7 @@ export const NAME_PAGE = {
   newest: 'Mais novos',
   byVotes: 'Mais votados',
   /** The new Sessão with the name in "Com" (#650, #930). */
-  newSession: (name: string) => `Nova Sessão com ${name}`,
+  newSession: (name: string) => `Pedir filme com ${name}`,
   /** The fold of the whole list under the shelves (#1368). */
   all: (n: number) => (n === 1 ? 'O filme' : `Todos os ${n} filmes`),
   seeAll: 'Ver todos',

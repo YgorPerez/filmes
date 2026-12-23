@@ -140,7 +140,8 @@ export function pageRoom(
         : layout === 'film'
           ? narrowPadding(television ? 940 : 680)
           : gutter,
-    paddingTop: television ? 30 : 24,
+    // A phone's back link brings the air above its words.
+    paddingTop: television ? 30 : 12,
     paddingBottom: theme.spacing.section,
   }
 }

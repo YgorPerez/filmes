@@ -104,12 +104,6 @@ export const declaredOf = (viewer: FilmPageViewer) =>
     (s) => s.kind === 'said' && s.text !== REWATCH_STATEMENT,
   ) ?? null
 
-/** "a", "a e b", "a, b e c". */
-const andList = (items: readonly string[]) =>
-  items.length <= 1
-    ? items.join('')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
-
 export const FILM_PAGE = {
   series: (name: string) => `Série: ${name}`,
   tmdbCollection: (name: string) => `Da coleção ${name}`,
@@ -137,7 +131,7 @@ export const FILM_PAGE = {
   statement: (text: string) => `Você disse: “${text}”`,
   /** The tags her Letterboxd brought (#930): never "Você disse: tag: …". */
   tags: (tags: readonly string[]) =>
-    `Você marcou com ${tags.length === 1 ? 'a tag' : 'as tags'} ${andList(tags)}`,
+    `Você marcou com ${tags.length === 1 ? 'a tag' : 'as tags'} ${listed(tags)}`,
   /** Her review from the Letterboxd (#930), shown as her text, without
    * quotes around it. */
   review: 'Sua resenha',

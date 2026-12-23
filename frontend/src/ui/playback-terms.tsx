@@ -72,14 +72,14 @@ export function PlaybackTerms(props: Props) {
         </div>
       }
     >
-      <div className="flex flex-col gap-3 text-body">
+      <div className="flex flex-col gap-3 text-body-m">
         {props.people.length > 1 && asked?.name && (
           <p className="font-semibold">{COPY.profile(asked.name)}</p>
         )}
         {PLAYBACK_TERMS.text.map((line) => (
           <p key={line}>{line}</p>
         ))}
-        <p className="text-meta text-fg-2">
+        <p className="text-caption text-fg-2">
           Vale junto com os{' '}
           <AppLink href={TERMS_PATH} className="underline">
             Termos de Uso

@@ -244,6 +244,7 @@ function YouTab({
 /** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
  * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
+  from,
   initial,
   viewer,
   friendsOnly,
@@ -255,6 +256,8 @@ export function PersonalArea({
   openTitle,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
+  /** The page the way back opens, when it has a name. */
+  from?: string
   viewer?: string
   friendsOnly: boolean
   accountChanged: () => void
@@ -351,7 +354,7 @@ export function PersonalArea({
       ],
     })
   }
-  const backButton = <BackLink label={initial && 'Você'} onPress={back} />
+  const backButton = <BackLink label={from} onPress={back} />
 
   switch (state.kind) {
     case 'loading':

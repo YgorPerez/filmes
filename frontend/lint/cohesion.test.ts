@@ -29,28 +29,28 @@ tester.run('cohesion/hand-drawn-icons', cohesion.rules['hand-drawn-icons'], {
 tester.run('cohesion/no-shadow', cohesion.rules['no-shadow'], {
   valid: [
     // DESIGN.md's ring: 2px, no blur, in the surface's colour.
-    '<span className="rounded-full ring-2 ring-surface" />',
-    '<div className="border border-rule bg-surface-2" />',
+    '<span className="rounded-full ring-2 ring-raised" />',
+    '<div className="border border-line bg-sunken" />',
     // A word, not a class.
-    '<p>a sombra do estojo</p>',
+    '<p>a sombra do pôster</p>',
     '<p style={{ filter: "grayscale(1)" }} />',
     // The swipe card's bottom, the one gradient DESIGN.md allows (#420).
     {
-      code: '<div className="bg-linear-to-b from-transparent to-case" />',
+      code: '<div className="bg-linear-to-b from-transparent to-canvas" />',
       options: [{ gradient: true }],
     },
   ],
   invalid: [
     {
-      code: '<div className="rounded-card shadow-md" />',
+      code: '<div className="rounded-md shadow-md" />',
       errors: [{ messageId: 'shadow' }],
     },
     {
-      code: 'const c = `bg-surface hover:shadow`',
+      code: 'const c = `bg-raised hover:shadow`',
       errors: [{ messageId: 'shadow' }],
     },
     {
-      code: '<div className="bg-linear-to-b from-case to-floor" />',
+      code: '<div className="bg-linear-to-b from-canvas to-floor" />',
       errors: [{ messageId: 'shadow' }],
     },
     {
@@ -67,7 +67,7 @@ tester.run('cohesion/no-shadow', cohesion.rules['no-shadow'], {
     },
     // Where the gradient is allowed, a shadow still is not.
     {
-      code: '<div className="bg-linear-to-b from-case shadow-md" />',
+      code: '<div className="bg-linear-to-b from-canvas shadow-md" />',
       options: [{ gradient: true }],
       errors: [{ messageId: 'shadow' }],
     },

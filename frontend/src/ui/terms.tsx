@@ -46,7 +46,7 @@ function AccountAndAge() {
       <p>
         A conta é sua: não a empreste. O que for feito por ela conta como feito
         por você, a não ser que alguém tenha entrado por uma falha nossa. Você
-        pode excluir a conta quando quiser, em Meu gosto.
+        pode excluir a conta quando quiser, em Ajustes.
       </p>
       <p>
         Quem vota numa Sessão pelo link ou pelo código, sem conta, também segue

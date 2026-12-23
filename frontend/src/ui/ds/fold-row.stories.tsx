@@ -15,12 +15,12 @@ const foldRowMeta = {
   component: FoldRow,
   args: {
     summary: 'Ou envie o ZIP do Trakt',
-    children: <p className="text-evidence">Envie o ZIP aqui, sem abrir.</p>,
+    children: <p className="text-body-m">Envie o ZIP aqui, sem abrir.</p>,
   },
   decorators: [
     (FoldRowStory) => (
-      <div className="flex max-w-[480px] flex-col gap-xl rounded-card border border-rule bg-surface p-xl">
-        <p className="text-meta text-ink-2">
+      <div className="flex max-w-[480px] flex-col gap-3.5 rounded-md border border-line bg-raised p-3.5">
+        <p className="text-caption text-fg-2">
           Conecte a conta e o Finder lê sozinho.
         </p>
         <FoldRowStory />
@@ -136,7 +136,7 @@ type RowArrowStory = StoryObj<typeof rowArrowMeta>
 
 export const RowArrowInARow: RowArrowStory = {
   render: () => (
-    <a href="#pessoas" className="flex items-center justify-between gap-sm">
+    <a href="#pessoas" className="flex items-center justify-between gap-2">
       Pessoas
       <RowArrow />
     </a>
@@ -281,7 +281,7 @@ const virtualGridMeta = {
     items: ITEMS,
     keyOf: (item: string) => item,
     renderItem: (item: string) => (
-      <div className="flex aspect-[2/3] items-center justify-center rounded-case bg-surface-2 text-meta">
+      <div className="flex aspect-[2/3] items-center justify-center rounded-sm bg-sunken text-caption">
         {item}
       </div>
     ),
@@ -291,12 +291,12 @@ const virtualGridMeta = {
     ],
     estimateRow: 200,
     label: 'Filmes',
-    className: 'grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4',
+    className: 'grid grid-cols-3 gap-x-3 gap-y-3.5 min-[560px]:grid-cols-4',
     onEnd: fn(),
   },
   decorators: [
     (VirtualGridStory: () => React.ReactNode) => (
-      <div className="p-lg">
+      <div className="p-3">
         <VirtualGridStory />
       </div>
     ),

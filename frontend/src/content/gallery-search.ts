@@ -1305,7 +1305,7 @@ export function parseNominate(
   return { session, film }
 }
 
-/** "Nova Sessão com este": the form with the Parecido filled (#473). */
+/** "Pedir algo parecido": the form with the Parecido filled (#473). */
 export const newSessionLike = (film: string) =>
   `/sessoes/nova?parecido=${encodeURIComponent(film)}`
 

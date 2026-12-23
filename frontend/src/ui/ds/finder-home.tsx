@@ -203,7 +203,7 @@ export function FinderBarActions({
       label="Menu do perfil"
       align="end"
       triggerClassName={cx(
-        'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken',
+        'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full px-2 text-fg hover:bg-sunken',
         HERO_FOCUS,
       )}
       trigger={

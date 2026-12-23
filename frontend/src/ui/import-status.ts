@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS, listed, plural } from '@filmes/finder/words'
 import type {
   ChangedRating,
   ImportNotice,
@@ -11,15 +12,6 @@ import { shortDate } from './dates'
 import type { GuestImportRefusal, JoinCodeRefusal } from '#/content/paths'
 import { starsAmount, starsLabel } from '@filmes/finder/stars'
 import { openStorage } from './billboard-marks'
-
-const count = (n: number, one: string, many: string) =>
-  n === 1 ? `1 ${one}` : `${n} ${many}`
-
-/** "a, b e c". */
-const andList = (parts: readonly string[]) =>
-  parts.length < 2
-    ? parts.join('')
-    : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
 
 /** What an import did to her Notas list (#274): the films with a first
  * Nota, the ones seen for the first time, the Notas it replaced (the
@@ -51,7 +43,7 @@ const changeText = ({ title, from, to }: ChangedRating) =>
 const changedText = (n: number, named: readonly ChangedRating[]) => {
   const rest = n - named.length
   const names = named.map(changeText).join('; ')
-  const more = rest > 0 ? ` e mais ${count(rest, 'outra', 'outras')}` : ''
+  const more = rest > 0 ? ` e mais ${plural(rest, 'outra', 'outras')}` : ''
   return n === 1
     ? `1 Nota mudou: ${names}`
     : `${n} Notas mudaram: ${names}${more}`
@@ -59,10 +51,10 @@ const changedText = (n: number, named: readonly ChangedRating[]) => {
 
 function freshImports(ratings: number, seen: number, watchlist: number) {
   return [
-    ratings > 0 && count(ratings, 'Nota nova', 'Notas novas'),
-    seen > 0 && count(seen, 'Já visto novo', 'Já vistos novos'),
+    ratings > 0 && plural(ratings, 'Nota nova', 'Notas novas'),
+    seen > 0 && plural(seen, 'Já visto novo', 'Já vistos novos'),
     watchlist > 0 &&
-      count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+      plural(watchlist, 'filme na watchlist', 'filmes na watchlist'),
   ].filter((part) => part !== false)
 }
 
@@ -76,7 +68,7 @@ const gave = ({
 }: Gave) => {
   const fresh = freshImports(ratings, seen, watchlist)
   const sentences = [
-    fresh.length > 0 && `entraram ${andList(fresh)}`,
+    fresh.length > 0 && `entraram ${listed(fresh)}`,
     changed > 0 && changedText(changed, changes),
     repeated > 0 &&
       (fresh.length > 0 || changed > 0) &&
@@ -113,15 +105,15 @@ const NOT_IN_CATALOG = 'o Catálogo do Finder não tem'
 const left = (outside = 0) =>
   outside === 0
     ? ''
-    : ` ${count(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`
+    : ` ${plural(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`
 
 /** " Séries de TV: entraram 2 séries e 5 episódios.", when any came. */
 const tv = ({ shows = 0, episodes = 0 }: Gave) => {
   const parts = [
-    shows > 0 && count(shows, 'série', 'séries'),
-    episodes > 0 && count(episodes, 'episódio', 'episódios'),
+    shows > 0 && plural(shows, 'série', 'séries'),
+    episodes > 0 && plural(episodes, 'episódio', 'episódios'),
   ].filter((part) => part !== false)
-  return parts.length === 0 ? '' : ` Séries de TV: entraram ${andList(parts)}.`
+  return parts.length === 0 ? '' : ` Séries de TV: entraram ${listed(parts)}.`
 }
 
 const tvCame = ({ shows = 0, episodes = 0 }: Gave) => shows + episodes > 0
@@ -143,29 +135,29 @@ const showsMissing = (done: Gave) =>
 const seriesLeft = (series = 0) =>
   series === 0
     ? ''
-    : ` ${count(series, 'episódio de série ficou', 'episódios de série ficaram')} de fora.`
+    : ` ${plural(series, 'episódio de série ficou', 'episódios de série ficaram')} de fora.`
 
 /** A site's films in the words of its notice: "2 Notas", "1 Já visto",
  * "1 filme na watchlist", the ones there are. */
 const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
   [
-    rated > 0 && count(rated, 'Nota', 'Notas'),
-    seen > 0 && count(seen, 'Já visto', 'Já vistos'),
+    rated > 0 && plural(rated, 'Nota', 'Notas'),
+    seen > 0 && plural(seen, 'Já visto', 'Já vistos'),
     watchlist > 0 &&
-      count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+      plural(watchlist, 'filme na watchlist', 'filmes na watchlist'),
   ].filter((part) => part !== false)
 
 /** All three, a zero said too, so the summary of a site leaves nothing
  * out (#932): "2 Notas, nenhum Já visto sem Nota e nenhum filme na
  * watchlist". A rated film is no Já visto of its own. */
 const allFilmParts = ({ rated, seen, watchlist }: SourceFilms) => [
-  rated === 0 ? 'nenhuma Nota' : count(rated, 'Nota', 'Notas'),
+  rated === 0 ? 'nenhuma Nota' : plural(rated, 'Nota', 'Notas'),
   seen === 0
     ? 'nenhum Já visto sem Nota'
-    : count(seen, 'Já visto sem Nota', 'Já vistos sem Nota'),
+    : plural(seen, 'Já visto sem Nota', 'Já vistos sem Nota'),
   watchlist === 0
     ? 'nenhum filme na watchlist'
-    : count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+    : plural(watchlist, 'filme na watchlist', 'filmes na watchlist'),
 ]
 
 /** Whose films went through the resolution queue: Letterboxd's, the TV
@@ -249,16 +241,16 @@ export const PERSON_IMPORTS = {
     enviado: (done: Gave) => {
       const parts = [
         done.seen > 0 &&
-          count(done.seen, 'filme no histórico', 'filmes no histórico'),
-        done.ratings > 0 && count(done.ratings, 'Nota', 'Notas'),
+          plural(done.seen, 'filme no histórico', 'filmes no histórico'),
+        done.ratings > 0 && plural(done.ratings, 'Nota', 'Notas'),
       ].filter((part) => part !== false)
       const unknown =
         (done.outside ?? 0) === 0
           ? ''
-          : ` ${count(done.outside ?? 0, 'filme ficou', 'filmes ficaram')} de fora: o Trakt não conhece.`
+          : ` ${plural(done.outside ?? 0, 'filme ficou', 'filmes ficaram')} de fora: o Trakt não conhece.`
       return parts.length === 0
         ? `O Trakt já tinha tudo: nada novo foi enviado.${unknown}`
-        : `Enviado ao Trakt: ${andList(parts)}.${unknown}`
+        : `Enviado ao Trakt: ${listed(parts)}.${unknown}`
     },
     removido: (done: Gave) =>
       done.facts === 0
@@ -307,7 +299,7 @@ export const PERSON_IMPORTS = {
     /** The films that went through the resolution: Letterboxd's, and the
      * TV Time backup's, which go through the same one. */
     letterboxd: (films: number, from: Resolved = 'letterboxd') =>
-      `${RESOLVED[from]}: ${count(films, 'filme', 'filmes')}`,
+      `${RESOLVED[from]}: ${plural(films, 'filme', 'filmes')}`,
     /** What the resolution did, in one sentence, only the counts there
      * are (#1363: "0 achados" read as "nothing found"): "6 filmes
      * entraram e 1 ficou de fora. 1 filme a gente não achou sozinho: diga
@@ -327,12 +319,12 @@ export const PERSON_IMPORTS = {
         outside > 0 &&
           (found > 0
             ? `${outside} ${outside === 1 ? 'ficou' : 'ficaram'} de fora`
-            : count(outside, 'filme ficou de fora', 'filmes ficaram de fora')),
+            : plural(outside, 'filme ficou de fora', 'filmes ficaram de fora')),
       ].filter((part) => part !== false)
       const sentences = [
-        went.length > 0 && andList(went),
+        went.length > 0 && listed(went),
         queued > 0 &&
-          `${count(queued, 'filme', 'filmes')} a gente não achou sozinho: diga qual é`,
+          `${plural(queued, 'filme', 'filmes')} a gente não achou sozinho: diga qual é`,
       ].filter((part) => part !== false)
       return `${sentences.join('. ')}.`
     },
@@ -345,7 +337,7 @@ export const PERSON_IMPORTS = {
       // Every film left out (#348): the line stays, for the fold under it.
       return films.rated + films.seen + films.watchlist === 0
         ? `${site}: nenhum filme entrou`
-        : `${site}: ${andList(allFilmParts(films))}`
+        : `${site}: ${listed(allFilmParts(films))}`
     },
     /** Under the lines: they count everything the files gave, the notice
      * only what the last one brought (#932). */
@@ -389,7 +381,7 @@ export const PERSON_IMPORTS = {
       const parts = gone === null ? [] : filmParts(gone)
       const what =
         parts.length > 0
-          ? `Saem do gosto ${andList(parts)} que vieram deste arquivo.`
+          ? `Saem do gosto ${listed(parts)} que vieram deste arquivo.`
           : 'O que só este arquivo trazia sai do gosto.'
       return `${what} As decisões da fila continuam valendo. Para voltar atrás, importe o arquivo de novo.`
     },
@@ -647,7 +639,7 @@ export const QUEUE = {
       title ? `${title} voltou para a fila.` : 'O filme voltou para a fila.',
     igual: () => 'Já estava decidido assim.',
     reprocessado: (_title?: string, resolved = 0, left = 0) =>
-      `Procurei de novo: ${count(resolved, 'filme saiu', 'filmes saíram')} da fila, ${left === 1 ? '1 continua' : `${left} continuam`}.`,
+      `Procurei de novo: ${plural(resolved, 'filme saiu', 'filmes saíram')} da fila, ${left === 1 ? '1 continua' : `${left} continuam`}.`,
   } satisfies Record<
     QueueNotice,
     (title?: string, resolved?: number, left?: number) => string
@@ -662,8 +654,7 @@ export const QUEUE = {
     'sem-imdb':
       'O TMDB não tem o ID do IMDb desse filme. Procure o título no Catálogo, ou cole o link do IMDb.',
     item: 'Esse filme não está mais na fila. Alguém decidiu antes ou desfez a decisão.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   } satisfies Record<QueueRefusal, string>,
 } as const
 
@@ -891,7 +882,7 @@ export const RATINGS = {
   /** Where the Fila's card was (#571); the link's words are not the
    * title's (#923). */
   ratingMode: {
-    title: 'Avaliar o que já vi',
+    title: 'Dar notas',
     text: 'Na Galeria, os filmes mais votados que você ainda não marcou: dê nota a muitos de uma vez.',
     link: 'Abrir a Galeria para avaliar',
   },
@@ -941,7 +932,7 @@ export const RATINGS = {
     alvo: 'Um dos filmes não está no Catálogo. Tire-o e tente de novo.',
     indisponivel:
       'Não deu para salvar agora. As Notas continuam aqui; tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    falha: SAVE_REFUSALS.falha,
   } satisfies Record<RatingRefusal, string>,
 }
 

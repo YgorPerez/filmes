@@ -103,8 +103,8 @@ const MY_DATA = {
 // "Excluir minha conta" (#606, research #590): what goes at once, what stays for a while (the backups, with the
 // date), what is not ours (Trakt), and her handle typed to confirm. Success logs her out.
 
-const panel = 'flex flex-col gap-sm'
-const list = 'flex list-disc flex-col gap-xs pl-xl'
+const panel = 'flex flex-col gap-2'
+const list = 'flex list-disc flex-col gap-1.5 pl-3.5'
 
 // Each wrong confirmation starts over, even when the URL already says erro=handle. Wait for navigation to finish
 // before restoring the viewport.
@@ -177,7 +177,7 @@ export function AccountDeletionScreen({
                   data: { confirm: typeof confirm === 'string' ? confirm : '' },
                 })
               }}
-              className="flex flex-col gap-lg"
+              className="flex flex-col gap-3"
             >
               <FieldLabel
                 label={ACCOUNT_DELETION.confirm(deletion.handle)}
@@ -197,7 +197,7 @@ export function AccountDeletionScreen({
                   aria-describedby={error === undefined ? undefined : errorId}
                 />
               </FieldLabel>
-              <div className="flex flex-wrap gap-sm">
+              <div className="flex flex-wrap gap-2">
                 <Button type="submit" variant="danger">
                   <Icon name="trash" size={20} />
                   {ACCOUNT_DELETION.submit}
@@ -221,7 +221,7 @@ export function AccountDeletionScreen({
  * from the rest by a wider space (#926). */
 export function DeleteAccountLink({ href }: { href: string }) {
   return (
-    <div className="mt-2xl">
+    <div className="mt-4">
       <Panel
         id="excluir-conta"
         title={ACCOUNT_DELETION.zone}
@@ -296,16 +296,14 @@ function Preview({ token, report }: PreviewProps) {
       values={{ acao: 'confirmar', restaurar: token }}
       action={RESTORE_PATH}
       label={copy.previewTitle}
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy) => (
         <>
-          <h3 className="font-display text-step-title-small">
-            {copy.previewTitle}
-          </h3>
+          <h3 className="text-title-s">{copy.previewTitle}</h3>
           {!report.sameAccount && <p>{copy.fromOther(report.from)}</p>}
           {added.length > 0 ? (
-            <ul className="list-disc pl-lg">
+            <ul className="list-disc pl-3">
               {added.map((kind) => (
                 <li key={kind}>{copy.counts[kind](report.added[kind])}</li>
               ))}
@@ -313,10 +311,10 @@ function Preview({ token, report }: PreviewProps) {
           ) : (
             <p>{copy.nothing}</p>
           )}
-          {kept > 0 && <p className="text-ink-2">{copy.kept(kept)}</p>}
+          {kept > 0 && <p className="text-fg-2">{copy.kept(kept)}</p>}
           {ignored.length > 0 && <Ignored lines={ignored} />}
 
-          <div className="flex flex-wrap items-center gap-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
             {added.length > 0 && (
               <Button type="submit" disabled={busy} variant="secondary">
                 <BusyLabel
@@ -342,11 +340,11 @@ function Preview({ token, report }: PreviewProps) {
 /** What the package has that does not come back. */
 function Ignored({ lines }: { lines: readonly string[] }) {
   return (
-    <div className="flex flex-col gap-2xs text-ink-2">
+    <div className="flex flex-col gap-1 text-fg-2">
       <p id="restauro-fora" className="font-semibold">
         {MY_DATA_RESTORE.ignored.title}
       </p>
-      <ul aria-labelledby="restauro-fora" className="list-disc pl-lg">
+      <ul aria-labelledby="restauro-fora" className="list-disc pl-3">
         {lines.map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -365,7 +363,7 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
       action={RESTORE_PATH}
       label={copy.title}
       upload
-      className="flex flex-col gap-sm"
+      className="flex flex-col gap-2"
     >
       {(busy) => (
         <>
@@ -412,9 +410,9 @@ export function RestorePackage({
 }) {
   const copy = MY_DATA_RESTORE
   return (
-    <div className="flex flex-col gap-sm border-t border-rule pt-lg">
-      <h3 className="font-display text-step-title-small">{copy.title}</h3>
-      <p className="text-ink-2">{copy.lead}</p>
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <h3 className="text-title-s">{copy.title}</h3>
+      <p className="text-fg-2">{copy.lead}</p>
       {done && <PlainNotice>{copy.done}</PlainNotice>}
       {refusal === 'expirou' && <Alert>{copy.refusals.expirou}</Alert>}
       {token !== undefined && preview !== null ? (
@@ -432,7 +430,7 @@ export function RestorePackage({
 export function MyDataDownload({ children }: { children?: ReactNode }) {
   return (
     <Panel id="meus-dados" title={MY_DATA.title} lead={MY_DATA.lead}>
-      <div className="flex flex-wrap items-center gap-xs">
+      <div className="flex flex-wrap items-center gap-1.5">
         <AppLink
           href={MY_DATA_ZIP}
           download
@@ -510,14 +508,14 @@ function HereSwitch({
     return <Alert>{HERE_LINE[here]}</Alert>
   const on = here === 'on'
   return (
-    <div className="flex items-center gap-lg">
+    <div className="flex items-center gap-3">
       <Switch
         aria-label={COPY.switch}
         checked={on}
         disabled={here === 'checking' || here === 'unready' || busy}
         onCheckedChange={onSwitch}
       />
-      <p role="status" className="text-meta text-ink-2">
+      <p role="status" className="text-caption text-fg-2">
         <BusyLabel
           busy={busy}
           label={COPY.state[here]}
@@ -536,14 +534,14 @@ function Devices({
   onKinds,
 }: Change & Pick<PanelProps, 'view' | 'endpoint' | 'busy'>) {
   return (
-    <div className="flex flex-col gap-md">
-      <h3 className="font-display text-control font-bold">{COPY.devices}</h3>
+    <div className="flex flex-col gap-2.5">
+      <h3 className="text-control-s font-bold">{COPY.devices}</h3>
       {view.devices.length === 0 ? (
-        <p className="text-meta text-ink-2">{COPY.none}</p>
+        <p className="text-body-m text-fg-2">{COPY.none}</p>
       ) : (
         // One row a device, split by a 1px rule, as the room's lists are:
         // no grey box around each (#1238).
-        <ul className="flex flex-col border-y border-rule">
+        <ul className="flex flex-col border-y border-line">
           {view.devices.map((device) => (
             <DeviceRow
               key={device.endpoint}
@@ -572,11 +570,11 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
   const ticked = device.kinds === null ? null : new Set(device.kinds)
   const name = here ? `${device.device} (${COPY.here})` : device.device
   return (
-    <li className="flex flex-col gap-xs border-rule py-md not-first:border-t">
-      <div className="flex items-center justify-between gap-md">
+    <li className="flex flex-col gap-1.5 border-line py-2.5 not-first:border-t">
+      <div className="flex items-center justify-between gap-2.5">
         <p>
           <span className="font-bold">{name}</span>{' '}
-          <span className="text-meta text-ink-2">
+          <span className="text-caption text-fg-2">
             {COPY.since(shortDate(device.createdOn))}
           </span>
         </p>
@@ -590,12 +588,12 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
           {COPY.remove}
         </Button>
       </div>
-      <fieldset className="flex flex-wrap gap-x-xl gap-y-sm">
+      <fieldset className="flex flex-wrap gap-x-3.5 gap-y-2">
         <legend className="sr-only">{COPY.kindsLabel(device.device)}</legend>
         {all.map((kind) => (
           <label
             key={kind}
-            className="flex min-h-touch cursor-pointer items-center gap-md"
+            className="flex min-h-control cursor-pointer items-center gap-2.5"
           >
             <Checkbox
               disabled={busy}
@@ -726,7 +724,7 @@ function PushOfferPanel({
   return (
     <aside
       aria-labelledby="lembrete-amanha"
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
+      className="flex flex-col gap-2 rounded-md border border-line bg-raised p-3"
     >
       <h2 id="lembrete-amanha" className="text-title-s">
         {PUSH_OFFER.title}
@@ -741,7 +739,7 @@ function PushOfferPanel({
             {PUSH_OFFER.lead}
           </p>
           {failure && <Alert>{PUSH_OFFER.failure[failure]}</Alert>}
-          <div className="flex flex-wrap items-center gap-md">
+          <div className="flex flex-wrap items-center gap-2.5">
             <SessionButton
               type="button"
               disabled={state === 'busy'}

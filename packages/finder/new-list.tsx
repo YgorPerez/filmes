@@ -1,5 +1,5 @@
 // The form of a new Lista (#2986), in the site's words (`list-card.ts`): it
-// opens in a sheet from the + of Listas, and takes the place of the options in
+// opens in a sheet from the button of Listas, and takes the place of the options in
 // the sheet of a film's card.
 import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
@@ -66,7 +66,7 @@ export function NewListForm({
   )
 }
 
-/** The + of a page that makes Listas. */
+/** What makes a Lista, beside the page's title. */
 function Plus({ onPress }: { onPress: () => void }) {
   return (
     <Button
@@ -75,10 +75,7 @@ function Plus({ onPress }: { onPress: () => void }) {
       accessibilityLabel={NEW_LIST.title}
       onPress={onPress}
     >
-      <View className="size-5 items-center justify-center">
-        <View className="absolute h-0.5 w-4 rounded-full bg-on-brand" />
-        <View className="absolute h-4 w-0.5 rounded-full bg-on-brand" />
-      </View>
+      <Text>{'+ ' + NEW_LIST.title}</Text>
     </Button>
   )
 }
@@ -124,9 +121,7 @@ export function NewListHead({
             {empty.hint}
           </Text>
           <View className="pt-3">
-            <Button variant="primary" focusable onPress={show}>
-              <Text>{NEW_LIST.title}</Text>
-            </Button>
+            <Plus onPress={show} />
           </View>
         </View>
       )}

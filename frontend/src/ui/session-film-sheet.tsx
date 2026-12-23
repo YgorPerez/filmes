@@ -142,10 +142,9 @@ function SessionFilmSheetView({
       shown={shown}
       onClose={onClose}
       dark={dark}
-      bridge
       vote={vote}
       kept={kept}
-      className="flex flex-col gap-8 pb-lg"
+      className="flex flex-col gap-8 pb-3"
     >
       <SheetFilm
         state={state}
@@ -216,7 +215,7 @@ function SheetTop({
   const trailer = film?.trailer ?? null
   if (!actions && !trailer) return null
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {actions}
       {film && trailer && (
         <TrailerPlayer trailer={trailer} title={film.title} />
@@ -278,7 +277,7 @@ function PresentesSection({
         {SESSION_SHEET.people}
       </h2>
       {sheet?.cautiousBetReason && (
-        <p className="text-evidence text-ink-2">{sheet.cautiousBetReason}</p>
+        <p className="text-body-m text-fg-2">{sheet.cautiousBetReason}</p>
       )}
       {people.length > 1 && (
         <div
@@ -305,7 +304,7 @@ function PresentesSection({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setOn(person.slug)}
                 className={cx(
-                  'flex min-h-touch flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+                  'flex min-h-control flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
                   selected
                     ? 'bg-lifted font-bold text-fg'
                     : 'text-fg-2 hover:text-fg',
@@ -376,7 +375,7 @@ function PersonFacts({
         )}
         after={
           without && (
-            <li className="text-evidence text-ink-2">
+            <li className="text-body-m text-fg-2">
               {person.owner && unknownTaste
                 ? unknownTaste
                 : SESSION_SHEET.noFact(person.label)}

@@ -30,13 +30,13 @@ export default function VotingPrompt({
       look="question"
     >
       {question ? (
-        <h2 className="mb-md text-title-s">{question}</h2>
+        <h2 className="mb-2.5 text-title-s">{question}</h2>
       ) : (
-        <p role="alert" className="mb-md text-body">
+        <p role="alert" className="mb-2.5 text-body-m">
           {sharedVoting.failure}
         </p>
       )}
-      <div className="flex flex-col gap-sm">
+      <div className="flex flex-col gap-2">
         {actions.map(([label, action], index) => (
           <SessionButton
             key={label}

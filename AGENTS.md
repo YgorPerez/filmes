@@ -41,7 +41,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   server/addons/           os add-ons do Stremio que a resolução de fontes do Finder pergunta, um arquivo cada (stremio.ts dá o protocolo), listados em index.ts; server/sources.ts junta as respostas por infoHash, guarda por título e as ordena
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
-  src/ui/ds/               o sistema de design ("Sala de cinema", DESIGN.md, ADR 0013), sobre as primitivas de src/ui/shadcn/; as telas que não mudaram seguem docs/design/locadora-de-bairro.md
+  src/ui/ds/               o sistema de design ("Sala de cinema", DESIGN.md, ADR 0013), sobre as primitivas de src/ui/shadcn/
   src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/

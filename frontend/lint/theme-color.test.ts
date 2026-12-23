@@ -11,8 +11,8 @@ const tester = new RuleTester({
 
 tester.run('theme/raw-color', theme.rules['raw-color'], {
   valid: [
-    "const meta = { name: 'theme-color', content: 'var(--color-ground)' }",
-    '<p className="text-ink bg-surface" />',
+    "const meta = { name: 'theme-color', content: 'var(--color-canvas)' }",
+    '<p className="text-fg bg-raised" />',
     // Anchors and ids are not colors.
     '<a href="#pedir">Pedir</a>',
     '<a href="#filmes-da-sessao">ver os filmes</a>',

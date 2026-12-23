@@ -8,6 +8,6 @@ interface ImportMetaEnv {
   readonly FINDER_VERSION: string
   /** The extension's ID in the Chrome Web Store (`vite.config.ts`). */
   readonly FINDER_EXTENSION: string
-  /** The browser bar's colour, the token `case` (`vite.config.ts`). */
+  /** The browser bar's colour, the token `logo-shade` (`vite.config.ts`). */
   readonly FINDER_THEME_COLOR: string
 }

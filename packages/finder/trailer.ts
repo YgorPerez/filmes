@@ -2,7 +2,7 @@
 // YouTube's player, muted, talked to by the messages its own script sends
 // (`postMessage`), so no script of YouTube's runs in a page of ours. Apart
 // from home.ts, which every home loads: this comes with the trailer.
-import { youtubeId } from './home.ts'
+import { youtubeId } from './youtube.ts'
 
 /** The still stands this long before the trailer is asked for. */
 export const TRAILER_STILL_MS = 1500

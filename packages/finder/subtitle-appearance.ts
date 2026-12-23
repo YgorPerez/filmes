@@ -217,3 +217,6 @@ export function assStyle<T extends AssLook>(
         : file.MarginV,
   }
 }
+
+/** The line the preview of the look shows. */
+export const SAMPLE_CUE = 'Assim fica a legenda.'
