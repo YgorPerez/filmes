@@ -197,7 +197,8 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
   }
 }
 
-export function playbackButtons(
+/** Play, pause, the 10 seconds each way and the next episode. */
+export function playbackSteps(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
@@ -213,21 +214,6 @@ export function playbackButtons(
     return state.countdown
       ? [action('Cancelar contagem', 'cancel'), next]
       : [next]
-  function choices(
-    type: 'source' | 'audio' | 'subtitles',
-    label: string,
-    values: number[] = [],
-    selected?: number,
-  ) {
-    return values.map((n) =>
-      action(
-        (n ? label + ' ' + n : 'Sem legendas') +
-          (n === selected ? ' · atual' : ''),
-        type,
-        n,
-      ),
-    )
-  }
   return [
     action('Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
     state.playing ? action('Pausar', 'pause') : action('Reproduzir', 'play'),
@@ -236,6 +222,31 @@ export function playbackButtons(
       'seek',
       Math.min(state.duration, state.position + 10000),
     ),
+    ...(state.hasNext ? [next] : []),
+  ]
+}
+
+export function playbackButtons(
+  state: Playback,
+  remote: ReturnType<typeof liveController>,
+) {
+  const steps = playbackSteps(state, remote)
+  if (state.countdown !== undefined) return steps
+  function choices(
+    type: 'source' | 'audio' | 'subtitles',
+    label: string,
+    values: number[] = [],
+    selected?: number,
+  ) {
+    return values.map((n) => ({
+      label:
+        (n ? label + ' ' + n : 'Sem legendas') +
+        (n === selected ? ' · atual' : ''),
+      run: () => remote.command(state, type, n),
+    }))
+  }
+  return [
+    ...steps.slice(0, 3),
     ...choices('source', 'Fonte', state.sources, state.source),
     ...choices('audio', 'Áudio', state.audio, state.selectedAudio),
     ...choices(
@@ -244,7 +255,7 @@ export function playbackButtons(
       state.subtitles?.length ? [0, ...state.subtitles] : [],
       state.selectedSubtitles,
     ),
-    ...(state.hasNext ? [next] : []),
+    ...steps.slice(3),
   ]
 }
 

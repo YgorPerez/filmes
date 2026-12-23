@@ -662,6 +662,27 @@ export function useApp() {
     setSelected(undefined)
     showShelf(returnToShelf(shelfShell))
   }
+  // Início on the phone's remote (#3036): the native side has left the player
+  // and what was open over the page.
+  const remoteHome = useEffectEvent(() => {
+    invitation.exit()
+    playbackTerms.decline()
+    goHome()
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
+      remoteHome(),
+    )
+    return () => listener.remove()
+  }, [])
+  /** The TV's remote (#3036), over the page she is on. */
+  function openRemote() {
+    interrupt()
+    // A page still on its way would never come: Início is behind instead.
+    const under =
+      screen.kind === 'start' && shelfShell ? returnToShelf(shelfShell) : screen
+    if (screen.kind !== 'remote') setScreen({ kind: 'remote', back: under })
+  }
   function switchProfile() {
     // A failed roster refresh or Back must not restore the previous viewer.
     lastShelf.keep(undefined)
@@ -1017,6 +1038,7 @@ export function useApp() {
     navigation,
     offline,
     open,
+    openRemote,
     openSearch,
     openViewers,
     phone,

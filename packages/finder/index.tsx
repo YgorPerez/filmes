@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WatchTogether } from './access'
 import { device, client } from './app-device'
+import { useFollowTvs } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
@@ -44,6 +45,7 @@ function Finder({ children }: { children: ReactNode }) {
     invitation,
     navigation,
     offline,
+    openRemote,
     phone,
     playbackTerms,
     preference,
@@ -59,6 +61,8 @@ function Finder({ children }: { children: ReactNode }) {
     tabs,
     tvSearch,
   } = app
+  const follower = device.television ? undefined : shelfShell
+  useFollowTvs(follower?.household, follower?.chooser.person)
   const shellTabs = tab && shelfShell && (
     <Navigation
       vertical={rail}
@@ -70,6 +74,7 @@ function Finder({ children }: { children: ReactNode }) {
   const remote = phone && shelfShell && (
     <PhoneRemote
       onHome={goHome}
+      openRemote={openRemote}
       film={
         screen.kind === 'shelf' && screen.film?.kind !== 'show'
           ? screen.film

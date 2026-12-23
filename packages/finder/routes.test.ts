@@ -36,6 +36,13 @@ void test('Início, Explorar and a title page sit on the site paths', () => {
   )
 })
 
+void test("the TV's remote covers her shell and leaves the page under it (#3036)", () => {
+  assert.equal(inShellPath('/controle-remoto'), false)
+  const opened = routeMove(['/', '/filme/tt9000102'], '/controle-remoto')
+  assert.equal(opened.move, 'push')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+})
+
 void test('the filters are two pages over Explorar, the facets and one facet (#2770)', () => {
   const search = { query: '', filters: {}, editing: true }
   assert.equal(screenPath({ ...shelf, search }, false), '/explorar/filtros')
@@ -87,6 +94,7 @@ void test('every other page has a path, the site one when the site has it', () =
     menu: '/voce',
     friends: '/amigos',
     connect: '/voce/conectar-celular',
+    remote: '/controle-remoto',
     accounts: '/voce/contas',
     device: '/voce/aparelho',
     about: '/voce/sobre',

@@ -19,6 +19,7 @@ import { type PageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { profilesPage } from './profiles-screen'
+import { remotePage } from './remote-screen'
 import { sessionsPage, sessionPage } from './session-pages'
 import { titlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
@@ -55,6 +56,7 @@ const views: Views = {
   you: personalPage,
   friends: personalPage,
   connect: connectPage,
+  remote: remotePage,
   social: socialPage,
   import: importPage,
   site: sitePage,
@@ -99,6 +101,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
     (screen.kind === 'start' && screen.shape === 'home') ||
     page === 'shelf' ||
     page === 'filters' ||
+    page === 'remote' ||
     (device.television &&
       page === 'search' &&
       screen.kind === 'shelf' &&

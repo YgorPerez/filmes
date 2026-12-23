@@ -1,5 +1,12 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import {
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  DeviceEventEmitter,
   Keyboard,
   Modal,
   ScrollView,
@@ -52,6 +59,19 @@ function FinderKeyboard({
     )
     return () => listener.remove()
   }, [editing])
+  // What she types on the phone's remote with the focus on these keys (#3036).
+  const typed = useEffectEvent((data: string) => {
+    const said = JSON.parse(data) as { value: string } | { submit: true }
+    if ('value' in said) field.change(said.value)
+    else field.search(field.value)
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderRemoteText',
+      (data: string) => typed(data),
+    )
+    return () => listener.remove()
+  }, [])
   return (
     <View className="w-[306px] gap-1.5">
       {editing ? (

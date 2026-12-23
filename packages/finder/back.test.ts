@@ -136,6 +136,11 @@ void test('her other pages go back to where they opened, else to Início', () =>
   )
   // Amigos opens from her Perfil where it has no tab, and goes back there.
   const profile = { kind: 'social', menu }
+  // The TV's remote (#3036) covers any page and goes back to it.
+  assert.deepEqual(backStep({ kind: 'remote', back: profile }, true), {
+    step: 'show',
+    to: profile,
+  })
   assert.deepEqual(backStep({ kind: 'social', menu, back: profile }, true), {
     step: 'show',
     to: profile,
