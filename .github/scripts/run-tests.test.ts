@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  holds,
+  junitCases,
+  playwrightFailures,
+  settle,
+  shortError,
+  vitestFailures,
+  type Again,
+  type Failure,
+} from './run-tests.ts'
+
+const failure = (title: string, file = 'a.test.ts'): Failure => ({
+  file,
+  title,
+  project: null,
+  line: null,
+  error: '',
+})
+
+/** Answers each test's runs in order. */
+const answers = (runs: Record<string, Again[]>) => {
+  const asked: string[] = []
+  return {
+    asked,
+    run: async ({ title }: Failure) => {
+      asked.push(title!)
+      return runs[title!]!.shift()!
+    },
+  }
+}
+
+const settled = async (
+  failures: Failure[],
+  alone: Record<string, Again[]>,
+  base: Record<string, Again[]> | null = null,
+  changed: string[] = [],
+) => {
+  const again = answers(alone)
+  const outcomes = await settle({
+    suite: 's',
+    failures,
+    changed: new Set(changed),
+    again: again.run,
+    onBase: base && answers(base).run,
+  })
+  return {
+    verdicts: outcomes.map(({ verdict }) => verdict),
+    holds: holds(outcomes),
+    asked: again.asked,
+  }
+}
+
+describe('settle', () => {
+  it('a test that passes alone is flaky and does not hold the run', async () => {
+    expect(await settled([failure('t')], { t: ['passed'] })).toEqual({
+      verdicts: ['flaky'],
+      holds: false,
+      asked: ['t'],
+    })
+  })
+
+  it('gives it two tries', async () => {
+    expect(await settled([failure('t')], { t: ['failed', 'passed'] })).toEqual({
+      verdicts: ['flaky'],
+      holds: false,
+      asked: ['t', 't'],
+    })
+    expect(
+      await settled([failure('t')], { t: ['failed', 'failed'] }),
+    ).toMatchObject({ verdicts: ['real'], holds: true })
+  })
+
+  it('a flaky test in a file the PR changes holds it', async () => {
+    expect(
+      await settled([failure('t')], { t: ['passed'] }, {}, ['a.test.ts']),
+    ).toMatchObject({ verdicts: ['flaky-in-this-change'], holds: true })
+  })
+
+  it('a test that fails on the base too does not hold the PR', async () => {
+    const alone = () => ({ t: ['failed', 'failed'] satisfies Again[] })
+    expect(
+      await settled([failure('t')], alone(), { t: ['failed', 'failed'] }),
+    ).toMatchObject({ verdicts: ['broken-on-base'], holds: false })
+    expect(
+      await settled([failure('t')], alone(), { t: ['failed', 'passed'] }),
+    ).toMatchObject({ verdicts: ['real'], holds: true })
+    // The PR brought it.
+    expect(
+      await settled([failure('t')], alone(), { t: ['missing'] }),
+    ).toMatchObject({ verdicts: ['real'], holds: true })
+  })
+
+  it('one real failure holds the run, whatever the others are', async () => {
+    expect(
+      await settled([failure('f'), failure('r')], {
+        f: ['passed'],
+        r: ['failed', 'failed'],
+      }),
+    ).toMatchObject({ verdicts: ['flaky', 'real'], holds: true })
+  })
+
+  it('more than five failures are real, with nothing run again', async () => {
+    const six = Array.from({ length: 6 }, (_, i) => failure(String(i)))
+    const result = await settled(six, {})
+    expect(result.holds).toBe(true)
+    expect(result.asked).toEqual([])
+  })
+})
+
+describe('the reports', () => {
+  it("Vitest's: a failing test once, and a file that does not load", () => {
+    const failed = {
+      fullName: 'outer (x) fails',
+      status: 'failed',
+      failureMessages: ['Error: no\n    at /r/a.test.ts:2:1'],
+    }
+    expect(
+      vitestFailures(
+        {
+          testResults: [
+            {
+              name: '/r/a.test.ts',
+              status: 'failed',
+              assertionResults: [failed],
+            },
+            {
+              name: '/r/b.test.ts',
+              status: 'failed',
+              message: 'Cannot find module',
+              assertionResults: [],
+            },
+            {
+              name: '/r/c.test.ts',
+              status: 'passed',
+              assertionResults: [{ fullName: 'ok', status: 'passed' }],
+            },
+          ],
+        },
+        '/r',
+      ),
+    ).toEqual([
+      {
+        ...failure('outer (x) fails'),
+        error: 'Error: no\n    at a.test.ts:2:1',
+      },
+      {
+        ...failure('b', 'b.test.ts'),
+        title: null,
+        error: 'Cannot find module',
+      },
+    ])
+  })
+
+  it("Playwright's: each project's failure, in nested groups", () => {
+    const test = (projectName: string, status: string) => ({
+      projectName,
+      status,
+      results: [{ errors: [{ message: 'boom' }] }],
+    })
+    expect(
+      playwrightFailures(
+        {
+          suites: [
+            {
+              title: 'x.e2e.ts',
+              suites: [
+                {
+                  title: 'group',
+                  specs: [
+                    {
+                      title: 'opens',
+                      file: 'x.e2e.ts',
+                      line: 9,
+                      tests: [
+                        test('mobile', 'expected'),
+                        test('desktop', 'unexpected'),
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        '/r',
+      ),
+    ).toEqual([
+      {
+        file: 'frontend/e2e/x.e2e.ts',
+        title: 'opens',
+        project: 'desktop',
+        line: 9,
+        error: 'boom',
+      },
+    ])
+  })
+
+  it("JUnit's: what passed, failed and was skipped", () => {
+    const xml = `<testsuite><testcase name="a &lt; b" classname="p.T" time="1"/>
+      <testcase name="c" classname="p.T"><failure message="m">p.Error: x &amp; y
+at p.T</failure></testcase>
+      <testcase name="d" classname="p.T"><skipped/></testcase></testsuite>`
+    expect(
+      junitCases(xml).map(({ name, failed, skipped, error }) => [
+        name,
+        failed,
+        skipped,
+        error,
+      ]),
+    ).toEqual([
+      ['a < b', false, false, ''],
+      ['c', true, false, 'p.Error: x & y\nat p.T'],
+      ['d', false, true, ''],
+    ])
+  })
+
+  it('an error is short, without colors or the frames of node_modules', () => {
+    expect(
+      shortError(
+        '\u001B[31mno\u001B[39m\n at file:///r/a.ts:1\n at /r/node_modules/x.js',
+        '/r',
+      ),
+    ).toBe('no\n at a.ts:1')
+  })
+})
