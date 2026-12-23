@@ -703,7 +703,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "entrar" -> login(action, requireNotNull(body))
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
-                    "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
@@ -737,10 +737,6 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         (action == "prateleiras" || action == "sessao") && status in 400..499 && status != 408 -> "refused"
                         else -> "offline"
                     }, "Device request failed")
-                    return@execute
-                }
-                if (action == "transmitir") {
-                    promise.resolve(data)
                     return@execute
                 }
                 val result = JSONObject(data)

@@ -94,8 +94,10 @@ function leave(peer: Peer) {
   const tv = hosts.get(peer.id)
   if (tv) {
     hosts.delete(peer.id)
-    codes.end(peer.id)
-    if (tv.app) leaveTv(tv)
+    if (tv.app) {
+      codes.end(tv.id)
+      leaveTv(tv)
+    }
     else for (const c of tv.controllers.values()) reject(c.peer)
   }
   phones.delete(peer.id)
@@ -617,14 +619,18 @@ const isReport = (tv: Viewing, m: Frame) =>
 function receiveApp(tv: Viewing, m: Frame) {
   if (m.type === 'invite') return invite(tv)
   if (m.type === 'forget' && typeof m.remote === 'string')
-    return changeRemotes(tv, { forget: m.remote })
+    return forget(tv, m.remote)
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
   if (m.type === 'title') return answerTitle(tv, m)
   if (isReport(tv, m)) return publish(tv, m)
 }
+function forget(tv: Viewing, remote: string) {
+  codes.forget(tv.id, remote)
+  return changeRemotes(tv, { forget: remote })
+}
 function invite(tv: Viewing) {
-  const code = codes.issue(tv.peer.id, tv.household)
+  const code = codes.issue(tv.id, tv.household)
   const origin = process.env.APP_ORIGIN ?? new URL(tv.peer.request.url).origin
   send(tv.peer, {
     type: 'invite',
@@ -685,27 +691,33 @@ async function joinPhone(
   if (phones.has(peer.id)) await tellTvs(phone, true)
 }
 /** The scan is the consent: the TV showed the code, and the phone is of the
- * same Casa. */
+ * same Casa. The phone that missed the answer says its code again. */
 async function claim(phone: Phone, code: unknown) {
   const refuse = (reason: string) =>
     send(phone.peer, { type: 'refused', reason })
   if (typeof code !== 'string' || attempts.waiting(phone.id, Date.now()))
     return refuse('invalid')
-  const claimed = codes.claim(code, phone.household)
+  const claimed = codes.claim(code, phone.household, phone.id)
   if ('refused' in claimed) {
     attempts.wrong(phone.id, Date.now())
     return refuse(claimed.refused)
   }
-  const tv = hosts.get(claimed.tv)
+  const tv = [...hosts.values()].find((h) => h.app && h.id === claimed.tv)
   if (!tv) return refuse('expired')
   const remember = { phone: phone.id, person: phone.person }
   try {
     if (!(await changeRemotes(tv, { remember }))) return refuse('invalid')
   } catch (error) {
-    codes.restore(code)
+    if (claimed.first) codes.restore(code)
     throw error
   }
+  if (claimed.first) tellClaimed(tv, code, phone.id)
   attach(phone, tv)
+}
+/** The TV shows another code only when its own was spent. */
+function tellClaimed(tv: Viewing, code: string, remote: string) {
+  const name = tv.app?.remotes.find((r) => r.id === remote)?.name
+  if (hosts.has(tv.peer.id)) send(tv.peer, { type: 'claimed', code, name })
 }
 async function control(phone: Phone, id: unknown) {
   const tv = [...hosts.values()].find(

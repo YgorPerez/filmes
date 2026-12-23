@@ -1127,12 +1127,6 @@ open class ViewingActivity : Activity() {
     /** A phone came, left or was removed. What one asked for ends with its connection. */
     private fun phonesChanged(next: List<Remote>) {
         fun here(id: String) = next.any { it.id == id && it.connected }
-        val came = next.find { phone -> phone.connected && remotes.none { it.id == phone.id && it.connected } }
-        if (came != null && connecting != null) {
-            connecting?.close()
-            connecting = null
-            tell("${came.name} conectado.")
-        }
         remotes = next
         if (::overlay.isInitialized) overlay.panel.renewList(PlayerOptions.label("remote"))
         incoming?.takeIf { !here(it.controller) }?.let {
@@ -1197,6 +1191,11 @@ open class ViewingActivity : Activity() {
                 connecting?.renew()
             }
             "invite" -> connecting?.show(frame)
+            "claimed" -> if (connecting?.spent(frame.getString("code")) == true) {
+                connecting?.close()
+                connecting = null
+                tell("${frame.getString("name")} conectado.")
+            }
             "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
             "source" -> {
                 val player = controls.player ?: return

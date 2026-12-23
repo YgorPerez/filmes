@@ -17,7 +17,7 @@ import org.json.JSONObject
 
 /**
  * Opções › Conectar celular (#3035): the QR over the player, with its code behind "Não consigo ler o QR". It asks for
- * a new code when one expires, and closes when a phone connects.
+ * a new code when one expires, and closes when its own is spent: a phone that comes back leaves it open.
  */
 internal class ConnectPhone(private val activity: Activity, private val ask: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
@@ -30,6 +30,7 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
         isAllCaps = false
         setOnClickListener { code.visibility = if (code.visibility == View.GONE) View.VISIBLE else View.GONE }
     }
+    private var shown: String? = null
     private val dialog: AlertDialog
 
     init {
@@ -67,10 +68,14 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
         val image = Base64.decode(invite.getString("qr").substringAfter(','), Base64.DEFAULT)
         picture.setImageBitmap(BitmapFactory.decodeByteArray(image, 0, image.size))
         help.text = "Leia o QR com o celular que tem o app Finder na mesma Casa. Ele vale por poucos minutos e conecta um celular."
-        code.text = "No app do celular, abra Você › Controlar TV e digite ${invite.getString("code")}"
+        shown = invite.getString("code")
+        code.text = "No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e, em Ajustes técnicos › Aparelhos, escolha Controlar TV. Digite $shown"
         main.removeCallbacks(expired)
         main.postDelayed(expired, invite.getLong("expiresIn") * 1000)
     }
+
+    /** Whether the code on the screen is the one someone spent. */
+    fun spent(code: String) = dialog.isShowing && code == shown
 
     fun renew() {
         if (dialog.isShowing) ask()
