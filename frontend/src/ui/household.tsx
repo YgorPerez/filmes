@@ -59,7 +59,8 @@ import type {
   HouseholdPerson,
   HouseholdEntry,
 } from '#/platform/households'
-import { FoldRow, LinkList, RowMenu } from './ds/fold-row'
+import { FoldRow, RowMenu } from './ds/fold-row'
+import { LinkList } from './ds/link-list'
 import { FoldSection } from './ds/fold-section'
 import { Option } from './ds/option'
 import { ValidatedForm, useHydrated } from './post-form'

@@ -23,7 +23,7 @@ import {
 } from '#/content/paths'
 import { SETTINGS_BACK, TAB_LANDINGS, YOU_BACK } from './dates'
 import { Icon } from './ds/icons'
-import { LinkList, type LinkListItem } from './ds/fold-row'
+import { LinkList, type LinkListItem } from './ds/link-list'
 import { PageHeader } from './ds/page-head'
 import { cx } from './ds/cx'
 import { BESIDE, Landing } from './landing'
