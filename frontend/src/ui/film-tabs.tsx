@@ -13,8 +13,7 @@ type Tabs = ReturnType<typeof useTitleTabs>
 
 /** What a link, a scroll or the keyboard's focus reaches inside a part stops
  * clear of the tabs over it. */
-const CLEAR =
-  '[&_:is([id],a,button,input,select,textarea,summary)]:scroll-mt-[calc(var(--page-top,0px)+4rem)]'
+const CLEAR = '[&_*]:scroll-mt-[calc(var(--page-top,0px)+4rem)]'
 
 const step = (key: string, at: number, count: number) => {
   if (key === 'ArrowRight') return (at + 1) % count
@@ -94,7 +93,7 @@ function Tab({
     'aria-controls': TAB_IDS[name],
     tabIndex: open ? 0 : -1,
     className: cx(
-      '-mb-px inline-flex min-h-12 cursor-pointer items-center border-b-[3px] text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+      '-mb-px inline-flex min-h-12 cursor-pointer items-center border-b-2 text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
       open
         ? 'border-brand font-bold text-fg'
         : 'border-transparent text-fg-2 hover:text-fg',

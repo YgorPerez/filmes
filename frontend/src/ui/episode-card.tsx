@@ -21,7 +21,7 @@ import type { Preview } from './season-previews'
 /** On a desktop's page the words stand beside the picture, so more than one
  * episode fits the screen. The last row takes what the picture leaves. */
 const BESIDE =
-  'min-[900px]:in-[[data-paged]]:grid grid-cols-[3fr_2fr] grid-rows-[repeat(7,auto)_1fr] gap-x-6 [&>*]:col-start-2 [&>button]:justify-self-start [&>:first-child]:col-start-1 [&>:first-child]:row-start-1 [&>:first-child]:row-end-9'
+  'min-[900px]:in-[[data-paged]]:grid grid-cols-[3fr_2fr] grid-rows-[repeat(7,auto)_1fr] gap-x-6 [&>*]:col-start-2 [&>button]:justify-self-start [&>:first-child]:[grid-area:1/1/9]'
 
 const CARD =
   '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] scroll-mt-2xl outline-none'

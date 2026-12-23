@@ -283,9 +283,7 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await reactHydrated(film)
   await film.click()
   const dialog = page.getByRole('dialog')
-  await expect(
-    dialog.getByRole('tab', { name: 'Sobre', exact: true }),
-  ).toBeVisible()
+  await expect(dialog.locator('#por-que')).toBeVisible()
   // The phone layout test may already have paused this film for Bruno.
   const start = dialog.getByRole('button', {
     name: /^(Assistir filme|Continuar de \d+:\d{2})$/,

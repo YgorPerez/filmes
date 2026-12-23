@@ -88,6 +88,7 @@ export function useTitleTabs(
       tab: tabOfAnchor(hash) ?? (open.film === page.id ? open.tab : null),
     })
   const tab = open.tab && tabs.includes(open.tab) ? open.tab : tabs[0]!
+  const away = tab !== tabs[0]
   // The browser looked for the section before its tab was open. After that
   // the router does it, and Back's place comes first.
   const landed = useRef(!hydrating)
@@ -102,7 +103,6 @@ export function useTitleTabs(
       document.getElementById(hash)?.scrollIntoView()
   })
   // Back gives her place on a page as tall as she left it.
-  const away = tab !== tabs[0]
   useLayoutEffect(() => {
     if (away && bar.current) hold(bar.current, tab)
   }, [away, tab])

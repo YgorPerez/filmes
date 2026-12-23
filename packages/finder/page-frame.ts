@@ -55,11 +55,11 @@ export function pageFrame() {
       const view = node
       if (!view) return
       target.measureInWindow((_, top) =>
-        view
-          .getNativeScrollRef()
-          ?.measureInWindow((_, origin) =>
-            view.scrollTo({ y: Math.max(0, offset + top - origin - over - 12) }),
-          ),
+        view.getNativeScrollRef()?.measureInWindow((_, origin) =>
+          view.scrollTo({
+            y: Math.max(0, offset + top - origin - over - 12),
+          }),
+        ),
       )
     },
     /** Scrolls to what `next` says of the offset and of where a part of the

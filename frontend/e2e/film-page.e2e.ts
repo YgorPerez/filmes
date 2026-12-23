@@ -441,7 +441,7 @@ test(
       'true',
     )
     await expect(person).toBeInViewport()
-    expect(await gap()).toBe(0)
+    await expect.poll(gap).toBe(0)
   },
 )
 
