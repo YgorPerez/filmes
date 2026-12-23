@@ -176,18 +176,7 @@ export function ReportSheet({
         ) : (
           <div className="flex flex-col gap-5">
             <p className="text-body-m text-pretty">{COPY.lead}</p>
-            {writes && (
-              <>
-                <TextArea
-                  label={COPY.text}
-                  hint={COPY.textHint}
-                  maxLength={1000}
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                />
-                <ImageField image={image} change={setImage} />
-              </>
-            )}
+            {writes && <Hers {...{ text, setText, image, setImage }} />}
             <WhatGoes report={report} title={title} />
             <p className="text-caption text-pretty text-fg-2">
               {words === false || child ? COPY.plain : COPY.kept}
@@ -197,6 +186,32 @@ export function ReportSheet({
         )}
       </SheetDialog>
     </div>
+  )
+}
+
+/** Her words and her picture, both only if she wants. */
+function Hers({
+  text,
+  setText,
+  image,
+  setImage,
+}: {
+  text: string
+  setText: (text: string) => void
+  image: string | undefined
+  setImage: (image: string | undefined) => void
+}) {
+  return (
+    <>
+      <TextArea
+        label={COPY.text}
+        hint={COPY.textHint}
+        maxLength={1000}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <ImageField image={image} change={setImage} />
+    </>
   )
 }
 

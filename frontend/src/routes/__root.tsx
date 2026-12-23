@@ -21,7 +21,7 @@ import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
-import { sheetOfReport } from '#/ui/report-sheet'
+import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker, titleOf } from '#/ui/page-pending'
 import { rootPreview } from '#/ui/link-preview'
@@ -45,7 +45,7 @@ const sendFailure: FailureReceiver = (failure, watchers) => {
   )
 }
 
-sheetOfReport(() => import('#/ui/report-problem'))
+reportSheet.load = () => import('#/ui/report-problem')
 
 /** What every route reads from the router's context. */
 interface RouterContext {

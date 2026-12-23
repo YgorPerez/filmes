@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { loadReportSheet, REPORT, type Reporter } from './report-sheet'
+import { REPORT, reportSheet, type Reporter } from './report-sheet'
 
 /** "Relatar problema" (#2928): the last thing of every page's frame, and in
  * the player's Opções. Every page loads this one: not compiled, it is
@@ -18,7 +18,7 @@ export function ReportProblem({
   const [sheet, setSheet] = useState<ReactNode>()
   const open = () => {
     onPress?.()
-    void loadReportSheet().then(
+    void reportSheet.load?.().then(
       ({ ReportSheet }) =>
         setSheet(
           <ReportSheet

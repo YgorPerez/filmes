@@ -18,13 +18,6 @@ type LoadSheet = () => Promise<{
   ReportSheet: ComponentType<ReportSheetProps>
 }>
 
-let loadSheet: LoadSheet | undefined
-
-/** `__root.tsx` names the sheet, which loads when the button is pressed. */
-export function sheetOfReport(load: LoadSheet) {
-  loadSheet = load
-}
-
-/** Never answers where nobody named it (a story of a whole page). */
-export const loadReportSheet: LoadSheet = () =>
-  loadSheet?.() ?? new Promise(() => undefined)
+/** `__root.tsx` names the sheet, which loads when the button is pressed. None
+ * where nobody named it (a story of a whole page). */
+export const reportSheet: { load?: LoadSheet } = {}

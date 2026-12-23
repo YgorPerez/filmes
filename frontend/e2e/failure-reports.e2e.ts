@@ -15,6 +15,9 @@ import {
   test,
 } from './support'
 
+/** The two projects share this file's server: the film may have been started. */
+const PLAY = /^(Assistir filme|Continuar de)/
+
 test.beforeAll(() => {
   makeBrunoAdmin()
 })
@@ -53,7 +56,7 @@ test('a play that fails is a failure in Operações, with its report: Conta, tit
     route.fulfill({ contentType: 'video/webm', body: 'invalid' }),
   )
   await page.goto('/filme/tt9000301')
-  const start = page.getByRole('button', { name: /^Assistir filme/ })
+  const start = page.getByRole('button', { name: PLAY })
   await reactHydrated(start)
   const sent = page.waitForResponse(
     (response) =>
@@ -215,12 +218,20 @@ test('with the switch off, she sends a page’s problem with a text and an image
   const admin = await browser.newPage()
   await loginAsBruno(admin)
   await admin.goto('/operacoes#falhas')
-  await section(admin, 'Falhas')
+  // The other project's reports are Falhas of their own here.
+  const reported = section(admin, 'Falhas')
     .getByRole('listitem')
     .filter({ hasText: 'Problema relatado' })
-    .first()
     .getByRole('link')
-    .click()
+  await expect(reported.first()).toBeVisible()
+  const paths = await reported.evaluateAll((links) =>
+    links.map((link) => link.getAttribute('href')!),
+  )
+  for (const path of paths) {
+    await admin.goto(path)
+    await expect(section(admin, 'Relatórios')).toBeVisible()
+    if (await section(admin, 'Relatórios').getByText(name).count()) break
+  }
   await section(admin, 'Relatórios').getByRole('link').first().click()
   await expect(section(admin, 'O que a pessoa escreveu')).toContainText(
     'O pôster não aparece',
@@ -238,14 +249,6 @@ test('from the player’s Opções a problem goes with the file and the last ste
   page,
 }, info) => {
   await loginAsBruno(page)
-  // The film stays unstarted for the tests after this one: a play reads its
-  // position, and no new one is saved.
-  await page.route('**/api/tv/posicao', (route) => {
-    const { position, revisions } = route.request().postDataJSON()
-    return position === undefined
-      ? route.continue()
-      : route.fulfill({ json: { revisions } })
-  })
   await page.route('**/api/tv/resolver', (route) =>
     route.fulfill({
       json: {
@@ -272,7 +275,7 @@ test('from the player’s Opções a problem goes with the file and the last ste
     }),
   )
   await page.goto('/filme/tt9000301')
-  const start = page.getByRole('button', { name: /^Assistir filme/ })
+  const start = page.getByRole('button', { name: PLAY })
   await reactHydrated(start)
   await start.click()
   const video = page.locator('video')
