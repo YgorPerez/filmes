@@ -3028,17 +3028,17 @@ function useSource(
     )
   }
   // For "Relatar problema" (#2928): this play, with why it failed if it did.
-  const describe = useEffectEvent(
-    (): ReturnType<Parameters<typeof describePlaying>[0]> => {
+  // The sheet asks as it renders, so this is not an effect event.
+  useEffect(() =>
+    describePlaying(() => {
       if (source?.supplied) return null
       if (failure && !failure.terms && !failure.refused) {
         const { code, status } = failure
         return [described(code ?? lastMedia.current, { status }), watchers()]
       }
       return source || pending ? [described('reported'), watchers()] : undefined
-    },
+    }),
   )
-  useEffect(() => describePlaying(() => describe()), [])
   return {
     supply,
     vlc: vlc && {
