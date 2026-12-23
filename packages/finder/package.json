@@ -18,6 +18,7 @@
     "./filter-options": "./filter-options.ts",
     "./explore-chrome": "./explore-chrome.ts",
     "./explore-words": "./explore-words.ts",
+    "./poster-size": "./poster-size.ts",
     "./title-search": "./title-search.ts",
     "./tv-title-search": "./tv-title-search.ts",
     "./service-ids": "./service-ids.ts",

@@ -3,8 +3,9 @@ import { useWindowDimensions, View } from 'react-native'
 import type { Filters, Group } from './discovery'
 import { back, openFacet, type FilterNavigation } from './filter-navigation'
 import { exploreChrome } from './explore-chrome'
-import { LIST_FILTERS } from './filter-options'
+import { LIST_FILTERS, SORT_LABELS } from './filter-options'
 import { FilterScreen } from './filter-screens'
+import { DEFAULT_POSTER_SIZE } from './poster-size'
 
 // The filters' two screens for the stories (#2770, #2723): Screens/Filtros
 // (the facets) and Screens/Faceta (one facet), with the Galeria's facets
@@ -87,6 +88,14 @@ const GROUPS: Group[] = [
       { value: 'Q30', label: 'Estados Unidos' },
     ],
   },
+  {
+    key: 'ordem',
+    title: 'Ordem',
+    options: Object.entries(SORT_LABELS).map(([value, label]) => ({
+      value,
+      label,
+    })),
+  },
   { key: 'com', title: 'Diretor ou ator', lookup: true, options: [] },
   {
     key: 'visto',
@@ -141,6 +150,7 @@ export function Filtros({
   const [level, setLevel] = useState(start)
   const [filters, setFilters] = useState(CHOSEN)
   const [last, setLast] = useState<string>()
+  const [size, choose] = useState(DEFAULT_POSTER_SIZE)
   const { height } = useWindowDimensions()
   return (
     <View style={{ height }}>
@@ -152,6 +162,7 @@ export function Filtros({
         television={television}
         total={counted(filters)}
         context={{}}
+        posters={{ room: television ? 'middle' : 'phone', size, choose }}
         change={setFilters}
         open={(facet, from) => {
           setLast(from)

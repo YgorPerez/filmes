@@ -80,6 +80,8 @@ await test('Filtros opens on Rápidos and the main facets, the others under Mais
     group('pais'),
     rating,
     SEEN,
+    // Ordenar's own button opens it (#2942): no row here.
+    ORDER,
   ]
   const chips = exploreChrome(
     {},

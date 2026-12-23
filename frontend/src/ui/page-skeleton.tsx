@@ -106,9 +106,7 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
     <>
       {title('40%')}
       <Skeleton shape="md" className="mt-4 h-11" />
-      <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">
-        {repeat(9, poster)}
-      </div>
+      <div className="poster-grid mt-4">{repeat(9, poster)}</div>
     </>
   ),
   film: () => (

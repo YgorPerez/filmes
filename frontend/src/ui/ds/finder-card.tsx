@@ -128,7 +128,7 @@ function CardCaption({
   const Title = heading ?? 'span'
   const { prediction, imdb } = facts
   return (
-    <div className="flex flex-col gap-0.5">
+    <div data-card-caption="" className="flex flex-col gap-0.5">
       <Title
         aria-hidden={Title === 'span'}
         className={cx(

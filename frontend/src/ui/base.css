@@ -254,6 +254,73 @@
   }
 }
 
+/* Explorar's grids of posters (#2942): the columns of the size this device
+ * keeps (`data-posters`, `ui/poster-grid.ts`), in each room of
+ * `packages/finder/poster-size.ts`. Four to a line on a phone are posters
+ * alone: the caption goes, and the ⋯ that stands in it. */
+@utility poster-grid {
+  --posters: 3;
+
+  display: grid;
+  grid-template-columns: repeat(var(--posters), minmax(0, 1fr));
+  gap: 1.25rem 0.75rem;
+
+  [data-posters='large'] & {
+    --posters: 2;
+  }
+
+  [data-posters='small'] & {
+    --posters: 4;
+
+    @media (width < 560px) {
+      row-gap: 0.75rem;
+
+      & [data-card-caption] {
+        display: none;
+      }
+
+      /* No caption for the ⋯ to stand in: a long press opens the sheet, and
+         the keyboard finds the ⋯ at the poster's foot. */
+      & [data-card-menu] > button {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        margin: 0;
+        background: var(--color-canvas);
+
+        &:not(:focus-visible) {
+          opacity: 0;
+          pointer-events: none;
+        }
+      }
+    }
+  }
+
+  @media (width >= 560px) {
+    --posters: 4;
+
+    [data-posters='large'] & {
+      --posters: 3;
+    }
+
+    [data-posters='small'] & {
+      --posters: 5;
+    }
+  }
+
+  @media (width >= 1040px) {
+    --posters: 5;
+
+    [data-posters='large'] & {
+      --posters: 4;
+    }
+
+    [data-posters='small'] & {
+      --posters: 6;
+    }
+  }
+}
+
 /* The One Velvet Rule (#2731): a velvet marked `data-steps-down` takes the
  * secondary's look while another velvet holds the window's foot: an action
  * bar (`bar`, the Cartaz's Enviar) or the Quem já viu? bar on the Session

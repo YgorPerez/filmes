@@ -27,12 +27,15 @@ export function bringOffset(offset: number, view: Span, item: Span) {
  * finds the page where she left it. */
 export function pageFrame() {
   let node: ScrollNode | null = null
+  let last: ScrollNode | null = null
   let offset = 0
   return {
     attach: (next: ScrollNode | null) => {
       node = next
-      // Another screen of the same page starts at its top.
-      if (next) offset = 0
+      // Another screen of the same page starts at its top. The same one,
+      // back from under another page, is where she left it.
+      if (next && next !== last) offset = 0
+      if (next) last = next
     },
     scrolled: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       offset = event.nativeEvent.contentOffset.y
@@ -47,6 +50,18 @@ export function pageFrame() {
           ?.measureInWindow((_, origin) =>
             view.scrollTo({ y: Math.max(0, offset + top - origin - 12) }),
           ),
+      )
+    },
+    /** Scrolls to what `next` says of the offset and of where a part of the
+     * page starts in it. */
+    keep: (target: Measured, next: (offset: number, top: number) => number) => {
+      const view = node
+      if (!view) return
+      target.measureInWindow((_, y) =>
+        view.getNativeScrollRef()?.measureInWindow((_left, origin) => {
+          const to = next(offset, offset + y - origin)
+          if (to !== offset) view.scrollTo({ y: to, animated: false })
+        }),
       )
     },
     top: () => {

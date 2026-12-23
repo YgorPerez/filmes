@@ -71,6 +71,7 @@ import { ListFilterControls, useLearned, TriToggle } from './list-filters'
 import { SeenAndRating } from './seen-and-rating'
 import { ServiceLogo } from './explore-tabs'
 import {
+  DisplayButton,
   ExploreHeader,
   FiltersButton,
   HighlightChips,
@@ -91,7 +92,8 @@ import { sameRead, useCardMarks, type CardSends } from './card-marks'
 import { takeSheet } from './came-from'
 import { CATALOG_SEARCH } from './film-search'
 import { EmptyState } from './ds/notice'
-import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
+import { LoadMore, VirtualGrid } from './ds/virtual-grid'
+import { usePosterGrid, usePosterImage } from './poster-grid'
 import { SkeletonText } from './ds/skeleton'
 import type { MorePages } from './feed'
 
@@ -202,11 +204,7 @@ type QuickMenuProps<S> = {
   /** A line under the choices (the services' source). */
   foot?: ReactNode
   words?: string
-  shortWords?: string
   hrefOf?: (next: S) => string
-  /** From 560px, the menu opens to the chip's left: the chip ends the
-   * line (Ordenar, #1594). */
-  end?: boolean
   /** A narrower chip that gives way to its row, its words cut short
    * rather than wrapping the row (the Grade de sementes's, #1646). */
   dense?: boolean
@@ -217,7 +215,7 @@ type QuickMenuProps<S> = {
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
  * "Tanto faz") is the filter off, so it never counts as on. `words` in
- * place of the chip's own (the order, "Ordenar: Mais votados"). */
+ * place of the chip's own. */
 export function QuickMenu<S = GallerySearch>({
   name,
   choices,
@@ -225,16 +223,14 @@ export function QuickMenu<S = GallerySearch>({
   go,
   foot,
   words,
-  shortWords,
   hrefOf = galleryHref as (next: S) => string,
-  end = false,
   dense = false,
   onPhone,
 }: QuickMenuProps<S>) {
   const on = chosenOf(choices, single)
   if (choices.length === 0) return null
   const size = dense ? 'seat-dense' : 'seat'
-  const text = shortWords ?? words ?? chipWords(name, on, single)
+  const text = words ?? chipWords(name, on, single)
   return (
     <>
       {onPhone && (
@@ -246,9 +242,7 @@ export function QuickMenu<S = GallerySearch>({
         />
       )}
       <Menu
-        label={shortWords ? words : undefined}
         title={name}
-        align={end ? 'end' : 'start'}
         triggerClassName={cx(
           'group',
           buttonClass({
@@ -456,34 +450,22 @@ function SeenToggle({
   )
 }
 
-/** "Ordenar: Mais votados", a button in the filter row (#1543): a menu of
- * links, on the velvet's tint when the order is not the first. */
-function GallerySortMenu({
+/** Ordenar, beside Filtros (#2942). A visitor has no Nota prevista
+ * (#2061). */
+function GalleryDisplay({
   search,
   go,
-  hrefOf,
-  end,
+  hrefOf = galleryHref,
 }: {
   search: GallerySearch
   go?: (next: GallerySearch) => void
   hrefOf?: HrefOf
-  /** It ends its line: the menu opens to its left. */
-  end?: boolean
 }) {
-  const now = search.ordem ?? 'votos'
-  // A visitor has no Nota prevista (#2061).
-  const sorts = useSorts()
   return (
-    <QuickMenu
-      name={GALLERY.sort}
-      single
-      words={GALLERY.sortBy(GALLERY.sorts[now])}
-      shortWords={end ? GALLERY.sorts[now] : undefined}
-      dense={end}
+    <DisplayButton
+      choices={sortChoices(search, useSorts())}
       go={go}
       hrefOf={hrefOf}
-      end={end}
-      choices={sortChoices(search, sorts)}
     />
   )
 }
@@ -680,11 +662,6 @@ function NominateRows({
 // tap on the poster opens the film's sheet over the grid (#990,
 // `FilmSheetHost`).
 
-/** A poster's width on the Galeria's grid (2 columns, 4 from 560px, 5
- * from 1040px), for its `srcset`; the rating mode's grid is the same. */
-export const GALLERY_SIZES =
-  '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 46vw'
-
 /** The address of a title's page (#2713): a mixed grid holds both kinds. */
 const pathOf = (film: { id: string; kind?: 'film' | 'show' }) =>
   titlePath(film.id, film.kind ?? 'film')
@@ -758,6 +735,7 @@ function GalleryPosterLink({
   n,
 }: Omit<GalleryPosterProps, 'anchor'>) {
   const onOpen = useFilmLinkClick(film.id)
+  const sizes = usePosterImage()
   return (
     <AppLink
       href={pathOf(film)}
@@ -772,7 +750,7 @@ function GalleryPosterLink({
         menu
         film={film}
         priority={n === 1}
-        sizes={GALLERY_SIZES}
+        sizes={sizes}
         release={date ? { date, originalTitle } : undefined}
       />
     </AppLink>
@@ -896,8 +874,8 @@ export function useTitleSearch(
 // first half of a 390×844 screen); then the Destaques, a row of chips; then the bar that sticks to
 // the top, with Mais filtros first and the five quick filters, one row
 // that scrolls sideways on the phone (#1558), and the chips of what is
-// on. Ordenar (#1543) sits beside the count, so the first posters come up
-// on a phone's first screen. The filters live in the address, so a filtered
+// on. Ordenar (#2942), beside Filtros, holds the order and the size of the
+// posters. The filters live in the address, so a filtered
 // Galeria is a link, and a change applies at once. Over the covers, the
 // people the search finds; beside the count, Dar notas, and under the
 // Nota prevista order, which films it ranks. The grid grows
@@ -947,17 +925,6 @@ const kindOnly = (search: GallerySearch): Pick<GallerySearch, 'tipo'> =>
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
-
-/** The grid's columns, as its classes lay them out. */
-const COLUMNS: GridColumns = [
-  { from: 0, count: 2 },
-  { from: 560, count: 4 },
-  { from: 1040, count: 5 },
-]
-
-/** A row of cards before it is measured: the 2:3 poster, its lines and
- * the row of actions. */
-const POSTER_ROW = 270
 
 /** "Mais filmes" (or "Mais séries", `more`), or "Procurar mais" when the
  * streaming filter stopped at the reach before the page was full (#559). */
@@ -1010,15 +977,15 @@ const PosterActions = createContext<
 
 function Grid({ films, label, focusOn, onEnd }: GridProps) {
   useFocusPoster(films, focusOn)
+  const grid = usePosterGrid()
   return (
     <VirtualGrid
       items={films}
       keyOf={(film) => film.id}
-      columns={COLUMNS}
-      estimateRow={POSTER_ROW}
+      {...grid}
       onEnd={onEnd}
       label={label}
-      className="relative grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="poster-grid relative"
       renderItem={(film, i) => (
         <GalleryPoster film={film} n={i + 1} anchor={posterAnchor(i + 1)} />
       )}
@@ -1249,7 +1216,7 @@ function PendingResults({ label }: { label: string }) {
         <span className="sr-only">{GALLERY.counting}</span>
         <SkeletonText width="40%" />
       </p>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
+      <div className="poster-grid">
         {Array.from({ length: 9 }, (_, i) => (
           <FinderCardSkeleton key={i} />
         ))}
@@ -1347,8 +1314,8 @@ type CatalogFiltersProps = {
 }
 
 /** Explorar's header (#2715), Dar notas' too: the search with Filtros and
- * the mode's link, then one row of chips (`ExploreHeader`): the kind, the
- * Destaques, the quick filters, Ordenar and what is on. In Dar notas the
+ * Ordenar and the mode's link, then one row of chips (`ExploreHeader`): the
+ * kind, the Destaques, the quick filters and what is on. In Dar notas the
  * Sagas shelf leads the Destaques, and with it open the row has only
  * them. */
 export function CatalogFilters({
@@ -1380,7 +1347,17 @@ export function CatalogFilters({
               <>
                 {!sagas && <GalleryTitleSearch field={field} />}
                 {!sagas && (
-                  <FiltersButton on={filtersOn(search)} onOpen={() => open()} />
+                  <>
+                    <FiltersButton
+                      on={filtersOn(search)}
+                      onOpen={() => open()}
+                    />
+                    <GalleryDisplay
+                      search={search}
+                      go={onSearch}
+                      hrefOf={rating?.hrefOf}
+                    />
+                  </>
                 )}
                 <ModeOf search={search} rating={rating} />
               </>
@@ -1507,9 +1484,6 @@ function catalogRow({
         marks={marks}
         openFacet={openFacet}
       />
-    ),
-    sort: !sagas && (
-      <GallerySortMenu search={search} go={onSearch} hrefOf={rating?.hrefOf} />
     ),
     active: !sagas && band,
   }

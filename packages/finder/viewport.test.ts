@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   catalogLayout,
+  keptOffset,
+  posterGrid,
   pageRoom,
   heroBox,
   insideBars,
@@ -118,4 +120,36 @@ await test("Início's hero is a whole poster on a phone, and never runs under th
     wide: true,
     height: 259,
   })
+})
+
+await test("Explorar's grid starts at three posters a line on a phone, with two and four to choose", () => {
+  const grid = posterGrid(412, false, 'medium')
+  assert.equal(grid.columns, 3)
+  assert.equal(grid.cardWidth, 118)
+  assert.equal(grid.posters, false)
+  assert.equal(posterGrid(412, false, 'large').columns, 2)
+  // Four leave a title no room.
+  const small = posterGrid(360, false, 'small')
+  assert.equal(small.columns, 4)
+  assert.equal(small.posters, true)
+})
+
+await test('a chosen size means the columns that fit the screen', () => {
+  const columns = (width: number, television: boolean) =>
+    (['large', 'medium', 'small'] as const).map(
+      (size) => posterGrid(width, television, size).columns,
+    )
+  assert.deepEqual(columns(844, false), [3, 4, 5])
+  assert.deepEqual(columns(720, true), [3, 4, 5])
+  assert.deepEqual(columns(960, true), [4, 5, 6])
+  assert.equal(posterGrid(720, true, 'small').posters, false)
+})
+
+await test('another number of posters a line keeps the first one she saw', () => {
+  const three = { columns: 3, line: 200 }
+  const four = { columns: 4, line: 100 }
+  // The eighth line of three starts at the 25th poster: the sixth of four.
+  assert.equal(keptOffset(300 + 8 * 200, 300, three, four), 300 + 6 * 100)
+  assert.equal(keptOffset(300 + 8 * 200 + 100, 300, three, four), 950)
+  assert.equal(keptOffset(120, 300, three, four), 120)
 })

@@ -10,10 +10,12 @@ import { highlightVisit } from './catalog-memory'
 import { CardMenu, type Hold } from './card-menu'
 import { TitleCard } from './cinema'
 import { discoveryStatus, type Filters } from './discovery'
-import { ExploreChips, FiltersChip } from './explore-chips'
+import { DisplayChip, ExploreChips, FiltersChip } from './explore-chips'
 import { EXPLORE_WORDS } from './explore-words'
 import { viewerFilters } from './filter-fields'
 import { GridRating } from './grid-rating'
+import { HeldGrid } from './poster-grid'
+import { SORT_FACET } from './filter-facets'
 import { restoreCard, cardLabel, withProgress } from './home'
 import { savedOn, pageKey } from './page-cache'
 import { ResultsSkeleton } from './page-skeleton'
@@ -39,13 +41,13 @@ import { type App } from './use-app'
 export function explorePage(app: App, screen: ShelfScreen, search: Search) {
   const {
     back,
-    cardWidth,
     column,
     discoverFilms,
     liveSearch,
     marks,
     offline,
     openSearch,
+    posters,
     rememberColumn,
     selected,
     setScreen,
@@ -121,7 +123,12 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
   }
   const messages = (
     <>
-      {search.status === 'pending' && <ResultsSkeleton poster={cardWidth} />}
+      {search.status === 'pending' && (
+        <ResultsSkeleton
+          poster={posters.cardWidth}
+          count={2 * posters.columns}
+        />
+      )}
       {search.status === 'short' && (
         <Text className={label}>Digite pelo menos duas letras ou números.</Text>
       )}
@@ -173,6 +180,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       marks={marks}
       tv={device.television}
       inline={inline}
+      dots={!posters.posters}
       select={() => openResult(item)}
       resume={() => playResult(item)}
     >
@@ -222,8 +230,8 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         draft: undefined,
       },
     })
-  // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros
-  // and the quiet Dar notas, then the chip row. No Voltar (Back and the
+  // Explorar's two rows (#2716, spec #2709 D5): the search with Filtros,
+  // Ordenar (#2942) and the quiet Dar notas, then the chip row. No Voltar (Back and the
   // tabs leave), no big heading and no count line over the cards.
   return (
     <>
@@ -274,6 +282,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                     }
                     television={device.television}
                     start={entry === 'focus'}
+                    level
                   />
                 </View>
                 {device.television && (
@@ -298,6 +307,14 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
             onPress={() => editFilters()}
           />
         )}
+        {filters && status && (
+          <DisplayChip
+            sort={search.results?.chrome?.sort}
+            television={device.television}
+            preferred={returned === SORT_FACET}
+            onPress={() => editFilters(SORT_FACET)}
+          />
+        )}
         {filters && rater && !search.status && !filters.destaque && (
           <Choice
             quiet
@@ -309,7 +326,11 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
             onPress={() => (rating ? back() : rate())}
           >
             <Text className={rating ? label : link}>
-              {rating ? 'Concluir' : EXPLORE_WORDS.rate}
+              {rating
+                ? 'Concluir'
+                : device.television
+                  ? EXPLORE_WORDS.rate
+                  : '★'}
             </Text>
           </Choice>
         )}
@@ -403,35 +424,39 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
           </Choice>
         )}
       {messages}
-      <Shelf
-        films={films}
-        grid={(items, render) => items.map(render)}
-        card={(item) =>
-          resultMenu(item, (hold) => (
-            <Choice
-              {...hold}
-              accessibilityLabel={cardLabel(
-                withProgress(item, shelf.unfinished ?? []),
-              )}
-              card
-              width={cardWidth}
-              preferred={
-                device.television &&
-                !highlight &&
-                !returned &&
-                item.id === first?.id &&
-                !unfinished.some((film) => film.id === item.id)
-              }
-              onPress={() => openResult(item)}
-            >
-              <TitleCard
-                menu
-                film={withProgress(item, shelf.unfinished ?? [])}
-              />
-            </Choice>
-          ))
-        }
-      />
+      <HeldGrid columns={posters.columns} count={films.length}>
+        <Shelf
+          films={films}
+          grid={(items, render) => items.map(render)}
+          card={(item) =>
+            resultMenu(item, (hold) => (
+              <Choice
+                {...hold}
+                accessibilityLabel={cardLabel(
+                  withProgress(item, shelf.unfinished ?? []),
+                )}
+                card
+                width={posters.cardWidth}
+                preferred={
+                  device.television &&
+                  !highlight &&
+                  !returned &&
+                  item.id === first?.id &&
+                  !unfinished.some((film) => film.id === item.id)
+                }
+                onPress={() => openResult(item)}
+              >
+                <TitleCard
+                  menu={!posters.posters}
+                  caption={!posters.posters}
+                  lettering
+                  film={withProgress(item, shelf.unfinished ?? [])}
+                />
+              </Choice>
+            ))
+          }
+        />
+      </HeldGrid>
       {search?.results?.next && (
         <Choice
           onPress={() =>

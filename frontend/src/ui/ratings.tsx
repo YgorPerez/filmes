@@ -92,16 +92,11 @@ import { BringTaste } from './install-sheet'
 import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
-import {
-  CatalogFilters,
-  ResultsHeader,
-  Warnings,
-  FOOT,
-  GALLERY_SIZES,
-} from './gallery'
+import { CatalogFilters, ResultsHeader, Warnings, FOOT } from './gallery'
 import { RatingStrip } from './rating-strip'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
+import { usePosterGrid, usePosterImage } from './poster-grid'
 import { FinderCard } from './ds/finder-card'
 import { StarScale } from './ds/star-scale'
 import { Stars } from './ds/stars'
@@ -1175,16 +1170,6 @@ const ratingBack = (view: { person: string; name: string; self: boolean }) =>
 
 type Film = GalleryView['films'][number]
 
-/** The grid's columns, as its classes lay them out (the Galeria's). */
-const RATING_COLUMNS = [
-  { from: 0, count: 2 },
-  { from: 560, count: 4 },
-  { from: 1040, count: 5 },
-]
-
-/** A row of posters before it is measured. */
-const RATING_ROW = 240
-
 const hiddenKey = (person: string) => `filmes-galeria-nao-vi:${person}`
 
 function parseHidden(text: string): string[] {
@@ -1239,6 +1224,7 @@ function Poster({
   onOpen: () => void
 }) {
   const card = { ...film, seen: mark }
+  const sizes = usePosterImage()
   return (
     <div className="flex min-w-0 flex-col">
       <button
@@ -1248,7 +1234,7 @@ function Poster({
         onClick={onOpen}
         className={POSTER_TAP}
       >
-        <FinderCard film={card} sizes={GALLERY_SIZES} open={open} />
+        <FinderCard film={card} sizes={sizes} open={open} />
       </button>
     </div>
   )
@@ -1381,17 +1367,16 @@ function Grid({
   open: Film | null
   onOpen: (film: Film) => void
   onEnd?: () => void
-  /** Pronto's address when the Dono rates for another Pessoa. */
 }) {
+  const grid = usePosterGrid()
   return (
     <VirtualGrid
       items={films}
       keyOf={(film) => film.id}
-      columns={RATING_COLUMNS}
-      estimateRow={RATING_ROW}
+      {...grid}
       onEnd={onEnd}
       label={GALLERY.films}
-      className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="poster-grid"
       renderItem={(film) => (
         <Poster
           film={film}

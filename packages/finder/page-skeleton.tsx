@@ -144,7 +144,13 @@ const SHAPES: Record<
 }
 
 /** Results on their way under Buscar or Explorar: the poster grid. */
-export function ResultsSkeleton({ poster }: { poster: number }) {
+export function ResultsSkeleton({
+  poster,
+  count,
+}: {
+  poster: number
+  count: number
+}) {
   return (
     <View
       accessible
@@ -152,7 +158,7 @@ export function ResultsSkeleton({ poster }: { poster: number }) {
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: true }}
     >
-      <Posters count={6} width={poster} />
+      <Posters count={count} width={poster} />
     </View>
   )
 }

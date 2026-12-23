@@ -40,6 +40,7 @@ import { Segmented } from './ds/segmented'
 import {
   ChipLink,
   ExploreHeader,
+  DisplayButton,
   FiltersButton,
   HighlightChips,
   KindChips,
@@ -461,7 +462,7 @@ const highlighted = (choices: ExploreChrome['highlights']) =>
     return { ...choice, next: destaque ? { destaque } : {} }
   })
 
-/** The row's chips: kinds, Destaques, quick filters and Ordenar. */
+/** The row's chips: kinds, Destaques, quick filters and what is on. */
 function headerRow(
   { filters, page: { groups, chrome }, hrefOf, open }: ExploreHeadProps,
   { search, own, served }: ReturnType<typeof useCasaSearch>,
@@ -493,15 +494,6 @@ function headerRow(
         )}
       </>
     ),
-    sort: chrome?.sort && (
-      <QuickMenu
-        name={EXPLORE_WORDS.sort}
-        words={chrome.sort.text}
-        single
-        choices={chrome.sort.choices}
-        {...served}
-      />
-    ),
     active: band,
   }
 }
@@ -520,6 +512,14 @@ function casaChips(
       ? { ...chip, label: topRated }
       : chip,
   )
+}
+
+function CasaDisplay({
+  sort,
+  ...served
+}: Partial<Pick<ExploreChrome, 'sort'>> &
+  ReturnType<typeof useCasaSearch>['served']) {
+  return sort ? <DisplayButton choices={sort.choices} {...served} /> : null
 }
 
 export function CasaExploreHead(props: ExploreHeadProps) {
@@ -543,6 +543,7 @@ export function CasaExploreHead(props: ExploreHeadProps) {
               {!filters.destaque && (
                 <FiltersButton on={on} onOpen={() => openSheet()} />
               )}
+              <CasaDisplay sort={chrome?.sort} {...casa.served} />
             </>
           }
           row={headerRow(props, casa, band, openSheet)}

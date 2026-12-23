@@ -33,6 +33,9 @@ type CardMenuProps = {
   tv: boolean
   /** The ⋯ stands beside a result, not over a card. */
   inline?: boolean
+  /** Four posters a line have no caption for the ⋯ (#2942): the long press,
+   * which a screen reader offers too, is the way in. */
+  dots?: boolean
   select: () => void
   resume: () => void
   /** None for a profile that cannot mark. */
@@ -63,7 +66,12 @@ function openers() {
   }
 }
 
-export function CardMenu({ inline, children, ...menu }: CardMenuProps) {
+export function CardMenu({
+  inline,
+  dots = true,
+  children,
+  ...menu
+}: CardMenuProps) {
   const { film, tv } = menu
   const [opener] = useState(openers)
   const [open, setOpen] = useState(false)
@@ -101,9 +109,8 @@ export function CardMenu({ inline, children, ...menu }: CardMenuProps) {
   return (
     <View className={inline ? 'flex-row items-center' : 'pb-1'}>
       {inline ? <View className="flex-1">{held}</View> : held}
-      {inline ? (
-        more
-      ) : (
+      {inline && more}
+      {!inline && dots && (
         // Over the card, a button of its own: the room of the poster, then
         // the ⋯ as tall as the caption and clear of the picture. It ends
         // below the card (the box's padding), which is how the D-pad finds it
