@@ -122,7 +122,7 @@ export function useUpdate() {
 }
 
 /** Você's notice as it shows; `WaitingUpdate` runs it. */
-export function UpdateNotice({
+function UpdateNotice({
   busy,
   message,
   update,
