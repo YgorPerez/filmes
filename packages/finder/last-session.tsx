@@ -82,8 +82,11 @@ export function LastSession({
                 {LAST_SESSION.when(last, today)}
               </Text>
               <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-                {last.people.map((person, i) => (
-                  <View key={i} className="flex-row items-center gap-1">
+                {last.people.map((person) => (
+                  <View
+                    key={person.person}
+                    className="flex-row items-center gap-1"
+                  >
                     <Text className="text-body-m text-fg">{person.name}</Text>
                     {person.rating !== undefined ? (
                       <Stars rating={person.rating} />

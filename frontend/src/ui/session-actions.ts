@@ -211,7 +211,7 @@ export const setupState = (step: Step): 'done' | 'skipped' | 'pending' =>
   step.done ? 'done' : step.skipped ? 'skipped' : 'pending'
 
 /** She has a Nota, or an import made Meu gosto done (#1109). */
-export const hasNotas = (setup: Setup) =>
+const hasNotas = (setup: Setup) =>
   setup.ratings > 0 || setup.steps.some((s) => s.step === 'taste' && s.done)
 
 /** The steps the home shows: the connector waits for her Notas (#1109). */

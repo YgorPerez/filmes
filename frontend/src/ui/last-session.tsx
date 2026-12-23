@@ -1,4 +1,8 @@
-import type { HomeAttendee, HomeSessions } from '@filmes/finder/home-sessions'
+import type {
+  HomeAttendee,
+  HomeSession,
+  HomeSessions,
+} from '@filmes/finder/home-sessions'
 import { LAST_SESSION } from '@filmes/finder/home-sessions'
 import {
   feedbackPath,
@@ -27,6 +31,49 @@ function Attendee({ person }: { person: HomeAttendee }) {
   )
 }
 
+/** Ver, Refazer and, while it is missing, Contar como foi. */
+function Actions({ last, today }: { last: HomeSession; today: string | null }) {
+  const secondary = buttonClass({ variant: 'secondary' })
+  const label = (action: string) => LAST_SESSION.label(action, last, today)
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      <AppLink
+        href={sessionPath(last.id)}
+        aria-label={label(LAST_SESSION.see)}
+        className={secondary}
+      >
+        {LAST_SESSION.see}
+      </AppLink>
+      {!last.single && (
+        <ValidatedForm
+          submit={repeatSubmit}
+          action={`${sessionPath(last.id)}/refazer`}
+        >
+          {(busy) => (
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={busy}
+              aria-label={label(LAST_SESSION.again)}
+            >
+              <BusyLabel
+                busy={busy}
+                label={LAST_SESSION.again}
+                pending={LAST_SESSION.asking}
+              />
+            </Button>
+          )}
+        </ValidatedForm>
+      )}
+      {last.state === 'to-tell' && (
+        <AppLink href={feedbackPath(last.id)} className={secondary}>
+          {LAST_SESSION.tell}
+        </AppLink>
+      )}
+    </div>
+  )
+}
+
 /** The last Sessão, the one card at the end of Início (#2944): what they saw,
  * who was there with their stars, then Ver, Refazer and, while it is missing,
  * Contar como foi. The others still to tell are a line under it. */
@@ -34,8 +81,6 @@ export function LastSession({ sessions }: { sessions: HomeSessions }) {
   const { last, today } = sessions
   if (!last) return null
   const waiting = LAST_SESSION.waiting(sessions)
-  const secondary = buttonClass({ variant: 'secondary' })
-  const label = (action: string) => LAST_SESSION.label(action, last, today)
   return (
     <section
       aria-labelledby="ultima-sessao"
@@ -59,47 +104,13 @@ export function LastSession({ sessions }: { sessions: HomeSessions }) {
                 aria-label={LAST_SESSION.people}
                 className="flex flex-wrap gap-x-4 gap-y-1 text-body-m"
               >
-                {last.people.map((person, i) => (
-                  <Attendee key={i} person={person} />
+                {last.people.map((person) => (
+                  <Attendee key={person.person} person={person} />
                 ))}
               </ul>
             </div>
           </div>
-          <div className="flex flex-wrap items-start gap-2">
-            <AppLink
-              href={sessionPath(last.id)}
-              aria-label={label(LAST_SESSION.see)}
-              className={secondary}
-            >
-              {LAST_SESSION.see}
-            </AppLink>
-            {!last.single && (
-              <ValidatedForm
-                submit={repeatSubmit}
-                action={`${sessionPath(last.id)}/refazer`}
-              >
-                {(busy) => (
-                  <Button
-                    type="submit"
-                    variant="secondary"
-                    disabled={busy}
-                    aria-label={label(LAST_SESSION.again)}
-                  >
-                    <BusyLabel
-                      busy={busy}
-                      label={LAST_SESSION.again}
-                      pending={LAST_SESSION.asking}
-                    />
-                  </Button>
-                )}
-              </ValidatedForm>
-            )}
-            {last.state === 'to-tell' && (
-              <AppLink href={feedbackPath(last.id)} className={secondary}>
-                {LAST_SESSION.tell}
-              </AppLink>
-            )}
-          </div>
+          <Actions last={last} today={today} />
         </div>
         {waiting && (
           <AppLink

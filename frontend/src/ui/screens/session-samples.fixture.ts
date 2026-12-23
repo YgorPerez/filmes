@@ -1,4 +1,4 @@
-import type { SessionItem } from '#/platform/sessions'
+import type { SessionItem } from '#/platform/session-item'
 
 // The Sessões the sessions' and the guests' screen stories (#2723) show:
 // Bruno (the Dono) with Iara, one open from tonight and one told.

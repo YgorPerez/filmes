@@ -426,8 +426,8 @@ describe('setup-guide', () => {
         state: 'told',
         film: { title: 'O Farol de Areia', poster: '/tt1.jpg' },
         people: [
-          { name: 'Você', level: 'liked' },
-          { name: 'teo', rating: 8.5 },
+          { person: 'bruno', name: 'Você', level: 'liked' },
+          { person: 'teo', name: 'teo', rating: 8.5 },
         ],
       })
     })

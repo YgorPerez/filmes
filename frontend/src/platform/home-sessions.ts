@@ -9,15 +9,14 @@ import {
   requestToday,
   type BillboardReaction,
   type Engine,
-  type Outcome,
 } from '@filmes/engine'
 import type {
   HomeAttendee,
   HomeSession,
   HomeSessions,
 } from '@filmes/finder/home-sessions'
-import { logEngineError } from './engine'
-import type { SessionItem } from './sessions'
+import { valueOf } from './engine-log'
+import type { SessionItem } from './session-item'
 
 /** What the home asks the engine besides the Sessões: today, the covers and
  * what each one gave the film of a told Sessão. Null when it cannot say. */
@@ -25,13 +24,6 @@ export interface HomeShelf {
   today(): Promise<string | null>
   covers(films: readonly string[]): Promise<Record<string, string | null>>
   reactions(session: string): Promise<readonly BillboardReaction[] | null>
-}
-
-/** The outcome's value, or null (logged) when the engine failed. */
-function valueOf<A>(outcome: Outcome<A>): A | null {
-  if (outcome.exitCode === 0) return outcome.output
-  logEngineError(outcome)
-  return null
 }
 
 export const homeShelf = (engine: Engine): HomeShelf => ({
@@ -69,6 +61,7 @@ function peopleOf(
   return [...hers, ...others].map(({ person, name }) => {
     const given = reactions.find((r) => r.person === person)
     return {
+      person,
       name: person === self ? 'Você' : name,
       // The engine writes a Nota as text, 1 to 10: "8,3".
       ...(given?.rating && { rating: Number(given.rating.replace(',', '.')) }),

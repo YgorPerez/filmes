@@ -1,3 +1,4 @@
+import { sessionFilms } from './session-item'
 import { attendeeSlugs } from './session-selection'
 import { namedVotes, sharedVotingCards } from './session-view'
 import {
@@ -93,7 +94,6 @@ import {
   type SessionLinkView,
   signedSessionLinkPath,
   type LinkPerson,
-  sessionFilms,
 } from './session-link'
 import { fromThisSite, serverEnv } from './server-env'
 import { sessionOwner } from './push'

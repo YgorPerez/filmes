@@ -48,7 +48,10 @@ const NONE: HomeSessions = {
 const TO_TELL: HomeSession = {
   id: '2026-11-17-iara',
   date: '2026-11-17',
-  people: [{ name: 'Ana' }, { name: 'Iara' }],
+  people: [
+    { person: 'ana', name: 'Ana' },
+    { person: 'iara', name: 'Iara' },
+  ],
   film: { title: FULL_SHELF[1]!.title, poster: FULL_SHELF[1]!.poster ?? null },
   state: 'to-tell',
 }
@@ -56,9 +59,9 @@ const TO_TELL: HomeSession = {
 const TOLD: HomeSession = {
   ...TO_TELL,
   people: [
-    { name: 'Ana', rating: 6 },
-    { name: 'Iara', rating: 9 },
-    { name: 'Teo', level: 'liked' },
+    { person: 'ana', name: 'Ana', rating: 6 },
+    { person: 'iara', name: 'Iara', rating: 9 },
+    { person: 'teo', name: 'Teo', level: 'liked' },
   ],
   state: 'told',
 }

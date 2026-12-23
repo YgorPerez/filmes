@@ -9,7 +9,6 @@ import {
   warmSeedGrids,
   type AdminJobs,
   type Engine,
-  type ErrorOutput,
   type Outcome,
   type Vars,
   normalizeEmail,
@@ -18,6 +17,7 @@ import {
   personByLoginSlug,
   type PersonLogin,
 } from '@filmes/engine'
+import { logEngineError } from './engine-log'
 import { requestAccount, serverEnv, timedEngine } from './server-env'
 import { traktConnection } from './trakt'
 
@@ -25,7 +25,7 @@ import { traktConnection } from './trakt'
 // The engine finds her (#464), reading the Pessoas through its `DataStore` on every call, so the app never reads
 // filmes-dados itself. `owners.ts` narrows it to the Donos.
 
-export { normalizeEmail }
+export { logEngineError, normalizeEmail }
 
 /** A Pessoa found by her email. Server only: the email never goes to the
  * browser. */
@@ -253,10 +253,3 @@ export const warmEngine = (): Promise<void> =>
  * the deploy's swap keeps the old container live while the new one warms
  * up (#1798): the warm-up holds the event loop for a minute on the VPS. */
 export const engineWarmed = () => warmed
-
-/** Writes an engine error the Dono cannot fix from the page to the server
- * log (`docker logs`), so whoever runs the server sees why. */
-export function logEngineError(outcome: { output: ErrorOutput }): void {
-  const { code, message } = outcome.output.error
-  console.error(`engine: ${code}: ${message}`)
-}

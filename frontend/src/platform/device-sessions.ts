@@ -25,7 +25,7 @@ import {
 } from '@filmes/finder/session-view'
 import { billboardEditor } from './billboard-actions'
 import { homeSessions, homeShelf } from './home-sessions'
-import { sessionItem } from './sessions'
+import { sessionItem } from './session-item'
 import { sessionInvite } from './session-link'
 import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'

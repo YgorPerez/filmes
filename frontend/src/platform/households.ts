@@ -260,6 +260,7 @@ import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
 import { editBillboard, deviceCriteria } from './billboard-actions'
+import type { SessionPerson } from './session-item'
 import {
   deviceSessionRead,
   deviceSessions,
@@ -293,25 +294,6 @@ import { object } from './is-object'
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
 // it still passes (`editSessionRequest`). Only a Dono among the Presentes edits, and a told Session has no edit. The
 // form's route is `sessionEditAction`, in `sessions.ts`. Server only.
-
-/** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
- * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
-export type SessionPerson = {
-  person: string
-  name: string
-  owner: boolean
-  /** In the new Session form's options only: she has fewer Notas than the
-   * ruler's minimum and the Dono who looks may rate for her (herself, or a
-   * Pessoa who is no Dono), so the form links her to the rating mode
-   * (#571). */
-  ratingMode?: true
-  /** She is a child (#1116): her age today, which turns the child
-   * Restrição on when she is a Presente ("por causa de"). */
-  childAge?: number
-  /** With `childAge`: the year she was born, which says why the age is
-   * what it is ("nasceu em 2017", #1212). */
-  childBirthYear?: number
-}
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
  * first; `toChoose`, only whom she may call as a Presente (#1156): the

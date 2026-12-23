@@ -6,6 +6,7 @@ import { relativeDay } from './dates.ts'
 
 /** Who was there, with what she gave the film once told, 1 to 10. */
 export type HomeAttendee = {
+  person: string
   name: string
   rating?: number
   level?: 'liked' | 'neutral' | 'disliked'
