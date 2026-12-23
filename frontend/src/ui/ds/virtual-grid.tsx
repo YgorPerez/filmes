@@ -350,7 +350,9 @@ export function VirtualGrid<T>({
           <li
             key={keyOf(item)}
             id={itemId?.(index, item)}
-            data-index={rowStart ? index / count : undefined}
+            // Every item says its row: one that started a row before the
+            // columns changed is still measured, as tall as its new row.
+            data-index={Math.floor(index / count)}
             ref={rowStart && hydrated ? measure : undefined}
             className={cx('min-w-0', itemClassName)}
           >

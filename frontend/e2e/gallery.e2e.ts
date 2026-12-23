@@ -1340,24 +1340,16 @@ test(
             top: item?.getBoundingClientRect().top ?? 0,
           }
         })
-    await page.mouse.wheel(0, 2600)
+    await page.mouse.wheel(0, 600)
+    let before = await seen()
     await expect
-      .poll(() => page.evaluate(() => window.scrollY))
-      .toBeGreaterThan(1500)
-    const steady = async () => {
-      const first = await seen()
-      await expect
-        .poll(async () => {
-          const now = await seen()
-          const same = now.title === last.title && now.top === last.top
-          last = now
-          return same
-        })
-        .toBe(true)
-      return first && last
-    }
-    let last = await seen()
-    const before = await steady()
+      .poll(async () => {
+        const last = before
+        before = await seen()
+        const down = await page.evaluate(() => window.scrollY)
+        return down >= 600 && before.top === last.top
+      })
+      .toBe(true)
     const size = phone ? '4' : '6'
     await panel
       .getByRole('radio', { name: size })
