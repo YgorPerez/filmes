@@ -2,8 +2,13 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
@@ -62,6 +67,9 @@ class FailureReportTest {
         val asked = mutableListOf<List<String?>>()
         val sent = mutableListOf<JSONObject>()
         val linksRead = mutableListOf<String>()
+        /** Whether the button takes a text and an image, and what each of its reports is answered. */
+        var words = true
+        var answers = mutableListOf(204)
         override val requests by lazy {
             FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 val req = chain.request()
@@ -73,8 +81,8 @@ class FailureReportTest {
                 val link = req.header("Range") != null
                 if (link) linksRead += req.url.toString()
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture")
-                    .code(if (link) 206 else if (falhas) status else 503)
-                    .body((if (falhas) """{"automatic":$automatic}""" else "x").toResponseBody(
+                    .code(if (link) 206 else if (req.url.queryParameter("botao") != null) answers.removeAt(0) else if (falhas) status else 503)
+                    .body((if (falhas) """{"automatic":$automatic,"words":$words}""" else "x").toResponseBody(
                         if (link) okhttp3.MediaType.Companion.run { "video/x-matroska".toMediaType() } else null)).build()
             }.build(), store)
         }
@@ -279,13 +287,91 @@ class FailureReportTest {
         assertEquals(emptyList<String>(), screen.linksRead)
     }
 
+    private fun sheet() = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+    private fun shown() = sheet().window!!.decorView.allViews.filterIsInstance<TextView>().filter { it.isShown }
+    private fun press(label: String) {
+        shown().single { it.text.toString() == label }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Opções › Relatar problema. */
+    private fun report() {
+        val root = screen.window.decorView
+        root.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+        root.allViews.single { it.tag == "menu:Relatar problema" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun onTheTvOneOkSendsWhatIsPlayingWithNoTyping() {
+        television()
+        screen.automatic = false
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        report()
+        assertEquals("Enviar", (sheet().currentFocus as Button).text)
+        assertTrue(shown().any { it.text == "00:00:12" })
+        press("Enviar")
+        val body = screen.sent.single()
+        assertEquals("""["bruno","iara"]""", body.getJSONArray("watchers").toString())
+        assertFalse(body.has("text") || body.has("image"))
+        val said = body.getJSONObject("report")
+        assertEquals("reported", said.getString("code"))
+        assertEquals("tv", said.getString("client"))
+        assertEquals("tt9000101", said.getString("film"))
+        assertEquals(file, said.getJSONObject("file").getString("id"))
+        assertTrue(shown().any { it.text == "Problema enviado. Obrigado!" })
+        assertEquals("Fechar", (sheet().currentFocus as Button).text)
+        press("Fechar")
+        assertFalse(sheet().isShowing)
+    }
+
+    @Test fun herTextStaysWhenThePhoneTurnsAndWhenItDoesNotArrive() {
+        play()
+        report()
+        shown().filterIsInstance<EditText>().single().setText(" A legenda está adiantada. ")
+        screen.onConfigurationChanged(Configuration(screen.resources.configuration).apply { orientation = Configuration.ORIENTATION_PORTRAIT })
+        screen.answers = mutableListOf(503, 429, 204)
+        press("Enviar")
+        assertTrue(shown().any { it.text == "Não deu para enviar. Confira a conexão e tente de novo." })
+        press("Enviar")
+        assertTrue(shown().any { it.text.startsWith("Você já mandou vários") })
+        press("Enviar")
+        assertEquals(List(3) { "A legenda está adiantada." }, screen.sent.map { it.getString("text") })
+        assertTrue(shown().any { it.text == "Problema enviado. Obrigado!" })
+    }
+
+    @Test fun aChildsReportTakesNoTextAndNoImage() {
+        screen.words = false
+        play()
+        report()
+        assertTrue(shown().none { it is EditText })
+        assertFalse(shown().any { it.text == "Juntar a tela" })
+        assertTrue(shown().any { it.text.startsWith("Vai sem nome.") })
+        press("Enviar")
+        assertFalse(screen.sent.single().has("text"))
+    }
+
+    @Test fun aFailureOnTheScreenKeepsItsOwnCode() {
+        screen.automatic = false
+        play()
+        goOn(4)
+        fail()
+        findNothing()
+        report()
+        press("Enviar")
+        val said = reports().single()
+        assertEquals("media_decoder_init_failed", said.getString("code"))
+        assertEquals(file, said.getJSONObject("file").getString("id"))
+    }
+
     /** An older server knows no device token here. */
     @Test fun anAnswerThatRefusesTheDeviceDoesNotUnpairIt() {
         for (status in listOf(401, 410)) {
             screen.status = status
             screen.requests.failures.leave("fixture", listOf("bruno"))
             assertEquals(FailureReports.Answer.REFUSED,
-                screen.requests.failures.send(screen, "fixture", listOf("bruno"), JSONObject().put("code", "no_source")))
+                screen.requests.failures.post("fixture", listOf("bruno"), JSONObject().put("code", "no_source")))
         }
         assertEquals("fixture", screen.store.deviceToken())
     }

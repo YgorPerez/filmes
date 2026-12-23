@@ -35,6 +35,10 @@
     {
       "key": "settings",
       "label": "Você › Reprodução"
+    },
+    {
+      "key": "report",
+      "label": "Relatar problema"
     }
   ],
   "bar": ["Próximo episódio", "Episódios", "Voz", "Legenda", "Opções"]

@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.content.Context
 import cloud.temestudo.finder.device.BuildConfig
 import android.os.Build
+import android.util.Base64
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -21,6 +22,8 @@ import org.json.JSONObject
  */
 internal class FailureReports(client: OkHttpClient, private val waiting: WaitingFailures) {
     private val http = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+    /** A picture takes longer to leave. */
+    private val pictures = client.newBuilder().callTimeout(60, TimeUnit.SECONDS).build()
     private val links = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
 
     /** `LATER`: it did not reach the server, or the server was not up to it. */
@@ -33,14 +36,20 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
     /** Whether a report about [watchers] may leave on its own: their strip was seen and their switch is on. Throws
      * when nobody said: offline, a server in maintenance, or a network that answers in its place. */
     @Throws(IOException::class)
-    fun leave(bearer: String?, watchers: List<String>): Boolean {
+    fun leave(bearer: String?, watchers: List<String>) = says("automatic", bearer, watchers).also { waiting.leave(watchers, it) }
+
+    /** Whether "Relatar problema" (#2931) takes a text and an image from [watchers]; throws as [leave] does. */
+    @Throws(IOException::class)
+    fun words(bearer: String?, watchers: List<String>) = says("words", bearer, watchers)
+
+    private fun says(what: String, bearer: String?, watchers: List<String>): Boolean {
         val url = "$ORIGIN/api/falhas".toHttpUrl().newBuilder()
             .apply { watchers.forEach { addQueryParameter("quem", it) } }.build()
         return http.newCall(request(url, bearer).build()).execute().use {
             if (it.code == 429 || it.code >= 500) throw IOException("Failure reports unavailable")
-            it.isSuccessful && (runCatching { JSONObject(it.body!!.string()).getBoolean("automatic") }.getOrNull()
+            it.isSuccessful && (runCatching { JSONObject(it.body!!.string()).getBoolean(what) }.getOrNull()
                 ?: throw IOException("Not the server's answer"))
-        }.also { waiting.leave(watchers, it) }
+        }
     }
 
     /** Sends [failure] on its own, if one about [viewers] may leave; it waits when it does not get there (#2935). */
@@ -57,21 +66,24 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
         return answer
     }
 
-    /** Sends [failure] with what this device is. Ask [leave] first, unless she asked to send it. */
-    fun send(context: Context, bearer: String?, watchers: List<String>, failure: JSONObject) =
-        post(bearer, watchers, reportOf(context, failure))
+    /** Sends a whole [report], as [reportOf] made it. Ask [leave] first. */
+    fun post(bearer: String?, watchers: List<String>, report: JSONObject): Answer = try {
+        val status = status(http, "", bearer, watchers, JSONObject().put("report", report))
+        if (status in 200..299) Answer.SENT else if (status == 429 || status >= 500) Answer.LATER else Answer.REFUSED
+    } catch (_: IOException) {
+        Answer.LATER
+    }
 
-    /** Sends a whole [report], as [reportOf] made it. */
-    fun post(bearer: String?, watchers: List<String>, report: JSONObject): Answer {
-        val body = JSONObject().put("watchers", JSONArray(watchers)).put("report", report).toString()
-            .toRequestBody("application/json".toMediaType())
-        return try {
-            http.newCall(request("$ORIGIN/api/falhas".toHttpUrl(), bearer).post(body).build()).execute().use {
-                if (it.isSuccessful) Answer.SENT else if (it.code == 429 || it.code >= 500) Answer.LATER else Answer.REFUSED
-            }
-        } catch (_: IOException) {
-            Answer.LATER
-        }
+    /** Sends one by "Relatar problema" (#2931), whatever her switch says; the answer's status. [image] is a JPEG. It
+     * never waits here: she sees that it did not arrive, and tries again. */
+    @Throws(IOException::class)
+    fun ask(bearer: String?, watchers: List<String>, report: JSONObject, text: String?, image: ByteArray?) =
+        status(pictures, "?botao=1", bearer, watchers, JSONObject().put("report", report).put("text", text)
+            .put("image", image?.let { Base64.encodeToString(it, Base64.NO_WRAP) }))
+
+    private fun status(client: OkHttpClient, query: String, bearer: String?, watchers: List<String>, body: JSONObject): Int {
+        val data = body.put("watchers", JSONArray(watchers)).toString().toRequestBody("application/json".toMediaType())
+        return client.newCall(request("$ORIGIN/api/falhas$query".toHttpUrl(), bearer).post(data).build()).execute().use { it.code }
     }
 
     /** Reads the first byte of a failed file's link (the web's `readLink`). Nothing of the address is in the answer. */

@@ -41,6 +41,7 @@ function Voce({ television }: { television: boolean }) {
           profile: press,
           device: press,
           reports: press,
+          report: press,
           household: press,
           ...(television ? { import: press, site: press } : { account: press }),
         }}

@@ -80,6 +80,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -172,7 +173,8 @@ import { confirmEpisodes, episodeCounts } from './episode-marks'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { receiveFailures } from './failure-report'
-import { appFailures } from './app-failure-report'
+import { appFailures, reportPage } from './app-failure-report'
+import { optionRowLabel } from './player-options'
 import * as Updates from 'expo-updates'
 import { bundleName, routeOf, watchErrors } from './app-errors'
 import version from './app-version.json'
@@ -1936,14 +1938,22 @@ function Finder({ children }: { children: ReactNode }) {
       : [],
   )
   const route = routeOf(segments)
-  useEffect(() => {
-    lookAt({
+  const place = useMemo(
+    () => ({
       route,
       film: /\/(tt\d{7,10})(?:\/|$)/.exec(pathname)?.[1],
       watchers: [...new Set(JSON.parse(people) as string[])],
       guest,
+    }),
+    [route, pathname, people, guest],
+  )
+  useEffect(() => lookAt(place), [place])
+  /** "Relatar problema" (#2931) of the page she is on. */
+  const report = (child?: boolean) =>
+    reportPage((action, body) => device.call(action, body), place, {
+      title: screen.kind === 'shelf' ? screen.film?.title : undefined,
+      child,
     })
-  }, [route, pathname, people, guest])
   const shownPath = screenPath(screen, device.television)
   const written = useRef<string>(undefined)
   // The paths she came through, as the router's stack holds them: a page
@@ -2674,6 +2684,7 @@ function Finder({ children }: { children: ReactNode }) {
               reports: () =>
                 setScreen(reportsOf(shelf.chooser.person, from('reports'))),
             }),
+            report: () => report(),
             ...(home.id && {
               household: () =>
                 administer(home.id!, undefined, from('household')),
@@ -3920,7 +3931,13 @@ function Finder({ children }: { children: ReactNode }) {
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
           : undefined,
     }))
-    if (!device.television || !shell.target) return entries
+    if (!device.television) return entries
+    const problem = {
+      name: optionRowLabel('report'),
+      icon: 'flag',
+      go: () => report(),
+    }
+    if (!shell.target) return [...entries, problem]
     return [
       ...entries,
       {
@@ -3953,6 +3970,7 @@ function Finder({ children }: { children: ReactNode }) {
           )
         },
       },
+      problem,
     ]
   }
   const tvSearch =
@@ -4046,6 +4064,12 @@ function Finder({ children }: { children: ReactNode }) {
               <Text className={body}>Versões e atualizações</Text>
             </Choice>
           )}
+          {/* The TV's rail has it, and Você is a row of it (#2931). */}
+          {!rail && screen.kind !== 'menu' && (
+            <Choice quiet onPress={() => report()}>
+              <Text className={link}>{optionRowLabel('report')}</Text>
+            </Choice>
+          )}
         </View>
       </ScrollView>
     )
@@ -4103,6 +4127,7 @@ function Finder({ children }: { children: ReactNode }) {
           }
           tv={device.television}
           posterWidth={cardWidth}
+          report={report}
           exit={invitation.exit}
         />
       )}

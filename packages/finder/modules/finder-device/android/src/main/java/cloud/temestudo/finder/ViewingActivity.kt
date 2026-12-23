@@ -120,22 +120,53 @@ open class ViewingActivity : Activity() {
     /** Media3 reports an error before the next file is looked for. */
     private var broke: PlaybackException? = null
 
+    /** The failure on the screen: its code, the answer that named its file and the server's status. */
+    private var shownFailure: Triple<String, JSONObject?, Int?>? = null
+    private var problem: ReportSheet? = null
+
     /** The chooser first: the TV follows the switch of who is watching. */
-    private fun viewers(device: String): Viewers {
+    private fun people(): List<String> {
+        download?.let { return listOf(it.person) }
         val audience = handoff?.audience ?: session.getJSONArray("attendees")
-        val people = List(audience.length()) { audience.getString(it) }
-        return Viewers(requests.reporter(device), (listOf(chooser) + people).distinct())
+        return (listOf(chooser) + List(audience.length()) { audience.getString(it) }).distinct()
+    }
+    private fun viewers(device: String) = Viewers(requests.reporter(device), people())
+
+    /** This play, as a report tells it. */
+    private fun described(code: String, status: Int? = null): JSONObject {
+        val at = titleView?.player?.currentPosition ?: media?.positionMs
+        val said = JSONObject().put("operation", "playback").put("code", code).put("status", status)
+            .put("position", at?.div(1000)).put("steps", trace.steps())
+        val item = download
+        if (item == null) {
+            said.put("film", titleId.ifEmpty { null }).put("audio", language.preferred).put("subtitle", media?.subtitleChoice)
+            episode?.report(said)
+        } else {
+            said.put("film", item.show ?: item.id)
+            if (item.show != null) said.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
+        }
+        return said
     }
 
     private fun tellFailure(code: String, data: JSONObject? = playingSource?.data, status: Int? = null, chosen: Pair<String, String>? = null) {
+        shownFailure = Triple(code, data, status)
         val device = token?.takeUnless { revoked } ?: return
-        val at = titleView?.player?.currentPosition ?: media?.positionMs
-        val failure = JSONObject().put("operation", "playback").put("code", code).put("status", status)
-            .put("film", titleId).put("position", at?.div(1000)).put("audio", language.preferred)
-            .put("subtitle", media?.subtitleChoice).put("steps", trace.steps())
-        episode?.report(failure)
+        val failure = described(code, status)
         chosen?.let { (name, value) -> failure.put(name, value) }
         failures.tell(viewers(device), failure, failedFile(data))
+    }
+
+    /** "Relatar problema" (#2931): this play as it is now, with why it failed while that is on the screen. The film
+     * stops there while she writes. */
+    private fun reportProblem() {
+        if (playingNow) overlay.toggle.performClick()
+        val device = token?.takeUnless { revoked }
+        val (code, data, status) = shownFailure?.takeIf { loading.failed } ?: Triple("reported", playingSource?.data, null)
+        val file = failedFile(data)
+        val said = described(code, status).put("file", file?.put("link", failures.link(file.getString("id"))))
+        problem = ReportSheet(this, Problem(requests.failures.reportOf(this, said), download?.title ?: filmTitle, people()) {
+            device?.let(requests::reporter)
+        }, torrentWorker, requests.failures).apply { show() }
     }
 
     /** Reads why the link of [source] failed, before another file takes its place. */
@@ -149,14 +180,10 @@ open class ViewingActivity : Activity() {
     }
 
     /** A Download that does not play: it has no resolver's file and no link to read. */
-    private fun tellDownload(item: Download, error: PlaybackException) {
-        val device = token?.takeUnless { revoked } ?: return
+    private fun tellDownload(error: PlaybackException) {
         val code = mediaCode(error)
         trace.media(cause = code)
-        val failure = JSONObject().put("operation", "playback").put("code", code).put("film", item.show ?: item.id)
-            .put("position", titleView?.player?.currentPosition?.div(1000)).put("steps", trace.steps())
-        if (item.show != null) failure.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
-        failures.tell(Viewers(requests.reporter(device), listOf(item.person)), failure, null)
+        tellFailure(code, null)
     }
 
     /** The alternatives preparing side by side after a failure (#2588). */
@@ -475,7 +502,7 @@ open class ViewingActivity : Activity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (titleView !== view) return
-                tellDownload(current, error)
+                tellDownload(error)
                 loading.message("Não foi possível reproduzir o filme baixado.")
                 showTransport()
             }
@@ -905,7 +932,7 @@ open class ViewingActivity : Activity() {
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
             receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
-            picture = titleView?.let { picture().section(it) })
+            picture = titleView?.let { picture().section(it) }, report = ::reportProblem)
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
@@ -1214,6 +1241,7 @@ open class ViewingActivity : Activity() {
         failures.again()
         lastMedia = "media_error" to null
         lastFailed = null
+        shownFailure = null
     }
 
     private fun countCandidate(data: JSONObject) {
@@ -1556,6 +1584,7 @@ open class ViewingActivity : Activity() {
 
     private fun sourceFailure(response: JSONObject?, from: Int, choice: Int?) {
         recovering = false
+        shownFailure = null
         val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
         val status = response?.optInt("status") ?: 0
         val recovery = PlaybackRecovery.resolver(
@@ -3107,6 +3136,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        problem?.dismiss()
         incoming?.cancel()
         playerDownload?.close()
         flushAppearance()
