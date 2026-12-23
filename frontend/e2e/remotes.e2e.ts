@@ -10,7 +10,7 @@ import {
   setHouseholdLogin,
   setProfilePin,
 } from '@filmes/engine'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { rmSync, writeFileSync } from 'node:fs'
 import {
   connectDevice,
@@ -24,6 +24,7 @@ import {
   engineRun,
   expect,
   loginAsBruno,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -389,12 +390,17 @@ test('a PIN does not stop the phone, which only acts as the remote of the TV', a
   }
 })
 
+async function openRemote(inside: Page | Locator) {
+  const button = inside.getByRole('button', { name: 'Controlar TV' })
+  await reactHydrated(button)
+  await button.click()
+}
 /** The Casa's page with the remote open, connected by the TV's code. */
 async function controlledFromSite(tv: LiveDevice, page: Page) {
   await loginAsBruno(page)
   await page.goto('/casas/casa-do-bruno')
   const panel = page.getByRole('region', { name: 'Finder TV' })
-  await panel.getByRole('button', { name: 'Controlar TV' }).click()
+  await openRemote(panel)
   const { code } = await invite(tv)
   await panel.getByLabel('Código da TV').fill(code)
   await panel.getByRole('button', { name: 'Conectar', exact: true }).click()
@@ -487,7 +493,7 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   // The TV is remembered: no code in the second tab.
   const tab = await page.context().newPage()
   await tab.goto('/casas/casa-do-bruno')
-  await tab.getByRole('button', { name: 'Controlar TV' }).click()
+  await openRemote(tab)
   await expect(
     tab.getByRole('application', { name: 'Setas e OK da TV' }),
   ).toBeVisible()

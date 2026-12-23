@@ -116,9 +116,10 @@ function useKeptFocus(release: () => void) {
       onFocus: () => {
         left.current = false
       },
-      onBlur: ({ currentTarget, relatedTarget }: FocusEvent) => {
+      onBlur: ({ currentTarget, relatedTarget, target }: FocusEvent) => {
         if (currentTarget.contains(relatedTarget)) return
-        left.current = true
+        // Chrome also blurs what was disabled or taken out: nobody left.
+        left.current = target.isConnected && !target.matches(':disabled')
         release()
       },
     },
