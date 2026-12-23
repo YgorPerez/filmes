@@ -28,6 +28,8 @@ import {
   sessionEditBack,
   sessionEditPath,
   type SessionEditRefusal,
+  isSessionEditRefusal,
+  sessionListState,
 } from '#/content/session-request'
 import {
   useEffect,
@@ -52,17 +54,12 @@ import {
   useMarkedAtHydration,
 } from './mutation-submit'
 import {
-  type StepScreenId,
   ADJUST_IDS,
   presentOf,
   requestOf,
   type NightExtras,
   ORIGIN_GROUPS,
-  STEPS,
-  refusalStep,
-  stepLines,
-  REQUEST_STEPS,
-  stepEnter,
+  REQUEST_WORDS,
   askEnter,
   askMore,
   clearRequestDraft,
@@ -84,13 +81,9 @@ import {
   movedSteps,
   presetSummary,
   presetHolds,
-  sessionListState,
   type ChildPerson,
   type YoungestChild,
   youngestPresent,
-  nextOf,
-  previousOf,
-  type Step,
   REQUEST_CHOICES,
   GROUP_PICK,
   withListsOf,
@@ -106,7 +99,7 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
-import { Button, AppLink, BusyLabel, FormButton } from './ds/button'
+import { AppLink, BusyLabel, FormButton } from './ds/button'
 import {
   sessionRequestSubmit,
   sessionPrepareSubmit,
@@ -139,21 +132,20 @@ import {
 } from './adjust'
 import { type Learned, knownLabelIn, listGroups } from './gallery-query'
 import { useLearned } from './list-filters'
-import { RatingElsewhere, SeenAndRating } from './seen-and-rating'
 import { chipMoods } from './household-settings'
 import { HouseholdChips, OnlyOurs } from './film-list'
 import { SessionFrame, SessionCover } from './session-frame'
 import { SaveProgram } from './household'
 import { askPhoneSwipe } from './vote-sides'
-import { InlineIcon, Icon } from './ds/icons'
-import { AttendeeOptions, type PersonAdded, useRedoing } from './session-link'
+import { InlineIcon } from './ds/icons'
+import { AttendeeOptions, type PersonAdded } from './session-link'
 import {
   ChosenFilms,
   PickFilm,
   SessionFilmLookup,
   type ChosenFilm,
 } from './film-lookup'
-import { StepCount, StaleLine } from './preset-fields-form'
+import { PassingCount, StaleLine } from './preset-fields-form'
 import {
   nextTriState,
   type FilterState,
@@ -174,7 +166,6 @@ import {
   type AskGroup,
   type AskPlace,
 } from '@filmes/finder/ask-words'
-import { useRouter } from '@tanstack/react-router'
 import { cx } from './ds/cx'
 import { FoldRow } from './ds/fold-row'
 import { flushSync } from 'react-dom'
@@ -186,7 +177,7 @@ import type { PairwiseLink } from './nominate'
 import type { SessionEditPage } from '#/platform/households'
 import { Switch } from './shadcn/switch'
 
-// The Clima step of Pedir filme and Editar o pedido (#1580, map #1503): one row of Clima chips with three states, a
+// The Clima of Pedir filme and Editar o pedido (#1580, map #1503): one row of Clima chips with three states, a
 // tap puxa (`climas`, the order), a second is nada de (`noMoods`), a third back to normal; and, once a Clima puxa,
 // the switch "Só esses climas", which makes the Climas that puxam `onlyMoods` too. The puxa posts as the checkboxes
 // `climas` always did; nada de and só go in the list filters' Clima group (`sem-climas`, `so-climas`), so the form
@@ -261,7 +252,7 @@ function MoodStep({
     Object.values(filters[GROUP] ?? {}).includes('include'),
   )
   const boxes = useRef<Record<string, HTMLInputElement | null>>({})
-  const { clima } = REQUEST_STEPS
+  const { clima } = REQUEST_WORDS
   const pulled = moods.filter((mood) => states[mood] === 'include')
   const apply = (next: Record<string, TriState>, nextOnly: boolean) => {
     // The puxa's box, as a tap on it: the form hears the change.
@@ -376,73 +367,6 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
 /** A group's title inside the card: a step under a section's. */
 const CHOICE_TITLE = 'font-display text-field-label'
 
-// The screens of Pedir filme step by step (#1480, map #1209): a question per screen with "Passo N de 7", the summary
-// after the last, and the way between them. The screen lives in the address (`?passo=`), so the browser's back goes
-// back one step; in a story or a test, with no router, it lives in the page.
-
-const order = (screen: StepScreenId) =>
-  screen === 'resumo' ? STEPS.length : STEPS.indexOf(screen)
-
-/** Where the flow is, and the way to another screen. `asked` is the
- * address's screen (null with none), `start` the one the page opens on. */
-function useStepFlow(asked: StepScreenId | null, start: StepScreenId) {
-  const router = useRouter({ warn: false }) as
-    | ReturnType<typeof useRouter>
-    | undefined
-  // Without a router, the screen follows `start` until a step is taken:
-  // a draft read once the page is in the browser (#1690) moves it.
-  const [local, setLocal] = useState<StepScreenId | null>(asked)
-  const screen = router ? (asked ?? start) : (local ?? start)
-  const [seen, setSeen] = useState(screen)
-  const [direction, setDirection] = useState<'forward' | 'back' | null>(null)
-  if (seen !== screen) {
-    setDirection(order(screen) < order(seen) ? 'back' : 'forward')
-    setSeen(screen)
-  }
-  const go = (to: StepScreenId) => {
-    if (to === screen) return
-    setLocal(to)
-    if (!router) return
-    const params = new URLSearchParams(window.location.search)
-    params.set('passo', to)
-    void router.navigate({
-      href: `${window.location.pathname}?${params.toString()}`,
-      resetScroll: true,
-    })
-  }
-  useFocusOnMove(screen)
-  return {
-    screen,
-    direction,
-    go,
-    next: () => {
-      const to = nextOf(screen)
-      if (to) go(to)
-    },
-    back: () => {
-      const to = previousOf(screen)
-      if (to) go(to)
-    },
-  }
-}
-
-export type StepFlow = ReturnType<typeof useStepFlow>
-
-/** A screen's question takes the focus once she moves to it, so the
- * screen reader starts there; never on the page's first screen. */
-function useFocusOnMove(screen: StepScreenId) {
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
-    document.getElementById(titleId(screen))?.focus({ preventScroll: true })
-  }, [screen])
-}
-
-const titleId = (screen: StepScreenId) => `passo-${screen}-titulo`
-
 /** Where Pedir filme posts its form ahead of Recomendar (#1583). */
 const PREPARE_PATH = '/sessoes/nova/preparar'
 
@@ -475,200 +399,6 @@ function usePrepare(data: FormData | null) {
       controller.abort()
     }
   }, [data])
-}
-
-/** The place of a screen: seven marks, those done in velvet. */
-function Progress({ n }: { n: number }) {
-  return (
-    <div aria-hidden="true" className="flex gap-1">
-      {STEPS.map((step, index) => (
-        <span
-          key={step}
-          className={cx(
-            'h-1 flex-1 rounded-pill',
-            index < n ? 'bg-brand' : 'bg-line',
-          )}
-        />
-      ))}
-    </div>
-  )
-}
-
-/** A screen's head: its place, the question and the line under it. */
-function StepHead({
-  screen,
-  title,
-  lead,
-}: {
-  screen: StepScreenId
-  title: string
-  lead?: string
-}) {
-  const n = screen === 'resumo' ? STEPS.length : STEPS.indexOf(screen) + 1
-  return (
-    <header className="flex flex-col gap-sm">
-      <p className="text-overline text-fg-2">
-        {screen === 'resumo'
-          ? REQUEST_STEPS.summaryPlace
-          : REQUEST_STEPS.place(n, STEPS.length)}
-      </p>
-      <Progress n={n} />
-      <h1
-        id={titleId(screen)}
-        tabIndex={-1}
-        className={cx(PAGE_TITLE, 'mt-xs focus:outline-none')}
-      >
-        {title}
-      </h1>
-      {lead && <p className="text-body-m text-pretty text-fg-2">{lead}</p>}
-    </header>
-  )
-}
-
-/** One step's screen: the head and its fields. No "Tanto faz" of its own
- * (#1579): Continuar skips the step, and a second tap takes a chip out.
- * Every screen is in the form at once, the others hidden, so each field
- * posts wherever she is; the one shown comes in with the step's move
- * (`.step-screen`, reduced motion: none). */
-function StepScreen({
-  id,
-  flow,
-  title,
-  lead,
-  children,
-}: {
-  id: StepScreenId
-  flow: Pick<StepFlow, 'screen' | 'direction'>
-  title: string
-  lead?: string
-  children: ReactNode
-}) {
-  return (
-    <section
-      id={`passo-${id}`}
-      hidden={flow.screen !== id}
-      aria-labelledby={titleId(id)}
-      data-direction={flow.direction ?? undefined}
-      className="step-screen flex flex-col gap-xl"
-    >
-      <StepHead screen={id} title={title} lead={lead} />
-      {children}
-    </section>
-  )
-}
-
-/** A line of the summary: the step, what she asked or "tanto faz", a
- * button back to its step. */
-function SummaryLine({
-  step,
-  value,
-  onGo,
-}: {
-  step: Step
-  value: string | null
-  onGo: (step: Step) => void
-}) {
-  const { steps, summary, any } = REQUEST_STEPS
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onGo(step)}
-        aria-label={summary.change(steps[step].line, value ?? any)}
-        className="flex min-h-13 w-full cursor-pointer items-center gap-md px-4 py-3 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-      >
-        <span className="w-20 shrink-0 text-meta text-fg-2">
-          {steps[step].line}
-        </span>
-        <span
-          className={cx(
-            'min-w-0 flex-1 text-pretty',
-            value === null ? 'text-fg-2' : 'font-semibold text-fg',
-          )}
-        >
-          {value ?? any.toLowerCase()}
-        </span>
-        <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-      </button>
-    </li>
-  )
-}
-
-const SUMMARY_LIST =
-  'flex flex-col divide-y divide-line overflow-hidden rounded-md border border-line bg-raised'
-
-/** The summary (#1593): first the steps she set, a line each; then
- * `children` ("Salvar como Programa", the edit's words), so they sit above
- * the pinned bar; then the steps left as "tanto faz" folded in one line,
- * "Mais 9 sem escolha". Each line is a button back to its step. */
-function StepSummary({
-  lines,
-  onGo,
-  children,
-}: {
-  lines: Readonly<Record<Step, string | null>>
-  onGo: (step: Step) => void
-  children?: ReactNode
-}) {
-  const set = STEPS.filter((step) => lines[step] !== null)
-  const left = STEPS.filter((step) => lines[step] === null)
-  return (
-    <>
-      {set.length > 0 && (
-        <ul className={SUMMARY_LIST}>
-          {set.map((step) => (
-            <SummaryLine
-              key={step}
-              step={step}
-              value={lines[step]}
-              onGo={onGo}
-            />
-          ))}
-        </ul>
-      )}
-      {children}
-      {left.length > 0 && (
-        <FoldRow summary={REQUEST_STEPS.summary.more(left.length)}>
-          <ul className={SUMMARY_LIST}>
-            {left.map((step) => (
-              <SummaryLine key={step} step={step} value={null} onGo={onGo} />
-            ))}
-          </ul>
-        </FoldRow>
-      )}
-    </>
-  )
-}
-
-/** The bar's ways on a step: Recomendar já (the form's submit, as the
- * summary's Recomendar: one way to open the Session) and Continuar. */
-function StepNav({
-  flow,
-  now,
-}: {
-  flow: Pick<StepFlow, 'screen' | 'next'>
-  /** Recomendar já, the form's submit button. */
-  now: ReactNode
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-sm">
-      {now}
-      <Button type="button" onClick={flow.next} variant="primary">
-        {flow.screen === STEPS[STEPS.length - 1]
-          ? REQUEST_STEPS.toSummary
-          : flow.screen === 'quem'
-            ? 'Ajustar pedido'
-            : REQUEST_STEPS.next}
-      </Button>
-    </div>
-  )
-}
-
-/** The way back of a step's screen, where the page's back link is. */
-function StepBack({ flow }: { flow: Pick<StepFlow, 'back'> }) {
-  return (
-    <ScreenBackLink back={{ onClick: flow.back, label: REQUEST_STEPS.back }} />
-  )
 }
 
 type Asked = Partial<SessionRequestForm>
@@ -802,31 +532,23 @@ function OtherDuration({
 
 type DurationProps = {
   maxDuration: Parameters<typeof inputValue>[0]
-  /** The heading that names the group, in place of its own: the Tempo
-   * step's question (#1480). */
-  labelledBy?: string
+  /** The heading that names the group: its question's. */
+  labelledBy: string
 }
 
 function Duration({ maxDuration, labelledBy }: DurationProps) {
-  const { form } = SESSIONS
   const { field, minutes, typed } = useMinutes(maxDuration)
   const [other, setOther] = useState(
     () =>
       minutes !== '' && !TIME_CHIPS.some((chip) => chip.minutes === minutes),
   )
-  const title = useId()
   return (
     <div
       id="duracao"
       role="group"
-      aria-labelledby={labelledBy ?? title}
+      aria-labelledby={labelledBy}
       className="flex scroll-mt-2xl flex-col gap-sm"
     >
-      {labelledBy === undefined && (
-        <h2 id={title} className={CHOICE_TITLE}>
-          {form.time}
-        </h2>
-      )}
       <TimeChips
         pressed={other ? null : minutes}
         other={timeOf(Number(minutes))}
@@ -858,8 +580,7 @@ function Duration({ maxDuration, labelledBy }: DurationProps) {
   )
 }
 
-/** The Duração mínima (#540), in the Tempo step under the maximum
- * (#1505). */
+/** The Duração mínima (#540), a limit. */
 function MinDuration({
   minDuration,
 }: {
@@ -880,9 +601,16 @@ function MinDuration({
   )
 }
 
-const MIN_RATING_OPTIONS = [
+const withAsked = (offered: readonly number[], asked: number | undefined) =>
+  [...new Set([...offered, ...(asked === undefined ? [] : [asked])])].toSorted(
+    (a, b) => a - b,
+  )
+
+/** The ratings offered; one asked that is not among them (by the chat) is
+ * offered too, as with the votes. */
+const minRatingOptions = (asked: number | undefined) => [
   { value: '', label: SESSIONS.form.minRatingNone },
-  ...MIN_RATINGS.map((rating) => ({
+  ...withAsked(MIN_RATINGS, asked).map((rating) => ({
     value: String(rating),
     label: SESSIONS.form.minRatingChoice(rating),
   })),
@@ -894,12 +622,10 @@ const MIN_VOTES = [10_000, 50_000, 100_000, 500_000]
 
 const minVotesOptions = (asked: number | undefined) => [
   { value: '', label: SESSIONS.form.minVotesNone },
-  ...[...new Set([...MIN_VOTES, ...(asked === undefined ? [] : [asked])])]
-    .toSorted((a, b) => a - b)
-    .map((votes) => ({
-      value: String(votes),
-      label: SESSIONS.form.minVotesChoice(votes),
-    })),
+  ...withAsked(MIN_VOTES, asked).map((votes) => ({
+    value: String(votes),
+    label: SESSIONS.form.minVotesChoice(votes),
+  })),
 ]
 
 /** The Nota mínima and the votes on the IMDb, side by side (#648). */
@@ -910,7 +636,7 @@ function Popularity({ asked }: { asked: Asked }) {
       <SelectField
         name="nota-minima"
         label={form.minRating}
-        options={MIN_RATING_OPTIONS}
+        options={minRatingOptions(asked.minRating)}
         defaultValue={inputValue(asked.minRating) ?? ''}
       />
       <SelectField
@@ -923,7 +649,7 @@ function Popularity({ asked }: { asked: Asked }) {
   )
 }
 
-/** How many films, the Grupo step's first (#1531), with the language an
+/** How many films, the Grupo's first (#1531), with the language an
  * old request rode along with. */
 function ListCount({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
@@ -946,7 +672,7 @@ function ListCount({ asked }: { asked: Asked }) {
   )
 }
 
-/** "Só das nossas listas" (#504), in the Limites step (#1531): the films
+/** "Só das nossas listas" (#504), among the Limites (#1531): the films
  * come from the Presentes' lists, wherever they stream. */
 function ListsOnly({ asked }: { asked: Asked }) {
   return (
@@ -958,7 +684,7 @@ function ListsOnly({ asked }: { asked: Asked }) {
   )
 }
 
-/** The triggers (#1505: in the Limites step, out of Ajustar). */
+/** The triggers (#1505), among the Limites. */
 function Triggers({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
@@ -1044,7 +770,7 @@ function ExactYears({
   }
   return (
     <FoldRow
-      summary={REQUEST_STEPS.exactYear}
+      summary={REQUEST_WORDS.exactYear}
       open={asked.since !== undefined || asked.until !== undefined}
     >
       <YearFields asked={asked} since={since} until={until} onInput={read} />
@@ -1052,7 +778,7 @@ function ExactYears({
   )
 }
 
-/** The Painel's réguas of Pedir filme's Painel step (#1531): every one
+/** The Painel's réguas of Mais ajustes (#1531): every one
  * but Novo ↔ Clássico, which the Década of Gênero e época says now. A
  * request that has it off its default (Editar o pedido, a Casa's Padrões)
  * keeps it, as it came. */
@@ -1099,7 +825,7 @@ function PanelSliders({
  * assistir under the services (#1531): assinatura and grátis count when
  * none is chosen. */
 function OfferTypes({ asked }: { asked: Asked }) {
-  const { gallery } = REQUEST_STEPS
+  const { gallery } = REQUEST_WORDS
   const chosen = new Set(
     (asked.filters?.offerTypes ?? []).map(
       (type) =>
@@ -1134,24 +860,24 @@ function TopRated({ on }: { on: boolean }) {
   return (
     <div className={requestFieldsPills}>
       <Option name="maior-nota" defaultChecked={on}>
-        {REQUEST_STEPS.gallery.topRated}
+        {REQUEST_WORDS.gallery.topRated}
       </Option>
     </div>
   )
 }
 
 const AGE_RATING_OPTIONS = [
-  { value: '', label: REQUEST_STEPS.gallery.ageRatingAny },
+  { value: '', label: REQUEST_WORDS.gallery.ageRatingAny },
   ...SESSION_AGE_RATINGS.map((badge) => ({
     value: badge,
-    label: REQUEST_STEPS.gallery.ageRatingOf(badge),
+    label: REQUEST_WORDS.gallery.ageRatingOf(badge),
   })),
 ]
 
 /** The top 250 and the "Classificação indicativa", the Galeria's
  * "Classificação até" (#1102), in Origem e prêmios (#1531). */
 function OriginExtras({ asked }: { asked: Asked }) {
-  const { gallery } = REQUEST_STEPS
+  const { gallery } = REQUEST_WORDS
   return (
     <div className="flex flex-col gap-lg">
       <TopRated on={asked.filters?.topRated === true} />
@@ -1616,11 +1342,7 @@ function nightOf(
             : null
         : SESSIONS.form.together(people.length)
   // The filters named as the sheet names them (#1239), not "+ 2 filtros".
-  const label = options.lists
-    ? knownLabelIn(
-        listGroups(options.lists, listStateOf(fieldsOf(data), SESSION_PARAMS)),
-      )
-    : undefined
+  const label = labelIn(options.lists, data)
   return {
     who,
     request: requestOf(data, label ? { ...extras, label } : extras),
@@ -1730,7 +1452,7 @@ export function NewSession(props: NewSessionProps) {
               href="/sessoes/nova?limpar=sim"
               className="inline-flex min-h-touch items-center text-link underline"
             >
-              {REQUEST_STEPS.clear}
+              {REQUEST_WORDS.clear}
             </AppLink>
           )}
         </div>
@@ -1903,11 +1625,17 @@ function useRequestPost(
     }
     return refused
   }
-  return { refused, refusals, alert, ...useMutationSubmit(onOpened) }
+  return {
+    refused,
+    refusals,
+    alert,
+    said: refused ? { code: refused, text: SESSIONS.refusals[refused] } : null,
+    ...useMutationSubmit(onOpened),
+  }
 }
 
 /** Who watches: the Casa, its chips and "Chamar mais alguém". The
- * child's age is the Limites step's (#1480). */
+ * child's age is among the Limites (#1480). */
 function Who({
   options,
   asked,
@@ -1919,7 +1647,7 @@ function Who({
   asked: ReturnType<typeof startingFields>
   added: PersonAdded
   busy: string | null
-  /** What filled the steps: a Casa's says so under the Casas (#1556). */
+  /** What filled the request: a Casa's says so under the Casas (#1556). */
   filled?: FormFilled
 }) {
   const households = options.households ?? []
@@ -2012,45 +1740,63 @@ function useRequestForm(props: NewSessionFormProps) {
 
 type RequestForm = ReturnType<typeof useRequestForm>['state']
 
+/** What Mais ajustes needs of Pedir filme's form and of Editar o pedido's:
+ * the fields each starts with, its state, and the groups each asks its own
+ * way. */
+type MoreForm = {
+  options: Pick<RequestOptions, 'sliders' | 'popularTags' | 'lists'>
+  asked: NewSessionAsked
+  data: FormData | null
+  filters: RequestFilters
+  panel: ReturnType<typeof usePanel>
+  /** The films of Parecido com, by name. */
+  similarLabels: readonly string[]
+  ours: OnlyOursChoice
+  /** Só o que temos posts the Casa's services. */
+  sendHousehold?: boolean
+  /** The group open as the page comes. */
+  opened: AskGroup | null
+  refused: Refused
+  similar: ReactNode
+  /** The child's age, among the Limites. */
+  child: ReactNode
+  /** The Regra; Editar o pedido keeps the Session's. */
+  rule?: ReactNode
+}
+
+/** The names of the list filters `data` holds, as the sheet has them. */
+const labelIn = (
+  lists: RequestOptions['lists'],
+  data: FormData,
+  learned?: Learned,
+) =>
+  lists
+    ? knownLabelIn(
+        listGroups(lists, listStateOf(fieldsOf(data), SESSION_PARAMS), learned),
+      )
+    : undefined
+
 /** Mais ajustes as the form holds it now: each group's words, and how
  * many are set. */
-function moreOf(
-  data: FormData | null,
-  options: RequestOptions,
-  state: RequestForm,
-  learned: Learned,
-) {
-  const { asked } = state
-  const household = options.households?.find(
-    (h) => h.household === asked.household && h.services.length > 0,
-  )
-  return data
-    ? askMore(data, {
-        people: options.people,
-        services: (options.services ?? []).map((s) => ({
-          id: s.id,
-          name: s.name ?? null,
-        })),
-        householdServices: household?.services.map(
-          (s) => s.name ?? String(s.id),
-        ),
-        similar: state.similarLabels,
-        panel: movedSteps(
-          withListSize(options.sliders, listSizeOf(data)),
-          state.panel.steps,
-        ),
-        tags: tagsSummary(state.panel.chips.chips),
-        label: options.lists
-          ? knownLabelIn(
-              listGroups(
-                options.lists,
-                listStateOf(fieldsOf(data), SESSION_PARAMS),
-                learned,
-              ),
-            )
-          : undefined,
-      })
-    : null
+function moreOf(form: MoreForm, learned: Learned) {
+  const { data, options, ours, panel } = form
+  if (data === null) return null
+  return askMore(data, {
+    services: (ours.offered ?? []).map((s) => ({
+      id: s.id,
+      name: s.name ?? null,
+    })),
+    householdServices: ours.household?.services.map(
+      (s) => s.name ?? String(s.id),
+    ),
+    similar: form.similarLabels,
+    panel: movedSteps(
+      withListSize(options.sliders, listSizeOf(data)),
+      panel.steps,
+    ),
+    tags: tagsSummary(panel.chips.chips),
+    label: labelIn(options.lists, data, learned),
+  })
 }
 
 /** Runs `leave` as the page is hidden or left, and as the component goes. */
@@ -2121,13 +1867,12 @@ function useDraftSaver(props: NewSessionFormProps) {
   }
 }
 
+/** Why the form did not go, as it says it. */
+type Refused = { code: string; text: string } | null
+
 /** A refusal takes her to its field (#2956): Mais ajustes and the group
  * open over it, the alert beside it, and the field takes the focus. */
-function RefusedPlace({
-  refused,
-}: {
-  refused: SessionRequestRefusal | undefined
-}) {
+function RefusedPlace({ refused }: { refused: string | undefined }) {
   useEffect(() => {
     const at = refused && askRefusal(refused)
     if (!at) return
@@ -2187,21 +1932,17 @@ function NewSessionForm(props: NewSessionFormProps) {
       className={ASK_FORM}
     >
       <EnterSends />
-      {post.refused && !askRefusal(post.refused) && (
-        <div ref={alert}>
-          <Alert>{SESSIONS.refusals[post.refused]}</Alert>
-        </div>
-      )}
+      <RefusedForm alert={alert} refused={post.said} />
       <PostFailed failed={post.failed} />
       {state.filters.fields}
       <Questions form={props} state={state} />
-      <MoreGroups form={props} state={state} />
+      <MoreGroups form={moreFormOf(props, state)} />
       <SaveProgram
         refusal={post.refused}
         saved={props.programSaved}
         busy={post.busy !== null}
       />
-      <StepCount screen="resumo" data={heard.data} />
+      <PassingCount data={heard.data} />
       <RecommendBar
         night={night}
         busy={post.busy}
@@ -2224,10 +1965,26 @@ function RefusedHere({
   refused,
 }: {
   place: AskPlace
-  refused: SessionRequestRefusal | undefined
+  refused: Refused
 }) {
-  if (!refused || askRefusal(refused)?.place !== place) return null
-  return <Alert>{SESSIONS.refusals[refused]}</Alert>
+  if (!refused || askRefusal(refused.code)?.place !== place) return null
+  return <Alert>{refused.text}</Alert>
+}
+
+/** A refusal about no field of the form, over it. */
+function RefusedForm({
+  alert,
+  refused,
+}: {
+  alert: RefObject<HTMLDivElement | null>
+  refused: Refused
+}) {
+  if (!refused || askRefusal(refused.code)) return null
+  return (
+    <div ref={alert}>
+      <Alert>{refused.text}</Alert>
+    </div>
+  )
 }
 
 /** A question of the screen: its title, then its answers. */
@@ -2267,7 +2024,7 @@ function Questions({ form, state }: AskProps) {
       <Question
         id={placeId('quem')}
         title={ASK_FILM.who}
-        refused={<RefusedHere place="quem" refused={post.refused} />}
+        refused={<RefusedHere place="quem" refused={post.said} />}
       >
         <Who
           options={options}
@@ -2290,7 +2047,7 @@ function Questions({ form, state }: AskProps) {
       <Question
         id={placeId('tempo')}
         title={ASK_FILM.time}
-        refused={<RefusedHere place="tempo" refused={post.refused} />}
+        refused={<RefusedHere place="tempo" refused={post.said} />}
       >
         <Duration
           maxDuration={asked.maxDuration}
@@ -2311,10 +2068,10 @@ function RequestShortcuts({ form, state }: AskProps) {
   return (
     <FoldRow
       id={placeId('frase')}
-      summary={REQUEST_STEPS.shortcuts}
+      summary={REQUEST_WORDS.shortcuts}
       open={Boolean(draft?.reading ?? asked.request ?? preset)}
     >
-      <RefusedHere place="frase" refused={post.refused} />
+      <RefusedHere place="frase" refused={post.said} />
       <Sentence
         text={asked.request}
         reading={draft?.reading ?? null}
@@ -2336,21 +2093,38 @@ function RequestShortcuts({ form, state }: AskProps) {
   )
 }
 
+/** Pedir filme's Mais ajustes. */
+const moreFormOf = (
+  form: NewSessionFormProps,
+  state: RequestForm,
+): MoreForm => ({
+  options: form.options,
+  asked: state.asked,
+  data: state.heard.data,
+  filters: state.filters,
+  panel: state.panel,
+  similarLabels: state.similarLabels,
+  ours: oursOf(form.options, state.asked),
+  opened: openGroupOf(form),
+  refused: state.post.said,
+  similar: <SimilarGroup form={form} state={state} />,
+  child: <AskChild options={form.options} state={state} />,
+  rule: <Rule options={form.options} asked={state.asked} />,
+})
+
 /** Mais ajustes (#2956): every other field of the request, in groups that
  * say what they hold, and how many are set in all. They are in the form
  * folded too, so each posts wherever she is. */
-function MoreGroups({ form, state }: AskProps) {
+function MoreGroups({ form }: { form: MoreForm }) {
   // A person the link brought (`?com=`) is named as the filter names her,
   // once her name comes back from the search.
   const { learned } = useLearned(
-    state.heard.data
-      ? listStateOf(fieldsOf(state.heard.data), SESSION_PARAMS)
-      : {},
+    form.data ? listStateOf(fieldsOf(form.data), SESSION_PARAMS) : {},
   )
-  const more = moreOf(state.heard.data, form.options, state, learned)
-  const opened = openGroupOf(form)
+  const more = moreOf(form, learned)
+  const { opened } = form
   const set = more && moreSet(more.set)
-  const groups = useGroups({ form, state })
+  const groups = groupsOf(form)
   return (
     <details
       id="mais-ajustes"
@@ -2372,7 +2146,7 @@ function MoreGroups({ form, state }: AskProps) {
           group={group}
           line={more?.lines[group] ?? null}
           open={opened === group}
-          refused={state.post.refused}
+          refused={form.refused}
         >
           {groups[group]}
         </MoreGroup>
@@ -2402,7 +2176,7 @@ function MoreGroup({
   group: AskGroup
   line: string | null
   open: boolean
-  refused: SessionRequestRefusal | undefined
+  refused: Refused
   children: ReactNode
 }) {
   const id = placeId(group)
@@ -2434,19 +2208,19 @@ function MoreGroup({
 }
 
 /** The fields of each group. */
-function useGroups({ form, state }: AskProps): Record<AskGroup, ReactNode> {
-  const { options } = form
-  const { asked, filters, panel, heard } = state
+function groupsOf(form: MoreForm): Record<AskGroup, ReactNode> {
+  const { options, asked, filters, panel } = form
   return {
-    parecido: <SimilarGroup form={form} state={state} />,
+    parecido: form.similar,
     onde: (
       <Services
         asked={asked}
         filters={filters}
-        choice={oursOf(options, asked)}
+        choice={form.ours}
+        sendHousehold={form.sendHousehold}
       />
     ),
-    limites: <Limits options={options} state={state} />,
+    limites: <Limits asked={asked}>{form.child}</Limits>,
     genero: <GenreAndEra asked={asked} filters={filters} />,
     origem: (
       <>
@@ -2467,7 +2241,7 @@ function useGroups({ form, state }: AskProps): Record<AskGroup, ReactNode> {
     ),
     painel: (
       <PanelSliders
-        sliders={withListSize(options.sliders, listSizeOf(heard.data ?? null))}
+        sliders={withListSize(options.sliders, listSizeOf(form.data))}
         steps={panel.steps}
         onStep={panel.setStep}
       />
@@ -2475,7 +2249,7 @@ function useGroups({ form, state }: AskProps): Record<AskGroup, ReactNode> {
     grupo: (
       <>
         <ListCount asked={asked} />
-        <Rule options={options} asked={asked} />
+        {form.rule}
         <SeriesOrder asked={asked} />
       </>
     ),
@@ -2487,7 +2261,7 @@ function useGroups({ form, state }: AskProps): Record<AskGroup, ReactNode> {
 function FilledBy({ filled }: { filled: FormFilled }) {
   return (
     <p role="status" className="text-body-m text-pretty text-fg-2">
-      {REQUEST_STEPS.filled[filled.by](filled.name)}
+      {REQUEST_WORDS.filled[filled.by](filled.name)}
     </p>
   )
 }
@@ -2510,9 +2284,9 @@ function GenreAndEra({
   )
 }
 
-/** The Limites step's first row: "Só filmes que ninguém viu" (on by
+/** The Limites' first row: "Só filmes que ninguém viu" (on by
  * default; unchecked, the request carries `unseen: false`, #996, #1505), then nada triste, lento
- * or violento; Editar o pedido's too (#1481). */
+ * or violento. */
 function NightNo({ asked }: { asked: NewSessionAsked }) {
   return (
     <div className={pills} ref={controlValues({ [UNSEEN_SHOWN]: 'sim' })}>
@@ -2537,6 +2311,28 @@ function NightNo({ asked }: { asked: NewSessionAsked }) {
  * mínima and the votes, the shortest time, the triggers and Só das nossas
  * listas. */
 function Limits({
+  asked,
+  children,
+}: {
+  asked: NewSessionAsked
+  /** The child's age. */
+  children: ReactNode
+}) {
+  return (
+    <>
+      <NightNo asked={asked} />
+      {children}
+      <Popularity asked={asked} />
+      <MinDuration minDuration={asked.minDuration} />
+      <Triggers asked={asked} />
+      <ListsOnly asked={asked} />
+    </>
+  )
+}
+
+/** Pedir filme's child control (#1276): the chips while a child Programa
+ * holds or the request says an age, else the "por causa de" box. */
+function AskChild({
   options,
   state,
 }: {
@@ -2545,27 +2341,18 @@ function Limits({
 }) {
   const { asked, childUp, childChips } = state
   const { fields } = state.heard
-  return (
-    <>
-      <NightNo asked={asked} />
-      {childChips ? (
-        <ChildAge
-          age={typeof fields.child === 'number' ? fields.child : 0}
-          youngest={youngestPresent(options.people, asked.attendees ?? [])}
-          optional={childUp === null}
-        />
-      ) : (
-        <PresentChild
-          people={options.people}
-          selected={asked.attendees ?? []}
-          off={asked.child === false}
-        />
-      )}
-      <Popularity asked={asked} />
-      <MinDuration minDuration={asked.minDuration} />
-      <Triggers asked={asked} />
-      <ListsOnly asked={asked} />
-    </>
+  return childChips ? (
+    <ChildAge
+      age={typeof fields.child === 'number' ? fields.child : 0}
+      youngest={youngestPresent(options.people, asked.attendees ?? [])}
+      optional={childUp === null}
+    />
+  ) : (
+    <PresentChild
+      people={options.people}
+      selected={asked.attendees ?? []}
+      off={asked.child === false}
+    />
   )
 }
 
@@ -2677,16 +2464,14 @@ function useTodayChoice(
   }
 }
 
-/** The form of Pedir filme and Editar o pedido: it fills `SessionFrame`'s
- * column, so its bar's `mt-auto` reaches the window's foot (#1532). */
-const STEP_FORM = 'flex flex-1 flex-col gap-3xl'
-
-/** Pedir filme's, on the page's one gap. */
+/** The form of Pedir filme and Editar o pedido, on the page's one gap: it
+ * fills `SessionFrame`'s column, so its bar's `mt-auto` reaches the
+ * window's foot (#1532). */
 const ASK_FORM = 'flex flex-1 flex-col gap-section'
 
 /** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
  * Recomendar and Editar o pedido's Salvar (#1166). `sticky` pins it on a
- * long step; `mt-auto`, in a `STEP_FORM`, on a short one (#1532). Its
+ * long form; `mt-auto`, in an `ASK_FORM`, on a short one (#1532). Its
  * ground (`before:`) runs across the window, cut by `SessionFrame`, and
  * its content stays in the column (#2832). */
 const ACTION_BAR =
@@ -2816,23 +2601,33 @@ function useChosenFilms(similar: string | undefined) {
       .filter((id) => id !== '')
       .map((id) => ({ id })),
   )
-  const take = (film: ChosenFilm) =>
+  // Every name seen, the films taken off too: the save bar says them.
+  const [names, setNames] = useState<Readonly<Record<string, string>>>({})
+  const learn = useCallback(
+    (id: string, label: string) =>
+      setNames((now) => (now[id] === label ? now : { ...now, [id]: label })),
+    [],
+  )
+  const take = (film: ChosenFilm) => {
+    if (film.label) learn(film.id, film.label)
     setChosen((films) =>
       films.some((f) => f.id === film.id) ? films : [...films, film],
     )
+  }
   const drop = (id: string) =>
     setChosen((films) => films.filter((f) => f.id !== id))
   const name = useCallback(
-    (id: string, label: string) =>
-      setChosen((films) => films.map((f) => (f.id === id ? { id, label } : f))),
-    [],
+    (id: string, label: string) => {
+      learn(id, label)
+      setChosen((films) => films.map((f) => (f.id === id ? { id, label } : f)))
+    },
+    [learn],
   )
-  return { chosen, take, drop, name }
+  return { chosen, names, take, drop, name }
 }
 
-/** "Parecido com um filme?", the Parecido step's (#1157, #1480): the Catálogo
- * search, then the Grade de sementes, which shows the films taken
- * (#1646). */
+/** "Parecido com um filme?" (#1157, #1480): the Catálogo search, then, in
+ * Pedir filme, the Grade de sementes, which shows the films taken (#1646). */
 function Similar({
   search,
   films,
@@ -2840,7 +2635,7 @@ function Similar({
 }: {
   search: SearchAnswer | null
   films: ReturnType<typeof useChosenFilms>
-  seeds: ReactNode
+  seeds?: ReactNode
 }) {
   const { form } = SESSIONS
   return (
@@ -2861,7 +2656,7 @@ function Similar({
         onLabel={films.name}
         // The grid's "Sua escolha" shows the picks, the search's too: a
         // pick shows once (#1646).
-        shown={false}
+        shown={seeds === undefined}
       />
       {seeds}
     </AdjustSection>
@@ -3100,44 +2895,6 @@ function Services({
   )
 }
 
-function TimeAndServices({
-  flow,
-  asked,
-  filters,
-  choice,
-}: {
-  flow: StepFlow
-  asked: NewSessionAsked
-  filters: RequestFilters
-  choice: OnlyOursChoice
-}) {
-  const { steps } = REQUEST_STEPS
-  return (
-    <>
-      <StepScreen
-        id="tempo"
-        flow={flow}
-        title={steps.tempo.title}
-        lead={steps.tempo.lead}
-      >
-        <Duration
-          maxDuration={asked.maxDuration}
-          labelledBy="passo-tempo-titulo"
-        />
-        <MinDuration minDuration={asked.minDuration} />
-      </StepScreen>
-      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
-        <Services
-          asked={asked}
-          filters={filters}
-          choice={choice}
-          sendHousehold
-        />
-      </StepScreen>
-    </>
-  )
-}
-
 /** One group, as a compact row (#1099): a checkbox with the group's name,
  * its labels and its three tapes side by side; the titles are for the
  * screen reader, which hears the tapes as the group. The whole card is the
@@ -3343,10 +3100,7 @@ export function GroupPickQuestion({
   )
 }
 
-// The Sessão's "Já vi?" and "Classificação" (#1294), the Galeria's block in Ajustar's Filtros: "Só filmes que ninguém
-// viu" as a choice of two (`sem-ja-visto`, with the field that says the form showed it, #996), and the child's
-// rating, or, in Nova Sessão, where the Programa's chips and the "por causa de" box hold the age (#1276), the line
-// that says so, only with a child marked (#1424).
+// Editar o pedido (#372, #2980): Pedir filme's screen, filled with the current request of an open Session.
 
 const CHILD_OPTIONS = [
   { value: '', label: SESSIONS.form.childNone },
@@ -3357,91 +3111,21 @@ const CHILD_OPTIONS = [
   })),
 ]
 
-const UNSEEN_OPTIONS = [
-  { value: 'sim', label: SESSIONS.form.unseenOnly },
-  { value: '', label: SESSIONS.form.unseenToo },
-] as const
+type Page = Exclude<SessionEditPage, string>
 
-type SessionSeenAndRatingProps = {
-  asked: Partial<SessionRequestForm>
-  /** The child's rating is here (Editar o pedido), with the Pessoas the
-   * form offers and the Presentes it starts with, for the "por causa de"
-   * box (#1212); none, it is Nova Sessão's other controls'. */
-  child?: {
-    readonly people: readonly ChildPerson[]
-    readonly attendees: readonly string[]
-  }
-  /** Nova Sessão: whether a child is among the Presentes marked; with
-   * none, its line about the child's rating is left out (#1424). */
-  withChild?: boolean
-  /** Whether "Já viram?" is here: Editar o pedido asks it in the Limites
-   * step (#1505), and keeps only the child's rating in Ajustar. */
-  seen?: boolean
-}
-
-function SessionSeenAndRating({
-  asked,
-  child,
-  withChild = true,
-  seen = true,
-}: SessionSeenAndRatingProps) {
-  const [unseen, setUnseen] = useState<'' | 'sim'>(
-    asked.unseen === false ? '' : 'sim',
-  )
-  const { form } = SESSIONS
-  return (
-    <div
-      className="contents"
-      ref={seen ? controlValues({ [UNSEEN_SHOWN]: 'sim' }) : undefined}
-    >
-      <SeenAndRating
-        seen={
-          seen
-            ? {
-                label: form.seenLabel,
-                name: 'sem-ja-visto',
-                options: UNSEEN_OPTIONS,
-                value: unseen,
-                onChange: setUnseen,
-              }
-            : undefined
-        }
-        rating={
-          child ? (
-            <ChildSelect
-              people={child.people}
-              selected={child.attendees}
-              options={CHILD_OPTIONS}
-              defaultValue={
-                asked.child === undefined || asked.child === false
-                  ? ''
-                  : String(asked.child)
-              }
-            />
-          ) : withChild ? (
-            <RatingElsewhere>{form.ratingByChild}</RatingElsewhere>
-          ) : null
-        }
-      />
-    </div>
-  )
-}
-
-/** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
- * an open Session, filled with its current version (#372), or with a new
- * Session's choices that "Continuar nela" brought (#548). It opens on
- * Pedir filme's first step (#1504), its twelve steps filled (#1531), then
- * the summary, a line per step, each back to its step's screen. Saving posts to
+/** `/sessoes/<id>/pedido`: the Presentes and the request of an open
+ * Session on Pedir filme's one screen (#2980), filled with its current
+ * version (#372), or with a new Session's choices that "Continuar nela"
+ * brought (#548). Filme ou série stays the Session's. Saving posts to
  * `/sessoes/<id>/pedido/enviar`, which redoes the Session with the films
- * that still pass, or comes back here with the refusal in `?erro=`, on
- * the step of its field. `page` is null when the engine cannot run here. */
+ * that still pass, or says the refusal on its field. `page` is null when
+ * the engine cannot run here. */
 export function SessionEditScreen({
   id,
   page,
   refusal,
   note,
   programSaved = false,
-  step,
 }: {
   id: string
   page: SessionEditPage | null
@@ -3450,25 +3134,23 @@ export function SessionEditScreen({
    * a new one fills the form again. */
   note?: string
   programSaved?: boolean
-  /** The screen the address names (`?passo=`). */
-  step?: StepScreenId
 }) {
-  const flow = useStepFlow(
-    step ?? null,
-    refusal ? refusalStep(refusal) : STEPS[0],
-  )
   const form = typeof page === 'object' && page !== null ? page : null
   return (
-    <SessionFrame
-      back={SESSION_EDIT.back}
-      backTo={sessionEditBack(id)}
-      backAction={
-        form && flow.screen !== 'resumo' ? (
-          <StepBack flow={{ back: () => flow.go('resumo') }} />
-        ) : undefined
-      }
-    >
-      {form === null && <h1 className={PAGE_TITLE}>{SESSION_EDIT.title}</h1>}
+    <SessionFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
+      <div className="flex flex-col gap-group">
+        <h1 className={PAGE_TITLE}>{SESSION_EDIT.title}</h1>
+        {form && (
+          <p className="text-body-m text-pretty text-fg-2">
+            {SESSION_EDIT.lead}
+          </p>
+        )}
+        {form?.filled && (
+          <p className="text-pretty text-fg">
+            {SESSION_EDIT.filled(form.filled.words)}
+          </p>
+        )}
+      </div>
       {form === null ? (
         <Alert>{editProblem(page)}</Alert>
       ) : (
@@ -3477,7 +3159,6 @@ export function SessionEditScreen({
           page={form}
           refusal={refusal}
           programSaved={programSaved}
-          flow={flow}
         />
       )}
     </SessionFrame>
@@ -3497,84 +3178,46 @@ function editProblem(page: SessionEditPage | null) {
   }
 }
 
-type Page = Exclude<SessionEditPage, string>
-
-/** The page with the child's age out of the Restrições of "Ajustar" when it is the one
- * "por causa de" says (#1116): the box holds it, checked. */
-const childShown = (page: Page): Page =>
-  page.fields.child !== undefined &&
-  page.fields.child === youngestPresent(page.people, page.attendees)?.age
-    ? { ...page, fields: { ...page.fields, child: undefined } }
-    : page
-
 /** The form's data, read when it comes into the page and at each change
- * of a field: what the summary and the save bar read (#1166). */
+ * of a field (#1166), and the first reading of it: the request as it
+ * came. */
 function useFormData() {
   const [data, setData] = useState<FormData | null>(null)
+  const [first, setFirst] = useState<FormData | null>(null)
   const start = useCallback((form: HTMLFormElement | null) => {
-    if (form) setData(new FormData(form))
+    if (!form) return
+    const opened = new FormData(form)
+    setData(opened)
+    setFirst((now) => now ?? opened)
   }, [])
   const listen = (event: FormEvent<HTMLFormElement>) =>
     setData(new FormData(event.currentTarget))
-  return { data, start, listen, read: setData }
+  return { data, first, start, listen, read: setData }
 }
 
-function SessionEditForm({
-  page,
-  refusal,
-  programSaved,
-  flow,
-}: {
-  page: Page
-  refusal?: SessionEditRefusal
-  programSaved: boolean
-  flow: StepFlow
-}) {
-  const path = sessionEditPath(page.id)
-  const { redoing, onSubmit } = useRedoing()
-  const { data, start, listen, read } = useFormData()
-  return (
-    <MutationForm
-      submit={sessionEditSubmit}
-      values={{ passo: flow.screen, 'presentes-campo': 'sim' }}
-      ref={start}
-      action={`${path}/enviar`}
-      aria-label={SESSION_EDIT.label}
-      className={STEP_FORM}
-      onSubmit={onSubmit}
-      onChange={listen}
-      onKeyDown={stepEnter(flow)}
-    >
-      {/* Enter in a field of the summary saves the edit: the first submit
-          button is the one Enter presses; on a step it goes on. */}
-      <button type="submit" hidden>
-        {SESSION_EDIT.submit}
-      </button>
-      {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
-      {/* The step she posts from: "Salvar como Programa" comes back to it
-          (#1504). */}
-
-      {/* The Presentes too (#548): a field with nobody checked is refused. */}
-
-      <EditFields
-        page={childShown(page)}
-        refusal={refusal}
-        programSaved={programSaved}
-        data={data}
-        onData={read}
-        redoing={redoing}
-        flow={flow}
-      />
-    </MutationForm>
+/** The post in place: a refusal comes back on its field, over the form as
+ * she left it. */
+function useEditPost(id: string, refusal: SessionEditRefusal | undefined) {
+  const { refused, onAnswer, ...rest } = useRefusalInPlace(
+    refusal,
+    refusalOn(isSessionEditRefusal, sessionEditPath(id)),
   )
+  return {
+    refused,
+    ...rest,
+    said: refused
+      ? { code: refused, text: SESSION_EDIT.refusals[refused] }
+      : null,
+    ...useMutationSubmit(onAnswer),
+  }
 }
 
-/** What the form asks now, an item each: who is coming, by name, then the
+/** What the form asks, an item each: who is coming, by name, then the
  * request as the night line says it. */
 const askedOf = (
   data: FormData,
   people: Page['people'],
-  extras: Parameters<typeof requestOf>[1],
+  extras: NightExtras,
 ) => [
   ...presentOf(data).map(
     (slug) => people.find((p) => p.person === slug)?.name ?? slug,
@@ -3592,441 +3235,258 @@ function changedLine(asked: readonly string[], base: readonly string[]) {
   )
 }
 
-/** The save button: the bar's velvet on the summary, the outline beside
- * Continuar on a step (Pedir filme's Recomendar já, #1481). */
-function Save({ redoing, step }: { redoing: boolean; step: boolean }) {
-  return (
-    <SessionButton
-      type="submit"
-      disabled={redoing}
-      variant={step ? 'option' : 'primary'}
-      className={step ? undefined : 'ml-auto shrink-0'}
-    >
-      {SESSION_EDIT.submit}
-    </SessionButton>
+/** The save bar's line: `data` against `first`, the form as it came, both
+ * said with the names the page has now, so a name that arrives late is no
+ * change. The list filters the Cartaz filled in are one (#1221). */
+function useChanged(
+  page: Page,
+  { data, first }: Pick<ReturnType<typeof useFormData>, 'data' | 'first'>,
+  panel: ReturnType<typeof usePanel>,
+  films: ReturnType<typeof useChosenFilms>,
+) {
+  const { fields: asked, filled } = page
+  const [opened] = useState(() => ({
+    steps: movedSteps(page.sliders, panel.steps),
+    tags: tagsSummary(panel.chips.chips),
+  }))
+  if (data === null || first === null) return ''
+  const named = (ids: readonly string[]) =>
+    ids.map((id) => films.names[id] ?? id)
+  const said = (form: FormData, extras: NightExtras) =>
+    askedOf(form, page.people, {
+      ...extras,
+      label: labelIn(page.lists, form),
+    })
+  return changedLine(
+    said(data, {
+      steps: movedSteps(page.sliders, panel.steps),
+      tags: tagsSummary(panel.chips.chips),
+      similar: named(films.chosen.map((film) => film.id)),
+    }),
+    said(
+      filled
+        ? withListsOf(first, {
+            ...asked,
+            // Each one, also when it was none (the wire drops an
+            // undefined field).
+            filters: filled.before.filters,
+            onlyTags: filled.before.onlyTags,
+          })
+        : first,
+      { ...opened, similar: named(asked.similar ?? []) },
+    ),
   )
 }
 
-/** The save bar, pinned to the window's foot as Nova Sessão's Recomendar
- * (#1166): on the summary, a line of what this edit changes so far,
- * against the form as it came (`asked` now, `base` then; both null until
- * the form is read), and Salvar; on a step, Salvar beside Continuar. While
- * it posts, the line says the list is being redone (#1084). */
-function SaveBar({
-  asked,
-  base,
-  redoing,
-  flow,
-}: {
-  asked: readonly string[] | null
-  base: readonly string[] | null
-  redoing: boolean
-  flow: StepFlow
-}) {
-  if (flow.screen !== 'resumo')
-    return (
-      <div data-action-bar="" className={ACTION_BAR}>
-        <StepNav flow={flow} now={<Save redoing={redoing} step />} />
-      </div>
-    )
-  const line = redoing
-    ? SESSIONS.editAttendees.redoing
-    : asked && base
-      ? changedLine(asked, base)
-      : ''
-  return (
-    <div data-action-bar="" className={ACTION_BAR}>
-      <div className="flex flex-wrap items-center gap-md">
-        <p role="status" className={ACTION_BAR_LINE}>
-          {line}
-        </p>
-        <Save redoing={redoing} step={false} />
-      </div>
-    </div>
-  )
+/** Só o que temos of an open Session: its Casa's services, or, asked with
+ * others, the picker with those, so a save keeps them. */
+function editOurs({ ours, fields }: Page): OnlyOursChoice {
+  if (!ours.household || !fields.onlyOurs) return ours
+  const asked = new Set(fields.onlyOurs.services)
+  const theirs = ours.household.services
+  const same =
+    asked.size === theirs.length && theirs.every((s) => asked.has(s.id))
+  return same ? ours : { ...ours, household: null }
 }
 
-/** "Parecido com um filme?", the Parecido step's: the Catálogo search
- * and the films taken. */
-function EditSimilar({ films }: { films: ReturnType<typeof useChosenFilms> }) {
-  const { form } = SESSION_EDIT
+/** The child's age: the box "por causa de" (#1116), and another age beside
+ * it; the age that box says is not said twice. */
+function EditChild({ page }: { page: Page }) {
+  const { people, attendees } = page
+  const { child } = page.fields
+  const boxed = child === youngestPresent(people, attendees)?.age
   return (
-    <AdjustSection id={ADJUST_IDS.similar} title={form.searchFold}>
-      <SessionFilmLookup
-        name="buscar"
-        label={form.searchLabel}
-        answer={null}
-        onPick={films.take}
-        keep
+    <>
+      <PresentChild
+        people={people}
+        selected={attendees}
+        off={child === false}
       />
-      <ChosenFilms
-        name="parecido"
-        label={form.similar}
-        empty={form.similarNone}
-        films={films.chosen}
-        onRemove={films.drop}
-        onLabel={films.name}
+      <ChildSelect
+        people={people}
+        selected={attendees}
+        options={CHILD_OPTIONS}
+        defaultValue={typeof child === 'number' && !boxed ? String(child) : ''}
       />
-    </AdjustSection>
+    </>
   )
 }
 
-type EditFieldsProps = {
-  page: Page
-  refusal: SessionEditRefusal | undefined
-  programSaved: boolean
-  /** The form's data, as it stands; null before the page reads it. */
-  data: FormData | null
-  /** The list filters changed: the form's data with them. */
-  onData: (data: FormData) => void
-  redoing: boolean
-  flow: StepFlow
-}
-
-/** The request's state: the Painel, the films of the Parecido, what the
- * form asks now and what it asked as it came, for the save bar. */
-function useAsked(page: Page, data: FormData | null) {
+/** The form's state: what it holds, the Painel, the films of Parecido com
+ * and the list filters. */
+function useEditForm(page: Page) {
   const asked = page.fields
+  const form = useFormData()
   const panel = usePanel(page.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, page.popularTags),
   )
   const films = useChosenFilms(asked.similar?.join(','))
-  const similarLabels = films.chosen.map((film) => film.label ?? film.id)
-  const extras = {
-    steps: movedSteps(page.sliders, panel.steps),
-    tags: tagsSummary(panel.chips.chips),
-    similar: similarLabels,
-  }
-  const now = data && askedOf(data, page.people, extras)
-  // The form as it came: the first reading of it, before the list
-  // filters the Cartaz filled in, which this edit puts in (#1221).
-  const [base, setBase] = useState<readonly string[] | null>(null)
-  if (base === null && data !== null && now !== null)
-    setBase(
-      page.filled
-        ? askedOf(
-            withListsOf(data, {
-              ...asked,
-              // Each one, also when it was none (the wire drops an
-              // undefined field).
-              filters: page.filled.before.filters,
-              onlyTags: page.filled.before.onlyTags,
-            }),
-            page.people,
-            extras,
-          )
-        : now,
-    )
-  return { panel, films, similarLabels, now, base }
-}
-
-type SessionEditAsked = ReturnType<typeof useAsked>
-
-/** The summary's lines, as the form holds it now: Pedir filme's, with the
- * kind the Session keeps (it is shown, not posted). */
-function useLines(
-  page: Page,
-  data: FormData | null,
-  similar: string[],
-  extras: { panel: readonly string[]; tags: readonly string[] },
-) {
-  const { learned } = useLearned(
-    data ? listStateOf(fieldsOf(data), SESSION_PARAMS) : {},
-  )
-  if (data === null) return null
-  const { household, offered } = page.ours
-  const lines = stepLines(data, {
-    people: page.people,
-    services: (offered ?? []).map((s) => ({ id: s.id, name: s.name ?? null })),
-    householdServices: household?.services.map((s) => s.name ?? String(s.id)),
-    similar,
-    ...extras,
-    label: page.lists
-      ? knownLabelIn(
-          listGroups(
-            page.lists,
-            listStateOf(fieldsOf(data), SESSION_PARAMS),
-            learned,
-          ),
-        )
-      : undefined,
+  const filters = useRequestFilters({
+    lists: page.lists,
+    initial: sessionListState(asked),
+    moods: form.data?.getAll('climas').map(String) ?? asked.moods,
+    onChange: form.read,
   })
-  return {
-    ...lines,
-    tipo: SESSIONS.form.kinds[page.kind === 'show' ? 'serie' : 'filme'],
-  }
+  return { ...form, panel, films, filters }
 }
 
-type SessionEditStepsProps = {
-  page: Page
-  flow: StepFlow
-  filters: RequestFilters
-}
+type EditState = Omit<ReturnType<typeof useEditForm>, 'start'>
 
-/** Quem, Filme ou série (the Session's, read only), Clima, Parecido,
- * Quanto tempo and Onde assistir: Pedir filme's first steps (#1480,
- * #1531), filled. */
-function SessionEditFirstSteps({
+const editMoreOf = (
+  page: Page,
+  state: EditState,
+  refused: Refused,
+): MoreForm => ({
+  options: page,
+  asked: page.fields,
+  data: state.data,
+  filters: state.filters,
+  panel: state.panel,
+  similarLabels: state.films.chosen.map((film) => film.label ?? film.id),
+  ours: editOurs(page),
+  sendHousehold: true,
+  opened: null,
+  refused,
+  similar: (
+    <>
+      <Similar search={null} films={state.films} />
+      <FilterGroups filters={state.filters} ids={['people']} />
+    </>
+  ),
+  child: <EditChild page={page} />,
+})
+
+function SessionEditForm({
   page,
-  flow,
-  filters,
-  films,
-}: SessionEditStepsProps & { films: SessionEditAsked['films'] }) {
+  refusal,
+  programSaved,
+}: {
+  page: Page
+  refusal?: SessionEditRefusal
+  programSaved: boolean
+}) {
+  const path = sessionEditPath(page.id)
+  const { alert, ...post } = useEditPost(page.id, refusal)
+  const { start, ...state } = useEditForm(page)
+  const line = useChanged(page, state, state.panel, state.films)
+  return (
+    <MutationForm
+      submit={sessionEditSubmit}
+      // The Presentes too (#548): a field with nobody checked is refused.
+      values={EDIT_VALUES}
+      ref={start}
+      action={`${path}/enviar`}
+      aria-label={SESSION_EDIT.label}
+      className={ASK_FORM}
+      onSubmit={(event) => {
+        // Enter where a field keeps its own: it never saves (#2956).
+        const { submitter } = event.nativeEvent as SubmitEvent
+        if (submitter?.getAttribute('name') === 'tecla') event.preventDefault()
+        else post.onSubmit(event)
+      }}
+      onChange={state.listen}
+      onKeyDown={askEnter}
+    >
+      <EnterSends />
+      <RefusedForm alert={alert} refused={post.said} />
+      <PostFailed failed={post.failed} />
+      {state.filters.fields}
+      <EditQuestions page={page} state={state} refused={post.said} />
+      <MoreGroups form={editMoreOf(page, state, post.said)} />
+      <SaveProgram
+        refusal={post.refused}
+        saved={programSaved}
+        busy={post.busy !== null}
+      />
+      <PassingCount
+        data={state.data}
+        path={`${path}/contar`}
+        show={page.kind === 'show'}
+      />
+      <SaveBar line={line} busy={post.busy} />
+      <RefusedPlace key={post.refusals} refused={post.refused} />
+    </MutationForm>
+  )
+}
+
+const EDIT_VALUES = { 'presentes-campo': 'sim' }
+
+/** The screen's questions, answered: who, the kind (the Session's, read
+ * only), the Clima, the time and the words. */
+function EditQuestions({
+  page,
+  state,
+  refused,
+}: {
+  page: Page
+  state: EditState
+  refused: Refused
+}) {
   const asked = page.fields
-  const { steps } = REQUEST_STEPS
+  const { filters } = state
   return (
     <>
-      <StepScreen id="quem" flow={flow} title={steps.quem.title}>
-        <AttendeeOptions people={page.people} selected={page.attendees} bare />
-      </StepScreen>
-      <StepScreen id="tipo" flow={flow} title={steps.tipo.title}>
-        <Kind kind={page.kind} fixed />
-      </StepScreen>
-      <StepScreen
-        id="clima"
-        flow={flow}
-        title={steps.clima.title}
-        lead={REQUEST_STEPS.clima.lead(filters.state.moods)}
+      <Question
+        id={placeId('quem')}
+        title={ASK_FILM.who}
+        refused={<RefusedHere place="quem" refused={refused} />}
       >
+        <AttendeeOptions people={page.people} selected={page.attendees} bare />
+      </Question>
+      <Kind kind={page.kind} fixed />
+      <Question id="pedir-clima" title={ASK_FILM.mood}>
         <MoodStep
           moods={chipMoods(page.sliders, page.moods)}
           chosen={asked.moods}
           filters={filters.state}
           onFilters={filters.apply}
         />
-      </StepScreen>
-      <StepScreen
-        id="parecido"
-        flow={flow}
-        title={steps.parecido.title}
-        lead={steps.parecido.lead}
+      </Question>
+      <Question
+        id={placeId('tempo')}
+        title={ASK_FILM.time}
+        refused={<RefusedHere place="tempo" refused={refused} />}
       >
-        <EditSimilar films={films} />
-        <FilterGroups filters={filters} ids={['people']} />
-      </StepScreen>
-      <TimeAndServices
-        flow={flow}
-        asked={asked}
-        filters={filters}
-        choice={page.ours}
-      />
+        <Duration
+          maxDuration={asked.maxDuration}
+          labelledBy={`${placeId('tempo')}-titulo`}
+        />
+      </Question>
+      <div
+        id={placeId('frase')}
+        className="flex scroll-mt-2xl flex-col gap-group"
+      >
+        <RefusedHere place="frase" refused={refused} />
+        <ActionTextField
+          name="pedido"
+          label={SESSION_EDIT.words}
+          hint={SESSION_EDIT.wordsHint}
+          defaultValue={asked.request}
+        />
+      </div>
     </>
   )
 }
 
-/** The Limites, and the Galeria's filters: Gênero e época, Origem e
- * prêmios and Tags (#1531). */
-function SessionEditMiddleSteps({
-  page,
-  flow,
-  filters,
-  panel,
-}: SessionEditStepsProps & { panel: SessionEditAsked['panel'] }) {
-  const asked = page.fields
-  const { steps } = REQUEST_STEPS
+/** The save bar, pinned to the window's foot as Pedir filme's Recomendar
+ * (#1166): what this edit changes so far, or, while it saves, that the
+ * list is being redone (#1084), and Salvar. */
+function SaveBar({ line, busy }: { line: string; busy: string | null }) {
   return (
-    <>
-      <StepScreen
-        id="limites"
-        flow={flow}
-        title={steps.limites.title}
-        lead={steps.limites.lead}
-      >
-        <NightNo asked={asked} />
-        <PresentChild
-          people={page.people}
-          selected={page.attendees}
-          off={asked.child === false}
-        />
-        <SessionSeenAndRating
-          asked={asked}
-          seen={false}
-          child={{ people: page.people, attendees: page.attendees }}
-        />
-        <Popularity asked={asked} />
-        <Triggers asked={asked} />
-        <ListsOnly asked={asked} />
-      </StepScreen>
-      <StepScreen
-        id="genero"
-        flow={flow}
-        title={steps.genero.title}
-        lead={steps.genero.lead}
-      >
-        <GenreAndEra asked={asked} filters={filters} />
-      </StepScreen>
-      <StepScreen
-        id="origem"
-        flow={flow}
-        title={steps.origem.title}
-        lead={steps.origem.lead}
-      >
-        <FilterGroups filters={filters} ids={ORIGIN_GROUPS} />
-        <OriginExtras asked={asked} />
-      </StepScreen>
-      <StepScreen
-        id="tags"
-        flow={flow}
-        title={steps.tags.title}
-        lead={steps.tags.lead}
-      >
-        <TagPicker
-          popular={page.popularTags}
-          chips={panel.chips}
-          search={searchTagsFor}
-          hint={TAG_PICKER.stepHint}
-        />
-        <FilterGroups filters={filters} ids={['tags']} />
-      </StepScreen>
-    </>
-  )
-}
-
-/** The Painel without Novo ↔ Clássico, and the Grupo: how many films and
- * the Série na ordem (#1531). */
-function SessionEditLastSteps({
-  page,
-  flow,
-  panel,
-  data,
-}: Omit<SessionEditStepsProps, 'filters'> & {
-  panel: SessionEditAsked['panel']
-  data: FormData | null
-}) {
-  const asked = page.fields
-  const { steps } = REQUEST_STEPS
-  return (
-    <>
-      <StepScreen
-        id="painel"
-        flow={flow}
-        title={steps.painel.title}
-        lead={steps.painel.lead}
-      >
-        <PanelSliders
-          sliders={withListSize(page.sliders, listSizeOf(data))}
-          steps={panel.steps}
-          onStep={panel.setStep}
-        />
-      </StepScreen>
-      <StepScreen
-        id="grupo"
-        flow={flow}
-        title={steps.grupo.title}
-        lead={steps.grupo.lead}
-      >
-        <ListCount asked={asked} />
-        <SeriesOrder asked={asked} />
-      </StepScreen>
-    </>
-  )
-}
-
-/** The summary: the line the Cartaz's words filled, the steps she set,
- * the words and "Salvar como Programa", then the steps left folded. */
-function Summary({
-  page,
-  flow,
-  lines,
-  save,
-}: {
-  page: Page
-  flow: StepFlow
-  lines: ReturnType<typeof useLines>
-  save: ReactNode
-}) {
-  // The words and "Salvar como Programa" after the steps she set, above
-  // the pinned bar (#1593).
-  const words = (
-    <ActionTextField
-      name="pedido"
-      label={SESSION_EDIT.words}
-      hint={SESSION_EDIT.wordsHint}
-      defaultValue={page.fields.request}
-    />
-  )
-  return (
-    <StepScreen
-      id="resumo"
-      flow={flow}
-      title={SESSION_EDIT.title}
-      lead={SESSION_EDIT.lead}
-    >
-      {page.filled && (
-        <p className="text-pretty text-fg">
-          {SESSION_EDIT.filled(page.filled.words)}
+    <div data-action-bar="" className={ACTION_BAR}>
+      <div className="flex flex-wrap items-center gap-md">
+        <p role="status" className={ACTION_BAR_LINE}>
+          {busy === '' ? SESSIONS.editAttendees.redoing : line}
         </p>
-      )}
-      {lines ? (
-        <StepSummary lines={lines} onGo={flow.go}>
-          {words}
-          {save}
-        </StepSummary>
-      ) : (
-        <>
-          {words}
-          {save}
-        </>
-      )}
-    </StepScreen>
-  )
-}
-
-/** The request as Pedir filme's twelve steps (#1480, #1531), each filled,
- * then the summary; and the save bar. */
-function EditFields({
-  page,
-  refusal,
-  programSaved,
-  data,
-  onData,
-  redoing,
-  flow,
-}: EditFieldsProps) {
-  const asked = page.fields
-  const { panel, films, similarLabels, now, base } = useAsked(page, data)
-  const lines = useLines(page, data, similarLabels, {
-    panel: movedSteps(
-      withListSize(page.sliders, listSizeOf(data)),
-      panel.steps,
-    ),
-    tags: tagsSummary(panel.chips.chips),
-  })
-  const filters = useRequestFilters({
-    lists: page.lists,
-    initial: sessionListState(asked),
-    moods: data?.getAll('climas').map(String) ?? asked.moods ?? [],
-    onChange: onData,
-  })
-  return (
-    <>
-      {filters.fields}
-      <SessionEditFirstSteps
-        page={page}
-        flow={flow}
-        filters={filters}
-        films={films}
-      />
-      <SessionEditMiddleSteps
-        page={page}
-        flow={flow}
-        filters={filters}
-        panel={panel}
-      />
-      <SessionEditLastSteps page={page} flow={flow} panel={panel} data={data} />
-      <Summary
-        page={page}
-        flow={flow}
-        lines={lines}
-        save={<SaveProgram refusal={refusal} saved={programSaved} />}
-      />
-      <StepCount
-        screen={flow.screen}
-        data={data}
-        path={`${sessionEditPath(page.id)}/contar`}
-        show={page.kind === 'show'}
-      />
-      <SaveBar asked={now} base={base} redoing={redoing} flow={flow} />
-    </>
+        <SessionButton
+          type="submit"
+          disabled={busy !== null}
+          variant="primary"
+          className="ml-auto shrink-0"
+        >
+          {SESSION_EDIT.submit}
+        </SessionButton>
+      </div>
+    </div>
   )
 }

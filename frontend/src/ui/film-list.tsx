@@ -1937,7 +1937,7 @@ export function HouseholdChips({
   )
 }
 
-// Só o que temos (#500) on Nova Sessão and on the edit form: the Onde step opens on a two-way choice, "Tanto faz | Só
+// Só o que temos (#500) on Nova Sessão and on the edit form: Onde assistir opens on a two-way choice, "Tanto faz | Só
 // o que temos" (#1581), Tanto faz picked unless the request already asks Só o que temos (a Casa's Padrões, a draft).
 // The radios are `so-o-que-temos`, `sim` or `nao`. With a Casa that has Serviços, the line under it names them and
 // they are what the Session asks for: Nova Sessão leaves them to the engine, which takes the Casa's when the Session

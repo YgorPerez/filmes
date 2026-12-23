@@ -567,14 +567,6 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
   }
 }
 
-/** The step of Editar o pedido the form was posted from (`passo`, #1504), as
- * a query parameter to come back to it; none without one. The page's route
- * checks the step. */
-function stepParam(form: RequestCommand['data']): string {
-  const step = form.step?.trim() || undefined
-  return step && /^[a-z]+$/.test(step) ? `&passo=${step}` : ''
-}
-
 /** Back to Pedir filme with the note `token`: a Casa, a Programa or "Ler"
  * fill the form. */
 const backToForm = (token: string | undefined): Result =>
@@ -593,10 +585,8 @@ async function saveProgramAndBack(
 ): Promise<Result> {
   const draft = draftOf(form)
   const token = notes.remember({ warnings: [], addition: null, form: draft })
-  // Saved, back on the step it was saved from (#1504); a refusal opens
-  // the step of its field.
-  const back = (query: string, step = '') =>
-    destination(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
+  const back = (query: string) =>
+    destination(`${path}?${query}${token ? `&nota=${token}` : ''}`)
   const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(`erro=${parsed.refused}`)
   const refused = await saveProgramFrom(
@@ -606,7 +596,7 @@ async function saveProgramAndBack(
     programs,
   )
   return refused === null
-    ? back('programa=salvo', stepParam(form))
+    ? back('programa=salvo')
     : back(`erro=${refused}`)
 }
 

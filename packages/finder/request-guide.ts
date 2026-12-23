@@ -140,6 +140,32 @@ export function requestGroups(
   ]
 }
 
+/** The current request of a Sessão, as Editar o pedido reads it (#2980):
+ * the form's fields, and the names of the values the guide does not list. */
+export type AskedRequest = {
+  version: number
+  fields: Record<string, string[]>
+  labels: Record<string, string>
+  words?: string
+}
+
+/** The picks the screen starts with, for the request `asked`. */
+export function picksOf(guide: RequestGuide, asked: AskedRequest): Picks {
+  const { fields, labels } = asked
+  const pick = (options: Option[]) => (value: string) =>
+    options.find((o) => o.value === value) ?? {
+      value,
+      label: labels[value] ?? value,
+    }
+  const picks: Picks = {}
+  for (const { key, exclude, options } of requestGroups(guide, []))
+    for (const name of exclude ? [key, exclude] : [key]) {
+      const values = fields[name]
+      if (values?.length) picks[name] = values.map(pick(options))
+    }
+  return picks
+}
+
 export function guideFields(picks: Picks) {
   const fields: Record<string, string[]> = {}
   for (const [key, items] of Object.entries(picks)) {
@@ -191,15 +217,14 @@ const PLACES: Readonly<Record<AskGroup, readonly string[]>> = {
 }
 
 export type AskFields = {
-  key: AskGroup | 'pedido'
+  key: AskGroup
   title: string
   fields: RequestGroup[]
 }
 
 /** Mais ajustes (#2956): the fields Pedir filme does not ask on its screen,
- * in the groups of the site. Editar o pedido (`editing`) has no screen of
- * its own yet (#2980), so its Clima and time come first, and what an open
- * Sessão cannot change stays out. */
+ * in the groups of the site. An open Sessão keeps its Regra, so Editar o
+ * pedido (`editing`) leaves it out. */
 export function askGroups(
   guide: RequestGuide,
   people: Option[],
@@ -208,7 +233,7 @@ export function askGroups(
   const all = new Map(requestGroups(guide, people).map((g) => [g.key, g]))
   const moods = all.get(SESSION_PARAMS.moods.include)
   // The screen's Clima already refuses one on its second tap.
-  if (moods && !editing)
+  if (moods)
     all.set(moods.key, {
       ...moods,
       title: 'Só de um Clima',
@@ -219,15 +244,6 @@ export function askGroups(
     keys.flatMap((key) => all.get(key) ?? [])
   const rulers = [...all.keys()].filter((key) => key.startsWith('painel-'))
   return [
-    ...(editing
-      ? [
-          {
-            key: 'pedido' as const,
-            title: 'Clima e tempo',
-            fields: held(['climas', 'duracao']),
-          },
-        ]
-      : []),
     ...ASK_GROUPS.map((key) => ({
       key,
       title: ASK_FILM.groups[key],

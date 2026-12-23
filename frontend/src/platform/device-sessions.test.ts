@@ -5,9 +5,17 @@ import {
   personCreate,
   personRate,
   recommendSession,
+  sessionRequestEditDraft,
   watchlistAdd,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
+import {
+  guideFields,
+  picksOf,
+  type AskedRequest,
+  type Picks,
+  type RequestGuide,
+} from '@filmes/finder/request-guide'
 import type { SessionView } from '@filmes/finder/session-view'
 import type { TellForm } from '@filmes/finder/tell'
 import {
@@ -645,6 +653,151 @@ test('Editar pedido keeps the Casa roster and existing criteria while applying t
   expect(after.request).toContain('2h30')
   expect(after.cards).toHaveLength(1)
   expect((await call('sessao-editar', change)).status).toBe(400)
+})
+
+/** Editar o pedido as the app opens it (#2980): the current request as its
+ * picks, and Salvar, which sends them all. */
+async function requestEditor(fixture: Fixture, asked: object) {
+  const casa = await casaSessions(fixture)
+  const { call, engine, read } = casa
+  const opened = await call('sessao', {
+    attendees: ['bruno', 'iara'],
+    ...asked,
+  })
+  const { session } = (await opened.json()) as { session: string }
+  const guide = (await (
+    await call('sessao', { guide: true })
+  ).json()) as RequestGuide
+  const profile = { session, person: 'bruno' }
+  const open = async () => {
+    const form = (await (
+      await call('sessao-editar', { ...profile, form: true })
+    ).json()) as AskedRequest
+    return { form, picks: picksOf(guide, form) }
+  }
+  const save = async (
+    { form }: Awaited<ReturnType<typeof open>>,
+    picks: Picks,
+    words = form.words,
+  ) =>
+    (
+      await call('sessao-editar', {
+        ...profile,
+        version: form.version,
+        whole: true,
+        guide: guideFields(picks),
+        ...(words && { request: words }),
+      })
+    ).json() as Promise<object>
+  const draft = async () => {
+    const now = await engine.run(sessionRequestEditDraft(session))
+    if (now.exitCode !== 0) throw new Error('draft')
+    // The size of a list that came short is how many films it has.
+    const { count: _count, ...request } = now.output
+    return request
+  }
+  return { ...casa, call, read, profile, open, save, draft }
+}
+
+test('Editar o pedido opened and saved with no change keeps every value (#2980)', async () => {
+  const { open, save, draft } = await requestEditor(useFixture(), {
+    request: 'algo leve',
+    guide: {
+      climas: ['leve', 'pra rir'],
+      'so-climas': ['leve'],
+      'sem-climas': ['tenso'],
+      parecido: ['tt9000101'],
+      duracao: ['155'],
+      'duracao-min': ['30'],
+      crianca: ['12'],
+      'sem-lento': ['sim'],
+      'sem-tristeza': ['sim'],
+      'sem-violencia': ['sim'],
+      gatilhos: ['morte de animal'],
+      'sem-ja-visto-campo': ['sim'],
+      serie: ['todos'],
+      desde: ['1950'],
+      ate: ['2025'],
+      'votos-minimos': ['1500'],
+      'nota-minima': ['7.5'],
+      classificacao: ['14'],
+      'so-o-que-temos': ['sim'],
+      servico: ['8', '119'],
+      streaming: ['8'],
+      oferta: ['assinatura', 'aluguel'],
+      genero: ['Comedy'],
+      'sem-genero': ['Horror'],
+      'sem-decada': ['1960'],
+      'sem-pais': ['Q155'],
+      com: ['Q9000001'],
+      'sem-com': ['Q9000002'],
+      'painel-era': ['2'],
+      'painel-discovery': ['4'],
+    },
+  })
+  const before = await draft()
+  expect(before).toMatchObject({
+    moods: ['leve', 'pra rir'],
+    onlyMoods: ['leve'],
+    noMoods: ['tenso'],
+    similar: ['tt9000101'],
+    maxDuration: 155,
+    minDuration: 30,
+    child: 12,
+    unseen: false,
+    seriesOrder: 'all',
+    minVotes: 1500,
+    minRating: 7.5,
+    withPeople: ['Q9000001'],
+    onlyOurs: { services: [8, 119] },
+    panel: { era: 2, discovery: 4 },
+    filters: {
+      maxAgeRating: '14',
+      offerTypes: ['subscription', 'rent'],
+      include: { genres: ['Comedy'], services: [8] },
+    },
+  })
+  const opened = await open()
+  // Named, not coded: the film and the people the guide does not list.
+  expect(opened.picks.parecido![0]!.label).not.toMatch(/^tt/u)
+  expect(opened.picks.com![0]!.label).not.toMatch(/^Q/u)
+  expect(await save(opened, opened.picks)).toEqual({ ok: true })
+  expect(await draft()).toEqual(before)
+})
+
+test('Editar o pedido takes off what the screen no longer holds, reads new words, and says a refusal by its field (#2980)', async () => {
+  const { open, save, draft, call, profile } = await requestEditor(
+    useFixture(),
+    { request: 'algo leve', guide: { duracao: ['150'], quantos: ['3'] } },
+  )
+  const first = await open()
+  expect(first.form.words).toBe('algo leve')
+  expect(first.picks.climas).toMatchObject([{ value: 'leve' }])
+  // The words stay and are not read again: the Clima she took off is off.
+  const two = [{ value: '120', label: '2h' }]
+  expect(
+    await save(first, { ...first.picks, climas: [], duracao: two }),
+  ).toEqual({ ok: true })
+  expect(await draft()).toMatchObject({
+    request: 'algo leve',
+    moods: [],
+    maxDuration: 120,
+  })
+  const second = await open()
+  expect(await save(second, second.picks, 'algo tenso')).toEqual({ ok: true })
+  const after = await draft()
+  expect(after).toMatchObject({ moods: ['tenso'], maxDuration: 120 })
+  const third = await open()
+  const years = [{ value: '99', label: '99' }]
+  expect(await save(third, { ...third.picks, desde: years })).toEqual({
+    error: 'anos',
+  })
+  expect(await draft()).toEqual(after)
+  // Only the Dono who may edit reads it.
+  expect(
+    (await call('sessao-editar', { ...profile, person: 'iara', form: true }))
+      .status,
+  ).toBe(400)
 })
 
 test("a group's row says the chooser's list, and only for one of the group (#2841)", async () => {
