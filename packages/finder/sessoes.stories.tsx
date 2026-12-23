@@ -118,7 +118,8 @@ export const Phone = { ...phone, render: () => <Sessoes television={false} /> }
 type Play = { userEvent: { click: (element: Element) => Promise<void> } }
 
 const buttons = () => [...document.querySelectorAll('[role=button]')]
-const nameOf = (node: Element) => node.getAttribute('aria-label') ?? ''
+const nameOf = (node: Element) =>
+  node.getAttribute('aria-label') ?? node.textContent ?? ''
 
 /** A button whose name starts with `words`, once it is on the page. */
 async function button(words: string) {
