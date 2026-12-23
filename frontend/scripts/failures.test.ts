@@ -186,8 +186,20 @@ test('nothing new says so by its exit code; something new comes by number, with 
   expect(exit).toBe(0)
   expect(out).not.toMatch(/no_source|media/)
   expect((JSON.parse(out) as { new: object[] }).new).toEqual([
-    { failure: two.failure, state: 'new', count: 3, accounts: 2 },
-    { failure: one.failure, state: 'new', count: 1, accounts: 1 },
+    {
+      failure: two.failure,
+      state: 'new',
+      count: 3,
+      accounts: 2,
+      vouched: true,
+    },
+    {
+      failure: one.failure,
+      state: 'new',
+      count: 1,
+      accounts: 1,
+      vouched: true,
+    },
   ])
 
   await p.run('state', String(two.failure), 'investigating')

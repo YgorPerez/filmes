@@ -16,8 +16,14 @@ async function clone() {
     await workspace.git('add', '-A')
     const tree = await workspace.git('write-tree')
     return workspace.git(
-      ...['-c', 'user.name=a', '-c', 'user.email=a@example.org'],
-      ...['commit-tree', tree, '-m', 'x'],
+      '-c',
+      'user.name=a',
+      '-c',
+      'user.email=a@example.org',
+      'commit-tree',
+      tree,
+      '-m',
+      'x',
     )
   }
   return { commit, workspace }

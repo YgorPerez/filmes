@@ -229,7 +229,13 @@ export class Workspace {
     if (words.length === 0) return []
     const said = await this.git(
       'grep',
-      ...['-I', '-h', '-o', '-i', '-w', '-F', '-m1'],
+      '-I',
+      '-h',
+      '-o',
+      '-i',
+      '-w',
+      '-F',
+      '-m1',
       ...words.flatMap((word) => ['-e', word]),
       commit,
     ).catch((error: { code?: number }) => {

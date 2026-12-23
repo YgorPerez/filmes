@@ -328,7 +328,7 @@ exit 0
     expect(left('runtime')).toBe('abc')
 
     gradlew(`ln -s ${secret} /out/runtime; ln -s ${secret} /out/Finder.apk`)
-    await expect(buildApk(folder)).rejects.toThrow()
+    await expect(buildApk(folder)).rejects.toThrow(/no plain/)
     expect(readFileSync(secret, 'utf8')).toBe('a-password')
   },
 )

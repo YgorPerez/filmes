@@ -241,7 +241,10 @@ const ownFolder = (folder: string) => join(folder, 'own')
 export function units(folder: string) {
   const script = join(
     ownFolder(folder),
-    ...['frontend', 'scripts', 'routine', 'main.ts'],
+    'frontend',
+    'scripts',
+    'routine',
+    'main.ts',
   )
   // systemd reads `%` as its own.
   const command = `"${process.execPath}" "${script}"`.replaceAll('%', '%%')

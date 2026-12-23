@@ -23,7 +23,7 @@ Ela precisa de:
 - o login do MCP com a Conta de um admin (`node frontend/scripts/mcp-token.ts login`);
 - o `gh` com a conta YgorPerez;
 - `bwrap`, `google-chrome` e `~/.local/bin/claude`;
-- para o APK: `.env.deploy` do checkout principal, as chaves de `~/.config/finder-tv/` e a pasta do último lançamento em `~/.local/share/finder-releases/`. As dependências do Gradle e do Go têm de estar baixadas neste PC, porque o build roda sem rede: depois de mudar uma delas, faça um lançamento à mão.
+- para o APK: `.env.deploy` do checkout principal, as chaves de `~/.config/finder-tv/` e a pasta do último lançamento em `~/.local/share/finder-releases/`. As dependências do Gradle e do Go têm de estar baixadas neste PC, porque o build roda sem rede: depois de mudar uma delas, compile o `assembleRelease` uma vez fora do sandbox, com a sua chave.
 
 ## O caminho de uma Falha
 

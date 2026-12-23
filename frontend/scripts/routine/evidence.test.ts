@@ -130,7 +130,7 @@ test('the steps that the players write are all known', async () => {
     'frontend/src/ui/finder-player.tsx',
     'packages/finder/modules/finder-device/android/src/main/*.kt',
   )
-  const steps = [...new Set([...players.matchAll(/['"]([a-z_]+)['"]/g)])]
+  const steps = [...new Set(players.matchAll(/['"]([a-z_]+)['"]/g))]
   expect(steps.length).toBeGreaterThan(8)
   const { report } = await evidenceOf(
     { ...REAL, steps: steps.map(([, step]) => ({ step: step! })) },
