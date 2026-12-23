@@ -24,13 +24,14 @@ export default defineConfig({
     1.5,
     Math.max(1, Math.floor(availableParallelism() / 2)),
   ),
-  retries: process.env.CI ? 1 : 0,
+  // In CI, `.github/scripts/run-tests.ts` runs a failing test again, alone, on
+  // a clean server and with a trace, and says which ones were flaky (#2999).
+  retries: 0,
   reporter: 'list',
   // `baseURL` is each file's server, from `test` in `e2e/support.ts`.
   use: {
     // The Chrome installed on the machine; GitHub's ubuntu image has it too.
     channel: 'chrome',
-    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   projects: [

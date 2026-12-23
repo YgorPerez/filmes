@@ -57,6 +57,10 @@ jobs:
       fail-fast: false
       matrix:
         branch: ${{ fromJSON(needs.branches.outputs.branches) }}
+    # Its `flaky-issues` job writes the issues of the flaky tests.
+    permissions:
+      contents: read
+      issues: write
     uses: ./.github/workflows/pr.yml
     with:
       ref: ${{ matrix.branch }}
