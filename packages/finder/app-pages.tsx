@@ -143,6 +143,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
           after={
             // The TV's rail has it, and Você is a row of it (#2931).
             !rail &&
+            screen.kind !== 'start' &&
             (screen.kind !== 'menu' || screen.settings) && (
               <ListRow
                 title={optionRowLabel('report')}

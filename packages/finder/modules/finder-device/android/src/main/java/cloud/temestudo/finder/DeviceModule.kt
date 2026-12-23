@@ -540,6 +540,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             return
         }
+        if (action == "downloads" && body != null && JSONObject(body).has("kept")) {
+            // A launch with no answer (#3170): [worker] may still wait for the server.
+            pageWorker.execute {
+                runCatching { store.lockProfiles(); downloads.list(null) }
+                    .onSuccess(promise::resolve)
+                    .onFailure { promise.reject("offline", "Unable to read the downloads") }
+            }
+            return
+        }
         if (action == "falha") {
             tellFailure(JSONObject(requireNotNull(body)), promise)
             return

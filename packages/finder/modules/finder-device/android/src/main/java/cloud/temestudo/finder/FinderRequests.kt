@@ -32,7 +32,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             .callTimeout(PlaybackRecovery.RESOLVER_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).build()
     }
 
-    private val subtitles by lazy {
+    private val brief by lazy {
         client.newBuilder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
@@ -172,7 +172,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val token = store.deviceToken() ?: return
         val bearer = store.bearer(token)
         val (status, data) = try {
-            send("perfis", token, bearer, null)
+            // Her files are here: a silent server never holds them for long (#3170).
+            send("perfis", token, bearer, null, within = brief)
         } catch (_: java.io.IOException) {
             return
         }
@@ -182,7 +183,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    private fun send(action: String, token: String, bearer: String, body: String?, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
+    private fun send(action: String, token: String, bearer: String, body: String?, trace: PlaybackTrace.Attempt? = null, within: OkHttpClient? = null): Pair<Int, String> {
         // Membership edits use the live Casa roster. Finder
         // validates additions and removals under the current approval.
         val input = body?.let(::JSONObject)?.takeUnless {
@@ -197,10 +198,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             else -> null
         }
         if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
-        val transport = when (action) {
+        val transport = within ?: when (action) {
             "resolver" -> resolver
             "prateleiras", "sessao", "importar", "administrar" -> recommendations
-            "legendas" -> subtitles
+            "legendas" -> brief
             "explorar", "buscar", "titulo" -> if (phone) browsing else client
             else -> client
         }

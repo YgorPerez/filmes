@@ -540,10 +540,13 @@ export function finderClient(request: Request) {
       profiles: (await request('downloads')) as Downloads['profiles'],
     }
   }
-  /** What still plays with no answer from the server: her downloads. */
-  async function keptDownloads(this: void) {
-    const local = await downloads()
-    return local.profiles.length ? local : undefined
+  /** What still plays with no answer from the server: her downloads, listed
+   * without asking it. */
+  async function keptDownloads(this: void): Promise<Downloads | undefined> {
+    const profiles = (await request('downloads', {
+      kept: true,
+    })) as Downloads['profiles']
+    return profiles.length ? { kind: 'downloads', profiles } : undefined
   }
   async function onlinePhone(): Promise<Downloads | Home> {
     const screen = await home()
