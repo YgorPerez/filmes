@@ -1216,7 +1216,7 @@ async function expectSwapped(
   [first, second, third]: readonly (string | undefined)[],
 ) {
   const onCartaz = (title?: string) =>
-    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+    page.getByRole('article').filter({ hasText: title })
   await expect(onCartaz(second)).toHaveCount(0)
   await expect(onCartaz(first)).toHaveCount(1)
   await expect(onCartaz(third)).toHaveCount(1)
@@ -1991,7 +1991,7 @@ test(
 
     await page.reload()
     const onCartaz = (title?: string) =>
-      page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+      page.getByRole('article').filter({ hasText: title })
     await expect(onCartaz(first)).toHaveCount(0)
     await expect(onCartaz(second)).toHaveCount(0)
     await expect(onCartaz(third)).toHaveCount(1)

@@ -1454,6 +1454,9 @@ function FilmRow(props: FilmRowProps) {
             />
           </div>
           <OutsideRequest film={film} />
+          {film.nomination && (
+            <p className="text-caption text-fg">{film.nomination}</p>
+          )}
           {!open && <RowReason film={film} people={people} shared={shared} />}
         </div>
         <InlineIcon
@@ -1495,9 +1498,8 @@ function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
       <div className="flex flex-col">
         <BillboardCardFacts film={film} />
         {/* What the Session says of it, which the film's sheet does not:
-            who put it forward (#506), the Casa's Coleção (#656) and its
-            Lista (#502). */}
-        {[film.nomination, film.collection, film.householdList].map(
+            the Casa's Coleção (#656) and its Lista (#502). */}
+        {[film.collection, film.householdList].map(
           (note) =>
             note && (
               <p key={note} className="text-caption text-fg">

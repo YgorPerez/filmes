@@ -28,6 +28,7 @@ import {
   phoneSwipe,
   engineRun,
   expect,
+  openFilmRow,
   expectSignedInAs,
   loginAs,
   makeBrunoAdmin,
@@ -150,11 +151,8 @@ for (const dono of DONOS)
 
     // On the Cartaz she is "Você".
     // In the Já vi sheet (#1409): the Fato popover can name Lara too.
-    await page
-      .getByRole('article')
-      .first()
-      .getByRole('button', { name: 'Já vi' })
-      .click()
+    const film = await openFilmRow(page.getByRole('article').first())
+    await film.getByRole('button', { name: 'Já vi' }).click()
     const first = page.getByRole('group', { name: 'Já vi o filme 1' })
     await expect(first.getByRole('button', { name: 'Você' })).toBeVisible()
     await expect(first.getByRole('button', { name: 'Lara' })).toBeVisible()

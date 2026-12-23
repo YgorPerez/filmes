@@ -7,7 +7,15 @@
 
 import { join } from 'node:path'
 import { recommendSession } from '@filmes/engine'
-import { engineRun, expect, newCasa, notice, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  newCasa,
+  notice,
+  openFilmRow,
+  snap,
+  test,
+} from './support'
 
 test.beforeEach(async ({ page }, info) => {
   if (info.project.name === 'mobile')
@@ -69,7 +77,7 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
   expect(opened.films.map((f) => f.title)).toContain('Sal & Ferrugem')
   await page.goto(`/sessoes/${encodeURIComponent(opened.session.id)}`)
   const card = page.getByRole('article').filter({ hasText: 'Sal & Ferrugem' })
-  await expect(card).toContainText('na coleção da Casa')
+  await expect(await openFilmRow(card)).toContainText('na coleção da Casa')
   await snap(page, info, 'sessao-colecao')
 })
 

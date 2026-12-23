@@ -18,6 +18,7 @@ import {
   engineRun,
   expect,
   loginAsBruno,
+  openFilmRow,
   openSessionMenu,
   reactHydrated,
   toStep,
@@ -66,14 +67,12 @@ async function send(page: Page, id: string, done: string, says: string) {
 }
 
 const hydrated = (page: Page) =>
-  reactHydrated(card(page, 1).getByRole('button', { name: /^Já vi( · \d+)?$/ }))
+  reactHydrated(card(page, 1).getByRole('heading').first().getByRole('button'))
 
 const cards = (page: Page) => page.getByRole('article')
 async function openSheet(page: Page, n: number) {
-  await card(page, n)
-    .getByRole('heading', { level: 3 })
-    .getByRole('link')
-    .click()
+  const row = await openRow(page, n)
+  await row.getByRole('button', { name: 'Ver detalhes' }).click()
   return page.getByRole('dialog', { name: 'Filme' })
 }
 /** Closes the film sheet. */
@@ -83,10 +82,13 @@ const closeSheet = (page: Page) =>
     .getByRole('button', { name: 'Fechar' })
     .click()
 const card = (page: Page, n: number) => cards(page).nth(n - 1)
+const openRow = (page: Page, n: number) => openFilmRow(card(page, n))
 /** Someone's option in film `n`'s Já vi sheet, opened by "Já vi ▾"
  * (#1409). */
 async function seenOption(page: Page, n: number, name: string) {
-  await card(page, n)
+  await (
+    await openRow(page, n)
+  )
     .getByRole('button', { name: /^Já vi( · \d+)?$/ })
     .click()
   return page.getByRole('dialog').getByRole('button', { name, exact: true })
@@ -104,7 +106,7 @@ async function markSeen(page: Page, n: number, name: string, nota = 7) {
     .click()
 }
 const titleOf = async (page: Page, n: number) =>
-  (await card(page, n).getByRole('heading', { level: 3 }).innerText())
+  (await card(page, n).getByRole('heading').first().innerText())
     .replace(/^\d+\s*/, '')
     .split('\n')[0]!
     .trim()
@@ -114,8 +116,8 @@ const titleOf = async (page: Page, n: number) =>
 async function markEveryKind(page: Page) {
   await markSeen(page, 1, 'Nina', 8)
   await page.getByLabel('o que Nina achou do filme 1').fill('lindo')
-  await card(page, 2).getByRole('button', { name: 'Trocar' }).click()
-  // The stamp on the poster, beside the cover link since #263.
+  await (await openRow(page, 2)).getByRole('button', { name: 'Trocar' }).click()
+  // The stamp on the row, which stays when it closes.
   await expect(
     // Not the button's own label (`data-text`).
     card(page, 2)
@@ -150,9 +152,8 @@ async function expectMarksBack(page: Page, info: TestInfo) {
     'lindo',
   )
   await expect(
-    card(page, 2).getByRole('button', { name: 'Trocar' }),
+    (await openRow(page, 2)).getByRole('button', { name: 'Trocar' }),
   ).toHaveAttribute('aria-pressed', 'true')
-  await hydrated(page)
   await expect(
     (await openSheet(page, 3)).getByRole('radio', {
       name: 'Bastante',
@@ -242,7 +243,7 @@ async function sendAndSeeRedone(
     )
   // The new version starts with no marks.
   await expect(
-    card(page, 2).getByRole('button', { name: 'Trocar' }),
+    (await openRow(page, 2)).getByRole('button', { name: 'Trocar' }),
   ).toHaveAttribute('aria-pressed', 'false')
   await snap(page, info, 'cartaz-regerado')
 }
@@ -287,7 +288,7 @@ test('by keyboard, a mark reaches Enviar in a few Tabs, and focus lands on Refei
   await expect(page.getByRole('link', { name: 'Ir para Enviar' })).toHaveCount(
     0,
   )
-  const swap = card(page, 1).getByRole('button', { name: 'Trocar' })
+  const swap = (await openRow(page, 1)).getByRole('button', { name: 'Trocar' })
   await swap.focus()
   await page.keyboard.press('Space')
   await expect(swap).toHaveAttribute('aria-pressed', 'true')
@@ -427,9 +428,10 @@ test('in the dark, the Vontade de ver alone only notes, and stay on the card (#2
   await expect(cards(page)).toHaveCount(3)
   await hydrated(page)
   const film = await card(page, 1)
-    .getByRole('link')
+    .getByRole('heading')
     .first()
-    .getAttribute('href')
+    .getByRole('button')
+    .getAttribute('aria-controls')
   const imdb = /tt\d+/.exec(film ?? '')?.[0]
 
   await (
@@ -456,7 +458,9 @@ test('in the dark, the Vontade de ver alone only notes, and stay on the card (#2
     }),
   ).toBeChecked()
   await closeSheet(page)
-  await expect(card(page, 1).getByText(/vontade de ver/)).toHaveCount(0)
+  await expect(
+    (await openRow(page, 1)).getByText(/vontade de ver/),
+  ).toHaveCount(0)
   await snap(page, info, 'cartaz-anotado')
 })
 
@@ -505,6 +509,7 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   await page.goto(`/sessoes/${id}`)
   await expect(cards(page)).toHaveCount(count)
   await snap(page, info, 'cartaz-nota-prevista')
+  await openRow(page, at)
   await snap(page, info, 'cartaz-nota-prevista-card', card(page, at))
 
   // After the reason lines, the plain line of each one's Nota prevista,
@@ -554,7 +559,7 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
       .billboard
   const first = (await model()).films[0]!.id
   await markSeen(page, 1, name, 8)
-  const swap = card(page, 2).getByRole('button', { name: 'Trocar' })
+  const swap = (await openRow(page, 2)).getByRole('button', { name: 'Trocar' })
   await swap.click()
   await openSheet(page, 3)
   await closeSheet(page)
@@ -568,6 +573,7 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
   await hydrated(page)
   // Browser Back can restore the menu that led to Editar pedido.
   await page.keyboard.press('Escape')
+  await openRow(page, 2)
   await expect(swap).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(/feito=regerada/)
@@ -589,39 +595,50 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
 })
 
 test(
-  'title and poster open individual facts and keep a pending rating',
+  'the Cartaz is a list of rows, and one press opens a film’s reasons (#2957)',
   { tag: '@layout' },
   async ({ page }, info) => {
-    if (info.project.name === 'mobile')
-      await page.setViewportSize({ width: 320, height: 740 })
-    const id = await openSession('iara', 4)
+    const mobile = info.project.name === 'mobile'
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 })
+    const id = await openSession('iara', 6)
     await loginAsBruno(page)
     await page.goto(`/sessoes/${id}`)
     await hydrated(page)
+    await snap(page, info, 'cartaz-linhas')
     const film = card(page, 1)
-    await snap(page, info, 'card', film)
+    await expect(film).toBeInViewport()
+    // At least four films fit on one phone screen, closed.
+    const boxes = await Promise.all(
+      [1, 4].map((n) => card(page, n).boundingBox()),
+    )
+    const [first, fourth] = boxes
+    expect(fourth!.y + fourth!.height - first!.y).toBeLessThan(844)
+
+    const title = film.getByRole('heading').first().getByRole('button')
+    // The poster is part of the row's button.
+    const { x, y } = first!
+    if (mobile) await page.touchscreen.tap(x + 40, y + 60)
+    else await page.mouse.click(x + 40, y + 60)
+    await expect(title).toHaveAttribute('aria-expanded', 'true')
     await expect(
-      film.getByRole('button', { name: /Fatos de cada um/ }),
-    ).toHaveCount(0)
+      film.getByRole('list', { name: 'Por que cada um vai gostar' }),
+    ).toBeVisible()
+    await snap(page, info, 'cartaz-linha-aberta')
+
+    // A Nota given stays while the sheet and the row open and close.
     await markSeen(page, 1, 'Iara')
-    const title = film.getByRole('heading').first().getByRole('link')
-    expect((await title.boundingBox())?.height).toBeGreaterThanOrEqual(44)
-    const poster = film.locator('a').first()
-    for (const trigger of [title, poster]) {
-      if (trigger === title) await trigger.press('Enter')
-      else if (info.project.name === 'mobile') await trigger.tap()
-      else await trigger.click()
-      const sheet = page.getByRole('dialog', { name: 'Filme' })
-      await expect(
-        sheet.getByRole('heading', { name: 'Fatos de cada um' }),
-      ).toBeInViewport()
-      await sheet.getByRole('tab', { name: 'Iara' }).click()
-      await closeSheet(page)
-      await expect(
-        film.getByRole('button', { name: '3,5 de 5 estrelas', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'true')
-      await expect(film).toBeInViewport()
-    }
+    const sheet = await openSheet(page, 1)
+    await expect(
+      sheet.getByRole('heading', { name: 'Fatos de cada um' }),
+    ).toBeInViewport()
+    await sheet.getByRole('tab', { name: 'Iara' }).click()
+    await closeSheet(page)
+    await title.press('Enter')
+    await expect(title).toHaveAttribute('aria-expanded', 'false')
+    await openRow(page, 1)
+    await expect(
+      film.getByRole('button', { name: '3,5 de 5 estrelas', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
   },
 )
 
@@ -639,7 +656,7 @@ test(
     )
     await loginAsBruno(page)
     await page.goto(`/sessoes/${opened.session.id}`)
-    const film = card(page, 1)
+    const film = await openRow(page, 1)
     await expect(film.getByRole('button', { name: 'Trocar' })).toBeVisible()
     await expect(film.getByText(/previsto ·/)).toHaveCount(0)
     await snap(page, info, 'sparse', film)
