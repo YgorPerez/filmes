@@ -149,10 +149,12 @@ function Root() {
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   return (
+    // `data-build` is the version this tab is on (`ui/next-version.ts`).
     // Two scripts mark <html> before hydration: the size of the posters and
     // the intro (`ui/intro.tsx`).
     <html
       lang="pt-BR"
+      data-build={import.meta.env.FINDER_BUILD}
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
       suppressHydrationWarning
     >

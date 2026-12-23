@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
+import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
 import { pageFailed, watchPage } from './ui/page-failures'
@@ -14,6 +15,7 @@ import { routeTree } from './routeTree.gen'
 // (#894), in the routes' context: a loader fills it on the server, the page
 // arrives with its data, and the browser keeps the client from then on.
 export function getRouter() {
+  if (!import.meta.env.SSR) arrive()
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {

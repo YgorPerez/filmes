@@ -218,6 +218,49 @@ export function entryFor(
   }
 }
 
+/** Keeps the way in to `to` for the session. */
+function follow(from: Location | undefined, to: Location) {
+  const entry = entryFor(from, to, trail, {
+    title: document.title,
+    tab: markedTab(),
+  })
+  const key = to.state.__TSR_key
+  if (key !== undefined && entry !== null && !trail.has(key)) {
+    trail.set(key, entry)
+    save()
+  }
+  return entry
+}
+
+const ARRIVAL_KEY = 'filmes-arrival'
+
+/** Goes on to `to` in a new document, which keeps the history entry the
+ * router made for it (`arrive`) and the way in. */
+export function openDocument(from: Location, to: Location) {
+  follow(from, to)
+  try {
+    sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify([to.href, to.state]))
+  } catch {
+    // No storage: the page opens as the first of the tab.
+  }
+  window.location.assign(to.href)
+}
+
+/** The other side, before the router reads the history. */
+export function arrive() {
+  try {
+    const saved = sessionStorage.getItem(ARRIVAL_KEY)
+    if (!saved) return
+    sessionStorage.removeItem(ARRIVAL_KEY)
+    const [href, state] = JSON.parse(saved) as [string, unknown]
+    const { pathname, search, hash } = window.location
+    if (window.history.state === null && href === pathname + search + hash)
+      window.history.replaceState(state, '')
+  } catch {
+    // As above.
+  }
+}
+
 /** Follows the router's moves; once, in the root. */
 export function useTrackCameFrom() {
   const router = useRouter()
@@ -228,16 +271,7 @@ export function useTrackCameFrom() {
     set((first !== undefined && trail.get(first)) || null, location)
     return router.subscribe('onBeforeNavigate', (event) => {
       if (!event.hrefChanged) return
-      const entry = entryFor(event.fromLocation, event.toLocation, trail, {
-        title: document.title,
-        tab: markedTab(),
-      })
-      const key = event.toLocation.state.__TSR_key
-      if (key !== undefined && entry !== null && !trail.has(key)) {
-        trail.set(key, entry)
-        save()
-      }
-      set(entry, event.toLocation)
+      set(follow(event.fromLocation, event.toLocation), event.toLocation)
     })
   }, [router])
 }
