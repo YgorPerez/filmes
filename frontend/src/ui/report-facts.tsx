@@ -1,0 +1,113 @@
+import type { FailureReport } from '@filmes/engine'
+import { clock, joined, type Fact } from './report-values'
+
+// What a Relatório de falha says, as names and values: an admin reads it in Operações (`failure-report-screen.tsx`),
+// and whoever sends one sees the same before it leaves (`report-problem.tsx`, #2928).
+
+/** Names and values, the ones the report does not say left out. */
+export function Facts({ facts }: { facts: readonly Fact[] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-lg gap-y-sm text-meta">
+      {facts
+        .filter(([, value]) => value !== undefined && value !== '')
+        .map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt className="text-ink-2">{name}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+    </dl>
+  )
+}
+
+const gigabytes = (bytes: number) =>
+  `${(bytes / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
+
+const CACHES = {
+  answered: 'respondeu ao player',
+  idle: 'tinha o arquivo e não foi usado',
+  none: 'não tinha o arquivo',
+  silent: 'não respondeu',
+}
+
+type FileLink = NonNullable<NonNullable<FailureReport['file']>['link']>
+
+const linkOutcome = (link: FileLink) =>
+  [
+    link.readable ? 'o player pôde ler' : 'o player não pôde ler',
+    link.status && `HTTP ${link.status}`,
+    link.type,
+    link.readable && (link.ranges ? 'aceita trechos' : 'não aceita trechos'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+export function FileFacts({
+  file,
+}: {
+  file: NonNullable<FailureReport['file']>
+}) {
+  return (
+    <Facts
+      facts={[
+        ['Nome', file.name],
+        ['Tamanho', file.size && gigabytes(file.size)],
+        [
+          'Formato',
+          joined([
+            file.container,
+            file.codec,
+            file.resolution && `${file.resolution}p`,
+          ]),
+        ],
+        ['Áudio', file.audio?.join(', ')],
+        ['Legendas', file.subtitles?.join(', ')],
+        ['Veio de', joined([file.provider, file.route])],
+        ['Torrent', joined([file.infoHash, file.fileIndex])],
+        ['Link depois da falha', file.link && linkOutcome(file.link)],
+        // On the site, the service worker keeps the video.
+        ['Cache do vídeo', file.link?.cache && CACHES[file.link.cache]],
+        ['Id', file.id],
+      ]}
+    />
+  )
+}
+
+export function Steps({
+  steps,
+}: {
+  steps: NonNullable<FailureReport['steps']>
+}) {
+  return (
+    <ol className="flex flex-col gap-sm text-meta">
+      {steps.map((step) => (
+        <li
+          key={[step.ago, step.step, step.reason, step.origin].join(' ')}
+          className="flex flex-wrap gap-x-md"
+        >
+          <span className="text-ink-2 tabular-nums">
+            {((step.ago ?? 0) / 1000).toLocaleString('pt-BR', {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            })}{' '}
+            s antes
+          </span>
+          <span className="font-semibold">{step.step}</span>
+          <span>
+            {[
+              step.reason,
+              step.status ? `HTTP ${step.status}` : undefined,
+              step.duration ? `${step.duration} ms` : undefined,
+              step.format === 'none' ? undefined : step.format,
+              step.origin,
+              step.language,
+              step.position === undefined ? undefined : clock(step.position),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}

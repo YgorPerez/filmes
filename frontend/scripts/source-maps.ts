@@ -67,21 +67,58 @@ function sourceName(path: string) {
 
 const OURS = /^(?:frontend|packages)\/.*\.[jt]sx?$/
 
+/** The functions of a file of ours, each file read once. */
+function namedFunctions() {
+  const known = new Map<string, Named[]>()
+  return (path: string, name: string) => {
+    if (!OURS.test(name)) return []
+    const named =
+      known.get(name) ?? functionsOf(path, readFileSync(path, 'utf8'))
+    known.set(name, named)
+    return named
+  }
+}
+
+/** `map` as the server reads it, with its sources at `paths`. */
+function builtMap(
+  map: SourceMapPayload,
+  paths: readonly string[],
+  functions: ReturnType<typeof namedFunctions>,
+): BuiltMap {
+  const sources = paths.map(sourceName)
+  return {
+    version: map.version,
+    file: map.file,
+    sourceRoot: '',
+    mappings: map.mappings,
+    sources,
+    sourcesContent: [],
+    names: [],
+    functions: Object.fromEntries(
+      sources
+        .map((name, i) => [name, functions(paths[i]!, name)] as const)
+        .filter(([, named]) => named.length > 0),
+    ),
+  }
+}
+
+/** Metro's map of the app's JavaScript in `file`, sealed as `name` (#2935).
+ * Metro says a source from the workspace's root: `/packages/finder/x.ts`. */
+export function sealAppMap(file: string, name: string, secret: string) {
+  const map = JSON.parse(readFileSync(file, 'utf8')) as SourceMapPayload
+  const paths = map.sources.map((source) => {
+    const path = source.replace(/\?.*$/, '')
+    return path.startsWith(`${ROOT}/`) ? path : join(ROOT, path)
+  })
+  return sealMap(name, builtMap(map, paths, namedFunctions()), secret)
+}
+
 export function sourceMapFiles(
   secret = process.env.FILMES_SOURCE_MAPS_KEY,
   out = OUT,
 ): Plugin | undefined {
   if (!secret) return undefined
-  const functions = new Map<string, Named[]>()
-  const ours = (path: string, name: string) => {
-    if (!OURS.test(name)) return []
-    let known = functions.get(name)
-    if (!known) {
-      known = functionsOf(path, readFileSync(path, 'utf8'))
-      functions.set(name, known)
-    }
-    return known
-  }
+  const functions = namedFunctions()
   const sealed = new Map<string, Buffer>()
   return {
     name: 'source-map-files',
@@ -101,21 +138,12 @@ export function sourceMapFiles(
           const paths = map.sources.map((source) =>
             resolve(from, source.replace(/\?.*$/, '')),
           )
-          const sources = paths.map(sourceName)
-          const built: BuiltMap = {
-            ...map,
-            sources,
-            sourcesContent: [],
-            names: [],
-            functions: Object.fromEntries(
-              sources
-                .map((name, i) => [name, ours(paths[i]!, name)] as const)
-                .filter(([, named]) => named.length > 0),
-            ),
-          }
           const name = basename(fileName)
           const side = this.environment.name === 'client' ? 'site' : 'server'
-          sealed.set(join(side, name), sealMap(name, built, secret))
+          sealed.set(
+            join(side, name),
+            sealMap(name, builtMap(map, paths, functions), secret),
+          )
         }
         // The server's own build comes last and empties the folder first.
         if (this.environment.name !== 'nitro') return

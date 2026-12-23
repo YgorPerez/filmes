@@ -1,4 +1,6 @@
 import { Button, FormButton, AppLink, BusyLabel } from './ds/button'
+import { ReportProblem } from './report-button'
+import { REPORT } from './report-sheet'
 import {
   type ReactNode,
   useEffect,
@@ -7,7 +9,12 @@ import {
   useState,
   type ComponentType,
 } from 'react'
-import { PRIVACY_EMAIL, PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
+import {
+  PRIVACY_EMAIL,
+  PRIVACY_PATH,
+  REPORT_SPOT,
+  TERMS_PATH,
+} from '#/content/terms'
 import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
 import { historyWatchPath, watchPagePath } from '#/content/person-action'
@@ -894,8 +901,15 @@ const WIDTHS = {
 
 export function SiteFooter({
   width = 'page',
+  child,
+  still = false,
 }: {
   width?: keyof typeof WIDTHS
+  /** On the Session's link, a child, or someone who may be one: her
+   * "Relatar problema" takes no text and no image. */
+  child?: boolean
+  /** `/entrar`, which runs no script on a direct visit. */
+  still?: boolean
 }) {
   return (
     <footer className="mt-auto border-t border-rule">
@@ -915,6 +929,16 @@ export function SiteFooter({
             {PRIVACY_EMAIL}
           </a>
         </p>
+        {still ? (
+          <AppLink href={CREDITS_PATH + REPORT_SPOT} className={FOOTER_LINK}>
+            {REPORT}
+          </AppLink>
+        ) : (
+          <ReportProblem
+            className={`${FOOTER_LINK} self-start`}
+            child={child}
+          />
+        )}
       </div>
     </footer>
   )

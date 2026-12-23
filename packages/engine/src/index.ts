@@ -648,6 +648,7 @@ export {
 export {
   failureReport,
   failureReports,
+  failureReportTakesWords,
   keepFailureReport,
   type KeptReport,
 } from './failures/reports.ts'

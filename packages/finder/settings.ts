@@ -22,6 +22,11 @@ export const SETTINGS = {
     title: 'Este aparelho',
     lead: 'Qualidade máxima e armazenamento valem para todos os perfis só neste aparelho.',
   },
+  /** Of the profile in use, on every device of hers (#2930). */
+  reports: {
+    title: 'Relatórios de falha',
+    lead: 'Quando um filme não abre ou algo quebra, o Finder manda um relatório ao nosso servidor, com o título, o arquivo, o aparelho e os últimos passos, para a gente repetir a falha e consertar. Só a administração lê, e ele é apagado em 30 dias.',
+  },
   household: {
     title: 'Minha Casa',
     lead: 'Pessoas, serviços e permissões valem para toda a Casa. Só um Dono pode administrar.',

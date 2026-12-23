@@ -158,6 +158,8 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     /** The commits the live one contains. */
     contained: [] as string[],
     checks: GREEN,
+    /** The app's version code at the merge. */
+    code: 1106,
     suite: 'green' as 'green' | 'red' | 'waiting',
     masterRed: false,
     changes: FIX,
@@ -185,7 +187,7 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     },
     workspace: {
       checkout: '/clone',
-      git: async () => '',
+      git: async () => `{ "code": ${at.code} }`,
       fetch: async () => '',
       update: async (commit) => commit ?? 'base',
       isAncestor: async (_, of) => at.contained.includes(of),
@@ -503,7 +505,7 @@ test('an agent that never answers is tried in three runs, and then the owner is 
 
 test('a native fix carries the next version and publishes the APK of the merged commit, after the site', async () => {
   const p = await pc(useFixture())
-  const { failure: id } = await p.keep({ client: 'tv', version: '1.2.0' })
+  const { failure: id } = await p.keep({ client: 'tv', version: '1105' })
   p.at.proof = { ...p.at.proof, native: true }
   const { take } = p.world.release
   p.world.release.take = async () => null
@@ -513,6 +515,7 @@ test('a native fix carries the next version and publishes the APK of the merged 
   expect(p.done).toEqual([])
 
   p.world.release.take = take
+  p.at.code = 1107
   deployed(p)
   expect(await p.run()).toBe(0)
   expect(p.agent).toHaveBeenCalledOnce()
@@ -521,7 +524,34 @@ test('a native fix carries the next version and publishes the APK of the merged 
     'merge 9 bump-1',
     'publish the APK of merge-1',
   ])
-  expect(await p.stateOf(id)).toEqual(['fixed', FIXED_IN, []])
+  expect(await p.stateOf(id)).toEqual(['fixed', '1107', []])
+})
+
+test('a fix of the app without an APK keeps its version code, says how it went, and only a later code reopens it', async () => {
+  for (const [path, fixed] of [
+    ['packages/finder/web-player.ts', '1106+update'],
+    ['packages/engine/src/failures/join.ts', '1106+site'],
+  ] as const) {
+    const p = await pc(useFixture())
+    p.at.changes = [{ ...FIX[0]!, path }, FIX[1]!]
+    p.at.checks = [
+      ...GREEN,
+      ...['android', 'screens (before)', 'screens (after)'].map((name) => ({
+        ...GREEN[0]!,
+        name,
+      })),
+    ]
+    const app = { client: 'tv', operation: 'playback' }
+    const { failure: id } = await p.keep({ ...app, version: '1106' })
+    deployed(p)
+    expect(await p.run()).toBe(0)
+    expect(await p.stateOf(id)).toEqual(['fixed', fixed, []])
+    // The same APK, with the update or without it: nobody can tell.
+    await p.keep({ ...app, version: '1106', film: 'tt9000302' })
+    expect(await p.stateOf(id)).toEqual(['fixed', fixed, []])
+    await p.keep({ ...app, version: '1107', film: 'tt9000303' })
+    expect(await p.stateOf(id)).toEqual(['returned', fixed, []])
+  }
 })
 
 test('a check that fails is a failed run, not "nothing new"', async () => {

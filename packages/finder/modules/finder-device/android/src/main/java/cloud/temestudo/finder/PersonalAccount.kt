@@ -192,6 +192,12 @@ internal class PersonalAccount(
         return call(tokens.getString("access"))
     }
 
+    /** Her live access token, for a Relatório de falha (#2930); null when she is out. */
+    fun reporter(): String? {
+        val tokens = saved() ?: return null
+        return (if (tokens.getLong("expires") <= now()) refresh(tokens) else tokens)?.getString("access")
+    }
+
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {

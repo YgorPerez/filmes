@@ -40,6 +40,7 @@ const MENU = {
     device: SETTINGS.device,
     household: SETTINGS.household,
     account: SETTINGS.account,
+    reports: { title: SETTINGS.reports.title },
     site: { title: 'No celular' },
   },
 } as const
@@ -238,9 +239,13 @@ export function PreferenceSwitch({
   return (
     <Choice quiet accessibilityLabel={title} checked={on} onPress={toggle}>
       <View
-        pointerEvents="none"
         importantForAccessibility="no-hide-descendants"
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          pointerEvents: 'none',
+        }}
       >
         <Text style={{ flex: 1 }} className={label}>
           {title}

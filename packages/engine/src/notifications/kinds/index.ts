@@ -473,18 +473,35 @@ const LACK_WORDS: Readonly<Record<FailureLack, string>> = {
   owner: 'a sua decisão',
 }
 
+/** The version of a fix, with how it went out when the app kept its version
+ * code (`+update`, `+site`); Operações says it in the same words. */
+const fixedInWords = (version: string) =>
+  version.replace('+update', ' (atualização)').replace('+site', ' (no site)')
+
 const failureNotification = (
-  { failure, state, client, code, version, fixedIn, lacking = [] }: FailureNews,
+  {
+    failure,
+    state,
+    client,
+    code,
+    version,
+    fixedIn,
+    button,
+    lacking = [],
+  }: FailureNews,
   person: string,
 ): FailureNotification => ({
   kind: FailureNAME,
   session: null,
   failure,
   person,
-  title: `${FAILURE_TITLES[state]}: ${code}`,
+  title:
+    button && state === 'new'
+      ? 'Problema relatado'
+      : `${FAILURE_TITLES[state]}: ${button ? 'problema relatado' : code}`,
   body: [
     CLIENT_WORDS[client] + (version === null ? '' : `, versão ${version}`),
-    ...(fixedIn === null ? [] : [`Corrigida em ${fixedIn}`]),
+    ...(fixedIn === null ? [] : [`Corrigida em ${fixedInWords(fixedIn)}`]),
     ...(lacking.length === 0
       ? []
       : [`Falta: ${lacking.map((word) => LACK_WORDS[word]).join(', ')}`]),

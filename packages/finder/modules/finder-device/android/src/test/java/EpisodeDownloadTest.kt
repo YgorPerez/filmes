@@ -75,6 +75,34 @@ class EpisodeDownloadTest {
         assertNull(restarted.localFile("ana", "tt9050713"))
     }
 
+    /** What a Download that failed tells (#2935): once for each, and nothing of a full disk or a refusal. */
+    @Test fun aDownloadThatFailsIsReported() {
+        pair(token)
+        val told = mutableListOf<JSONObject>()
+        fun queue(playable: Boolean) = PhoneDownloads(app, device, { playable }, {}, { client }, { it.run() }) { grant, person, failure ->
+            assertEquals(token to "bruno", grant to person)
+            told += failure
+        }
+        queue(playable = false).enqueue(season, token)
+        assertEquals(listOf("unsupported_video", "unsupported_video"), told.map { it.getString("code") })
+        val first = told.first()
+        assertEquals("download", first.getString("operation"))
+        assertEquals("tt9050701", first.getString("film"))
+        assertEquals("tt9050713", first.getString("episodeId"))
+        assertTrue(first.getJSONArray("stack").everyString().any { it.startsWith("cloud.temestudo.finder.PhoneDownloads.") })
+        told.clear()
+        status = 500
+        queue(playable = true).retry("bruno", "tt9050713", token)
+        assertEquals(500, told.single().getInt("status"))
+        told.clear()
+        status = 403
+        queue(playable = true).retry("bruno", "tt9050713", token)
+        status = 200
+        advertised = Long.MAX_VALUE
+        queue(playable = true).retry("bruno", "tt9050713", token)
+        assertEquals(emptyList<JSONObject>(), told)
+    }
+
     private var advertised: Long? = null
     private var status = 200
     private val client = OkHttpClient.Builder().addInterceptor { chain ->

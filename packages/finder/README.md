@@ -81,6 +81,8 @@ node distribution/channels.ts test "$ROOT" "$PREVIOUS" android/app/build/outputs
 node distribution/channels.ts promote "$ROOT" "$PREVIOUS" "$CODE"
 ```
 
+Depois do `assembleRelease`, envie o source map do JavaScript deste APK, para que os Relatórios de falha digam as nossas linhas (#2935): `node ../../frontend/scripts/app-update.ts apk-map` (`docs/agents/operations.md`).
+
 ROOT é uma árvore local de distribuição fora do repositório. Para publicar, copie só a pasta numerada nova para /opt/filmes/android/ no servidor do Finder. Substitua de forma atômica só o link simbólico relativo aprovado (teste ou estavel) pelo destino local correspondente. Mantenha os diretórios legíveis e acessíveis ao Nginx. Não siga links ao copiar. Confira versions.json, Finder.apk e source.tar.gz com os hashes locais. A publicação do site não distribui o APK.
 
 Os canais distribuem só APKs. Informe as novidades em português em `FINDER_RELEASE_NOTES` no passo `test`.

@@ -87,10 +87,13 @@ jobs:
       # sources (`runtimeVersion: fingerprint` in app.config.ts).
       - name: Export the app's JS
         working-directory: packages/finder
+        # Seals the source map `prepare` takes out of the export (#2935).
+        env:
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
         run: |
           RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
           [ -n "$RUNTIME" ] || { echo "::error::No runtime version."; exit 1; }
-          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/update"
+          pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/update" ${FILMES_SOURCE_MAPS_KEY:+--source-maps}
           node ../../frontend/scripts/app-update.ts prepare "$RUNNER_TEMP/update" "$RUNTIME"
 
       - name: Select SSH transport

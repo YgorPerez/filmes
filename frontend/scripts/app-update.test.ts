@@ -2,12 +2,20 @@
 // export`'s folder into an update, `publish` sends it to the fake VPS
 // (`fake-vps.ts`), and the site serves it from there.
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { serveAppUpdate } from '../src/platform/app-updates.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
-import { prepareUpdate, publishUpdate } from './app-update.ts'
+import { sourceMaps } from '../server/source-maps.ts'
+import { prepareUpdate, publishApkMap, publishUpdate } from './app-update.ts'
 import { aVps, NO_BASH, SHA_1 } from './vps-test-kit.ts'
 
 const RUNTIME = 'f1e2d3c4b5a6'
@@ -206,6 +214,46 @@ describe.skipIf(NO_BASH)('an update sent to the VPS', () => {
     expect(Date.parse(reverted.createdAt)).toBeGreaterThan(
       Date.parse(bad.createdAt),
     )
+  })
+
+  it('takes the sealed map of its JS, and an APK its own, where the server finds our line', () => {
+    const vps = aVpsWithKey()
+    const secret = 'a key of the test'
+    /** Byte 1 of the bundle is the first line of `isCancelled`'s file. */
+    const map = JSON.stringify({
+      version: 3,
+      sources: ['/packages/finder/error-facts.ts'],
+      sourcesContent: ['what we wrote'],
+      names: [],
+      mappings: 'AAAA',
+      x_hermes_function_offsets: {},
+    })
+    const dir = anExport()
+    const js = readdirSync(join(dir, '_expo/static/js/android'))[0]!
+    const open = join(dir, '_expo/static/js/android', `${js}.map`)
+    writeFileSync(open, map)
+    const { id } = prepareUpdate(dir, RUNTIME, NOW, secret)
+    expect(existsSync(open)).toBe(false)
+    const said = { vps: vps.vps, paths: vps.paths, say: () => {} }
+    publishUpdate({ dir, ...said })
+    const apk = join(tempFolder('apk-map'), 'index.android.bundle.map')
+    writeFileSync(apk, map)
+    publishApkMap({ map: apk, code: 1107, secret, ...said })
+
+    const maps = join(vps.paths.data, 'updates/maps')
+    expect(readdirSync(maps).toSorted()).toEqual(
+      [`finder-${id}.js`, 'finder-1107.js'].toSorted(),
+    )
+    expect(readFileSync(join(maps, 'finder-1107.js'), 'latin1')).not.toMatch(
+      /what we wrote|error-facts/,
+    )
+    const ours = { file: 'packages/finder/error-facts.ts', line: 1 }
+    expect(
+      sourceMaps(
+        [maps],
+        secret,
+      )([`finder-${id}.js:1:1`, 'finder-1107.js:1:1', 'finder-9.js:1:1']),
+    ).toEqual([ours, ours, { file: 'finder-9.js', line: 1, column: 1 }])
   })
 
   it('needs the folder the key brought', () => {

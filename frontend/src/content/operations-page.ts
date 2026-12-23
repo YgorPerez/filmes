@@ -111,15 +111,24 @@ const LACKS: Readonly<Record<FailureLack, string>> = {
   owner: 'a sua decisão',
 }
 
+/** What a Falha is called: its code, or that someone told of it (#2928). */
+export const failureName = ({ code, button }: Failure) =>
+  button ? 'Problema relatado' : code
+
+/** The version of a fix, with how it went out when the app kept its version
+ * code (#2933). */
+const fixedInWords = (version: string | null) =>
+  version?.replace('+update', ' (atualização)').replace('+site', ' (no site)')
+
 /** Where a Falha stands. */
 export const failureState = ({ state, fixedIn, lacking }: Failure) => {
   const said = {
     new: 'Nova',
     investigating: 'Em análise',
-    fixed: `Corrigida na versão ${fixedIn}`,
+    fixed: `Corrigida na versão ${fixedInWords(fixedIn)}`,
     not_repeated: 'Não deu para repetir',
     ignored: 'Ignorada',
-    returned: `Voltou depois da versão ${fixedIn}`,
+    returned: `Voltou depois da versão ${fixedInWords(fixedIn)}`,
   }[state]
   return lacking.length === 0
     ? said

@@ -166,6 +166,19 @@ test('a fixed failure comes back only with a report of a later version', async (
   expect(await state()).toBe('returned')
 })
 
+test('the app’s versions are numbers, so 1000 is later than 999', async () => {
+  const f = useFixture()
+  const app = { client: 'tv', device: undefined }
+  const { failure: id } = await keep(f, { ...app, version: '999' })
+  const admin = await asAdmin(f)
+  await f.ok(setFailureState(id, { state: 'fixed', version: '999' }), {}, admin)
+  expect((await keep(f, { ...app, version: '998' })).news).toBeNull()
+  expect((await keep(f, { ...app, version: '1000' })).news).toMatchObject({
+    state: 'returned',
+    fixedIn: '999',
+  })
+})
+
 test('only an admin reads the failures or sets a state, one of the known, and `fixed` says where', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)
@@ -326,6 +339,17 @@ test('the admins are told of a new failure and of one that came back, with its t
     {
       title: 'Falha não repetida: media_error_4',
       body: `No site, versão ${V3}. Corrigida em ${V1}. Falta: o arquivo, o aparelho`,
+    },
+  ])
+
+  // A fix of the app that went out without an APK says so.
+  pushed.length = 0
+  const updated = { ...failureNews(left), lacking: [], fixedIn: '1106+update' }
+  await f.ok(sendFailureNews({ ...updated, state: 'fixed' }, send))
+  expect(pushed).toMatchObject([
+    {
+      title: 'Falha corrigida: media_error_4',
+      body: `No site, versão ${V3}. Corrigida em 1106 (atualização)`,
     },
   ])
 })

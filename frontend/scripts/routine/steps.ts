@@ -426,6 +426,21 @@ async function publishApk(world: World, job: Job): Promise<Next> {
   return 'on'
 }
 
+/** The version that has the fix, as the client that failed says its own. The
+ * app says its version code, and keeps it when the fix goes out without an
+ * APK: the suffix says how it did, and only a later code comes after it. */
+async function fixedIn({ workspace }: World, job: Job): Promise<string> {
+  if (job.client !== 'phone' && job.client !== 'tv') return job.version!
+  const { code } = JSON.parse(
+    await workspace.git('show', `${job.merge}:${VERSION_FILE}`),
+  ) as { code: number }
+  if (job.head !== job.fix) return String(code)
+  const app = (await workspace.changes(job.base!, job.fix!)).some(({ path }) =>
+    path.startsWith('packages/finder/'),
+  )
+  return `${code}+${app ? 'update' : 'site'}`
+}
+
 async function settle(world: World, job: Job): Promise<Next> {
   await asked(
     world,
@@ -433,7 +448,7 @@ async function settle(world: World, job: Job): Promise<Next> {
     String(job.failure),
     'fixed',
     '--version',
-    job.version!,
+    await fixedIn(world, job),
     '--tell',
   )
   return 'over'

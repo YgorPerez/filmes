@@ -15,6 +15,7 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
+import { appBundle } from '../server/source-maps.ts'
 
 /** The app on the VPS. */
 export const APP = {
@@ -537,6 +538,10 @@ export function updatesFolder(runtime: string, paths: VpsPaths = ON_VPS) {
   return `${paths.data}/${UPDATES.folder}/${runtime}`
 }
 
+const receiveIn = (root: string) =>
+  String.raw`[ -d "${root}" ] || { echo "The VPS has no ${root}: deploy with the FILMES_UPDATES_KEY secret first (frontend/scripts/updates-wizard.sh)." >&2; exit 1; }
+install -d -m 750 "${root}/.incoming"`
+
 /** Unpacks the update received in `incoming` into `<folder>/<id>/` once,
  * points `current` at it, ends a rollback and keeps only it and the update
  * before. */
@@ -557,6 +562,11 @@ if [ ! -f "${folder}/${id}/update.json" ]; then
   [ -f "${folder}/${id}.part/update.json" ] || { echo "The update has no update.json." >&2; exit 1; }
   mv "${folder}/${id}.part" "${folder}/${id}"
 fi
+install -d -m 750 "${root}/maps"
+if [ -f "${folder}/${id}/${appBundle(id)}" ]; then
+  mv -f "${folder}/${id}/${appBundle(id)}" "${root}/maps/"
+fi
+find "${root}/maps" -name 'finder-*-*.js' -mtime +30 -delete
 rm -f "${incoming}"
 PREVIOUS=$(cat "${folder}/current" 2>/dev/null || true)
 printf '%s
@@ -574,7 +584,8 @@ echo "Update ${id} is live for runtime ${runtime}."`
 /** Publishing an update of the app's JS (#2757): the export, tarred, goes to
  * `updates/.incoming/`, unpacks into `<runtime>/<id>/`, and `current` names
  * it; the folder of the update before stays for a rollback, older ones go. A
- * new update ends a rollback to the embedded bundle. The site serves it at
+ * new update ends a rollback to the embedded bundle. Its sealed source map
+ * (#2935) goes to `updates/maps/` for the 30 days a report may wait. The site serves it at
  * once (`frontend/src/platform/app-updates.ts`): no swap. */
 export function appUpdatePlan({
   runtime,
@@ -600,13 +611,40 @@ export function appUpdatePlan({
   return [
     {
       name: 'Receive',
-      script: String.raw`[ -d "${root}" ] || { echo "The VPS has no ${root}: deploy with the FILMES_UPDATES_KEY secret first (frontend/scripts/updates-wizard.sh)." >&2; exit 1; }
-install -d -m 750 "${root}/.incoming"`,
+      script: receiveIn(root),
       send: { file: tar, to: incoming },
     },
     {
       name: 'Publish',
       script: unpackUpdate({ root, folder, incoming, id, runtime }),
+    },
+  ]
+}
+
+/** The sealed source map of the JS inside an APK (#2935), beside those of the
+ * updates; it stays, as the APK does. */
+export function apkMapPlan({
+  name,
+  file,
+  paths = ON_VPS,
+}: {
+  name: string
+  file: string
+  paths?: VpsPaths
+}): Step[] {
+  const root = `${paths.data}/${UPDATES.folder}`
+  const incoming = `${root}/.incoming/${name}`
+  return [
+    {
+      name: 'Receive',
+      script: receiveIn(root),
+      send: { file, to: incoming },
+    },
+    {
+      name: 'Keep the map',
+      script: String.raw`install -d -m 750 "${root}/maps"
+mv -f "${incoming}" "${root}/maps/${name}"
+chown -R ${NODE_USER} "${root}/maps"`,
     },
   ]
 }
