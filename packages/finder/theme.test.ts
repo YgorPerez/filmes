@@ -112,6 +112,20 @@ await test('the Finder type scale and radii are the DS ones', () => {
   assert.equal(theme.radius.sm, 8)
 })
 
+await test('the rhythm and the control heights are the DS ones, in the three clients', () => {
+  assert.deepEqual(theme.spacing, {
+    gutter: 16,
+    gutterWide: 48,
+    section: 32,
+    group: 12,
+    control: 44,
+    controlLg: 52,
+  })
+  assert.match(read('uniwind-theme.gen.css'), /--spacing-section: 32px;/)
+  assert.match(themeResources(), /<dimen name="finder_space_section">32dp</)
+  assert.equal(cn('gap-3', 'gap-section'), 'gap-section')
+})
+
 await test('the Android resources are the theme, regenerated', () => {
   const xml = read(
     'modules/finder-device/android/src/main/res/values/finder_theme.xml',

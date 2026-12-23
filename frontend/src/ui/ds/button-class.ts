@@ -87,18 +87,18 @@ const VARIANTS: Record<ButtonVariant, string> = {
 type SeatSize = 'seat' | 'seat-dense'
 
 const SIZES: Record<Exclude<ButtonSize, SeatSize>, string> = {
-  md: 'min-h-11 px-4 text-control-m',
-  lg: 'min-h-13 w-full px-5 text-control-m',
+  md: 'min-h-control px-4 text-control-m',
+  lg: 'min-h-control-lg w-full px-5 text-control-m',
   /** Beside others in one row of the phone. */
-  compact: 'min-h-11 px-3.5 text-control-m',
+  compact: 'min-h-control px-3.5 text-control-m',
   /** Only an icon, in the outline. */
-  square: 'min-h-11 w-11 px-0 text-control-m',
-  hero: cx('min-h-11 px-4 text-control-m', HERO_FOCUS),
+  square: 'min-h-control w-control px-0 text-control-m',
+  hero: cx('min-h-control px-4 text-control-m', HERO_FOCUS),
 }
 
 // A filter's chip, the seat of the room: its corners are the seat's, and its colours the state's, so it takes no variant.
 const SEAT =
-  'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
+  'inline-flex min-h-control cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
 
 function seatState({ selected, excluded }: SeatState) {
   if (excluded) return 'border-excluded bg-excluded text-on-excluded'

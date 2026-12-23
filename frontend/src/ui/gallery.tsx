@@ -873,7 +873,7 @@ const RatingStrip = lazy(async () => ({
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
-  'sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-4 pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
+  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
 
 // Each editorial shelf toggles its own filter and keeps the others, search and order.
 // On the phone the row scrolls sideways
@@ -1237,7 +1237,10 @@ function Empty({
 function PeopleRow({ people }: { people: GalleryView['people'] }) {
   if (people === undefined || people.length === 0) return null
   return (
-    <nav aria-label={GALLERY.people} className="-mx-4 overflow-x-auto px-4">
+    <nav
+      aria-label={GALLERY.people}
+      className="-mx-gutter overflow-x-auto px-gutter"
+    >
       <ul className="flex gap-2">
         {people.map((person) => (
           <li key={person.id} className="shrink-0">
@@ -1293,7 +1296,7 @@ export function SlowRead({ onRetry }: { onRetry?: () => void }) {
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-3 px-4 pt-2 pb-10 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-group px-gutter pt-2 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>

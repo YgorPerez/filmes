@@ -387,14 +387,11 @@ const facts = 'text-caption leading-[17px] text-fg-2 tabular-nums'
 export function TitleCard({
   film,
   caption = true,
-  titleLines,
   release,
   seal,
 }: {
   film: Film
   caption?: boolean
-  /** Cuts a long title, where a row of cards must not grow with it. */
-  titleLines?: number
   release?: ReleaseCaption
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
@@ -439,7 +436,7 @@ export function TitleCard({
       </Artwork>
       {caption && (
         <>
-          <Text numberOfLines={titleLines} className="text-title-s text-fg">
+          <Text numberOfLines={2} className="text-title-s text-fg">
             {film.title}
           </Text>
           {!!release?.originalTitle && (
@@ -544,7 +541,7 @@ function Hero({
     <View className="gap-5">
       {/* Never an empty box over the words, as on the site (#2830). */}
       {pictured(film) && <Artwork film={film} wide />}
-      <View className="gap-3 px-4">
+      <View className="gap-3 px-gutter">
         {/* The app's opinion: the aisle light (The Two Lights Rule). */}
         <Words variant="overline" className="text-mark-ink">
           {title}
@@ -857,7 +854,7 @@ export function Catalog({
   const current =
     preview ?? (initial && start && { film: start, row: initial.key })
   const cue = current && cardActions(current.film, current.row)
-  const edge = tv ? 'px-1.5' : 'px-4'
+  const edge = tv ? 'px-1.5' : 'px-gutter'
   const ask = request && (
     <View className={tv ? edge + ' items-start' : edge}>
       <Button focusable onPress={request.go}>
@@ -945,7 +942,7 @@ export function Catalog({
           // The phone's hero starts at the top edge, as at the sides;
           // with no picture, its words keep the room above.
           contentContainerClassName={
-            'gap-5 pb-7 ' +
+            'gap-section pb-section ' +
             (!tv && hero && pictured(hero) && !dismissInvitation
               ? 'pt-0'
               : 'pt-3')
@@ -954,7 +951,8 @@ export function Catalog({
           {active && session && (
             <View
               className={
-                (tv ? 'mx-1.5' : 'mx-4') + ' gap-2 rounded-md bg-raised p-4'
+                (tv ? 'mx-1.5' : 'mx-gutter') +
+                ' gap-2 rounded-md bg-raised p-4'
               }
             >
               <Text accessibilityRole="header" className={heading}>
@@ -977,7 +975,8 @@ export function Catalog({
           {dismissInvitation && (
             <View
               className={
-                (tv ? 'mx-1.5' : 'mx-4') + ' gap-2 rounded-md bg-raised p-4'
+                (tv ? 'mx-1.5' : 'mx-gutter') +
+                ' gap-2 rounded-md bg-raised p-4'
               }
             >
               <Text accessibilityRole="header" className={heading}>
@@ -1031,9 +1030,9 @@ export function Catalog({
                       }}
                       showsHorizontalScrollIndicator={false}
                       // A card's ring and room take 6 of the phone's 16.
-                      contentContainerClassName={
-                        tv ? 'gap-1.5' : 'gap-1.5 px-2.5'
-                      }
+                      contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
+                      // Nor is it the shelf's room under the cards.
+                      className={tv ? undefined : '-mb-1.5'}
                     >
                       {cards}
                     </ScrollView>
@@ -1105,10 +1104,7 @@ export function Catalog({
                           )}
                           style={{ width: shelfCardWidth(width, tv) + 12 }}
                         >
-                          <TitleCard
-                            film={card}
-                            titleLines={tv ? 2 : undefined}
-                          />
+                          <TitleCard film={card} />
                         </Pressable>
                         <CardMenu
                           film={card}

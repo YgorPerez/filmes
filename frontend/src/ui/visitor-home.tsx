@@ -19,7 +19,7 @@ const VISITOR_HOME = {
 export function VisitorHome({ shelves }: { shelves: HomeShelves }) {
   const signIn = useVisitorSignIn() ?? '/entrar'
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col gap-8 overflow-x-clip bg-canvas px-4 pt-6 pb-8 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
+    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col gap-section overflow-x-clip bg-canvas px-gutter pt-6 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
       <section aria-labelledby="convite" className="flex flex-col gap-4">
         <h1
           id="convite"

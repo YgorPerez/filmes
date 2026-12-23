@@ -3148,7 +3148,7 @@ export function BillboardExample({
 }) {
   const { request } = EXAMPLE
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <div className="flex min-h-dvh flex-col bg-canvas pb-section">
       <BrandBar column="max-w-page" />
       <SessionFrame
         back={signedIn ? EXAMPLE.cta.home : EXAMPLE.back}

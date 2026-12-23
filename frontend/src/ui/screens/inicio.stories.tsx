@@ -98,6 +98,50 @@ export const Web: Story = {
   },
 }
 
+const LONG_TITLE =
+  'Aquele Querido Mês de Agosto em que Ninguém Voltou para a Casa do Farol'
+
+/** A long title clamps at two lines, also in a card off screen, so no shelf
+ * grows with it: the gap between any two sections is the section's (#2938). */
+export const LongTitle: Story = {
+  args: {
+    shelves: {
+      shelves: [
+        {
+          key: 'releases',
+          title: 'Lançamentos',
+          slug: 'lancamentos',
+          total: 12,
+          films: rows(1).map((film, i) =>
+            i === 5 ? { ...film, title: LONG_TITLE } : film,
+          ),
+        },
+        {
+          key: 'mood',
+          title: 'Leve',
+          slug: 'leve',
+          total: 6,
+          films: rows(2),
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const title = await page.findByRole('heading', { name: LONG_TITLE })
+    await expect(title.clientHeight).toBeLessThanOrEqual(40)
+    await expect(title.scrollHeight).toBeGreaterThan(title.clientHeight)
+    const sections = [
+      ...canvasElement.querySelectorAll('main section, main > p'),
+    ].map((section) => section.getBoundingClientRect())
+    await expect(
+      sections
+        .slice(1)
+        .map((box, i) => Math.round(box.top - sections[i]!.bottom)),
+    ).toEqual([32, 32, 32, 32])
+  },
+}
+
 /** With a Sessão tonight, its way back keeps the velvet (#1417). */
 export const Tonight: Story = {
   args: {

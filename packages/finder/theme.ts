@@ -64,8 +64,12 @@ const text = Object.fromEntries(
 ) as Record<TextName, TextStyle>
 
 const radius = tokens.radius
+const spacing = byCamelName(tokens.spacing) as Record<
+  Camel<Extract<keyof Tokens['spacing'], string>>,
+  number
+>
 
-export const theme = { color, font, text, radius }
+export const theme = { color, font, text, radius, spacing }
 
 const snake = (name: string) =>
   name.replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase())
@@ -98,6 +102,10 @@ export function themeResources() {
     ...Object.entries(radius).map(
       ([name, value]) =>
         `    <dimen name="finder_radius_${name}">${value}dp</dimen>`,
+    ),
+    ...Object.entries(spacing).map(
+      ([name, value]) =>
+        `    <dimen name="finder_space_${snake(name)}">${value}dp</dimen>`,
     ),
     '</resources>',
     '',

@@ -99,7 +99,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ViewNode } from './native-refs'
 import { FinderDevice } from './device'
 import { EXIT_HINT, exitGuard } from './last-viewers'
-import { catalogLayout, pageWidth } from './viewport'
+import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Input } from './ui/input'
@@ -667,7 +667,7 @@ function PhoneRemote({
   return (
     <View
       style={{
-        paddingHorizontal: 18,
+        paddingHorizontal: theme.spacing.gutter,
         paddingTop: height < 480 ? 8 : 20,
         paddingBottom: 10,
       }}
@@ -1475,7 +1475,7 @@ function Finder({ children }: { children: ReactNode }) {
     television: device.television,
     catalog: page === 'shelf',
   })
-  const { gutter, cardWidth, posterWidth, narrowPadding } = catalogLayout(
+  const { cardWidth, posterWidth } = catalogLayout(
     pageWidth(width, rail),
     device.television,
   )
@@ -3912,18 +3912,17 @@ function Finder({ children }: { children: ReactNode }) {
         fadingEdgeLength={focusRoom}
         className="bg-canvas"
         contentContainerStyle={{
-          paddingHorizontal: compact
-            ? narrowPadding(device.television ? 680 : 560)
-            : layout === 'film'
-              ? narrowPadding(device.television ? 940 : 680)
-              : gutter,
+          ...pageRoom(
+            pageWidth(width, rail),
+            device.television,
+            compact ? 'compact' : layout === 'film' ? 'film' : 'wide',
+          ),
           flexGrow: 1,
           // Only the pages before her shell stand in the middle; the others
           // start at the top, so their titles never jump between them.
           justifyContent: ['login', 'pair'].includes(layout)
             ? 'center'
             : 'flex-start',
-          paddingVertical: device.television ? 30 : 24,
           gap: 18,
         }}
       >

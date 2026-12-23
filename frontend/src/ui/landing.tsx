@@ -25,7 +25,7 @@ export function Landing({
   // The page's `main`, so a screen reader jumps to it (#1060).
   return (
     <main className="bg-canvas font-ui text-fg">
-      <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
+      <div className="mx-auto flex max-w-page flex-col gap-section px-gutter pt-6 min-[900px]:max-w-wide min-[900px]:pt-10">
         <header
           className={cx(
             !!search && 'relative max-w-page',
@@ -46,8 +46,8 @@ export function Landing({
         <div
           className={
             single
-              ? 'flex max-w-page flex-col gap-6'
-              : 'flex flex-col gap-6 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-8'
+              ? 'flex max-w-page flex-col gap-section'
+              : 'flex flex-col gap-section min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-8'
           }
         >
           {children}

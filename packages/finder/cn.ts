@@ -13,6 +13,7 @@ const merge = extendTailwindMerge({
     },
     theme: {
       radius: Object.keys(tokens.radius),
+      spacing: Object.keys(tokens.spacing),
     },
   },
 })

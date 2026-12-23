@@ -211,7 +211,7 @@ export function YouLanding({
         review={review}
         visibility={visibility}
       />
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-section">
         <LinkList
           title={you.settings}
           items={settingsLinks(admin, pushFailing)}
