@@ -26,7 +26,7 @@ export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   select: () => void
 }
 
-type EpisodeCardProps = 
+type EpisodeCardProps = {
   item: Preview
   /** False while its still may yet come. */
   settled?: boolean
