@@ -1,0 +1,55 @@
+// What is new in the Finder, for whoever uses it (#2945): Sobre o Finder
+// shows this one list on the site, the phone and the TV. A release that
+// changes what a person sees adds an entry at the top, dated the day it goes
+// live; one day is one entry.
+
+export type ReleaseNote = {
+  /** `YYYY-MM-DD`. */
+  date: string
+  title: string
+  notes: readonly string[]
+}
+
+/** The newest first. */
+export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
+  {
+    date: '2026-12-22',
+    title: 'O mesmo Finder em toda tela',
+    notes: [
+      'O site, o celular e a TV têm as mesmas páginas, os mesmos cards e os mesmos filtros.',
+      'Explorar abre em Todos, tem Anime e reúne os Lançamentos.',
+      'Voz e Legenda têm um botão cada no player.',
+    ],
+  },
+  {
+    date: '2026-12-21',
+    title: 'Áudio e legenda no seu idioma',
+    notes: [
+      'O Finder procura o áudio no idioma que você escolheu.',
+      'A legenda acerta o tempo pela fala.',
+      'Os Termos de uso e a Política de privacidade estão no ar.',
+    ],
+  },
+  {
+    date: '2026-12-20',
+    title: 'Melhor com internet ruim',
+    notes: [
+      'As páginas que você abriu ficam guardadas para ver sem conexão.',
+      'O que você muda sem conexão fica guardado até você enviar ou descartar.',
+      'O voto na Sessão tem quatro gestos, com um treino antes.',
+    ],
+  },
+  {
+    date: '2026-12-19',
+    title: 'Mais do site no celular e na TV',
+    notes: ['Sessões, Amigos e Listas abrem no aplicativo.'],
+  },
+  {
+    date: '2026-12-16',
+    title: 'Assistir no Finder',
+    notes: ['Filmes e séries tocam no celular, na TV e no navegador.'],
+  },
+]
+
+/** The site's version: how many releases it has had. The app's is its APK's. */
+export const SITE_VERSION = RELEASE_NOTES.length

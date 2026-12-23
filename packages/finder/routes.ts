@@ -39,6 +39,7 @@ const PATHS: Readonly<Record<string, string>> = {
   friends: '/amigos',
   accounts: '/voce/contas',
   device: '/voce/aparelho',
+  about: '/voce/sobre',
   import: '/voce/importar',
   site: '/voce/no-site',
   administration: '/voce/administrar',

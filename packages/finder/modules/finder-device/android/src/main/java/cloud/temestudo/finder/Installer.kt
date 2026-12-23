@@ -10,7 +10,7 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-// Pin the selection to the immutable version shown in the dialog. Android
+// Pin the selection to the immutable version she was shown. Android
 // performs its own signature and user-consent checks when opening the APK.
 fun installer(activity: Activity, update: Update, input: InputStream): Intent {
     val folder = File(activity.cacheDir, "updates").apply { mkdirs() }

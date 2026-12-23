@@ -420,6 +420,8 @@ export const EXAMPLE_PATH = '/exemplo'
 
 /** The sources' credits (#292, `routes/creditos.tsx`), open to anyone. */
 export const CREDITS_PATH = '/creditos'
+/** Sobre o Finder (#2945). */
+export const ABOUT_PATH = '/voce/sobre'
 
 /** The third-party notices (`routes/creditos_.bibliotecas.tsx`, #2591),
  * linked from the credits page. */

@@ -18,8 +18,11 @@ import { FoldRow } from './ds/fold-row'
 
 const COPY = {
   action: 'Instalar o app',
-  /** The row in Você, under "Conta e aparelhos". */
+  /** The row in Sobre o Finder (#2945). */
+  rowTitle: 'Aplicativo',
   rowHint: 'O Finder na tela de início',
+  apk: 'Baixar o Finder para Android',
+  apkHint: 'Toque no arquivo baixado para instalar',
   invite: {
     title: 'O Finder na tela de início',
     lead: 'Instalado, ele abre como um app, com um toque, sem a barra do navegador.',
@@ -56,21 +59,13 @@ function blocked() {
   }
 }
 
-function AndroidInstall({
-  migration,
-  row = false,
-}: {
-  migration: boolean
-  row?: boolean
-}) {
+function AndroidInstall({ migration }: { migration: boolean }) {
   const hidden = useSyncExternalStore(subscribe, blocked, () => true)
   const [later, setLater] = useState(false)
   const { data: ready } = useStableApk()
-  const dismissible = migration || !row
-  if (!ready || later || (dismissible && hidden)) return null
-  const Tag = row ? 'li' : 'aside'
+  if (!ready || later || hidden) return null
   return (
-    <Tag className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
+    <aside className="flex flex-wrap items-center gap-sm p-4 text-body-m text-fg">
       {migration && (
         <p>
           Você pode continuar usando esta versão ou instalar o aplicativo para
@@ -82,21 +77,19 @@ function AndroidInstall({
           if (migration && hasPendingEdits()) event.preventDefault()
         }}
       >
-        Baixar o Finder para Android
+        {COPY.apk}
       </ApkLink>
-      {dismissible && (
-        <Button
-          type="button"
-          variant="quiet"
-          onClick={() => {
-            setLater(true)
-            sayLater(dismissed)
-          }}
-        >
-          Agora não
-        </Button>
-      )}
-    </Tag>
+      <Button
+        type="button"
+        variant="quiet"
+        onClick={() => {
+          setLater(true)
+          sayLater(dismissed)
+        }}
+      >
+        Agora não
+      </Button>
+    </aside>
   )
 }
 
@@ -176,44 +169,69 @@ export function InstallInvite() {
   )
 }
 
-// "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e aparelhos": the same options as on Início.
+// The app in Sobre o Finder (#1302, #2945): the same ways as on Início, always there, also after "Agora não".
 
-/** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
- * the sheet it opens inside. */
-function InstallRowButton({
-  onInstall,
-  children,
-}: {
-  onInstall: () => void
-  children?: ReactNode
-}) {
+const ROW =
+  'flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink'
+
+function RowWords({ title, hint }: { title: string; hint: string }) {
   return (
-    <li className="not-first:border-t not-first:border-line">
-      <button
-        type="button"
-        onClick={onInstall}
-        className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-title-s">{COPY.action}</span>
-          <span className="mt-0.5 block text-caption text-fg-2">
-            {COPY.rowHint}
-          </span>
-        </span>
-        <Icon name="install" size={20} className="shrink-0 text-fg-2" />
-      </button>
-      {children}
-    </li>
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-title-s">{title}</span>
+        <span className="mt-0.5 block text-caption text-fg-2">{hint}</span>
+      </span>
+      <Icon name="install" size={20} className="shrink-0 text-fg-2" />
+    </>
   )
 }
 
-/** The row, run against the browser; nothing where it has no use. */
-export function InstallRow() {
+function RowSection({ children }: { children: ReactNode }) {
+  return (
+    <section aria-labelledby="aplicativo" className="flex flex-col gap-group">
+      <h2 id="aplicativo" className="text-title-m">
+        {COPY.rowTitle}
+      </h2>
+      <div className="overflow-hidden rounded-md border border-line bg-raised">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+/** The stable APK, once it is there; the installed web app keeps it until
+ * her edits are sent. */
+function ApkRow({ migration }: { migration: boolean }) {
+  const pending = useSyncExternalStore(
+    subscribe,
+    () => migration && hasPendingEdits(),
+    () => true,
+  )
+  const { data: ready } = useStableApk()
+  if (!ready || pending) return null
+  return (
+    <RowSection>
+      <ApkLink className={ROW}>
+        <RowWords title={COPY.apk} hint={COPY.apkHint} />
+      </ApkLink>
+    </RowSection>
+  )
+}
+
+/** The section, run against the browser; nothing where it has no use. */
+export function InstallSection() {
   const { path, start, sheet } = useInstall()
   if (path === 'android' || path === 'migration')
-    return <AndroidInstall migration={path === 'migration'} row />
+    return <ApkRow migration={path === 'migration'} />
   if (path === 'none') return null
-  return <InstallRowButton onInstall={start}>{sheet}</InstallRowButton>
+  return (
+    <RowSection>
+      <button type="button" onClick={start} className={ROW}>
+        <RowWords title={COPY.action} hint={COPY.rowHint} />
+      </button>
+      {sheet}
+    </RowSection>
+  )
 }
 
 // "Traga o seu gosto" (#1512) and "Traga o gosto de <nome>" (#1538): every source the import reads as its own card,

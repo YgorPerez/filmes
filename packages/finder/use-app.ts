@@ -397,13 +397,9 @@ export function useApp() {
     [openViewers, setScreen, forgetTarget, watch],
   )
   useEffect(() => {
-    device.updateScreen(
-      ['device', 'login', 'error'].includes(screen.kind),
-      screen.kind !== 'start',
-    )
+    device.updateScreen(['menu', 'about'].includes(screen.kind))
   }, [screen.kind])
   useEffect(() => {
-    device.updates(false)
     if (device.television) {
       void open(() => deadline(client.startPhone(), START_TIMEOUT))
       return

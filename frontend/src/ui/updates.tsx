@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
+import {
+  ABOUT,
+  UPDATE_BLOCKED,
+  UPDATE_STATE,
+  type UpdateState,
+} from '@filmes/finder/about-words'
 import { syncingEdits, hasPendingEdits } from '#/content/edits'
 import { submitting } from './mutation-submit'
 import { Button } from './ds/button'
-import { FoldRow } from './ds/fold-row'
-import { WEB_VERSION, History, News } from './releases'
-
-const failed = 'Não foi possível verificar. Tente de novo com conexão.'
-const blocked =
-  'Conclua as alterações, a sincronização, a reprodução ou a transmissão antes de atualizar.'
 
 function unsafe() {
   return (
@@ -38,9 +38,11 @@ function activate(worker: ServiceWorker) {
   })
 }
 
+/** The worker of the next version, once it waits, and how the last check
+ * ended. */
 function useWorkerUpdate() {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null)
-  const [message, setMessage] = useState('')
+  const [asked, setAsked] = useState<Exclude<UpdateState, 'ready'>>('checking')
   useEffect(() => {
     const stop = new AbortController()
     const { signal } = stop
@@ -50,8 +52,9 @@ function useWorkerUpdate() {
         const worker = reg.installing ?? reg.waiting
         const refresh = () => {
           setWaiting(reg.waiting)
-          if (reg.waiting) setMessage('')
-          else if (worker?.state === 'redundant') setMessage(failed)
+          if (reg.waiting) return
+          if (worker?.state === 'redundant') setAsked('failed')
+          if (worker?.state === 'activated') setAsked('current')
         }
         refresh()
         worker?.addEventListener('statechange', refresh, { signal })
@@ -64,16 +67,17 @@ function useWorkerUpdate() {
     })
     return () => stop.abort()
   }, [])
-  return { waiting, message, setMessage }
+  return { waiting, asked, setAsked }
 }
 
-async function check(): Promise<string> {
+async function check() {
+  if (!navigator.onLine) return 'failed'
   const reg = await navigator.serviceWorker.register('/sw.js')
   await reg.update()
-  if (reg.waiting) return ''
-  return reg.installing
-    ? 'Preparando atualização…'
-    : 'Você está na versão mais recente.'
+  // The first worker of this browser installs too, and it is no update.
+  return reg.installing && navigator.serviceWorker.controller
+    ? 'preparing'
+    : 'current'
 }
 
 async function apply(
@@ -83,59 +87,70 @@ async function apply(
   const path = location.href
   const safe = () =>
     location.href === path && !router.state.isLoading && !unsafe()
-  if (!safe()) return blocked
+  if (!safe()) return UPDATE_BLOCKED
   if (!(await activate(worker)))
     return 'Feche as outras abas do Finder e tente de novo.'
-  if (!safe()) return blocked
+  if (!safe()) return UPDATE_BLOCKED
   location.reload()
   return ''
 }
 
-/** What is new, the releases so far and, last on Você, the version in one
- * quiet line with the check beside it (#2834). */
-export function Updates() {
+/** Whether an update waits, the check and the tap that applies it. */
+export function useUpdate() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const { waiting, message, setMessage } = useWorkerUpdate()
-  function update() {
-    setBusy(true)
-    setMessage('')
-    void (waiting ? apply(waiting, router) : check())
-      .then(setMessage)
-      .catch(() => setMessage(failed))
-      .finally(() => setBusy(false))
+  const [message, setMessage] = useState('')
+  const { waiting, asked, setAsked } = useWorkerUpdate()
+  return {
+    state: waiting ? ('ready' as const) : asked,
+    message,
+    busy,
+    check() {
+      setAsked('checking')
+      void check().then(setAsked, () => setAsked('failed'))
+    },
+    update() {
+      if (!waiting) return
+      setBusy(true)
+      setMessage('')
+      void apply(waiting, router)
+        .catch(() => 'Não foi possível atualizar. Tente de novo.')
+        .then(setMessage)
+        .finally(() => setBusy(false))
+    },
   }
+}
+
+/** Você's notice as it shows; `WaitingUpdate` runs it. */
+function UpdateNotice({
+  busy,
+  message,
+  update,
+}: {
+  busy: boolean
+  message: string
+  update: () => void
+}) {
   return (
     <section
-      aria-label="Atualizações"
-      className="ds-bridge flex flex-col gap-sm text-body-m"
+      aria-label="Atualização"
+      className="rounded-md border border-line bg-raised p-4 font-ui text-fg"
     >
-      <News />
-      <FoldRow summary="Histórico de versões" rule={false}>
-        <History />
-      </FoldRow>
-      {waiting && (
-        <p>
-          Atualização pronta. Ela será aplicada quando você fechar todas as abas
-          e abrir o Finder de novo.
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <p className="text-caption text-fg-2">{WEB_VERSION}</p>
-        <Button
-          type="button"
-          disabled={busy}
-          variant={waiting ? 'secondary' : 'quiet'}
-          className={waiting ? undefined : '-mx-2'}
-          onClick={update}
-        >
-          {waiting ? 'Atualizar agora' : 'Verificar atualizações'}
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-title-s">{UPDATE_STATE.ready}</p>
+        <Button variant="primary" disabled={busy} onClick={update}>
+          {ABOUT.update}
         </Button>
       </div>
-      {/* Empty, it takes no gap at the end of Você. */}
-      <p role="status" className="empty:-mt-sm">
+      <p role="status" className="text-body-m not-empty:mt-3">
         {message}
       </p>
     </section>
   )
+}
+
+/** Você's notice: nothing while this is the latest version. */
+export function WaitingUpdate() {
+  const { state, ...rest } = useUpdate()
+  return state === 'ready' ? <UpdateNotice {...rest} /> : null
 }
