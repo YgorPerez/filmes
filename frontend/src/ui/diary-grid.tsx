@@ -20,15 +20,15 @@ import { watchPagePath } from '#/content/person-action'
 import type { HistoryCard } from '#/platform/lists'
 import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
+import { SeenSeal } from './ds/finder-card'
 import { Poster } from './ds/poster'
-import { Stars } from './ds/stars'
 import { LoadMore } from './ds/virtual-grid'
 import type { MorePages } from './feed'
 import { usePosterImage } from './poster-grid'
 import { HEAD_ACTION, LATEST_GRID } from './profile-top'
 
-// The Diário's posters (#2983, map #2937 D31): what a Pessoa saw, by month, each entry its poster with the day and her
-// Nota under it, and the ones without a day in a group after the months. The grid is Explorar's, in the size she chose
+// The Diário's posters (#2983, map #2937 D31): what a Pessoa saw, by month, each entry its poster with her Nota in the
+// corner, as in Explorar, and the day under it (#3180), and the ones without a day in a group after the months. The grid is Explorar's, in the size she chose
 // there. `/diario` opens each entry in a sheet (`diary.tsx`); the Perfil leads to the entry's page, where its Curtidas
 // are. An entry far from the screen keeps its place and is not drawn (`content-visibility`), so a Diário of thousands
 // scrolls as one of ten, and stays one list to the keyboard and to a search in the page.
@@ -52,7 +52,7 @@ const ITEM =
   '-m-1 min-w-0 scroll-mt-4 p-1 [contain-intrinsic-height:auto_12.5rem] [content-visibility:auto]'
 
 const CARD =
-  'group flex w-full cursor-pointer flex-col gap-1.5 rounded-md text-left font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  'group block w-full cursor-pointer rounded-md text-left font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 const itemId = (item: HistoryCard) => `vez-${item.id.replace(/[^\w-]/g, '-')}`
 
@@ -66,27 +66,40 @@ function Card({
   /** How the day is said: "sáb 12" under its month's title. */
   day?: (day: string) => string
 }) {
+  const said = item.day === null ? null : day(item.day)
   return (
-    <>
-      <Poster
-        src={item.poster}
-        title={item.title}
-        sizes={sizes}
-        className="transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]"
-      />
-      <span
-        aria-hidden="true"
-        className="flex h-[1lh] items-center gap-x-2 overflow-hidden text-caption whitespace-nowrap text-fg-2 tabular-nums"
-      >
-        {item.day !== null && <span>{day(item.day)}</span>}
-        {item.rating !== null && (
-          <Stars rating={item.rating} className="font-semibold text-fg" />
-        )}
+    <div className="@container title-card flex min-w-0 flex-col gap-1.5">
+      <div aria-hidden="true" className="relative">
+        <Poster
+          src={item.poster}
+          title={item.title}
+          sizes={sizes}
+          className="transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]"
+        />
         {(item.visibility === 'private' || item.hidden) && (
-          <Icon name="lock" size={14} className="ml-auto shrink-0" />
+          <span className="absolute top-1.5 left-1.5 rounded-xs bg-canvas p-1 text-fg">
+            <Icon name="lock" size={14} />
+          </span>
         )}
-      </span>
-    </>
+        {item.rating !== null && (
+          <span className="absolute bottom-1.5 left-1.5 flex">
+            <SeenSeal mark={item.rating} />
+          </span>
+        )}
+      </div>
+      {said !== null && (
+        <span
+          aria-hidden="true"
+          className="text-caption whitespace-nowrap text-fg-2 tabular-nums"
+          // A large font stops where the poster does: a character is some 0.55 of the size.
+          style={{
+            fontSize: `min(var(--text-caption), ${Math.floor(175 / said.length)}cqi)`,
+          }}
+        >
+          {said}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -214,7 +227,7 @@ export function DiaryMonths({
   )
 }
 
-/** The latest of a Perfil's Diário (#2984), as whoever looks sees it, each poster with its day and Nota and leading to the
+/** The latest of a Perfil's Diário (#2984), as whoever looks sees it, each poster with its Nota and day and leading to the
  * entry's page, and "Ver tudo" (`all`) to the whole; or `note` when there is nothing to show but something to say (her own
  * switch off); nothing at all when there is neither. */
 export function LatestEntries({

@@ -1196,10 +1196,11 @@ const fieldClause = (
       case 'kinds': {
         const kinds = values.filter((value) => value !== 'anime')
         const any = [
-          ...(kinds.length > 0 ? [`f.kind IN (${marks(kinds)})`] : []),
+          ...kinds.map(() => 'f.kind = ?'),
           ...(values.includes('anime') ? [ANIME_SQL] : []),
         ]
-        return { sql: `(${any.join(' OR ')})`, params: kinds }
+        const sql = any.length > 1 ? `(${any.join(' OR ')})` : any.join('')
+        return { sql, params: kinds }
       }
       case 'genres':
         return listClause(
