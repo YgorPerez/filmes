@@ -2292,7 +2292,7 @@ function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
 
 /** From 900px the film chosen stands beside what is told of it (#2982). */
 const BESIDE_FILM =
-  'min-[900px]:grid min-[900px]:grid-cols-[14rem_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-4xl'
+  'min-[900px]:grid min-[900px]:grid-cols-[14rem_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12'
 
 function FeedbackForm(props: FeedbackFormProps) {
   const { session, page, film, draft, refusal, correcting } = props
@@ -2300,7 +2300,6 @@ function FeedbackForm(props: FeedbackFormProps) {
   const { choice } = pick
   // The stars and the button wait for what they watched.
   const ready = choice !== undefined && !pick.picking
-  const watched = ready && choice !== NOTHING
   const { refused, alert, onAnswer } = useRefusalInPlace(
     refusal,
     refusalOn(isFeedbackRefusal, feedbackPath(session)),
@@ -2337,26 +2336,47 @@ function FeedbackForm(props: FeedbackFormProps) {
       <PostFailed failed={failed} />
       <div className={cx('flex flex-col gap-section', ready && BESIDE_FILM)}>
         <FilmChoice page={page} pick={pick} />
-        <div className="flex min-w-0 flex-col gap-section empty:hidden">
-          {ready && (
-            <EpisodeChoice page={page} show={choice} upTo={props.upTo} />
-          )}
-          <Reactions page={page} draft={draft} shown={watched} />
-          {ready && (
-            <SendButton
-              busy={busy !== null}
-              correcting={correcting}
-              drops={droppedNotes(page, draft, choice, pick.found)}
-            />
-          )}
+        <FilmTold {...props} pick={pick} ready={ready} busy={busy !== null} />
+      </div>
+    </MutationForm>
+  )
+}
+
+/** What is told of the film chosen: the episode, the stars, the way out and
+ * each one's link. Nothing until there is one. */
+function FilmTold({
+  page,
+  upTo,
+  draft,
+  correcting,
+  pick: { choice, found },
+  ready,
+  busy,
+}: FeedbackFormProps & {
+  pick: ReturnType<typeof useFilmPick>
+  ready: boolean
+  busy: boolean
+}) {
+  const watched = ready && choice !== NOTHING
+  return (
+    <div className="flex min-w-0 flex-col gap-section">
+      {ready && <EpisodeChoice page={page} show={choice} upTo={upTo} />}
+      <Reactions page={page} draft={draft} shown={watched} />
+      {ready && (
+        <>
+          <SendButton
+            busy={busy}
+            correcting={correcting}
+            drops={droppedNotes(page, draft, choice, found)}
+          />
           {/* In a correction too, for whoever has no reaction yet (#936). */}
           {watched && !!page.quickLinks?.length && (
             <QuickLinks links={page.quickLinks} />
           )}
-          {ready && page.attendees.length > 1 && <Satisfaction page={page} />}
-        </div>
-      </div>
-    </MutationForm>
+          {page.attendees.length > 1 && <Satisfaction page={page} />}
+        </>
+      )}
+    </div>
   )
 }
 
