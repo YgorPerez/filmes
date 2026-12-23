@@ -121,7 +121,8 @@ function LoginLead({
   )
 }
 
-/** What Finder is, above the card (#921): one sentence, a small Cartaz,
+/** What Finder is, under the card on a phone, where who comes to enter finds the button first (#2990), and at its left
+ * from 900px (#921): one sentence, a small Cartaz,
  * the way to a whole one (#1178: "Ver um exemplo", a made-up night's
  * Cartaz on a page of its own, so its weight stays out of `/entrar`) and
  * the three steps of a night. The Cartaz is drawn, not a screenshot, so
@@ -129,7 +130,7 @@ function LoginLead({
 function LoginIntro() {
   const { intro } = LOGIN
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 min-[900px]:order-first">
       <p className="text-title-m text-balance font-stretch-condensed">
         {intro.lead}
       </p>
@@ -224,7 +225,6 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
           'mx-auto flex w-full flex-col gap-8 px-4 py-8 sm:pt-14 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-12',
         )}
       >
-        <LoginIntro />
         <section
           aria-labelledby="entrar"
           className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
@@ -265,6 +265,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
             <TermsNote />
           </div>
         </section>
+        <LoginIntro />
       </main>
       <SiteFooter width="login" still />
     </div>

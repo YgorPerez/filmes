@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { InlineIcon as Icon, Icon as RowMenuIcon } from './icons'
-import { MENU_PANEL } from './button-class'
+import { MENU_DOTS, MENU_PANEL } from './button-class'
 import { Popover } from './popover'
 
 // A fold with no box of its own (#274): a row of the touch height, its
@@ -88,7 +88,7 @@ export function RowMenu({
       label={label}
       defaultOpen={open}
       align="end"
-      triggerClassName="relative z-10 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink"
+      triggerClassName={MENU_DOTS}
       trigger={<RowMenuIcon name="more" size={22} />}
       popupClassName={cx(`w-max max-w-72 ${MENU_PANEL}`, panelClassName)}
     >

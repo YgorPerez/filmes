@@ -308,7 +308,7 @@ export function ChoiceSettingsScreen({
         key={JSON.stringify(values)}
         action={CHOICE_ACTION}
         label={title}
-        className="flex flex-col gap-3.5"
+        className="flex flex-col gap-section"
       >
         {(busy) => (
           <>

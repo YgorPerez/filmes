@@ -3,7 +3,7 @@ import { TITLE_PAGE } from '@filmes/finder/title-page'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { filmActionPath } from '#/content/person-action'
 import { Button } from './ds/button'
-import { MENU_PANEL } from './ds/button-class'
+import { MENU_DOTS, MENU_PANEL } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon, type IconName } from './ds/icons'
 import { FILM_ACTIONS } from './film-declared'
@@ -141,17 +141,17 @@ export function FilmMore({
   const waiting = !useHydrated()
   return (
     <div ref={box} className="relative z-20 ml-auto" {...editScope(page)}>
-      <Button
+      <button
+        type="button"
         aria-label={TITLE_PAGE.more}
         aria-expanded={open}
         aria-controls={panel}
         disabled={waiting}
-        variant="neutral"
-        size="square"
-        icon="more"
-        className="-mr-2.5 rounded-full hover:bg-sunken hover:no-underline"
+        className={cx(MENU_DOTS, '-mr-2.5')}
         onClick={() => setOpen(!open)}
-      />
+      >
+        <Icon name="more" size={22} />
+      </button>
       <div
         id={panel}
         hidden={!open}

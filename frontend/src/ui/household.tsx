@@ -1780,6 +1780,14 @@ export function HouseholdList({
       beside
       title={HOUSEHOLDS.title}
       back={YOU_BACK}
+      actions={
+        households !== null && (
+          <AppLink href={NEW_HOUSEHOLD_PATH} className={buttonClass()}>
+            <Icon name="plus" size={20} />
+            {HOUSEHOLDS.create}
+          </AppLink>
+        )
+      }
     >
       {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
@@ -1798,12 +1806,6 @@ export function HouseholdList({
               ))}
             </ul>
           )}
-          <AppLink
-            href={NEW_HOUSEHOLD_PATH}
-            className={buttonClass({ className: 'self-start' })}
-          >
-            {HOUSEHOLDS.create}
-          </AppLink>
         </>
       )}
     </Screen>

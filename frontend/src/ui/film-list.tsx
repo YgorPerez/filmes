@@ -683,17 +683,7 @@ function Row({
           <span className="min-w-0 break-words">{name}</span>
         </h3>
       </div>
-      {folded ? (
-        <Button
-          type="button"
-          aria-label={films.addNoteLabel(name)}
-          onClick={() => setNoting(true)}
-          variant="quiet"
-          className="-ml-2 self-start sm:ml-0 sm:self-center"
-        >
-          {films.addNote}
-        </Button>
-      ) : (
+      {!folded && (
         <div ref={noteBox} className="sm:order-last sm:basis-full">
           <TextArea
             label={films.note(name)}
@@ -706,7 +696,7 @@ function Row({
           />
         </div>
       )}
-      <div className="flex flex-wrap gap-2 sm:shrink-0">
+      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
         <Button
           type="button"
           id={buttonId(item.film, 'up')}
@@ -738,6 +728,16 @@ function Row({
         >
           {films.removeText}
         </Button>
+        {folded && (
+          <Button
+            type="button"
+            aria-label={films.addNoteLabel(name)}
+            onClick={() => setNoting(true)}
+            variant="quiet"
+          >
+            {films.addNote}
+          </Button>
+        )}
       </div>
     </div>
   )

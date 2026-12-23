@@ -147,7 +147,7 @@ function TonightSession({
       {s.films.length > 0 && (
         <ol
           aria-label={tonight.films}
-          className="flex flex-col gap-2 text-body-m"
+          className="flex flex-col gap-2 text-body-m min-[900px]:flex-row min-[900px]:gap-8"
         >
           {s.films.map((title, i) => (
             <li key={title} className="flex min-w-0 items-center gap-3">

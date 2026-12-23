@@ -104,7 +104,8 @@ function AttendeeLabel({ id }: { id: string }) {
       htmlFor={id}
       className="text-control-s leading-snug"
     >
-      {copy.label} <span className="font-normal text-fg-2">{copy.hint}</span>
+      {copy.label}{' '}
+      <span className="mt-0.5 block text-caption text-fg-2">{copy.hint}</span>
     </label>
   )
 }

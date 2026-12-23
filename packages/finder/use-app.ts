@@ -288,7 +288,13 @@ export function useApp() {
   const { width } = useViewport()
   // Her header and tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
-  const tab = shelfShell && screenTab(screen)
+  const tab =
+    shelfShell &&
+    (screenTab(screen) ??
+      // Her settings are pages of Você; a TV's code page stands alone.
+      (screen.kind === 'administration' && !device.television
+        ? 'you'
+        : undefined))
   // The phone's bar and the TV's rail stay on every page (#2170).
   const { tabs, rail } = shellChrome({
     tab,

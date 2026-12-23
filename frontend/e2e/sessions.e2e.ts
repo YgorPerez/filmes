@@ -363,7 +363,7 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   ).toHaveValue(name)
 })
 
-test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
+test('“Pedir filme com” a director opens a Session of her films only (#650)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
