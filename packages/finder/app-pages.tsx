@@ -37,7 +37,11 @@ type Views = {
  * outside React (the last shelf, her kept Sessões) is read on every draw. */
 const views: Views = {
   start: (app, screen) => (
-    <PageSkeleton shape={screen.shape} poster={app.cardWidth} />
+    <PageSkeleton
+      shape={screen.shape}
+      poster={app.cardWidth}
+      tv={device.television}
+    />
   ),
   login: loginPage,
   pair: pairPage,
@@ -85,7 +89,9 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
   const layout = layoutOf(screen)
   const compact = !['shelf', 'search', 'film'].includes(layout)
   // The filters keep their foot under what scrolls (#2770).
+  // Início's skeleton has the hero's edges (#2943).
   if (
+    (screen.kind === 'start' && screen.shape === 'home') ||
     page === 'shelf' ||
     page === 'filters' ||
     (device.television &&

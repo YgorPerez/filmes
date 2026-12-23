@@ -6,6 +6,7 @@ import {
   useEffect,
   type ReactNode,
 } from 'react'
+import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'
 import { light, theme } from './theme'
@@ -34,7 +35,7 @@ import {
 } from './ui/dropdown-menu'
 
 import { PosterArt, CinemaRow } from './posters'
-import { FilmIdentity, type Film } from './screens'
+import type { Film } from './screens'
 import type { SessionListed } from './personal'
 import type { ShelfData } from './client'
 import {
@@ -43,6 +44,7 @@ import {
   cardInfo,
   cardLabel,
   homeLink,
+  heroRow,
   homeFeature,
   homeRows,
   focusRow,
@@ -59,7 +61,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
-import { heroAction, titleFacts } from './title-facts'
+import { Hero } from './home-hero'
 import { PlayLabel } from './play-action'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
@@ -78,9 +80,6 @@ export const codeStyle = 'text-display text-brand-ink'
 export const surface = color.sunken
 export const canvas = color.canvas
 
-function asset(icon: string) {
-  return { uri: 'asset:/' + icon + '.png' }
-}
 export function Brand({ onHome }: { onHome?: () => void }) {
   const colors = useColors()
   const logo = (
@@ -164,9 +163,7 @@ export function Navigation({
     <Frame
       {...(vertical && here ? { destinations: [here] } : {})}
       className={
-        vertical
-          ? 'justify-center gap-1.5 bg-canvas px-2'
-          : 'flex-row bg-raised pt-[5px]'
+        vertical ? 'justify-center gap-1.5 px-2' : 'flex-row bg-raised pt-[5px]'
       }
       style={vertical ? undefined : { paddingBottom: 5 + bottom }}
     >
@@ -477,122 +474,6 @@ export function TitleCard({
   )
 }
 
-/** The TV's hero, its words in line with the posters inside their rings. `cue` says that OK plays the focused card, and from where;
- * it is not a control, and it hides while the focus is off the cards. */
-function Preview({
-  film,
-  cue,
-  cueHidden,
-}: {
-  film: Film
-  cue?: string | null
-  cueHidden: boolean
-}) {
-  const { height } = useViewport()
-  const [failed, fail] = useState(false)
-  const uri = failed ? null : film.backdrop || film.poster
-  return (
-    <View
-      className="justify-start overflow-hidden py-2.5 pl-1.5"
-      // Short enough for the next row to peek below the focused one.
-      style={{ height: Math.max(160, height * 0.3) }}
-    >
-      {uri && (
-        <Image
-          onError={() => fail(true)}
-          key={uri}
-          source={{ uri }}
-          blurRadius={film.backdrop ? 0 : 5}
-          className={
-            'absolute right-0 h-full w-3/5 rounded-sm ' +
-            (film.backdrop ? 'opacity-85' : 'opacity-52')
-          }
-        />
-      )}
-      {uri && (
-        <Image
-          source={asset('scrim')}
-          resizeMode="stretch"
-          className="absolute left-[40%] h-full w-[27%]"
-        />
-      )}
-      {!uri && (
-        <View className="absolute top-0 right-1">
-          <Brand />
-        </View>
-      )}
-      <View className="w-[49%] gap-2">
-        <FilmIdentity
-          heading="h1"
-          film={{
-            title: film.title,
-            facts: titleFacts(film),
-          }}
-        />
-        {cue && (
-          <View className={cueHidden ? 'opacity-0' : undefined}>
-            <PlayLabel outlined>{cue}</PlayLabel>
-          </View>
-        )}
-        {film.synopsis && (
-          <Text numberOfLines={cue ? 2 : 3} className={body}>
-            {film.synopsis}
-          </Text>
-        )}
-      </View>
-    </View>
-  )
-}
-
-const pictured = (film: Film) => !!(film.backdrop || film.poster)
-
-/** The phone's hero (#1953): the first of Para você, its still, what it
- * is and Assistir, or Continuar de … where she stopped; both play at once
- * as the Continuar assistindo card does (#2101, #2103). The TV's is the
- * preview of the focused card. */
-function Hero({
-  title,
-  film,
-  open,
-  resume,
-}: {
-  title: string
-  film: Film
-  open: () => void
-  resume: () => void
-}) {
-  const facts = titleFacts(film)
-  const action = heroAction(film)
-  return (
-    <View className="gap-5">
-      {/* Never an empty box over the words, as on the site (#2830). */}
-      {pictured(film) && <Artwork film={film} wide />}
-      <View className="gap-3 px-gutter">
-        {/* The app's opinion: the aisle light (The Two Lights Rule). */}
-        <Words variant="overline" className="text-mark-ink">
-          {title}
-        </Words>
-        <Words variant="display">{film.title}</Words>
-        {!!facts && <Words className="text-fg-2">{facts}</Words>}
-        {film.synopsis && (
-          <Words variant="lead" numberOfLines={3}>
-            {film.synopsis}
-          </Words>
-        )}
-        <View className="mt-2 self-start">
-          <Button
-            variant="primary"
-            accessibilityLabel={action.label + ': ' + film.title}
-            onPress={action.playsAtOnce ? resume : open}
-          >
-            <PlayLabel>{action.label}</PlayLabel>
-          </Button>
-        </View>
-      </View>
-    </View>
-  )
-}
-
 /** Já vi and Quero ver in a card's menu, as the site's has them (#2806).
  * Quero ver answers in the open menu; Já vi closes it for the scale. */
 function CardMarkItems({
@@ -851,8 +732,9 @@ export function Catalog({
   )
   const [shown, show] = useState<{ id: string; row: string }>()
   const preview = shownCard(rows, shown)
-  // OK plays or opens a card only while the focus is on one.
-  const [offCards, leaveCards] = useState(false)
+  // The TV opens on the hero's Assistir, and comes back to the card she left.
+  const starts = tv && !!hero && !(selected ?? selectedRow)
+  const [onHero, reachHero] = useState(starts)
   const [expanded, expand] = useState(false)
   const last = useRef<ViewNode | null>(null)
   function restore() {
@@ -872,14 +754,31 @@ export function Catalog({
       const item = row?.films.find((f) => f.id === id)
       if (!row || !item) return
       show({ id: item.id, row: row.key })
-      leaveCards(false)
+      reachHero(false)
     })
     return () => sub.remove()
   }, [tv, rows])
-  // Until the first focus, the card it lands on.
+  // The TV's hero is the card the remote is on; until the first, the
+  // recommendation, or the card she comes back to.
+  const lead = hero && heroRow(rows)
   const current =
-    preview ?? (initial && start && { film: start, row: initial.key })
-  const cue = current && cardActions(current.film, current.row)
+    preview ??
+    (starts && lead
+      ? { film: hero, row: lead.key }
+      : initial && start && { film: start, row: initial.key })
+  const shownHero = current && (marks?.film(current.film) ?? current.film)
+  // Back from the hero lands on the title's card.
+  function leaveHero() {
+    if (!current) return
+    const at = rows
+      .find(({ key }) => key === current.row)
+      ?.films.findIndex(({ id }) => id === current.film.id)
+    saveOffset({
+      index: Math.max(0, at ?? 0),
+      x: positions.current.get(current.row) ?? 0,
+      y: vertical.current,
+    })
+  }
   const edge = tv ? 'px-1.5' : 'px-gutter'
   const ask = request && (
     <View className={tv ? edge + ' items-start' : edge}>
@@ -893,8 +792,9 @@ export function Catalog({
       {tv && (
         <View
           className={
-            'absolute inset-y-0 left-0 z-3 justify-center bg-canvas ' +
-            (expanded || !start ? 'w-60' : 'w-[68px]')
+            'absolute inset-y-0 left-0 z-3 justify-center ' +
+            // The hero runs under the narrow rail, to the screen's edge.
+            (expanded || !start ? 'w-60 bg-canvas' : 'w-[68px]')
           }
         >
           <Navigation
@@ -916,16 +816,33 @@ export function Catalog({
           tv && (start ? 'ml-[78px]' : 'ml-[254px]'),
         )}
       >
+        {tv && (!active || preview) && current && shownHero && (
+          <View className="-mt-[22px] -mr-7 -ml-[78px]">
+            <Hero
+              tv
+              title={preview ? undefined : feature?.title}
+              film={shownHero}
+              row={current.row}
+              marks={marks}
+              preferred={starts}
+              focus={(node) => {
+                last.current = node
+                reachHero(true)
+                expand(false)
+              }}
+              open={() => {
+                leaveHero()
+                select(current.film, current.row)
+              }}
+              resume={() => {
+                leaveHero()
+                resume(current.film, current.row)
+              }}
+            />
+          </View>
+        )}
         {notice && (
           <View className={edge + ' items-start gap-2'}>{notice}</View>
-        )}
-        {tv && (!active || preview) && current && (
-          <Preview
-            key={current.film.id}
-            film={current.film}
-            cue={cue?.primary === 'play' ? cue.play : null}
-            cueHidden={offCards || expanded}
-          />
         )}
         {!current && !active && (
           <View className={edge + ' gap-2.5 py-4'}>
@@ -965,13 +882,9 @@ export function Catalog({
             vertical.current = event.nativeEvent.contentOffset.y
           }}
           className="flex-1"
-          // The phone's hero starts at the top edge, as at the sides;
-          // with no picture, its words keep the room above.
+          // The poster keeps the page's margin over it too.
           contentContainerClassName={
-            'gap-section pb-section ' +
-            (!tv && hero && pictured(hero) && !dismissInvitation
-              ? 'pt-0'
-              : 'pt-3')
+            'gap-section pb-section ' + (tv ? 'pt-group' : 'pt-gutter')
           }
         >
           {active && session && (
@@ -1019,7 +932,9 @@ export function Catalog({
           {!tv && feature && hero && (
             <Hero
               title={feature.title}
-              film={hero}
+              film={marks?.film(hero) ?? hero}
+              row={heroRow(rows)!.key}
+              marks={marks}
               open={() => select(hero)}
               resume={() => resume(hero)}
             />
@@ -1070,6 +985,7 @@ export function Catalog({
                     // The card the TV's focus lands on, before it says so.
                     const landing =
                       tv &&
+                      !starts &&
                       (!active || !!selected) &&
                       !preview &&
                       row === initial &&
@@ -1090,6 +1006,7 @@ export function Catalog({
                           ref={(node) => {
                             if (
                               node &&
+                              !onHero &&
                               row.key === current?.row &&
                               item.id === current.film.id
                             )
@@ -1111,10 +1028,9 @@ export function Catalog({
                             // the focus may be out of sight (#2709).
                             if (landing) page.bring(last.current)
                             show({ id: item.id, row: row.key })
-                            leaveCards(false)
+                            reachHero(false)
                             expand(false)
                           }}
-                          onBlur={() => leaveCards(true)}
                           onPress={() => {
                             remember()
                             if (actions.primary === 'play')
