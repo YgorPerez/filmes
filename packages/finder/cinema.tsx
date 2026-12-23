@@ -48,6 +48,7 @@ import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
 import { CardMenu } from './card-menu'
 import { Stars } from './star-scale'
+import type { SeenMark } from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -381,6 +382,22 @@ const LINE = 17
 const factsType = 'text-caption leading-[17px] tabular-nums'
 const facts = factsType + ' text-fg-2'
 
+/** Her Já vi over the poster's foot, as the web's SeenSeal: her Nota in
+ * stars, or a check for a title she saw without one (#2964). */
+export function SeenSeal({ mark }: { mark: SeenMark }) {
+  return (
+    <View className="min-h-7 justify-center rounded-sm bg-canvas px-2">
+      {mark === 'seen' ? (
+        <Text maxFontSizeMultiplier={1.2} className="text-title-s text-fg">
+          ✓
+        </Text>
+      ) : (
+        <Stars rating={mark} maxScale={1.2} />
+      )}
+    </View>
+  )
+}
+
 /** The Finder's one title card (#1973), as the web's FinderCard draws it
  * (#2718, #2771): the poster with the md radius, a thin bar along its
  * bottom edge for what she saw, the episode tag of a series and her Já vi
@@ -433,20 +450,7 @@ export function TitleCard({
               {film.episode.code}
             </Text>
           )}
-          {film.seen != null && (
-            <View className="min-h-7 justify-center rounded-sm bg-canvas px-2">
-              {film.seen === 'seen' ? (
-                <Text
-                  maxFontSizeMultiplier={1.2}
-                  className="text-title-s text-fg"
-                >
-                  ✓
-                </Text>
-              ) : (
-                <Stars rating={film.seen} maxScale={1.2} />
-              )}
-            </View>
-          )}
+          {film.seen != null && <SeenSeal mark={film.seen} />}
         </View>
       </Artwork>
       {caption && (

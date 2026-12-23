@@ -4,6 +4,7 @@ import {
   handleAuthRequest,
   startSignUpSweep,
 } from '#/platform/owners'
+import { finishAsked } from '#/platform/google-wait'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -82,7 +83,7 @@ if (import.meta.env.PROD) {
 /** The answer of the server's own routes, in order, or null for the app. */
 async function ownRoute(request: Request): Promise<Response | null> {
   for (const route of [
-    handleAuthRequest,
+    (r: Request) => handleAuthRequest(r, finishAsked),
     handleTraktRequest,
     (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,

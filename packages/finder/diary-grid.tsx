@@ -1,5 +1,5 @@
 // The Diário's posters on the phone and the TV (#2983, map #2937 D31), as the site's `diary-grid.tsx`: by month, each
-// entry its poster with the day and her Nota under it. Only the blocks near the screen are drawn.
+// entry its poster with her Nota in the corner and the day under it (#3180). Only the blocks near the screen are drawn.
 import {
   memo,
   use,
@@ -11,14 +11,13 @@ import {
 } from 'react'
 import { Text, View } from 'react-native'
 import { Choice } from './access'
-import { Artwork } from './cinema'
+import { Artwork, SeenSeal } from './cinema'
 import { cn } from './cn'
 import { dayMark, DIARY, entryLabel } from './diary'
 import { blocksInView, diaryBlocks, type DiaryBlock } from './diary-blocks'
 import type { ViewNode } from './native-refs'
 import { SectionTitle } from './page-parts'
 import type { HistoryWatchView } from './social-views'
-import { Stars } from './star-scale'
 import { theme } from './theme'
 import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
@@ -28,7 +27,7 @@ const LINES = 3
 
 type Open = (entry: HistoryWatchView) => void
 
-/** An entry's poster, with its day (`day` says how) and her Nota under it. */
+/** An entry's poster, with her Nota in the corner, as in Explorar, and its day (`day` says how) under it. */
 export const DiaryPoster = memo(function DiaryPoster({
   entry,
   open,
@@ -38,6 +37,7 @@ export const DiaryPoster = memo(function DiaryPoster({
   open: Open
   day?: (day: string) => string
 }) {
+  const said = entry.day === null ? null : day(entry.day)
   return (
     <Choice
       card
@@ -48,33 +48,30 @@ export const DiaryPoster = memo(function DiaryPoster({
         <Artwork
           film={{ id: entry.film, title: entry.title, poster: entry.poster }}
           lettering
-        />
-        <View className="flex-row items-center gap-2 overflow-hidden">
-          {entry.day !== null && (
+        >
+          {entry.visibility === 'private' && (
             <Text
-              className="text-caption text-fg-2"
+              className="absolute top-1.5 left-1.5 overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg"
               numberOfLines={1}
-              maxFontSizeMultiplier={1.3}
+              maxFontSizeMultiplier={1.2}
             >
-              {day(entry.day)}
+              {DIARY.onlyYou}
             </Text>
           )}
           {entry.rating !== null && (
-            <Stars
-              rating={entry.rating}
-              className="text-caption font-semibold"
-              size={12}
-              maxScale={1.3}
-            />
+            <View className="absolute bottom-1.5 left-1.5">
+              <SeenSeal mark={entry.rating} />
+            </View>
           )}
-        </View>
-        {entry.visibility === 'private' && (
+        </Artwork>
+        {said !== null && (
           <Text
             className="text-caption text-fg-2"
             numberOfLines={1}
-            maxFontSizeMultiplier={1.3}
+            // With its year, a day has less room to grow in.
+            maxFontSizeMultiplier={said.length > 8 ? 1.1 : 1.3}
           >
-            {DIARY.onlyYou}
+            {said}
           </Text>
         )}
       </View>

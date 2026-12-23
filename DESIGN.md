@@ -400,7 +400,7 @@ O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são e
 
 ### Diário: `diary-grid.tsx`
 
-O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; embaixo, a grade do Explorar no tamanho que ela escolheu lá (no app, 3 por linha no celular e 5 na TV e no tablet). Sob cada pôster, uma linha só: o dia ("qui 19") e as estrelas em número, com o cadeado no que só ela vê (no app, "só você" numa segunda linha). O nome do filme fica no pôster e no nome acessível. Nenhuma ação na grade: o toque abre a folha da entrada (`diary-entry.tsx`), com Editar em quiet e Apagar em perigo lado a lado e o formulário de cada um embaixo dos dois. O que está longe da tela guarda o lugar sem se desenhar (`content-visibility` no site, blocos de três linhas no app), e é isso que deixa mil entradas rolarem.
+O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; embaixo, a grade do Explorar no tamanho que ela escolheu lá (no app, 3 por linha no celular e 5 na TV e no tablet). No canto de baixo do pôster, a Nota no mesmo selo do Explorar, e nada quando ela não deu Nota; no de cima, o cadeado no que só ela vê (no app, "só você"). Sob o pôster, só o dia ("qui 19"), numa linha, e nada quando não há dia. Com a letra do sistema grande, os dois param de crescer onde o pôster acaba (#3180). O nome do filme fica no pôster e no nome acessível. Nenhuma ação na grade: o toque abre a folha da entrada (`diary-entry.tsx`), com Editar em quiet e Apagar em perigo lado a lado e o formulário de cada um embaixo dos dois. O que está longe da tela guarda o lugar sem se desenhar (`content-visibility` no site, blocos de três linhas no app), e é isso que deixa mil entradas rolarem.
 
 ### Perfil: `profile-screen.tsx`, `profile-top.tsx` (app)
 
