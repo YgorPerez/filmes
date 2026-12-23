@@ -47,6 +47,7 @@ import type { HomeFilm } from './ds/finder-home'
 import { FinderHero, FinderHeroSkeleton } from './ds/finder-hero'
 import {
   cardLabel,
+  behindHero,
   homeFeature,
   homeRows,
   orderedShelves,
@@ -334,7 +335,7 @@ function GrowingRow({
           <AppLink
             href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
-            className="inline-flex min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
+            className="inline-flex -mr-2 min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
           >
             {SHELVES.seeAll}
           </AppLink>
@@ -469,12 +470,23 @@ function ShelvesLoading() {
 type ShelvesProps = {
   shelves: Promise<HomeShelves> | HomeShelves
   load?: ShelfLoader
+  /** The hero over them, whose film goes to the end of the row it opened. */
+  hero?: (shelves: HomeShelves) => { title: string } | null
 }
 
 /** The shelves once the engine has ranked them. */
-function LoadedShelves({ shelves, load }: ShelvesProps) {
+function LoadedShelves({ shelves, load, hero }: ShelvesProps) {
   const came = shelves instanceof Promise ? use(shelves) : shelves
-  return <Shelves shelves={came} load={load} />
+  const lead = hero?.(came)?.title
+  const under = {
+    ...came,
+    shelves: came.shelves.map((shelf) =>
+      shelf.title === lead
+        ? { ...shelf, films: behindHero(shelf.films) }
+        : shelf,
+    ),
+  }
+  return <Shelves shelves={under} load={load} />
 }
 
 /** Her shelves: streamed in while the engine ranks them, or drawn at once
@@ -680,14 +692,19 @@ function HomeCatalog({
   shows = null,
   unfinished,
   showDone,
-}: HomeProps) {
+  hero,
+}: HomeProps & { hero: boolean }) {
   return (
     <>
       <ContinueWatching unfinished={unfinished} />
       <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
       {shelves && (
         <PlaybackFractions value={fractions}>
-          <HomeShelvesRows shelves={shelves} load={loadShelf} />
+          <HomeShelvesRows
+            shelves={shelves}
+            load={loadShelf}
+            hero={hero ? (came) => featureOf(came, unfinished) : undefined}
+          />
         </PlaybackFractions>
       )}
     </>
@@ -713,7 +730,7 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
   const props = { ...given, shelves: shelvesNow }
   const { home, shelves, unfinished, name } = props
   const setup = home.setup
-  const catalog = <HomeCatalog {...props} />
+  const catalog = <HomeCatalog {...props} hero={!home.sessions.tonight} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   const { tonight, last } = home.sessions
   if (setup !== null && !tonight && !last && isFirstVisit(setup))

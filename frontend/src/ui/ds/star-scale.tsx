@@ -38,6 +38,9 @@ type Common = {
   hint?: ReactNode
   /** "não gostei" and "adorei" under the stars. */
   ends?: boolean
+  /** The stars in the middle of a sheet of whole-width buttons, the digits
+   * between the two ends (#2947). */
+  centred?: boolean
 }
 
 type FieldProps = Common & {
@@ -74,9 +77,15 @@ type SubmitProps = Common & {
 
 export type StarScaleProps = FieldProps | TapProps | SubmitProps
 
-const ROW =
-  // The first star's point stands on the page's margin, not its half's edge.
-  'star-scale relative -ml-2 grid w-[calc(100%+8px)] max-w-82 touch-pan-y grid-cols-10 pr-12 select-none'
+const ROW = 'star-scale relative grid touch-pan-y grid-cols-10 select-none'
+const rowClass = (centred?: boolean) =>
+  cx(
+    ROW,
+    centred
+      ? 'w-full max-w-70'
+      : // The first star's point stands on the page's margin, not its half's edge.
+        '-ml-2 w-[calc(100%+8px)] max-w-82 pr-12',
+  )
 
 const HALF =
   'star-half h-touch cursor-pointer rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-1 has-[:focus-visible]:outline-brand-ink disabled:cursor-default disabled:opacity-50'
@@ -161,7 +170,7 @@ const marks = (rating: number, preview: number | null) => ({
 })
 
 /** A half's drawing, and its Nota in digits at the row's end while it is the one shown. */
-function Face({ rating }: { rating: number }) {
+function Face({ rating, centred }: { rating: number; centred?: boolean }) {
   const left = rating % 2 === 1
   return (
     <>
@@ -170,7 +179,12 @@ function Face({ rating }: { rating: number }) {
       </span>
       <span
         aria-hidden="true"
-        className="star-now absolute top-1/2 right-0 w-9 -translate-y-1/2 text-right text-title-m text-fg tabular-nums"
+        className={cx(
+          'star-now absolute text-title-m text-fg tabular-nums',
+          centred
+            ? 'top-full left-1/2 -translate-x-1/2'
+            : 'top-1/2 right-0 w-9 -translate-y-1/2 text-right',
+        )}
       >
         {starsText(rating)}
       </span>
@@ -183,11 +197,19 @@ function Radios({
   defaultValue,
   formValue = String,
   required,
-}: Pick<FieldProps, 'name' | 'defaultValue' | 'formValue' | 'required'>) {
+  centred,
+}: Pick<
+  FieldProps,
+  'name' | 'defaultValue' | 'formValue' | 'required' | 'centred'
+>) {
   const { preview, handlers } = usePreview()
   const chosen = defaultValue == null ? null : nearestHalf(defaultValue)
   return (
-    <div className={ROW} data-preview={preview ?? undefined} {...handlers}>
+    <div
+      className={rowClass(centred)}
+      data-preview={preview ?? undefined}
+      {...handlers}
+    >
       {HALVES.map((rating) => (
         <label
           key={rating}
@@ -204,7 +226,7 @@ function Radios({
             // As big as its half: a screen reader's tap lands on the radio itself.
             className="size-full cursor-pointer appearance-none opacity-0"
           />
-          <Face rating={rating} />
+          <Face rating={rating} centred={centred} />
         </label>
       ))}
     </div>
@@ -216,7 +238,8 @@ function Buttons({
   submit,
   value,
   disabled,
-}: Pick<TapProps, 'value' | 'disabled'> & {
+  centred,
+}: Pick<TapProps, 'value' | 'disabled' | 'centred'> & {
   onRate?: (rating: number) => void
   submit?: string
 }) {
@@ -236,7 +259,11 @@ function Buttons({
     if (event.currentTarget.matches(':focus-visible')) show(rating)
   }
   return (
-    <div className={ROW} data-preview={preview ?? undefined} {...handlers}>
+    <div
+      className={rowClass(centred)}
+      data-preview={preview ?? undefined}
+      {...handlers}
+    >
       {HALVES.map((rating) => (
         <button
           key={rating}
@@ -253,7 +280,7 @@ function Buttons({
           className={HALF}
           {...marks(rating, preview)}
         >
-          <Face rating={rating} />
+          <Face rating={rating} centred={centred} />
         </button>
       ))}
     </div>
@@ -261,11 +288,14 @@ function Buttons({
 }
 
 /** The ends of the scale, under the stars. */
-function Ends() {
+function Ends({ centred }: { centred?: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="flex w-full max-w-80 justify-between pr-12 text-meta text-fg-2"
+      className={cx(
+        'flex w-full justify-between text-meta text-fg-2',
+        centred ? 'max-w-70' : 'max-w-80 pr-12',
+      )}
     >
       <span>{STAR_SCALE.low}</span>
       <span>{STAR_SCALE.high}</span>
@@ -280,12 +310,17 @@ export function StarScale(props: StarScaleProps) {
     showLabel = true,
     hint,
     ends = true,
+    centred,
   } = props
   const nameClass = showLabel ? 'text-control-m text-fg' : 'sr-only'
   const hintLine = hint && <p className="text-meta text-fg-2">{hint}</p>
   if (props.name === undefined)
     return (
-      <div role="group" aria-labelledby={id} className="flex flex-col gap-1">
+      <div
+        role="group"
+        aria-labelledby={id}
+        className={cx('flex flex-col gap-1', centred && 'items-center')}
+      >
         <span id={id} className={nameClass}>
           {label}
         </span>
@@ -295,12 +330,15 @@ export function StarScale(props: StarScaleProps) {
           submit={props.submit}
           value={props.value}
           disabled={props.disabled}
+          centred={centred}
         />
-        {ends && <Ends />}
+        {ends && <Ends centred={centred} />}
       </div>
     )
   return (
-    <fieldset className="flex min-w-0 flex-col gap-1">
+    <fieldset
+      className={cx('flex min-w-0 flex-col gap-1', centred && 'items-center')}
+    >
       <legend className={nameClass}>{label}</legend>
       {hintLine}
       <Radios
@@ -308,8 +346,9 @@ export function StarScale(props: StarScaleProps) {
         defaultValue={props.defaultValue}
         formValue={props.formValue}
         required={props.required}
+        centred={centred}
       />
-      {ends && <Ends />}
+      {ends && <Ends centred={centred} />}
       {props.none !== undefined && (
         <div className="flex pt-1">
           <Option

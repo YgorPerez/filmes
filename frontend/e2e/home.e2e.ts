@@ -63,14 +63,18 @@ test('Para você on the home, and a tap opens the film', async ({
   }))
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 
-  const first = forYou.locator('a[href^="/filme/"]').first()
+  const films = forYou.locator('a[href^="/filme/"]')
+  const first = films.first()
   await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
-  // The page opens on the shelf's first film, whose Assistir is the screen's
-  // one velvet button (#2830).
+  // The page opens on one of the shelf's films, whose Assistir is the
+  // screen's one velvet button (#2830). The row under it starts at the next
+  // one (#2947).
   const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
-  await expect(watch).toHaveAttribute('href', `${href}#continuar`)
+  const opened = (await watch.getAttribute('href'))!.replace('#continuar', '')
+  expect(opened).not.toBe(href)
+  await expect(forYou.locator(`a[href="${opened}"]`)).toHaveCount(1)
   await expect(velvets(page)).toHaveText(['Assistir'])
   await expect(
     page.getByRole('link', { name: 'Pedir filme', exact: true }),
@@ -145,6 +149,20 @@ test(
     await page.getByRole('button', { name: 'Desligar o som' }).click()
     await expect(player.locator('body')).toContainText('unMutemute')
 
+    // She stops it, the still is back, and the same button plays it again.
+    await page.getByRole('button', { name: 'Parar trailer' }).click()
+    await expect(trailer).toHaveCount(0)
+    await expect(sound).toHaveCount(0)
+    const again = page.getByRole('button', { name: 'Ver trailer' })
+    await expect(again).toBeFocused()
+    await page.clock.runFor(10_000)
+    await expect(trailer).toHaveCount(0)
+    await again.click()
+    await expect(async () => {
+      await page.clock.runFor(1_000)
+      await expect(sound).toBeVisible({ timeout: 500 })
+    }).toPass()
+
     // Out of view it stops, and comes back after another still moment.
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await expect(trailer).toHaveCount(0)
@@ -153,7 +171,7 @@ test(
       await page.clock.runFor(1_000)
       await expect(sound).toBeVisible({ timeout: 500 })
     }).toPass()
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(3)
   },
 )
 

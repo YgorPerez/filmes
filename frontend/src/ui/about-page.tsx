@@ -8,11 +8,13 @@ import {
 import { RELEASE_NOTES, SITE_VERSION } from '@filmes/finder/release-notes'
 import { shortDate, YOU_BACK } from './dates'
 import { Button } from './ds/button'
+import { cx } from './ds/cx'
 import { LinkList } from './ds/fold-row'
 import { Icon } from './ds/icons'
 import { Logo } from './ds/logo'
 import { PageHeader } from './ds/page-head'
 import { InstallSection } from './install-sheet'
+import { BESIDE } from './landing'
 import { useUpdate } from './updates'
 
 // Sobre o Finder (#2945, map #2937 D19): the version and its update, the news
@@ -122,17 +124,26 @@ function News() {
 export function AboutView(update: Update) {
   return (
     <main className="bg-canvas font-ui text-fg">
-      <div className="mx-auto flex max-w-page flex-col gap-section px-gutter pt-2 min-[900px]:pt-6">
-        <PageHeader title={ABOUT.title} back={YOU_BACK} />
-        <VersionCard {...update} />
-        <News />
-        <InstallSection />
-        <section aria-labelledby="legal" className="flex flex-col gap-group">
-          <h2 id="legal" className="text-title-m">
-            {ABOUT.legal}
-          </h2>
-          <LinkList items={LEGAL} />
-        </section>
+      <div
+        className={cx(
+          'mx-auto max-w-page px-gutter pt-2 min-[900px]:max-w-wide min-[900px]:pt-6',
+          BESIDE,
+        )}
+      >
+        <div className="flex flex-col gap-section">
+          <PageHeader title={ABOUT.title} back={YOU_BACK} />
+          <VersionCard {...update} />
+        </div>
+        <div className="flex flex-col gap-section">
+          <News />
+          <InstallSection />
+          <section aria-labelledby="legal" className="flex flex-col gap-group">
+            <h2 id="legal" className="text-title-m">
+              {ABOUT.legal}
+            </h2>
+            <LinkList items={LEGAL} />
+          </section>
+        </div>
       </div>
     </main>
   )

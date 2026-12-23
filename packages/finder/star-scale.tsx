@@ -11,6 +11,7 @@ import {
   type GestureResponderEvent,
 } from 'react-native'
 import { CHOICE_LABEL } from './choice-look'
+import { cn } from './cn'
 import { useColors } from './palette'
 import { focusOn } from './question'
 import {
@@ -97,6 +98,7 @@ export function StarScale({
   choose,
   title = STAR_SCALE.label,
   focus = false,
+  centred = false,
 }: {
   /** Her Nota, 1 to 10. */
   rating?: number | null
@@ -106,6 +108,9 @@ export function StarScale({
   title?: string | null
   /** The TV's remote starts here. */
   focus?: boolean
+  /** The stars in the middle of a sheet of whole-width buttons, the digits
+   * between the two ends (#2947). */
+  centred?: boolean
 }) {
   const given = rating == null ? null : nearestHalf(rating)
   const [focused, setFocused] = useState<number | null>(null)
@@ -115,13 +120,30 @@ export function StarScale({
   const shown = dragged ?? focused ?? given
   const under = ({ nativeEvent }: GestureResponderEvent) =>
     halfAt(nativeEvent.pageX - start.current.left, start.current.width)
+  const digits = (
+    <Text
+      accessible={false}
+      importantForAccessibility="no"
+      className={cn(
+        'text-title-m text-fg',
+        centred ? 'text-center' : 'w-9 text-right',
+      )}
+    >
+      {shown === null ? '' : starsText(shown)}
+    </Text>
+  )
   return (
-    <View className="gap-1">
+    <View className={cn('gap-1', centred && 'items-center')}>
       {title !== null && (
         <Text className={CHOICE_LABEL.secondary}>{title}</Text>
       )}
       {/* The first star stands on the page's margin, not its half's edge. */}
-      <View className="ml-[-9px] max-w-82 flex-row items-center gap-1">
+      <View
+        className={cn(
+          'flex-row items-center gap-1',
+          centred ? 'w-full max-w-70' : 'ml-[-9px] max-w-82',
+        )}
+      >
         <View
           ref={row}
           className="flex-1 flex-row"
@@ -164,19 +186,17 @@ export function StarScale({
             />
           ))}
         </View>
-        <Text
-          accessible={false}
-          importantForAccessibility="no"
-          className="w-9 text-right text-title-m text-fg"
-        >
-          {shown === null ? '' : starsText(shown)}
-        </Text>
+        {!centred && digits}
       </View>
       <View
         importantForAccessibility="no-hide-descendants"
-        className="max-w-80 flex-row justify-between pr-10"
+        className={cn(
+          'flex-row justify-between',
+          centred ? 'w-full max-w-70' : 'max-w-80 pr-10',
+        )}
       >
         <Text className="text-body-m text-fg-2">{STAR_SCALE.low}</Text>
+        {centred && digits}
         <Text className="text-body-m text-fg-2">{STAR_SCALE.high}</Text>
       </View>
     </View>

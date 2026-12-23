@@ -195,7 +195,7 @@ const FRAME = {
     settings: 'contents',
   },
   explore: {
-    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-gutter pt-2 min-[900px]:max-w-wide min-[900px]:pt-6',
+    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-gutter pt-4 min-[900px]:max-w-wide min-[900px]:pt-6',
     settings: 'contents',
   },
   home: {

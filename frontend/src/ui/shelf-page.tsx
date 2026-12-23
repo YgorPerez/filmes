@@ -155,7 +155,7 @@ export function UnknownShelf() {
 
 const RELEASES = {
   search: 'Buscar pelo título em português ou original',
-  placeholder: 'Buscar nos lançamentos',
+  placeholder: 'Buscar lançamentos',
   noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
   sections: { now: 'Nos cinemas', coming: 'Chegando' },
   empty: {

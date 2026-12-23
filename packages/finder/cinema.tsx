@@ -37,6 +37,7 @@ import {
   cardLabel,
   homeLink,
   heroRow,
+  behindHero,
   homeFeature,
   homeRows,
   focusRow,
@@ -833,7 +834,10 @@ export function Catalog({
                     </ScrollView>
                   )}
                 >
-                  {row.films.map((item, column) => {
+                  {(!tv && hero && row.key === lead?.key
+                    ? behindHero(row.films)
+                    : row.films
+                  ).map((item, column) => {
                     const actions = cardActions(item, row.key)
                     const card = marks?.film(item) ?? item
                     // The card the TV's focus lands on, before it says so.

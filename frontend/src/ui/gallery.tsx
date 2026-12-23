@@ -1183,7 +1183,7 @@ export function SlowRead({ onRetry }: { onRetry?: () => void }) {
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-group px-gutter pt-2 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-group px-gutter pt-4 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -1435,7 +1435,7 @@ export function GalleryFilters({
       onFound={learn}
       noun={nounOf(search)}
       on={filtersOn}
-      others={(applied) => otherChips(applied, options.topRated.size, !rating)}
+      others={(applied) => otherChips(applied, options.topRated.size, true)}
       more={moreOn}
       // Dar notas lists what she has not seen, whatever she clears.
       clear={(draft) => ({

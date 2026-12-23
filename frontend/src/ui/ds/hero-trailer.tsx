@@ -1,6 +1,7 @@
 import {
   TRAILER_HELLO,
   TRAILER_HELLO_MS,
+  TRAILER_PLAY,
   TRAILER_SOUND,
   trailerEmbed,
   trailerSound,
@@ -26,19 +27,26 @@ type HeroTrailerProps = {
   asked: boolean
   /** It did not play: the still stays. */
   failed: () => void
+  /** It plays by itself, so she can stop it here (WCAG 2.2.2); one she
+   * asked for has its button beside Assistir. */
+  stoppable?: boolean
   /** The dark over it. */
   children: ReactNode
 }
 
+type PlayerProps = Pick<
+  HeroTrailerProps,
+  'film' | 'asked' | 'failed' | 'children'
+> & { loud: boolean; playing: () => void }
+
 /** Every 16:9 frame covers the hero, whatever its shape. */
 const COVER = { width: 'max(100cqw, 177.78cqh)' }
 
-function Player({ film, asked, failed, children }: HeroTrailerProps) {
+function Player({ film, asked, failed, loud, playing, children }: PlayerProps) {
   const frame = useRef<HTMLIFrameElement>(null)
-  const [loud, setLoud] = useState(false)
   const { mounted, visible, hear } = useTrailer({
     asked,
-    changed: (phase) => phase === 'failed' && failed(),
+    changed: (phase) => (phase === 'failed' ? failed() : playing()),
   })
   const tell = (message: string) => {
     const player = frame.current
@@ -61,57 +69,59 @@ function Player({ film, asked, failed, children }: HeroTrailerProps) {
       removeEventListener('message', listen)
     }
   }, [mounted])
+  const sound = useEffectEvent((on: boolean) => tell(trailerSound(on)))
+  useEffect(() => {
+    if (visible) sound(loud)
+  }, [loud, visible])
   if (!mounted) return null
   return (
-    <>
-      <div
-        aria-hidden="true"
-        className={cx(
-          'pointer-events-none absolute inset-0 -z-1 overflow-clip transition-opacity',
-          !visible && 'opacity-0',
-        )}
-        style={{ containerType: 'size' }}
-      >
-        <iframe
-          ref={frame}
-          title={'Trailer de ' + film.title}
-          src={trailerEmbed(film.trailer)!}
-          tabIndex={-1}
-          allow="autoplay; encrypted-media"
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="absolute top-1/2 left-1/2 aspect-video -translate-x-1/2 -translate-y-1/2 border-0"
-          style={COVER}
-        />
-        {children}
-      </div>
-      {visible && (
-        <Button
-          type="button"
-          data-home-row={-1}
-          onClick={() => {
-            tell(trailerSound(!loud))
-            setLoud(!loud)
-          }}
-          variant="secondary"
-          size="hero"
-          className="absolute right-4 bottom-4"
-        >
-          {loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}
-        </Button>
+    <div
+      aria-hidden="true"
+      className={cx(
+        'pointer-events-none absolute inset-0 -z-1 overflow-clip transition-opacity',
+        !visible && 'opacity-0',
       )}
-    </>
+      style={{ containerType: 'size' }}
+    >
+      <iframe
+        ref={frame}
+        title={'Trailer de ' + film.title}
+        src={trailerEmbed(film.trailer)!}
+        tabIndex={-1}
+        allow="autoplay; encrypted-media"
+        referrerPolicy="strict-origin-when-cross-origin"
+        className="absolute top-1/2 left-1/2 aspect-video -translate-x-1/2 -translate-y-1/2 border-0"
+        style={COVER}
+      />
+      {children}
+    </div>
   )
 }
 
 /** Plays while the hero is in view: out of it, or in a hidden tab, the
- * player leaves the page, and the still moment starts over on the way back. */
-export function HeroTrailer(props: HeroTrailerProps) {
+ * player leaves the page, and the still moment starts over on the way back.
+ * Its buttons stand at the hero's foot from the first time it plays. */
+export function HeroTrailer({ stoppable = false, ...props }: HeroTrailerProps) {
   const [box, setBox] = useState<Element | null>(null)
   const [seen, setSeen] = useState(false)
+  const [state, set] = useState<'waiting' | 'playing' | 'stopped'>('waiting')
+  /** It has played here: her button stays while the still is back. */
+  const [played, play] = useState(false)
+  /** She asked for it back: it does not wait for another still moment. */
+  const [again, setAgain] = useState(false)
+  const [loud, setLoud] = useState(false)
   useEffect(() => {
     if (!box) return
     let inside = false
-    const look = () => setSeen(inside && !document.hidden)
+    const look = () => {
+      const now = inside && !document.hidden
+      setSeen(now)
+      if (now) return
+      // Each time it comes back, it is without sound.
+      setLoud(false)
+      setAgain(false)
+      set((was) => (was === 'stopped' ? was : 'waiting'))
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         inside = entry!.intersectionRatio >= 0.4
@@ -133,7 +143,47 @@ export function HeroTrailer(props: HeroTrailerProps) {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-1"
       />
-      {seen && <Player {...props} />}
+      {seen && state !== 'stopped' && (
+        <Player
+          {...props}
+          asked={props.asked || again}
+          loud={loud}
+          playing={() => {
+            set('playing')
+            play(true)
+          }}
+        />
+      )}
+      {played && (
+        <div className="absolute right-4 bottom-4 flex gap-3">
+          {stoppable && (
+            <Button
+              type="button"
+              data-home-row={-1}
+              onClick={() => {
+                setLoud(false)
+                setAgain(state === 'stopped')
+                set(state === 'stopped' ? 'waiting' : 'stopped')
+              }}
+              variant="secondary"
+              size="hero"
+            >
+              {state === 'stopped' ? TRAILER_PLAY.on : TRAILER_PLAY.off}
+            </Button>
+          )}
+          {state === 'playing' && (
+            <Button
+              type="button"
+              data-home-row={-1}
+              onClick={() => setLoud(!loud)}
+              variant="secondary"
+              size="hero"
+            >
+              {loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}
+            </Button>
+          )}
+        </div>
+      )}
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { ABOUT } from './about-words'
-import { BackLink, ListRow, PageTitle } from './page-parts'
+import { BackLink, ListRow, PageTitle, RowGroup } from './page-parts'
 import { Button } from './ui/button'
 import { TextClassContext } from './ui/text'
 import {
@@ -110,7 +110,7 @@ export function YouMenuPage({
       {/* Over the 16 the page keeps between its parts. */}
       <View className="mt-4 gap-section">
         {notice}
-        <View className="gap-2">
+        <RowGroup>
           {shown.map(({ id, label: words, open }) => (
             <ListRow
               key={id}
@@ -122,7 +122,7 @@ export function YouMenuPage({
               onPress={open}
             />
           ))}
-        </View>
+        </RowGroup>
         {children && <View className="flex-row gap-2">{children}</View>}
       </View>
     </>
@@ -140,15 +140,17 @@ export function SettingsPage({
     <>
       <BackLink label="Você" preferred={!start} onPress={back} />
       <PageTitle>Ajustes</PageTitle>
-      <View className="mt-2 gap-2">
-        {shown.map(({ id, label: words, open }) => (
-          <ListRow
-            key={id}
-            title={words}
-            preferred={id === start}
-            onPress={open}
-          />
-        ))}
+      <View className="mt-2">
+        <RowGroup>
+          {shown.map(({ id, label: words, open }) => (
+            <ListRow
+              key={id}
+              title={words}
+              preferred={id === start}
+              onPress={open}
+            />
+          ))}
+        </RowGroup>
       </View>
     </>
   )

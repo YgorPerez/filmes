@@ -295,6 +295,7 @@ function Marks({
         <Text>{(seen === null ? '' : '✓ ') + CARD_MENU.seen}</Text>
       </Button>
       <StarScale
+        centred
         title={CARD_MENU.stars}
         rating={typeof seen === 'number' ? seen : null}
         choose={(rating) => say(() => marks.see(film, rating))}

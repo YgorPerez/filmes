@@ -28,7 +28,7 @@ export const EXPLORE_WORDS = {
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
-  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
+  topRated: (n: number) => `Top ${thousands(n)}`,
   /** The chips of the filters that are not a list (#1102). */
   chips: {
     nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,

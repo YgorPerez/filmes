@@ -17,6 +17,12 @@ export const TRAILER_SOUND = {
   on: 'Ligar o som',
   off: 'Desligar o som',
 } as const
+/** Hers to stop a trailer that plays by itself (WCAG 2.2.2), and to have it
+ * back: stopped, the still stands. */
+export const TRAILER_PLAY = {
+  on: 'Ver trailer',
+  off: 'Parar trailer',
+} as const
 
 /** The privacy-enhanced embed of the trailer: muted, without controls or
  * related videos, looping, and answering the page it is in. */

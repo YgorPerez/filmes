@@ -8,7 +8,7 @@ import {
 } from '@filmes/finder/you-words'
 import { AppLink, Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
 import { ABOUT } from '@filmes/finder/about-words'
@@ -25,7 +25,8 @@ import { SETTINGS_BACK, TAB_LANDINGS, YOU_BACK } from './dates'
 import { Icon } from './ds/icons'
 import { LinkList, type LinkListItem } from './ds/fold-row'
 import { PageHeader } from './ds/page-head'
-import { Landing } from './landing'
+import { cx } from './ds/cx'
+import { BESIDE, Landing } from './landing'
 
 // Você's landing (#1419) and Ajustes under it (#2972), apart from `feed.tsx`
 // so Amigos' Feed does not carry them (#1976).
@@ -36,7 +37,10 @@ const { you } = TAB_LANDINGS
 const opened = new Map<string, string>()
 function useRowFocus(page: string) {
   const router = useRouter()
-  useEffect(() => {
+  // While the next page's code loads, React hides this one, which drops the
+  // focus. Back then shows it again without mounting it, and only a layout
+  // effect runs again there (#3013).
+  useLayoutEffect(() => {
     const entry = router.state.location.state.__TSR_key
     if (!entry) return
     const key = `${page} ${entry}`
@@ -176,7 +180,12 @@ export function SettingsLanding({
   }
   return (
     <main className="bg-canvas font-ui text-fg">
-      <div className="mx-auto flex max-w-page flex-col gap-section px-gutter pt-2 min-[900px]:pt-6">
+      <div
+        className={cx(
+          'mx-auto max-w-page px-gutter pt-2 min-[900px]:max-w-wide min-[900px]:pt-6',
+          BESIDE,
+        )}
+      >
         <PageHeader title={you.settings} back={YOU_BACK} />
         <LinkList items={linksOf(SETTINGS_ROWS, pages)} />
       </div>

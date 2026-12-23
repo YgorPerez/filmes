@@ -2,7 +2,7 @@
 // the title, a section's title and a list's row, on React Native Reusables'
 // Button and Text (ADR 0016). The site's are `screen-header.tsx`,
 // `panel.tsx` and `link-list.tsx`.
-import type { ReactNode, Ref } from 'react'
+import { Children, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { cn } from './cn'
@@ -126,6 +126,24 @@ export function ListRow({
         </Text>
       </View>
     </Button>
+  )
+}
+
+/** Rows as one block, a line between them, as the site's `LinkList`
+ * (#2947). A row's box gives back the 3px of its focus ring, which the block
+ * takes in here, so the ring stays whole inside it. */
+export function RowGroup({ children }: { children: ReactNode }) {
+  return (
+    <View className="overflow-hidden rounded-md border border-line bg-raised">
+      {Children.toArray(children).map((row, index) => (
+        <View
+          key={index}
+          className={cn('p-[3px]', index > 0 && 'border-t border-line')}
+        >
+          {row}
+        </View>
+      ))}
+    </View>
   )
 }
 

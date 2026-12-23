@@ -9,7 +9,7 @@ import {
   type UpdateState,
 } from './about-words'
 import { shortDate } from './dates'
-import { ListRow, ReadingRow, SectionTitle } from './page-parts'
+import { ListRow, ReadingRow, RowGroup, SectionTitle } from './page-parts'
 import { RELEASE_NOTES } from './release-notes'
 import { PreferenceSwitch } from './settings-screens'
 import { Button } from './ui/button'
@@ -114,11 +114,11 @@ export function News() {
   return (
     <View className="gap-group">
       <SectionTitle>{ABOUT.news}</SectionTitle>
-      <View className="gap-2">
+      <RowGroup>
         {RELEASE_NOTES.map(({ date, title, notes }) => {
           const shown = open === date
           return (
-            <View key={date} className="gap-2">
+            <View key={date} className="gap-1">
               <ListRow
                 title={title}
                 detail={shortDate(date)}
@@ -138,7 +138,7 @@ export function News() {
             </View>
           )
         })}
-      </View>
+      </RowGroup>
     </View>
   )
 }
@@ -156,12 +156,12 @@ export function Legal({
   return (
     <View className="gap-group">
       <SectionTitle>{ABOUT.legal}</SectionTitle>
-      <View className="gap-2">
+      <RowGroup>
         {LEGAL_PAGES.map(({ path, label }) =>
           open ? (
             <ListRow key={path} title={label} onPress={() => open(path)} />
           ) : (
-            <ReadingRow key={path} className="bg-raised px-3 py-2.5">
+            <ReadingRow key={path} className="px-3 py-2">
               <Text variant="h3">{label}</Text>
               <Text className="text-fg-2">
                 {origin.replace(/^https?:\/\//, '') + path}
@@ -169,7 +169,7 @@ export function Legal({
             </ReadingRow>
           ),
         )}
-      </View>
+      </RowGroup>
     </View>
   )
 }

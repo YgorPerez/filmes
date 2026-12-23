@@ -8,6 +8,7 @@ import type { SeenMark } from './title-card'
 import type { TitleActionDone, TitleYou } from './title-page'
 import { StarScale } from './star-scale'
 import { starsAmount } from './stars'
+import { Button } from './ui/button'
 import { BarRoom } from './viewport-root'
 
 /** Seen, with no Nota and no date (#2841), as the site's Dar notas. */
@@ -244,6 +245,7 @@ export function GridRating({
                   <>
                     <Outcome failed={failed} answer={answer} ask={ask} />
                     <StarScale
+                      centred
                       title={null}
                       rating={rating}
                       focus={failed === undefined && !answer?.undoMs}
@@ -253,11 +255,16 @@ export function GridRating({
                   </>
                 )}
                 {status !== 'saving' && (
-                  <Choice quiet onPress={cancel}>
+                  <Button
+                    variant="quiet"
+                    focusable
+                    className="mx-[-3px] items-center"
+                    onPress={cancel}
+                  >
                     <Text className={label}>
                       {answer ? 'Fechar' : 'Cancelar'}
                     </Text>
-                  </Choice>
+                  </Button>
                 )}
               </View>
             </ScrollView>

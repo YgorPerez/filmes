@@ -555,6 +555,11 @@ export const TVTrailer = {
     sound.click()
     await until('sound', () => trailer()?.ariaLabel === 'com som')
     if (!says('Desligar o som')) throw new Error('The sound does not turn off')
+    // She stops it (#2947): the still is back, and one button plays it again.
+    says('Parar trailer')!.click()
+    await until('still', () => !trailer() && !says('Desligar o som'))
+    says('Ver trailer')!.click()
+    await until('trailer again', () => !!says('Ligar o som'))
   },
 }
 

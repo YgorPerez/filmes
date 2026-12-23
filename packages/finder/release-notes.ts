@@ -13,6 +13,15 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-23',
+    title: 'Início e Explorar redesenhados',
+    notes: [
+      'No computador e na TV, o destaque do Início toca o trailer, com um botão para parar.',
+      'Dar notas vem primeiro no Explorar, e Ordenar fica sempre à vista.',
+      'No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',
+    ],
+  },
+  {
     date: '2026-12-22',
     title: 'O mesmo Finder em toda tela',
     notes: [
