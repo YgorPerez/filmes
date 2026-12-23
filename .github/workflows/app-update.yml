@@ -8,6 +8,10 @@
 # new APK. A push that leaves the JS as it was sends nothing. A manual run
 # publishes the current master without waiting for a deploy.
 #
+# When the first SSH connection times out on every attempt, `publish-retry`
+# publishes once more from a fresh runner, as in `deploy.yml` (#2953). An
+# update already live is not sent again.
+#
 # Without FILMES_UPDATES_KEY or the VPS_* secrets the publish is skipped with
 # a notice, and the workflow ends green. The key comes in through
 # `frontend/scripts/updates-wizard.sh`.
@@ -64,10 +68,12 @@ jobs:
     environment:
       name: production
       url: https://finder.temestudo.cloud
-    steps:
-      # The commit that was deployed, which master may have passed.
+    outputs:
+      retry: ${{ steps.update.outputs.retry }}
+    steps: &publish-steps
       - uses: actions/checkout@v4
         with:
+          # The commit that was deployed, which master may have passed.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -97,10 +103,34 @@ jobs:
         run: bash scripts/deploy-tunnel.sh
 
       - name: Publish to the VPS
+        id: update
         working-directory: frontend
         env:
           VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-        run: node scripts/app-update.ts publish "$RUNNER_TEMP/update"
+        run: |
+          status=0
+          node scripts/app-update.ts publish "$RUNNER_TEMP/update" || status=$?
+          if [[ $status == 75 && $GITHUB_JOB == publish ]]; then
+            echo "::warning::Initial SSH timeout. Retrying the update on a fresh runner."
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Say the update did not go out
+        if: failure()
+        run: |
+          echo "::error title=App update not published::Publishing the update of $(git rev-parse HEAD) failed. The installed apps may stay without it until the next push to master that deploys. To try again now, run this workflow by hand on master."
+
+  publish-retry:
+    needs: publish
+    if: needs.publish.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://finder.temestudo.cloud
+    steps: *publish-steps
