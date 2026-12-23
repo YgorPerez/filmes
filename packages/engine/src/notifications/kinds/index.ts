@@ -444,6 +444,7 @@ const CLIENT_WORDS = {
   site: 'No site',
   phone: 'No celular',
   tv: 'Na TV',
+  server: 'No servidor',
 } as const
 
 const failureNotification = (

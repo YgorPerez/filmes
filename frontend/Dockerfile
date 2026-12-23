@@ -29,7 +29,8 @@ ENV NODE_ENV=production \
     TZ=America/Sao_Paulo \
     FILMES_CONFIG=/app/config \
     FILMES_CACHE=/data/cache.sqlite \
-    FILMES_REPORTS_DB=/data/reports.sqlite
+    FILMES_REPORTS_DB=/data/reports.sqlite \
+    FILMES_SOURCE_MAPS=/data/source-maps
 
 WORKDIR /app
 

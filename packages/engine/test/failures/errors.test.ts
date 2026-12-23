@@ -1,0 +1,134 @@
+import { expect, test } from 'vite-plus/test'
+import {
+  failure,
+  failureReport,
+  failures,
+  keepFailureReport,
+  setFailureState,
+} from '../../src/index.ts'
+import { asAdmin, signUp } from '../data/accounts.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
+
+// Relatórios de falha of errors on a page and on the server (#2929).
+
+const V1 = '20261120.101500-7ac8dd0a4'
+const V2 = '20261121.090000-1f2e3d4c5'
+const REQUEST = '0f52f556-d2d4-4609-8e2f-dd56d2d4d609'
+const line = (file: string, at: number, name?: string) => ({
+  file,
+  line: at,
+  ...(name && { name }),
+})
+const PAGE = {
+  client: 'site',
+  operation: 'page',
+  code: 'type_error',
+  reason: 'empty_value',
+  version: V1,
+  route: '/_owner/listas/$id',
+  device: { engine: 'blink' },
+  stack: [
+    line('node_modules/react-dom/client.js', 10),
+    line('frontend/src/ui/film-list.tsx', 120, 'FilmList'),
+    line('frontend/src/ui/shell.tsx', 40),
+  ],
+}
+const SERVER = {
+  client: 'server',
+  operation: 'request',
+  code: 'error',
+  version: V1,
+  request: REQUEST,
+  stack: [line('packages/engine/src/lists/lists.ts', 8, 'filmList')],
+}
+
+const keep = (f: Fixture, report: object, who = {}) =>
+  f.ok(keepFailureReport({ watchers: [], report }), {}, who)
+
+test('errors are one Falha by our innermost function, whatever its line, and a fixed one comes back', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { id, news } = await keep(f, PAGE)
+  expect(news).toMatchObject({
+    code: 'type_error',
+    at: 'frontend/src/ui/film-list.tsx FilmList',
+  })
+  const moved = {
+    ...PAGE,
+    version: V2,
+    stack: [line('frontend/src/ui/film-list.tsx', 131, 'FilmList')],
+  }
+  await f.ok(
+    setFailureState(1, { state: 'fixed', version: V1 }),
+    {},
+    admin,
+  )
+  expect((await keep(f, moved)).news).toMatchObject({ state: 'returned' })
+  const elsewhere = [line('frontend/src/ui/film-list.tsx', 9, 'Cover')]
+  expect((await keep(f, { ...PAGE, stack: elsewhere })).news).toMatchObject({
+    state: 'new',
+  })
+  expect((await f.ok(failureReport(id), {}, admin))?.report).toMatchObject(PAGE)
+})
+
+test('the page’s report and the server’s of the same request are one Falha, counted and told once', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { as } = await signUp(f, 'lia-sub', 'Lia Nova')
+  const page = {
+    client: 'site',
+    operation: 'action',
+    code: 'server_error',
+    request: REQUEST,
+    version: V1,
+  }
+  const server = await keep(f, SERVER)
+  expect(server.news).not.toBeNull()
+  const met = await keep(f, page, as)
+  expect(met).toMatchObject({ failure: server.failure, news: null })
+  const again = REQUEST.replace('0', '1')
+  // Within minutes the server's only counts, and the page still finds it.
+  expect(await keep(f, { ...SERVER, request: again })).toMatchObject({
+    id: server.id,
+  })
+  expect(await keep(f, { ...page, request: again }, as)).toMatchObject({
+    failure: server.failure,
+  })
+  expect(await f.ok(failure(server.failure), {}, admin)).toMatchObject({
+    client: 'server',
+    count: 2,
+    accounts: 1,
+    reports: [
+      { account: 'Lia Nova', report: { client: 'site' } },
+      { account: null, report: { client: 'server', request: again } },
+    ],
+  })
+})
+
+test('the times it failed while it waited count', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  await keep(f, { ...PAGE, times: 4, waited: 3_600_000 })
+  await keep(f, PAGE)
+  expect(await f.ok(failures, {}, admin)).toMatchObject([{ count: 5 }])
+})
+
+test('the Falha of an error has nothing a client can write: its code is of a list and its place is of ours', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const secret = 'bruno_lima'
+  await keep(f, {
+    ...PAGE,
+    code: `${secret}_error`,
+    reason: secret,
+    message: secret,
+    error: { message: secret },
+    request: secret,
+    stack: [line(`https://example.org/${secret}.js?token=1`, 1, 'x y')],
+  })
+  const [only] = await f.ok(failures, {}, admin)
+  expect(only).toMatchObject({ code: 'error' })
+  expect(only).not.toHaveProperty('at')
+  const { reports } = (await f.ok(failure(only!.id), {}, admin))!
+  expect(JSON.stringify([only, reports])).not.toContain('bruno')
+})

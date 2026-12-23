@@ -110,6 +110,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
     /failure|falhas|playback-trace|web-player|operacoes/,
     ['failure-reports.e2e.ts'],
   ],
+  [
+    /failure|falhas|operacoes|error-facts|source-maps|src\/start\.ts/,
+    ['page-failures.e2e.ts'],
+  ],
   [/account-delet|excluir-conta/, ['account-delete.e2e.ts']],
   [/arrivals|chegou/, ['arrivals.e2e.ts']],
   [/audio-profile|reproducao|meu-gosto\/audio/, ['audio-profile.e2e.ts']],

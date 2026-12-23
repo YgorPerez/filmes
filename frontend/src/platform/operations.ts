@@ -11,6 +11,8 @@ import {
   randomUUID,
 } from 'node:crypto'
 import { torrentOfFile } from '../../server/playback-file'
+import { keepMaps, sourceMaps } from '../../server/source-maps'
+import { errorFacts } from '@filmes/finder/error-facts'
 import { invalid, reply, unavailable } from './app-reply'
 import { object } from './is-object'
 import { fromThisSite, serverEnv } from './server-env'
@@ -82,7 +84,7 @@ import {
   failureOf,
 } from './form-post'
 import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { OperationsRefusal } from '#/content/operations'
 import type { PlaybackHousehold } from '#/content/operations-page'
 import type {
@@ -1275,9 +1277,52 @@ async function bodyOf(request: Request) {
   }
 }
 
+let frames: ReturnType<typeof sourceMaps> | undefined
+
+/** The build's source maps: the image's, then the ones of the week's builds
+ * before it, which the server's start adds to. */
+export function readSourceMaps() {
+  const { FILMES_SOURCE_MAPS_KEY: key, FILMES_SOURCE_MAPS: kept } = serverEnv()
+  const built = join(dirname(process.argv[1] ?? ''), 'source-maps')
+  const site = join(built, 'site')
+  if (key && kept) keepMaps(site, kept)
+  return (frames = sourceMaps(
+    [site, join(built, 'server'), ...(kept ? [kept] : [])],
+    key,
+  ))
+}
+
+/** The stack in our files and lines. The client only says the built ones:
+ * what the maps do not know stays so and never tells one Falha from another. */
+const withSource = (report: object) => ({
+  ...report,
+  stack: (frames ?? readSourceMaps())((report as { stack?: unknown }).stack),
+})
+
+/** Keeps a failure of the server itself (#2929) and tells the admins. It has
+ * the technical part only: no Conta, no address, nothing the request said. */
+export async function keepServerFailure(error: unknown, request: string) {
+  if (serverEnv().FILMES_FAILURE_REPORTS !== 'on') return
+  const kept = await appEngine().run(
+    keepFailureReport({
+      watchers: [],
+      report: withSource({
+        ...errorFacts(error),
+        client: 'server',
+        operation: 'request',
+        request,
+        version: import.meta.env.FINDER_VERSION,
+      }),
+    }),
+  )
+  if (kept.exitCode === 0) {
+    if (kept.output.news) await tellAdmins(kept.output.news)
+  } else logEngineError(kept)
+}
+
 /** The torrent the file's opaque id stands for: a browser never sees it. */
-function withTorrent(report: unknown) {
-  if (!object(report) || !object(report.file)) return report
+function withTorrent(report: object & { file?: unknown }) {
+  if (!object(report.file)) return report
   const { id } = report.file
   const torrent = typeof id === 'string' ? torrentOfFile(id) : undefined
   return torrent ? { ...report, file: { ...report.file, ...torrent } } : report
@@ -1306,12 +1351,15 @@ export async function serveFailureReports(request: Request) {
   deviceLimit.count(device, Date.now())
   const body = await bodyOf(request)
   if (!body) return invalid()
+  const { report } = body
+  // Only the server speaks for itself.
+  if (!object(report) || report.client === 'server') return invalid()
   const sender = await watchersOf(request, from, body.watchers)
   if (!(await reportsLeave(sender))) return reply({ error: 'reports_off' }, 403)
   const kept = await appEngine().run(
     keepFailureReport({
       watchers: sender.watchers,
-      report: withTorrent(body.report),
+      report: withSource(withTorrent(report)),
     }),
     sender.as,
   )

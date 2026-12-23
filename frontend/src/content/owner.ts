@@ -117,10 +117,13 @@ export const ownerView = (
       }
     : null
 
+export const OWNER_REQUIRED = 'Dono required'
+export const ADMIN_REQUIRED = 'admin required'
+
 /** A server function that acts as the Dono stops here without one: the
  * page gate does not protect a server function. */
 export function requireOwner<O>(owner: O | null): asserts owner is O {
-  if (owner === null) throw new Error('Dono required')
+  if (owner === null) throw new Error(OWNER_REQUIRED)
 }
 
 /** The slug a Dono page names in its path (a Pessoa, a Session): a
@@ -144,7 +147,7 @@ export function requireAdmin<O extends { admin: boolean }>(
   owner: O | null,
 ): asserts owner is O {
   requireOwner(owner)
-  if (!owner.admin) throw new Error('admin required')
+  if (!owner.admin) throw new Error(ADMIN_REQUIRED)
 }
 
 // Finding Perfis to follow (#929, map #919): the people search of Amigos (`?pessoa=`, a GET form that works without

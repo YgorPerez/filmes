@@ -95,7 +95,11 @@ jobs:
           pnpm --filter frontend typecheck
           pnpm --filter frontend test
 
+      # The image is public: its source maps go in it only sealed with this
+      # key (#2929). Without it the build makes none.
       - name: Build
+        env:
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
         run: pnpm build
 
       # Only the image: its context is the `.output`, nothing is installed
@@ -197,6 +201,8 @@ jobs:
           # frontend/scripts/updates-wizard.sh). Without it the VPS keeps the
           # one it has.
           FILMES_UPDATES_KEY: ${{ secrets.FILMES_UPDATES_KEY }}
+          # What sealed the build's source maps, for the app to read them.
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
         run: |
           node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log || {
             status=("${PIPESTATUS[@]}")
