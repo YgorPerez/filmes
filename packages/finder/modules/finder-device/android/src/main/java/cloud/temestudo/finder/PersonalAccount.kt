@@ -25,6 +25,7 @@ private val PERSONAL_READS = setOf(
 private val PERSONAL_ACTS = setOf(
     "editar", "importar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
+    "relatorios",
 )
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
@@ -190,6 +191,12 @@ internal class PersonalAccount(
         if (first.first != 401) return first
         tokens = refresh(tokens) ?: return 401 to ""
         return call(tokens.getString("access"))
+    }
+
+    /** Her live access token, for a Relatório de falha (#2930); null when she is out. */
+    fun reporter(): String? {
+        val tokens = saved() ?: return null
+        return (if (tokens.getLong("expires") <= now()) refresh(tokens) else tokens)?.getString("access")
     }
 
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,

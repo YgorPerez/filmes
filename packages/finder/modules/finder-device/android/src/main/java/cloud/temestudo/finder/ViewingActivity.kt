@@ -74,13 +74,16 @@ open class ViewingActivity : Activity() {
             val audio = List(tags?.length() ?: 0) { tags!!.optString(it) } + detail?.audio.orEmpty()
             if (detail?.ambiguousAudio == true) null else audio.distinctBy(::language).singleOrNull()
         }
-        /** Whether the file says which languages it has, and [code] is none of them. */
-        fun lacks(code: String): Boolean {
+        /** The languages the file says it has. */
+        private val saidAudio: JSONArray get() {
             val detail = SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }
             val audio = JSONArray(detail?.audio.orEmpty())
             data.optJSONArray("audio")?.let { tags -> for (i in 0 until tags.length()) audio.put(tags.get(i)) }
-            return audio.length() > 0 && !speaksLanguage(audio, code)
+            return audio
         }
+        fun speaks(code: String) = speaksLanguage(saidAudio, code)
+        /** Whether the file says which languages it has, and [code] is none of them. */
+        fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
         val audioHint: String? get() = audioTag?.let(::language)
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
         /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
@@ -107,6 +110,55 @@ open class ViewingActivity : Activity() {
         val device = token ?: return@PlaybackOutcomes
         runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
     }
+    /** Relatórios de falha (#2930): what went wrong in this viewing. */
+    private val failures by lazy { PlayFailures(this, torrentWorker) { requests.failures } }
+    /** Media3's own code of the last failure of a file, for a play that ends without a film. */
+    private var lastMedia = "media_error" to null as Int?
+    /** The last file that failed, still the one to tell when the search after it finds nothing. */
+    private var lastFailed: JSONObject? = null
+    private var watch: PlayWatch? = null
+    /** Media3 reports an error before the next file is looked for. */
+    private var broke: PlaybackException? = null
+
+    /** The chooser first: the TV follows the switch of who is watching. */
+    private fun viewers(device: String): PlayFailures.Viewers {
+        val audience = handoff?.audience ?: session.getJSONArray("attendees")
+        val people = List(audience.length()) { audience.getString(it) }
+        return PlayFailures.Viewers(requests.reporter(device), (listOf(chooser) + people).distinct())
+    }
+
+    private fun tellFailure(code: String, data: JSONObject? = playingSource?.data, status: Int? = null, chosen: Pair<String, String>? = null) {
+        val device = token?.takeUnless { revoked } ?: return
+        val at = titleView?.player?.currentPosition ?: media?.positionMs
+        val failure = JSONObject().put("operation", "playback").put("code", code).put("status", status)
+            .put("film", titleId).put("position", at?.div(1000)).put("audio", language.preferred)
+            .put("subtitle", media?.subtitleChoice).put("steps", trace.steps())
+        episode?.report(failure)
+        chosen?.let { (name, value) -> failure.put(name, value) }
+        failures.tell(viewers(device), failure, failedFile(data))
+    }
+
+    /** Reads why the link of [source] failed, before another file takes its place. */
+    private fun testLink(source: Source) {
+        lastFailed = source.data
+        val device = token?.takeUnless { revoked || source.local } ?: return
+        val file = source.data.optString("fileId").takeIf { it.isNotBlank() } ?: return
+        // A torrent closes with its failure, and asking for it would open it again.
+        val url = (source.direct ?: source.url).takeUnless { source.data.has("torrent") }
+        failures.test(viewers(device), file, url, source.video, trace)
+    }
+
+    /** A Download that does not play: it has no resolver's file and no link to read. */
+    private fun tellDownload(item: Download, error: PlaybackException) {
+        val device = token?.takeUnless { revoked } ?: return
+        val code = mediaCode(error)
+        trace.media(cause = code)
+        val failure = JSONObject().put("operation", "playback").put("code", code).put("film", item.show ?: item.id)
+            .put("position", titleView?.player?.currentPosition?.div(1000)).put("steps", trace.steps())
+        if (item.show != null) failure.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
+        failures.tell(PlayFailures.Viewers(requests.reporter(device), listOf(item.person)), failure, null)
+    }
+
     /** The alternatives preparing side by side after a failure (#2588). */
     private var race: SourceRace<JSONObject, Pair<JSONObject, VideoCache.Phone?>>? = null
     /** The [resolution] the race answers to: another one started since, and its answers are late. */
@@ -423,6 +475,7 @@ open class ViewingActivity : Activity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (titleView !== view) return
+                tellDownload(current, error)
                 loading.message("Não foi possível reproduzir o filme baixado.")
                 showTransport()
             }
@@ -594,6 +647,7 @@ open class ViewingActivity : Activity() {
                 replay?.let(::followReplay)
                 main.postDelayed(this, 500)
                 checkStall()
+                if (playingSource != null) watch?.look()
             }
         })
         if (phone != null) {
@@ -1157,6 +1211,9 @@ open class ViewingActivity : Activity() {
         missedLanguage = null
         preparingFiles.clear()
         terminalReason = "no_source"
+        failures.again()
+        lastMedia = "media_error" to null
+        lastFailed = null
     }
 
     private fun countCandidate(data: JSONObject) {
@@ -1250,6 +1307,9 @@ open class ViewingActivity : Activity() {
         recovering = true
         active = source.next
         trace.media(stalled = true)
+        lastMedia = "media_stalled" to null
+        testLink(source)
+        tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
         if (goOnWithOthers(source)) return
         if (source.manual || (remaining <= 0 && deviceTried > 0 && language.requested == null)) {
@@ -1263,6 +1323,7 @@ open class ViewingActivity : Activity() {
             loading.connect("Sem progresso. Tentando a mesma fonte novamente.")
             recoveryActions()
             tell("Sem progresso. Tentando a mesma fonte novamente.")
+            trace.note("recovery", "same_file")
             player.stop()
             player.seekTo(at)
             player.prepare()
@@ -1501,6 +1562,11 @@ open class ViewingActivity : Activity() {
             error, episode = episode != null, from = from,
             tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1, status = status
         )
+        val broken = lastFailed.takeIf { error == "no_source" }
+        if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
+        // Refused on purpose, nothing broke.
+        else if (error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
+            tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
         if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message, recovery.details)
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
@@ -1727,7 +1793,11 @@ open class ViewingActivity : Activity() {
     private fun leaveReplay(id: String, dead: Boolean) {
         val self = replay ?: return
         lastPlays.forget(self.key)
-        if (dead) playingSource?.let { rememberFailure(it.data) }
+        playingSource?.let {
+            testLink(it)
+            if (dead) rememberFailure(it.data)
+        }
+        trace.note("recovery", "new_search")
         remember()
         endReplay()
         stopSource()
@@ -2092,6 +2162,7 @@ open class ViewingActivity : Activity() {
         if (!stale()) observe(engine, torrent, response.optString("fileId"), url.exceptionOrNull())
         main.post {
             if (url.isSuccess) heldTorrents += torrent.getString("infoHash").lowercase()
+            trace.note("torrent", if (url.isSuccess) "opened" else "unavailable")
             val wanted = done(url.map { JSONObject(response.toString()).put("url", it) })
             if (!wanted && url.isSuccess) closeTorrent(torrent.getString("infoHash").lowercase())
         }
@@ -2548,7 +2619,9 @@ open class ViewingActivity : Activity() {
         fun failed() {
             if (ended || version != generation || replacing) return
             ++resolution
-            trace.media()
+            broke?.let { lastMedia = mediaCode(it) to mediaStatus(it) }
+            trace.media(cause = broke?.let(::mediaCode))
+            testLink(source)
             loadingTorrent = null
             val restore = rollback
             controls.prepared = null
@@ -2561,6 +2634,7 @@ open class ViewingActivity : Activity() {
                 if (version != generation || ended) return@post
                 if (replay != null) return@post leaveReplay(id, dead = false)
                 if (source.local) {
+                    tellFailure(lastMedia.first, null)
                     localFailed = true
                     stopSource()
                     resolve(id, 0)
@@ -2582,7 +2656,7 @@ open class ViewingActivity : Activity() {
                 } else if (restore == null &&
                     ((remaining <= 0 && language.requested == null) || source.manual)
                 ) {
-
+                    tellFailure(lastMedia.first, source.data, lastMedia.second)
                     stopSource()
                     val recovery = PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
@@ -2591,6 +2665,7 @@ open class ViewingActivity : Activity() {
                     showTransport()
                 } else if (restore == null) {
                     fellBack = true
+                    trace.note("recovery", "next_file")
                     operation = "replacement"
                     raceFiles(id, source.data, next, { resolve(id, next) })
                 } else {
@@ -2884,6 +2959,7 @@ open class ViewingActivity : Activity() {
         replayAddress = null
         val view = titleView ?: return
         media?.speechSync = null
+        watch = null
         titleView = null
         offlineTracks = null
         val player = view.player
@@ -2900,6 +2976,13 @@ open class ViewingActivity : Activity() {
         stallWatch = StallWatch()
         arrivedAt = 0
         playingSource = source
+        broke = null
+        trace.note("source", when {
+            source.manual -> "manual"
+            replay != null -> "kept"
+            fellBack -> "replacement"
+            else -> "automatic"
+        }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
         val view = titleView(this, playback)
         val media = view.createTitlePlayer(playback, source.url, source.video)
         attach(view)
@@ -2909,6 +2992,10 @@ open class ViewingActivity : Activity() {
         playback.speechSync = if (query == null || device == null) null else
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, it) }, { overlay.panel.refresh() })
+        val journey = trace
+        val watching = PlayWatch(media, playback, { language.preferred }, { source.speaks(it) },
+            { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
+        watch = watching
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
@@ -2924,6 +3011,7 @@ open class ViewingActivity : Activity() {
                     // The picture can only start at a whole frame, some seconds apart: decoding from there
                     // to the exact place would take longer than everything else (#2846).
                     replay?.aligned = true
+                    watching.toWholeFrame()
                     media.setSeekParameters(androidx.media3.exoplayer.SeekParameters.PREVIOUS_SYNC)
                     media.seekTo(media.currentPosition)
                     media.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
@@ -2933,11 +3021,13 @@ open class ViewingActivity : Activity() {
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
                 overlay.panel.refresh()
+                watching.tracks(tracks)
                 report()
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 if (ended || titleView !== view) return
+                broke = error
                 remember()
                 savePosition()
                 fallback()
@@ -2955,6 +3045,7 @@ open class ViewingActivity : Activity() {
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (ended || titleView !== view) return
+                watching.moved(new.positionMs, reason)
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     playback.speechSync?.seek()
                     nextEpisode.clear()
@@ -2971,7 +3062,9 @@ open class ViewingActivity : Activity() {
                     // The credits may already have offered it (#1946): the countdown goes on as it was.
                     if (!nextEpisode.offered) offerNext(id, source, view)
                 } else if (state == Player.STATE_READY) {
+                    watching.ready()
                     if (recovering) {
+                        journey.note("recovery", "playing")
                         recovering = false
                         sourceAction(false)
                         loading.done()
@@ -3043,6 +3136,9 @@ private const val REPLAY_WAITS = 12
 private const val LINK_WAITS = 16
 /** How long a play from the device waits to ask the server again, when it could not. */
 private const val CONFIRM_AGAIN_MS = 5_000L
+/** The failures the server means (#2930): the web's `refuses`. */
+private val REFUSALS = setOf("rules", "session", "profile", "playback")
+private val ENDED_LOGIN = setOf(401, 410)
 /** The server refuses the play itself: no account, no permission, a login that ended. */
 private val REFUSED = setOf(401, 403, 410)
 /** What a kept source keeps of itself when the server answers again: what was read of its file. */

@@ -7,6 +7,10 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 
+/** The server's requests of a viewing that asks it nothing: none leaves the test. */
+internal fun offline(store: FinderStore) = FinderRequests(okhttp3.OkHttpClient.Builder()
+    .addInterceptor { throw java.io.IOException("No network in a test") }.build(), store)
+
 /** The side-loaded subtitles the last title opened with. */
 var openedSubtitles: List<ExternalSubtitle> = emptyList()
 /** The playback of the last title opened. */

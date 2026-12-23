@@ -1,0 +1,295 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import java.time.Duration
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+
+/** Relatórios de falha of the player (#2930): what a play that goes wrong tells the server, on the phone and on the TV. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, FailureReportTest.Played::class])
+class FailureReportTest {
+    /** A player the test moves by hand. */
+    @Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class Played {
+        companion object {
+            lateinit var listener: Player.Listener
+            var position = 0L
+            var state = Player.STATE_IDLE
+            var tracks: Tracks = Tracks.EMPTY
+        }
+        @Implementation fun addListener(value: Player.Listener) { listener = value }
+        @Implementation fun getCurrentPosition() = position
+        @Implementation fun getPlaybackState() = state
+        @Implementation fun getPlayWhenReady() = true
+        @Implementation fun getCurrentTracks() = tracks
+        @Implementation fun getDuration() = 3_600_000L
+    }
+
+    class Screen : ViewingActivity() {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+            FoundSubtitles(emptyList())
+        override val torrentEngine: TorrentEngine? = null
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        companion object { val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey() }
+        override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
+        var automatic = true
+        var status = 200
+        val asked = mutableListOf<List<String?>>()
+        val sent = mutableListOf<JSONObject>()
+        val linksRead = mutableListOf<String>()
+        override val requests by lazy {
+            FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                val falhas = req.url.encodedPath == "/api/falhas"
+                if (falhas) assertEquals("Bearer fixture", req.header("Authorization"))
+                if (falhas && req.method == "GET") asked += req.url.queryParameterValues("quem")
+                if (falhas && req.method == "POST")
+                    sent += JSONObject(okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8())
+                val link = req.header("Range") != null
+                if (link) linksRead += req.url.toString()
+                okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1).message("fixture")
+                    .code(if (link) 206 else if (falhas) status else 503)
+                    .body((if (falhas) """{"automatic":$automatic}""" else "x").toResponseBody(
+                        if (link) okhttp3.MediaType.Companion.run { "video/x-matroska".toMediaType() } else null)).build()
+            }.build(), store)
+        }
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
+    }
+
+    @Before fun reset() {
+        Played.position = 0
+        Played.state = Player.STATE_IDLE
+        Played.tracks = Tracks.EMPTY
+    }
+
+    private var viewing = """{"film":"tt9000101","household":"home","attendees":["iara","bruno"],"chooser":"bruno",
+        "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+        "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}"""
+    private val screen by lazy {
+        Robolectric.buildActivity(Screen::class.java, Intent().putExtra("viewing", viewing)).setup().get()
+    }
+    private val file = "ab".repeat(32)
+
+    private fun television() = shadowOf(RuntimeEnvironment.getApplication().packageManager)
+        .setSystemFeature("amazon.hardware.fire_tv", true)
+
+    /** The only source of the title plays. */
+    private fun play(audio: String = "pt-BR") {
+        screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("linkId", "link-1")
+            .put("sources", JSONArray("[1]")).put("audio", JSONArray().put(audio))
+            .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", file)
+                .put("release", "Farol.2020.1080p.mkv").put("size", 7_000_000_000).put("codec", "HEVC").put("resolution", 1080)
+                .put("audio", JSONArray().put(audio)).put("addons", JSONArray().put("torrentio")))))
+        become(Player.STATE_READY)
+    }
+
+    private fun become(state: Int) {
+        Played.state = state
+        Played.listener.onPlaybackStateChanged(state)
+    }
+
+    private fun turnTo(audio: String, text: String? = null) {
+        fun group(mime: String, language: String, selected: Boolean) = Tracks.Group(
+            TrackGroup(Format.Builder().setId(language).setSampleMimeType(mime).setLanguage(language).build()), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
+        Played.tracks = Tracks(listOf(group("audio/mp4a-latm", audio, true)) +
+            listOfNotNull(text?.let { group("text/vtt", it, false) }))
+        Played.listener.onTracksChanged(Played.tracks)
+    }
+
+    /** [seconds] go by; the title moves with them while it plays. */
+    private fun goOn(seconds: Int) = repeat(seconds * 2) {
+        if (Played.state == Player.STATE_READY) Played.position += 500
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+    }
+
+    private fun fail(code: Int = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) {
+        Played.listener.onPlayerError(PlaybackException("https://private.test", null, code))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Nor in her language, nor in any other. */
+    private fun findNothing() = repeat(3) {
+        screen.answer(JSONObject("""{"error":"no_source","status":404}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun reports() = screen.sent.map { it.getJSONObject("report") }
+    private fun codes() = reports().map { it.getString("code") }
+
+    @Test fun aFailedPlayOnThePhoneIsReported() = failedPlay("phone")
+    @Test fun aFailedPlayOnTheTvIsReported() {
+        television()
+        failedPlay("tv")
+    }
+
+    private fun failedPlay(client: String) {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(12)
+        fail()
+        findNothing()
+        val body = screen.sent.single()
+        assertEquals("""["bruno","iara"]""", body.getJSONArray("watchers").toString())
+        val report = body.getJSONObject("report")
+        assertEquals(client, report.getString("client"))
+        assertEquals("media_decoder_init_failed", report.getString("code"))
+        assertEquals("tt9000101", report.getString("film"))
+        assertEquals(12, report.getInt("position"))
+        assertEquals("pt", report.getString("audio"))
+        assertEquals(cloud.temestudo.finder.device.BuildConfig.VERSION_CODE.toString(), report.getString("version"))
+        val device = report.getJSONObject("device")
+        assertEquals(client, device.getString("kind"))
+        assertEquals("android", device.getString("system"))
+        assertEquals("15", device.getString("systemVersion"))
+        assertTrue(device.getString("model").isNotBlank())
+        val told = report.getJSONObject("file")
+        assertEquals(file, told.getString("id"))
+        assertEquals("mkv", told.getString("container"))
+        assertEquals("hevc", told.getString("codec"))
+        assertEquals("debrid", told.getString("route"))
+        val link = told.getJSONObject("link")
+        assertTrue(link.getBoolean("readable") && link.getBoolean("ranges"))
+        assertEquals("video/x-matroska", link.getString("type"))
+        assertEquals(client == "phone", link.has("cache"))
+        val steps = report.getJSONArray("steps")
+        assertTrue(steps.toString(), (0 until steps.length()).map { steps.getJSONObject(it) }.any {
+            it.getString("step") == "media" && it.getString("origin") == "media_decoder_init_failed" })
+        // The message Media3 gives an error and the link it read never leave.
+        assertFalse(body.toString().contains("test/"))
+    }
+
+    @Test fun aPlayThatFindsNoSourceIsReportedAndARefusedOneIsNot() {
+        screen.answer(JSONObject("""{"error":"forbidden","status":403}"""))
+        assertEquals(emptyList<String>(), codes())
+        findNothing()
+        assertEquals("no_source", codes().single())
+        assertEquals(404, reports().single().getInt("status"))
+    }
+
+    @Test fun aDownloadThatDoesNotPlayIsReported() {
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { Screen.key }.also { it.pair("fixture") }
+        store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        store.beginDownload("fixture", Download("bruno", "Bruno", "tt9050713", "Inverno", 720, "tt9050701", 2, 1)).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        viewing = """{"film":"tt9050713","offline":true,"person":"bruno"}"""
+        screen
+        fail()
+        val body = screen.sent.single()
+        assertEquals("""["bruno"]""", body.getJSONArray("watchers").toString())
+        val report = body.getJSONObject("report")
+        assertEquals("tt9050701", report.getString("film"))
+        assertEquals("tt9050713", report.getString("episodeId"))
+        assertFalse(report.has("file"))
+    }
+
+    @Test fun aStallIsReportedOnceAndThePlayGoesOn() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        become(Player.STATE_BUFFERING)
+        goOn(40)
+        assertEquals("media_stalled", codes().single())
+        assertEquals(1, screen.linksRead.size)
+    }
+
+    @Test fun aTitleWithNoSoundIsReported() {
+        play()
+        goOn(4)
+        assertEquals("media_silent", codes().single())
+    }
+
+    @Test fun anotherLanguageThanTheFilesIsReported() {
+        play()
+        openedPlayback!!.sounded = true
+        turnTo("en")
+        goOn(4)
+        assertEquals("wrong_audio", codes().single())
+        assertEquals("pt", reports().single().getString("audio"))
+    }
+
+    @Test fun aFileThatNeverHadTheLanguageIsNoFailure() {
+        play(audio = "en")
+        openedPlayback!!.sounded = true
+        turnTo("en")
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+    }
+
+    @Test fun aSubtitleThatDoesNotComeOnIsReported() {
+        play()
+        openedPlayback!!.sounded = true
+        turnTo("pt", text = "pt")
+        goOn(4)
+        assertEquals("wrong_subtitle", codes().single())
+        assertEquals("pt", reports().single().getString("subtitle"))
+    }
+
+    @Test fun aSeekThatLandsElsewhereIsReported() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        fun place(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, C.INDEX_UNSET, C.INDEX_UNSET)
+        fun seek(to: Long, landed: Long) {
+            Played.listener.onPositionDiscontinuity(place(Played.position), place(to), Player.DISCONTINUITY_REASON_SEEK)
+            Played.position = landed
+            become(Player.STATE_READY)
+        }
+        seek(600_000, 598_000)
+        assertEquals(emptyList<String>(), codes())
+        seek(900_000, 0)
+        assertEquals("seek_elsewhere", codes().single())
+    }
+
+    @Test fun withTheSwitchOffNothingLeavesAndNoLinkIsRead() {
+        screen.automatic = false
+        play()
+        goOn(4)
+        fail()
+        assertEquals(listOf("bruno", "iara"), screen.asked.first())
+        assertEquals(emptyList<String>(), codes())
+        assertEquals(emptyList<String>(), screen.linksRead)
+    }
+
+    /** An older server knows no device token here. */
+    @Test fun anAnswerThatRefusesTheDeviceDoesNotUnpairIt() {
+        for (status in listOf(401, 410)) {
+            screen.status = status
+            screen.requests.failures.leave("fixture", listOf("bruno"))
+            assertEquals(FailureReports.Answer.REFUSED,
+                screen.requests.failures.send(screen, "fixture", listOf("bruno"), JSONObject().put("code", "no_source")))
+        }
+        assertEquals("fixture", screen.store.deviceToken())
+    }
+
+    @Test fun theModelSaysTheMakerOnce() {
+        assertEquals("Google Pixel 8", deviceModel("Google", "Pixel 8"))
+        assertEquals("motorola edge 40", deviceModel("motorola", "motorola edge 40"))
+    }
+}

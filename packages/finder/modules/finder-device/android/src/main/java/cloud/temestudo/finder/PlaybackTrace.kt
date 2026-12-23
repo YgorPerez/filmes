@@ -1,26 +1,63 @@
 package cloud.temestudo.finder
 
 import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** One play in the debugger. No request, throwable, body or arbitrary header survives. */
+/** One play in the debugger, and the last steps of a Relatório de falha. No request, throwable, body or arbitrary header survives. */
 internal class PlaybackTrace {
     data class Entry(val operation: String, val reason: String, val duration: Long = 0,
                      val status: Int = 0, val format: String = "none", val origin: String? = null)
     private val entries = ArrayDeque<Pair<Long, Entry>>()
     private val originPattern = Regex("(add|info|select|link)/(rejected|malformed|timeout|transport|local)")
+    /** What the player did besides asking the server (#2930), apart: many seeks do not push the requests out. */
+    private val notes = ArrayDeque<Pair<Long, JSONObject>>()
 
-    @Synchronized fun read(): List<Entry> {
+    private fun <T> ArrayDeque<Pair<Long, T>>.recent() = apply {
         val cutoff = SystemClock.elapsedRealtime() - 300_000
-        while (entries.isNotEmpty() && entries.first().first <= cutoff) entries.removeFirst()
-        return entries.map { it.second }
+        while (isNotEmpty() && first().first <= cutoff) removeFirst()
     }
+
+    @Synchronized fun read(): List<Entry> = entries.recent().map { it.second }
 
     @Synchronized private fun record(entry: Entry) {
         if (entries.size == 16) entries.removeFirst()
         entries.addLast(SystemClock.elapsedRealtime() to entry)
     }
 
-    fun media(stalled: Boolean = false) = record(Entry("media", if (stalled) "stalled" else "error"))
+    /** [cause] is Media3's own name for what failed ([mediaCode]). */
+    fun media(stalled: Boolean = false, cause: String? = null) =
+        record(Entry("media", if (stalled) "stalled" else "error", origin = cause))
+
+    /**
+     * A step with the names the web gives it (`note` in packages/finder/playback-trace.ts); [said] has its other
+     * fields. A drag along the bar is one seek, and the one that went wrong stays; the many torrents a search asks
+     * for are one step while they answer the same.
+     */
+    @Synchronized fun note(step: String, reason: String, vararg said: Pair<String, Any?>) {
+        val last = notes.lastOrNull()?.second
+        fun JSONObject.isLike() = getString("step") == step && when (step) {
+            "seek" -> reason != "elsewhere" && getString("reason") != "elsewhere"
+            "torrent" -> getString("reason") == reason
+            else -> false
+        }
+        if (last?.isLike() == true) notes.removeLast()
+        if (notes.size == 23) notes.removeFirst()
+        val note = JSONObject().put("step", step).put("reason", reason)
+        said.forEach { (name, value) -> note.put(name, value) }
+        notes.addLast(SystemClock.elapsedRealtime() to note)
+    }
+
+    /** As a Relatório de falha tells them, counted back from now. */
+    @Synchronized fun steps(): JSONArray {
+        val now = SystemClock.elapsedRealtime()
+        val asked = entries.recent().map { (at, entry) ->
+            at to JSONObject().put("step", entry.operation).put("reason", entry.reason).put("duration", entry.duration)
+                .put("status", entry.status).put("format", entry.format).put("origin", entry.origin)
+        }
+        return JSONArray((asked + notes.recent()).sortedBy { it.first }
+            .map { (at, said) -> JSONObject(said.toString()).put("ago", now - at) })
+    }
 
     inner class Attempt(private val operation: String) {
         private val start = SystemClock.elapsedRealtime()
