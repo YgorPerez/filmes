@@ -1,6 +1,7 @@
 import { EXPLORE_WORDS } from './explore-words'
 import { canExpand, catalogSearch, clearGallery } from './title-search'
 import { viewerFilters } from './filter-fields'
+import { groupKind } from './kind-choices'
 import {
   type ComponentProps,
   type ComponentType,
@@ -41,7 +42,7 @@ function address(
  * Recomendação is a Session of its own, which the Casa opens on a POST; the
  * rest, null here, is an address. */
 function groupChoice(person: string, filters: Filters, chooser: string) {
-  if (!filters.grupo || filters.tipo === 'serie') return null
+  if (!filters.grupo || groupKind(filters) === 'serie') return null
   const attendees = [person, ...filters.grupo.split(',')]
   return {
     attendees,

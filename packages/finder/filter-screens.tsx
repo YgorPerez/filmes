@@ -1,6 +1,5 @@
 import { Fragment, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
-import { cn } from './cn'
 import { Choice, label, link } from './access'
 import { heading } from './cinema'
 import type { Filters, Group, Option } from './discovery'
@@ -21,7 +20,7 @@ import {
   type FacetValue,
   type ValueContext,
 } from './filter-facets'
-import { CYCLE_WORDS, stateWord, type TriState } from './filter-cycle'
+import { CYCLE_WORDS, type TriState } from './filter-cycle'
 import {
   FILTER_WORDS,
   OPEN_VALUES,
@@ -31,6 +30,7 @@ import {
 import { Seat } from './explore-chips'
 import { EXPLORE_WORDS, type ExploreQuickChip } from './explore-chrome'
 import { SearchField } from './search-field'
+import { TriSeat } from './tri-seat'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
 import { theme } from './theme'
@@ -340,13 +340,6 @@ const plain = (text: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
-/** A value's words on its chip's fill. */
-const VALUE_WORDS = {
-  none: label,
-  include: label,
-  exclude: 'text-title-s text-on-excluded',
-}
-
 /** A facet's values as chips; `first`, the TV's focus starts on the
  * first. */
 function ValueChips({
@@ -361,34 +354,13 @@ function ValueChips({
   return (
     <View className="flex-row flex-wrap gap-2">
       {values.map((v, index) => (
-        <Button
+        <TriSeat
           key={v.value}
-          size="seat"
-          className="flex-row gap-1.5"
-          focusable
-          selected={v.state === 'include'}
-          excluded={v.state === 'exclude'}
-          hasTVPreferredFocus={first && index === 0}
+          label={v.label}
+          state={v.state}
+          preferred={first && index === 0}
           onPress={() => press(v.value)}
-          accessibilityState={{ selected: v.state === 'include' }}
-          accessibilityLabel={v.label + stateWord(v.state)}
-          // The chip keeps the focus, and only its name says the new state.
-          accessibilityLiveRegion="polite"
-        >
-          {v.state !== 'none' && (
-            <Text className={VALUE_WORDS[v.state]}>
-              {v.state === 'exclude' ? '⊘' : '✓'}
-            </Text>
-          )}
-          <Text
-            className={cn(
-              VALUE_WORDS[v.state],
-              v.state === 'exclude' && 'line-through',
-            )}
-          >
-            {v.label}
-          </Text>
-        </Button>
+        />
       ))}
     </View>
   )

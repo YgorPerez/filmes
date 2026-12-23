@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 
 import type { tvTitleSearch } from './tv-title-search'
 import type { Discovery, Filters, Option } from './discovery'
+import { type CatalogMemory, restoreCatalog } from './catalog-memory.ts'
 import {
-  type CatalogMemory,
-  catalogKind,
-  restoreCatalog,
-} from './catalog-memory.ts'
+  GALLERY_KINDS,
+  kindFields,
+  kindSlot,
+  singleKind,
+} from './kind-choices.ts'
 import type { Film } from './screens'
 
 export type Search = {
@@ -87,25 +89,26 @@ export function canExpand(filters: Filters, page: Discovery) {
     !page.next &&
     !!filters.q?.trim() &&
     Object.keys(filters).some(
-      (key) => !['tipo', 'grupo', 'q', 'cursor'].includes(key),
+      (key) => !['tipo', 'sem-tipo', 'grupo', 'q', 'cursor'].includes(key),
     )
   )
 }
 
 /** Expanding the query never changes who is watching or the selected kind. */
-export function catalogSearch({ q, tipo, grupo }: Filters): Filters {
-  return { ...(q && { q }), ...(tipo && { tipo }), ...(grupo && { grupo }) }
+export function catalogSearch(filters: Filters): Filters {
+  const { q, grupo } = filters
+  return { ...(q && { q }), ...kindFields(filters), ...(grupo && { grupo }) }
 }
 
-/** A Destaque survives both selection and removal, but not a change of kind. */
+/** The chip she pressed keeps the TV's focus, on or off, so OK walks its
+ * states (#3172); a Destaque's only while the row has it. */
 export function preferredHighlight(
   chrome: Discovery['chrome'],
   key: string | undefined,
   television: boolean,
 ) {
-  return television && key && chrome?.shelves?.some((item) => item.key === key)
-    ? key
-    : undefined
+  const chips = [...(chrome?.kinds ?? []), ...(chrome?.shelves ?? [])]
+  return television && chips.some((item) => item.key === key) ? key : undefined
 }
 
 /** Explorar opens on its cards, without the keyboard (#2885); Buscar opens on
@@ -126,14 +129,15 @@ export const searchable = (text: string): string[] =>
 export const searchesCatalog = (chars: string[]) => chars.length >= 2
 
 /** The shortcut to the kind of the title leading the Catálogo, when the
- * page is of the other one: Filmes and Séries trade places; Todos and
- * Anime already hold both (#2714). */
+ * page is of the other one: Filmes and Séries trade places; a page that
+ * may hold both has none (#2714). */
 export function otherKind(
   results: readonly Film[],
-  tipo: string | undefined,
+  filters: Filters,
 ): { label: string; tipo: 'filme' | 'serie' } | undefined {
   const [best] = results
-  if (!best || (tipo !== 'filme' && tipo !== 'serie')) return
+  const tipo = singleKind(filters)
+  if (!best || !tipo) return
   if ((best.kind === 'show') === (tipo === 'serie')) return
   return tipo === 'serie'
     ? { label: 'Ver em Filmes', tipo: 'filme' }
@@ -158,43 +162,44 @@ function switchGallery(current: Filters, previous: Filters): Filters {
   )
 }
 
-/** The query of the kind `tipo` names (#2714), from the page `current`:
- * the filters she left that kind with on this visit (`left`, when they are
- * that kind's), else the ones the device kept, else the kind alone. The
- * group and the title of the page stay. */
+/** The query of the kinds of `kinds` (#2714, #3172), from the page
+ * `current`: the filters she left them with on this visit (`left`, when
+ * they are of the same kinds), else the ones the device kept, else the kinds
+ * alone. The group and the title of the page stay. */
 export function switchKind(
   current: Filters,
-  tipo: string | undefined,
+  kinds: Filters,
   { memory = {}, left }: { memory?: CatalogMemory; left?: Filters },
 ): Filters {
-  const target = catalogKind(tipo ? { tipo } : {})
+  const target = kindSlot(kinds)
   const saved =
-    left && catalogKind(left) === target
+    left && kindSlot(left) === target
       ? left
       : restoreCatalog(memory, { grupo: current.grupo ?? '' }, target)
   return switchGallery(current, saved)
 }
 
-/** The query of a chip of Explorar's row. A kind comes with its own
- * filters, Todos too when she leaves a Destaque of its own (#2868), whose
- * query names no kind; a shelf (`highlight`) and a filter apply as they
+/** The query of a chip of Explorar's row, `key` its own. A kind comes with
+ * the filters of the kinds it leaves on, also out of a Destaque of its own
+ * (#2868), whose query names no kind; a shelf and a filter apply as they
  * are. */
 export function chipVisit(
   current: Filters,
   next: Filters,
   kept: { memory?: CatalogMemory; left?: Filters },
-  highlight?: string,
+  key?: string,
 ): Filters {
   const kind = current.destaque
-    ? highlight === undefined
-    : current.tipo !== next.tipo
-  return kind ? switchKind(current, next.tipo, kept) : next
+    ? key === undefined || GALLERY_KINDS.some((each) => each === key)
+    : kindSlot(current) !== kindSlot(next)
+  return kind ? switchKind(current, next, kept) : next
 }
 
-export function clearGallery({ grupo, tipo, ordem, q }: Filters): Filters {
+export function clearGallery(filters: Filters): Filters {
+  const { grupo, ordem, q } = filters
   return {
     ...(grupo && { grupo }),
-    ...(tipo && { tipo }),
+    ...kindFields(filters),
     ...(ordem && { ordem }),
     ...(q && { q }),
   }
@@ -208,7 +213,7 @@ export function galleryVisit(
   const origin = search?.filters ? search : search?.back
   const previous = origin?.filters
   const sameGroup = previous?.grupo === filters.grupo
-  const switched = previous && previous.tipo !== filters.tipo
+  const switched = previous && kindSlot(previous) !== kindSlot(filters)
   const back =
     !search?.filters && search?.back
       ? search
@@ -238,14 +243,18 @@ export function keyboardGallery(search: Search) {
   if (!origin?.filters || !search.films?.length) return
   const current = galleryText(origin.filters, search.query)
   if (!current.q) return
-  const other = otherKind(search.films, current.tipo)
+  const other = otherKind(search.films, current)
   return {
     label: other?.label ?? 'Ver na galeria',
     filters: other
-      ? switchKind(current, other.tipo, {
-          memory: origin.memory,
-          left: origin.otherFilters,
-        })
+      ? switchKind(
+          current,
+          { tipo: other.tipo },
+          {
+            memory: origin.memory,
+            left: origin.otherFilters,
+          },
+        )
       : current,
   }
 }

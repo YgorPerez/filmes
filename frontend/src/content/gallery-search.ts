@@ -9,13 +9,17 @@ import {
   galleryHref,
   offersOf,
   sideOf,
-  browseKindOf,
 } from '@filmes/finder/filter-query'
+import {
+  kindFields,
+  kindsOn,
+  kindStateOf,
+  type GalleryKind,
+} from '@filmes/finder/kind-choices'
 export {
   type GallerySearch,
   type ListState,
   type GalleryOffer,
-  GALLERY_KINDS,
   GALLERY_PATH,
   GALLERY_SORTS,
   GALLERY_YEARS,
@@ -49,6 +53,7 @@ import type {
   BrowseOption,
   BrowseService,
   CuratedListOption,
+  FilterKind,
   ListFilter,
   ListFilterField,
   ListFilters,
@@ -923,8 +928,21 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   return ordem === undefined || ordem === 'prevista' ? rest : { ...rest, ordem }
 }
 
-/** Editorial picks are mandatory. Other values still use OR within a group. */
-function browseLists(state: ListState) {
+const FILTER_KIND: Readonly<Record<GalleryKind, FilterKind>> = {
+  filme: 'film',
+  serie: 'show',
+  anime: 'anime',
+}
+
+/** The kinds on one side as the engine's filter; nothing with none. */
+function browseKinds(search: GallerySearch, side: 'include' | 'exclude') {
+  const kinds = kindsOn(kindStateOf(search), side)
+  return kinds.length > 0 && { kinds: kinds.map((kind) => FILTER_KIND[kind]) }
+}
+
+/** Editorial picks are mandatory: they leave the lists, whose other values
+ * still use OR within a group. */
+function editorialPicks(state: ListState) {
   const remaining = { ...state }
   const requiredAwards: string[] = []
   let requiredCuratedList: string | undefined
@@ -936,9 +954,24 @@ function browseLists(state: ListState) {
     else requiredCuratedList = value
   }
   return {
-    ...listFiltersOf(remaining),
-    ...(requiredAwards.length > 0 && { requiredAwards }),
-    ...(requiredCuratedList && { requiredCuratedList }),
+    remaining,
+    required: {
+      ...(requiredAwards.length > 0 && { requiredAwards }),
+      ...(requiredCuratedList && { requiredCuratedList }),
+    },
+  }
+}
+
+/** The query's list filters, its kinds with them. */
+function browseLists(search: GallerySearch, state: ListState) {
+  const { remaining, required } = editorialPicks(state)
+  const lists = listFiltersOf(remaining)
+  const include = { ...lists?.include, ...browseKinds(search, 'include') }
+  const exclude = { ...lists?.exclude, ...browseKinds(search, 'exclude') }
+  return {
+    ...(Object.keys(include).length > 0 && { include }),
+    ...(Object.keys(exclude).length > 0 && { exclude }),
+    ...required,
   }
 }
 
@@ -952,9 +985,9 @@ export function browseRequestOf(
   const search = person === null ? visitorSearch(asked) : asked
   const state = galleryListState(search)
   return {
-    kind: browseKindOf(search.tipo),
+    kind: 'all',
     ...(search.q !== undefined && { q: search.q }),
-    ...browseLists(state),
+    ...browseLists(search, state),
     ...(state.awards !== undefined && {
       awardStatus: asksNominees(state)
         ? ('nominated' as const)
@@ -991,7 +1024,7 @@ export { filtersOn } from '@filmes/finder/filter-query'
 /** The query with only its kind and its title search: "buscar sem os
  * filtros" (#1478). */
 export const searchOnly = (search: GallerySearch): GallerySearch => ({
-  ...(search.tipo !== undefined && { tipo: search.tipo }),
+  ...kindFields(search),
   ...(search.q !== undefined && { q: search.q }),
 })
 

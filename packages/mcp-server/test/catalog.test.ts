@@ -66,6 +66,21 @@ describe('browse catalog', () => {
         ],
       )
     })
+
+    test('kinds combine in `include` and `exclude`: séries without anime (#3172)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const shows = await c.ok('browse_catalog', { kind: 'show' })
+      const without = await c.ok('browse_catalog', {
+        include: { kinds: ['show'] },
+        exclude: { kinds: ['anime'] },
+      })
+
+      assert.equal(without.total, shows.total - 1)
+      assert.ok(
+        without.films.every((f: { id: string }) => f.id !== 'tt9271302'),
+      )
+    })
   })
 })
 

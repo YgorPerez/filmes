@@ -9,6 +9,7 @@ import { type Filters, type Discovery } from './discovery'
 import { FilterScreen, type FilterScreenProps } from './filter-screens'
 import { SORT_FACET } from './filter-facets'
 import { ownOrder } from './explore-chips'
+import { kindSlot } from './kind-choices'
 import { titleFilters, type Search } from './title-search'
 import { type App } from './use-app'
 
@@ -47,7 +48,9 @@ export function filterPage(
       context={{
         memory: search.memory,
         otherFilters:
-          draft.filters.tipo === applied.tipo ? search.otherFilters : applied,
+          kindSlot(draft.filters) === kindSlot(applied)
+            ? search.otherFilters
+            : applied,
       }}
       change={(filters, found) =>
         withDraft({
