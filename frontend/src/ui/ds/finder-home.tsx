@@ -34,6 +34,8 @@ export type HomeFilm = CardProgress & {
   imdbRating?: number | null
   kind?: 'film' | 'show'
   trailer?: string | null
+  /** The list of hers it is on: `filmes`, or the service it came from. */
+  watchlist?: string | null
   /** Continuar assistindo: where she stopped. */
   position?: number
   /** The Casa she stopped in, which Remover names (#2030). */
