@@ -308,6 +308,7 @@ function episodeMarking(page: FilmPage, watched: ReadonlySet<string>) {
   const after = next ? order.indexOf(next.episode) : -1
   const positions = new Map(order.map((id, i) => [id, i]))
   return (episode: string) => ({
+    seen: watched.has(episode),
     count: counts.get(episode) ?? 0,
     mark: counts.has(episode)
       ? markOf(positions.get(episode) ?? -1, after)
@@ -391,7 +392,6 @@ export function ShowSeasons({
             select={select}
             advance={advance}
             currentHousehold={household}
-            seen={watched.has(episode.episode)}
             viewerName={viewerProgress?.name}
             {...marking(episode.episode)}
             page={page}

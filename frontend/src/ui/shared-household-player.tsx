@@ -345,6 +345,14 @@ function casaEpisode(
   }
 }
 
+/** The episode as the player names it. */
+const played = ({ episode, season, number, code }: CasaEpisode) => ({
+  episodeId: episode,
+  season,
+  episode: number,
+  code,
+})
+
 function CasaEpisodePicker({
   ask,
   viewer,
@@ -358,15 +366,10 @@ function CasaEpisodePicker({
 }) {
   const item = playback.details
   const interrupted = item.position ? item.episode?.episode : undefined
-  const history = useEpisodeHistory(
-    viewer,
-    playback.film,
-    seasons,
-    viewerProgress,
-    ask,
-  )
+  const { film } = playback
+  const history = useEpisodeHistory(viewer, film, seasons, viewerProgress, ask)
   const browse = useSeason(
-    playback.film,
+    film,
     seasons,
     selection[0],
     resume,
@@ -397,12 +400,7 @@ function CasaEpisodePicker({
                 details: { ...item, episodeTitle: preview.title },
                 playing,
                 select,
-                episode: {
-                  episodeId: episode.episode,
-                  season: episode.season,
-                  episode: episode.number,
-                  code: episode.code,
-                },
+                episode: played(episode),
                 advance: (id) => advance(id, playback.household),
               }}
             />
