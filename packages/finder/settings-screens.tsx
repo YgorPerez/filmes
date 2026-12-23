@@ -1,5 +1,13 @@
 import { ABOUT } from './about-words'
-import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import { BackLink, ListRow, PageTitle } from './page-parts'
+import { Button } from './ui/button'
+import { TextClassContext } from './ui/text'
+import {
+  SETTINGS_ROWS,
+  YOU_ROWS,
+  type SettingsRow,
+  type YouRow,
+} from './you-words'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
@@ -20,40 +28,34 @@ import { toast } from './toast'
 
 const hint = 'text-body-m text-fg-2'
 
-type MenuEntry = { title: string; lead?: string }
+/** A row of Você or of Ajustes, by what it opens; `preview`, her face and
+ * name over Você, which open her Perfil. */
+export type MenuRow = YouRow | SettingsRow | 'preview'
 
-/** Você's rows, in the site's groups and order (`you-landing.tsx`, #2808). */
-const MENU = {
-  'Seu gosto': {
-    taste: { title: 'Meu gosto' },
-    import: { title: 'Importar histórico' },
-  },
-  'Seu registro': {
-    history: { title: 'Histórico' },
-    lists: { title: 'Listas' },
-    stats: { title: 'Estatísticas' },
-    review: { title: 'Retrospectiva' },
-    preview: { title: 'Como os outros me veem' },
-    friends: { title: 'Amigos' },
-  },
-  'Conta e aparelhos': {
-    profile: SETTINGS.profile,
-    device: SETTINGS.device,
-    household: SETTINGS.household,
-    account: SETTINGS.account,
-    site: { title: 'No celular' },
-    about: { title: ABOUT.title },
-  },
-} as const
+type MenuRows = {
+  /** What each row opens. A row with nothing to open is not drawn: Conta on
+   * a TV (#2102), Importar histórico on a phone. */
+  rows: Partial<Record<MenuRow, () => void>>
+  /** The row she came back from. */
+  focus?: MenuRow
+}
 
-type Groups = typeof MENU
-/** A row of Você, by what it opens. */
-export type MenuRow = {
-  [Group in keyof Groups]: keyof Groups[Group]
-}[keyof Groups]
+/** The rows of a menu that open something; the TV starts on the one she
+ * came back from, or on the first. */
+function rowsOf(
+  menu: readonly { id: MenuRow; label: string }[],
+  { rows, focus }: MenuRows,
+) {
+  const shown = menu.flatMap((row) => {
+    const open = rows[row.id]
+    return open ? [{ ...row, open }] : []
+  })
+  return { shown, start: focus && rows[focus] ? focus : shown[0]?.id }
+}
 
-/** Você: what she can open here, by group, then the ways out of the profile. */
-export function SettingsMenu({
+/** Você (#2972): her face and name, which open her Perfil, then one row for
+ * each of her pages and the ways out of the profile. */
+export function YouMenuPage({
   name,
   avatar,
   rows,
@@ -62,16 +64,12 @@ export function SettingsMenu({
   notice,
   version,
   children,
-}: {
+}: MenuRows & {
   name?: string
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
-  /** What each row opens. A row with nothing to open is not drawn: Sua
-   * Conta on a TV (#2102), Importar on a phone. */
-  rows: Partial<Record<MenuRow, () => void>>
-  /** The row she came back from. */
-  focus?: MenuRow
-  back: () => void
+  /** None on the phone's tab, whose bar is the way out. */
+  back?: () => void
   /** Over the rows: an update that waits. */
   notice?: ReactNode
   /** The running version, beside Sobre o Finder (#2945). */
@@ -79,48 +77,78 @@ export function SettingsMenu({
   /** Trocar perfil and Sair do perfil: actions, not pages. */
   children?: ReactNode
 }) {
-  const groups = Object.entries(MENU).flatMap(([title, entries]) => {
-    const shown = (Object.entries(entries) as [MenuRow, MenuEntry][]).flatMap(
-      ([row, entry]) => {
-        const open = rows[row]
-        return open ? [{ row, entry, open }] : []
-      },
-    )
-    return shown.length ? [{ title, shown }] : []
-  })
-  const start = focus && rows[focus] ? focus : groups[0]?.shown[0]?.row
+  const { shown, start } = rowsOf(YOU_ROWS, { rows, focus })
+  const title = <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
   return (
     <>
-      <BackLink preferred={!start} onPress={back} />
-      <View className="flex-row items-center gap-4">
-        {avatar}
-        <View className="shrink">
-          <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
+      {back && <BackLink preferred={!start} onPress={back} />}
+      {rows.preview ? (
+        <Button
+          variant="quiet"
+          focusable
+          hasTVPreferredFocus={start === 'preview'}
+          accessibilityLabel={`${name}, seu Perfil`}
+          onPress={rows.preview}
+        >
+          <View className="flex-row items-center gap-4 pr-2">
+            {avatar}
+            {/* The page's title, not a button's words. */}
+            <TextClassContext value={undefined}>
+              <View className="flex-1">{title}</View>
+            </TextClassContext>
+            <Text accessible={false} className="text-title-m text-fg-2">
+              ›
+            </Text>
+          </View>
+        </Button>
+      ) : (
+        <View className="flex-row items-center gap-4">
+          {avatar}
+          <View className="shrink">{title}</View>
         </View>
-      </View>
+      )}
       {/* Over the 16 the page keeps between its parts. */}
       <View className="mt-4 gap-section">
         {notice}
-        {groups.map(({ title, shown }) => (
-          <View key={title} className="gap-2">
-            <SectionTitle>{title}</SectionTitle>
-            {shown.map(({ row, entry, open }) => (
-              <ListRow
-                key={row}
-                title={entry.title}
-                detail={entry.lead}
-                aside={
-                  row === 'about' && version
-                    ? ABOUT.version(version)
-                    : undefined
-                }
-                preferred={row === start}
-                onPress={open}
-              />
-            ))}
-          </View>
+        <View className="gap-2">
+          {shown.map(({ id, label: words, open }) => (
+            <ListRow
+              key={id}
+              title={words}
+              aside={
+                id === 'about' && version ? ABOUT.version(version) : undefined
+              }
+              preferred={id === start}
+              onPress={open}
+            />
+          ))}
+        </View>
+        {children && <View className="flex-row gap-2">{children}</View>}
+      </View>
+    </>
+  )
+}
+
+/** Ajustes (#2972), under Você. */
+export function SettingsPage({
+  rows,
+  focus,
+  back,
+}: MenuRows & { back: () => void }) {
+  const { shown, start } = rowsOf(SETTINGS_ROWS, { rows, focus })
+  return (
+    <>
+      <BackLink label="Você" preferred={!start} onPress={back} />
+      <PageTitle>Ajustes</PageTitle>
+      <View className="mt-2 gap-2">
+        {shown.map(({ id, label: words, open }) => (
+          <ListRow
+            key={id}
+            title={words}
+            preferred={id === start}
+            onPress={open}
+          />
         ))}
-        {children && <View className="gap-2">{children}</View>}
       </View>
     </>
   )

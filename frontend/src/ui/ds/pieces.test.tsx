@@ -128,12 +128,17 @@ describe('pieces', () => {
             title: 'Corra!',
             year: 2017,
             runtimeMinutes: 104,
+            predicted: { value: 8.6, confidence: 0.7 },
+            imdbRating: 7.8,
           }}
         />,
       )
       expect(screen.getByRole('heading', { name: 'Corra!' })).toBeTruthy()
       expect(screen.getByText('Escolha do app')).toBeTruthy()
-      expect(screen.getByText('2017 · 1h44')).toBeTruthy()
+      // The year and one score: the Nota prevista over the IMDb (#2940).
+      expect(screen.getByText('2017')).toBeTruthy()
+      expect(screen.getByText('4,5')).toBeTruthy()
+      expect(screen.queryByText(/IMDb|1h44|70%/)).toBeNull()
       render(<FinderCardSkeleton />)
     })
 

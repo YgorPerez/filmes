@@ -26,7 +26,7 @@ import {
 } from './app-update'
 import { Brand } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
-import { SettingsMenu } from './settings-screens'
+import { YouMenuPage } from './settings-screens'
 import { toast } from './toast'
 import { type App } from './use-app'
 
@@ -46,11 +46,11 @@ function useApply() {
 
 /** Você's menu, with the version in its row and, only while an update waits,
  * the notice over the rows. */
-export function YouMenu(props: ComponentProps<typeof SettingsMenu>) {
+export function YouMenu(props: ComponentProps<typeof YouMenuPage>) {
   const { ready, version } = useAppUpdate()
   const apply = useApply()
   return (
-    <SettingsMenu
+    <YouMenuPage
       {...props}
       version={version}
       notice={ready && <UpdateNotice {...apply} />}

@@ -41,6 +41,9 @@ internal class CutGame(context: Context, tv: Boolean) : SteadyText(context) {
 
     init {
         visibility = GONE
+        // It takes the remote's OK, so it holds the TV's focus; the prompt says so, with no ring (#2918).
+        isFocusable = tv
+        defaultFocusHighlightEnabled = false
         typeface = cinemaFont("archivo-strong")
         textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_m)
         setTextColor(token(R.color.finder_fg))

@@ -258,18 +258,10 @@ void test('a title card says the Nota prevista and her Nota in stars, and the IM
     seen: 9,
     progress: 0.4,
   }
-  const { when, prediction, confidence, imdb } = cardInfo(film)
-  assert.deepEqual(
-    { when, prediction, confidence, imdb },
-    {
-      when: '2010 · 1h52',
-      prediction: 8.2,
-      confidence: '50%',
-      imdb: 'IMDb 7,4',
-    },
-  )
+  const { prediction, imdb } = cardInfo(film)
+  assert.deepEqual({ prediction, imdb }, { prediction: 8.2, imdb: 'IMDb 7,4' })
   assert.equal(cardInfo({ year: 2010 }).prediction, undefined)
-  assert.equal(cardInfo({ seasonCount: 3 }).when, '3 temporadas')
+  assert.equal(cardInfo({ seasonCount: 3 }).length, '3 temporadas')
   assert.equal(
     cardLabel(film),
     'A longa viagem de volta para casa (2010), 1h52, Nota prevista para você: 4 de 5 estrelas, com 50% de confiança, IMDb 7,4, Já vi · 4,5 de 5 estrelas, visto 40%',

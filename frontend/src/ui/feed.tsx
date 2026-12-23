@@ -11,7 +11,11 @@ import {
 import { PRIVACY_EMAIL, PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
-import { historyWatchPath, watchPagePath } from '#/content/person-action'
+import {
+  BLOCKED_PATH,
+  historyWatchPath,
+  watchPagePath,
+} from '#/content/person-action'
 import type {
   FeedCard,
   FeedScreenPage,
@@ -19,7 +23,7 @@ import type {
   WriteupsScreenPage,
 } from '#/platform/lists'
 import { shortDate, TAB_LANDINGS } from './dates'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, MENU_ROW } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Icon } from './ds/icons'
@@ -34,7 +38,7 @@ import {
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented-links'
-import { LinkList } from './ds/fold-row'
+import { LinkList, RowMenu } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
@@ -916,6 +920,7 @@ const { friends } = TAB_LANDINGS
  * the icon in the header; a direct search, the trip back from a Perfil and
  * the empty Feed, whose suggestions are the way in (#929), open it. */
 export function FriendsLanding({
+  person,
   query,
   searchOpen,
   people,
@@ -923,6 +928,8 @@ export function FriendsLanding({
   heading,
   children,
 }: {
+  /** Her slug, for her follows. */
+  person: string
   query: string
   /** The search starts open. */
   searchOpen: boolean
@@ -934,11 +941,13 @@ export function FriendsLanding({
   return (
     <Landing
       title={friends.title}
-      single
       search={
-        <SearchFold key={query} open={searchOpen}>
-          {people}
-        </SearchFold>
+        <>
+          <FriendsMenu person={person} />
+          <SearchFold key={query} open={searchOpen}>
+            {people}
+          </SearchFold>
+        </>
       }
     >
       <section aria-labelledby="amigos-feed" className="flex flex-col gap-2">
@@ -949,6 +958,27 @@ export function FriendsLanding({
         {children}
       </section>
     </Landing>
+  )
+}
+
+/** The ⋯ beside the search (#2972): her follows, the Pessoas and Bloqueados,
+ * which Você's rows no longer hold. */
+function FriendsMenu({ person }: { person: string }) {
+  return (
+    <div className="absolute top-0 right-11">
+      <RowMenu label={friends.more}>
+        {[
+          [`${perfil(person)}/seguindo`, friends.following],
+          [`${perfil(person)}/seguidores`, friends.followers],
+          ['/pessoas', friends.people],
+          [BLOCKED_PATH, friends.blocked],
+        ].map(([href, label]) => (
+          <AppLink key={href} href={href!} className={MENU_ROW}>
+            {label}
+          </AppLink>
+        ))}
+      </RowMenu>
+    </div>
   )
 }
 

@@ -1,0 +1,38 @@
+// Você and Ajustes (#2972, map #2937): the rows the site, the phone and the
+// TV show, in one order. A host draws the ones it has a page for.
+
+export const YOU_ROWS = [
+  { id: 'taste', label: 'Meu gosto' },
+  { id: 'history', label: 'Histórico' },
+  { id: 'lists', label: 'Listas' },
+  { id: 'stats', label: 'Estatísticas' },
+  { id: 'household', label: 'Casa' },
+  { id: 'settings', label: 'Ajustes' },
+  { id: 'about', label: 'Sobre o Finder' },
+] as const
+
+export const SETTINGS_ROWS = [
+  { id: 'playback', label: 'Reprodução' },
+  /** The app's: the site has no device of its own to set. */
+  { id: 'device', label: 'Este aparelho' },
+  { id: 'notifications', label: 'Avisos' },
+  { id: 'account', label: 'Conta' },
+  { id: 'data', label: 'Dados' },
+  /** The TV's: elsewhere Importar opens from Meu gosto or Conta. */
+  { id: 'import', label: 'Importar histórico' },
+  { id: 'site', label: 'No celular' },
+  { id: 'operations', label: 'Operações' },
+] as const
+
+export type YouRow = (typeof YOU_ROWS)[number]['id']
+export type SettingsRow = (typeof SETTINGS_ROWS)[number]['id']
+
+/** Whether a row stands in Ajustes, where coming back from it lands. */
+export const inSettings = (row: string | undefined): row is SettingsRow =>
+  SETTINGS_ROWS.some(({ id }) => id === row)
+
+/** Her follows, from Amigos. */
+export const FOLLOW_ROWS = {
+  following: 'Quem você segue',
+  followers: 'Quem segue você',
+} as const

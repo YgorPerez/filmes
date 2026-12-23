@@ -24,6 +24,9 @@ export type Search = {
   /** The facet opened straight from its chip in Explorar's row (#2770):
    * Back goes to Explorar. */
   straight?: boolean
+  /** The filters she just left (#2918): 'filters' for Filtros, or the facet
+   * of the chip that opened them. The TV's focus goes back there. */
+  returned?: string
   /** What she chose on the filters' screens, before Ver N títulos. */
   draft?: FilterDraft
   focusSearch?: boolean
@@ -121,18 +124,6 @@ export const searchable = (text: string): string[] =>
     .match(/[\p{L}\p{N}]/gu) ?? []
 
 export const searchesCatalog = (chars: string[]) => chars.length >= 2
-
-/** A search result's line: its original title when it differs, its kind
- * and its year. */
-export function titleDetail(item: Film) {
-  return [
-    item.originalTitle !== item.title && item.originalTitle,
-    item.kind === 'show' ? 'Série' : 'Filme',
-    item.year,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
 
 /** The shortcut to the kind of the title leading the Catálogo, when the
  * page is of the other one: Filmes and Séries trade places; Todos and

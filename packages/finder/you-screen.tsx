@@ -1,33 +1,26 @@
 // Você, her pages and her friends' on the phone.
-import { Linking } from 'react-native'
+import { Linking, View } from 'react-native'
 import { YouMenu } from './about-screen'
 import { ProfileAvatar } from './access'
 import { button } from './app-buttons'
 import { device, pages, client, account } from './app-device'
-import { type Shortcut, type Screen } from './app-screens'
+import { type Menu, type Shortcut, type Screen } from './app-screens'
 import { PersonalArea } from './personal-screens'
-import { type MenuRow } from './settings-screens'
+import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { type App } from './use-app'
 
-/** Você: her pages and her settings. */
+/** Você, or Ajustes under it (#2972). */
 export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
-  const {
-    administer,
-    back,
-    profileSettings,
-    setScreen,
-    shortcut,
-    switchProfile,
-    verifiedPerson,
-  } = app
+  return screen.settings ? settingsPage(app, screen) : landing(app, screen)
+}
+
+/** Her Perfil, her pages and Ajustes. */
+function landing(app: App, screen: Menu) {
+  const { administer, back, setScreen, shortcut, switchProfile } = app
   const { back: shelf, home } = screen
   const from = (focus: MenuRow) => ({ ...screen, focus })
   const to = (kind: Shortcut) => () => shortcut(screen, kind)
-  const ownAccount =
-    shelf &&
-    !device.television &&
-    (!verifiedPerson || verifiedPerson === shelf.chooser.person)
   return (
     <YouMenu
       name={shelf?.chooser.name}
@@ -35,22 +28,70 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
         shelf && (
           <ProfileAvatar
             profile={shelf.chooser}
-            size={72}
+            size={56}
             origin={device.origin}
           />
         )
       }
       focus={screen.focus}
-      back={back}
+      back={shelf && !device.television ? undefined : back}
       rows={{
         ...(shelf && {
+          preview: to('preview'),
           taste: to('taste'),
           history: to('history'),
           lists: to('lists'),
           stats: to('stats'),
-          review: to('review'),
-          preview: to('preview'),
-          friends: to('friends'),
+        }),
+        ...(home.id && {
+          household: () => administer(home.id!, undefined, from('household')),
+        }),
+        settings: () =>
+          setScreen({ ...screen, settings: true, focus: undefined }),
+        about: () => setScreen({ kind: 'about', back: from('about') }),
+      }}
+    >
+      {shelf && (
+        <>
+          {way('Trocar perfil', switchProfile)}
+          {!device.television &&
+            way('Sair do perfil', () => {
+              void client.forget(home.household).catch(() => {})
+              // The next person on a shared phone sees none of it (#2170).
+              void pages.forgetPerson(shelf.chooser.person)
+              switchProfile()
+            })}
+        </>
+      )}
+    </YouMenu>
+  )
+}
+
+/** A way out of the profile: two of them share the line. */
+const way = (text: string, action: () => void) => (
+  <View className="flex-1">{button(text, action)}</View>
+)
+
+/** Ajustes: how she watches, this device and her Conta. */
+function settingsPage(app: App, screen: Menu) {
+  const { back, profileSettings, setScreen, verifiedPerson } = app
+  const { back: shelf, home } = screen
+  const from = (focus: MenuRow) => ({ ...screen, focus })
+  const ownAccount =
+    shelf &&
+    !device.television &&
+    (!verifiedPerson || verifiedPerson === shelf.chooser.person)
+  return (
+    <SettingsPage
+      focus={screen.focus}
+      back={back}
+      rows={{
+        ...(home.id && {
+          playback: () => profileSettings(from('playback')),
+        }),
+        device: () => setScreen({ kind: 'device', home, menu: from('device') }),
+        ...(ownAccount && {
+          account: () => setScreen({ kind: 'you', back: from('account') }),
         }),
         ...(shelf &&
           device.television && {
@@ -61,30 +102,11 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
                 profile: shelf.chooser,
               }),
           }),
-        profile: () => profileSettings(from('profile')),
-        device: () => setScreen({ kind: 'device', home, menu: from('device') }),
-        ...(home.id && {
-          household: () => administer(home.id!, undefined, from('household')),
-        }),
-        ...(ownAccount && {
-          account: () => setScreen({ kind: 'you', back: from('account') }),
-        }),
         ...(device.television && {
           site: () => setScreen({ kind: 'site', menu: from('site') }),
         }),
-        about: () => setScreen({ kind: 'about', back: from('about') }),
       }}
-    >
-      {shelf && button('Trocar perfil', switchProfile)}
-      {shelf &&
-        !device.television &&
-        button('Sair do perfil', () => {
-          void client.forget(home.household).catch(() => {})
-          // The next person on a shared phone sees none of it (#2170).
-          void pages.forgetPerson(shelf.chooser.person)
-          switchProfile()
-        })}
-    </YouMenu>
+    />
   )
 }
 

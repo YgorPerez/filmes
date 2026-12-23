@@ -121,7 +121,13 @@ import type { ShowsView } from '#/platform/film-page'
 import { ShowProgress } from './stale-sessions'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
-import { TAB_LANDINGS, YOU_BACK, shortDate, weekdayDate } from './dates'
+import {
+  SETTINGS_BACK,
+  TAB_LANDINGS,
+  YOU_BACK,
+  shortDate,
+  weekdayDate,
+} from './dates'
 import { StarScale } from './ds/star-scale'
 import { Stars } from './ds/stars'
 import { ClaimLinkRow } from './login'
@@ -259,9 +265,7 @@ export function PeopleList({
       {people && <CreateForm state={create} admin={admin} />}
       {/* The Casas are groups of Pessoas (#487): a row after them, not the
           page's first action (#2834). */}
-      <LinkList
-        items={[{ href: HOUSEHOLDS_PATH, ...TAB_LANDINGS.you.households }]}
-      />
+      <LinkList items={[{ href: HOUSEHOLDS_PATH, label: 'Casas' }]} />
     </Screen>
   )
 }
@@ -1343,7 +1347,7 @@ export function PersonScreen({
       {banner}
       {shown === null ? (
         <>
-          <ScreenBackLink back={backOf(own)} />
+          <ScreenBackLink back={backOf(own, tab)} />
           <Alert>{PERSON.unavailable}</Alert>
         </>
       ) : (
@@ -1392,9 +1396,12 @@ export function PersonScreen({
   )
 }
 
-/** The way back: Você from her own page, the Pessoas from another's. */
-const backOf = (own: boolean) =>
-  own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }
+/** The way back: Ajustes from her Dados and her Conta (#2972), Você from her
+ * Meu gosto, the Pessoas from another's page. */
+const backOf = (own: boolean, part?: MyTastePart) => {
+  if (!own) return { href: '/pessoas', label: PERSON.back }
+  return part === 'dados' || part === 'conta' ? SETTINGS_BACK : YOU_BACK
+}
 
 /** A child under 13 is not asked the taste questions (#1299): she does
  * not read them, and a Dono answering for her would only guess. */
@@ -1737,7 +1744,7 @@ function PersonHeader({
   return (
     <>
       <div className="flex flex-col gap-1">
-        <ScreenBackLink back={backOf(own)} />
+        <ScreenBackLink back={backOf(own, part)} />
         {/* The sticker beside the h1, not in it: the heading is her name
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">

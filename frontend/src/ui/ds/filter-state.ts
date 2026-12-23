@@ -1,5 +1,6 @@
 import { CYCLE_WORDS, nextTriState } from '@filmes/finder/filter-cycle'
 import type { TriState } from '@filmes/finder/filter-cycle'
+import { FILTER_WORDS } from '@filmes/finder/filter-navigation'
 
 const number = (n: number) => n.toLocaleString('pt-BR')
 
@@ -11,7 +12,7 @@ export const FILTER_SHEET = {
   included: 'Incluído',
   excluded: 'Excluído',
   counting: 'Contando…',
-  showAll: (n: number) => `Ver todos os ${number(n)}`,
+  showAll: FILTER_WORDS.showAll,
   showFewer: 'Ver menos',
   /** The footer's button: what a tap does, and how many it leaves. `use`,
    * the sheet fills a form (Nova Sessão), nothing is shown yet; `upTo`, a
@@ -25,18 +26,7 @@ export const FILTER_SHEET = {
     n === 0
       ? `${noun.none ?? `Nenhum ${noun.one}`} com esses filtros`
       : `${use ? 'Usar filtros · ' : 'Ver '}${upTo ? 'até ' : ''}${number(n)} ${n === 1 ? noun.one : noun.many}`,
-  /** The group's count of values on, beside its title: the included
-   * "escolhidos", the excluded "excluídos" (#1227), never an exclusion
-   * called a choice. */
-  groupCount: (included: number, excluded: number) =>
-    [
-      included > 0 &&
-        (included === 1 ? '1 escolhido' : `${number(included)} escolhidos`),
-      excluded > 0 &&
-        (excluded === 1 ? '1 excluído' : `${number(excluded)} excluídos`),
-    ]
-      .filter(Boolean)
-      .join(' · '),
+  groupCount: FILTER_WORDS.groupCount,
 }
 
 // What a filter sheet holds (#986, map #985): for each list filter (genre, Clima, country...), the values the person

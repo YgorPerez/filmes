@@ -6,7 +6,7 @@ import { device, liveClient } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
 import { highlightVisit } from './catalog-memory'
-import { CardMenu, TitleCard, body } from './cinema'
+import { CardMenu, TitleCard } from './cinema'
 import { discoveryStatus, type Filters } from './discovery'
 import { ExploreChips, FiltersChip } from './explore-chips'
 import { EXPLORE_WORDS } from './explore-words'
@@ -26,7 +26,6 @@ import {
   galleryText,
   chipVisit,
   keyboardGallery,
-  titleDetail,
   TitleSearch,
   type Search,
 } from './title-search'
@@ -93,9 +92,11 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
   // The TV's closed field stays a button when a title comes back (#2884).
   const asked = searchEntry(search, device.television)
   const entry = selected && asked !== 'shortcut' ? 'field' : asked
+  // Back from the filters, the TV's focus is on what opened them (#2918).
+  const { returned } = search
   const highlight = preferredHighlight(
     search.results?.chrome,
-    selected ? undefined : search.highlight,
+    selected || returned ? undefined : search.highlight,
     device.television,
   )
   const filters = search.filters
@@ -144,6 +145,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       search: {
         ...search,
         focusSearch: false,
+        returned: undefined,
         query: search.query || applied.q || '',
       },
     })
@@ -157,12 +159,13 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       item,
     )
   }
-  const resultMenu = (item: Film) => (
+  const resultMenu = (item: Film, inline = false) => (
     <CardMenu
       film={withProgress(item, shelf.unfinished ?? [])}
       row="explore"
       marks={marks}
       tv={device.television}
+      inline={inline}
       select={() => openResult(item)}
       resume={() => playResult(item)}
     />
@@ -183,7 +186,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               withProgress(item, shelf.unfinished ?? []),
             )}
             open={openResult}
-            menu={resultMenu}
+            menu={(item) => resultMenu(item, true)}
           >
             {kept && (
               <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
@@ -279,7 +282,10 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         {filters && status && (
           <FiltersChip
             filters={filters}
-            preferred={!search.results?.chrome && !films.length}
+            preferred={
+              returned === 'filters' ||
+              (!returned && !search.results?.chrome && !films.length)
+            }
             onPress={() => editFilters()}
           />
         )}
@@ -364,7 +370,8 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                 )
               }
               television={device.television}
-              preferred={!highlight && !films.length}
+              preferred={!highlight && !returned && !films.length}
+              returned={returned}
             />
           )}
           {status?.notice && <Text className={label}>{status.notice}</Text>}
@@ -391,8 +398,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         films={films}
         grid={(items, render) => items.map(render)}
         card={(item) => (
-          // The ⋯ stands on one line across a row, whatever the titles.
-          <View key={item.id} className="justify-between">
+          <View key={item.id} className="pb-1">
             <Choice
               accessibilityLabel={cardLabel(
                 withProgress(item, shelf.unfinished ?? []),
@@ -402,13 +408,16 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               preferred={
                 device.television &&
                 !highlight &&
+                !returned &&
                 item.id === first?.id &&
                 !unfinished.some((film) => film.id === item.id)
               }
               onPress={() => openResult(item)}
             >
-              <TitleCard film={withProgress(item, shelf.unfinished ?? [])} />
-              {!filters && <Text className={body}>{titleDetail(item)}</Text>}
+              <TitleCard
+                menu
+                film={withProgress(item, shelf.unfinished ?? [])}
+              />
             </Choice>
             {resultMenu(item)}
           </View>

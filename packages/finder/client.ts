@@ -72,6 +72,9 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   season?: number
   number?: number
   progress?: string
+  /** Where this device's player left the file, in ms: 0 once seen to the
+   * end, none when it never played here (#2918). */
+  position?: number
 }
 export function libraryGroups(films: Download[]) {
   const groups = new Map<string, { heading?: string; items: Download[] }>()
@@ -266,7 +269,7 @@ export type Downloads = {
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
-  | { kind: 'login'; refused?: boolean; from?: 'pair' }
+  | { kind: 'login'; refused?: boolean; from?: 'pair' | 'downloads' }
   | Pairing
   | {
       kind: 'profiles'
@@ -1099,10 +1102,18 @@ export function phoneAction(
   return 'Continuar de ' + clockText(position) + quality
 }
 
-/** Whether her shelves say she left a film or an episode halfway. */
-export function halfWatched(unfinished: ShelfData['unfinished'], id: string) {
-  return !!unfinished?.some(
-    (item) => (item.episode?.episode ?? item.id) === id && item.position > 0,
+/** Where a download goes on from, in ms, 0 from the start: what this device
+ * played of the file, which her shelves may not have heard of yet, else what
+ * they say (#2918). */
+export function downloadPlace(
+  film: Pick<Download, 'id' | 'position'>,
+  unfinished: ShelfData['unfinished'],
+) {
+  return (
+    film.position ??
+    unfinished?.find((item) => (item.episode?.episode ?? item.id) === film.id)
+      ?.position ??
+    0
   )
 }
 
