@@ -1,7 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Segmented } from './segmented'
+import type { ReactNode } from 'react'
 import { Button } from './button'
-import { cx } from './cx'
 import {
   FILTER_SHEET,
   activeCount,
@@ -17,7 +15,7 @@ import {
 } from './filter-sheet'
 
 // The filter sheet itself (`filter-sheet.tsx` says what it is), in a module of its own: the screens that only show
-// the band load it, with the sheet and its segmented control, the first time she opens the filters (#2747).
+// the band load it, with the sheet, the first time she opens the filters (#2747).
 
 /** The sheet's foot: the rule of the taps over the button, which says
  * how many results the filters leave (`children`), or that it counts. */
@@ -25,18 +23,14 @@ function SheetFoot({
   count,
   onApply,
   children,
-  toggle,
 }: {
   count: number | null
-  toggle: boolean
   onApply: () => void
   children: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-center text-caption text-fg-2">
-        {toggle ? 'Toque de novo para desmarcar.' : FILTER_SHEET.hint}
-      </p>
+      <p className="text-center text-caption text-fg-2">{FILTER_SHEET.hint}</p>
       <Button
         size="lg"
         disabled={count === 0}
@@ -62,7 +56,6 @@ function SheetFoot({
 }
 
 export type FilterSheetProps = {
-  toggle?: boolean
   open: boolean
   onClose: () => void
   groups: readonly FilterGroup[]
@@ -106,10 +99,7 @@ export function FilterSheet({
   title = FILTER_SHEET.title,
   size = 'full',
   upTo: hidden = false,
-  toggle = false,
 }: FilterSheetProps) {
-  const [selection, setSelection] = useState<'include' | 'exclude'>('include')
-
   const none = activeCount(filters) === 0
   const upTo =
     hidden ||
@@ -132,29 +122,18 @@ export function FilterSheet({
         )
       }
       footer={
-        <SheetFoot toggle={toggle} count={resultCount} onApply={onApply}>
+        <SheetFoot count={resultCount} onApply={onApply}>
           {resultCount !== null &&
             FILTER_SHEET.apply(resultCount, noun, { use, upTo })}
         </SheetFoot>
       }
     >
       {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
-      {toggle && (
-        <Segmented
-          label="Ao marcar um valor"
-          options={[
-            { value: 'include', label: 'Incluir' },
-            { value: 'exclude', label: 'Excluir' },
-          ]}
-          value={selection}
-          onChange={setSelection}
-        />
-      )}
-      <div className={cx('divide-y divide-line')}>
+      <div className="divide-y divide-line">
         {groups.map((group) => (
           <FilterGroupSection
             key={group.id}
-            group={toggle ? { ...group, selection } : group}
+            group={group}
             filters={filters}
             onChange={onChange}
             onFound={onFound}
