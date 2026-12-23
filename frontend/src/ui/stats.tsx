@@ -21,6 +21,7 @@ import type {
   GroupReviewChoice,
   GroupYearInReview,
 } from '@filmes/engine'
+import { Fragment } from 'react'
 import {
   capitalized,
   YOU,
@@ -65,7 +66,8 @@ import {
   Histogram,
   LineChart,
 } from './ds/bar-list'
-import { ties, ratingText } from './ds/nota'
+import { ties } from './ds/nota'
+import { Stars } from './ds/stars'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { SegmentedLinks } from './ds/segmented-links'
@@ -91,7 +93,6 @@ import { YOU_BACK, shortDate } from './dates'
 import {
   COMPARE,
   count as statsCount,
-  oneDecimal,
   monthName,
   STATS,
 } from '@filmes/finder/stats-words'
@@ -263,8 +264,13 @@ const bars = (id: string, items: readonly StatsItem[], view: View) =>
     expanded: (
       <StatsTitles titles={item.titles} search={rankingSearch(id, item.key)} />
     ),
-    value: view === 'watched' ? item.films : oneDecimal(item.mean ?? 0),
+    // A mean as it shows, to a tenth of a star, so the ones that read alike tie.
+    value:
+      view === 'watched' ? item.films : Math.round((item.mean ?? 0) * 5) / 5,
   }))
+
+/** A mean Nota beside its bar: "★ 4,2". */
+const meanNota = (rating: number) => <Stars rating={rating} mean />
 
 /** One ranking: its bars, the first `PREVIEW` and "Ver todos" for the
  * rest, in the page's view. */
@@ -292,6 +298,7 @@ function RankingBars({
       : STATS.ratedCaption(title)
   const max = Math.max(0, ...items.map((item) => item.value))
   const flat = ties(items)
+  const format = view === 'watched' ? undefined : meanNota
   const rest = items.slice(PREVIEW)
   if (items.length === 0) return <p className="text-ink-2">{STATS.fewRated}</p>
   return (
@@ -301,6 +308,7 @@ function RankingBars({
         items={items.slice(0, PREVIEW)}
         max={max}
         flat={flat}
+        format={format}
       />
       {rest.length > 0 && (
         <ShowAll count={items.length}>
@@ -310,6 +318,7 @@ function RankingBars({
             max={max}
             flat={flat}
             start={PREVIEW + 1}
+            format={format}
           />
         </ShowAll>
       )}
@@ -735,7 +744,7 @@ function Sides({ sides }: { sides: readonly [Shown, Shown] }) {
             />
             {shown.side.ratings.mean !== null && (
               <StatTile
-                value={COMPARE.mean(shown.side.ratings.mean)}
+                value={<Stars rating={shown.side.ratings.mean} mean />}
                 label={COMPARE.tiles.mean}
               />
             )}
@@ -819,6 +828,15 @@ function Films({
   )
 }
 
+/** Whose Nota it is, then the stars: "Você ★ 4,5". */
+function NotaOf({ name, rating }: { name: string; rating: number }) {
+  return (
+    <span className="whitespace-nowrap">
+      {capitalized(name)} <Stars rating={rating} />
+    </span>
+  )
+}
+
 function FilmList({
   films,
   names: [mine, theirs],
@@ -832,7 +850,10 @@ function FilmList({
         <li key={film.filmId} className="flex flex-wrap gap-x-sm">
           <span>{COMPARE.film(film.title, film.year)}</span>
           <Meta
-            parts={[COMPARE.ratingsOf(mine, film.mine, theirs, film.theirs)]}
+            parts={[
+              <NotaOf key="mine" name={mine} rating={film.mine} />,
+              <NotaOf key="theirs" name={theirs} rating={film.theirs} />,
+            ]}
           />
         </li>
       ))}
@@ -1106,7 +1127,8 @@ function FilmRows({
             {filmName(film)}
           </AppLink>
           <span className="shrink-0 text-meta text-ink-2 tabular-nums">
-            {STATS.crowd.row(film.rating, film.imdb, film.difference)}
+            <Stars rating={film.rating} /> ·{' '}
+            {STATS.crowd.row(film.imdb, film.difference)}
           </span>
         </li>
       ))}
@@ -2587,9 +2609,7 @@ function Top({
                 {labelOf(film)}
               </AppLink>
               {film.rating !== null && (
-                <span className="text-meta text-ink-2 tabular-nums">
-                  {copy.rating(film.rating)}
-                </span>
+                <Stars rating={film.rating} className="text-meta text-ink-2" />
               )}
             </span>
           </li>
@@ -2694,9 +2714,11 @@ function Sessions({
               {choice.title ?? choice.film}
             </AppLink>
             <span className="text-meta text-ink-2 tabular-nums">
-              {choice.rating === null
-                ? copy.liked
-                : YEAR_IN_REVIEW.rating(choice.rating)}
+              {choice.rating === null ? (
+                copy.liked
+              ) : (
+                <Stars rating={choice.rating} />
+              )}
               {' · '}
               {shortDate(choice.date)}
             </span>
@@ -2905,9 +2927,6 @@ const together = (names: readonly string[]) =>
     ? names.join('')
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
-/** A 0-to-1 liking as a mean on 1 to 10: "8,5 de 10". */
-const tenScale = (liking: number) => ratingText(Math.round(liking * 100) / 10)
-
 const GROUP_STATS = {
   /** "Estatísticas de Iara e Teo"; with the Dono who looks, "Suas
    * estatísticas com Iara" (#1096). */
@@ -2948,14 +2967,12 @@ const GROUP_STATS = {
     caption: 'Filmes escolhidos, com a reação de cada um',
     untitled: 'Filme sem título',
     pickedBy: (names: readonly string[]) => `puxou: ${together(names)}`,
-    reaction: (rating: number | null, reaction: ReportLevel | null) =>
-      rating !== null
-        ? ratingText(rating)
-        : reaction === null
-          ? 'sem reação'
-          : { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }[
-              reaction
-            ],
+    reaction: (reaction: ReportLevel | null) =>
+      reaction === null
+        ? 'sem reação'
+        : { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }[
+            reaction
+          ],
   },
   pickedBy: {
     title: 'Puxou a escolha',
@@ -3029,7 +3046,7 @@ const GROUP_YEAR_IN_REVIEW = {
   chosen: GROUP_STATS.chosen,
   liked: {
     title: 'O filme de que mais gostaram',
-    mean: (liking: number) => `média ${tenScale(liking)}`,
+    mean: 'média',
   },
   divided: {
     title: 'O filme que mais dividiu',
@@ -3298,13 +3315,13 @@ function Chosen({
                   {c.title ?? copy.untitled}
                 </AppLink>
                 <span className="text-meta text-ink-2">
-                  {[
-                    shortDate(c.date),
-                    ...c.reactions.map(
-                      (r) =>
-                        `${capitalized(name(r.person))} ${copy.reaction(r.rating, r.reaction)}`,
-                    ),
-                  ].join(' · ')}
+                  {shortDate(c.date)}
+                  {c.reactions.map((r) => (
+                    <Fragment key={r.person}>
+                      {' · '}
+                      <ReactionOf name={capitalized(name(r.person))} said={r} />
+                    </Fragment>
+                  ))}
                 </span>
                 {c.pickedBy.length > 0 && (
                   <span className="text-meta text-ink-2">
@@ -3317,6 +3334,23 @@ function Chosen({
         </ol>
       )}
     </Panel>
+  )
+}
+
+/** One's reaction to a Filme escolhido: "Bruno ★ 4", "Iara gostou". */
+function ReactionOf({
+  name,
+  said,
+}: {
+  name: string
+  said: GroupChosenFilm['reactions'][number]
+}) {
+  return said.rating === null ? (
+    <>
+      {name} {GROUP_STATS.chosen.reaction(said.reaction)}
+    </>
+  ) : (
+    <NotaOf name={name} rating={said.rating} />
   )
 }
 
@@ -3684,16 +3718,6 @@ function GroupYearInReviewTiles({ review }: { review: GroupYearInReview }) {
   )
 }
 
-/** Each one's reaction to a Filme escolhido: "Bruno 8 de 10". */
-const reactionsOf = (
-  choice: GroupChosenFilm,
-  name: (slug: string) => string,
-): string[] =>
-  choice.reactions.map(
-    (r) =>
-      `${name(r.person)} ${GROUP_YEAR_IN_REVIEW.chosen.reaction(r.rating, r.reaction)}`,
-  )
-
 /** The film they liked most, or the one that divided them most. */
 function Highlight({
   choice,
@@ -3716,11 +3740,20 @@ function Highlight({
         {title}
       </AppLink>
       <span className="text-meta text-ink-2 tabular-nums">
-        {[
-          ...(mean ? [GROUP_YEAR_IN_REVIEW.liked.mean(choice.liking)] : []),
-          ...reactionsOf(choice, name),
-          shortDate(choice.date),
-        ].join(' · ')}
+        {mean && (
+          <>
+            {GROUP_YEAR_IN_REVIEW.liked.mean}{' '}
+            <Stars rating={choice.liking * 10} mean />
+            {' · '}
+          </>
+        )}
+        {choice.reactions.map((r) => (
+          <Fragment key={r.person}>
+            <ReactionOf name={name(r.person)} said={r} />
+            {' · '}
+          </Fragment>
+        ))}
+        {shortDate(choice.date)}
       </span>
     </FilmLine>
   )

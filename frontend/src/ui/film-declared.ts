@@ -5,7 +5,6 @@ import {
   REWATCH_STATEMENT,
 } from '#/content/person-action'
 import { predictedLabel, starsLabel } from '@filmes/finder/stars'
-import { ratingText } from './ds/nota'
 import type {
   ClassIndRating,
   NameRole,
@@ -329,7 +328,7 @@ export const NAME_PAGE = {
         : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
     return line.charAt(0).toUpperCase() + line.slice(1)
   },
-  rated: (value: number) => `sua nota: ${ratingText(value)}`,
+  rated: (value: number) => `sua nota: ${starsLabel(value)}`,
   seen: 'você já viu',
   you: 'Você e este nome',
   /** Her elo weight on a role of the name, said only when it changes the
@@ -628,7 +627,6 @@ export const YEAR_IN_REVIEW_CARD = {
     `${yearInReviewCardFilmsFilms(filmCount)} · ${hours(hourCount)}`,
   top: 'As maiores Notas',
   firstAndLast: 'O primeiro e o último',
-  rating: ratingText,
   /** TMDB's name where its posters are (the credits' rule). */
   posters: 'Pôsteres: TMDB',
   share: {
@@ -689,7 +687,6 @@ export const YEAR_IN_REVIEW = {
     title: 'As maiores Notas',
     caption: (year: number) => `Os filmes de ${year} com as suas maiores Notas`,
   },
-  rating: ratingText,
   people: {
     title: 'Quem mais apareceu',
     director: 'Diretor',

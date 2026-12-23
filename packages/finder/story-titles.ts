@@ -120,7 +120,10 @@ export const FILM_PAGE: TitlePage = {
     },
     whyTitle: 'Por que pode ser para você',
     why: [
-      { text: 'Você deu 9 a Cais, do mesmo roteirista', strength: 'forte' },
+      {
+        text: 'deu 4,5 estrelas a Cais (2010), também escrito por Caio Braga',
+        strength: 'forte',
+      },
       {
         text: 'Drama de ritmo lento, como os que você termina',
         strength: 'moderada',

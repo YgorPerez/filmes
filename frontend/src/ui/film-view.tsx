@@ -41,7 +41,8 @@ import {
 } from './ds/film-header'
 import { Hint, PageHeader } from './ds/page-head'
 import { ScreenBackLink } from './ds/screen-back-link'
-import { Stars, StarScale } from './ds/star-scale'
+import { StarScale } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { sessionSourceText, ownSourceText } from './account-labels'
 import {
   buttonClass,

@@ -286,7 +286,7 @@ test('a bot sees the card of a public watch, and the default card of a "só eu" 
   expect(meta.get('og:title')).toBe('Ulla viu O Farol de Areia')
   const description = meta.get('og:description') ?? ''
   expect(description).toBe(
-    'Nota 8 de 10 · O Farol de Areia (2012) no Histórico de Ulla',
+    '4 de 5 estrelas · O Farol de Areia (2012) no Histórico de Ulla',
   )
   expect(meta.get('og:url')).toBe(`${baseURL}${pathOf('tt9000101')}`)
   expect(meta.get('og:image:alt')).toBe(

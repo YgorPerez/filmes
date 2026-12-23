@@ -50,13 +50,15 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
   const row = list.getByRole('listitem')
   await expect(row).toHaveCount(1)
   await expect(row).toContainText('O Farol de Areia')
-  await expect(row).toContainText('9 de 10')
+  await expect(row).toContainText('4,5 de 5 estrelas')
   await snap(page, info, 'historico-lista')
 
   await row.getByText('Editar', { exact: true }).click()
   const edit = page.getByRole('form', { name: 'Editar O Farol de Areia' })
   await edit.getByLabel('Quando você viu').fill('18/11/2026')
-  await edit.getByRole('radio', { name: 'Nota 7', exact: true }).check()
+  await edit
+    .getByRole('radio', { name: '3,5 de 5 estrelas', exact: true })
+    .check()
   await edit
     .getByRole('textbox', { name: /^O que achou/ })
     .fill('A última meia hora, no farol.')
@@ -66,7 +68,7 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
 
   await expect(notice(page)).toHaveText('Pronto: mudou.')
   await expect(row).toContainText('18 nov 2026')
-  await expect(row).toContainText('7 de 10')
+  await expect(row).toContainText('3,5 de 5 estrelas')
   // Folded behind the Spoiler (the Editar form's textarea holds it too).
   await expect(
     row.locator('p', { hasText: 'A última meia hora, no farol.' }),

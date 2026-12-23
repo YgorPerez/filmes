@@ -12,16 +12,15 @@ import {
   HALVES,
   halfAt,
   nearestHalf,
-  predictedLabel,
   STAR_SCALE,
   starsLabel,
   starsText,
 } from '@filmes/finder/stars'
 import { cx } from './cx'
-import { HalfStar, Icon } from './icons'
+import { HalfStar } from './icons'
 import { Option } from './option'
 
-// The scale of a Nota in stars (#2939; DESIGN.md, Escala de nota) and how a Nota is written. A Nota stays the stored
+// The scale of a Nota in stars (#2939; DESIGN.md, Escala de nota) whose written form is `stars.tsx`. A Nota stays the stored
 // 1 to 10 in and out, half a star each. Ten halves stand in one row, each at least 44px tall and named "4,5 de 5
 // estrelas". Tapping a half gives it, dragging across the row gives the one she lifts on, and the arrows walk the
 // halves. Hers is the velvet; the amber is a Nota prevista's (The Two Lights Rule).
@@ -324,52 +323,5 @@ export function StarScale(props: StarScaleProps) {
         </div>
       )}
     </fieldset>
-  )
-}
-
-/** A Nota as every screen writes it: the star and "4,5", in the text's size. `predicted` is the app's, in amber, and
- * says so to a screen reader; with `forYou`, on the screen too ("★ 4,5 pra você"). */
-export function Stars({
-  rating,
-  predicted = false,
-  confidence,
-  who,
-  forYou = false,
-  className,
-}: {
-  /** 1 to 10, as stored or predicted. */
-  rating: number
-  predicted?: boolean
-  /** How sure a Nota prevista is, 0 to 1, to the screen reader. */
-  confidence?: number | null
-  /** Whose Nota prevista it is, to the screen reader; hers by default. */
-  who?: string
-  forYou?: boolean
-  className?: string
-}) {
-  return (
-    <span
-      className={cx(
-        'inline-flex items-center gap-1 whitespace-nowrap tabular-nums',
-        predicted && 'text-mark-ink',
-        className,
-      )}
-    >
-      <Icon
-        name="star"
-        filled
-        className={cx('size-[1.05em] shrink-0', !predicted && 'text-brand-ink')}
-      />
-      {/* On the baseline of the line it is written in. */}
-      <span aria-hidden="true" className="self-baseline">
-        {starsText(rating)}
-        {forYou && ` ${STAR_SCALE.forYou}`}
-      </span>
-      <span className="sr-only">
-        {predicted
-          ? predictedLabel({ value: rating, confidence, who })
-          : starsLabel(rating)}
-      </span>
-    </span>
   )
 }

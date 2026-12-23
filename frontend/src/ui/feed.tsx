@@ -1,3 +1,4 @@
+import { Stars } from './ds/stars'
 import { Button, FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   type ReactNode,
@@ -669,18 +670,6 @@ const headline = (item: FeedCard) => {
   }
 }
 
-/** Her Nota of the film, "9 de 10". */
-function Rating({ rating }: { rating: number }) {
-  return (
-    <p
-      aria-label={FEED.ratingLabel(rating)}
-      className="text-control-s text-fg tabular-nums"
-    >
-      {FEED.rating(rating)}
-    </p>
-  )
-}
-
 /** Her Nota and what she wrote, the Spoiler folded. */
 function Said({
   rating,
@@ -693,7 +682,11 @@ function Said({
 }) {
   return (
     <>
-      {rating !== null && <Rating rating={rating} />}
+      {rating !== null && (
+        <p>
+          <Stars rating={rating} className="text-control-s text-fg" />
+        </p>
+      )}
       {text !== null &&
         (spoiler ? (
           <SpoilerFold
@@ -740,12 +733,7 @@ function Imports({ item }: { item: Extract<FeedCard, { kind: 'imports' }> }) {
               {watch.title}
             </AppLink>
             {watch.rating !== null && (
-              <span
-                aria-label={FEED.ratingLabel(watch.rating)}
-                className="text-caption text-fg-2 tabular-nums"
-              >
-                {FEED.rating(watch.rating)}
-              </span>
+              <Stars rating={watch.rating} className="text-caption text-fg-2" />
             )}
           </li>
         ))}

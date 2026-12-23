@@ -1,3 +1,4 @@
+import { starsLabel } from '@filmes/finder/stars'
 import { mergeLists } from './list-merge'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
@@ -278,7 +279,7 @@ function details(watch: NonNullable<FilmPageViewer['rating']>['watch']) {
 function describe(viewer: FilmPageViewer) {
   const watch = viewer.rating?.watch ?? null
   const rating = viewer.rating
-    ? 'Nota ' + viewer.rating.value
+    ? starsLabel(viewer.rating.value)
     : viewer.seen
       ? 'Já vi'
       : 'Não vi'
@@ -411,7 +412,7 @@ function sameMark(
   return seen === said || (said === 'seen' && seen !== null)
 }
 function stamp(seen: number | 'seen' | null) {
-  return typeof seen === 'number' ? 'Nota ' + seen : seen ? 'Já vi' : 'Não vi'
+  return typeof seen === 'number' ? starsLabel(seen) : seen ? 'Já vi' : 'Não vi'
 }
 
 async function undoSeen(

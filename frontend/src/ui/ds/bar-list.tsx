@@ -6,6 +6,7 @@ import { FilmCover } from './film-cover'
 import { Columns, ChartTable } from './stat-tile'
 import { Avatar } from './avatar'
 import { useScrollToLatest } from './sheet-behaviour'
+import { HALVES, starsText } from '@filmes/finder/stars'
 
 // A ranking (#611): each row a label, a bar as long as its share of the first and the number, with a link and a
 // film's tape when it has them ("Diretores mais vistos", "Filmes mais Trocados"). The list is the text a screen
@@ -60,12 +61,14 @@ function Row({
   max,
   color,
   bar,
+  format,
 }: {
   item: BarItem
   max: number
   color?: number
   /** Whether the row draws its bar. */
   bar: boolean
+  format: (value: number) => ReactNode
 }) {
   const summary = (
     <span className="flex min-w-0 flex-1 flex-col gap-2xs">
@@ -81,7 +84,7 @@ function Row({
           <span className="min-w-0 wrap-anywhere text-ink">{item.label}</span>
         )}
         <span className="font-display text-meta-strong text-ink tabular-nums">
-          {formatNumber(item.value)}
+          {format(item.value)}
         </span>
       </span>
       {item.detail === undefined ? null : (
@@ -119,6 +122,7 @@ export function BarList({
   max: scale,
   start,
   flat,
+  format = formatNumber,
 }: {
   /** The list's name, for a screen reader; the page titles it on screen. */
   caption: string
@@ -135,6 +139,8 @@ export function BarList({
   /** Whether every value of the whole list ties, so no row draws a bar;
    * left out, whether every value of `items` does. */
   flat?: boolean
+  /** How a value is written; a mean Nota is a `Stars` (#2966). */
+  format?: (value: number) => ReactNode
 }) {
   const max = scale ?? Math.max(0, ...items.map((item) => item.value))
   const bars = !(flat ?? ties(items))
@@ -152,38 +158,39 @@ export function BarList({
           max={max}
           color={color}
           bar={bars}
+          format={format}
         />
       ))}
     </ol>
   )
 }
 
-// How her Notas spread from 1 to 10 (#611): ten columns, one per Nota.
+// How her Notas spread over the stars (#611, #2966): ten columns, one per half star.
 
 /** The table's headers. */
-const HEAD = ['Nota', 'Filmes'] as const
+const HEAD = ['Estrelas', 'Filmes'] as const
 
 export function Histogram({
   caption,
   counts,
 }: {
   caption: string
-  /** How many films got each Nota: index 0 is Nota 1, index 9 is Nota 10. */
+  /** How many films got each Nota: index 0 is half a star, index 9 is 5. */
   counts: readonly number[]
 }) {
   return (
     <Columns
       caption={caption}
       head={HEAD}
-      items={Array.from({ length: 10 }, (_, index) => ({
-        label: String(index + 1),
+      items={HALVES.map((rating, index) => ({
+        label: starsText(rating),
         value: counts[index] ?? 0,
       }))}
     />
   )
 }
 
-// How two Pessoas' Notas spread from 1 to 10, side by side (#622): one slot per Nota with a column for each, in her
+// How two Pessoas' Notas spread over the stars, side by side (#622): one slot per half star with a column for each, in her
 // colour, its height the share of her Notas that got it, so a Pessoa with ten times the Notas does not drown the
 // other. The legend gives each one's initial; the table says every share.
 
@@ -193,7 +200,7 @@ export interface HistogramSeries {
     readonly initial: string
     readonly name: string
   }
-  /** How many films got each Nota: index 0 is Nota 1, index 9 is Nota 10. */
+  /** How many films got each Nota: index 0 is half a star, index 9 is 5. */
   readonly counts: readonly number[]
 }
 
@@ -211,7 +218,7 @@ const HISTOGRAM_PAIR_FILL = [
  * Notas is a column one reads (#1455). */
 const PLOT = 176
 
-/** Her share of Notas on each of 1 to 10, 0 to 1. */
+/** Her share of Notas on each half star, 0 to 1. */
 const sharesOf = (counts: readonly number[]) => {
   const total = counts.reduce((sum, n) => sum + n, 0)
   return Array.from({ length: 10 }, (_, index) =>
@@ -260,15 +267,17 @@ export function HistogramPair({
                 />
               ))}
             </div>
-            <span className="pt-2xs text-tab text-ink-2">{index + 1}</span>
+            <span className="pt-2xs text-tab text-ink-2">
+              {starsText(index + 1)}
+            </span>
           </div>
         ))}
       </div>
       <ChartTable
         caption={caption}
-        head={['Nota', ...series.map((s) => s.person.name)]}
+        head={['Estrelas', ...series.map((s) => s.person.name)]}
         rows={Array.from({ length: 10 }, (_, index) => [
-          String(index + 1),
+          starsText(index + 1),
           ...shares.map((s) => percent(s[index] ?? 0)),
         ])}
       />
