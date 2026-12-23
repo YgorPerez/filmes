@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SessionScreen } from './session-screen'
-import type { SessionAccess, SessionResponse } from './session-access'
+import type { SessionAccess } from './session-access'
+import type { TellForm, Told } from './tell'
 import type { BillboardChange, SessionCard, SessionView } from './session-view'
 import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
@@ -23,8 +24,8 @@ export default {
 
 const press = () => undefined
 
-/** The Notas Contar como foi sent, and the Cartaz's replies. */
-const saved: number[] = []
+/** What Contar como foi sent, and the Cartaz's replies. */
+const saved: Told[] = []
 const marked: BillboardChange[] = []
 
 const [farol, milagres] = FILMS
@@ -195,6 +196,9 @@ const CONFIRMED: SessionView = {
   tonight: { film: milagres!.id, title: milagres!.title, confirmed: true },
 }
 
+/** The day after a night nobody said the film of. */
+const UNKNOWN: SessionView = { ...OPEN, invite: undefined }
+
 /** The day after: the film was seen, and telling how it went comes first. */
 const NEXT_DAY = '2026-12-23'
 
@@ -207,7 +211,7 @@ function Sessao({
   television: boolean
   view: SessionView
   /** What Contar como foi opens with. */
-  told?: Partial<SessionResponse>
+  told?: Partial<TellForm>
   today?: string
 }) {
   // One access per story: a new one each render would read the Sessão
@@ -216,8 +220,8 @@ function Sessao({
     const kept = storySessions({ view })
     return {
       ...kept,
-      response: async (id) => ({ ...(await kept.response(id)), ...told }),
-      tell: async (_id, { rating }) => void saved.push(rating),
+      form: async (id) => ({ ...(await kept.form(id)), ...told }),
+      tell: async (_id, sent) => void saved.push(sent),
       edit: async (change) => void ('marks' in change && marked.push(change)),
     }
   })
@@ -291,37 +295,124 @@ function check(holds: boolean, what: string) {
 const isSelected = (node: Element) =>
   node.getAttribute('aria-selected') === 'true'
 
-/** A Nota told before the stars opens on its stars, and goes back as it was
- * (#2965). */
-const keeps = async ({ userEvent }: Play) => {
+/** Any night: the posters, one of them tapped, then the stars (#2958). */
+const picks = async ({ userEvent }: Play) => {
   saved.length = 0
   await userEvent.click(await button('Contar como foi'))
-  check(isSelected(await button('3,5 de 5 estrelas')), 'A 7 is not 3,5 stars')
-  await userEvent.click(await button('Gravar resposta'))
-  await button('Contar como foi')
-  check(saved.join() === '7', 'The Nota changed: ' + saved.join())
-}
-
-const TOLD = { rating: 7 }
-
-export const PhoneTold = {
-  ...phone,
-  render: () => (
-    <Sessao television={false} view={MATCHED} today={NEXT_DAY} told={TOLD} />
-  ),
-  play: keeps,
-}
-
-/** Half a star, by a tap on the phone and by OK on the remote. */
-const tells = async ({ userEvent }: Play) => {
-  saved.length = 0
-  await userEvent.click(await button('Contar como foi'))
+  await userEvent.click(await button('Milagres de Domingo'))
   await userEvent.click(await button('4,5 de 5 estrelas'))
   check(isSelected(await button('4,5 de 5 estrelas')), 'No Nota was taken')
 }
 
-export const PhoneTelling = { ...PhoneDayAfter, play: tells }
-export const TVTelling = { ...TVDayAfter, play: tells }
+/** Four taps from the Sessão to the Nota recorded. */
+const tells = async (play: Play) => {
+  await picks(play)
+  await play.userEvent.click(await button('Gravar e fechar a Sessão'))
+  await button('Contar como foi')
+  const [sent] = saved
+  check(sent?.film === milagres!.id, 'Not the film tapped: ' + sent?.film)
+  check(
+    JSON.stringify(sent?.answers) ===
+      JSON.stringify([{ person: 'iara', rating: 9 }]),
+    'Not her Nota: ' + JSON.stringify(sent?.answers),
+  )
+}
+
+const ONE = { people: [{ person: 'iara', name: 'Iara' }] }
+
+export const PhoneTold = {
+  ...phone,
+  render: () => (
+    <Sessao television={false} view={UNKNOWN} today={NEXT_DAY} told={ONE} />
+  ),
+  play: tells,
+}
+
+export const PhonePosters = {
+  ...phone,
+  render: () => <Sessao television={false} view={UNKNOWN} today={NEXT_DAY} />,
+  play: async ({ userEvent }: Play) => {
+    await userEvent.click(await button('Contar como foi'))
+    await button('Cais')
+  },
+}
+
+export const TVPosters = {
+  ...tv,
+  render: () => <Sessao television view={UNKNOWN} today={NEXT_DAY} />,
+  play: PhonePosters.play,
+}
+
+const YOURS: Partial<TellForm> = {
+  people: [
+    { person: 'ana', name: 'Ana', you: true },
+    { person: 'iara', name: 'Iara' },
+    { person: 'teo', name: 'Teo' },
+  ],
+  links: [
+    { person: 'iara', name: 'Iara', url: invite.url },
+    { person: 'teo', name: 'Teo', url: invite.url },
+  ],
+}
+
+export const PhoneTelling = {
+  ...phone,
+  render: () => (
+    <Sessao television={false} view={UNKNOWN} today={NEXT_DAY} told={YOURS} />
+  ),
+  play: picks,
+}
+
+export const TVTelling = {
+  ...tv,
+  render: () => <Sessao television view={UNKNOWN} today={NEXT_DAY} />,
+  play: picks,
+}
+
+const KEPT: Partial<TellForm> = {
+  told: true,
+  film: { id: farol!.id, title: farol!.title, poster: farol!.poster! },
+  people: [
+    { person: 'iara', name: 'Iara', rating: 7 },
+    { person: 'teo', name: 'Teo', level: 'liked' },
+  ],
+}
+
+/** The correction opens with what was told, and sends it back as it was. */
+export const PhoneCorrection = {
+  ...phone,
+  render: () => (
+    <Sessao
+      television={false}
+      view={{ ...MATCHED, open: false }}
+      today={NEXT_DAY}
+      told={KEPT}
+    />
+  ),
+  play: async ({ userEvent }: Play) => {
+    saved.length = 0
+    await userEvent.click(await button('Corrigir o que contei'))
+    check(isSelected(await button('3,5 de 5 estrelas')), 'A 7 is not 3,5 stars')
+    // Its state is Android's: react-native-web writes none. What is sent says it.
+    await button('Gostou')
+    await userEvent.click(await button('Gravar a correção'))
+    await button('Corrigir o que contei')
+    check(
+      JSON.stringify(saved[0]) ===
+        JSON.stringify({
+          film: farol!.id,
+          answers: [
+            { person: 'iara', rating: 7 },
+            { person: 'teo', level: 'liked' },
+          ],
+          correct: true,
+        }),
+      'It changed: ' + JSON.stringify(saved[0]),
+    )
+    await userEvent.click(await button('Corrigir o que contei'))
+    await button('3,5 de 5 estrelas')
+  },
+}
 
 /** The page's words, once `text` is among them. */
 async function says(text: string) {

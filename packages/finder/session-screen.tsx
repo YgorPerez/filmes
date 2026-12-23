@@ -10,7 +10,8 @@ import {
   Text,
   View,
 } from 'react-native'
-import { TellSession } from './tell-session'
+import type { TellForm } from './tell'
+import { TellButton, TellScreen } from './tell-session'
 import { Cartaz } from './cartaz-list'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { Button } from './ui/button'
@@ -162,6 +163,35 @@ export function SessionScreen(props: SessionScreenProps) {
     })
     return () => handler.remove()
   }, [choosing])
+  const [form, tell] = useState<TellForm>()
+  useEffect(() => {
+    if (!form) return
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      tell(undefined)
+      return true
+    })
+    return () => handler.remove()
+  }, [form])
+  if (form)
+    return (
+      <View className="gap-4 py-1">
+        <BackLink
+          preferred={false}
+          label="Voltar à Sessão"
+          onPress={() => tell(undefined)}
+        />
+        <TellScreen
+          access={access}
+          session={id}
+          form={form}
+          television={tv}
+          done={() => {
+            tell(undefined)
+            void again().catch(() => undefined)
+          }}
+        />
+      </View>
+    )
   return (
     <ScrollView
       scrollEnabled={!choosing}
@@ -195,6 +225,7 @@ export function SessionScreen(props: SessionScreenProps) {
           confirm={confirm}
           vote={vote}
           again={again}
+          tell={tell}
           view={view}
         />
       ) : failed ? (
@@ -232,8 +263,11 @@ function SessionBody({
   originCard,
   posterWidth,
   today,
+  tell: openTelling,
 }: SessionScreenProps & {
   again: () => Promise<void>
+  /** Opens Contar como foi over the Sessão. */
+  tell: (form: TellForm) => void
   view: SessionView
   individual: boolean
   mixed: () => void
@@ -502,18 +536,24 @@ function SessionBody({
     view.tonight?.confirmed && view.members.length > 1
       ? view.cards.find((card) => card.id === view.tonight?.film)
       : undefined
-  const canTell = !view.shared && (view.tonight?.confirmed || !view.open)
-  const telling = canTell && (!chosen || tellFirst(view, today ?? deviceDay()))
+  // The day after, also with nothing confirmed: the screen asks what they
+  // watched (#2958).
+  const over = tellFirst(view, today ?? deviceDay())
+  const canTell = !view.shared && (view.tonight?.confirmed || over)
+  const voting = choose || resume
+  const telling = canTell && !voting && (!chosen || over)
   // One velvet button: the film until its night is over, then telling how
   // it went. The main one comes first.
   // "Hoje é este" goes away with the press that confirms it (#2884): the TV's
   // focus moves on to the night's next step.
   const landing = !originCard && !resume
   const tell = canTell && (
-    <TellSession
+    <TellButton
       key="tell"
       access={access}
       session={view.id}
+      told={!view.open}
+      open={openTelling}
       primary={telling}
       preferred={telling && landing}
     />
@@ -546,7 +586,7 @@ function SessionBody({
           view={view}
           confirm={confirm}
           tonight={view.tonight}
-          main={!choose && !resume}
+          main={!voting && !telling}
         />
       )}
       {telling ? [tell, film] : [film, tell]}
@@ -570,7 +610,7 @@ function SessionBody({
         tv={tv}
         access={access}
         again={again}
-        main={!choose && !resume && !canTell && !view.tonight}
+        main={!voting && !canTell && !view.tonight}
         preferred={
           originCard ??
           (choose || view.shared || view.tonight
