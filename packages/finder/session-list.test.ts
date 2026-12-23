@@ -47,10 +47,7 @@ void test('a row names the film they saw, or who is in it while there is none', 
     household: 'Casa',
     state: 'to-tell',
   })
-  assert.equal(
-    SESSION_LIST.caption(waiting),
-    'Ontem · Casa · Para\u00a0contar',
-  )
+  assert.equal(SESSION_LIST.caption(waiting), 'Ontem · Casa · Para\u00a0contar')
   assert.equal(SESSION_LIST.caption(waiting, true), 'Ontem · Casa')
   assert.equal(SESSION_LIST.caption(row('e', { state: 'told' })), 'Hoje')
 })

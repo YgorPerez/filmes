@@ -188,9 +188,7 @@ describe('model', () => {
       const seen = await recommend(fixture, { attendees: ['dono', 'iara'] })
       const open = await recommend(fixture, { attendees: ['dono', 'teo'] })
       const none = await recommend(fixture, { attendees: ['iara', 'teo'] })
-      await fixture.ok(
-        recordFeedback({ session: none.session.id, film: null }),
-      )
+      await fixture.ok(recordFeedback({ session: none.session.id, film: null }))
       await fixture.ok(
         recordFeedback({
           session: seen.session.id,

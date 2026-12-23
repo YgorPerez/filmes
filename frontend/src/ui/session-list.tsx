@@ -11,7 +11,6 @@ import {
   SESSIONS_PATH,
 } from '#/content/paths'
 import { Attendees } from './attendee-stars'
-import { SESSIONS } from './billboard-lines'
 import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
 import { Alert, Notice } from './ds/notice'
@@ -22,6 +21,18 @@ import { NewSessionLink, SessionFrame } from './session-frame'
 
 // `/sessoes` (#2981, map #2937 D30), the list the phone and the TV draw from the same rows
 // (`packages/finder/session-list.ts`): each row leads with its posters, and one notice counts the ones to tell.
+
+/** The site's own words of the list. */
+const LIST = {
+  create: 'Pedir filme',
+  /** Her Sessions' Estatísticas (#623). */
+  stats: 'Estatísticas',
+  /** After Excluir (#936). */
+  deleted: 'Sessão excluída.',
+  emptyLead:
+    'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
+  allToldLead: 'Depois de ver um filme, conte aqui como foi.',
+}
 
 /** The posters a row leads with, one size whatever their number. */
 function RowPosters({ films }: { films: SessionRow['films'] }) {
@@ -99,16 +110,15 @@ function ToTellNotice({ count }: { count: number }) {
 /** No Session, or none to tell (#272): what a Session is and the way to
  * one, or what goes here once a film was seen. */
 function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
-  const { list } = SESSIONS
   return (
     <section className="flex flex-col items-start gap-3">
       <h2 className="text-title-m">
         {pendingOnly ? SESSION_LIST.allTold : SESSION_LIST.empty}
       </h2>
       <p className="max-w-[60ch] text-fg-2">
-        {pendingOnly ? list.pendingEmptyLead : list.emptyLead}
+        {pendingOnly ? LIST.allToldLead : LIST.emptyLead}
       </p>
-      {!pendingOnly && <NewSessionLink>{list.create}</NewSessionLink>}
+      {!pendingOnly && <NewSessionLink>{LIST.create}</NewSessionLink>}
     </section>
   )
 }
@@ -116,7 +126,6 @@ function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
 /** The title and the page's actions: one velvet button (#272), which the
  * empty list has below. */
 function Head({ viewer }: { viewer?: string }) {
-  const { list } = SESSIONS
   return (
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className={PAGE_TITLE}>{SESSION_LIST.title}</h1>
@@ -126,9 +135,9 @@ function Head({ viewer }: { viewer?: string }) {
             href={groupStatsPath([viewer])}
             className={buttonVariants({ variant: 'option' })}
           >
-            {list.stats}
+            {LIST.stats}
           </AppLink>
-          <NewSessionLink>{list.create}</NewSessionLink>
+          <NewSessionLink>{LIST.create}</NewSessionLink>
         </div>
       )}
     </header>
@@ -161,9 +170,9 @@ export function SessionList({
       ) : (
         <Head viewer={some ? viewer : undefined} />
       )}
-      {deleted && <Notice tone="ok">{SESSIONS.list.deleted}</Notice>}
+      {deleted && <Notice tone="ok">{LIST.deleted}</Notice>}
       {!pendingOnly && some && <ToTellNotice count={toTell(sessions).length} />}
-      {sessions === null && <Alert>{SESSIONS.unavailable}</Alert>}
+      {sessions === null && <Alert>{SESSION_LIST.unavailable}</Alert>}
       {sessions?.length === 0 && <EmptyList pendingOnly={pendingOnly} />}
       {some && (
         <ul

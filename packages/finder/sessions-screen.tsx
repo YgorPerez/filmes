@@ -125,23 +125,16 @@ function ToTell({
   }
   if (telling)
     return (
-      <View className="gap-4 py-1">
-        <BackLink
-          preferred={false}
-          label={SESSION_LIST.toTell}
-          onPress={leave}
-        />
-        <TellScreen
-          access={access}
-          session={telling.id}
-          form={telling.form}
-          television={tv}
-          done={() => {
-            setTelling(undefined)
-            told()
-          }}
-        />
-      </View>
+      <Telling
+        access={access}
+        tv={tv}
+        {...telling}
+        back={leave}
+        done={() => {
+          setTelling(undefined)
+          told()
+        }}
+      />
     )
   return (
     <ScrollView className="-mx-5" contentContainerClassName="gap-4 px-5 py-1">
@@ -161,5 +154,35 @@ function ToTell({
       )}
       <SessionRows rows={rows} tv={tv} open={open} telling />
     </ScrollView>
+  )
+}
+
+/** Contar como foi of one of them, over their list. */
+function Telling({
+  access,
+  tv,
+  id,
+  form,
+  back,
+  done,
+}: {
+  access: SessionAccess
+  tv: boolean
+  id: string
+  form: TellForm
+  back: () => void
+  done: () => void
+}) {
+  return (
+    <View className="gap-4 py-1">
+      <BackLink preferred={false} label={SESSION_LIST.toTell} onPress={back} />
+      <TellScreen
+        access={access}
+        session={id}
+        form={form}
+        television={tv}
+        done={done}
+      />
+    </View>
   )
 }

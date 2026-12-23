@@ -5,6 +5,7 @@
   "main": "expo-router/entry",
   "exports": {
     "./about-words": "./about-words.ts",
+    "./seen-words": "./seen-words.ts",
     "./app-links": "./app-links.ts",
     "./ask-words": "./ask-words.ts",
     "./cut-game": "./cut-game.ts",

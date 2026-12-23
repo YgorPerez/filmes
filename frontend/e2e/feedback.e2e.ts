@@ -89,7 +89,9 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await tab(page, 'Sessões').click()
   await expect(page.getByRole('list', { name: 'Sessões' })).toBeVisible()
   await snap(page, info, 'sessoes')
-  await page.getByRole('link', { name: /^\d+ Sess(ão|ões) para contar$/ }).click()
+  await page
+    .getByRole('link', { name: /^\d+ Sess(ão|ões) para contar$/ })
+    .click()
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
   await page.locator(`a[href="/sessoes/${first}/contar"]`).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}/contar$`))

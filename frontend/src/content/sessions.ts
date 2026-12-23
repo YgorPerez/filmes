@@ -1,8 +1,4 @@
-import {
-  openFirst,
-  toTell,
-  type SessionRow,
-} from '@filmes/finder/session-list'
+import { openFirst, toTell, type SessionRow } from '@filmes/finder/session-list'
 import { createServerFn } from '@tanstack/react-start'
 import {
   isNoteToken,

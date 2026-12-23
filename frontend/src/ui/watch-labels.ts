@@ -22,9 +22,6 @@ export const FILM_WATCH = {
 
 // The words of the Histórico (#1743, map #1740): `/historico` and the Perfil's section.
 
-const watches = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'vez' : 'vezes'}`
-
 /** Where each import comes from, by its source kind. */
 const IMPORTS = FEED_ITEM.sources
 
@@ -34,7 +31,6 @@ export const WATCH_HISTORY = {
   /** How to add one: a Nota on the film's page. */
   register: 'Para registrar um filme, dê a nota na página dele.',
   search: 'Buscar um filme',
-  count: watches,
   empty: {
     title: 'Nada no Histórico ainda',
     body: 'Dê nota a um filme que você viu, ou traga seu histórico do Letterboxd ou do Trakt.',

@@ -196,7 +196,7 @@ export const PROFILE = {
   memberSince: (date: string) => `No Finder desde ${date}`,
   counts: {
     label: 'Em números',
-    history: (n: number) => count(n, 'no Histórico', 'no Histórico'),
+    watched: (n: number) => count(n, 'filme', 'filmes'),
     lists: (n: number) => count(n, 'Lista', 'Listas'),
     followers: (n: number) => count(n, 'seguidor', 'seguidores'),
     following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,

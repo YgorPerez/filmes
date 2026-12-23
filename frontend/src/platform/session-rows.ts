@@ -31,7 +31,8 @@ const shownOf = (s: SessionItem): Shown[] => {
 }
 
 const householdOf = ({ household }: SessionItem) =>
-  household && (household.name ?? (household.deleted && SESSION_LIST.householdDeleted))
+  household &&
+  (household.name ?? (household.deleted && SESSION_LIST.householdDeleted))
 
 /** The rows of `sessions`, in their order. With `self`, a Conta: she is
  * "Você", each row says its Casa and each poster how much she played. A

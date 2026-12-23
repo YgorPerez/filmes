@@ -627,9 +627,7 @@ describe('sessions', () => {
       expect(
         toldSession({ ...seen, chosen: null, attendees: [{ owner: false }] }),
       ).toEqual({ title: null, mine: false })
-      expect(
-        toldSession({ ...seen, open: true, chosen: null }),
-      ).toBeUndefined()
+      expect(toldSession({ ...seen, open: true, chosen: null })).toBeUndefined()
       expect(toldSession('unknown')).toBeUndefined()
       expect(toldSession(null)).toBeUndefined()
     })

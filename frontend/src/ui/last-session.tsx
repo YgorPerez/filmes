@@ -1,9 +1,6 @@
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import type {
-  HomeSession,
-  HomeSessions,
-} from '@filmes/finder/home-sessions'
+import type { HomeSession, HomeSessions } from '@filmes/finder/home-sessions'
 import { LAST_SESSION } from '@filmes/finder/home-sessions'
 import {
   feedbackPath,

@@ -90,6 +90,8 @@ export const SESSION_LIST = {
   /** Whether the row lists who was there under its headline. */
   listsPeople: ({ chosen, state }: SessionRow) => chosen || state === 'told',
   more: (count: number) => `e mais ${count} na lista`,
+  /** The site's; a device asks for the connection instead. */
+  unavailable: 'Não deu para abrir as Sessões. O erro ficou registrado.',
   outside: 'Um filme fora do Catálogo',
   householdDeleted: 'Casa excluída',
 }

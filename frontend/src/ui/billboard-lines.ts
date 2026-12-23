@@ -13,7 +13,7 @@ import type {
 } from '#/content/session-request'
 
 import { ASK_FILM, ASK_REFUSALS } from '@filmes/finder/ask-words'
-import { TELL } from '@filmes/finder/tell'
+import { SESSION_LIST } from '@filmes/finder/session-list'
 import {
   sharedVoting,
   missingVotes,
@@ -728,22 +728,8 @@ export const spoken = (label: string, owner?: string): string => {
 export const SESSIONS = {
   /** The way back of a Hoje screen (#991). */
   today: 'Início',
-  unavailable: 'Não deu para abrir as Sessões. O erro ficou registrado.',
+  unavailable: SESSION_LIST.unavailable,
   films,
-
-  /** The site's own words of the list; the ones the app says too are
-   * `SESSION_LIST`. */
-  list: {
-    create: 'Pedir filme',
-    /** After Excluir (#936). */
-    deleted: 'Sessão excluída.',
-    emptyLead:
-      'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
-    pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
-    feedback: TELL.title,
-    /** Her Sessions' Estatísticas (#623). */
-    stats: 'Estatísticas',
-  },
 
   session: {
     unknown: 'Não encontrei essa Sessão.',

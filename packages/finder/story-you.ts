@@ -115,6 +115,7 @@ const HISTORY: HistoryView = {
     }),
   ],
   total: 4,
+  counts: { films: 31, viewings: 42, shows: 4 },
   next: null,
 }
 
@@ -163,7 +164,14 @@ const PROFILE: ProfileView = {
     memberSince: '2026-03-14',
     public: true,
     showHistory: true,
-    counts: { lists: 2, followers: 3, following: 5, history: 42 },
+    counts: {
+      lists: 2,
+      followers: 3,
+      following: 5,
+      watched: 31,
+      history: 42,
+      shows: 4,
+    },
   },
   lists: LISTS,
   favorites: [
@@ -199,7 +207,14 @@ const FRIEND: ProfileView = {
     ...IARA,
     memberSince: '2026-05-02',
     public: true,
-    counts: { lists: 1, followers: 8, following: 4, history: 19 },
+    counts: {
+      lists: 1,
+      followers: 8,
+      following: 4,
+      watched: 17,
+      history: 19,
+      shows: 0,
+    },
   },
   lists: [{ ...LISTS[0]!, owner: 'iara', title: 'Domingo com chuva' }],
   favorites: PROFILE.favorites,
@@ -281,6 +296,7 @@ const STATS: PersonalStats = {
   years: [2024, 2025, 2026],
   totals: {
     films: 128,
+    viewings: 141,
     minutes: 128 * 108,
     withoutDuration: 2,
     directors: 97,

@@ -1,7 +1,11 @@
 import { Effect } from 'effect'
 import { billboard } from '../billboard/billboard.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { isPartial, listSessions, type SessionSummary } from '../sessions/directory.ts'
+import {
+  isPartial,
+  listSessions,
+  type SessionSummary,
+} from '../sessions/directory.ts'
 import { withOpenWords } from '../sessions/open-words.ts'
 import { pyStrValue } from '../data/yaml.ts'
 import {

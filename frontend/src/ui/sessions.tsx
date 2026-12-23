@@ -5,6 +5,7 @@ import {
   missingOf,
   type SessionView as SessionViewModel,
 } from '@filmes/finder/session-view'
+import { TELL } from '@filmes/finder/tell'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -72,11 +73,7 @@ import { forgetMarks, openStorage, panelWords } from './billboard-marks'
 import { usePageBody } from './page-pending'
 import { PAGE_TITLE } from './ds/page-title'
 import { Notice } from './ds/notice'
-import {
-  SessionDate,
-  NewSessionLink,
-  SessionFrame,
-} from './session-frame'
+import { SessionDate, NewSessionLink, SessionFrame } from './session-frame'
 import { DJ_PANEL } from './household-settings'
 import {
   childLimitOf,
@@ -806,7 +803,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
         <li>
           <AppLink href={feedbackPath(s.id)} className={MENU_ROW}>
             <InlineIcon name="film" />
-            {SESSIONS.list.feedback}
+            {TELL.title}
           </AppLink>
         </li>
       )}
@@ -1222,7 +1219,7 @@ function Tape({ page }: TapeProps) {
             href={`${feedbackPath(s.id)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
-            {s.partial ? SESSIONS.list.feedback : session.correct}
+            {s.partial ? TELL.title : session.correct}
           </AppLink>
         )}
       </div>
