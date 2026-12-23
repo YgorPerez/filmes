@@ -248,7 +248,7 @@ export default defineConfig({
                 // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:film-(?:about|actions|cast|details|evidence|form|head|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|view|watch)|session-film-sheet|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:film-(?:about|actions|cast|details|evidence|form|head|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -274,7 +274,7 @@ export default defineConfig({
                 // watches is here too: Você and Reprodução read it without the player.
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list)-words|title-back)|finder\/(?:settings|subtitle-appearance|kept-links))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list|name)-words|title-back|kept-sheet)|finder\/(?:settings|subtitle-appearance|kept-links))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,
