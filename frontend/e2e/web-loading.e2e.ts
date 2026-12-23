@@ -316,20 +316,20 @@ test('Back from a page whose code never came keeps the focus on the link she ope
 }) => {
   await loginAsBruno(page)
   await page.goto('/voce')
-  const review = page.getByRole('link', { name: /^Retrospectiva/ })
-  await reactHydrated(review)
+  const row = page.getByRole('link', { name: 'Histórico', exact: true })
+  await reactHydrated(row)
   const { promise, resolve } = Promise.withResolvers<void>()
   await page.route('**/assets/**', async (route) => {
     await promise
     await route.continue()
   })
   try {
-    await review.press('Enter')
-    await expect(page).toHaveURL(/\/retrospectiva\/\d{4}/)
+    await row.press('Enter')
+    await expect(page).toHaveURL(/\/historico/)
     // Você is hidden, not gone, so she comes back to the same one.
-    await expect(review).toBeHidden()
+    await expect(row).toBeHidden()
     await page.goBack()
-    await expect(review).toBeFocused()
+    await expect(row).toBeFocused()
   } finally {
     resolve()
   }
