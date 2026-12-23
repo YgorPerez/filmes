@@ -1,8 +1,8 @@
 // Third-party notices for the optional media libraries (#2591, spec #2567).
 //
 // The player loads some libraries only when a file needs them: Mediabunny to
-// switch an MKV's audio track, its AC-3 extension (an FFmpeg WASM build) to
-// convert Dolby audio, WebTorrent to play a torrent in the browser, the WebRTC
+// switch an MKV's audio track, its AC-3, DTS and TrueHD extensions (FFmpeg WASM
+// builds) to convert the audio no browser plays, WebTorrent to play a torrent in the browser, the WebRTC
 // voice activity detector to sync a subtitle by the audio. Their
 // licenses ask for notices the minifier strips, so this plugin:
 //
@@ -41,72 +41,75 @@ type Entry = {
 const VENDORED = resolve(import.meta.dirname, 'notices')
 
 /** The Emscripten release whose license and musl copyright sit in
- * `scripts/notices/`; the AC-3 build must name the same one. */
+ * `scripts/notices/`; the audio builds must name the same one. */
 const EMSCRIPTEN = '4.0.21'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
-/** The FFmpeg build and the Emscripten glue inlined in `@mediabunny/ac3`,
- * from the provenance its README records. */
-function ac3Embedded(dir: string, version: string): Notice[] {
-  const readme = read(join(dir, 'README.md'))
-  const ffmpeg = /FFmpeg \[`([0-9a-f]{40})`\]/.exec(readme)?.[1]
-  const emscripten = /Emscripten (\d+\.\d+\.\d+) \(`([0-9a-f]{40})`\)/.exec(
-    readme,
-  )
-  if (!ffmpeg || !emscripten)
-    throw new Error(
-      `@mediabunny/ac3 ${version}: the README no longer records the FFmpeg commit and the Emscripten release of the WASM build. Review the new provenance before shipping it.`,
+/** The FFmpeg build and the Emscripten glue inlined in Mediabunny's decoder
+ * package `name`, from the provenance its README records. */
+const ffmpegEmbedded =
+  (name: string, codecs: string) =>
+  (dir: string, version: string): Notice[] => {
+    const readme = read(join(dir, 'README.md'))
+    const ffmpeg = /FFmpeg \[`([0-9a-f]{40})`\]/.exec(readme)?.[1]
+    const emscripten = /Emscripten (\d+\.\d+\.\d+) \(`([0-9a-f]{40})`\)/.exec(
+      readme,
     )
-  if (emscripten[1] !== EMSCRIPTEN)
-    throw new Error(
-      `@mediabunny/ac3 ${version} is built with Emscripten ${emscripten[1]}: replace the license files in frontend/scripts/notices/ with that release's and update EMSCRIPTEN.`,
-    )
-  const tree = `https://github.com/Vanilagy/mediabunny/blob/v${version}/packages/ac3`
-  const licenses = join(dir, 'licenses', 'ffmpeg')
-  return [
-    {
-      name: 'FFmpeg (libavcodec e libavutil, só AC-3 e E-AC-3)',
-      license: 'LGPL-2.1-or-later',
-      source: `https://github.com/FFmpeg/FFmpeg/tree/${ffmpeg}`,
-      build: [
-        {
-          label: `Código-fonte exato: FFmpeg ${ffmpeg}`,
-          url: `https://github.com/FFmpeg/FFmpeg/tree/${ffmpeg}`,
-        },
-        ...readdirSync(join(dir, 'patches')).map((patch) => ({
-          label: `Patch aplicado: ${patch}`,
-          url: `${tree}/patches/${patch}`,
-        })),
-        { label: 'Ponte em C (bridge.c)', url: `${tree}/src/bridge.c` },
-        {
-          label: 'Receita do build (configure e emcc)',
-          url: `${tree}/README.md#building-and-development`,
-        },
-      ],
-      texts: readdirSync(licenses)
-        .toSorted()
-        .map((file) => ({ title: file, text: read(join(licenses, file)) })),
-      includes: [],
-    },
-    {
-      name: `Emscripten ${EMSCRIPTEN} (código de ligação e libc musl)`,
-      license: 'MIT OR NCSA',
-      source: `https://github.com/emscripten-core/emscripten/tree/${emscripten[2]}`,
-      texts: [
-        {
-          title: 'LICENSE',
-          text: read(join(VENDORED, 'emscripten-LICENSE.txt')),
-        },
-        {
-          title: 'musl COPYRIGHT',
-          text: read(join(VENDORED, 'musl-COPYRIGHT.txt')),
-        },
-      ],
-      includes: [],
-    },
-  ]
-}
+    if (!ffmpeg || !emscripten)
+      throw new Error(
+        `@mediabunny/${name} ${version}: the README no longer records the FFmpeg commit and the Emscripten release of the WASM build. Review the new provenance before shipping it.`,
+      )
+    if (emscripten[1] !== EMSCRIPTEN)
+      throw new Error(
+        `@mediabunny/${name} ${version} is built with Emscripten ${emscripten[1]}: replace the license files in frontend/scripts/notices/ with that release's and update EMSCRIPTEN.`,
+      )
+    const tree = `https://github.com/Vanilagy/mediabunny/blob/v${version}/packages/${name}`
+    const licenses = join(dir, 'licenses', 'ffmpeg')
+    const patches = join(dir, 'patches')
+    return [
+      {
+        name: `FFmpeg (libavcodec e libavutil, só ${codecs})`,
+        license: 'LGPL-2.1-or-later',
+        source: `https://github.com/FFmpeg/FFmpeg/tree/${ffmpeg}`,
+        build: [
+          {
+            label: `Código-fonte exato: FFmpeg ${ffmpeg}`,
+            url: `https://github.com/FFmpeg/FFmpeg/tree/${ffmpeg}`,
+          },
+          ...(existsSync(patches) ? readdirSync(patches) : []).map((patch) => ({
+            label: `Patch aplicado: ${patch}`,
+            url: `${tree}/patches/${patch}`,
+          })),
+          { label: 'Ponte em C (bridge.c)', url: `${tree}/src/bridge.c` },
+          {
+            label: 'Receita do build (configure e emcc)',
+            url: `${tree}/README.md#building-and-development`,
+          },
+        ],
+        texts: readdirSync(licenses)
+          .toSorted()
+          .map((file) => ({ title: file, text: read(join(licenses, file)) })),
+        includes: [],
+      },
+      {
+        name: `Emscripten ${EMSCRIPTEN} (código de ligação e libc musl)`,
+        license: 'MIT OR NCSA',
+        source: `https://github.com/emscripten-core/emscripten/tree/${emscripten[2]}`,
+        texts: [
+          {
+            title: 'LICENSE',
+            text: read(join(VENDORED, 'emscripten-LICENSE.txt')),
+          },
+          {
+            title: 'musl COPYRIGHT',
+            text: read(join(VENDORED, 'musl-COPYRIGHT.txt')),
+          },
+        ],
+        includes: [],
+      },
+    ]
+  }
 
 /** The version of `@hevcjs/mediabunny-plugin` whose release workflow was read
  * (Emscripten 6.0.8): the package names no toolchain of its own. */
@@ -200,7 +203,15 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
   },
   '@mediabunny/ac3': {
     use: 'Converte no aparelho o áudio AC-3 e E-AC-3 (Dolby) que o navegador não toca.',
-    embedded: ac3Embedded,
+    embedded: ffmpegEmbedded('ac3', 'AC-3 e E-AC-3'),
+  },
+  '@mediabunny/dts': {
+    use: 'Converte no aparelho o áudio DTS, que o navegador não toca.',
+    embedded: ffmpegEmbedded('dts', 'DTS'),
+  },
+  '@mediabunny/truehd': {
+    use: 'Converte no aparelho o áudio Dolby TrueHD, que o navegador não toca.',
+    embedded: ffmpegEmbedded('truehd', 'TrueHD'),
   },
   '@hevcjs/mediabunny-plugin': {
     use: 'Converte no aparelho a imagem HEVC (H.265) que o navegador não toca.',
