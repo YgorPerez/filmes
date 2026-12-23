@@ -34,7 +34,11 @@ export default {
     history: (
       <ProfileHistory
         handle={SAMPLE_PROFILE.handle}
-        history={{ items: HISTORY, total: HISTORY.length, more: false }}
+        history={{
+          items: HISTORY,
+          counts: { films: 214, viewings: 231, shows: 6 },
+          more: false,
+        }}
       />
     ),
     favorites: <ProfileFavorites favorites={FAVORITES} />,

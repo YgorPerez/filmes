@@ -27,10 +27,12 @@ import {
   type OpenTitle,
 } from './social-parts'
 import type {
+  HistoryView,
   FavoriteView,
   HistoryWatchView,
   ProfileView,
 } from './social-views'
+import { seenText } from './seen-words'
 import { ask } from './question'
 import { FOLLOW_ROWS } from './you-words'
 
@@ -105,6 +107,12 @@ export function ProfileHeader({
       <Favorites favorites={view.favorites} />
     </View>
   )
+}
+
+/** What her Histórico has, counted as the Perfil and the Estatísticas count it. */
+export function SeenLine({ history }: { history: HistoryView }) {
+  if (history.items.length === 0 && !history.series?.length) return null
+  return <Text className={body}>{seenText(history.counts)}</Text>
 }
 
 export function WatchCard({

@@ -71,15 +71,29 @@ await test('a Perfil header says since when, the counts and the follow button (#
   assert.equal(memberSince('2026-11-02'), 'No Finder desde novembro de 2026')
   assert.deepEqual(
     profileCounts({
-      counts: { history: 1, lists: 2, followers: 1, following: 0 },
+      counts: {
+        watched: 1,
+        history: 1,
+        shows: 0,
+        lists: 2,
+        followers: 1,
+        following: 0,
+      },
     }),
-    ['1 vez no Histórico', '2 Listas', '1 seguidor', 'seguindo 0'],
+    ['1 filme · 1 vez', '2 Listas', '1 seguidor', 'seguindo 0'],
   )
   assert.equal(
     profileCounts({
-      counts: { history: 1234, lists: 1, followers: 0, following: 0 },
+      counts: {
+        watched: 987,
+        history: 1234,
+        shows: 3,
+        lists: 1,
+        followers: 0,
+        following: 0,
+      },
     })[0],
-    '1.234 vezes no Histórico',
+    '987 filmes · 1.234 vezes · 3 séries',
   )
   assert.deepEqual(followWords('Ana', false), {
     state: null,
@@ -91,14 +105,27 @@ await test('a Perfil header says since when, the counts and the follow button (#
   })
 })
 
+const COUNTS = { films: 2, viewings: 2, shows: 0 }
+
 await test('the next history page appends to the ones read', () => {
-  const first: HistoryView = { items: [watch], total: 2, next: 'a' }
+  const first: HistoryView = {
+    items: [watch],
+    total: 2,
+    counts: COUNTS,
+    next: 'a',
+  }
   const other = { ...watch, film: 'tt0000002' }
-  const second: HistoryView = { items: [other], total: 3, next: null }
+  const second: HistoryView = {
+    items: [other],
+    total: 3,
+    counts: COUNTS,
+    next: null,
+  }
   assert.deepEqual(appendPage(null, first), first)
   assert.deepEqual(appendPage(first, second), {
     items: [watch, other],
     total: 3,
+    counts: COUNTS,
     next: null,
   })
 })

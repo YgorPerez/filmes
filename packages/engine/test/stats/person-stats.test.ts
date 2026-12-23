@@ -512,7 +512,7 @@ describe('person stats', () => {
       ],
     ])
 
-  test('totals: a Reprise adds its runtime again; a film without one counts apart', async () => {
+  test('totals: a later viewing adds its runtime again, a rewatch mark alone does not; a film without one counts apart', async () => {
     const fixture = useFixture()
     await fixture.ok(personCreate({ name: 'Olga' }))
     await fixture.ok(
@@ -534,8 +534,10 @@ describe('person stats', () => {
     )
 
     expect(totals.films).toBe(4)
-    // 112 + 98 + 121 once each, and 112 + 98 again for the two Reprises.
-    expect(totals.minutes).toBe(541)
+    // O Farol de Areia twice; Maré Baixa, a Reprise with one viewing, once.
+    expect(totals.viewings).toBe(5)
+    // 112 + 98 + 121 once each, and 112 again.
+    expect(totals.minutes).toBe(443)
     expect(totals.withoutDuration).toBe(1)
   })
 
@@ -548,6 +550,7 @@ describe('person stats', () => {
 
     expect(stats.totals).toEqual({
       films: 0,
+      viewings: 0,
       minutes: 0,
       withoutDuration: 0,
       directors: 0,
@@ -801,7 +804,7 @@ describe('person stats', () => {
       ],
     ])
 
-  test('a former Diário entry without the Revisão on an imported film is the same viewing', async () => {
+  test('a former Diário entry on another day is another viewing, as the Histórico lists it (#2959)', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
     await fixture.ok(
@@ -818,7 +821,7 @@ describe('person stats', () => {
       legacyEntry(fixture.docs, ana.person, id, fields)
       await fixture.ok(reloadData)
     }
-    // She rated both in the Diário, the day left blank (today): no Revisão.
+    // She rated both in the Diário on another day, without the Revisão.
     await add('2026-11-20-1', {
       film: 'tt9000101',
       watched: '2026-11-20',
@@ -833,11 +836,13 @@ describe('person stats', () => {
     const all = await fixture.ok(
       personStats({ person: ana.person, period: 'all' }),
     )
-    expect(all.mostWatchedFilms).toEqual([])
-    expect(all.calendar.repeats).toEqual({ first: 2, repeats: 0 })
-    expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
+    expect(all.calendar.repeats).toEqual({ first: 2, repeats: 2 })
+    expect(all.totals).toMatchObject({
+      films: 2,
+      viewings: 4,
+      minutes: (112 + 98) * 2,
+    })
 
-    // A Revisão is a second viewing, and a Reprise.
     await add('2026-11-20-3', {
       film: 'tt9000101',
       watched: '2024-06-01',
@@ -847,10 +852,13 @@ describe('person stats', () => {
     const again = await fixture.ok(
       personStats({ person: ana.person, period: 'all' }),
     )
-    expect(again.calendar.repeats).toEqual({ first: 2, repeats: 1 })
+    expect(again.calendar.repeats).toEqual({ first: 2, repeats: 3 })
     expect(
       again.mostWatchedFilms.map((film) => [film.filmId, film.viewings]),
-    ).toEqual([['tt9000101', 2]])
+    ).toEqual([
+      ['tt9000101', 3],
+      ['tt9000102', 2],
+    ])
   })
 })
 

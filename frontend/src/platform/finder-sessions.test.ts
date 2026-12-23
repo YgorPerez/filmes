@@ -10,6 +10,7 @@ import {
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import type { SessionView } from '@filmes/finder/session-view'
+import type { TellForm } from '@filmes/finder/tell'
 import {
   useFixture,
   type Fixture,
@@ -352,4 +353,64 @@ test('Início on the phone: tonight, the last Sessão and Refazer, as herself (#
   expect((await post('sessao-pedir', { repeat: 'nada-assim' })).status).toBe(
     404,
   )
+})
+
+test('Contar como foi on the phone: any film the Sessão showed, a Nota for each, then the same screen to correct it (#2958)', async () => {
+  const { engine, post, read } = await brunoPhone(useFixture())
+  const { id: session } = (await (
+    await post('sessao-pedir', { attendees: ['bruno', 'iara'] })
+  ).json()) as { id: string }
+  const [first, second] = (await read(session)).cards.map((card) => card.id)
+  const form = async () =>
+    (await (
+      await post('sessao-contar', { session, form: true })
+    ).json()) as TellForm
+  const tell = async (told: object) =>
+    (await post('sessao-contar', { session, told })).status
+
+  // Nothing was confirmed: every film with its title, and none chosen.
+  const open = await form()
+  expect(open.films.map((film) => film.id)).toContain(second)
+  expect(open.films.every((film) => film.title)).toBe(true)
+  expect(open).not.toHaveProperty('film')
+  expect(open.people).toEqual([
+    { person: 'bruno', name: 'Bruno', you: true },
+    { person: 'iara', name: 'Iara' },
+  ])
+
+  expect(await tell({ film: 'nada', answers: [] })).toBe(400)
+  expect(
+    await tell({ film: second, answers: [{ person: 'teo', rating: 8 }] }),
+  ).toBe(400)
+  expect(
+    await tell({
+      film: second,
+      answers: [
+        { person: 'bruno', rating: 9 },
+        { person: 'iara', level: 'liked' },
+      ],
+    }),
+  ).toBe(200)
+
+  const told = await form()
+  expect(told).toMatchObject({ told: true, film: { id: second } })
+  expect(told.people).toEqual([
+    { person: 'bruno', name: 'Bruno', you: true, rating: 9 },
+    { person: 'iara', name: 'Iara', level: 'liked' },
+  ])
+
+  // Told meanwhile, a plain telling is refused; the correction is not.
+  const other = { film: first, answers: [{ person: 'iara', rating: 7 }] }
+  expect(await tell(other)).toBe(400)
+  expect(await tell({ ...other, correct: true })).toBe(200)
+  const corrected = await form()
+  expect(corrected.film?.id).toBe(first)
+  expect(corrected.people[1]).toMatchObject({ rating: 7 })
+  expect(corrected.people[0]).not.toHaveProperty('rating')
+
+  expect(await tell({ film: null, answers: [], correct: true })).toBe(200)
+  expect((await form()).film).toBe(null)
+  const read2 = await engine.run(readSession(session))
+  if (read2.exitCode !== 0) throw new Error('read')
+  expect(read2.output.frontmatter.get('chosen')).toBe(null)
 })

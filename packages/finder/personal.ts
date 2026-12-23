@@ -13,6 +13,7 @@ import {
 import { NO_LISTS } from './list-card.ts'
 import { MONTHS, plural } from './personal-words.ts'
 import { shownSessions } from './home-sessions.ts'
+import { seenText } from './seen-words.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
@@ -492,7 +493,11 @@ export function profileCounts({
   counts,
 }: Pick<ProfileView['profile'], 'counts'>) {
   return [
-    plural(counts.history, 'vez no Histórico', 'vezes no Histórico'),
+    seenText({
+      films: counts.watched,
+      viewings: counts.history,
+      shows: counts.shows,
+    }),
     plural(counts.lists, 'Lista', 'Listas'),
     plural(counts.followers, 'seguidor', 'seguidores'),
     `seguindo ${counts.following}`,

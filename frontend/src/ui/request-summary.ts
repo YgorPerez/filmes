@@ -33,7 +33,7 @@ import type {
 } from '@filmes/engine'
 import { capitalized, DJ_PANEL } from './household-settings'
 import { WATCH } from './service-ids'
-import { starsLabel } from '@filmes/finder/stars'
+import { TELL } from '@filmes/finder/tell'
 import type { SessionLinkView } from '#/platform/session-link'
 import { openStorage } from './billboard-marks'
 import { listed as inWords } from './dates'
@@ -1060,7 +1060,7 @@ export const FEEDBACK = {
   unavailable: 'Não deu para abrir a Sessão. O erro ficou registrado.',
 
   form: {
-    title: 'Contar como foi',
+    title: TELL.title,
     unknown: 'Não encontrei essa Sessão.',
     unknownLead: 'O endereço pode estar errado, ou a Sessão é de outro Dono.',
     /** The Session was told already (#272): what they saw, and the way to
@@ -1073,31 +1073,25 @@ export const FEEDBACK = {
     toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
-    correct: 'Corrigir o que contei',
-    correctTitle: 'Corrigir o que contei',
-    correctLead:
-      'Mude o que precisar e grave. No Trakt, só muda o que você mudou.',
-    correctSubmit: 'Gravar a correção',
+    correct: TELL.correct,
+    correctTitle: TELL.correct,
+    correctSubmit: TELL.correctSubmit,
     toList: 'Ver Sessões',
-    label: 'Contar como foi',
+    label: TELL.title,
     /** Said to one when the Session had one Presente (#272). */
-    film: (alone: boolean) =>
-      alone ? 'O que você viu?' : 'O que vocês viram?',
-    other: 'Outro filme',
+    film: TELL.film,
+    /** Brings the posters back over the film chosen (#2958). */
+    change: TELL.change,
+    other: TELL.other(false),
     /** The films that left the shelf in a redo (#272), under one folded
      * line (#1036, #1452). */
-    earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
-    search: 'Título ou ID do IMDb',
-    nothing: (alone: boolean) => (alone ? 'Não vi nada' : 'Não vimos nada'),
-    reactions: (alone: boolean) =>
-      alone ? 'O que você achou?' : 'O que cada um achou?',
-    /** Alone, nothing about the others (#346). */
-    reactionsLead: (alone: boolean) =>
-      alone
-        ? 'Toque nas estrelas para dar a sua nota. Sem reação, o filme fica só como Já visto.'
-        : 'Toque nas estrelas para dar a nota. Para os outros, a nota ou só se gostou. Sem reação, o filme fica só como Já visto.',
+    earlierFolded: TELL.earlier,
+    search: TELL.search,
+    nothing: TELL.nothing,
+    reactions: TELL.reactions,
+    reactionsLead: 'Sem nota, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
-    you: 'Você',
+    you: TELL.you,
     ownRatingLabel: 'Sua nota',
     ownComment: 'Seu comentário',
     reaction: 'Reação',
@@ -1106,32 +1100,20 @@ export const FEEDBACK = {
     /** Folds the Relato under the Nota: one scale per row (#1074). */
     noRatingKnown: 'não sei a nota',
     /** Her own Nota from Como foi, kept as hers (#1074). */
-    theirOwn: (name: string, rating: number) =>
-      `${name} deu ${starsLabel(rating)} pelo Como foi.`,
+    theirOwn: TELL.theirOwn,
     /** Another film chosen over a Feedback Como foi wrote (#1452): only
      * the form counts (#1074), so her Nota goes. `film` is the film she
      * rated, when the shelf has it; `chosen`, what the form records. */
-    dropsTheirOwn: (
-      name: string,
-      rating: number,
-      film: string | null,
-      chosen: string,
-    ) =>
-      `${name} deu ${starsLabel(rating)}${film ? ` a ${film}` : ''} pelo Como foi; gravar com ${chosen} apaga essa nota.`,
+    dropsTheirOwn: TELL.dropsTheirOwn,
     /** What the form records when no title is at hand: "outro filme". */
     anotherFilm: 'outro filme',
     ratingLabel: (name: string) => `Nota de ${name}`,
     reports: 'Relato',
     comment: 'Comentário',
     openComment: 'comentar',
-    submit: 'Gravar e fechar a Sessão',
-    submitting: 'Salvando…',
-    /** Under Gravar while no film is marked (#1358): it stays off. */
-    pickFirst: (alone: boolean) =>
-      alone
-        ? 'Escolha o que você viu, ou “Não vi nada”, para gravar.'
-        : 'Escolha o que vocês viram, ou “Não vimos nada”, para gravar.',
-    /** The bar's button asks before it records (#936). */
+    submit: TELL.submit,
+    submitting: TELL.submitting,
+    /** The button asks before it records (#936). */
     confirm: 'Gravar e fechar a Sessão?',
     confirmLead:
       'Depois de gravar, a Sessão fecha. Se algo sair errado, “Corrigir o que contei” troca o que foi gravado.',
@@ -1145,7 +1127,7 @@ export const FEEDBACK = {
   /** A Sessão of séries (#523): what the Contar says of a show and its
    * episodes where it says film. */
   show: {
-    other: 'Outra série',
+    other: TELL.other(true),
     episode: (alone: boolean) =>
       alone ? 'Até qual episódio você viu?' : 'Até qual episódio vocês viram?',
     episodeLead: (alone: boolean) =>
@@ -1155,10 +1137,8 @@ export const FEEDBACK = {
     episodeLabel: 'Último episódio visto',
     episodeOption: (code: string | null, title: string) =>
       code === null ? title : `${code} · ${title}`,
-    reactionsLead: (alone: boolean) =>
-      alone
-        ? 'A nota vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
-        : 'A nota vai para o último episódio. Para os outros, a nota ou só se gostou. Sem reação, os episódios ficam só como vistos.',
+    reactionsLead:
+      'A nota vai para o último episódio. Sem nota, os episódios ficam só como vistos.',
     refusals: {
       filme:
         'Escolha a série que vocês viram, outra série ou “não vimos nada”.',

@@ -34,6 +34,7 @@ import {
   ProfileHeader,
   ProfileScreen,
   ReactionsScreen,
+  SeenLine,
   WatchCard,
 } from './social-screens'
 import { ask } from './question'
@@ -72,6 +73,7 @@ function HistorySection({
   return (
     <>
       <PageTitle>Histórico</PageTitle>
+      <SeenLine history={history} />
       <EpisodeHistory
         series={history.series ?? []}
         remove={remove}

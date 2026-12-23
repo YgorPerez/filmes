@@ -31,6 +31,7 @@ import { backName } from './page-names'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import {
   Favorites,
+  SeenLine,
   WatchCard,
   ProfileScreen,
   FollowsScreen,
@@ -126,6 +127,7 @@ function ProfilePage({
       {section !== 'lists' && (
         <>
           {section === 'preview' && <SectionTitle>Histórico</SectionTitle>}
+          {section === 'history' && <SeenLine history={page.history} />}
           {section === 'history' && (
             <EpisodeHistory
               series={page.history.series ?? []}

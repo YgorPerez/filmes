@@ -54,6 +54,7 @@ import {
   setShowHistory,
   type HistoryDay,
   type HistoryItem,
+  type SeenCounts,
   type ViewAs,
   feed,
   FEED_PAGE_SIZE,
@@ -907,6 +908,7 @@ async function closedToFollowers(
         following: 0,
         watched: 0,
         history: 0,
+        shows: 0,
       },
       favorites: [],
     },
@@ -1260,6 +1262,8 @@ export type HistoryScreenPage = {
   items: readonly HistoryCard[]
   /** How many watches the viewer sees in all. */
   total: number
+  /** What she saw, counted as the viewer may see it. */
+  counts: SeenCounts
   /** The `before` of the next page; null on the last. */
   next: string | null
 }
@@ -1311,6 +1315,7 @@ export async function historyPage(
       poster: covers?.[item.film] ?? null,
     })),
     total: page.output.total,
+    counts: page.output.counts,
     next: page.output.next,
   }
 }

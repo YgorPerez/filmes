@@ -257,7 +257,7 @@ function History({
       handle={handle}
       history={{
         items: read.flatMap((page) => page.items),
-        total: read[0]?.total ?? 0,
+        counts: read[0]?.counts ?? { films: 0, viewings: 0, shows: 0 },
         more: read.at(-1)?.next != null,
       }}
       more={list}

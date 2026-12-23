@@ -3,6 +3,7 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { SeenCounts } from './seen-words.ts'
 import { starsLabel } from './stars.ts'
 
 /** A Pessoa with her own Conta, as a social page names her. */
@@ -73,6 +74,8 @@ export type HistoryView = {
   readonly items: readonly HistoryWatchView[]
   /** How many watches the viewer sees in all. */
   readonly total: number
+  /** What she saw, counted as the viewer may see it. */
+  readonly counts: SeenCounts
   /** The cursor of the next page; `null` on the last. */
   readonly next: string | null
 }
@@ -198,7 +201,10 @@ export type ProfileView = {
       readonly lists: number
       readonly followers: number
       readonly following: number
+      /** Filmes vistos, their Vezes and Séries vistas (`SeenCounts`). */
+      readonly watched: number
       readonly history: number
+      readonly shows: number
     }
     readonly hidden?: HiddenNoticeView
   }
