@@ -160,8 +160,8 @@ test('a day full of new failures still takes the button’s, and the other way r
   const fails = (code: string) =>
     f.run(keepFailureReport({ watchers: [], report: { ...PAGE, code } }))
   const refused = { output: { error: { code: 'rate_limited' } } }
-  await fails('one')
-  expect(await fails('two')).toMatchObject(refused)
+  await fails('type_error')
+  expect(await fails('range_error')).toMatchObject(refused)
   await send(f)
   expect(
     await f.run(keepFailureReport({ watchers: [], report: PAGE, button: {} })),

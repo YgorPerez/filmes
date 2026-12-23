@@ -110,6 +110,7 @@ export function NotFound({
   owner?: boolean
   what?: 'page' | 'session' | 'household'
 }) {
+  'use no memo'
   if (!owner)
     return (
       <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>

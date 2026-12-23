@@ -2,6 +2,7 @@
 // Relatório (#2924), over this file's own fixture copy, where Bruno is an admin.
 
 import { DatabaseSync } from 'node:sqlite'
+import type { Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import {
   engineRoot,
@@ -38,16 +39,13 @@ function newestReport(film: string) {
   }
 }
 
-test('a play that fails is a failure in Operações, with its report: Conta, title, file, version, browser and last steps @layout', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  const url = `http://localhost:${GOOGLE_PORT}/fixture.webm?token=SEGREDO`
-  await page.route('**/api/tv/resolver', (route) =>
+/** The resolver gives the fixture's clip, as the file `fileId`. */
+const playsFixture = (page: Page, fileId: string) =>
+  page.route('**/api/tv/resolver', (route) =>
     route.fulfill({
       json: {
-        url,
-        fileId: 'a'.repeat(64),
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?token=SEGREDO`,
+        fileId,
         linkId: 'link-1',
         next: 1,
         remaining: 0,
@@ -56,7 +54,7 @@ test('a play that fails is a failure in Operações, with its report: Conta, tit
         sourceDetails: [
           {
             next: 1,
-            fileId: 'a'.repeat(64),
+            fileId,
             release: 'Mare.Baixa.2012.1080p.WEB-DL.mkv',
             resolution: 1080,
             codec: 'HEVC',
@@ -68,6 +66,20 @@ test('a play that fails is a failure in Operações, with its report: Conta, tit
       },
     }),
   )
+
+/** The phone on its side and back up, which draws the player's panel again. */
+async function turnPhone(page: Page) {
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 600, height: 900 })
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.setViewportSize(size)
+}
+
+test('a play that fails is a failure in Operações, with its report: Conta, title, file, version, browser and last steps @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await playsFixture(page, 'a'.repeat(64))
   await page.route('**/fixture.webm*', (route) =>
     route.fulfill({ contentType: 'video/webm', body: 'invalid' }),
   )
@@ -348,31 +360,7 @@ test('from the player’s Opções a problem goes with the file and the last ste
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.route('**/api/tv/resolver', (route) =>
-    route.fulfill({
-      json: {
-        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?token=SEGREDO`,
-        fileId: 'c'.repeat(64),
-        linkId: 'link-1',
-        next: 1,
-        remaining: 0,
-        sources: [1],
-        audio: ['pt-BR'],
-        sourceDetails: [
-          {
-            next: 1,
-            fileId: 'c'.repeat(64),
-            release: 'Mare.Baixa.2012.1080p.WEB-DL.mkv',
-            resolution: 1080,
-            codec: 'HEVC',
-            size: 2_147_483_648,
-            audio: ['pt-BR'],
-            addons: ['torrentio'],
-          },
-        ],
-      },
-    }),
-  )
+  await playsFixture(page, 'c'.repeat(64))
   await page.goto('/filme/tt9000301')
   const start = page.getByRole('button', { name: PLAY })
   await reactHydrated(start)
@@ -397,13 +385,10 @@ test('from the player’s Opções a problem goes with the file and the last ste
   await expect(text).toHaveValue('fim da legenda some k')
   expect(await muted()).toBe(before)
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
-  // Turning the phone draws the panel again: her words stay.
-  const size = page.viewportSize()!
-  await page.setViewportSize({ width: 600, height: 900 })
-  await page.setViewportSize({ width: 900, height: 600 })
-  await page.setViewportSize(size)
+  await turnPhone(page)
   await expect(text).toHaveValue('fim da legenda some k')
-  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  // A tap on the sheet is not one on the film.
+  await sheet.getByText(/^Mande o que está/).click()
   await sheet.getByText('Arquivo e últimos passos').click()
   await expect(sheet).toContainText('Mare.Baixa.2012.1080p.WEB-DL.mkv')
   await expect(sheet).not.toContainText('SEGREDO')
@@ -427,6 +412,7 @@ test('from the player’s Opções a problem goes with the file and the last ste
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
   await expect(row).toBeVisible()
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
 })
 
 test('Entrar, which runs no script, takes a visitor to the sheet', async ({

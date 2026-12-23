@@ -2335,6 +2335,24 @@ function useEpisodeActions(source: Source, advance: Props['advance']) {
   return { episodes, gapRequest, requestNext }
 }
 
+/** The panel that is open. Closing it gives the focus back to what opened it. */
+function usePanel() {
+  const [panel, setPanel] = useState<PanelKind>()
+  const opener = useRef<HTMLElement | null>(null)
+  return {
+    panel,
+    open: (kind: PanelKind, trigger?: HTMLElement | null) => {
+      opener.current = trigger ?? (document.activeElement as HTMLElement | null)
+      // Its own button closes it too, as a tap outside does.
+      setPanel((current) => (current === kind ? undefined : kind))
+    },
+    close: () => {
+      setPanel(undefined)
+      opener.current?.focus()
+    },
+  }
+}
+
 function PlaybackControls({
   frame,
   ...props
@@ -2350,9 +2368,8 @@ function PlaybackControls({
     source,
     advance,
   )
-  const [panel, setPanel] = useState<PanelKind>()
+  const { panel, open, close } = usePanel()
   const [report, setReport] = useState<ReactNode>()
-  const opener = useRef<HTMLElement | null>(null)
   return (
     <>
       <Chrome
@@ -2365,12 +2382,7 @@ function PlaybackControls({
         episode={episode}
         next={requestNext}
         episodes={episodes}
-        open={(kind, trigger) => {
-          opener.current =
-            trigger ?? (document.activeElement as HTMLElement | null)
-          // Its own button closes it too, as a tap outside does.
-          setPanel((current) => (current === kind ? undefined : kind))
-        }}
+        open={open}
       />
       <OverPicture
         video={video}
@@ -2383,15 +2395,7 @@ function PlaybackControls({
         )}
       </OverPicture>
       {panel && (
-        <Panel
-          kind={panel}
-          {...props}
-          onClose={() => {
-            setPanel(undefined)
-            opener.current?.focus()
-          }}
-          report={setReport}
-        />
+        <Panel kind={panel} {...props} onClose={close} report={setReport} />
       )}
       {report}
     </>

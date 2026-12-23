@@ -7,7 +7,13 @@ import {
 } from '@filmes/finder/web-failure-report'
 import { useRouter } from '@tanstack/react-router'
 import { REPORT_SPOT } from '#/content/terms'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/field'
@@ -83,14 +89,31 @@ async function jpegOf(file: File) {
   throw new Error('no JPEG that fits')
 }
 
-/** Keeps her typing from the player's keys, which hear every one inside
- * it. */
-function useOwnKeys(box: RefObject<HTMLDivElement | null>) {
+/** Keeps her keys and taps from the player, which hears every one inside
+ * it: a tap on the sheet would play the film. Esc closes here, on its way in:
+ * once a turned phone draws the player's panel again, Chrome gives the
+ * dialog's own `cancel` to that newer one. */
+function useOwnInput(
+  box: RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+) {
+  const close = useEffectEvent(onClose)
   useEffect(() => {
     const element = box.current
     const stop = (event: Event) => event.stopPropagation()
-    element?.addEventListener('keydown', stop)
-    return () => element?.removeEventListener('keydown', stop)
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    }
+    const heard = ['keydown', 'pointerdown', 'pointerup']
+    element?.addEventListener('keydown', escape, true)
+    for (const name of heard) element?.addEventListener(name, stop)
+    return () => {
+      element?.removeEventListener('keydown', escape, true)
+      for (const name of heard) element?.removeEventListener(name, stop)
+    }
   }, [box])
 }
 
@@ -144,7 +167,7 @@ export function ReportSheet({
     child ? {} : { text: text.trim() || undefined, image },
   )
   const box = useRef<HTMLDivElement>(null)
-  useOwnKeys(box)
+  useOwnInput(box, onClose)
   const sent = state === 'sent'
   const writes = words === true && !child
   return (
