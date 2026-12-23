@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
-import { shownSubtitle } from './playback-support'
+import { clearOfControls, shownSubtitle } from './playback-support'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 
 // Chrome plays an MKV's first audio track and lists none (#2570, map #2567),
@@ -217,11 +217,15 @@ test(
     })
     await expect.poll(() => shownSubtitle(video)).toBe(undefined)
     const time = (await position(video)).time
+    const germanStream = await video.getAttribute('src')
     await (
       await audioGroup(page)
     )
       .getByRole('radio', { name: /^Faixa 3/ })
       .click()
+    // The list marks the track as soon as she taps it: the switch is over
+    // once the element has the new stream.
+    await expect(video).not.toHaveAttribute('src', germanStream!)
     await expect(
       (await audioGroup(page)).getByRole('radio', { name: /^Faixa 3/ }),
     ).toBeChecked()
@@ -811,7 +815,7 @@ test(
     out = false
     const change = page.getByRole('button', { name: 'Trocar para alemão' })
     await expect(change).toBeVisible({ timeout: 15_000 })
-    await snap(page, info, 'language-back', video.locator('..'))
+    await snap(page, info, 'language-back', video.locator('../..'))
     await change.click()
     await expect(video).toHaveAttribute('src', /^blob:/)
     await expect(change).toHaveCount(0)
@@ -820,6 +824,45 @@ test(
     await listen(video)
     await video.evaluate((v: HTMLVideoElement) => v.play())
     await expectTone(page, GERMAN)
+  },
+)
+
+test(
+  'with the converter out, each text says so, and the notice covers no control (#3004)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.route('**/converted/**', (route) =>
+      route.fulfill({
+        status: 503,
+        headers: { 'access-control-allow-origin': '*' },
+      }),
+    )
+    const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+      language: 'de',
+      remux: true,
+      converted: ['en', 'de'],
+    })
+    await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
+    await pauseAt(video, 8, true)
+    await expect(
+      page.getByRole('group', { name: 'Atraso da legenda' }),
+    ).toBeVisible()
+    await expect(page.getByText(/^O áudio em alemão depende/)).toBeVisible()
+    const phone = info.project.name === 'mobile'
+    await clearOfControls(
+      page,
+      page.getByRole('link', {
+        name: phone ? 'Continuar em alemão no app' : 'Instalar o Motor',
+      }),
+    )
+    await snap(page, info, 'converter-out', video.locator('../..'))
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
+    await expect(
+      page.getByText(/^Esta faixa depende do conversor do Real-Debrid/),
+    ).toBeVisible({ timeout: 15_000 })
+    await snap(page, info, 'converter-out-voice')
   },
 )
 

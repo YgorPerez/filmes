@@ -6,6 +6,13 @@
 // and plays the title its own way.
 
 import { FEED_ITEM } from './feed-words.ts'
+import {
+  meanStars,
+  meanStarsLabel,
+  nearestHalf,
+  starsAmount,
+  starsText,
+} from './stars.ts'
 import type { TitleCard } from './title-card.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
@@ -210,17 +217,13 @@ export type TitleActionDone = {
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`
 
-/** "8,1": one decimal. */
-const decimal = (n: number) =>
-  n.toLocaleString('pt-BR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })
-
 const isYou = (who: string) => who === 'Você'
 
 /** Below this many raters the Nota prevista is less sure (#1793). */
 const FEW_RATERS = 3
+
+/** The least a Calibração moves a Nota that a sentence can say: 0,1 star. */
+const SMALLEST_SHIFT = 0.1
 
 /** How a Nota prevista came about (#651), a sentence each. `who` is "Você"
  * or her name. */
@@ -234,26 +237,30 @@ export const BREAKDOWN = {
     { min, median, max }: { min: number; median: number; max: number },
   ) => {
     const scale = isYou(who) ? 'Na sua escala' : `Na escala de ${who}`
-    if (raters === 1) return `${scale}, ela daria ${decimal(min)}.`
+    if (raters === 1) return `${scale}, ela daria ${starsAmount(min)}.`
     return min === max
-      ? `${scale}, todas dariam ${decimal(min)}.`
-      : `${scale}, dariam de ${decimal(min)} a ${decimal(max)}; no meio, ${decimal(median)}.`
+      ? `${scale}, todas dariam ${starsAmount(min)}.`
+      : `${scale}, dariam de ${meanStars(min)} a ${starsAmount(max)}; no meio, ${meanStars(median)}.`
   },
   shared: (who: string, raters: number, films: number) =>
     `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
   few: (raters: number) =>
     `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
   steps: (raw: number, value: number) =>
-    `Antes da Calibração: ${decimal(raw)} · depois: ${decimal(value)}`,
+    `Antes da Calibração: ${meanStars(raw)} · depois: ` +
+    (meanStars(value) === starsText(value)
+      ? `${starsAmount(value)}.`
+      : `${meanStars(value)}, que arredondamos para ${starsAmount(nearestHalf(value))}.`),
   calibration: (who: string, films: number, shift: number) => {
     const theirs = isYou(who) ? 'Seus vizinhos' : `Os vizinhos de ${who}`
     const than = isYou(who) ? 'você' : who
     if (films === 0)
       return `Sem filmes ${isYou(who) ? 'seus' : `de ${who}`} para comparar, fica a nota dos vizinhos.`
-    if (shift <= -0.05)
-      return `${theirs} dão notas mais altas que ${than}: descontamos ${decimal(-shift)}.`
-    if (shift >= 0.05)
-      return `${theirs} dão notas mais baixas que ${than}: somamos ${decimal(shift)}.`
+    // Under this, the shift would read as no star at all.
+    if (shift <= -SMALLEST_SHIFT)
+      return `${theirs} dão notas mais altas que ${than}: descontamos ${starsAmount(-shift)}.`
+    if (shift >= SMALLEST_SHIFT)
+      return `${theirs} dão notas mais baixas que ${than}: somamos ${starsAmount(shift)}.`
     return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
   },
   confidence: (
@@ -263,9 +270,9 @@ export const BREAKDOWN = {
     margin: number,
     residual = 0,
   ) =>
-    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${margin.toLocaleString('pt-BR')} ${margin === 1 ? 'ponto' : 'pontos'} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${decimal(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${decimal(residual)} em média).` : '.'}`,
+    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${starsAmount(margin)} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${starsAmount(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${starsAmount(residual)} em média).` : '.'}`,
   safe: (safe: number) =>
-    `Nota segura: ${decimal(safe)}, a prevista descontada a dúvida. É a ordem pela Nota prevista no Explorar.`,
+    `Nota segura: ${starsAmount(safe)}, a prevista descontada a dúvida. É a ordem pela Nota prevista no Explorar.`,
   none: 'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
 } as const
 
@@ -343,7 +350,8 @@ export const TITLE_PAGE = {
   checked: (iso: string) =>
     `dados: JustWatch · conferido em ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`,
   friends: 'Amigos que viram',
-  friendsAverage: (average: number) => `Média dos amigos: ${decimal(average)}`,
+  friendsAverage: (average: number) =>
+    `Média dos amigos: ${meanStarsLabel(average)}`,
   friendSaw: FEED_ITEM.watched,
   spoiler: 'Tem spoiler',
   cast: 'Elenco',

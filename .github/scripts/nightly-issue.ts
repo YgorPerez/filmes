@@ -1,16 +1,43 @@
-// The night run's issue (map #1189, ticket #1192). A red night opens one
-// issue with the label `nightly`, or comments on the open one, with each
-// branch, its failing jobs and the run's link; the first green night closes
-// it. A night that was cancelled, with no failing job, changes nothing.
+// The issue of a run that watches a branch and no PR: the nightly (map #1189,
+// ticket #1192), and the suite and the Android app after a merge to `master`
+// (#3001). A red run opens one issue with the kind's label, or comments on
+// the open one, with each branch, its failing jobs, the run's link and, after
+// a merge, the suspect PRs: the ones merged since the last green run. The
+// first green run closes it. One that was cancelled, with no failing job,
+// changes nothing.
 //
-// `nightly.yml` calls it last, with `issues: write` on that job only:
+// The workflow calls it last, with `issues: write` on that job only:
 //   GH_TOKEN=... REPO=owner/name RUN_ID=... RUN_URL=... SUITE=<result> \
-//     node .github/scripts/nightly-issue.ts
+//     KIND=<nightly|master|android> node .github/scripts/nightly-issue.ts
 // `DRY_RUN=1` prints what it would do and writes nothing.
 import { execFileSync } from 'node:child_process'
 
-export const LABEL = 'nightly'
-export const TITLE = 'The nightly run is red'
+export type Kind = {
+  label: string
+  title: string
+  subject: string
+  /** The workflow whose green runs bound the suspects. */
+  workflow?: string
+}
+export const KINDS = {
+  nightly: {
+    label: 'nightly',
+    title: 'The nightly run is red',
+    subject: 'The nightly run',
+  },
+  master: {
+    label: 'master-red',
+    title: 'The suite is red on master',
+    subject: 'The suite after a merge',
+    workflow: 'master.yml',
+  },
+  android: {
+    label: 'master-red',
+    title: 'The Android app is red on master',
+    subject: 'The Android app after a merge',
+    workflow: 'finder.yml',
+  },
+} satisfies Record<string, Kind>
 
 /** A job of the run, as the API lists it. */
 export type Job = { name: string; conclusion: string | null }
@@ -43,10 +70,15 @@ export function readNight({
   jobs,
   suite,
   runUrl,
+  kind = KINDS.nightly,
+  suspects = [],
 }: {
   jobs: Job[]
   suite: string
   runUrl: string
+  kind?: Kind
+  /** The PRs merged since the last green run. */
+  suspects?: readonly number[]
 }): Night {
   const failing = new Map<string, string[]>()
   for (const { name, conclusion } of jobs) {
@@ -58,16 +90,22 @@ export function readNight({
     return {
       state: 'red',
       body: [
-        `The nightly run failed: ${runUrl}`,
+        `${kind.subject} failed: ${runUrl}`,
         '',
         ...[...failing].map(
           ([branch, names]) =>
             `- \`${branch}\`: ${names.map((n) => `\`${n}\``).join(', ')}`,
         ),
+        ...(suspects.length > 0
+          ? [
+              '',
+              `Merged since the last green run: ${suspects.map((n) => `#${n}`).join(', ')}.`,
+            ]
+          : []),
       ].join('\n'),
     }
   if (suite === 'success')
-    return { state: 'green', body: `The nightly run is green: ${runUrl}` }
+    return { state: 'green', body: `${kind.subject} is green: ${runUrl}` }
   return { state: 'unknown' }
 }
 
@@ -83,7 +121,11 @@ export function decide(night: Night, open: number | null): Action {
 }
 
 /** The `gh` arguments of an action; none for `none`. */
-export function ghArgs(action: Action, repo: string): string[] {
+export function ghArgs(
+  action: Action,
+  repo: string,
+  kind: Kind = KINDS.nightly,
+): string[] {
   switch (action.kind) {
     case 'create':
       return [
@@ -92,9 +134,9 @@ export function ghArgs(action: Action, repo: string): string[] {
         '-R',
         repo,
         '--label',
-        LABEL,
+        kind.label,
         '--title',
-        TITLE,
+        kind.title,
         '--body',
         action.body,
       ]
@@ -123,10 +165,23 @@ export function ghArgs(action: Action, repo: string): string[] {
   }
 }
 
+/** The PRs a list of commit messages merged, newest first. */
+export const mergedIn = (messages: readonly string[]) =>
+  [
+    ...new Set(
+      messages.flatMap((message) => {
+        const number = /^Merge pull request #(\d+)/.exec(message)?.[1]
+        return number ? [Number(number)] : []
+      }),
+    ),
+  ].reverse()
+
 const gh = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8' })
 
 if (import.meta.main) {
-  const { REPO, RUN_ID, RUN_URL, SUITE, DRY_RUN } = process.env
+  const { REPO, RUN_ID, RUN_URL, SUITE, DRY_RUN, SHA } = process.env
+  const kind: Kind =
+    KINDS[(process.env.KIND ?? 'nightly') as keyof typeof KINDS]
   if (!REPO || !RUN_ID || !RUN_URL)
     throw new Error('nightly-issue: REPO, RUN_ID and RUN_URL are required')
   const jobs: Job[] = gh([
@@ -145,19 +200,42 @@ if (import.meta.main) {
     '-R',
     REPO,
     '--label',
-    LABEL,
+    kind.label,
     '--state',
     'open',
     '--json',
-    'number',
+    'number,title',
     '--jq',
-    '.[0].number // empty',
+    `[.[] | select(.title == "${kind.title}")][0].number // empty`,
   ]).trim()
+  const suspects = () => {
+    if (!kind.workflow || !SHA) return []
+    const green = gh([
+      'api',
+      `repos/${REPO}/actions/workflows/${kind.workflow}/runs?branch=master&event=push&status=success&per_page=1`,
+      '--jq',
+      '.workflow_runs[0].head_sha // empty',
+    ]).trim()
+    // Before the first green run, only this merge.
+    const path = green ? `compare/${green}...${SHA}` : `commits/${SHA}`
+    const messages = green
+      ? '.commits[].commit.message | split("\\n")[0]'
+      : '.commit.message | split("\\n")[0]'
+    return mergedIn(
+      gh(['api', `repos/${REPO}/${path}`, '--jq', messages]).split('\n'),
+    )
+  }
   const action = decide(
-    readNight({ jobs, suite: SUITE ?? '', runUrl: RUN_URL }),
+    readNight({
+      jobs,
+      suite: SUITE ?? '',
+      runUrl: RUN_URL,
+      kind,
+      suspects: suspects(),
+    }),
     open === '' ? null : Number(open),
   )
-  const args = ghArgs(action, REPO)
+  const args = ghArgs(action, REPO, kind)
   console.log(`nightly-issue: ${action.kind}`)
   if (args.length > 0 && !DRY_RUN) console.log(gh(args).trim())
   else if (args.length > 0) console.log(`gh ${args.join(' ')}`)

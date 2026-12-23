@@ -412,6 +412,30 @@ function Glyph({
   )
 }
 
+/** One side of the star, cut at its middle: two of them are one star of the
+ * scale of a Nota (`star-scale.tsx`), each filled on its own. */
+export function HalfStar({
+  side,
+  className,
+}: {
+  side: 'left' | 'right'
+  className?: string
+}) {
+  const left = side === 'left'
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={left ? '3 3 9 17' : '12 3 9 17'}
+      preserveAspectRatio={left ? 'xMaxYMid' : 'xMinYMid'}
+      strokeWidth={1.5}
+      strokeLinejoin="round"
+      className={className}
+    >
+      {PATHS.star}
+    </svg>
+  )
+}
+
 const ICON_NAMES = Object.keys(PATHS) as IconName[]
 
 /** Every icon with its name, for the design system's specimen. */

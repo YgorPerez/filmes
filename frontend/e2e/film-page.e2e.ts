@@ -118,17 +118,19 @@ test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Not
     name: 'O que fazer com este filme',
   })
   await vi.click()
-  await actions.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await actions
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
 
   await expect(
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),
   ).toBeVisible()
   await expect(
-    you.getByRole('button', { name: /Vi .*Nota 7\/10/ }),
+    you.getByRole('button', { name: /Vi .*Nota 3,5 de 5 estrelas/ }),
   ).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
+  await expect(page.getByText(/Sua nota: 3,5 de 5 estrelas/)).toBeVisible()
   await expect(
-    actions.getByRole('button', { name: 'Nota 7', exact: true }),
+    actions.getByRole('button', { name: '3,5 de 5 estrelas', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await snap(page, info, 'filme-com-nota')
 
@@ -150,7 +152,9 @@ test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
   const vi = you.getByRole('button', { name: /^Vi/ })
   await reactHydrated(vi)
   await vi.click()
-  await actions.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await actions
+    .getByRole('button', { name: '3 de 5 estrelas', exact: true })
+    .click()
   await expect(vi).toHaveAttribute('aria-pressed', 'true')
   // After a Nota, "Quer dizer por quê?" opens in a sheet (#1542).
   await page.keyboard.press('Escape')
@@ -168,7 +172,7 @@ test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
     page.getByRole('status').filter({ hasText: 'Desfeito' }),
   ).toBeVisible()
   await expect(
-    you.getByRole('button', { name: /Vi .*Nota 6\/10/ }),
+    you.getByRole('button', { name: /Vi .*Nota 3 de 5 estrelas/ }),
   ).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -234,7 +238,7 @@ test('she sees whom she follows on the film and logs that she saw it', async ({
     friends.getByRole('link', { name: `${writer.name} viu` }),
   ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}/historico/[^/]+$`))
   await expect(friends.getByText(WRITEUP)).toBeVisible()
-  await expect(friends.getByLabel('nota 8 de 10')).toBeVisible()
+  await expect(friends.getByText('4 de 5 estrelas')).toBeVisible()
   await snap(page, info, 'filme-amigos')
 
   const vi = page.getByRole('button', { name: 'Vi', exact: true })
@@ -329,7 +333,7 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await pastSignUpStep(page)
   await expect(page).toHaveURL(/\/filme\/tt9000101$/)
   await expect(
-    page.getByRole('button', { name: /Vi .*Nota 10\/10/ }),
+    page.getByRole('button', { name: /Vi .*Nota 5 de 5 estrelas/ }),
   ).toBeVisible()
   await expect(page.locator('#por-que')).toBeVisible()
 })
@@ -346,14 +350,16 @@ test('a saved offline rating synchronizes on reconnect and survives reload', asy
   await reactHydrated(vi)
   await vi.click()
   await context.setOffline(true)
-  await page.getByRole('button', { name: 'Nota 8', exact: true }).click()
+  await page
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   const retry = page.getByRole('button', { name: 'Enviar alteração' })
   await expect(retry).toBeVisible()
   await snap(page, info, 'nota-pendente')
   await context.setOffline(false)
   await expect(page.getByText('Alterações sincronizadas.')).toBeVisible()
   await page.reload()
-  await expect(page.getByText(/Sua nota: 8 de 10/)).toBeVisible()
+  await expect(page.getByText(/Sua nota: 4 de 5 estrelas/)).toBeVisible()
   await expect(retry).toHaveCount(0)
 })
 

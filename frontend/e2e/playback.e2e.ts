@@ -1,4 +1,5 @@
 import {
+  clearOfControls,
   holdResolver,
   keepPositionsInPage,
   shownSubtitle,
@@ -1290,7 +1291,9 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await seek(10)
   await seek(58)
   expect(reports).toHaveLength(1)
-  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await prompt
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
+    .click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),
   ).toBeVisible()
@@ -1305,7 +1308,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await page.reload()
   // The Nota is on Vi (#1975); the scale under it stays folded.
   await expect(
-    page.getByRole('button', { name: /^Vi .*Nota 9\/10/ }),
+    page.getByRole('button', { name: /^Vi .*Nota 4,5 de 5 estrelas/ }),
   ).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -1740,7 +1743,9 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
     .toBe(56)
   await expect(second).toBeVisible()
   expect(reports).toHaveLength(1)
-  await second.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await second
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
   await expect(second).toHaveCount(0)
   await expectGroupRatings(film, null, 3.5)
 
@@ -1770,10 +1775,14 @@ async function replayGroup(page: Page, film: string) {
     v.pause()
     v.currentTime = 56
   })
-  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await prompt
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
+    .click()
   await expect(second).toBeVisible()
   await expectGroupRatings(film, 4.5, 3.5)
-  await second.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await second
+    .getByRole('button', { name: '3 de 5 estrelas', exact: true })
+    .click()
   await expect(second).toHaveCount(0)
   await expectGroupRatings(film, 4.5, 3)
 }
@@ -6001,23 +6010,6 @@ async function preferredThenFallback(page: Page) {
   return { asked, continued }
 }
 
-/** The notice holding `link` touches none of the player's buttons. */
-async function clearOfControls(page: Page, link: Locator) {
-  const box = (await link.locator('..').boundingBox())!
-  const player = page.getByLabel('Reprodução do filme').locator('..')
-  for (const button of await player.getByRole('button').all()) {
-    const other = await button.boundingBox()
-    const name = (await button.getAttribute('aria-label')) ?? ''
-    if (!other || name === 'Agora não') continue
-    const apart =
-      other.x >= box.x + box.width ||
-      box.x >= other.x + other.width ||
-      other.y >= box.y + box.height ||
-      box.y >= other.y + other.height
-    expect(apart, name).toBe(true)
-  }
-}
-
 /** Bruno's Reprodução with `language` as the preferred audio: `restore`
  * puts his own back. Only the page load reads it. */
 async function preferAudio(language: string) {
@@ -6061,15 +6053,21 @@ test.describe('automatic language', () => {
     )
     expect(steps).toEqual(['step', 'step', 'refresh pt-BR'])
     const offer = page.getByRole('region', { name: 'Áudio no app' })
-    await expect(offer).toContainText(/áudio em português/i)
-    await snap(page, info, 'preferred-in-app', offer)
-    const notice = page.getByRole('link', { name: 'Português no app' })
+    const notice = page.getByRole('link', {
+      name: 'Continuar em português no app',
+    })
     await expect(notice).toBeVisible()
+    await expect(offer).toHaveCount(0)
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await clearOfControls(page, notice)
     }
-    await snap(page, info, 'language-in-app', video.locator('..'))
+    await snap(page, info, 'language-in-app', video.locator('../..'))
+    // Closed, it leaves the way to the app under the player.
+    await page.getByRole('button', { name: 'Agora não' }).click()
+    await expect(notice).toHaveCount(0)
+    await expect(offer).toContainText(/áudio em português/i)
+    await snap(page, info, 'preferred-in-app', offer)
     await offer.getByRole('link', { name: 'Abrir no Finder' }).click()
     // The app is asked for pt-BR, never the English playing here.
     await expect.poll(() => continued).toHaveLength(1)
