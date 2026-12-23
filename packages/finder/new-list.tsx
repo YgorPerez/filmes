@@ -72,6 +72,7 @@ function Plus({ onPress }: { onPress: () => void }) {
     <Button
       variant="primary"
       focusable
+      accessibilityLabel={NEW_LIST.title}
       onPress={onPress}
     >
       <Text>{'+ ' + NEW_LIST.title}</Text>
@@ -120,9 +121,7 @@ export function NewListHead({
             {empty.hint}
           </Text>
           <View className="pt-3">
-            <Button variant="primary" focusable onPress={show}>
-              <Text>{'+ ' + NEW_LIST.title}</Text>
-            </Button>
+            <Plus onPress={show} />
           </View>
         </View>
       )}

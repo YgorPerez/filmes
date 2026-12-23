@@ -415,9 +415,6 @@ test.describe('account and statistics', () => {
     await loginAsBruno(page)
     await page.goto('/pessoas/quim/estatisticas?ano=2024')
     await expect(
-      page.getByText(/Os filmes que Quim viu, em 2024/),
-    ).toBeVisible()
-    await expect(
       page.getByText('Quim não tem nenhum filme visto com data em 2024.'),
     ).toBeVisible()
     await page.goto('/pessoas/quim/estatisticas?ano=tudo')

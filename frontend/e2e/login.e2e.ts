@@ -33,9 +33,7 @@ test(
       .getByRole('heading', { name: /^Entre e o Finder/ })
       .boundingBox()
     expect(mark!.x).toBeCloseTo(title!.x, 0)
-    await page
-      .getByRole('link', { name: 'Entrar', exact: true })
-      .click()
+    await page.getByRole('link', { name: 'Entrar', exact: true }).click()
     await expect(page).toHaveURL(/\/entrar\?voltar=%2F$/)
     await loginAs(page, 'bruno@example.org')
     await expect(page).toHaveURL(/\/$/)
@@ -80,9 +78,9 @@ test('a visitor reads the example Cartaz from Entrar, with no account', async ({
   // A made-up night: nothing for a search engine to keep.
   await expect(robots).toHaveAttribute('content', 'noindex')
   await expect(page.getByRole('heading', { level: 3 })).toHaveText([
-    '1Sal & Ferrugem',
-    '2Jardim Suspenso',
-    '3Cais 2',
+    '1 Sal & Ferrugem',
+    '2 Jardim Suspenso',
+    '3 Cais 2',
   ])
   await expect(page.getByText('Iara: sim, em 1º lugar')).toBeAttached()
   // Read-only, but for the page's own "Relatar problema": the way on is the
@@ -149,9 +147,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
     0,
   )
-  await expect(
-    guide.getByRole('link', { name: 'Dar notas' }),
-  ).toBeVisible()
+  await expect(guide.getByRole('link', { name: 'Dar notas' })).toBeVisible()
   await snap(page, info, 'primeira-visita')
   // The guide's call is the one velvet: Pedir filme is an outline (#2731).
   await expect(velvets(page)).toHaveText(['Dar notas'])

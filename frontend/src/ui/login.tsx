@@ -237,10 +237,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               {LOGIN.title}
             </h1>
             <LoginLead refusal={refusal} deleted={deleted} />
-            <a
-              href={googleLoginPath(back)}
-              className={buttonClass()}
-            >
+            <a href={googleLoginPath(back)} className={buttonClass()}>
               {googleButtonLabel(refusal)}
             </a>
             <a
@@ -251,10 +248,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               Entrar com uma Casa
             </a>
             {/* Votar numa Sessão needs no account (#1037). */}
-            <a
-              href={JOIN_PATH}
-              className={buttonClass({ variant: 'quiet' })}
-            >
+            <a href={JOIN_PATH} className={buttonClass({ variant: 'quiet' })}>
               {LOGIN.joinCode}
             </a>
             {refusal !== 'reivindicar' && (

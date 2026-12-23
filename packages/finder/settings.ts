@@ -6,8 +6,7 @@ export const SETTINGS = {
   menu: 'Configurações',
   withoutPin:
     'Sem PIN, qualquer pessoa da Casa pode abrir este perfil, dar notas e mudar as listas dele.',
-  pinAccess:
-    'Para mudar o PIN, confirme a sua Conta.',
+  pinAccess: 'Para mudar o PIN, confirme a sua Conta.',
 
   profile: {
     title: 'Meu perfil',

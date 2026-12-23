@@ -2893,10 +2893,7 @@ export function BillboardExample({
   return (
     <div className="flex min-h-dvh flex-col bg-canvas pb-section">
       <BrandBar column="max-w-page" />
-      <SessionFrame
-        back={EXAMPLE.back}
-        backTo="/"
-      >
+      <SessionFrame back={EXAMPLE.back} backTo="/">
         <header className="flex flex-col gap-2">
           <h1 className={PAGE_TITLE}>{EXAMPLE.title}</h1>
           <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>

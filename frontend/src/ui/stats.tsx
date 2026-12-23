@@ -1747,11 +1747,7 @@ export function StatsScreen({
     label: STATS.back(own, name),
   })
   return (
-    <Screen
-      title={STATS.title(own, name)}
-      back={back}
-      wide
-    >
+    <Screen title={STATS.title(own, name)} back={back} wide>
       {page !== null && (
         <PeriodTabs
           stats={page.stats}
@@ -3119,11 +3115,7 @@ export function GroupStatsScreen({
   // Você, the tab the page is under (#1039, #1372).
   const back = useBack(YOU_BACK)
   return (
-    <Screen
-      title={GROUP_STATS.title(names)}
-      back={back}
-      wide
-    >
+    <Screen title={GROUP_STATS.title(names)} back={back} wide>
       {page && <GroupYearTabs page={page} year={year} slugs={slugs} />}
       {page && (
         <ReviewYears

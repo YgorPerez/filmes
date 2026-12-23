@@ -39,7 +39,9 @@ function Part({ row, children }: { row: ReactNode; children?: ReactNode }) {
     <View className="overflow-hidden rounded-md border border-line bg-raised p-[3px]">
       {row}
       {pictures.length > 0 && (
-        <View className="flex-row flex-wrap gap-3 px-4 pt-1.5 pb-4">{pictures}</View>
+        <View className="flex-row flex-wrap gap-3 px-4 pt-1.5 pb-4">
+          {pictures}
+        </View>
       )}
     </View>
   )

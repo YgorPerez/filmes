@@ -74,11 +74,7 @@ export function sessionPage(
       access={screen.access}
       back={back}
       backLabel={
-        screen.list
-          ? 'Sessões'
-          : screen.back.film
-            ? 'Voltar'
-            : 'Início'
+        screen.list ? 'Sessões' : screen.back.film ? 'Voltar' : 'Início'
       }
       posterWidth={cardWidth}
       originCard={screen.originCard}
