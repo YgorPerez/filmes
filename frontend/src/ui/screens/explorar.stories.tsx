@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
+import { choosePosterSize } from '../poster-grid'
 import { onScreen } from './screen.fixture'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
@@ -115,5 +116,53 @@ export const Filters: StoryObj<typeof GalleryScreen> = {
         quick.getAllByRole('button', { name: /^Gênero · 3/ })[0],
       ).toBeInTheDocument(),
     )
+  },
+}
+
+/** Ordenar is beside Filtros, whatever the chips do (#2942): the order, and
+ * how many posters fit a line, three on a phone until she says so. */
+export const Order: StoryObj<typeof GalleryScreen> = {
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', {
+      name: 'Ordenar e exibir: Mais votados',
+    })
+    const filters = within(canvasElement).getByRole('button', {
+      name: /^Filtros/,
+    })
+    const [mine, theirs] = [button, filters].map((each) =>
+      each.getBoundingClientRect(),
+    )
+    await expect(mine?.height).toBeGreaterThanOrEqual(44)
+    await expect(mine?.width).toBeGreaterThanOrEqual(44)
+    await expect(mine?.height).toBe(theirs?.height)
+    await expect(mine?.top).toBe(theirs?.top)
+    await userEvent.click(button)
+    const panel = within(
+      await within(document.body).findByRole(
+        'dialog',
+        { name: 'Ordenar e exibir' },
+        { timeout: 10_000 },
+      ),
+    )
+    await expect(
+      panel.getByRole('link', { name: 'Mais votados' }),
+    ).toHaveAttribute('aria-current', 'true')
+    const phone = window.innerWidth < 560
+    const smallest = await panel.findByRole(
+      'radio',
+      { name: phone ? '4' : '6' },
+      { timeout: 10_000 },
+    )
+    const line = () =>
+      getComputedStyle(
+        within(canvasElement).getByRole('list', { name: 'Títulos' }),
+      ).gridTemplateColumns.split(' ').length
+    await expect(line()).toBe(phone ? 3 : 5)
+    try {
+      await userEvent.click(smallest)
+      await waitFor(() => expect(line()).toBe(phone ? 4 : 6))
+    } finally {
+      choosePosterSize('medium')
+    }
   },
 }

@@ -1,0 +1,69 @@
+// The reader's place in a grid whose columns change (#2942): the first item
+// she sees whole stays at the same height of the screen.
+
+/** The room of the chips that stick to the top (`ExploreHeader`). */
+const STUCK = 64
+
+export type GridPlace = {
+  item: Element
+  /** Where the item was on the screen. */
+  top: number
+  /** The item's index in its list. */
+  index: number
+  /** Its list draws only the rows near the screen (`VirtualGrid`), and
+   * finds the item again itself. */
+  virtual: boolean
+}
+
+let held: (GridPlace & { list: Element }) | null = null
+
+/** The first item on the screen of the grids `selector` finds; none while
+ * a grid still starts on the screen, since nothing over it moves. */
+export function heldPlace(selector: string): GridPlace | null {
+  held = null
+  for (const list of document.querySelectorAll(selector)) {
+    if (list.getBoundingClientRect().top >= STUCK) return null
+    const items = [...list.children]
+    const at = items.findIndex((each) => {
+      const { top } = each.getBoundingClientRect()
+      return top >= STUCK && top < window.innerHeight
+    })
+    const item = items[at]
+    if (!item) continue
+    const first = Number(list.getAttribute('data-first') ?? 0)
+    const virtual = list.hasAttribute('data-first')
+    const { top } = item.getBoundingClientRect()
+    held = { item, top, index: first + at, virtual, list }
+    return held
+  }
+  return null
+}
+
+/** The place kept in `list`, once: the virtual grid asks as its columns
+ * change. */
+export function takePlace(list: Element | null) {
+  if (!held || held.list !== list) return null
+  const place = held
+  held = null
+  return place
+}
+
+/** The frames an item has to come back and settle in. */
+const TRIES = 40
+
+/** Scrolls until `find`'s element stands at `top` for a few frames: the rows
+ * over it are measured as they are drawn. */
+export function holdPlace(find: () => Element | null | undefined, top: number) {
+  let still = 0
+  let left = TRIES
+  const step = () => {
+    const item = find()
+    const off = item?.isConnected
+      ? item.getBoundingClientRect().top - top
+      : undefined
+    if (off !== undefined && Math.abs(off) >= 1) window.scrollBy(0, off)
+    still = off !== undefined && Math.abs(off) < 1 ? still + 1 : 0
+    if (still < 4 && left-- > 0) requestAnimationFrame(step)
+  }
+  step()
+}

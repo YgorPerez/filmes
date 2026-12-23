@@ -84,13 +84,13 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
     now.getByRole('link', { name: 'Ventania no TMDB' }),
   ).toBeVisible()
 
-  // The order is in the Ordenar button of the filter row (#1543).
-  const order = page
-    .locator('button[aria-haspopup="menu"]')
-    .filter({ hasText: 'Ordenar: Popularidade' })
+  // The order is in Ordenar, beside the search (#2942).
+  const order = page.getByRole('button', {
+    name: 'Ordenar e exibir: Popularidade',
+  })
   const byPredicted = page
-    .getByRole('menu', { name: 'Ordenar' })
-    .getByRole('menuitem', { name: 'Nota prevista' })
+    .getByRole('dialog', { name: 'Ordenar e exibir' })
+    .getByRole('link', { name: 'Nota prevista' })
   await reactHydrated(order)
   await expect(async () => {
     if (!(await byPredicted.isVisible())) await order.click()

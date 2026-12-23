@@ -72,6 +72,7 @@ import {
 import { deviceDestinations } from './navigation'
 import { deadline } from './page-cache'
 import { toTop } from './page-frame'
+import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type MenuRow } from './settings-screens'
@@ -80,7 +81,13 @@ import { useEditSync } from './use-edit-sync'
 import { useKeptPages } from './use-kept-pages'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
-import { catalogLayout, pageRoom, pageWidth, type PageLayout } from './viewport'
+import {
+  catalogLayout,
+  pageRoom,
+  pageWidth,
+  posterGrid,
+  type PageLayout,
+} from './viewport'
 import { useViewport } from './viewport-root'
 
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
@@ -281,6 +288,12 @@ export function useApp() {
     pageWidth(width, rail),
     device.television,
   )
+  const kept = useKeptPosterSize()
+  /** Explorar's grid, in the size this device keeps (#2942). */
+  const posters = {
+    ...kept,
+    ...posterGrid(pageWidth(width, rail), device.television, kept.size),
+  }
   /** A phone remembers only the chooser. Its group lives in the open shell. */
   const openViewers = useCallback(
     async function openViewers(
@@ -981,6 +994,7 @@ export function useApp() {
     phone,
     playback,
     playbackTerms,
+    posters,
     posterWidth,
     preference,
     profileSettings,

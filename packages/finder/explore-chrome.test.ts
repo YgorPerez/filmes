@@ -262,7 +262,6 @@ function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
     highlights: chrome.highlights.map((c) => c.key),
     shelves: chrome.shelves.map((c) => c.key),
     quick: chrome.quick.map((c) => c.id),
-    sort: chrome.sort ? ['ordem'] : [],
     active: chrome.active.map((c) => c.key),
   }
   return EXPLORE_ROW.flatMap((part) =>
@@ -270,7 +269,7 @@ function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
   )
 }
 
-void test('the chip row reads kind, Destaques, quick filters, Ordenar and what is on, in that order', () => {
+void test('the chip row reads kind, Destaques, quick filters and what is on, with Ordenar beside Filtros over it', () => {
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     arrivals: true,
   })
@@ -290,7 +289,6 @@ void test('the chip row reads kind, Destaques, quick filters, Ordenar and what i
     'quick:rating',
     'quick:services',
     'quick:seen',
-    'sort:ordem',
     'active:genres:Drama',
   ])
 })

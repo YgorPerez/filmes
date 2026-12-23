@@ -12,6 +12,7 @@ import { lazy, Suspense } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
+import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
@@ -124,7 +125,8 @@ function Root() {
   useTrackCameFrom()
   const invite = useAppInvite()
   return (
-    // The intro's script marks <html> before hydration (`ui/intro.tsx`).
+    // Two scripts mark <html> before hydration: the size of the posters and
+    // the intro (`ui/intro.tsx`).
     <html
       lang="pt-BR"
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
@@ -132,6 +134,7 @@ function Root() {
     >
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
+        <script>{POSTER_SIZE_SCRIPT}</script>
         <Intro />
         <Outlet />
         <NavigationRecovery />

@@ -407,12 +407,16 @@ const facts = factsType + ' text-fg-2'
 export function TitleCard({
   film,
   caption = true,
+  lettering = caption,
   menu = false,
   release,
   seal,
 }: {
   film: Film
   caption?: boolean
+  /** The title on a cover with no picture: the caption's, or its own where
+   * the posters stand alone (#2942). */
+  lettering?: boolean
   /** A `CardMenu` stands beside the title: leaves it the room. */
   menu?: boolean
   release?: ReleaseCaption
@@ -423,7 +427,7 @@ export function TitleCard({
   const { percent } = cardInfo(film)
   return (
     <View className="gap-1.5">
-      <Artwork film={film} lettering={caption}>
+      <Artwork film={film} lettering={lettering}>
         {percent > 0 && <ProgressBar percent={percent} />}
         {!!seal && (
           <Badge

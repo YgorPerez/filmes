@@ -9,20 +9,27 @@ import {
   type HighlightTarget,
 } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { posterChoices } from '@filmes/finder/poster-size'
 import type { GallerySearch } from '@filmes/finder/filter-query'
 import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
 import { ARRIVALS_HREF, releasesHref } from '#/content/paths'
 import { AppLink, Button } from './ds/button'
-import { buttonClass } from './ds/button-class'
+import { cx } from './ds/cx'
+import { buttonClass, MENU_LABEL, MENU_ROW } from './ds/button-class'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
-import { Icon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
+import { Popover } from './ds/popover'
+import { Segmented } from './ds/segmented'
+import { choosePosterSize, usePosterRoom, usePosterSize } from './poster-grid'
 
 // Explorar's header (#2715, spec #2709 D5 and D6): at most two rows over
 // the results. The first is the search, the Filtros button with how many
-// filters are on, and the quiet way to Dar notas and back; the second is
+// filters are on, Ordenar (#2942: the order and the size of the posters, in
+// view whatever the chips do), and the quiet way to Dar notas and back; the
+// second is
 // one row of chips, in the order every client draws it (`EXPLORE_ROW`):
 // the kind, the Destaques (Lançamentos, Chegou with a Casa that has
-// Serviços, then the shelves), the quick filters, Ordenar and the chips of
+// Serviços, then the shelves), the quick filters and the chips of
 // what is on. Lançamentos and Chegou show their lists under the same
 // header. The page's name is for a screen reader: no big heading takes a
 // row.
@@ -38,7 +45,10 @@ export function ExploreHeader({
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
-      <div className="flex min-h-11 items-center gap-2">{search}</div>
+      {/* The box is as tall as the buttons beside it (#2942). */}
+      <div className="flex min-h-11 items-center gap-2 [&_[data-slot=input]]:min-h-control">
+        {search}
+      </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them. */}
       <div className="sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter">
@@ -237,10 +247,103 @@ export function FiltersButton({
       selected={on > 0}
       className="shrink-0"
     >
-      <Icon name="filter" size={18} />
+      {/* On the phone the search needs the room more. */}
+      <Icon name="filter" size={18} className="max-[559px]:hidden" />
       {EXPLORE_WORDS.filters}
       {on > 0 && <span className="tabular-nums">· {on}</span>}
     </Button>
+  )
+}
+
+/** Ordenar, beside Filtros (#2942): two arrows on the phone, the order on
+ * beside them from 560px, on the velvet's tint when it is not the first. It
+ * opens "Ordenar e exibir", the order and then the size of the posters. An
+ * order closes it; a size leaves it open, to try another. */
+export function DisplayButton<S>({
+  choices,
+  hrefOf,
+  go,
+}: {
+  /** The orders, the default one first. */
+  choices: readonly ExploreChoice<S>[]
+  hrefOf: (next: S) => string
+  go?: (next: S) => void
+}) {
+  const now = choices.find((choice) => choice.on) ?? choices[0]
+  if (!now) return null
+  return (
+    <Popover
+      label={EXPLORE_WORDS.displayNow(now.label)}
+      title={EXPLORE_WORDS.display}
+      align="end"
+      triggerClassName={buttonClass({
+        size: 'seat',
+        selected: now !== choices[0],
+        className: 'min-w-11 shrink-0 justify-center max-[559px]:px-0',
+      })}
+      trigger={
+        <>
+          <span aria-hidden="true" className="flex -space-x-1.5">
+            <InlineIcon name="arrow" className="size-[18px] -rotate-90" />
+            <InlineIcon name="arrow" className="size-[18px] rotate-90" />
+          </span>
+          <span className="max-[559px]:hidden">{now.label}</span>
+        </>
+      }
+      popupClassName="w-64 p-1"
+    >
+      {(close) => (
+        <>
+          <nav aria-label={EXPLORE_WORDS.sort} className="flex flex-col">
+            <p aria-hidden="true" className={MENU_LABEL}>
+              {EXPLORE_WORDS.sort}
+            </p>
+            {choices.map((choice) => (
+              <AppLink
+                key={choice.key}
+                href={hrefOf(choice.next)}
+                aria-current={choice.on ? 'true' : undefined}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey) return
+                  if (go) {
+                    event.preventDefault()
+                    go(choice.next)
+                  }
+                  close()
+                }}
+                className={cx(
+                  MENU_ROW,
+                  choice.on && 'font-bold text-brand-ink',
+                )}
+              >
+                <span className="flex-1">{choice.label}</span>
+                {choice.on && <Icon name="check" size={16} />}
+              </AppLink>
+            ))}
+          </nav>
+          <PosterSizes />
+        </>
+      )}
+    </Popover>
+  )
+}
+
+/** The size of the posters, each said by how many fit a line here. */
+function PosterSizes() {
+  const size = usePosterSize()
+  const room = usePosterRoom()
+  return (
+    <div className="mt-1 border-t border-line px-2 pt-1 pb-2">
+      <p aria-hidden="true" className={cx(MENU_LABEL, 'px-1')}>
+        {EXPLORE_WORDS.perLine}
+      </p>
+      <Segmented
+        label={EXPLORE_WORDS.perLine}
+        options={posterChoices(room)}
+        value={size}
+        onChange={choosePosterSize}
+      />
+    </div>
   )
 }
 

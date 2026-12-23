@@ -41,7 +41,7 @@ const views: Views = {
   start: (app, screen) => (
     <PageSkeleton
       shape={screen.shape}
-      poster={app.cardWidth}
+      poster={screen.shape === 'grid' ? app.posters.cardWidth : app.cardWidth}
       tv={device.television}
     />
   ),

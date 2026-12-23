@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { bringOffset } from './page-frame.ts'
+import { bringOffset, pageFrame } from './page-frame.ts'
 
 const view = { y: 100, height: 400 }
 
@@ -23,4 +23,29 @@ await test('a focused piece out of sight comes to the middle of the page', () =>
 
 await test('a page never scrolls above its top', () => {
   assert.equal(bringOffset(40, view, { y: 80, height: 60 }), 0)
+})
+
+await test('a page scrolls to where a part of it is kept, back from under another page too (#2942)', () => {
+  const scrolls: unknown[] = []
+  const at = (y: number) => ({
+    measureInWindow: (say: (x: number, y: number, w: number, h: number) => void) =>
+      say(0, y, 0, 0),
+  })
+  const node = {
+    getNativeScrollRef: () => at(100),
+    scrollTo: (to: unknown) => scrolls.push(to),
+  } as unknown as Parameters<ReturnType<typeof pageFrame>['attach']>[0]
+  const frame = pageFrame()
+  frame.attach(node)
+  frame.scrolled({
+    nativeEvent: { contentOffset: { x: 0, y: 700 } },
+  } as Parameters<typeof frame.scrolled>[0])
+  // The page under another lets go of its scroll, and takes the same back.
+  frame.attach(null)
+  frame.attach(node)
+  frame.keep(at(-400), (offset, top) => {
+    assert.deepEqual([offset, top], [700, 200])
+    return 450
+  })
+  assert.deepEqual(scrolls, [{ y: 450, animated: false }])
 })

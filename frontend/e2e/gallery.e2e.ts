@@ -1247,6 +1247,146 @@ test(
   },
 )
 
+// Ordenar (#2942, map #2937 D12 to D14): beside Filtros over the chips, in
+// Explorar and in Dar notas, with the order and the size of the posters,
+// which this browser keeps.
+const orderButton = (page: Page) =>
+  page.getByRole('button', { name: /^Ordenar e exibir: / })
+
+async function openOrder(page: Page) {
+  const panel = page.getByRole('dialog', { name: 'Ordenar e exibir' })
+  await expect(async () => {
+    if (!(await panel.isVisible())) await orderButton(page).click()
+    await expect(panel).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return panel
+}
+
+const postersInALine = (page: Page) =>
+  page
+    .getByRole('list', { name: /^(Títulos|Filmes)$/ })
+    .evaluate(
+      (list) => getComputedStyle(list).gridTemplateColumns.split(' ').length,
+    )
+
+test(
+  'Ordenar stays in view beside Filtros wherever the chips are, in Explorar and in Dar notas',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const width = Math.min(page.viewportSize()!.width, 1280)
+    // The narrowest phone, or the desktop as it is.
+    if (width < 560) await page.setViewportSize({ width: 360, height: 740 })
+    for (const path of ['/explorar', '/explorar?avaliar=1']) {
+      await page.goto(path)
+      await reactHydrated(orderButton(page))
+      const row = page.locator('[data-chip-row]')
+      const filters = page.getByRole('button', { name: /^Filtros/ })
+      for (const at of [0, 0.5, 1]) {
+        await row.evaluate((element, share) => {
+          element.scrollLeft = element.scrollWidth * share
+        }, at)
+        await expect(orderButton(page)).toBeInViewport({ ratio: 1 })
+        await expect(filters).toBeInViewport({ ratio: 1 })
+      }
+      const [search, filter, order] = await Promise.all(
+        [page.getByRole('searchbox').first(), filters, orderButton(page)].map(
+          (each) => each.boundingBox(),
+        ),
+      )
+      for (const box of [search, filter, order]) {
+        expect(box!.height).toBeGreaterThanOrEqual(44)
+        expect(box!.width).toBeGreaterThanOrEqual(44)
+        expect(Math.abs(box!.height - order!.height)).toBeLessThan(1)
+        expect(Math.abs(box!.y - order!.y)).toBeLessThan(1)
+      }
+      await expect(
+        page.locator('[data-chip-row]').getByText(/Mais votados/),
+      ).toHaveCount(0)
+      await snap(
+        page,
+        info,
+        'ordenar' + (path.includes('avaliar') ? '-notas' : ''),
+      )
+    }
+  },
+)
+
+test(
+  'a phone shows three posters a line, and a chosen size keeps her place and survives a reload',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const phone = page.viewportSize()!.width < 560
+    await page.goto('/explorar')
+    await reactHydrated(orderButton(page))
+    expect(await postersInALine(page)).toBe(phone ? 3 : 5)
+
+    // Down the list with the panel open, the first poster she sees whole.
+    const panel = await openOrder(page)
+    await snap(page, info, 'ordenar-e-exibir')
+    const seen = () =>
+      page
+        .getByRole('list', { name: 'Títulos' })
+        .getByRole('listitem')
+        .evaluateAll((items) => {
+          const item = items.find(
+            (each) => each.getBoundingClientRect().top >= 64,
+          )
+          return {
+            title: item
+              ?.querySelector('[data-card-title]')
+              ?.getAttribute('data-card-title'),
+            top: item?.getBoundingClientRect().top ?? 0,
+          }
+        })
+    await page.mouse.wheel(0, 2600)
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(1500)
+    const steady = async () => {
+      const first = await seen()
+      await expect
+        .poll(async () => {
+          const now = await seen()
+          const same = now.title === last.title && now.top === last.top
+          last = now
+          return same
+        })
+        .toBe(true)
+      return first && last
+    }
+    let last = await seen()
+    const before = await steady()
+    const size = phone ? '4' : '6'
+    await panel
+      .getByRole('radio', { name: size })
+      .evaluate((radio: HTMLElement) => radio.click())
+    await expect.poll(() => postersInALine(page)).toBe(Number(size))
+    // It is on the page at the height it had, in its new line.
+    const poster = page.locator(`[data-card-title="${before.title}"]`)
+    await expect
+      .poll(async () => {
+        const box = await poster.boundingBox()
+        return box && Math.abs(box.y - before.top)
+      })
+      .toBeLessThan(2)
+    await snap(page, info, 'capas-menores')
+
+    await page.reload()
+    // Already in the first paint, before React.
+    expect(await postersInALine(page)).toBe(Number(size))
+    await reactHydrated(orderButton(page))
+    expect(await postersInALine(page)).toBe(Number(size))
+    if (phone)
+      await expect(
+        posters(page).first().locator('[data-card-caption]'),
+      ).toBeHidden()
+    await page.goto('/explorar?avaliar=1')
+    expect(await postersInALine(page)).toBe(Number(size))
+  },
+)
+
 test(
   'a search without catalog suggestions keeps the empty state',
   { tag: '@layout' },

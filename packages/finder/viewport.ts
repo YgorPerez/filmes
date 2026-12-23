@@ -1,3 +1,9 @@
+import {
+  POSTER_COLUMNS,
+  postersOnly,
+  type PosterRoom,
+  type PosterSize,
+} from './poster-size.ts'
 import { theme } from './theme.ts'
 
 // The size a screen lays out against. React Native's window size can stay at the
@@ -70,6 +76,49 @@ export function catalogLayout(width: number, television: boolean) {
     posterWidth: Math.min(220, width * (television ? 0.24 : 0.28)),
     narrowPadding: (limit: number) => Math.max(gutter, (width - limit) / 2),
   }
+}
+
+/** Explorar's grid in the size she chose (#2942), by the width the page has.
+ * `posters` alone, its cards have no caption. */
+export function posterGrid(
+  width: number,
+  television: boolean,
+  size: PosterSize,
+) {
+  const { gutter } = catalogLayout(width, television)
+  const { group } = theme.spacing
+  const room: PosterRoom = television
+    ? width < 900
+      ? 'middle'
+      : 'wide'
+    : width > 600
+      ? 'middle'
+      : 'phone'
+  const columns = POSTER_COLUMNS[room][size]
+  return {
+    room,
+    columns,
+    cardWidth: Math.floor(
+      (width - 2 * gutter - (columns - 1) * group) / columns,
+    ),
+    posters: postersOnly(room, size),
+  }
+}
+
+/** Where a page scrolls so the first poster she saw stays where it was,
+ * once the lines hold another number of posters. `top` is where the grid
+ * starts on the page; over it, the page stays. */
+export function keptOffset(
+  offset: number,
+  top: number,
+  was: { columns: number; line: number },
+  now: { columns: number; line: number },
+) {
+  if (offset <= top) return offset
+  const line = Math.floor((offset - top) / was.line)
+  const into = offset - top - line * was.line
+  const next = Math.floor((line * was.columns) / now.columns)
+  return Math.round(top + next * now.line + (into / was.line) * now.line)
 }
 
 /** The width of a page's column: a short form or a list, a title's page, or
