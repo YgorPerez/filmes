@@ -11,6 +11,7 @@ import type { PersonalClient } from './personal'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
 import { Image, Linking, ScrollView, Text, View } from 'react-native'
+import { listRead } from './app-openings'
 import { phoneRead, pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
@@ -154,11 +155,14 @@ export function TitleSections({
       if (active) setFailedAttempt(attempt)
     }
     const read = client.title(person, film)
-    void phoneRead(read, fail).then((page) => {
+    const load = phoneRead(read, fail)
+    void load.then((page) => {
       if (active) setShown({ page })
     }, fail)
+    const leave = listRead(load)
     return () => {
       active = false
+      leave()
       stop()
     }
   }, [client, person, film, attempt, listen])

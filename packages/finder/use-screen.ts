@@ -2,7 +2,15 @@
 import { type SetStateAction, useCallback, useRef, useState } from 'react'
 import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
 import { screenNavigation } from './client'
+import { device } from './app-device'
+import {
+  connectionLost,
+  isOffline,
+  leaveOpening,
+  screenOpening,
+} from './app-openings'
 import { opening, screenTab, shellAfter, freshScreen } from './loading'
+import { openingPath, screenPath } from './routes'
 
 /** The screen and the shelf screen whose header and tabs stay on her other
  * pages (#2148). */
@@ -33,10 +41,14 @@ export function useScreen() {
       const isCurrent = navigation.begin()
       shown.current = { load, isCurrent }
       setScreen((current) => opening(current, options))
+      const opened = screenOpening(openingPath(options))
       try {
         const result = await load(isCurrent)
+        opened(screenPath(result, device.television))
         if (isCurrent()) setScreen(result)
       } catch (error) {
+        if (isCurrent() && isOffline(error)) connectionLost()
+        opened()
         if (!isCurrent()) return
         const code =
           error instanceof Object && 'code' in error ? error.code : undefined
@@ -57,7 +69,10 @@ export function useScreen() {
   )
   /** Leaves the page on its way for one she tapped in the shell; what she
    * sees now stays current until she goes elsewhere. */
-  const interrupt = useCallback(() => navigation.begin(), [navigation])
+  const interrupt = useCallback(() => {
+    leaveOpening()
+    return navigation.begin()
+  }, [navigation])
   /** A kept page came newer (#2152): the page she is on reads it again,
    * without the skeleton. */
   const reread = useCallback(async () => {
