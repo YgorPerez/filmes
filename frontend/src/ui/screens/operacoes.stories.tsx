@@ -34,6 +34,7 @@ const FAILURE: Failure = {
   lacking: [],
   count: 12,
   accounts: 3,
+  vouched: true,
   firstVersion: '20261118.190210-5e88866f6',
   lastVersion: '20261120.101500-7ac8dd0a4',
   firstOn: '2026-11-18',
@@ -59,6 +60,7 @@ const FAILURES: Failure[] = [
     lacking: ['device', 'network'],
     count: 1,
     accounts: 0,
+    vouched: false,
     lastVersion: FAILURE.firstVersion,
   },
 ]

@@ -142,7 +142,13 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   const kept = yield* withReports(today, (db) => {
     const joined =
       ofRequest(db, report) ??
-      joinFailure(db, report, today, limits.new_failures_per_day)
+      joinFailure(
+        db,
+        report,
+        today,
+        limits.new_failures_per_day,
+        report.client === 'server' || account !== null,
+      )
     if (joined === null) return null
     const since = iso(now - REPEAT_MS)
     const same = repeated(db, joined.failure, account, report, since)
