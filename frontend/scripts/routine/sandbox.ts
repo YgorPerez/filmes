@@ -4,8 +4,10 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import {
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -48,6 +50,31 @@ export type SandboxRun = {
   /** Folders of this machine the run may change: `[here, inside]`. */
   writable?: readonly (readonly [string, string])[]
 }
+
+/** A seccomp filter (x86-64) that refuses netlink sockets. Chrome finds no
+ * interface but the loopback in there and says it is offline, and the app
+ * shows "Sem conexão"; when it cannot ask, it says it is online. */
+const NO_NETLINK = Buffer.concat(
+  (
+    [
+      [0x20, 0, 0, 4], // the architecture
+      [0x15, 0, 5, 0xc000003e], // x86-64, or allow
+      [0x20, 0, 0, 0], // the call
+      [0x15, 0, 3, 41], // socket, or allow
+      [0x20, 0, 0, 16], // its family
+      [0x15, 0, 1, 16], // AF_NETLINK, or allow
+      [0x06, 0, 0, 0x50000 | 97], // EAFNOSUPPORT
+      [0x06, 0, 0, 0x7fff0000], // allow
+    ] as const
+  ).map(([code, yes, no, value]) => {
+    const line = Buffer.alloc(8)
+    line.writeUInt16LE(code, 0)
+    line.writeUInt8(yes, 2)
+    line.writeUInt8(no, 3)
+    line.writeUInt32LE(value, 4)
+    return line
+  }),
+)
 
 type Ended = { code: number | null; output: string; errors: string }
 
@@ -107,6 +134,8 @@ function sandboxArgs(
     '--die-with-parent',
     '--new-session',
     '--clearenv',
+    '--seccomp',
+    '3',
     ...pair('--ro-bind', '/usr'),
     ...['bin', 'sbin', 'lib', 'lib64'].flatMap((name) => [
       '--symlink',
@@ -148,17 +177,22 @@ function sandboxArgs(
 /** Runs one command in there. `code` is null when it took too long. */
 export function runInSandbox(sandbox: Sandbox, run: SandboxRun) {
   return new Promise<Ended>((ended, failed) => {
-    const child = spawn(BWRAP, sandboxArgs(sandbox, run), {
-      stdio: ['pipe', 'pipe', 'pipe'],
+    const args = sandboxArgs(sandbox, run)
+    const filter = join(sandbox.layer, 'seccomp')
+    writeFileSync(filter, NO_NETLINK)
+    const opened = openSync(filter, 'r')
+    const child = spawn(BWRAP, args, {
+      stdio: ['pipe', 'pipe', 'pipe', opened],
       env: {},
     })
+    closeSync(opened)
     let output = ''
     let errors = ''
     let late = false
-    child.stdout.on('data', (part) => {
+    child.stdout!.on('data', (part) => {
       output = (output + String(part)).slice(-KEPT)
     })
-    child.stderr.on('data', (part) => {
+    child.stderr!.on('data', (part) => {
       errors = (errors + String(part)).slice(-KEPT)
     })
     // bubblewrap's own end takes everything inside with it.
@@ -171,8 +205,8 @@ export function runInSandbox(sandbox: Sandbox, run: SandboxRun) {
       clearTimeout(timer)
       ended({ code: late ? null : code, output, errors })
     })
-    child.stdin.on('error', () => undefined)
-    child.stdin.end(run.input ?? '')
+    child.stdin!.on('error', () => undefined)
+    child.stdin!.end(run.input ?? '')
   })
 }
 

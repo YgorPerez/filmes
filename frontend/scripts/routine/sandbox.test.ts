@@ -32,6 +32,7 @@ import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs'
 import { lookup } from 'node:dns/promises'
 import { connect } from 'node:net'
+import { networkInterfaces } from 'node:os'
 const said = {}
 const tries = async (name, run) => {
   try { said[name] = String(await run()) } catch { said[name] = 'refused' }
@@ -43,6 +44,7 @@ await tries('push', () => execSync('git push origin HEAD:master', { stdio: 'pipe
 await tries('network', () => new Promise((yes, no) =>
   connect(443, '1.1.1.1').on('connect', () => yes('connected')).on('error', no)))
 await tries('localhost', async () => (await lookup('localhost')).address)
+await tries('interfaces', () => Object.keys(networkInterfaces()))
 await tries('docker', () => readFileSync('/var/run/docker.sock'))
 const ask = (path, init) => fetch(process.env.ANTHROPIC_BASE_URL + path, init).then((r) => r.status)
 await tries('model', () => ask('/v1/messages', { method: 'POST', body: '{}',
@@ -124,6 +126,8 @@ test.runIf(works)(
       network: 'refused',
       // The app and its stand-in servers listen there.
       localhost: '127.0.0.1',
+      // So Chrome does not say that it is offline.
+      interfaces: 'refused',
       docker: 'refused',
       model: '200',
       other: '403',

@@ -90,6 +90,7 @@ function runnersFor(paths: readonly string[]): Runner[] {
         'test',
         'run',
         ...files.map((file) => file.slice(folder.length + 1)),
+        '--reporter=default',
         '--reporter=json',
         `--outputFile=${RESULTS}`,
       ],
@@ -102,6 +103,8 @@ function runnersFor(paths: readonly string[]): Runner[] {
       command: [
         'node',
         '--test',
+        '--test-reporter=spec',
+        '--test-reporter-destination=stdout',
         '--test-reporter=junit',
         `--test-reporter-destination=${RESULTS}`,
         ...of('node'),
@@ -113,7 +116,7 @@ function runnersFor(paths: readonly string[]): Runner[] {
   if (e2e.length > 0)
     runners.push({
       cwd: 'frontend',
-      command: ['pnpm', 'exec', 'playwright', 'test', '--reporter=json'],
+      command: ['pnpm', 'exec', 'playwright', 'test', '--reporter=list,json'],
       env: {
         E2E_SPECS: e2e.join(' '),
         PLAYWRIGHT_JSON_OUTPUT_NAME: RESULTS,
