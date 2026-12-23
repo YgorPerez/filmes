@@ -7,6 +7,13 @@ import {
   surpriseParam,
   toldSession,
 } from './sessions'
+import {
+  showSearch,
+  moderationSearch,
+  commentParam,
+  historyWatchPath,
+  isReactionAnswer,
+} from './page-search'
 import { rateModeInput, programsInput } from '#/content/form-fields'
 import {
   galleryHref,
@@ -37,7 +44,8 @@ import {
   requireAdmin,
   requireOwner,
 } from './owner'
-import { childLimitOf, plainWarnings, input } from './form-fields'
+import { input } from './form-fields'
+import { childLimitOf, plainWarnings } from './warnings'
 import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
 import { countRequestOf } from './request-form'
 import { showActionInput } from '#/content/gallery'
@@ -45,16 +53,11 @@ import {
   parseShowMarking,
   readShowDone,
   showDoneQuery,
-  showSearch,
   type ShowDone,
   FLAG_REASONS,
   moderationBack,
-  moderationSearch,
   parseModeration,
   profilePath,
-  commentParam,
-  historyWatchPath,
-  isReactionAnswer,
   parseReactionForm,
   reactionsHref,
   watchedPath,

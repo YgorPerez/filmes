@@ -18,7 +18,16 @@ import {
   visitorReleasesSearch,
   groupStatsPath,
 } from './paths'
-import { restoreSearch } from '#/content/person-action'
+import {
+  restoreSearch,
+  nameSearch,
+  personSearch,
+  readProblemParam,
+  groupSlugs,
+  kindSearch,
+  searchKind,
+  searchYear,
+} from '#/content/page-search'
 import {
   browseRequestOf,
   filtersOn,
@@ -38,15 +47,7 @@ import {
 } from '@tanstack/react-router'
 import { nominatePath, nominateSearch, ownNominatePath } from './catalog-search'
 import { checkFilms } from './sessions'
-import {
-  parseAction,
-  formProblem,
-  nameSearch,
-  personSearch,
-  problemParam,
-  readProblemParam,
-  spotOf,
-} from './person-action'
+import { parseAction, formProblem, problemParam, spotOf } from './person-action'
 import {
   draftOf,
   parseSessionEdit,
@@ -59,16 +60,12 @@ import {
 import { personActionInput } from '#/content/people-mutations'
 import { profileNotice, profilePageNumber } from './owner'
 import {
-  groupSlugs,
   slugList,
   groupReviewAddress as groupReview,
-  kindSearch,
   pairOfSlugs,
-  searchKind,
   statsAddress,
   pathYear,
   reviewAddress,
-  searchYear,
   publicReviewAddress,
   publicStatsAddress,
 } from './stats'

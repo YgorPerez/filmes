@@ -2,18 +2,17 @@ import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { LoginRefusal } from '#/content/paths'
 import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
+import { reportSource, FLAG_REASONS } from '#/content/person-action'
 import {
   type RestoreRefusal,
   type PersonCreateRefusal,
-  reportSource,
   type PersonNotice,
   type PersonRefusal,
   type ChoiceDone,
   type ChoiceRefusal,
   type ModerationNotice,
   type ModerationRefusal,
-  FLAG_REASONS,
-} from '#/content/person-action'
+} from '#/content/page-search'
 import { listed, MONTHS } from './dates'
 import type { Bonus } from '@filmes/engine'
 import { starsAmount } from '@filmes/finder/stars'

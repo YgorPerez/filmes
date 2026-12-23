@@ -82,8 +82,6 @@ import {
 import {
   parseFilmAction,
   type FilmAction,
-  type FilmNotice,
-  type FilmRefusal,
   parseShowAction,
   showDoneQuery,
   showPagePath,
@@ -93,6 +91,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
+import { type FilmNotice, type FilmRefusal } from '#/content/page-search'
 import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
@@ -119,7 +118,7 @@ import type {
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
 import { ownNominatePath } from '#/content/catalog-search'
 import { appNotes, type Note, type Notes } from './operations'
-import { isSetupWarning } from '#/content/form-fields'
+import { isSetupWarning } from '#/content/warnings'
 import {
   pairwiseAnswerAction,
   pairwiseDecisionAction,

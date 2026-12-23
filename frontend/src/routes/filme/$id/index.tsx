@@ -1,6 +1,6 @@
 import { openPageHeaders } from '#/content/open-page'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
-import { filmSearch } from '#/content/person-action'
+import { filmSearch } from '#/content/page-search'
 import {
   readTitleBundle,
   readTitleFrame,

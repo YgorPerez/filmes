@@ -20,17 +20,19 @@ import {
   type Ref,
 } from 'react'
 import {
-  isPersonCreateRefusal,
-  type PersonCreateRefusal,
   type TypedPerson,
-  type FieldProblem,
-  type PersonNotice,
-  type PersonRefusal,
   FAVORITES_MAX,
   CHOICE_PATH,
   choicePathOf,
   type ShowDone,
 } from '#/content/person-action'
+import {
+  isPersonCreateRefusal,
+  type PersonCreateRefusal,
+  type FieldProblem,
+  type PersonNotice,
+  type PersonRefusal,
+} from '#/content/page-search'
 import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {

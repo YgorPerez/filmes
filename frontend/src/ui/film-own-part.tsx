@@ -2,11 +2,8 @@ import { FILM_PAGE, viewerFacts } from './film-declared'
 import { FilmActionStatus, FilmActions, RatedWhy } from './film-actions'
 import type { MediaSlot } from './film-more'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
-import {
-  type FilmNotice,
-  type FilmRefusal,
-  filmActionPath,
-} from '#/content/person-action'
+import { filmActionPath } from '#/content/person-action'
+import { type FilmNotice, type FilmRefusal } from '#/content/page-search'
 
 export type OwnPartProps = {
   page: FilmPage

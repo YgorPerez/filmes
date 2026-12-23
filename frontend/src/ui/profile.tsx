@@ -55,12 +55,14 @@ import type { ReactionsData } from '#/platform/lists'
 import {
   BLOCKED_PATH,
   MODERATION_ACTION,
-  type ModerationNotice as Done,
-  type ModerationRefusal,
   REACTIONS_SEND_PATH,
   reactionsHref,
-  type ReactionAnswer,
 } from '#/content/person-action'
+import {
+  type ModerationNotice as Done,
+  type ModerationRefusal,
+  type ReactionAnswer,
+} from '#/content/page-search'
 import { MODERATION, targetSubject, REASON_OPTIONS } from './account-labels'
 import { MY_LISTS } from '#/content/session-request'
 import { Panel } from './ds/panel'

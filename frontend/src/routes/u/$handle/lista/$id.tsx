@@ -1,9 +1,12 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { publicListPath } from '#/content/session-request'
 import { readPublicList } from '#/content/lists'
-import { moderationSearch } from '#/content/person-action'
+import {
+  moderationSearch,
+  commentParam,
+  isReactionAnswer,
+} from '#/content/page-search'
 import { PROFILE_HEADERS } from '#/content/owner'
-import { commentParam, isReactionAnswer } from '#/content/person-action'
 import { readReactions } from '#/content/household-collection'
 import { CommentModeration, Reactions } from '#/ui/profile'
 import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'

@@ -1,8 +1,12 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { moved, MOVED_TO } from '#/content/paths'
-import { personSearch, readProblemParam } from '#/content/person-action'
+import {
+  personSearch,
+  readProblemParam,
+  showSearch,
+} from '#/content/page-search'
 import { readPersonPage, readShows } from '#/content/people'
-import { readShowDone, showSearch } from '#/content/person-action'
+import { readShowDone } from '#/content/person-action'
 import { PersonScreen, UnknownPerson } from '#/ui/people'
 import { pendingShape } from '#/ui/page-pending'
 

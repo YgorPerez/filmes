@@ -3,7 +3,7 @@ import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { personSearch, restoreSearch, moderationSearch } from './person-action'
+import { personSearch, restoreSearch, moderationSearch } from './page-search'
 import { AS_FOLLOWER, claimedSearch } from './paths'
 import { isProgramAnswer } from './gallery-search'
 

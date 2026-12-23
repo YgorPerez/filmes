@@ -1,4 +1,3 @@
-import { searchYear } from '#/content/stats'
 import { useCallback } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
@@ -16,7 +15,8 @@ import {
   readHouseholdPage,
 } from '#/content/household-collection'
 import { householdSearch } from '#/content/session-request'
-import { readShowDone, showSearch } from '#/content/person-action'
+import { readShowDone } from '#/content/person-action'
+import { searchYear, showSearch } from '#/content/page-search'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/not-found'
 import { pendingShape } from '#/ui/page-pending'

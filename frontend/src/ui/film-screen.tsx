@@ -1,5 +1,6 @@
 import type { FilmPage } from '@filmes/engine'
-import type { FilmNotice, FilmRefusal, ShowDone } from '#/content/person-action'
+import type { ShowDone } from '#/content/person-action'
+import type { FilmNotice, FilmRefusal } from '#/content/page-search'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { useTitleBack } from './title-back'
 import { BACK_TO_EXPLORE } from './dates'

@@ -6,13 +6,13 @@ import { FILM_ACTIONS, type Kind, declaredOf } from './film-declared'
 import { shortDate } from './dates'
 import { derived } from './film-marks'
 import {
-  type FilmNotice,
   VETO_OFFER_MAX,
   sideOfRating,
   sideOfReaction,
   type StatementSide,
   STATEMENT_SIDES,
 } from '#/content/person-action'
+import { type FilmNotice } from '#/content/page-search'
 import { useState, useId } from 'react'
 import { Sheet } from './ds/sheet'
 import { buttonClass, CHOSEN_CHECKED } from './ds/button-class'

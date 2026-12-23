@@ -128,19 +128,21 @@ import {
   type Edit,
   type PersonAction,
   type PersonDone,
-  type PersonNotice,
-  type PersonRefusal,
   parseNewPerson,
   queryOfTyped,
   typedPerson,
   type NewPersonForm,
-  type PersonCreateRefusal,
   type TypedPerson,
   choiceBack,
   choicePersonOf,
   isReset,
   parseChoiceForm,
 } from '#/content/person-action'
+import {
+  type PersonNotice,
+  type PersonRefusal,
+  type PersonCreateRefusal,
+} from '#/content/page-search'
 import type { CatalogScope } from '#/content/catalog-search'
 import {
   ratingModeFor,

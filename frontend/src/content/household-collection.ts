@@ -1,4 +1,4 @@
-import { searchYear } from './stats'
+import { searchYear } from './page-search'
 import { within } from './form-fields'
 import { LIST_NOTICES } from './session-request'
 import { createServerFn } from '@tanstack/react-start'
