@@ -5,6 +5,7 @@ import { MONTHS, partsOf, shortDate } from '@filmes/finder/dates'
 // component: a screen's `Meta` line and the page titles take it.
 
 export { MONTHS, shortDate }
+export { weekdayDate } from './weekday-date'
 
 const MONTH_NAMES = [
   'janeiro',
@@ -21,23 +22,10 @@ const MONTH_NAMES = [
   'dezembro',
 ] as const
 
-const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
-
 /** "8 dez": a day close to today, whose year nobody asks (#1175). */
 export function dayAndMonth(iso: string): string {
   const parts = partsOf(iso)
   return parts ? shortDate(iso, parts.year) : iso
-}
-
-/** "sex, 20 nov": a Session's day, the one way every screen says it: the
- * Cartaz, the Link da Sessão and its "Quem é você?" (#272, #1037,
- * #1359). */
-export function weekdayDate(iso: string): string {
-  const parts = partsOf(iso)
-  if (!parts) return iso
-  const { year, month, day } = parts
-  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]
-  return `${weekday}, ${day} ${MONTHS[month - 1]}`
 }
 
 const CLOCK = new Intl.DateTimeFormat('pt-BR', {
@@ -61,6 +49,14 @@ export function longDate(iso: string): string {
   if (!parts) return iso
   const { year, month, day } = parts
   return `${day} de ${MONTH_NAMES[month - 1]} de ${year}`
+}
+
+/** "20 nov 2026, 22:54", in Brasília's time, from an instant. */
+export function dateTime(iso: string) {
+  const local = new Date(iso).toLocaleString('sv-SE', {
+    timeZone: 'America/Sao_Paulo',
+  })
+  return `${shortDate(local)}, ${local.slice(11, 16)}`
 }
 
 /** The way back from a screen under Você to its landing (#994). */

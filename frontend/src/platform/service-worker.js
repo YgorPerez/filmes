@@ -33,6 +33,10 @@ self.addEventListener('message', (event) => {
     event.ports[0]?.postMessage('ready')
     return
   }
+  if (event.data?.type === 'finder-video-said') {
+    sayVideo(event)
+    return
+  }
   if (event.data === 'finder-slow') {
     hand(event)
     return
@@ -81,11 +85,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (changesPerson(request, url)) for (const id of slow.keys()) drop(id)
   if (request.method !== 'GET') return
+  const video = videos.get(event.clientId)
   if (url.origin === self.location.origin && TORRENT.test(url.pathname)) {
+    if (video?.url === request.url) video.answered = true
     event.respondWith(torrentFile(event, url))
     return
   }
-  const video = videos.get(event.clientId)
   if (
     video &&
     request.destination === 'video' &&
@@ -95,6 +100,7 @@ self.addEventListener('fetch', (event) => {
     video.url === request.url &&
     request.headers.has('range')
   ) {
+    video.answered = true
     event.respondWith(videoRange(request, video))
     return
   }
@@ -317,6 +323,13 @@ function registerVideo({ source, data }) {
   if (!data.scope || !/^[a-f0-9]{64}$/.test(data.fileId)) return
   if (videos.size >= 64) videos.delete(videos.keys().next().value)
   videos.set(source.id, data)
+}
+
+/** What this worker did with the file of a play that failed (#2926). */
+function sayVideo({ source, data, ports }) {
+  const video = videos.get(source.id)
+  const held = video?.url === data.url
+  ports[0].postMessage(held ? (video.answered ? 'answered' : 'idle') : 'none')
 }
 
 const VIDEO = 'finder-video-v1'

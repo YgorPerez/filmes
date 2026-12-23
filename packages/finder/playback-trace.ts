@@ -1,3 +1,4 @@
+import type { FailureStep } from './failure-report'
 import { recoveryKind, resolverOrigin } from './playback-recovery'
 
 type Operation = 'start' | 'replacement' | 'retry' | 'selection'
@@ -17,10 +18,30 @@ function category(reason?: string) {
   return typeof kind === 'string' ? kind : 'unknown'
 }
 
-/** Per mounted player, only for inspection in the debugger. Never retain the
- * Response, an exception or arbitrary text from either side of the proxy. */
+/** The player's last steps, for the debugger and for a Relatório de falha
+ * (#2924). Never retain the Response, an exception or arbitrary text from
+ * either side of the proxy. */
 export function playbackTrace() {
   let entries: { at: number; entry: Entry }[] = []
+  let notes: { at: number; said: Omit<FailureStep, 'ago'> }[] = []
+  let muted = false
+  /** What the player did besides asking the server (#2926), in a list of its
+   * own: many seeks do not push the requests out. */
+  function note(said: Omit<FailureStep, 'ago'>) {
+    if (muted) return
+    const now = performance.now()
+    const last = notes.at(-1)?.said
+    // A drag along the bar is one seek; the one that went wrong stays.
+    if (
+      said.step === 'seek' &&
+      said.reason !== 'elsewhere' &&
+      last?.step === 'seek' &&
+      last.reason !== 'elsewhere'
+    )
+      notes.pop()
+    notes = notes.filter(({ at }) => now - at < 300000).slice(-23)
+    notes.push({ at: now, said })
+  }
   function recent() {
     const now = performance.now()
     entries = entries.filter(({ at }) => now - at < 300000)
@@ -55,7 +76,29 @@ export function playbackTrace() {
       }
     }
   }
-  return { media, begin, read: () => recent().map(({ entry }) => entry) }
+  /** As a Relatório de falha tells them, counted back from now. */
+  function steps(): FailureStep[] {
+    const now = performance.now()
+    const asked = recent().map(({ at, entry: { operation, ...said } }) => ({
+      at,
+      said: { ...said, step: operation },
+    }))
+    return [...asked, ...notes.filter(({ at }) => now - at < 300000)]
+      .sort((a, b) => a.at - b.at)
+      .map(({ at, said }) => ({ ...said, ago: Math.round(now - at) }))
+  }
+  /** A file or link of her own plays: nothing about it is kept. */
+  const mute = (on: boolean) => {
+    muted = on
+  }
+  return {
+    media,
+    begin,
+    note,
+    mute,
+    read: () => recent().map(({ entry }) => entry),
+    steps,
+  }
 }
 export type ResolverAttempt = ReturnType<
   ReturnType<typeof playbackTrace>['begin']

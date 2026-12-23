@@ -89,6 +89,8 @@ export type Screen =
     }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Relatórios de falha of the profile in use (#2930). */
+  | { kind: 'reports'; profile: Profile; menu: Menu }
   /** Sobre o Finder (#2945), back to Você or to the page before it. */
   | { kind: 'about'; back: Screen }
   /** Importar, back to Ajustes or to the Meu gosto that opened it (#2985). */

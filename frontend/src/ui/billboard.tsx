@@ -114,6 +114,7 @@ import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { cx } from './ds/cx'
 import { Poster } from './ds/poster'
 import { BrandBar } from './outside-shell'
+import { ReportProblem } from './report-button'
 
 // The Cartaz's few icons, drawn inline so the MCP Apps view needs nothing
 // from outside: the ✓ of a marked option, the star, the expand of
@@ -2934,6 +2935,7 @@ export function BillboardExample({
         </section>
         <ExampleNext signedIn={signedIn} />
       </SessionFrame>
+      <ReportProblem />
     </div>
   )
 }

@@ -52,12 +52,15 @@ export function aVps() {
         mediafusion,
         addons = ADDON_FIXTURE,
         updates,
+        sourceMaps,
       }: {
         pushed?: boolean
         mediafusion?: MediaFusionStores
         addons?: AddonSettings
         /** The key the site signs the app's updates with (#2757). */
         updates?: string
+        /** What sealed the build's source maps (#2929). */
+        sourceMaps?: string
       } = {},
     ) => {
       const frontend = fakeFrontend(sha)
@@ -69,6 +72,7 @@ export function aVps() {
         mediafusion,
         addons,
         updates,
+        sourceMaps,
         vps: vps.vps,
         paths: vps.paths,
         say,

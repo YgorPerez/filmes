@@ -37,6 +37,7 @@ private fun manualTracks(): Tracks {
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class ManualSyncTest {
     class Screen : ViewingActivity() {
+        override val requests by lazy { offline(store) }
         companion object { private val key = KeyGenerator.getInstance("AES").generateKey() }
         override val store by lazy {
             FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") }

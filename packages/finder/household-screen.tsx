@@ -6,7 +6,7 @@ import { Children, isValidElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { ProfileAvatar } from './access'
 import { HOUSEHOLDS } from './administration'
-import { device } from './app-device'
+import { FinderDevice } from './device'
 import type { Screen } from './app-screens'
 import {
   HOUSEHOLD_PAGE,
@@ -169,8 +169,8 @@ export function householdPage(
   return (
     <HouseholdFirstPage
       {...shared}
-      origin={device.origin}
-      posters={chooser?.child ? 0 : device.television ? 8 : 4}
+      origin={FinderDevice.origin}
+      posters={chooser?.child ? 0 : FinderDevice.television ? 8 : 4}
       technical={() =>
         setScreen({ ...screen, technical: true, focus: undefined })
       }

@@ -647,6 +647,30 @@ export {
   type HouseholdAccessStatus,
   readHouseholdAccess,
 } from './households/access.ts'
+export {
+  failureReport,
+  failureReportTakesWords,
+  keepFailureReport,
+  type KeptReport,
+} from './failures/reports.ts'
+export { type FailureReport } from './failures/fields.ts'
+export {
+  failure,
+  failureNews,
+  failures,
+  setFailureState,
+  type Failure,
+  type FailureChange,
+} from './failures/failures.ts'
+export { type FailureNews, type FailureState } from './failures/join.ts'
+export { FAILURE_LACKS, type FailureLack } from './failures/words.ts'
+export {
+  failureReportChoice,
+  failureReportsLeave,
+  setFailureReportChoice,
+  type FailureNotice,
+  type FailureReportChoice,
+} from './failures/choice.ts'
 export * from './households/history.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
@@ -686,6 +710,7 @@ export {
   type PushOutcome,
   type Tally as NotificationTally,
   sendSessionInvites,
+  sendFailureNews,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
@@ -696,6 +721,7 @@ export {
   unsubscribePush,
   setPushKinds,
   dropPushSubscription,
+  type FailureNotification,
   type FilmNotification,
   type Notification,
   type NotificationKind,
