@@ -9,6 +9,7 @@ import {
   followListPage,
   followState,
   historyPage,
+  listCovers,
   listsView,
   moderationFromEngine,
   profilePage,
@@ -102,7 +103,11 @@ async function readProfile(url: URL, engine: Engine, caller: SocialCaller) {
     followState(engine, handle, caller.owner),
   ])
   if (page === 'unknown' || page === null) return answer(page)
-  const view: ProfileView = { ...page, follow }
+  const view: ProfileView = {
+    ...page,
+    follow,
+    listCovers: await listCovers(engine, page.lists),
+  }
   return reply(view)
 }
 
@@ -367,7 +372,10 @@ const BODIES: {
       ? { target, text }
       : null,
   'comentario-apagar': ({ id }) => (isText(id, 200) && id ? { id } : null),
-  'lista-criar': ({ title }) => (isText(title, 400) ? { title } : null),
+  'lista-criar': ({ title, film }) =>
+    isText(title, 400) && (film === undefined || isText(film, 32))
+      ? { title, ...(film && { film }) }
+      : null,
   'lista-salvar': listBody,
   'lista-excluir': ({ id }) =>
     isText(id, 10) && LIST_ID.test(id) ? { id } : null,
@@ -444,8 +452,8 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
     ),
   'comentario-apagar': async (engine, poster, { id }) =>
     done(await feedRun(engine, { kind: 'remove', id, back }, poster)),
-  'lista-criar': async (engine, poster, { title }) => {
-    const made = await runListCreate(engine, poster, title)
+  'lista-criar': async (engine, poster, { title, film }) => {
+    const made = await runListCreate(engine, poster, title, filmsOf(film))
     return done(made, made.exitCode === 0 ? made.output.id : undefined)
   },
   'lista-salvar': async (engine, poster, list) =>
@@ -489,6 +497,8 @@ export function runSocialAction(
   return (RUNS[action] as Run<typeof action>)(engine, poster, body as never)
 }
 
+const filmsOf = (film?: string) => ({ films: film ? [film] : [] })
+
 export async function writeTvList(
   engine: Engine,
   person: string,
@@ -498,7 +508,12 @@ export async function writeTvList(
   if (action === 'lista-criar') {
     const body = BODIES[action](data)
     if (!body) return invalid()
-    const made = await runListCreate(engine, { person }, body.title)
+    const made = await runListCreate(
+      engine,
+      { person },
+      body.title,
+      filmsOf(body.film),
+    )
     return done(made, made.exitCode === 0 ? made.output.id : undefined)
   }
   const list = listBody(data)

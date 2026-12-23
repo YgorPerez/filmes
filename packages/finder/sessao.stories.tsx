@@ -65,6 +65,90 @@ const CARDS: SessionCard[] = [
   },
 ]
 
+const NAMES = ['Iara', 'Teo', 'Você']
+
+/** A list as long as a night of three gets (#2957): twelve films, each
+ * with everyone's reasons, as Ana's own phone has them. */
+const LONG: SessionCard[] = [
+  ...FILMS.map(({ id, title, poster }) => ({ id, title, poster })),
+  {
+    id: 'tt9000501',
+    title: 'O Homem que Consertava Rádios de Ouvido',
+    poster: undefined,
+  },
+  { id: 'tt9000502', title: 'Terra de Ninguém', poster: undefined },
+  { id: 'tt9000503', title: 'Maré Baixa', poster: undefined },
+  { id: 'tt9000504', title: 'Sala 3', poster: undefined },
+  { id: 'tt9000505', title: 'O Inventário do Meu Pai', poster: undefined },
+  { id: 'tt9000506', title: 'Praia de Dentro', poster: undefined },
+  { id: 'tt9000507', title: 'Vento Leste', poster: undefined },
+  { id: 'tt9000508', title: 'A Costureira e o Mar', poster: undefined },
+  { id: 'tt9000509', title: 'Doze Estações', poster: undefined },
+  { id: 'tt9000510', title: 'Quintal', poster: undefined },
+]
+  .slice(0, 12)
+  .map(({ id, title, poster }, index) => ({
+    id,
+    title,
+    number: index + 1,
+    poster: poster ?? undefined,
+    year: 1997 + index * 2,
+    runtimeMinutes: 92 + index * 3,
+    imdbRating: 6.4 + (index % 5) / 4,
+    ...(index % 3 !== 2 && {
+      predicted: { value: 7 + (index % 3), confidence: 0.7 },
+    }),
+    ...(index === 2 && { new: true as const }),
+    reason: {
+      text: 'dirigido por Helena Prado, de quem gosta',
+      who: [NAMES[index % 3]!],
+      strength: index % 2 ? 'moderate' : 'strong',
+    },
+    why: {
+      lines: [
+        {
+          text: 'dirigido por Helena Prado, de quem gosta',
+          who: [NAMES[index % 3]!],
+          strength: index % 2 ? 'moderate' : 'strong',
+          source: 'MovieLens',
+        },
+        {
+          text: 'já viu e deu 2 estrelas',
+          who: [NAMES[(index + 1) % 3]!],
+          strength: 'weak',
+          source: 'Letterboxd de Teo',
+          against: true,
+        },
+      ],
+      withoutFact: [NAMES[(index + 2) % 3]!],
+    },
+    groupTitle: {
+      reasons: ['Passou pelas restrições da Sessão.', 'Drama · Mistério'],
+      synopsis: 'Um faroleiro recebe cartas de um navio que nunca chega.',
+      about: { imdbUrl: 'https://www.imdb.com/title/' + id + '/' },
+    },
+  }))
+
+const EDITOR: SessionView['editor'] = {
+  person: 'ana',
+  version: 1,
+  choices: ['leve', 'tenso'],
+  moods: ['leve'],
+  removed: [
+    { id: 'tt9000601', title: 'O Longo Inverno', limit: 'Até 1h50' },
+    { id: 'tt9000602', title: 'Sete Horas', limit: 'Até 1h50' },
+    { id: 'tt9000603', title: 'Rua Doze', limit: 'Já vistos' },
+  ],
+}
+
+/** On the TV nobody's taste shows: the row says what the Catálogo knows. */
+const ROOM: SessionCard[] = LONG.map((card) => ({
+  ...card,
+  why: undefined,
+  predicted: undefined,
+  reason: { text: 'Palma de Ouro em Cannes' },
+}))
+
 const invite = {
   url: 'https://finder.temestudo.cloud/participar?sessao=s-1222&chave=fixture',
   code: 'K7M2QP',
@@ -330,23 +414,102 @@ export const PhoneCorrection = {
   },
 }
 
+/** The page's words, once `text` is among them. */
+async function says(text: string) {
+  for (let i = 0; i < 50; i++) {
+    if (document.body.textContent.includes(text)) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('The page does not say: ' + text)
+}
+
+/** The button whose name starts with `start`: a film's row says it all. */
+async function row(start: string) {
+  for (let i = 0; i < 50; i++) {
+    const found = [...document.querySelectorAll('[role=button]')].find((node) =>
+      node.getAttribute('aria-label')?.startsWith(start),
+    )
+    if (found) return found
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No row ' + start)
+}
+
+const LISTED: SessionView = { ...OPEN, cards: LONG, editor: EDITOR }
+
+/** Twelve films, and at the end what the limits took out. */
+export const PhoneLong = {
+  ...phone,
+  render: () => <Sessao television={false} view={LISTED} />,
+}
+
+export const TVLong = {
+  ...tv,
+  render: () => (
+    <Sessao television view={{ ...OPEN, cards: ROOM, editor: EDITOR }} />
+  ),
+}
+
+/** One tap opens each one's reasons, with who has no Fato. */
+export const PhoneReasons = {
+  ...phone,
+  render: () => <Sessao television={false} view={LISTED} />,
+  play: async ({ userEvent }: Play) => {
+    await userEvent.click(await row('1. '))
+    await says('Por que cada um vai gostar')
+    await says('MovieLens')
+    await says('Você: sem fato sobre este filme')
+    await says('Trocar')
+  },
+}
+
+/** The room's screen opens the public facts, never a person's reasons. */
+export const TVFilm = {
+  ...tv,
+  render: () => (
+    <Sessao television view={{ ...OPEN, cards: ROOM, editor: EDITOR }} />
+  ),
+  play: async ({ userEvent }: Play) => {
+    await userEvent.click(await row('1. '))
+    await says('Por que para nós')
+    check(
+      !document.body.textContent.includes('Por que cada um'),
+      'The TV said a person’s reasons',
+    )
+  },
+}
+
+/** What the limits took out opens by limit, and one comes back. */
+export const PhoneRemoved = {
+  ...phone,
+  render: () => <Sessao television={false} view={LISTED} />,
+  play: async ({ userEvent }: Play) => {
+    marked.length = 0
+    await userEvent.click(await button('3 tirados pelos limites'))
+    await says('Já vistos')
+    const box = [...document.querySelectorAll('[role=checkbox]')].find((node) =>
+      node.textContent.includes('Sete Horas'),
+    )
+    await userEvent.click(box!)
+    await userEvent.click(await button('Enviar alterações'))
+    await says('Alterações salvas.')
+    check(marked[0]?.bringBack?.join() === 'tt9000602', 'It did not come back')
+  },
+}
+
 /** The Cartaz's Já vi: each one's Nota in stars, and the same half again
- * takes it off. */
+ * takes it off. The row says what is not sent yet. */
 export const PhoneMarks = {
   ...phone,
   render: () => (
     <Sessao
       television={false}
-      view={{
-        ...OPEN,
-        cards: CARDS.slice(0, 1),
-        editor: { person: 'ana', version: 1, choices: ['leve'], moods: [] },
-      }}
+      view={{ ...OPEN, cards: CARDS.slice(0, 1), editor: EDITOR }}
     />
   ),
   play: async ({ userEvent }: Play) => {
     marked.length = 0
-    await userEvent.click(await button('Editar o Cartaz'))
+    await userEvent.click(await row('1. '))
     await userEvent.click(await button('Iara'))
     const half = await button('4 de 5 estrelas')
     await userEvent.click(half)
@@ -355,5 +518,13 @@ export const PhoneMarks = {
     await userEvent.click(half)
     check(!isSelected(half), 'The Nota stayed')
     await userEvent.click(half)
+    await userEvent.click(await button('Voltar ao Cartaz'))
+    await says('Já vi · falta enviar')
+    await userEvent.click(await button('Enviar alterações'))
+    await says('Alterações salvas.')
+    check(
+      marked[0]?.marks[farol!.id]?.ratings['iara'] === 8,
+      'Her Já vi was not sent',
+    )
   },
 }

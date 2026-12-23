@@ -174,6 +174,7 @@ const PROFILE: ProfileView = {
     },
   },
   lists: LISTS,
+  listCovers: { tt9000601: milagres, tt9000301: null, tt9000101: farol },
   favorites: [
     {
       film: 'tt9000101',

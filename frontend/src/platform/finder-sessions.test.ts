@@ -317,6 +317,28 @@ test('Pedir filme reopens with the same visible request from words or the guide 
   ).toBe(400)
 })
 
+test('Sessões no celular: her own phone says who each reason is about, as the site’s Cartaz (#2957)', async () => {
+  const { post, read } = await brunoPhone(useFixture())
+  const { id } = (await (
+    await post('sessao-pedir', { attendees: ['bruno', 'iara'] })
+  ).json()) as { id: string }
+  const { cards } = await read(id)
+  const reasons = cards.flatMap((card) => card.why?.lines ?? [])
+  expect(reasons).toContainEqual(
+    expect.objectContaining({
+      who: expect.arrayContaining(['Você']),
+      strength: expect.stringMatching(/^(strong|moderate|weak)$/u),
+      source: expect.any(String),
+    }),
+  )
+  // In stars, as every screen writes a Nota (#2966).
+  expect(reasons.map((line) => line.text).join(' ')).not.toMatch(/ de 10 /u)
+  const reasoned = cards.filter((card) => card.reason)
+  expect(reasoned.length).toBeGreaterThan(0)
+  for (const { why, reason } of reasoned)
+    expect(why?.lines).toContainEqual(reason)
+})
+
 test('Cartaz retries an interrupted edit, keeps positions and records only the named Já vi (#2359)', async () => {
   const { engine, post, read } = await brunoPhone(useFixture())
   const { id: session } = (await (

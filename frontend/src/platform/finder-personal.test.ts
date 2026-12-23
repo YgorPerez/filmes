@@ -1265,7 +1265,7 @@ test('a lost create response reopens the same private list and a stale delete sh
   const edit = {
     person: 'bruno',
     id: crypto.randomUUID(),
-    ...newList('Na viagem'),
+    ...newList('Na viagem', 'tt9000102'),
   }
   const send = async (body: unknown) =>
     (await (await act(ask, 'editar', body)).json()) as Answer
@@ -1279,6 +1279,8 @@ test('a lost create response reopens the same private list and a stale delete sh
       ).json()) as ListView
     ).list
   const list = await open()
+  // Made from a card's sheet, it starts with the card's title (#2986).
+  expect(list.items).toMatchObject([{ film: 'tt9000102', note: null }])
   const remove = {
     id: crypto.randomUUID(),
     person: 'bruno',

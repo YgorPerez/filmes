@@ -11,6 +11,8 @@ import { cardActions } from './home'
 import type { ViewNode } from './native-refs'
 import { useColors } from './palette'
 import { PlayLabel } from './play-action'
+import { NEW_LIST } from './list-card'
+import { NewListForm } from './new-list'
 import type { Film } from './screens'
 import { StarScale } from './star-scale'
 import { theme } from './theme'
@@ -177,10 +179,41 @@ function Options({
   const actions = cardActions(film, row)
   const undo = marks?.undo(film)
   const { busy, notice, say } = useSay()
+  const [listing, setListing] = useState(false)
   const leave = (go: () => void) => () => {
     close()
     go()
   }
+  const { newList } = marks ?? {}
+  if (listing && newList)
+    return (
+      <ScrollView
+        className="grow-0"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="gap-3 p-4"
+      >
+        <Text accessibilityRole="header" className="text-title-m text-fg">
+          {NEW_LIST.title}
+        </Text>
+        <NewListForm
+          hint={NEW_LIST.starts(film.title)}
+          television={tv}
+          create={async (title) => {
+            const made = await newList(film, title)
+            setListing(false)
+            say(() => Promise.resolve(made))
+          }}
+        />
+        <Button
+          variant="quiet"
+          focusable
+          className="items-center"
+          onPress={() => setListing(false)}
+        >
+          <Text>{NEW_LIST.back}</Text>
+        </Button>
+      </ScrollView>
+    )
   return (
     <ScrollView className="grow-0" contentContainerClassName="gap-3 p-4">
       {/* Desfazer comes and goes here without moving what she is on. */}
@@ -216,6 +249,7 @@ function Options({
           busy={busy}
           say={say}
           first={tv && !actions.play}
+          newList={newList && (() => setListing(true))}
         />
       )}
       <Text
@@ -269,6 +303,7 @@ function Marks({
   busy,
   say,
   first,
+  newList,
 }: {
   film: Film
   row: string
@@ -277,6 +312,8 @@ function Marks({
   say: (send: () => Promise<string>) => void
   /** The remote starts on Já vi. */
   first: boolean
+  /** Opens the form of a new Lista with it. */
+  newList?: () => void
 }) {
   const seen = film.seen ?? null
   const listed = marks.listed(film, row)
@@ -312,6 +349,11 @@ function Marks({
           onPress={() => say(() => marks.list(film, !listed))}
         >
           <Text>{(listed ? '✓ ' : '') + CARD_MENU.list}</Text>
+        </Button>
+      )}
+      {newList && (
+        <Button focusable onPress={newList}>
+          <Text>{NEW_LIST.fromCard}</Text>
         </Button>
       )}
     </>

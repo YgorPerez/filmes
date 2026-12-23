@@ -149,6 +149,12 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card).not.toHaveProperty('predicted')
     expect(card).not.toHaveProperty('seen')
     expect(card).not.toHaveProperty('lines')
+    // The room's row says what anyone may read: no one's taste (#2957).
+    expect(card).not.toHaveProperty('why')
+    expect(Object.keys(card.reason ?? { text: '' })).toEqual(['text'])
+    expect(card.groupTitle?.reasons.join(' · ')).toContain(
+      card.reason?.text ?? '',
+    )
     expect(card.groupTitle?.reasons).toContain(
       'Passou pelas restrições da Sessão.',
     )
@@ -159,6 +165,7 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card.groupTitle).not.toHaveProperty('you')
     expect(card.groupTitle).not.toHaveProperty('lines')
   }
+  expect(view.cards.some((card) => card.reason)).toBe(true)
   expect(view.invite?.code).toMatch(/^[A-Z2-9]{6}$/)
   expect(view.invite?.url).toContain('/participar?')
   expect(await read({ session, revision: view.revision })).toEqual({

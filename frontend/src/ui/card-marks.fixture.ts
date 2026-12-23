@@ -9,5 +9,6 @@ export const STORY_SENDS: CardSends = {
   undo: async () => ({ mark: null, undo: [] }),
   unsee: async () => ({ due: Date.now() + 10_000 }),
   restore: async () => ({}),
+  newList: async () => ({}),
   list: async (_, on) => ({ watchlist: on ? 'filmes' : null }),
 }

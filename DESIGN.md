@@ -354,7 +354,7 @@ Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e 
 
 ### Lista de lugares: `fold-row.tsx`
 
-O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas, Listas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
+O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
 
 ### Tela: `page-head.tsx`
 
@@ -394,11 +394,15 @@ Abaixo dele, a pergunta e "Pedir filme" ficam numa linha só, também a 360px: s
 
 Um cartão em `raised` por Sessão, inteiro um toque, sem botão dentro (#2981): pôsteres de 56px à esquerda, um quando há filme e três quando ainda não há, e ao lado o título (o filme, ou quem estava), o dia em caption e as estrelas de cada um. Uma coluna no celular, duas a partir de 900px e na TV. O aviso das que faltam contar é uma linha de 44px em `brand-tint` no site e um `ListRow` no app, entre o título e a lista; sem nenhuma, não existe. As três telas desenham a mesma linha (`SessionRow`, `packages/finder/session-list.ts`; no app, `session-rows.tsx`).
 
+### Cartão de Lista: `list-card.tsx`
+
+As capas dos 4 primeiros filmes lado a lado, de borda a borda do cartão, e embaixo o nome (até duas linhas) e a contagem (#2986). O lugar do filme que a Lista ainda não tem fica vazio, em sunken, para todo cartão ter a mesma altura. Um por linha no celular, dois a partir de 560px e na TV. No app é o `ListCard` de `personal-lists.tsx`; o que os dois dizem está em `packages/finder/list-card.ts`.
+
 ### Card do Finder e menu de opções
 
 O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` envolve o link e põe o ⋯ na legenda, ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card dentro dele recebe `menu`, que guarda o lugar dos pontos no título. Na TV, o alvo passa um pouco do pé do card: é assim que o controle o acha ao descer.
 
-O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Ver detalhes e as ações da fileira. Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
+O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Pôr numa nova Lista (que troca as opções pelo formulário de Listas, #2986), Ver detalhes e as ações da fileira. Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
@@ -441,6 +445,10 @@ O que uma Pessoa viu perto (#2960): o nome e a conta em title-s, os dias numa li
 ### Linha do filme: `film-header.tsx`
 
 Para listas: capa pequena, título, fatos e a primeira razão; à direita, a nota prevista ou uma ação.
+
+### Linha do Cartaz: `billboard.tsx`, `cartaz-list.tsx`
+
+A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e um motivo em duas linhas no máximo, com os pontos da Força. Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). O que os limites tiraram é uma linha só depois da lista.
 
 ### Cabeçalho do filme: `film-header.tsx`
 

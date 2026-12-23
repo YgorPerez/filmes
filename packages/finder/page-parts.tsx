@@ -2,7 +2,7 @@
 // the title, a section's title and a list's row, on React Native Reusables'
 // Button and Text (ADR 0016). The site's are `screen-header.tsx`,
 // `panel.tsx` and `link-list.tsx`.
-import { Children, type ReactNode, type Ref } from 'react'
+import { Children, isValidElement, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { cn } from './cn'
@@ -137,7 +137,8 @@ export function RowGroup({ children }: { children: ReactNode }) {
     <View className="overflow-hidden rounded-md border border-line bg-raised">
       {Children.toArray(children).map((row, index) => (
         <View
-          key={index}
+          // The row's own key: a list that reorders keeps what it has open.
+          key={isValidElement(row) ? row.key : index}
           className={cn('p-[3px]', index > 0 && 'border-t border-line')}
         >
           {row}

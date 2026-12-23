@@ -4,6 +4,7 @@
 // her Já vi and the list of hers it is on (#2841).
 import { useEffect, useMemo, useState } from 'react'
 import { CARD_MENU, importedFrom } from './card-menu-words'
+import { NEW_LIST } from './list-card'
 import type { finderClient, Profile } from './client'
 import type { Film } from './screens'
 import type { SeenMark } from './title-card'
@@ -14,7 +15,7 @@ const LIST_ROW = 'da-sua-lista'
 
 type Client = Pick<
   ReturnType<typeof finderClient>,
-  'rateTitle' | 'seenTitle' | 'unseeTitle' | 'titleAction'
+  'rateTitle' | 'seenTitle' | 'unseeTitle' | 'titleAction' | 'createList'
 >
 
 /** What she marked (`seen: null` is Não vi), and what the card said before
@@ -36,6 +37,9 @@ export type CardMarks = {
   listed: (film: Film, row: string) => boolean
   /** Puts it on her list, or takes it off; answers with what the site says. */
   list: (film: Film, on: boolean) => Promise<string>
+  /** Puts it in a new Lista of hers (#2986); none for a child, who has no
+   * Conta to keep it. Answers with what it did. */
+  newList?: (film: Film, title: string) => Promise<string>
   /** A Nota, Já vi without one, or Não vi (null). */
   see: (film: Film, said: SeenMark | null) => Promise<string>
   /** Brings back what a Não vi took; none once it cannot. */
@@ -119,6 +123,12 @@ export function useCardMarks(
         mark(film.id, () => ({ listed, from: film.watchlist }))
         return notice
       },
+      ...(!profile.child && {
+        newList: async (film: Film, title: string) => {
+          await client.createList(person, title, film.id)
+          return NEW_LIST.made(title)
+        },
+      }),
       see: (film, said) =>
         ask(film, () =>
           said === null

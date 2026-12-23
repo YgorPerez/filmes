@@ -171,16 +171,7 @@ export const FILM_LIST = {
 } as const
 
 export const MY_LISTS_COPY = {
-  title: 'Suas Listas',
-  lead: 'Filmes em ordem ou não, com um comentário seu em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
-  empty: 'Você ainda não tem nenhuma Lista.',
-  emptyHint: 'Crie uma acima com um título.',
-  create: {
-    title: 'Nova Lista',
-    label: 'Título',
-    submit: 'Criar Lista',
-    lead: 'Ela começa privada. Deixe pública quando estiver pronta.',
-  },
+  title: 'Listas',
   done: {
     criada: 'Lista criada.',
     salva: 'Lista salva.',
@@ -200,7 +191,7 @@ export const MY_LISTS_COPY = {
 } as const
 
 export const LIST_EDITOR = {
-  back: 'Suas Listas',
+  back: 'Listas',
   title: 'Editar Lista',
   about: 'Sobre a Lista',
   fields: {
