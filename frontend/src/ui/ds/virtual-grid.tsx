@@ -139,14 +139,15 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
 }
 
 /** What the grid draws: the rows near the screen, the whole height, and
- * the last row on screen (-1 for none). */
+ * the first and the last row on screen (-1 for none). */
 type Rows = {
   readonly drawn: ReadonlyArray<VirtualItem>
   readonly total: number
+  readonly top: number
   readonly seen: number
 }
 
-const NO_ROWS: Rows = { drawn: [], total: 0, seen: -1 }
+const NO_ROWS: Rows = { drawn: [], total: 0, top: -1, seen: -1 }
 
 type RowOptions = {
   readonly count: number
@@ -212,13 +213,15 @@ class WindowRows {
   readonly read = (): Rows => {
     const drawn = this.virtualizer.getVirtualItems()
     const total = this.virtualizer.getTotalSize()
+    const top = this.virtualizer.range?.startIndex ?? -1
     const seen = this.virtualizer.range?.endIndex ?? -1
     if (
       drawn !== this.rows.drawn ||
       total !== this.rows.total ||
+      top !== this.rows.top ||
       seen !== this.rows.seen
     )
-      this.rows = { drawn, total, seen }
+      this.rows = { drawn, total, top, seen }
     return this.rows
   }
 }
@@ -261,23 +264,12 @@ function useHeldRow(
   }, [list, count, startOf])
 }
 
-export function VirtualGrid<T>({
-  items,
-  keyOf,
-  renderItem,
-  columns,
-  estimateRow,
-  onEnd,
-  label,
-  className,
-  itemClassName,
-  itemId,
-  ordered = false,
-}: {
+type VirtualGridProps<T> = {
   items: ReadonlyArray<T>
   keyOf: (item: T) => string
-  /** What goes in the item's `<li>`. */
-  renderItem: (item: T, index: number) => ReactNode
+  /** What goes in the item's `<li>`; `near`, when its row is by the screen:
+   * more are drawn, up to the whole tail, than are worth reading for. */
+  renderItem: (item: T, index: number, near: boolean) => ReactNode
   columns: GridColumns
   /** A row's height before it is measured, in px. */
   estimateRow: number | (() => number)
@@ -291,14 +283,31 @@ export function VirtualGrid<T>({
   itemId?: (index: number, item: T) => string
   /** An `<ol>`: the order of the items is what the list says. */
   ordered?: boolean
-}) {
+}
+
+/** Whether a row is on the screen or a few rows from it. */
+const nearTo =
+  ({ top, seen }: Rows) =>
+  (row: number) =>
+    top >= 0 && row >= top - OVERSCAN && row <= seen + OVERSCAN
+
+/** Which items of `length` the grid `list` draws, from `from` up to `to`,
+ * between the paddings that stand for the others. */
+function useDrawnItems(
+  list: RefObject<HTMLElement | null>,
+  length: number,
+  {
+    columns,
+    estimateRow,
+    onEnd,
+  }: Pick<VirtualGridProps<never>, 'columns' | 'estimateRow' | 'onEnd'>,
+) {
   const hydrated = useHydrated()
   const count = useColumns(columns)
-  const list = useRef<HTMLUListElement & HTMLOListElement>(null)
   const place = useListPlace(list)
-  const rows = Math.ceil(items.length / count)
+  const rows = Math.ceil(length / count)
   const {
-    rows: virtual,
+    rows: read,
     measure,
     startOf,
   } = useWindowRows({
@@ -316,24 +325,53 @@ export function VirtualGrid<T>({
     enabled: hydrated,
   })
   useHeldRow(list, count, startOf)
-  const drawn = hydrated ? virtual.drawn : []
-  const seen = hydrated ? virtual.seen : -1
+  const virtual = hydrated ? read : NO_ROWS
+  const { drawn, seen } = virtual
   useEffect(() => {
     if (rows > 0 && seen >= rows - END_ROWS) onEnd?.()
   }, [seen, rows, onEnd])
   const first = drawn[0]
   const last = drawn.at(-1)
   const [from, to] =
-    hydrated && first && last
+    first && last
       ? [first.index * count, (last.index + 1) * count]
-      : [0, items.length]
+      : [0, length]
   const padding =
-    hydrated && first && last
+    first && last
       ? {
           paddingTop: first.start - place.top,
           paddingBottom: Math.max(virtual.total - (last.end - place.top), 0),
         }
       : undefined
+  return {
+    count,
+    from,
+    to,
+    padding,
+    isNear: nearTo(virtual),
+    measure: hydrated ? measure : undefined,
+  }
+}
+
+export function VirtualGrid<T>({
+  items,
+  keyOf,
+  renderItem,
+  columns,
+  estimateRow,
+  onEnd,
+  label,
+  className,
+  itemClassName,
+  itemId,
+  ordered = false,
+}: VirtualGridProps<T>) {
+  const list = useRef<HTMLUListElement & HTMLOListElement>(null)
+  const { count, from, to, padding, isNear, measure } = useDrawnItems(
+    list,
+    items.length,
+    { columns, estimateRow, onEnd },
+  )
   const List = ordered ? 'ol' : 'ul'
   return (
     <List
@@ -353,10 +391,10 @@ export function VirtualGrid<T>({
             // Every item says its row: one that started a row before the
             // columns changed is still measured, as tall as its new row.
             data-index={Math.floor(index / count)}
-            ref={rowStart && hydrated ? measure : undefined}
+            ref={rowStart ? measure : undefined}
             className={cx('min-w-0', itemClassName)}
           >
-            {renderItem(item, index)}
+            {renderItem(item, index, isNear(Math.floor(index / count)))}
           </li>
         )
       })}
