@@ -47,7 +47,7 @@ export function FailureNotice({
     failureReports(request, person, { notice: 'closed' }).catch(() => undefined)
   }
   return (
-    <View className="gap-2 self-stretch rounded-md bg-sunken p-4">
+    <View className="my-2 gap-2 self-stretch rounded-md bg-sunken p-4">
       <Text className={body}>
         A Política de privacidade mudou: quando algo falha, o Finder manda um
         relatório para a gente consertar, com o título e o arquivo que você via.
@@ -83,7 +83,6 @@ export function FailureReportsScreen({
   const [reports, show] = useState<FailureReports | null>()
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [tries, retry] = useState(0)
   useEffect(() => {
     let current = true
     failureReports(request, person).then(
@@ -93,7 +92,7 @@ export function FailureReportsScreen({
     return () => {
       current = false
     }
-  }, [person, request, tries])
+  }, [person, request])
   const change = (automatic: boolean) => {
     if (busy) return
     setBusy(true)
@@ -138,7 +137,9 @@ export function FailureReportsScreen({
             <Choice
               onPress={() => {
                 setFailed(false)
-                retry(tries + 1)
+                failureReports(request, person).then(show, () =>
+                  setFailed(true),
+                )
               }}
             >
               <Text className={label}>Tentar novamente</Text>

@@ -1216,7 +1216,7 @@ async function watchersOf(
   request: Request,
   { owner, device }: Exclude<Awaited<ReturnType<typeof senderOf>>, Response>,
   said: unknown,
-) {
+): Promise<Parameters<typeof reportsLeave>[0]> {
   const watchers = Array.isArray(said)
     ? said
         .slice(0, 20)
