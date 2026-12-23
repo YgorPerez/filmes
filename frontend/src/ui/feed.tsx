@@ -659,7 +659,7 @@ export function WatchTile({
 }
 
 const ANSWER =
-  'inline-flex min-h-touch min-w-touch cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
+  'inline-flex min-h-control min-w-control cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
 
 /** The heart, given here, and the balloon, which opens the comments on the item's page (#2960), each with its count. */
 function Answers({
@@ -689,7 +689,7 @@ function Answers({
   return (
     <div className="flex flex-wrap items-center">
       {hearted === undefined ? (
-        <p className="inline-flex min-h-touch min-w-touch items-center gap-1.5 text-caption text-fg-2 tabular-nums">
+        <p className="inline-flex min-h-control min-w-control items-center gap-1.5 text-caption text-fg-2 tabular-nums">
           {heart}
           <span className="sr-only">{FEED_ITEM.hearts(hearts)}</span>
         </p>
@@ -1006,7 +1006,7 @@ const FOOTER_LINKS = [
 ] as const
 
 const FOOTER_LINK =
-  'inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink'
+  'inline-flex min-h-control items-center text-fg-2 underline underline-offset-3 hover:text-fg'
 
 /** The page's column, so the footer shares its left edge: `page` the
  * 720px of the Session link's pages (#1037), `card` the 464px of
@@ -1029,18 +1029,18 @@ export function SiteFooter({
   still?: boolean
 }) {
   return (
-    <footer className="mt-auto border-t border-rule">
+    <footer className="mt-auto border-t border-line">
       <div
-        className={`mx-auto flex flex-col px-2xl py-md text-meta ${WIDTHS[width]}`}
+        className={`mx-auto flex flex-col px-4 py-2.5 text-caption ${WIDTHS[width]}`}
       >
-        <p className="flex flex-wrap gap-x-lg">
+        <p className="flex flex-wrap gap-x-3">
           {FOOTER_LINKS.map(([href, label]) => (
             <AppLink key={href} href={href} className={FOOTER_LINK}>
               {label}
             </AppLink>
           ))}
         </p>
-        <p className="flex flex-wrap items-center gap-x-xs text-ink-2">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-fg-2">
           Privacidade:
           <a href={`mailto:${PRIVACY_EMAIL}`} className={FOOTER_LINK}>
             {PRIVACY_EMAIL}

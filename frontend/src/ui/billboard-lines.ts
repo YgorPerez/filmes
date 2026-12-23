@@ -413,7 +413,7 @@ export const redoneSince = (billboard: Billboard, since?: number): Redone => {
   }
 }
 
-// The request on the Cartaz's shelf label: what the Dono asked for. The engine's reading (`request.parts`) also carries the
+// The request on the Cartaz's request line: what the Dono asked for. The engine's reading (`request.parts`) also carries the
 // IMDb floor, which holds for every Recomendação (docs/decisions/recommendation.md, Nota mínima): it is no limit of this
 // night, so the label and the empty Cartaz leave it out (#277). A Nota mínima she asked is hers, and the label says it (#1092).
 
@@ -808,7 +808,7 @@ export const SESSIONS = {
     sentenceNothing: 'Não consegui tirar nada da sua frase para o pedido.',
     sentenceLeftOut: (words: readonly string[]) =>
       `Deixei ${quoted(words)} de fora.`,
-    /** A told Session opens with what they saw (#272); plain words, no tape jargon (#1043). */
+    /** A told Session opens with what they saw (#272); plain words (#1043). */
     returned: 'Sessão contada',
     returnedNothing: 'Não viram nada da prateleira.',
     /** The chosen film the Catálogo does not have (#1034). */

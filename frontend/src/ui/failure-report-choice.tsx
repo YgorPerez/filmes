@@ -125,7 +125,7 @@ export function FailureReportSwitch({
       {on === undefined ? (
         <Alert>Não deu para ler esta escolha agora. Recarregue a página.</Alert>
       ) : (
-        <div className="flex items-center gap-lg">
+        <div className="flex items-center gap-3">
           <Switch
             aria-label="Mandar relatórios de falha sozinho"
             checked={on}

@@ -14,7 +14,7 @@ const foldSectionMeta = {
     title: 'Serviços',
     summary: 'Netflix, Globoplay',
     children: (
-      <p className="text-meta text-ink-2">Os streamings que a Casa tem.</p>
+      <p className="text-caption text-fg-2">Os streamings que a Casa tem.</p>
     ),
   },
   decorators: [

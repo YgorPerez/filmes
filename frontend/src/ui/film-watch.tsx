@@ -253,7 +253,7 @@ export function AfterFilm(props: FilmPlayerProps) {
   }
   if (status === 'saved') return <p role="status">Resposta gravada.</p>
   return (
-    <section className="grid gap-sm">
+    <section className="grid gap-2">
       <p>{details?.title}</p>
       {responseSession ? (
         <a

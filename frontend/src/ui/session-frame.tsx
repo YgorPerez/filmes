@@ -29,14 +29,11 @@ import { GROUP_PICK, PAIRWISE } from './request-summary'
 import { voteLabel } from '@filmes/finder/session-view'
 import { sharedChoice, VOTES, SIDE, type Vote, type Cue } from './vote-sides'
 
-// The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md), with the props of the Locadora's kit pieces
-// they replace there (the price sticker, the state stickers, the tape, the shelf label and the hand note), so the
-// Cartaz, the Link da Sessão and its swipe read the same way and the other tabs keep theirs until they move. Flat, no
-// turn, no sticker colour: a state is a word on a chip, and only what the app thinks of a film (novo, escolha do app)
+// The marks of the Hoje screens (#991, DESIGN.md), shared by the Cartaz, the Link da Sessão and its swipe: a state is a word on a chip, and only what the app thinks of a film (novo, escolha do app)
 // wears the aisle light.
 
 /** The film's number in the list: a small outlined square, tabular. */
-export function PriceSticker({
+export function FilmNumber({
   children,
   compact = false,
   className = '',
@@ -72,7 +69,7 @@ const KINDS = {
 } as const
 
 /** A state word on the cover: novo, trocar, sim, já vi, escolha do app. */
-export function Sticker({
+export function StateBadge({
   kind,
   children,
   className = '',
@@ -95,14 +92,14 @@ export function Sticker({
 }
 
 /** The word on the novo seal. */
-const NEW_STICKER = 'novo'
+const NEW_WORD = 'novo'
 
 /** Novo, on any film that came in (#380). */
-export function NewSticker({ className = '' }: { className?: string }) {
+export function NewBadge({ className = '' }: { className?: string }) {
   return (
-    <Sticker kind="new" className={className}>
-      {NEW_STICKER}
-    </Sticker>
+    <StateBadge kind="new" className={className}>
+      {NEW_WORD}
+    </StateBadge>
   )
 }
 
@@ -166,7 +163,7 @@ export function SessionCover({
 /** The night's request in words, one line of facts ("Vocês dois · até
  * 2h05 · leve"); `label` is what a screen reader hears. Then what the
  * Dono said and what she added, each a quote of her own. */
-export function ShelfLabel({
+export function NightRequest({
   items,
   label,
   note,
@@ -179,8 +176,6 @@ export function ShelfLabel({
   label?: string
   note?: string | null
   added?: readonly string[]
-  /** The kit's size switch; one size here. */
-  compact?: boolean | 'narrow'
   /** One line, cut with an ellipsis. */
   single?: boolean
   /** A short word beside the line: the version ("v2"). */
@@ -206,7 +201,7 @@ export function ShelfLabel({
         {tag && <span className="shrink-0 text-caption text-fg-2">{tag}</span>}
         {after}
       </div>
-      {note && <HandNote>{note}</HandNote>}
+      {note && <RequestNote>{note}</RequestNote>}
       <AddedNotes added={added.filter((words) => !echoes(words, items))} />
     </div>
   )
@@ -233,7 +228,7 @@ export function AddedNotes({
       {!folded && <Annotation words={last} />}
       {earlier.length > 0 && (
         <details className="max-w-full">
-          <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-control cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
             {EARLIER_ADDITIONS}
           </summary>
           <div className="flex flex-col items-start gap-2 pb-2">
@@ -254,13 +249,7 @@ function Annotation({ words }: { words: string }) {
 }
 
 /** What the Dono wrote, as she wrote it, on the sunken tone. */
-function HandNote({
-  children,
-}: {
-  children: string
-  compact?: boolean | 'narrow'
-  tilt?: 'left' | 'right'
-}) {
+function RequestNote({ children }: { children: string }) {
   return (
     <p className="rounded-md bg-sunken px-3 py-2 text-body-m text-pretty text-fg">
       {children}
@@ -375,7 +364,7 @@ export function NewSessionLink({
   quiet = false,
 }: {
   children: ReactNode
-  /** An outline, for a screen that already has its orange button (#272). */
+  /** An outline, for a screen that already has its velvet button (#272). */
   quiet?: boolean
 }) {
   return (
@@ -442,7 +431,7 @@ export function PairwiseAnswers({
   return (
     <section
       aria-labelledby="perguntas-par-a-par"
-      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4"
     >
       <h2 id="perguntas-par-a-par" className="text-title-m">
         {owner.title}
@@ -457,12 +446,12 @@ export function PairwiseAnswers({
           action={action}
           onSubmit={post?.onSubmit}
           aria-label={hers.name}
-          className="flex flex-col gap-sm"
+          className="flex flex-col gap-2"
         >
           <h3 className="font-bold">{hers.name}</h3>
           <WaitingList waiting={hers} />
 
-          <div className="flex flex-wrap gap-sm">
+          <div className="flex flex-wrap gap-2">
             <SessionButton
               type="submit"
               name="decisao"
@@ -521,12 +510,12 @@ export function SwipeTint({
  * leaves to the right, NÃO on the right, the two "vi" in the middle,
  * away from the edge the card leaves by. */
 const STAMP_PLACE: Readonly<Record<Vote, string>> = {
-  want: 'top-2xl left-2xl',
-  yes: 'top-2xl left-2xl',
-  no: 'top-2xl right-2xl',
-  never: 'top-2xl right-2xl',
+  want: 'top-4 left-4',
+  yes: 'top-4 left-4',
+  no: 'top-4 right-4',
+  never: 'top-4 right-4',
   like: 'top-1/3 left-1/2 -translate-x-1/2',
-  dislike: 'top-2xl left-1/2 -translate-x-1/2',
+  dislike: 'top-4 left-1/2 -translate-x-1/2',
 }
 
 /** The stamp of the answer the card goes toward, faint where it shows and

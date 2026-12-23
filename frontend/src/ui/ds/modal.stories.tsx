@@ -75,7 +75,7 @@ export const ModalCover: ModalStory = {
     ...modalMeta.args,
     look: 'cover',
     children: (
-      <div className="flex flex-col gap-lg">{modalMeta.args.children}</div>
+      <div className="flex flex-col gap-3">{modalMeta.args.children}</div>
     ),
   },
 }

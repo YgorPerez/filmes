@@ -64,7 +64,7 @@ function ComboboxItem({ className, ...props }: ComboboxPrimitive.Item.Props) {
     <ComboboxPrimitive.Item
       data-slot="combobox-item"
       className={cn(
-        'flex min-h-11 cursor-pointer items-center border-line px-lg py-xs outline-none select-none not-first:border-t hover:bg-sunken data-highlighted:bg-sunken',
+        'flex min-h-11 cursor-pointer items-center border-line px-3 py-1.5 outline-none select-none not-first:border-t hover:bg-sunken data-highlighted:bg-sunken',
         String(className ?? ''),
       )}
       {...props}

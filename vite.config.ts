@@ -92,13 +92,13 @@ export default defineConfig({
       './frontend/lint/no-vi-waitfor-in-screens.ts',
       './frontend/lint/no-bare-mkdtemp.ts',
       // The design system: Tailwind classes against the theme in
-      // `frontend/src/ui/tokens.css` and the components in `src/ui/shadcn/`,
+      // `frontend/src/ui/ds/tokens.css` and the components in `src/ui/shadcn/`,
       // found through `frontend/components.json`.
       '@shadcn/lint',
     ],
     settings: {
       shadcn: {
-        note: 'The tokens and components are in DESIGN.md; the theme is frontend/src/ui/tokens.css.',
+        note: 'The tokens and components are in DESIGN.md; the theme is frontend/src/ui/ds/tokens.css.',
       },
     },
     rules: {

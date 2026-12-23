@@ -26,7 +26,7 @@ export function ApprovalForm({
       : 'Administrar no aparelho'
   return (
     <details>
-      <summary className="cursor-pointer py-sm underline">
+      <summary className="cursor-pointer py-2 underline">
         {label} {id.slice(-4).toUpperCase()}
       </summary>
       <form
@@ -60,7 +60,7 @@ export function ApprovalForm({
         action="/api/tv/aprovar"
 
         method="post"
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-2.5"
       >
         <p>Confirmar Conta de @{holder}</p>
         {keeper && personal ? (
@@ -92,7 +92,7 @@ export function ApprovalForm({
         )}
         <input type="hidden" name="device" value={id} />
         <input type="hidden" name="household" value={slug} />
-        <label className="flex flex-col gap-xs">
+        <label className="flex flex-col gap-1.5">
           {personal ? 'Código da Conta' : 'Código de administração'}
           <input
             name="code"

@@ -307,7 +307,7 @@ const hintMeta = {
   args: { label: LABEL, hint: HINT, children: 'Bruno' },
   decorators: [
     (HintStory) => (
-      <p className="mt-2xl text-meta text-ink-2">
+      <p className="mt-4 text-caption text-fg-2">
         previsto · <HintStory /> 8,3
       </p>
     ),

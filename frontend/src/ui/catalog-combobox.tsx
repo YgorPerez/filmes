@@ -25,7 +25,7 @@ import { Alert } from './ds/notice'
 // tape, its title (the Brazilian one, the year and the original when it differs), and the directors and the votes; a
 // name, its roles. Never the raw id.
 
-/** The tape's width: a phone row of 44px holds it. */
+/** The cover's width: a phone row of 44px holds it. */
 const TAPE = 'w-10'
 
 export function SearchResultRow({
@@ -35,7 +35,7 @@ export function SearchResultRow({
   below,
 }: {
   item: SearchItem
-  /** A film's poster, once known; without it, the title written on the tape. */
+  /** A film's poster, once known; without it, the title written in its place. */
   poster?: string | null
   /** What the row says after the meta: her Nota, "Na lista". */
   aside?: ReactNode
@@ -44,7 +44,7 @@ export function SearchResultRow({
   below?: ReactNode
 }) {
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-md">
+    <span className="flex min-w-0 flex-1 items-center gap-2.5">
       {item.film && (
         <FilmCover
           small
@@ -62,13 +62,13 @@ export function SearchResultRow({
           titleClassName="font-semibold"
         />
         {(item.meta !== '' || aside) && (
-          <span className="text-meta text-ink-2">
+          <span className="text-caption text-fg-2">
             {item.meta}
             {item.meta !== '' && aside ? ' · ' : null}
             {aside}
           </span>
         )}
-        {below && <span className="text-meta text-fg">{below}</span>}
+        {below && <span className="text-caption text-fg">{below}</span>}
       </span>
     </span>
   )
@@ -111,7 +111,7 @@ function Status({
     // The count is for a screen reader: the list itself shows the films.
     <p
       role="status"
-      className={count === 0 ? 'text-meta text-ink-2' : 'sr-only'}
+      className={count === 0 ? 'text-caption text-fg-2' : 'sr-only'}
     >
       {count === 0 ? CATALOG_SEARCH.none : CATALOG_SEARCH.count(count)}
     </p>
@@ -151,7 +151,7 @@ type ComboboxProps<T> = {
 /** Why the field was refused, under it. */
 function FieldError({ id, text }: { id: string; text: string }) {
   return (
-    <span id={id} className="flex items-start gap-2xs text-meta text-ink">
+    <span id={id} className="flex items-start gap-1 text-caption text-fg">
       <InlineIcon name="alert" className="mt-px size-4 shrink-0" />
       {text}
     </span>
@@ -275,7 +275,7 @@ function ClearButton({
           event.currentTarget.parentElement?.querySelector('input') ?? null,
         )
       }
-      className="absolute top-0 right-0 grid size-touch cursor-pointer place-items-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+      className="absolute top-0 right-0 grid size-control cursor-pointer place-items-center rounded-md text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
     >
       <InlineIcon name="close" className="size-5" />
     </button>
@@ -297,13 +297,13 @@ function FieldName({
     <label
       id={`${field}-label`}
       htmlFor={field}
-      className="font-display text-field-label"
+      className="text-control-s leading-snug"
     >
       {label}
       {hint && (
         <>
           {' '}
-          <span className="font-body font-normal text-ink-2">{hint}</span>
+          <span className="font-normal text-fg-2">{hint}</span>
         </>
       )}
     </label>
@@ -354,7 +354,7 @@ export function CatalogCombobox<T>({
     options.filter((o) => o.item.film).map((o) => o.item.key),
   )
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <FieldName field={field} label={label} hint={hint} />
       <span className="relative flex">
         <InlineIcon name="search" className={SEARCH_LENS} />
@@ -397,7 +397,7 @@ export function CatalogCombobox<T>({
         {searching && (
           <span
             role="status"
-            className="pointer-events-none absolute top-1/2 right-12 -translate-y-1/2 text-meta text-ink-2"
+            className="pointer-events-none absolute top-1/2 right-12 -translate-y-1/2 text-caption text-fg-2"
           >
             {CATALOG_SEARCH.searching}
           </span>

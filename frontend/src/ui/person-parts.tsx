@@ -202,7 +202,7 @@ export function ActionForm({
         else onSubmit(event)
       }}
       onInput={() => setProblem(null)}
-      className={className ?? 'flex flex-col gap-xl'}
+      className={className ?? 'flex flex-col gap-3.5'}
     >
       {shown && (
         <div ref={alert} className="basis-full">
@@ -251,11 +251,11 @@ export function RemoveForm({
       values={{ tipo: what, id: id }}
       slug={slug}
       action="remover"
-      className="flex shrink-0 flex-wrap gap-xs"
+      className="flex shrink-0 flex-wrap gap-1.5"
       busy={PERSON.removing}
     >
       {asking && (
-        <p className="basis-full text-meta text-ink-2">
+        <p className="basis-full text-body-m text-fg-2">
           {PERSON.removeWarning}
         </p>
       )}
@@ -413,19 +413,19 @@ export function Disclosure({
     <details
       id={id}
       open={open}
-      className="scroll-mt-2xl rounded-field border border-rule"
+      className="scroll-mt-4 rounded-md border border-line"
     >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         {/* The drawn chevron, turned up while open: the fold's state not by colour.
          * Only its own fold turns it: a group variant would match any open
          * fold around this one too. */}
         <Icon
           name="chevron"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
+          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
-      <div className="border-t border-rule p-xl">{children}</div>
+      <div className="border-t border-line p-3.5">{children}</div>
     </details>
   )
 }

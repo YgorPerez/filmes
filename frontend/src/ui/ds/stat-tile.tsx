@@ -49,7 +49,7 @@ export function ChartTable({
   // width under it, and would push the page sideways.
   return (
     <div className={visible ? '' : 'sr-only'}>
-      <table className="text-meta text-ink [&_td]:px-sm [&_th]:px-sm">
+      <table className="text-caption text-fg [&_td]:px-2 [&_th]:px-2">
         <caption>{caption}</caption>
         <thead>
           <tr>
@@ -104,20 +104,20 @@ function Column({ item, max }: { item: ColumnItem; max: number }) {
   return (
     <span className="flex min-w-0 flex-col items-center">
       <span
-        className="flex w-full flex-col items-center justify-end border-b border-rule-strong"
+        className="flex w-full flex-col items-center justify-end border-b border-line-strong"
         style={{ height: PLOT }}
       >
         {item.value > 0 ? (
-          <span className="text-tab text-ink tabular-nums">
+          <span className="text-caption text-fg tabular-nums">
             {formatNumber(item.value)}
           </span>
         ) : null}
         <span
-          className="block w-[70%] max-w-12 min-w-2 rounded-t-plate bg-stamp"
+          className="block w-[70%] max-w-12 min-w-2 rounded-t-xs bg-fg-2"
           style={{ height: `${share * (PLOT - 20)}px` }}
         />
       </span>
-      <span className="pt-2xs text-tab text-ink-2">{item.label}</span>
+      <span className="pt-1 text-caption text-fg-2">{item.label}</span>
     </span>
   )
 }
@@ -146,10 +146,10 @@ export function Columns({
     latestShare(items.map((item) => item.value)),
   )
   return (
-    <figure data-chart className="m-0 flex w-full flex-col gap-xs">
+    <figure data-chart className="m-0 flex w-full flex-col gap-1.5">
       {/* The title the eye reads; the table's caption is the one a screen
        * reader reads. */}
-      <p aria-hidden="true" className="text-meta font-semibold text-ink">
+      <p aria-hidden="true" className="text-caption font-semibold text-fg">
         {caption}
       </p>
       {/* A keyboard scrolls it too (WCAG 2.1.1). */}
@@ -174,7 +174,7 @@ export function Columns({
                 key={item.label}
                 href={item.href}
                 aria-label={item.name ?? nameOf(item)}
-                className="underline underline-offset-2 hover:bg-surface-2 focus-visible:bg-surface-2"
+                className="underline underline-offset-2 hover:bg-sunken focus-visible:bg-sunken"
               >
                 <Column item={item} max={max} />
               </AppLink>
@@ -186,7 +186,7 @@ export function Columns({
                 key={item.label}
                 aria-expanded={open === item.label}
                 aria-label={nameOf(item)}
-                className="cursor-pointer underline underline-offset-2 aria-expanded:bg-surface-2"
+                className="cursor-pointer underline underline-offset-2 aria-expanded:bg-sunken"
                 onClick={() => setOpen(open === item.label ? null : item.label)}
               >
                 <Column item={item} max={max} />

@@ -66,7 +66,7 @@ function Problem({ id, children }: { id: string; children: string }) {
     <p
       id={id}
       role="alert"
-      className="flex items-start gap-2xs text-meta text-ink"
+      className="flex items-start gap-1 text-caption text-fg"
     >
       <Icon name="alert" className="mt-px size-4 shrink-0" />
       {children}
@@ -113,29 +113,27 @@ export function FilePicker({
   const problemId = `${id}-problema`
   const labelId = typeof label === 'string' ? `${id}-rotulo` : label.headingId
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       {typeof label === 'string' && (
         <label
           id={labelId}
           htmlFor={`${id}-arquivo`}
-          className="font-display text-field-label"
+          className="text-control-s"
         >
           {label}
         </label>
       )}
       <label
-        className={`flex min-h-[64px] cursor-pointer items-center gap-md rounded-field bg-surface-2 px-lg py-md focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink hover:border-ink ${
+        className={`flex min-h-[64px] cursor-pointer items-center gap-2.5 rounded-md bg-sunken px-3 py-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg hover:border-fg ${
           problem
-            ? 'border-2 border-ink'
-            : 'border-(length:--border-width-stroke) border-rule-strong'
+            ? 'border-2 border-fg'
+            : 'border-(length:--border-width-stroke) border-line-strong'
         }`}
       >
         <Icon name="upload" className="size-6 shrink-0" />
         <span className="flex min-w-0 flex-col">
-          <span className="font-display text-row-title break-all">
-            {chosen ?? copy.pick}
-          </span>
-          <span className="text-meta text-ink-2">
+          <span className="text-title-s break-all">{chosen ?? copy.pick}</span>
+          <span className="text-caption text-fg-2">
             {chosen === null ? copy.none : copy.change}
           </span>
         </span>

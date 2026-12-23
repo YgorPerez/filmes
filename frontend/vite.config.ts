@@ -16,7 +16,7 @@ import { thirdPartyNotices } from './scripts/third-party-notices'
 // loads the route tree imports `/creditos/bibliotecas`): Start and nitro
 // build the server, which no Vitest test uses.
 const appPlugins = (): PluginOption[] => [
-  // The Tailwind classes (`styles.css`, `ui/tokens.css`), before Start.
+  // The Tailwind classes (`styles.css`, `ui/ds/tokens.css`), before Start.
   tailwindcss(),
   // Import a route once, including its loader, pending UI and 404. Leaving
   // any of those eager can pull the entire screen into the route tree.
@@ -103,11 +103,11 @@ const appPlugins = (): PluginOption[] => [
   }),
 ]
 
-/** The case's colour (`--color-case` of `ui/tokens.css`, the manifest's
+/** The dark room (`--color-logo-shade` of `ui/ds/tokens.css`, the manifest's
  * `theme_color`), for the browser bar's `theme-color` meta (#1994): a meta
  * takes no CSS variable, and the root's chunk cannot carry the tokens. */
-const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
-  readFileSync(new URL('src/ui/tokens.css', import.meta.url), 'utf8'),
+const THEME_COLOR = /--color-logo-shade:\s*(#[0-9a-f]{6});/u.exec(
+  readFileSync(new URL('src/ui/ds/tokens.css', import.meta.url), 'utf8'),
 )?.[1]
 
 /** The commit the build is of, with its time in UTC first so that a later

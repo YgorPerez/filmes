@@ -1157,7 +1157,7 @@ export const servePairwiseDecision = async (
 export type ShowEntry = {
   show: string
   title: string
-  /** The TMDB poster; null for none (the row shows the tape's spine). */
+  /** The TMDB poster; null for none (the row shows the title). */
   cover: string | null
   last: EpisodeJson
 }

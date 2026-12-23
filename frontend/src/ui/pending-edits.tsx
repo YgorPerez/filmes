@@ -195,7 +195,7 @@ function EditChoices({
 }) {
   return (
     <aside
-      className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-surface p-4"
+      className="sticky top-0 z-40 flex max-h-[45dvh] flex-col gap-2 overflow-auto bg-raised p-4"
       aria-label="Alterações pendentes"
     >
       {!rows ? (

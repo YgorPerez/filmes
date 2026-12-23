@@ -61,7 +61,7 @@ function over(css: string, under: readonly number[]) {
   return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
 }
 
-/** Every line of words reads at 4.5:1 with the picture's `ground` under the
+/** Every line of words reads at 4.5:1 with the picture's `canvas` under the
  * dark it stands on, and stands on that dark from end to end. */
 async function reads(canvas: HTMLElement, ground: readonly number[]) {
   const hero = within(canvas).getByRole('region')

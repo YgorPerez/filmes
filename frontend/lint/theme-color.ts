@@ -1,9 +1,9 @@
 // The Oxlint `theme` plugin, from pesquisa-relacionamentos'
 // `frontend/lint/theme-color.ts`: the color written by hand in the code (a
 // `#121417`, an `rgb()` or a `color-mix()` in a string). The app's color
-// is a DESIGN.md token, in `ui/tokens.css`: on screen, the theme class
-// (`text-ink`, `bg-surface`, `bg-sunken`); in a `style`, the
-// variable (`var(--color-case)`), which also follows the dark theme.
+// is a DESIGN.md token, in `ui/ds/tokens.css`: on screen, the theme class
+// (`text-fg`, `bg-raised`, `bg-sunken`); in a `style`, the
+// variable (`var(--color-canvas)`), which also follows the dark theme.
 //
 // `shadcn/no-raw-colors` already catches the color in classes (`bg-[#fff]`)
 // and in SVG attributes. This one catches the rest: the `style`, the meta,
@@ -21,7 +21,7 @@ const rawColor = defineRule({
     type: 'problem',
     docs: { description: "The app's color is a DESIGN.md token." },
     messages: {
-      raw: 'Color written by hand. Use the theme class (`text-ink`, `bg-surface`, from `ui/tokens.css`) or, in a `style`, its variable (`var(--color-case)`). A new color goes into DESIGN.md first.',
+      raw: 'Color written by hand. Use the theme class (`text-fg`, `bg-raised`, from `ui/ds/tokens.css`) or, in a `style`, its variable (`var(--color-canvas)`). A new color goes into DESIGN.md first.',
     },
     schema: [],
   },

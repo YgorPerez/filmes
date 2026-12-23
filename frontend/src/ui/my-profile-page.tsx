@@ -144,7 +144,7 @@ function PinForm({ profile }: { profile: PlaybackProfileJson }) {
       className="flex flex-wrap items-end gap-3"
     >
       <input type="hidden" name="pessoa" value={profile.person} />
-      <label className="flex flex-col gap-2 font-display text-field-label">
+      <label className="flex flex-col gap-2 text-control-s">
         Novo PIN
         <Input
           className="w-36"

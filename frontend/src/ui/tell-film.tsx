@@ -62,7 +62,7 @@ function FilmTile({
 }
 
 const GRID =
-  'grid grid-cols-3 gap-x-group gap-y-lg min-[600px]:grid-cols-5 list-none'
+  'grid grid-cols-3 gap-x-group gap-y-3 min-[600px]:grid-cols-5 list-none'
 
 function FilmGrid({
   page,
@@ -96,14 +96,14 @@ function EarlierFilms({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
   if (page.earlier.length === 0) return null
   return (
     <details open={open} className="group/earlier">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-m text-fg-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 text-control-m text-fg-2 [&::-webkit-details-marker]:hidden">
         {FEEDBACK.form.earlierFolded(page.earlier.length)}
         <Icon
           name="chevronDown"
           className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <div className="pt-sm">
+      <div className="pt-2">
         <FilmGrid page={page} films={page.earlier} pick={pick} />
       </div>
     </details>
@@ -168,7 +168,7 @@ function ChosenFilm({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
     if (pick.touched) again.current?.focus()
   }, [pick.touched])
   return (
-    <div className="flex items-center gap-lg min-[900px]:flex-col min-[900px]:items-start">
+    <div className="flex items-center gap-3 min-[900px]:flex-col min-[900px]:items-start">
       {!nothing && (
         <Poster
           src={film.poster}
@@ -178,7 +178,7 @@ function ChosenFilm({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
           className="w-24 shrink-0 min-[900px]:w-full"
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-sm">
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
         <p className="text-title-l text-balance font-stretch-condensed">
           {nothing
             ? FEEDBACK.form.nothing(page.attendees.length === 1)

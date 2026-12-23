@@ -47,7 +47,7 @@ import { Section } from './section-parts'
 import { weekdayDate } from './dates'
 import { Chip } from './ds/chip'
 import { Avatar } from './ds/avatar'
-import { ShelfLabel, SessionCover } from './session-frame'
+import { NightRequest, SessionCover } from './session-frame'
 import { joinDurations, PARTICIPATION } from './billboard-lines'
 import { NOMINATE } from './gallery-query'
 import { VOTES } from './vote-sides'
@@ -102,10 +102,9 @@ function AttendeeLabel({ id }: { id: string }) {
     <label
       id={`${id}-label`}
       htmlFor={id}
-      className="font-display text-field-label"
+      className="text-control-s leading-snug"
     >
-      {copy.label}{' '}
-      <span className="font-body font-normal text-ink-2">{copy.hint}</span>
+      {copy.label} <span className="font-normal text-fg-2">{copy.hint}</span>
     </label>
   )
 }
@@ -120,7 +119,7 @@ function AttendeeRow({
 }) {
   if (option !== CREATE) return option.name
   return (
-    <span className="font-display font-bold">
+    <span className="font-bold">
       {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
     </span>
   )
@@ -139,7 +138,7 @@ function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
     setOpen(false)
   }
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <AttendeeLabel id={id} />
       {/* The search mark says the field looks people up (#1166). */}
       <span className="relative flex">
@@ -164,7 +163,7 @@ function AttendeeCombobox({ options, onPick, onCreate }: ComboboxProps) {
           autoHighlight
           note={
             found.length === 0 && (
-              <p className="px-lg py-sm text-meta text-fg-2">{copy.none}</p>
+              <p className="px-3 py-2 text-body-m text-fg-2">{copy.none}</p>
             )
           }
           inputProps={{
@@ -277,9 +276,9 @@ export function SessionTonight({
   return (
     <section
       aria-labelledby="hoje-e-este"
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-2 rounded-md border border-line bg-raised p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="hoje-e-este" className="text-caption text-fg-2">
           {heading}
         </h2>
@@ -311,7 +310,7 @@ export function SessionTonight({
  * the word as plain text, never framed like a button (#1649). */
 function ConfirmedMark() {
   return (
-    <span className="inline-flex items-center gap-2xs text-caption font-semibold text-fg">
+    <span className="inline-flex items-center gap-1 text-caption font-semibold text-fg">
       <InlineIcon name="check" className="size-[14px] text-ok" />
       {TONIGHT.confirmedMark}
     </span>
@@ -341,7 +340,7 @@ function TonightTitle({
   ].filter((part) => part !== null)
   return (
     <>
-      <div className="flex items-center gap-sm">
+      <div className="flex items-center gap-2">
         <FilmTitle
           as="p"
           title={tonight.title}
@@ -387,7 +386,7 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   return (
     <section
       aria-label={TONIGHT.suggested}
-      className="flex flex-wrap items-center gap-sm text-fg-2"
+      className="flex flex-wrap items-center gap-2 text-fg-2"
     >
       <p>{TONIGHT.waiting(waiting)}</p>
       {typeof ask === 'string' && (
@@ -408,7 +407,7 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
  * next step, not a link in a sentence (#1036). */
 function Closed({ feedback }: { feedback: string | null }) {
   return (
-    <div className="flex flex-col items-start gap-sm">
+    <div className="flex flex-col items-start gap-2">
       <p>
         {TONIGHT.closed}
         {feedback && ` ${TONIGHT.after}`}
@@ -450,7 +449,7 @@ export function ConfirmForm({
       action={confirm.action}
       onSubmit={confirm.post?.onSubmit}
       aria-label={label}
-      className="flex flex-wrap items-center gap-sm"
+      className="flex flex-wrap items-center gap-2"
     >
       <SessionButton
         type="submit"
@@ -492,7 +491,7 @@ export function SessionAllYes({
   return (
     <section
       aria-label={label}
-      className="flex flex-wrap items-center gap-sm rounded-md border border-line bg-raised p-lg"
+      className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-raised p-3"
     >
       <p className="text-title-m text-balance">{label}</p>
       {confirm ? (
@@ -546,7 +545,7 @@ export function JoinCodeForm({
   const problem = useId()
   const Title = page ? 'h1' : 'h2'
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-sm">
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
       <Title id={heading} className={page ? PAGE_TITLE : 'text-title-s'}>
         {JOIN_CODE.title}
       </Title>
@@ -555,7 +554,7 @@ export function JoinCodeForm({
         submit={joinCodeSubmit}
         action={JOIN_CODE_ACTION}
         label={JOIN_CODE.title}
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-2.5"
       >
         {(busy) => (
           <>
@@ -723,7 +722,7 @@ function PersonChips({
   onChange: (event: FormEvent<HTMLDivElement>) => void
 }) {
   return (
-    <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
+    <div ref={chips} className="flex flex-wrap gap-2" onChange={onChange}>
       {people.map((person) => (
         <PersonChip
           key={person.person}
@@ -790,7 +789,7 @@ export function AttendeeOptions({
     </>
   )
   return bare ? (
-    <div className="flex flex-col gap-xl">{body}</div>
+    <div className="flex flex-col gap-3.5">{body}</div>
   ) : (
     <Section id="presentes" title={SESSIONS.form.attendees}>
       {body}
@@ -820,7 +819,7 @@ function AddPerson({
     if (focus) field.current?.focus()
   }, [focus])
   return (
-    <div className="flex flex-wrap items-end gap-sm">
+    <div className="flex flex-wrap items-end gap-2">
       <div className="min-w-0 flex-1 basis-56">
         <ActionTextField
           name="pessoa-nova"
@@ -871,11 +870,11 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   // than the chips above it (#1158).
   const many = people.length > 1
   return (
-    <div className="flex flex-col gap-2xs rounded-md border border-line px-md py-sm text-caption">
+    <div className="flex flex-col gap-1 rounded-md border border-line px-2.5 py-2 text-caption">
       <p className="text-fg-2">
         {many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}
       </p>
-      <ul className="flex flex-wrap gap-x-xl">
+      <ul className="flex flex-wrap gap-x-3.5">
         {people.map((person) => {
           const label = person.owner
             ? SESSIONS.form.ratingModeOwnLabel
@@ -961,7 +960,7 @@ export function SessionAttendees({
           values={{ contada: !session.open ? 'sim' : undefined }}
 
           action={`${path}/editar-presentes`}
-          className="flex flex-col gap-xl"
+          className="flex flex-col gap-3.5"
           onSubmit={session.open ? onSubmit : undefined}
         >
           {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
@@ -981,7 +980,7 @@ export function SessionAttendees({
 }
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen anyone outside the house sees. It lives in
-// the same Locadora as the Dono's Cartaz: each film on its tape, the night's request on the shelf label, each
+// the same Sala de cinema as the Dono's Cartaz: each film on its cover, the night's request on one line, each
 // Presente in her colour with her initial. No Evidence, Fato or Nota prevista reaches it.
 
 type SessionLinkFilm = SessionLinkView['films'][number]
@@ -996,7 +995,7 @@ function FilmFacts({ film }: { film: SessionLinkFilm }) {
     ...card.genres.slice(0, 2),
   ]
   return (
-    <p className="flex flex-wrap items-center gap-xs">
+    <p className="flex flex-wrap items-center gap-1.5">
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
@@ -1023,7 +1022,7 @@ export function LinkUnavailable({
 }) {
   const { unavailable } = PARTICIPATION
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <h1 className={PAGE_TITLE}>
         {closed === 'deleted'
           ? unavailable.deleted
@@ -1061,7 +1060,7 @@ export function LinkPicker({
   const guests = view.attendees.filter((person) => !person.owner)
   const names = guests.length > 0 ? guests : view.attendees
   return (
-    <div className="flex flex-col gap-xl">
+    <div className="flex flex-col gap-3.5">
       <p className="text-fg-2">
         {PARTICIPATION.invited(view.owner)}
         <SessionDate date={view.date} />
@@ -1072,7 +1071,7 @@ export function LinkPicker({
           {PARTICIPATION.unknownPerson}
         </p>
       )}
-      <ul className="flex flex-col gap-sm">
+      <ul className="flex flex-col gap-2">
         {names.map((person) => (
           <li key={person.person}>
             <AppLink
@@ -1080,7 +1079,7 @@ export function LinkPicker({
               data-route
               className={buttonVariants({
                 variant: 'option',
-                className: 'min-h-[56px] w-full justify-start gap-md',
+                className: 'min-h-[56px] w-full justify-start gap-2.5',
               })}
             >
               <span aria-hidden="true">
@@ -1115,7 +1114,7 @@ export function LinkHeader({
   cartaz: string
 }) {
   return (
-    <header className="flex flex-wrap items-center gap-sm border-b border-line pb-md">
+    <header className="flex flex-wrap items-center gap-2 border-b border-line pb-2.5">
       <span aria-hidden="true">
         <Avatar person={person} named />
       </span>
@@ -1127,7 +1126,7 @@ export function LinkHeader({
         href={person.owner ? cartaz : notYou}
         className={buttonVariants({
           variant: 'link',
-          className: 'ml-auto min-h-touch',
+          className: 'ml-auto min-h-control',
         })}
       >
         {person.owner ? PARTICIPATION.toCartaz : PARTICIPATION.notYou}
@@ -1154,7 +1153,7 @@ export function LinkFilmList({
     <>
       <ol
         aria-labelledby={labelledBy}
-        className="rounded-md border border-line bg-raised px-md"
+        className="rounded-md border border-line bg-raised px-2.5"
       >
         {films.map((film, i) => (
           <LinkFilmRow
@@ -1189,7 +1188,7 @@ function LinkFilmRow({
   arrived?: boolean
 }) {
   return (
-    <li className="grid grid-cols-[64px_1fr] items-start gap-md border-b border-line py-md last:border-b-0">
+    <li className="grid grid-cols-[64px_1fr] items-start gap-2.5 border-b border-line py-2.5 last:border-b-0">
       <div className="relative">
         <SessionCover
           poster={film.card?.poster ?? null}
@@ -1199,7 +1198,7 @@ function LinkFilmRow({
           className="w-full"
         />
       </div>
-      <div className="flex min-w-0 flex-col gap-xs">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <p className="text-title-s text-balance">
           <span className="text-fg-2 tabular-nums">{`${film.position}. `}</span>
           {film.title}
@@ -1310,8 +1309,8 @@ type LinkFilmsProps = {
   invites?: LinkInvites
 }
 
-/** The chosen Presente's home on the link: the night's shelf label, the
- * films in order with their tapes, Votar as the one orange button; once
+/** The chosen Presente's home on the link: the night's request line, the
+ * films in order with their covers, Votar as the one velvet button; once
  * she voted, one status at the top and what she may still do, rows of one
  * weight (#1355). */
 export function LinkFilms({
@@ -1331,7 +1330,7 @@ export function LinkFilms({
   return (
     <section
       aria-labelledby="filmes-da-sessao"
-      className="group/link flex flex-col gap-lg"
+      className="group/link flex flex-col gap-3"
     >
       {night && <LinkTonight view={view} voting={open && !done} />}
       <LinkFilmsHead view={view} done={done} night={night} />
@@ -1436,10 +1435,10 @@ function LinkFilmsHead({
   return (
     <>
       {/* The Cartaz's words for the request (#939). */}
-      <ShelfLabel
+      <NightRequest
         items={[weekdayDate(view.date), ...joinDurations(view.shelf)]}
       />
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <h1 id="filmes-da-sessao" className={PAGE_TITLE}>
           {done ? VOTES.sent : PARTICIPATION.films}
         </h1>
@@ -1475,7 +1474,7 @@ function VoteInvite({ deck }: { deck: string }) {
   // já viu? is open, its own "Pronto" bar holds the foot (#1226), and its
   // Enviar is the velvet: Votar steps down to the outline (#2731).
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2.5 bg-canvas px-4 pt-2 pb-sheet-foot group-has-[details[open]_[data-seen-bar]]/link:static">
       <AppLink href={deck} data-steps-down="seen" className={buttonVariants()}>
         {PARTICIPATION.vote}
       </AppLink>
@@ -1539,7 +1538,7 @@ export function VotedOptions({
     ...(links.nominate ? [nominateRow(links.nominate)] : []),
   ]
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       {(items.length > 0 || seen) && (
         <OptionRows items={items} seen={seen} after={unvoted > 0 ? 1 : 0} />
       )}
@@ -1548,7 +1547,7 @@ export function VotedOptions({
           href={links.revote}
           className={buttonVariants({
             variant: 'link',
-            className: 'min-h-touch self-start',
+            className: 'min-h-control self-start',
           })}
         >
           {VOTES.revote}
@@ -1580,7 +1579,7 @@ function OptionRows({
     </li>
   ))
   return (
-    <section className="flex flex-col gap-xs">
+    <section className="flex flex-col gap-1.5">
       <h2 className="px-1 text-overline text-fg-2 uppercase">
         {PARTICIPATION.optional}
       </h2>
@@ -1647,7 +1646,7 @@ function QuestionsInvite({
   href: string
 }) {
   return (
-    <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
+    <aside className="flex flex-col gap-1.5 rounded-md border border-line bg-raised p-3">
       <h2 className="text-title-s">{PARTICIPATION.questionsTitle}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">
         {PARTICIPATION.questionsLead(owner, dona)}
@@ -1687,7 +1686,7 @@ export function SessionPeople({
   const opens = (person: HeadPerson) =>
     person.self || pages === undefined || pages.includes(person.slug)
   return (
-    <p className="flex items-center gap-sm text-caption text-fg-2">
+    <p className="flex items-center gap-2 text-caption text-fg-2">
       <Avatars people={people} />
       <span className="min-w-0 wrap-anywhere">
         <span className="sr-only">{SESSIONS.session.attendeesLabel} </span>

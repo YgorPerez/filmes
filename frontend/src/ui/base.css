@@ -18,7 +18,10 @@
    * (#921): the phone's tabs, or a screen's own action bar, whose height
    * the app shell measures into `--action-bar-room`. */
   html:has([data-tab-bar]) {
-    scroll-padding-bottom: var(--spacing-tab-clearance);
+    scroll-padding-bottom: calc(
+      var(--spacing-tab-bar) + var(--spacing-group) +
+        env(safe-area-inset-bottom)
+    );
   }
 
   @media (width >= 900px) {
@@ -28,37 +31,26 @@
   }
 
   html:has([data-action-bar]) {
-    scroll-padding-bottom: calc(
-      var(--action-bar-room, 96px) + var(--spacing-sm)
-    );
+    scroll-padding-bottom: calc(var(--action-bar-room, 96px) + 8px);
   }
 
   /* What is in the action bar is above that room already: without this,
    * focusing one of its buttons scrolled the page by the bar's height,
    * each time (#968). */
   [data-action-bar] * {
-    scroll-margin-bottom: calc(
-      -1 * (var(--action-bar-room, 96px) + var(--spacing-sm))
-    );
+    scroll-margin-bottom: calc(-1 * (var(--action-bar-room, 96px) + 8px));
   }
 
-  /* The room's canvas under every page, old or moved, so a short page has
-   * no second tone below it (#1035). */
+  /* The room's canvas under every page (#1035). */
   body {
     background: var(--color-canvas);
-    color: var(--color-ink);
-    font-family: var(--font-body);
-    font-size: var(--text-body);
-    line-height: var(--text-body--line-height);
+    color: var(--color-fg);
+    font-family: var(--font-ui);
   }
 
   ::selection {
-    background: color-mix(
-      in srgb,
-      var(--color-sticker-yellow) 53%,
-      transparent
-    );
-    color: var(--color-ink);
+    background: var(--color-brand-tint);
+    color: var(--color-fg);
   }
 
   /* A button whose post is on the way (`BusyLabel`, #1285) keeps its
@@ -70,7 +62,7 @@
 
   input,
   textarea {
-    caret-color: var(--color-ink);
+    caret-color: var(--color-fg);
   }
 
   /* No browser's blue × in a search field (#1297): the fields that clear
@@ -82,7 +74,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-focus);
+    outline: 2px solid var(--color-brand-ink);
     outline-offset: 2px;
   }
 }
@@ -99,8 +91,8 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: max(100%, var(--spacing-touch));
-    height: max(100%, var(--spacing-touch));
+    width: max(100%, var(--spacing-control));
+    height: max(100%, var(--spacing-control));
     translate: -50% -50%;
   }
 }
@@ -199,9 +191,9 @@
   word-spacing: 0.12em;
 }
 
-/* The same fit for the title inside a tape whose case carries `cover-title`
- * (`ds/tape-case.tsx`): the word length is known on the title, not on the
- * case, so the title sets its own size (#1462). */
+/* The same fit for the title inside a cover that carries `cover-title`
+ * (`ds/film-cover.tsx`): the word length is known on the title, not on the
+ * cover, so the title sets its own size (#1462). */
 @utility cover-fit {
   font-size: clamp(
     var(--text-overline),
@@ -377,7 +369,7 @@
   background-image: linear-gradient(
     to bottom in oklab,
     transparent,
-    color-mix(in oklab, var(--color-case) 85%, transparent) 40%,
-    var(--color-case)
+    color-mix(in oklab, var(--color-canvas) 85%, transparent) 40%,
+    var(--color-canvas)
   );
 }

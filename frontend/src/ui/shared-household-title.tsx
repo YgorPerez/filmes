@@ -152,7 +152,7 @@ function Watch({ watch }: { watch: TitlePage['watch'] }) {
 }
 
 function CastFace({ name, photo }: CastEntry) {
-  const face = 'size-16 rounded-round border border-line bg-sunken'
+  const face = 'size-16 rounded-full border border-line bg-sunken'
   return photo ? (
     <img src={photo} alt="" loading="lazy" className={`${face} object-cover`} />
   ) : (

@@ -80,35 +80,35 @@ const LOOKS: Record<
   // An option with its ✓ before the word, the same width pressed or not.
   toggle: {
     variant: 'secondary',
-    adds: cx(PRESSED_OPTION, 'gap-sm', PRESSED_PILL),
+    adds: cx(PRESSED_OPTION, 'gap-2', PRESSED_PILL),
   },
   // The Trocar and Já vi row's tighter pill: 16px a side, and pressed 8px a side around the smaller ✓ and its gap, so
   // the ✓ and the word never touch the outline (#272, #277, #1093, #1238).
   'toggle-compact': {
     variant: 'secondary',
-    adds: cx(PRESSED_OPTION, 'gap-0.5 px-2xl aria-pressed:px-sm'),
+    adds: cx(PRESSED_OPTION, 'gap-0.5 px-4 aria-pressed:px-2'),
   },
   // The same on a card: no fill, small words.
   'toggle-subtle': {
     variant: 'secondary',
     adds: cx(
       PRESSED_OPTION,
-      'gap-0.5 border-line bg-transparent px-2xl text-control-s aria-pressed:px-sm',
+      'gap-0.5 border-line bg-transparent px-4 text-control-s aria-pressed:px-2',
     ),
   },
   // "Já vi ▾" (#1409): chosen by `data-chosen`, since it opens a sheet and is not pressed.
   opener: {
     variant: 'secondary',
-    adds: 'gap-xs border-line bg-transparent px-xl text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg',
+    adds: 'gap-1.5 border-line bg-transparent px-3.5 text-control-s data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg',
   },
   // The Cartaz's Enviar: outlined and at full ink while there is nothing to send.
   send: {
     adds: 'disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
   },
   // The quiet one beside other words, not on its own row.
-  skip: { variant: 'quiet', adds: 'justify-start px-sm' },
+  skip: { variant: 'quiet', adds: 'justify-start px-2' },
   // The vote's bar: quiet, in ink, with its icon.
-  tool: { variant: 'quiet', adds: 'justify-start gap-xs px-sm text-fg' },
+  tool: { variant: 'quiet', adds: 'justify-start gap-1.5 px-2 text-fg' },
 }
 
 /** The `Button` props of a name, for `SessionButton`. */

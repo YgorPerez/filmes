@@ -79,10 +79,10 @@ import { FilmTitle } from './ds/film-cover'
 import { createPortal } from 'react-dom'
 import { PAGE_TITLE } from './ds/page-title'
 import {
-  NewSticker,
-  PriceSticker,
-  Sticker,
-  ShelfLabel,
+  NewBadge,
+  FilmNumber,
+  StateBadge,
+  NightRequest,
   SessionFrame,
 } from './session-frame'
 import { TrailerPlayer } from './trailer-player'
@@ -182,8 +182,8 @@ function Chips({
   children: ReactNode
 }) {
   return (
-    <fieldset className="flex flex-col gap-xs">
-      <legend className="mb-xs text-control-s">
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-control-s">
         {legend}
         {hint && (
           <>
@@ -192,7 +192,7 @@ function Chips({
           </>
         )}
       </legend>
-      <div className="flex flex-wrap gap-sm">{children}</div>
+      <div className="flex flex-wrap gap-2">{children}</div>
     </fieldset>
   )
 }
@@ -265,12 +265,12 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
   return (
     <section
       aria-labelledby="pedir"
-      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-2.5 rounded-md border border-line bg-raised p-4"
     >
       <h2 id="pedir" className="text-title-m text-balance">
         {ASK.title}
       </h2>
-      <p className="text-caption text-pretty text-fg-2">{ASK.lead}</p>
+      <p className="text-body-m text-pretty text-fg-2">{ASK.lead}</p>
       {askMoods(billboard).length > 0 && (
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
@@ -279,7 +279,7 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
         marks={marks}
         onAddition={onAddition}
       />
-      <label className="flex flex-col gap-xs">
+      <label className="flex flex-col gap-1.5">
         <span className="text-control-s">
           {ASK.request}{' '}
           <span className="font-normal text-fg-2">{ASK.requestHint}</span>
@@ -305,8 +305,8 @@ const BillboardKind = createContext<TitleKind>('film')
 /** The kind of the Cartaz around: films unless it is a show Sessão. */
 const useTitleKind = () => useContext(BillboardKind)
 
-// The reply's bar (DESIGN.md, Botão principal and Barra de envio): it follows the Dono down the Cartaz with what she
-// marked, the status line and Enviar (the screen's one orange button), once something is marked (#1533). The
+// The reply's bar: it follows the Dono down the Cartaz with what she
+// marked, the status line and Enviar (the screen's one velvet button), once something is marked (#1533). The
 // acrescentar box after the last film is gone (#1533): changing the request is Editar o pedido. The Cartaz
 // (`billboard.tsx`) places the bar.
 
@@ -327,7 +327,7 @@ function SkipToSend() {
         event.preventDefault()
         document.getElementById(SEND_ID)?.focus()
       }}
-      className="sr-only hidden self-start text-link text-ink-2 underline underline-offset-3 focus:not-sr-only focus:min-h-touch focus:items-center [form:has(#enviar:enabled)_&]:inline-flex"
+      className="sr-only hidden self-start text-control-s text-fg-2 underline underline-offset-3 focus:not-sr-only focus:min-h-control focus:items-center [form:has(#enviar:enabled)_&]:inline-flex"
     >
       {reply.skipToSend}
     </AppLink>
@@ -407,13 +407,13 @@ function Unread({ unread }: { unread: Unread }) {
     return <Exclusion filters={filters} excluded={excluded} unread={unread} />
   const toRequest = filters.length > 0 && editRequest !== undefined
   return (
-    <div role="alert" className="flex flex-col gap-sm py-2xs">
+    <div role="alert" className="flex flex-col gap-2 py-1">
       <p className="text-caption text-pretty text-fg">
         {toRequest
           ? reply.unreadFilters(filters, unread.words)
           : reply.unread(unread.words)}
       </p>
-      <div className="flex flex-wrap justify-end gap-sm">
+      <div className="flex flex-wrap justify-end gap-2">
         <SessionButton type="button" onClick={unread.onEdit} variant="option">
           {reply.edit}
         </SessionButton>
@@ -448,11 +448,11 @@ function Exclusion({
   unread: Unread
 }) {
   return (
-    <div role="alert" className="flex flex-col gap-sm py-2xs">
+    <div role="alert" className="flex flex-col gap-2 py-1">
       <p className="text-caption text-pretty text-fg">
         {reply.understoodFilters(filters)}
       </p>
-      <div className="flex flex-wrap justify-end gap-sm">
+      <div className="flex flex-wrap justify-end gap-2">
         <SessionButton type="button" onClick={unread.onEdit} variant="option">
           {reply.edit}
         </SessionButton>
@@ -532,13 +532,13 @@ function ReplyBar({
     <section
       data-action-bar=""
       aria-label={reply.bar}
-      className={`sticky z-10 flex flex-col gap-2xs border-line bg-raised px-lg pt-sm pb-bar-safe ${BAR}`}
+      className={`sticky z-10 flex flex-col gap-1 border-line bg-raised px-3 pt-2 pb-sheet-foot ${BAR}`}
     >
       {notice}
       {unread && stillAsked(unread, addition) ? (
         <Unread unread={unread} />
       ) : (
-        <div className="flex items-center justify-between gap-md">
+        <div className="flex items-center justify-between gap-2.5">
           <Marked summary={summary} moods={moods} panel={panel} />
           <SendButton sending={sending} ready={ready} />
         </div>
@@ -548,8 +548,7 @@ function ReplyBar({
   )
 }
 
-// The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
-// Vontade de ver). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
+// The marks of one film of the Cartaz (DESIGN.md, Escala de nota). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
 // (her own Já vi when she is alone; else a sheet with Todos and each
 // Presente). The title and poster open the film sheet. Each
 // Já vi opens her note (the stars and what she thought) under the
@@ -613,8 +612,8 @@ function SeenNote({
   const who = person.owner ? 'você' : person.name
   const rating = marks.ratings[person.slug] ?? ''
   return (
-    <div className="flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
-      <span className="flex items-center gap-sm text-control-s">
+    <div className="flex flex-col gap-2 rounded-md bg-raised px-3 py-2.5 text-fg">
+      <span className="flex items-center gap-2 text-control-s">
         <Avatar person={person} />
         {copy.note(person.owner ? null : person.name)}
       </span>
@@ -762,7 +761,7 @@ function SeenChoices({ film, people, marks, onChange }: MarksProps) {
     <div
       role="group"
       aria-label={copy.seenGroup(film.position, kind)}
-      className="flex flex-wrap items-center gap-sm"
+      className="flex flex-wrap items-center gap-2"
     >
       <SeenEveryone people={people} marks={marks} onChange={onChange} />
       {people.map((p) => (
@@ -889,8 +888,8 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
 function FilmMarksControls({ film, people, marks, onChange }: MarksProps) {
   const seen = new Set(marks.seen)
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="flex flex-wrap items-center gap-sm">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Toggle
           compact
           subtle
@@ -928,7 +927,7 @@ function FilmMarksControls({ film, people, marks, onChange }: MarksProps) {
  * reveria to the swipe alone). */
 function SheetMarks({ film, marks, onChange }: MarksProps) {
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       <Interest
         value={marks.stars}
         before={film.notes?.stars ?? 0}
@@ -965,20 +964,20 @@ function Lines({
   const silent = people.filter((p) => !reacted.has(p.slug))
   const kind = useTitleKind()
   return (
-    <ul aria-label={CHOSEN.title(kind)} className="flex flex-col gap-xs">
+    <ul aria-label={CHOSEN.title(kind)} className="flex flex-col gap-1.5">
       {reactions.map((reaction) => {
         const person = known.get(reaction.person)
         return (
           <li
             key={reaction.person}
-            className="flex items-start gap-sm text-body-m tabular-nums text-pretty"
+            className="flex items-start gap-2 text-body-m tabular-nums text-pretty"
           >
             {person && (
               <span aria-hidden="true" className="mt-px inline-flex">
                 <Avatar person={person} />
               </span>
             )}
-            <span className="flex flex-col gap-2xs">
+            <span className="flex flex-col gap-1">
               <span>
                 <ReactionLine
                   name={person?.label ?? reaction.person}
@@ -1021,7 +1020,7 @@ export function ChosenReactions({
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
-    <div className="flex flex-col gap-sm border-t border-line pt-lg">
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
       <Heading className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </Heading>
@@ -1045,12 +1044,12 @@ function ChosenFilm({
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-2 rounded-md border border-line bg-raised p-4"
     >
       <h2 id={id} className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </h2>
-      <div className="flex items-center gap-sm">
+      <div className="flex items-center gap-2">
         <FilmTitle
           as="p"
           title={chosen.title}
@@ -1097,10 +1096,10 @@ type Stamp =
 function StateStamp({ stamp, everyone }: { stamp: Stamp; everyone: boolean }) {
   const { card } = BILLBOARD
   if (stamp.kind === 'swap')
-    return <Sticker kind="swap">{card.swapStamp}</Sticker>
+    return <StateBadge kind="swap">{card.swapStamp}</StateBadge>
   const marked = stamp.kind === 'seen'
   return (
-    <Sticker kind="seen" className="inline-flex items-center gap-xs">
+    <StateBadge kind="seen" className="inline-flex items-center gap-1.5">
       {marked ? card.seenStamp : card.seenBeforeStamp}
       {(!everyone || !marked) && (
         <>
@@ -1116,7 +1115,7 @@ function StateStamp({ stamp, everyone }: { stamp: Stamp; everyone: boolean }) {
           </span>
         </>
       )}
-    </Sticker>
+    </StateBadge>
   )
 }
 
@@ -1135,12 +1134,12 @@ function RowStamps({
   if (!film.new && !film.bet && !stamp) return null
   return (
     <>
-      {film.new && <NewSticker />}
+      {film.new && <NewBadge />}
       {film.bet && (
-        <Sticker kind="pick">
+        <StateBadge kind="pick">
           {card.bet}
           <span className="sr-only">. {card.betHint}</span>
-        </Sticker>
+        </StateBadge>
       )}
       {stamp && <StateStamp stamp={stamp} everyone={everyone} />}
     </>
@@ -1204,7 +1203,7 @@ function RowReason({
   const who = line.people.flatMap((slug) => known.get(slug) ?? [])
   return (
     <p className={`${look} text-fg`}>
-      <span className="mr-sm">
+      <span className="mr-2">
         <StrengthMark strength={line.strength} against={line.against} />
       </span>
       {who.length > 0 && who.length < people.length && `${namesOf(who)}: `}
@@ -1232,12 +1231,12 @@ function BillboardCardFacts({ film }: { film: BillboardFilm }) {
         href={film.imdbUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="mr-sm inline-flex min-h-touch items-center text-fg underline decoration-line-strong underline-offset-3 hover:decoration-fg"
+        className="mr-2 inline-flex min-h-control items-center text-fg underline decoration-line-strong underline-offset-3 hover:decoration-fg"
       >
         {card.imdb(film.imdbRatingText, film.votesText)}
       </AppLink>
       {film.childRating ? (
-        <span className="inline-flex items-center gap-xs align-middle">
+        <span className="inline-flex items-center gap-1.5 align-middle">
           <AgeRating rating={film.childRating.rating} />
           {ratingOrigin(film.childRating.from)}
         </span>
@@ -1258,7 +1257,7 @@ function BillboardCardFacts({ film }: { film: BillboardFilm }) {
 function OutsideRequest({ film }: { film: BillboardFilm }) {
   if (!film.outsideRequest) return null
   return (
-    <p className="flex items-start gap-xs text-caption text-fg">
+    <p className="flex items-start gap-1.5 text-caption text-fg">
       <Icon name="alert" size={16} className="mt-px shrink-0 text-error" />
       <span>{BILLBOARD.card.outsideRequest(film.outsideRequest)}</span>
     </p>
@@ -1320,7 +1319,7 @@ function Why({ film, people, open }: WhyProps) {
     film.lines.length > 0 ||
     without.length > 0
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       {listed && (
         <ul aria-label={label} className="flex flex-col gap-2.25">
           {film.cautiousBetReason && (
@@ -1365,7 +1364,7 @@ function Notes({
   const stars = marking ? null : notes.stars
   if (stars === null && notes.comments.length === 0) return null
   return (
-    <p className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-2">
       <span className="text-control-s uppercase">
         {marking ? card.notesComments : card.notes}
       </span>
@@ -1453,7 +1452,7 @@ function FilmRow(props: FilmRowProps) {
   const id = `filme-${film.id}`
   return (
     <article aria-labelledby={id} data-swap={marks?.swap || undefined}>
-      <div className="group/row relative flex gap-md p-md hover:bg-sunken">
+      <div className="group/row relative flex gap-2.5 p-2.5 hover:bg-sunken">
         <Poster
           src={film.poster}
           title={film.title}
@@ -1462,7 +1461,7 @@ function FilmRow(props: FilmRowProps) {
           priority={first}
           className={`w-14 shrink-0 self-start rounded-sm ${marks?.swap ? 'opacity-60' : ''}`}
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-2xs">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <RowTitle
             id={id}
             film={film}
@@ -1470,7 +1469,7 @@ function FilmRow(props: FilmRowProps) {
             open={open}
             toggle={() => setOpen(!open)}
           />
-          <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <RowFacts film={film} people={people} />
             <RowStamps
               film={film}
@@ -1502,7 +1501,7 @@ function FilmRow(props: FilmRowProps) {
 function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
   const marking = marks !== undefined && onChange !== undefined
   return (
-    <div className="flex flex-col gap-lg px-md pt-xs pb-lg min-[560px]:pl-20">
+    <div className="flex flex-col gap-3 px-2.5 pt-1.5 pb-3 min-[560px]:pl-20">
       <Why film={film} people={people} open={marking} />
       {marking && (
         <FilmMarksControls
@@ -1533,7 +1532,7 @@ function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
             ),
         )}
       </div>
-      <div className="flex flex-wrap gap-x-lg">
+      <div className="flex flex-wrap gap-x-3">
         <FilmSheet
           film={film}
           people={people}
@@ -1618,7 +1617,7 @@ function GroupExplanation({ film }: { film: BillboardFilm }) {
         look="reading"
         label={groupWhy}
       >
-        <div className="flex flex-col gap-lg">
+        <div className="flex flex-col gap-3">
           <Button
             type="button"
             variant="secondary"
@@ -1643,10 +1642,10 @@ function GroupExplanation({ film }: { film: BillboardFilm }) {
 function GroupDetails({ film }: { film: BillboardFilm }) {
   return (
     <details>
-      <summary className="min-h-touch cursor-pointer text-control-m text-brand-ink">
+      <summary className="min-h-control cursor-pointer text-control-m text-brand-ink">
         Ver detalhes
       </summary>
-      <div className="flex flex-col gap-lg">
+      <div className="flex flex-col gap-3">
         <Synopsis film={film} />
         <BillboardCardFacts film={film} />
         <FilmDetails details={film.details} />
@@ -1690,7 +1689,7 @@ function RemovedFilm({
   toggle: () => void
 }) {
   return (
-    <li className="flex items-center justify-between gap-md px-md py-xs">
+    <li className="flex items-center justify-between gap-2.5 px-2.5 py-1.5">
       <span className="min-w-0 text-body-m wrap-anywhere">
         {film.title}
         {film.tag !== null && (
@@ -1722,20 +1721,20 @@ function RemovedStrip({
   return (
     <details className="group/removed">
       {/* The Cartaz's fold: 44px, the chevron turned up open (#1359). */}
-      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center gap-1.5 text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
         <span>{removedLine(count)}</span>
         <InlineIcon
           name="chevron"
           className="size-4 shrink-0 transition-[rotate] group-open/removed:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <div className="flex flex-col gap-lg pt-xs">
+      <div className="flex flex-col gap-3 pt-1.5">
         <p className="text-caption text-fg-2">{REMOVED.hint}</p>
         {billboard.removed.map((group) => (
           <section
             key={group.constraint}
             aria-labelledby={`tirados-${group.constraint}`}
-            className="flex flex-col gap-sm"
+            className="flex flex-col gap-2"
           >
             <h2 id={`tirados-${group.constraint}`} className="text-title-s">
               {group.text}
@@ -1775,7 +1774,7 @@ function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
     return null
   const marked = billboard.films.some((film) => film.outsideRequest)
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       {billboard.shortfall && (
         <Notice tone="alert">
           {billboard.shortfall}
@@ -1815,7 +1814,7 @@ function Warnings({ warnings }: { warnings: readonly string[] }) {
   )
 }
 
-// The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and "Saiu da prateleira"). The Força's dots are
+// The pieces of the Cartaz above the cards. The Força's dots are
 // the app's one mark, `StrengthMark` of `ds/evidence-line.tsx` (#1216).
 
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
@@ -1827,7 +1826,7 @@ function Legend() {
     <Popover
       label={BILLBOARD.legend}
       align="end"
-      triggerClassName="grid size-touch cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
+      triggerClassName="grid size-control cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
       trigger="?"
       popupClassName="w-max max-w-[320px]"
     >
@@ -1841,11 +1840,11 @@ function Legend() {
  * ⋯ menu (#1509). */
 export function LegendKey({ kind }: { kind: TitleKind }) {
   return (
-    <div className="flex flex-col gap-sm text-caption text-fg-2">
+    <div className="flex flex-col gap-2 text-caption text-fg-2">
       <p>{BILLBOARD.legendLead}</p>
-      <ul className="flex flex-col gap-xs">
+      <ul className="flex flex-col gap-1.5">
         {(['strong', 'moderate', 'weak'] as const).map((level) => (
-          <li key={level} className="inline-flex items-center gap-sm">
+          <li key={level} className="inline-flex items-center gap-2">
             <StrengthMark strength={level} />
             {BILLBOARD.strength[level]}
           </li>
@@ -1900,14 +1899,14 @@ export function Dropped({
     <details open={why || undefined} className="text-caption text-fg-2">
       <summary
         ref={fold}
-        className="flex min-h-touch cursor-pointer list-none flex-wrap items-center gap-x-sm [&::-webkit-details-marker]:hidden"
+        className="flex min-h-control cursor-pointer list-none flex-wrap items-center gap-x-2 [&::-webkit-details-marker]:hidden"
       >
         <span>{line}</span>
         <span className="font-semibold text-fg underline underline-offset-2">
           {BILLBOARD.redoneWhy}
         </span>
       </summary>
-      <ul className="flex flex-col gap-2xs pb-xs">
+      <ul className="flex flex-col gap-1 pb-1.5">
         {dropped.map((d) => (
           <li key={d.id}>
             {BILLBOARD.dropped}{' '}
@@ -1962,7 +1961,7 @@ function RedoneToast({
 }
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
-// the request on the shelf label, the legend, what left the previous
+// the request on the request line, the legend, what left the previous
 // version, a card per film under the title of its Motivo (#183; a Session
 // from before has the cards alone) and, while the Session is open, the
 // reply: the marks on each card and in its film's sheet, and the bar with
@@ -1994,8 +1993,8 @@ type BillboardProps = {
   unread?: Unread
   /** After the last film, on the web: "Contar como foi" (#272). */
   after?: ReactNode
-  /** False when the page put the shelf label above already: the closed
-   * Session opens with it, over the tape given back (#346). */
+  /** False when the page put the request line above already: the closed
+   * Session opens with it, over the film they saw (#346). */
   request?: boolean
   /** Editar pedido, beside what was asked, for whoever may (#2957). */
   editPath?: string | null
@@ -2046,7 +2045,7 @@ function useMarks(
   return { marks, change }
 }
 
-/** The shelf label of the night, with the Painel on its line (`after`),
+/** The request line of the night, with the Painel on its line (`after`),
  * and the Dono's note, unless it only says the label again (#1407). What
  * she added since is no longer on it: the redo that used it said it
  * (#1407). Who came is not on it either: the page's head names them
@@ -2062,7 +2061,7 @@ export function BillboardRequest({
   const speech = billboard.request.speech
   const note = speech && !repeatsLabel(speech, items) ? speech : null
   if (items.length === 0 && note === null) return after || null
-  return <ShelfLabel items={items} note={note} after={after} />
+  return <NightRequest items={items} note={note} after={after} />
 }
 
 /** The marks and the status line over them: a new mark clears it (#272,
@@ -2204,7 +2203,7 @@ function BillboardBody({
     />
   )
   return (
-    <div className="flex flex-col gap-2xl">
+    <div className="flex flex-col gap-4">
       <PageTop
         billboard={billboard}
         shelf={
@@ -2339,7 +2338,7 @@ function RequestLine({
 }) {
   if (!request && !legend) return null
   return (
-    <div className="flex items-start justify-between gap-md">
+    <div className="flex items-start justify-between gap-2.5">
       {request && (
         <BillboardRequest
           billboard={billboard}
@@ -2356,7 +2355,7 @@ function RequestLine({
         />
       )}
       {legend && (
-        <div className="flex shrink-0 items-center gap-sm">
+        <div className="flex shrink-0 items-center gap-2">
           <Legend />
         </div>
       )}
@@ -2389,7 +2388,7 @@ function PageTop({
     <>
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
-      <div className="flex flex-col gap-xs empty:hidden">
+      <div className="flex flex-col gap-1.5 empty:hidden">
         <RequestLine {...{ billboard, request, editPath, legend }} />
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
@@ -2529,7 +2528,7 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
   const halves = halfSections(billboard.sections)
   return (
-    <div className="grid grid-cols-1 gap-xl min-[900px]:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3.5 min-[900px]:grid-cols-2">
       {billboard.sections.map((section, index) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
         return (
@@ -2578,7 +2577,7 @@ function Section({
     <section
       aria-labelledby={id}
       className={cx(
-        'flex min-w-0 flex-col gap-sm',
+        'flex min-w-0 flex-col gap-2',
         !half && 'min-[900px]:col-span-2',
       )}
     >
@@ -2788,7 +2787,7 @@ function ExampleVotes({ votes }: { votes: readonly ExampleVote[] }) {
               className="inline-flex items-center gap-1.5"
             >
               {vote.person}
-              <Sticker kind="yes">{EXAMPLE.yes}</Sticker>
+              <StateBadge kind="yes">{EXAMPLE.yes}</StateBadge>
               <span className="text-fg-2 tabular-nums">{vote.place}</span>
             </span>
           </li>
@@ -2843,7 +2842,7 @@ function ExampleFilmCard({
       />
       <div className="flex min-w-0 flex-col gap-1">
         <h3 className="flex items-start gap-2 text-title-m font-stretch-condensed">
-          <PriceSticker compact>{position}</PriceSticker>
+          <FilmNumber compact>{position}</FilmNumber>
           <span className="min-w-0 text-balance">{film.title}</span>
         </h3>
         <p className="text-caption text-fg-2">{film.facts.join(' · ')}</p>
@@ -2910,7 +2909,7 @@ export function BillboardExample({
           <h1 className={PAGE_TITLE}>{EXAMPLE.title}</h1>
           <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>
         </header>
-        <ShelfLabel items={request.items} note={request.speech} />
+        <NightRequest items={request.items} note={request.speech} />
         <ExampleTonight />
         <section
           aria-labelledby="exemplo-filmes"

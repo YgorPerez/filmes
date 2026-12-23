@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
+import tokens from './tokens.css?raw'
 import { describe, afterEach, expect, it } from 'vite-plus/test'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { BarList, CalendarHeat, Histogram, LineChart } from './bar-list'
 import { ChartTable, Columns, StatTile } from './stat-tile'
-import { readFileSync } from 'node:fs'
 import { cx, TOKENS } from './cx'
 
 describe('charts', () => {
@@ -165,9 +165,6 @@ describe('charts', () => {
 })
 
 describe('cx', () => {
-  const tokens = ['../tokens.css', './tokens.css']
-    .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
-    .join('\n')
   const declared = (scale: string) =>
     new Set(
       [...tokens.matchAll(new RegExp(`^\\s+--${scale}-([a-z0-9-]+):`, 'gm'))]
@@ -177,7 +174,7 @@ describe('cx', () => {
 
   describe('class merge', () => {
     it.each(Object.keys(TOKENS) as (keyof typeof TOKENS)[])(
-      'knows every %s token of the two themes',
+      'knows every %s token of the theme',
       (scale) => {
         expect(new Set(TOKENS[scale])).toEqual(declared(scale))
       },
@@ -185,20 +182,20 @@ describe('cx', () => {
 
     it('lets a later class replace a height and a padding', () => {
       const classes = cx(
-        'inline-flex min-h-touch rounded-pill px-xl font-display text-control',
+        'inline-flex min-h-control rounded-full px-3.5 text-control-s',
         'min-h-[64px] px-0',
       ).split(' ')
       expect(classes).toContain('min-h-[64px]')
-      expect(classes).not.toContain('min-h-touch')
+      expect(classes).not.toContain('min-h-control')
       expect(classes).toContain('px-0')
-      expect(classes).not.toContain('px-xl')
+      expect(classes).not.toContain('px-3.5')
     })
 
     it('tells a type size from a colour', () => {
-      expect(cx('text-control text-ink', 'text-meta')).toBe(
-        'text-ink text-meta',
+      expect(cx('text-control-s text-fg', 'text-caption')).toBe(
+        'text-fg text-caption',
       )
-      expect(cx('text-ink', 'text-ink-2')).toBe('text-ink-2')
+      expect(cx('text-fg', 'text-fg-2')).toBe('text-fg-2')
       expect(cx('text-control-m text-on-brand', 'text-fg')).toBe(
         'text-control-m text-fg',
       )

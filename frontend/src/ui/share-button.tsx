@@ -63,7 +63,7 @@ export function ShareButton({
   // "Copiado" takes the word's place on the button, in a cell as wide as the wider of the two, so the row around it does not
   // move (#1238); the status says it for the screen reader.
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <Button
         type="button"
         aria-label={SHARE.label}
@@ -87,7 +87,7 @@ export function ShareButton({
       </Button>
       <p
         role="status"
-        className={state === 'manual' ? 'px-md text-meta' : 'sr-only'}
+        className={state === 'manual' ? 'px-2.5 text-caption' : 'sr-only'}
       >
         {copied && SHARE.copied}
         {state === 'manual' && SHARE.manual}

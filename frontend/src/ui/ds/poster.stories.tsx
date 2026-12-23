@@ -3,7 +3,7 @@ import { expect, within, waitFor } from 'storybook/test'
 import { Poster } from './poster'
 import { CARD_LINK, FinderCard, ShelfRowSkeleton } from './finder-card'
 import { dark, light, SAMPLE_FILMS } from './theme-decorators'
-import { PosterCover, TapeCase } from './film-cover'
+import { PosterCover, BlankCover } from './film-cover'
 import { TmdbImage } from './tmdb-image'
 import { ShelfItem, ShelfRow } from './shelf-row'
 
@@ -76,18 +76,18 @@ export const PosterMissingNarrow: PosterStory = {
   },
 }
 
-// The tape's case: a cover without a poster.
+// A cover without a poster.
 
-const tapeCaseMeta = {
-  component: TapeCase,
+const blankCoverMeta = {
+  component: BlankCover,
   args: { cover: 'Um Sonho de Liberdade', className: 'w-[120px]' },
-} satisfies Meta<typeof TapeCase>
+} satisfies Meta<typeof BlankCover>
 
-type TapeCaseStory = StoryObj<typeof tapeCaseMeta>
+type BlankCoverStory = StoryObj<typeof blankCoverMeta>
 
-export const TapeCaseWithTitle: TapeCaseStory = {
-  render: (args) => <tapeCaseMeta.component {...args} />,
-  args: tapeCaseMeta.args,
+export const BlankCoverWithTitle: BlankCoverStory = {
+  render: (args) => <blankCoverMeta.component {...args} />,
+  args: blankCoverMeta.args,
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText('Um Sonho de Liberdade'),
@@ -95,17 +95,17 @@ export const TapeCaseWithTitle: TapeCaseStory = {
   },
 }
 
-export const TapeCaseEmpty: TapeCaseStory = {
-  render: (args) => <tapeCaseMeta.component {...args} />,
-  args: tapeCaseMeta.args,
+export const BlankCoverEmpty: BlankCoverStory = {
+  render: (args) => <blankCoverMeta.component {...args} />,
+  args: blankCoverMeta.args,
 }
 
 /** A poster that does not load: the title on the cover, never the
  * broken-image glyph (#274), and never a blank while it tries (#968). */
-export const TapeCaseBrokenPoster: TapeCaseStory = {
-  render: (args) => <tapeCaseMeta.component {...args} />,
+export const BlankCoverBrokenPoster: BlankCoverStory = {
+  render: (args) => <blankCoverMeta.component {...args} />,
   args: {
-    ...tapeCaseMeta.args,
+    ...blankCoverMeta.args,
     cover: (
       <PosterCover
         src="/nao-existe.jpg"
@@ -122,12 +122,12 @@ export const TapeCaseBrokenPoster: TapeCaseStory = {
   },
 }
 
-/** The queue's narrow tape: the title still on the cover, in label size
+/** The queue's narrow cover: the title still on the cover, in label size
  * (#274). */
-export const TapeCaseSmall: TapeCaseStory = {
-  render: (args) => <tapeCaseMeta.component {...args} />,
+export const BlankCoverSmall: BlankCoverStory = {
+  render: (args) => <blankCoverMeta.component {...args} />,
   args: {
-    ...tapeCaseMeta.args,
+    ...blankCoverMeta.args,
     cover: 'Vento Norte (2020)',
     small: true,
     className: 'w-20',
@@ -149,7 +149,7 @@ const tmdbImageMeta = {
     kind: 'poster',
     sizes: '120px',
     alt: '',
-    className: 'w-[120px] bg-surface-2',
+    className: 'w-[120px] bg-sunken',
   },
 } satisfies Meta<typeof TmdbImage>
 

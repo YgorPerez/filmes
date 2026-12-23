@@ -228,7 +228,7 @@ export function WebProfilePicker<
                   aria-hidden="true"
                   className={
                     chooser
-                      ? 'rounded-round bg-brand px-2 text-caption text-on-brand'
+                      ? 'rounded-full bg-brand px-2 text-caption text-on-brand'
                       : selected
                         ? 'text-caption text-brand-ink'
                         : 'text-caption text-fg-2'

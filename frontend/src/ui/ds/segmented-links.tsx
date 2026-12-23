@@ -135,10 +135,10 @@ export function ActionHint({
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center gap-xs">
+    <div className="flex flex-col items-center gap-1.5">
       {children}
       {hint !== null && (
-        <p className="text-center text-meta text-case-ink-2">{hint}</p>
+        <p className="text-center text-caption text-fg-2">{hint}</p>
       )}
     </div>
   )

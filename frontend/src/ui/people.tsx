@@ -299,7 +299,7 @@ function useCreatePost(refusal: CreateState['refusal']) {
 /** "É Dono", in shadcn's Checkbox (#273, #2747). */
 function OwnerBox({ checked }: { checked: boolean | undefined }) {
   return (
-    <label className="flex min-h-touch cursor-pointer items-center gap-md">
+    <label className="flex min-h-control cursor-pointer items-center gap-2.5">
       <Checkbox name="dono" value="sim" defaultChecked={checked} />
       <span className="font-semibold">{PEOPLE.create.owner}</span>
     </label>
@@ -321,7 +321,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
         action="/pessoas/nova/enviar"
         aria-label={create.title}
         onSubmit={onSubmit}
-        className="group/new flex flex-col gap-xl"
+        className="group/new flex flex-col gap-3.5"
       >
         {refused && field === undefined && (
           <div ref={alert}>
@@ -359,7 +359,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
         <OwnerBox checked={typed.owner} />
         {/* A Dono's e-mail, only once "É Dono" is marked: CSS
             alone (#273). */}
-        <div className="hidden flex-col gap-xl group-has-checked/new:flex">
+        <div className="hidden flex-col gap-3.5 group-has-checked/new:flex">
           <ActionTextField
             name="email"
             type="email"
@@ -368,7 +368,9 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
             defaultValue={typed.email}
             {...fieldProps('email')}
           />
-          {admin && <p className="text-meta text-ink-2">{create.testUsers}</p>}
+          {admin && (
+            <p className="text-caption text-fg-2">{create.testUsers}</p>
+          )}
         </div>
         <Submit variant="primary" disabled={busy !== null}>
           {busy === null ? create.submit : create.submitting}
@@ -404,7 +406,7 @@ function NameForm({
       label={PERSON_NAME.title}
       busy={PERSON_NAME.saving}
       problem={problem}
-      className="flex flex-col gap-md"
+      className="flex flex-col gap-2.5"
     >
       <ActionTextField
         name="nome"
@@ -453,9 +455,9 @@ export function GuideName({
   problem?: FieldProblem
 }) {
   return (
-    <div className="flex flex-col gap-sm border-b border-rule pb-lg">
-      <h3 className="font-display text-row-title">{PERSON_NAME.guide}</h3>
-      <p className="text-meta text-ink-2">{PERSON_NAME.guideLead}</p>
+    <div className="flex flex-col gap-2 border-b border-line pb-3">
+      <h3 className="text-title-s">{PERSON_NAME.guide}</h3>
+      <p className="text-body-m text-fg-2">{PERSON_NAME.guideLead}</p>
       {refusal && refusal !== 'pedido' && (
         <Alert>{PERSON.refusals(name)[refusal]}</Alert>
       )}
@@ -519,8 +521,8 @@ function Connector({ url, done }: { url: string; done: boolean }) {
       lead={connector.lead}
     >
       <ConnectorBody url={url} done={done} />
-      {done && <p className="text-evidence">{connector.done}</p>}
-      <div className="flex flex-wrap items-center gap-xs">
+      {done && <p className="text-body-m">{connector.done}</p>}
+      <div className="flex flex-wrap items-center gap-1.5">
         <CopyAddress url={url} label={MY_START.copyAddress} />
       </div>
     </Panel>
@@ -567,7 +569,7 @@ function ChildAgeSlip({
         label={copy.title}
         busy={copy.saving}
         problem={problem}
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-2.5"
       >
         <ActionTextField
           name="ano"
@@ -638,7 +640,7 @@ function FavoritesSlip({
     >
       {status}
       {favorites.length === 0 ? (
-        <p className="text-ink-2">{FAVORITES.empty}</p>
+        <p className="text-fg-2">{FAVORITES.empty}</p>
       ) : (
         <FavoritePosters favorites={favorites} />
       )}
@@ -669,28 +671,30 @@ function KeepersFold({
   if (keepers.length === 0) return status ?? null
   return (
     <FoldRow id="cuidam" summary={KEEPERS.title(keepers.length)} open={open}>
-      <div className="flex flex-col gap-md">
+      <div className="flex flex-col gap-2.5">
         {status}
-        <p className="text-meta text-ink-2">{KEEPERS.lead}</p>
-        <ul className="flex flex-col gap-sm">
+        <p className="text-body-m text-fg-2">{KEEPERS.lead}</p>
+        <ul className="flex flex-col gap-2">
           {keepers.map((keeper) => (
             <li
               key={keeper.person}
-              className="flex flex-wrap items-start justify-between gap-sm"
+              className="flex flex-wrap items-start justify-between gap-2"
             >
-              <span className="min-h-touch content-center">{keeper.name}</span>
+              <span className="min-h-control content-center">
+                {keeper.name}
+              </span>
               <details className="group">
                 <summary
                   className={buttonClass({
                     variant: 'secondary',
                     className:
-                      'list-none group-open:border-2 group-open:border-ink [&::-webkit-details-marker]:hidden',
+                      'list-none group-open:border-2 group-open:border-fg [&::-webkit-details-marker]:hidden',
                   })}
                 >
                   {KEEPERS.remove}
                 </summary>
-                <div className="mt-sm flex max-w-[360px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
-                  <p className="text-meta">{KEEPERS.warning(keeper.name)}</p>
+                <div className="mt-2 flex max-w-[360px] flex-col gap-2 rounded-md bg-sunken p-3">
+                  <p className="text-caption">{KEEPERS.warning(keeper.name)}</p>
                   <ActionForm
                     values={{ cuidador: keeper.person }}
                     slug={slug}
@@ -864,9 +868,7 @@ export function PersonScreen({
   const own = page !== null && page.person === page.viewer.person
   const shown = page === null ? null : askable(page)
   return (
-    <main
-      className={`ds-bridge mx-auto flex max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6 ${own ? 'gap-section' : 'gap-6'}`}
-    >
+    <main className="mx-auto flex max-w-page flex-col gap-section bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6">
       {banner}
       {shown === null ? (
         <>
@@ -1022,7 +1024,7 @@ function PersonColumns({
     )
   return (
     <>
-      <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
+      <div className="grid gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className={column}>
           <FavoritesSlip
             slug={slug}
@@ -1068,7 +1070,7 @@ function PersonColumns({
   )
 }
 
-const column = 'flex min-w-0 flex-col gap-2xl'
+const column = 'flex min-w-0 flex-col gap-4'
 
 type OwnPartProps = {
   tab: MyTastePart
@@ -1232,7 +1234,7 @@ function AccountTab({
   const problem = useRefusedField('nome')
   return (
     <Halves
-      className="gap-2xl"
+      className="gap-4"
       left={
         <>
           <NameSlip
@@ -1300,9 +1302,9 @@ function PersonHeader({
     <>
       <div className="flex flex-col gap-1">
         <ScreenBackLink back={backOf(own, part)} />
-        {/* The sticker beside the h1, not in it: the heading is her name
+        {/* The word beside the h1, not in it: the heading is her name
             alone (#273). */}
-        <div className="flex flex-wrap items-center gap-sm">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
             {own ? OWN_PARTS[part].title : page.name}
           </h1>
@@ -1331,9 +1333,9 @@ function PersonHeader({
  * alert that says so (#276). */
 function DownloadAgain({ slug }: { slug: string }) {
   const { notes } = PERSON
-  const link = 'text-ink underline underline-offset-3'
+  const link = 'text-fg underline underline-offset-3'
   return (
-    <span className="mt-xs block">
+    <span className="mt-1.5 block">
       {notes.retry}{' '}
       <AppLink href={imdbCsvPath(slug)} className={link}>
         {notes.retryImdb}
@@ -1348,7 +1350,7 @@ function DownloadAgain({ slug }: { slug: string }) {
 
 /** Another Pessoa at a glance (#273): "também Quinzinho · 4 Notas · 1
  * Veto", or "falta conhecer"; what her Notas say she likes; and the one
- * next step, the page's orange button: when she has no Nota, rating what
+ * next step, the page's velvet button: when she has no Nota, rating what
  * she saw if a Dono keeps her (#1101) or else her history; else the open
  * questions, else a first Veto, else a film with her. */
 function summaryCounts(page: PersonPage) {
@@ -1398,8 +1400,8 @@ function NextStep({
   variant?: 'primary' | 'secondary'
 }) {
   return (
-    <div className="mt-sm flex flex-col items-start gap-xs">
-      <span className="font-display text-label text-ink-2 uppercase">
+    <div className="mt-2 flex flex-col items-start gap-1.5">
+      <span className="text-overline text-fg-2 uppercase">
         {PERSON.summary.next}
       </span>
       <AppLink href={href} className={buttonClass({ variant })}>
@@ -1477,10 +1479,10 @@ function SessionsWith({ page }: { page: PersonPage }) {
     >
       <ul className="flex flex-col">
         {recent.map((s) => (
-          <li key={s.id} className="border-rule not-first:border-t">
+          <li key={s.id} className="border-line not-first:border-t">
             <AppLink
               href={sessionPath(s.id)}
-              className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
+              className="flex min-h-control flex-col justify-center gap-0.5 py-2 text-fg no-underline hover:underline"
             >
               <span className="font-semibold">
                 {s.chosen === null
@@ -1547,12 +1549,12 @@ function NotesStatus({ page, own }: { page: PersonPage; own: boolean }) {
   const { ratings, predictionError } = page
   return (
     <>
-      {ratings === null && <p className="text-ink-2">{notes.noDatabase}</p>}
+      {ratings === null && <p className="text-fg-2">{notes.noDatabase}</p>}
       {ratings?.length === 0 && (
-        <p className="text-ink-2">{notes.empty(own, page.name)}</p>
+        <p className="text-fg-2">{notes.empty(own, page.name)}</p>
       )}
       {predictionError && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {notes.predictionError(
             predictionError.meanAbsoluteError,
             predictionError.films,
@@ -1570,7 +1572,7 @@ function NotesLinks({ slug, page }: Part) {
   const { notes } = PERSON
   const option = buttonClass({ variant: 'secondary' })
   return (
-    <div className="flex flex-wrap items-center gap-xs">
+    <div className="flex flex-wrap items-center gap-1.5">
       {page.ratingMode && (
         <AppLink
           href={ratingModeFor(slug, page.childAge ?? undefined)}
@@ -1593,7 +1595,7 @@ function NotesLinks({ slug, page }: Part) {
 function Pending({ pending }: { pending: number }) {
   const { notes } = PERSON
   return (
-    // A plain notice, not an orange pill (#1299): orange is no state here.
+    // A plain notice, not a pill (#1299).
     <Notice>
       <span>{notes.pending(pending)}</span>{' '}
       <AppLink
@@ -1702,7 +1704,7 @@ function NoteRow({
         sizes="48px"
         className="w-12 shrink-0"
       />
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-sm">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2">
         {/* Both actions together go under the words on a phone. */}
         <div className="flex min-w-0 flex-1 basis-[150px] flex-col gap-0.5">
           <FilmTitle title={title} />
@@ -1745,7 +1747,7 @@ function NoteActions({
 }) {
   const { notes } = PERSON
   return (
-    <span className="-mx-2 flex shrink-0 items-center gap-xs">
+    <span className="-mx-2 flex shrink-0 items-center gap-1.5">
       {own && (
         <AppLink
           href={`${RATINGS_PATH}?filme=${encodeURIComponent(rating.filmId)}`}
@@ -1825,7 +1827,7 @@ function Refine({
       )}
       open={open || undefined}
     >
-      <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
+      <div className="grid gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
         <RefineParts slug={slug} page={page} />
       </div>
     </FoldRow>
@@ -1865,7 +1867,7 @@ function RefineParts({ slug, page }: Part) {
   return (
     <>
       <ChoiceSettingsRow page={page} />
-      <div className="flex min-w-0 flex-col gap-2xl">
+      <div className="flex min-w-0 flex-col gap-4">
         <Said slug={slug} page={page} />
         {access && <Access slug={slug} page={page} />}
       </div>
@@ -1883,24 +1885,24 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
   const { choice } = PERSON
   return (
     <div className="flex flex-col items-start">
-      <p className="text-meta text-pretty text-ink-2">
+      <p className="text-caption text-pretty text-fg-2">
         {choice.text(page.name)}
       </p>
       <AppLink
         href={choicePathOf(page.person)}
-        className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+        className="inline-flex min-h-control items-center text-caption text-fg underline underline-offset-3"
       >
         {choice.link}
       </AppLink>
       <AppLink
         href={audioProfilePathOf(page.person)}
-        className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+        className="inline-flex min-h-control items-center text-caption text-fg underline underline-offset-3"
       >
         Ajustar reprodução
       </AppLink>
       <AppLink
         href={myProfilePathOf(page.person)}
-        className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+        className="inline-flex min-h-control items-center text-caption text-fg underline underline-offset-3"
       >
         Avatar e PIN
       </AppLink>
@@ -1990,8 +1992,8 @@ function Question({
           starts the line. */}
       <span>{sentence(q.text)}</span>
       <Meta parts={[questions.skips(q.skips), shortDate(q.date)]} />
-      <div className="mt-sm flex flex-col gap-sm">
-        <div className="flex flex-wrap gap-xs">
+      <div className="mt-2 flex flex-col gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <QuickAnswer slug={slug} q={q} reaction="like" />
           <QuickAnswer slug={slug} q={q} reaction="dislike" />
           <ActionForm
@@ -2115,7 +2117,7 @@ function AddVeto({ slug, page }: Part) {
           groups={page.tagGroups}
         />
         {/* Below a rule, apart from the group pills (#273). */}
-        <div className="border-t border-rule pt-xl">
+        <div className="border-t border-line pt-3.5">
           {/* The page's next step holds the velvet (#2731). */}
           <Submit variant="commit">{vetoes.save}</Submit>
         </div>
@@ -2144,12 +2146,12 @@ function StatementTarget({ s }: { s: Statement }) {
   // A film stays in the app; an entity leaves for the Wikidata.
   const away = !s.target.startsWith('tt')
   return (
-    <span className="text-meta text-ink-2">
+    <span className="text-caption text-fg-2">
       {reaction}{' '}
       <AppLink
         href={PERSON.targetUrl(s.target)}
         {...(away && { target: '_blank', rel: 'noreferrer' })}
-        className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
+        className="text-fg underline decoration-line underline-offset-3 hover:decoration-fg"
       >
         {PERSON.plainLabel(s.label ?? s.target)}
       </AppLink>
@@ -2220,8 +2222,8 @@ function StatementItem({
   const body = (
     <>
       <span>{PERSON.statementText(s.text)}</span>
-      <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-        <span className="inline-flex items-center gap-xs text-meta text-ink-2">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 text-caption text-fg-2">
           {/* The dots, and the Força in words for the screen reader only
               (DESIGN.md, #1419). */}
           <StrengthMark strength={s.strength} />
@@ -2348,7 +2350,7 @@ function Seen({ slug, page }: Part) {
           >
             <AppLink
               href={PERSON.targetUrl(s.film)}
-              className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
+              className="text-fg underline decoration-line underline-offset-3 hover:decoration-fg"
             >
               {s.title}
             </AppLink>
@@ -2423,13 +2425,13 @@ function Confirm({
         className={buttonClass({
           variant: 'secondary',
           className:
-            'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
+            'list-none group-open:border-2 group-open:border-fg group-open:bg-sunken [&::-webkit-details-marker]:hidden',
         })}
       >
         {open}
       </summary>
-      <div className="mt-sm flex max-w-[360px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
-        <p className="text-meta">{warning}</p>
+      <div className="mt-2 flex max-w-[360px] flex-col gap-2 rounded-md bg-sunken p-3">
+        <p className="text-caption">{warning}</p>
         {children}
       </div>
     </details>
@@ -2472,7 +2474,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
               defaultValue={access.email ?? undefined}
               required
             />
-            <p className="text-meta text-ink-2">{copy.testUsers}</p>
+            <p className="text-caption text-fg-2">{copy.testUsers}</p>
             <Submit>{copy.grant}</Submit>
           </ActionForm>
         </>
@@ -2501,11 +2503,11 @@ function RemovePerson({ slug, page }: { slug: string; page: PersonPage }) {
       summary={copy.title}
       open={spot === 'remover-pessoa' || undefined}
     >
-      <div className="flex flex-col gap-md">
+      <div className="flex flex-col gap-2.5">
         <SpotStatus id="remover-pessoa" />
         {why === null ? (
           <>
-            <p className="text-meta text-ink-2">
+            <p className="text-body-m text-fg-2">
               {copy.lead(page.name)} {copy.warning(page.name)}
             </p>
             <ActionForm
@@ -2518,7 +2520,7 @@ function RemovePerson({ slug, page }: { slug: string; page: PersonPage }) {
             </ActionForm>
           </>
         ) : (
-          <p className="text-meta text-ink-2">{why}</p>
+          <p className="text-caption text-fg-2">{why}</p>
         )}
       </div>
     </FoldRow>
@@ -2680,11 +2682,11 @@ function EditableItem({
     <Item
       id={itemAnchor(id)}
       actions={
-        <span className="-mr-2 flex shrink-0 flex-wrap items-center gap-xs">
+        <span className="-mr-2 flex shrink-0 flex-wrap items-center gap-1.5">
           {editing.saved === id && (
             <span
               role="status"
-              className="inline-flex items-center gap-2xs font-display text-row-title text-ink motion-safe:animate-stick"
+              className="inline-flex items-center gap-1 text-title-s text-fg"
             >
               <InlineIcon name="check" className="size-[18px]" />
               {PERSON.edit.saved}
@@ -2759,7 +2761,7 @@ function EditForm({
     <li
       ref={item}
       id={itemAnchor(id)}
-      className="scroll-mt-2xl border-rule py-sm not-first:border-t"
+      className="scroll-mt-4 border-line py-2 not-first:border-t"
     >
       <ActionForm
         values={{ tipo: what, id: id }}
@@ -2767,10 +2769,10 @@ function EditForm({
         action="editar"
         label={PERSON.edit.label(label)}
         onDone={editing.close}
-        className="flex flex-col gap-xl rounded-field border-2 border-ink p-lg min-[480px]:p-xl"
+        className="flex flex-col gap-3.5 rounded-md border-2 border-fg p-3 min-[480px]:p-3.5"
       >
-        <div className="flex flex-col gap-2xs">
-          <p className="font-display text-row-title">
+        <div className="flex flex-col gap-1">
+          <p className="text-title-s">
             {PERSON.edit.heading(PERSON.edit.kinds[what])}
           </p>
           <Meta parts={context} />
@@ -2778,7 +2780,7 @@ function EditForm({
         {warned && <Alert>{PERSON.edit.held}</Alert>}
 
         <div
-          className="flex flex-col gap-xl"
+          className="flex flex-col gap-3.5"
           onInput={editing.touch}
           onChange={editing.touch}
           onKeyDown={editKeys(editing.leave)}
@@ -2812,7 +2814,7 @@ const editKeys = (leave: () => void) => (event: KeyboardEvent<HTMLElement>) => {
 /** Salvar, and Cancelar. */
 function EditButtons({ close }: { close: () => void }) {
   return (
-    <span className="flex flex-wrap items-center gap-lg">
+    <span className="flex flex-wrap items-center gap-3">
       <Submit variant="commit">{PERSON.save}</Submit>
       <Button type="button" onClick={close} variant="quiet">
         {PERSON.edit.cancel}
@@ -2899,10 +2901,10 @@ function VetoFields({
 function SeenFields({ s }: { s: SeenItem }) {
   return (
     <>
-      <p className="flex flex-col gap-2xs">
-        <span className="font-display text-field-label">{PERSON.film}</span>
+      <p className="flex flex-col gap-1">
+        <span className="text-control-s">{PERSON.film}</span>
         <span>{s.title}</span>
-        <span className="text-meta text-ink-2">{PERSON.edit.filmFixed}</span>
+        <span className="text-caption text-fg-2">{PERSON.edit.filmFixed}</span>
       </p>
       <StarScale
         name="nota"
@@ -3125,7 +3127,7 @@ function PageFeedback({
               {' '}
               <AppLink
                 href={notes}
-                className="text-ink underline underline-offset-3"
+                className="text-fg underline underline-offset-3"
               >
                 {COPY.changedLink}
               </AppLink>
@@ -3195,7 +3197,7 @@ function Sources({
   return (
     <section
       aria-labelledby="de-onde"
-      className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-1.5 rounded-md border border-line bg-raised p-4"
     >
       <h2 id="de-onde" className="text-title-m">
         {sources.title(page.name, page.own)}
@@ -3276,7 +3278,7 @@ function ImportForm({
       action={actionOf(slug, form)}
       upload={upload}
       label={label}
-      className="flex flex-col gap-xl"
+      className="flex flex-col gap-3.5"
     >
       {(busy) => <>{children(busy)}</>}
     </ValidatedForm>
@@ -3305,13 +3307,13 @@ function RemoveImport({
         className={buttonClass({
           variant: 'secondary',
           className:
-            'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
+            'list-none group-open:border-2 group-open:border-fg group-open:bg-sunken [&::-webkit-details-marker]:hidden',
         })}
       >
         {files.remove}
       </summary>
-      <div className="mt-sm flex max-w-[300px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
-        <p className="text-meta">{files.removeWarning(gone)}</p>
+      <div className="mt-2 flex max-w-[300px] flex-col gap-2 rounded-md bg-sunken p-3">
+        <p className="text-caption">{files.removeWarning(gone)}</p>
         <ImportForm values={{ arquivo: file }} slug={slug} action="remover">
           {(busy) => (
             <>
@@ -3378,7 +3380,7 @@ function Files({ slug, page }: PersonImportsPart) {
               />
             }
           >
-            <span className="font-display text-row-title">
+            <span className="text-title-s">
               <Breakable
                 text={
                   record.kind === 'letterboxd-rss'
@@ -3416,9 +3418,9 @@ function Waiting({
 }) {
   const { results } = COPY
   return (
-    <div className="flex flex-col gap-md rounded-field bg-surface-2 p-lg text-ink">
-      <p className="text-meta">{results.queuedLead}</p>
-      <ul className="flex flex-col gap-2xs text-meta">
+    <div className="flex flex-col gap-2.5 rounded-md bg-sunken p-3 text-fg">
+      <p className="text-caption">{results.queuedLead}</p>
+      <ul className="flex flex-col gap-1 text-caption">
         {report.queue.map((item) => (
           <li key={item.id}>
             {item.year === null ? item.name : `${item.name} (${item.year})`}
@@ -3474,13 +3476,11 @@ function LetterboxdResult({
     reason: item.reason,
   }))
   return (
-    <div className="flex flex-col gap-lg">
-      <h3 className="font-display text-step-title-small">
-        {results.letterboxd(report.films, from)}
-      </h3>
+    <div className="flex flex-col gap-3">
+      <h3 className="text-title-s">{results.letterboxd(report.films, from)}</h3>
       {/* One sentence, only the counts there are: a "0 achados" read
           as nothing found (#1363). */}
-      <p className="text-ink">
+      <p className="text-fg">
         {results.summary({
           found: total(report.resolved),
           outside: total(report.discarded),
@@ -3508,15 +3508,13 @@ function LeftOut({ films }: { films: readonly LeftOutView[] }) {
   if (films.length === 0) return null
   return (
     <FoldRow summary={COPY.results.seeOutside(films.length)}>
-      <ul className="flex flex-col gap-2xs text-meta">
+      <ul className="flex flex-col gap-1 text-caption">
         {films.map((film) => (
           <li key={film.key}>
             <span className="font-semibold">
               {film.year === null ? film.name : `${film.name} (${film.year})`}
             </span>
-            {film.reason && (
-              <span className="text-ink-2"> · {film.reason}</span>
-            )}
+            {film.reason && <span className="text-fg-2"> · {film.reason}</span>}
           </li>
         ))}
       </ul>
@@ -3544,7 +3542,7 @@ function SyncStatus({
 }) {
   const { sync } = COPY.results
   return (
-    <div className="flex flex-wrap items-center justify-between gap-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <Meta parts={[who, how, sync.last(date)]} />
       {children}
     </div>
@@ -3583,7 +3581,7 @@ function resultLines(page: PersonImportsView) {
 function TraktOff() {
   const { results } = COPY
   return (
-    <div className="flex flex-wrap items-center justify-between gap-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <Meta parts={[results.traktOff]} />
       <AppLink
         href={TRAKT_PATH}
@@ -3667,15 +3665,13 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
       {lines.length > 0 && (
         <div
-          className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-rule pt-lg' : ''}`}
+          className={`flex flex-col gap-1.5 ${letterboxd ? 'border-t border-line pt-3' : ''}`}
         >
-          <p className="text-meta text-ink-2">{results.siteLead}</p>
-          <ul className="flex flex-col gap-xs">
+          <p className="text-body-m text-fg-2">{results.siteLead}</p>
+          <ul className="flex flex-col gap-1.5">
             {lines.map(({ line, leftOut }) => (
-              <li key={line} className="flex flex-col gap-xs">
-                <span className="font-display text-step-title-small">
-                  {line}
-                </span>
+              <li key={line} className="flex flex-col gap-1.5">
+                <span className="text-title-s">{line}</span>
                 <LeftOut films={leftOut} />
               </li>
             ))}
@@ -3714,17 +3710,15 @@ function Step({
   children: ReactNode
 }) {
   return (
-    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-rule">
+    <li className="flex gap-2.5 py-3 first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-line">
       <span
         aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-round border-(length:--border-width-stroke) border-ink font-display text-price-compact text-ink"
+        className="grid size-7 shrink-0 place-items-center rounded-full border-(length:--border-width-stroke) border-fg text-control-s text-fg"
       >
         {n}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-sm">
-        <h3 className="flex min-h-7 items-center font-display text-step-title-small">
-          {title}
-        </h3>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <h3 className="flex min-h-7 items-center text-title-s">{title}</h3>
         {children}
       </div>
     </li>
@@ -3734,7 +3728,7 @@ function Step({
 /** The guided Letterboxd flow (#270): Letterboxd lets no other site into
  * the account, so the page walks her through its data page, takes the ZIP
  * for the whole history, and keeps it current from the public profile.
- * Its upload is the screen's one orange button. */
+ * Its upload is the screen's one velvet button. */
 function LetterboxdGuide({
   slug,
   page,
@@ -3755,7 +3749,7 @@ function LetterboxdGuide({
     >
       <ol className="flex flex-col">
         <Step n={1} title={guide.open.title}>
-          <p className="text-evidence text-ink-2">{guide.open.text}</p>
+          <p className="text-body-m text-fg-2">{guide.open.text}</p>
           <AppLink
             href={guide.open.href}
             target="_blank"
@@ -3770,13 +3764,13 @@ function LetterboxdGuide({
           </AppLink>
         </Step>
         <Step n={2} title={guide.export.title}>
-          <p className="text-evidence text-ink-2">{guide.export.text}</p>
+          <p className="text-body-m text-fg-2">{guide.export.text}</p>
         </Step>
         <Step n={3} title={guide.send.title}>
           <LetterboxdUpload slug={slug} refused={refusedOf('letterboxd')} />
         </Step>
         <Step n={4} title={guide.profile.title}>
-          <p className="text-evidence text-ink-2">
+          <p className="text-body-m text-fg-2">
             {guide.profile.text(lastProfile(page) !== null)}
           </p>
           <Rss slug={slug} page={page} refused={refusedOf('perfil')} />
@@ -3847,8 +3841,8 @@ function TraktZip({
 }) {
   const { trakt, picker } = COPY
   return (
-    <div className="flex flex-col gap-lg">
-      <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
+    <div className="flex flex-col gap-3">
+      <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
         {trakt.steps.map((step, index) => (
           <li key={step}>
             {index === 0 ? (
@@ -3987,7 +3981,7 @@ function Rss({
   )
   if (last === null) return field
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       <ImportForm
         values={{ usuario: last, consentimento: page.own ? undefined : 'sim' }}
         slug={slug}
@@ -4017,7 +4011,7 @@ function Rss({
 /** Another Pessoa's yes to reading her diary. */
 function Consent({ name }: { name: string }) {
   return (
-    <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
+    <label className="flex min-h-control cursor-pointer items-start gap-2.5 rounded-md bg-sunken p-3">
       <Checkbox name="consentimento" value="sim" required />
       <span>{COPY.rss.consent(name)}</span>
     </label>
@@ -4030,7 +4024,7 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
   const { rss } = COPY
   const id = useId()
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <FieldLabel label={rss.user} hint={rss.userHint}>
         <Input
           type="text"
@@ -4047,7 +4041,7 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
         <p
           id={id}
           role="alert"
-          className="flex items-start gap-2xs text-meta text-ink"
+          className="flex items-start gap-1 text-caption text-fg"
         >
           <Icon name="alert" className="mt-px size-4 shrink-0" />
           {COPY.refusals[refused]}
