@@ -93,7 +93,7 @@ internal object AppCrashes {
         if (!own) seen.edit().remove(OWN).apply()
         seen.edit().putLong("since", System.currentTimeMillis()).putString("version", BuildConfig.VERSION_CODE.toString()).apply()
         return context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 5)
-            .filter { it.timestamp in (since + 1)..<ownSince }.mapNotNull { exit ->
+            .filter { it.timestamp > since && it.timestamp < ownSince }.mapNotNull { exit ->
                 val (code, read) = when (exit.reason) {
                     ApplicationExitInfo.REASON_CRASH_NATIVE -> "native_crash" to ::tombstone
                     ApplicationExitInfo.REASON_ANR -> "not_responding" to ::mainThread

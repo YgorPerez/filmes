@@ -179,7 +179,7 @@ class WaitingFailuresTest {
             android.content.Intent().setData(android.net.Uri.parse("https://private.test/video.mp4"))).create()
         assertTrue("Android still closes the app", crash(IllegalStateException()))
         assertEquals(FailureReports.Answer.REFUSED, fail("no_source"))
-        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, byteArrayOf(), after = 500)
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, byteArrayOf(), after = 0)
         assertEquals(emptyList<JSONObject>(), AppCrashes.collect(app))
         play.destroy()
         assertEquals(emptyList<String>(), codes())
