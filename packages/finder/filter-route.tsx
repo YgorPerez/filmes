@@ -47,7 +47,8 @@ export function filterPage(
           draft: { ...draft, filters, found: found ?? draft.found },
         })
       }
-      open={(facet) => withDraft({ facet, draft: { ...draft, last: facet } })}
+      quick={search.results.chrome?.quick}
+      open={(facet, last) => withDraft({ facet, draft: { ...draft, last } })}
       back={back}
       apply={() => discoverFilms(screen, draft.filters, false, true)}
     />

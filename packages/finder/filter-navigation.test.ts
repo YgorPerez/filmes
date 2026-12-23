@@ -4,6 +4,9 @@ import {
   CLOSED_FILTERS,
   back,
   facetSummary,
+  FILTER_WORDS,
+  OPEN_VALUES,
+  openValues,
   openFacet,
   openFilters,
 } from './filter-navigation.ts'
@@ -38,22 +41,49 @@ await test('the facet line says what is on: the included, then the excluded, at 
     { value: 'Horror', label: 'Terror' },
     { value: 'War', label: 'Guerra' },
   ]
-  assert.equal(facetSummary(genres, {}), null)
-  assert.equal(facetSummary(genres, { Horror: 'exclude' }), 'sem Terror')
+  const line = (on: Parameters<typeof facetSummary>[1]) =>
+    facetSummary(genres, on)
+  assert.equal(line({}), null)
+  assert.equal(line({ Horror: 'exclude' })?.text, 'sem Terror')
+  // The screen strikes the excluded one; a screen reader hears "sem".
+  assert.deepEqual(line({ Horror: 'exclude', Drama: 'include' }), {
+    picks: [
+      { label: 'Drama', excluded: false },
+      { label: 'Terror', excluded: true },
+    ],
+    rest: 0,
+    text: 'Drama, sem Terror',
+  })
   assert.equal(
-    facetSummary(genres, { Horror: 'exclude', Drama: 'include' }),
-    'Drama, sem Terror',
-  )
-  assert.equal(
-    facetSummary(genres, {
+    line({
       Drama: 'include',
       Comedy: 'include',
       Horror: 'exclude',
       War: 'exclude',
-    }),
+    })?.text,
     'Drama, Comédia, sem Terror +1',
   )
   // A value the list does not name yet (a person found by search) goes
   // by its id until its name comes.
-  assert.equal(facetSummary(genres, { Q1: 'include' }), 'Q1')
+  assert.equal(line({ Q1: 'include' })?.text, 'Q1')
+})
+
+await test('an open facet shows its first values, and any on beyond them', () => {
+  const values = Array.from({ length: OPEN_VALUES + 3 }, (_, i) => i)
+  assert.deepEqual(
+    openValues(values, (n) => n === 14),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14],
+  )
+  const few = values.slice(0, OPEN_VALUES)
+  assert.deepEqual(
+    openValues(few, () => false),
+    few,
+  )
+})
+
+await test('a section says how many are set', () => {
+  assert.equal(FILTER_WORDS.groupCount(1, 0), '1 escolhido')
+  assert.equal(FILTER_WORDS.groupCount(2, 1), '2 escolhidos · 1 excluído')
+  assert.equal(FILTER_WORDS.moreOn(1), '1 ligado')
+  assert.equal(FILTER_WORDS.moreOn(3), '3 ligados')
 })

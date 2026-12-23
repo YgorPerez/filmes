@@ -10,12 +10,20 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 /** The mark of the levels' entries. */
 const MARK = 'filmesFilterLevel'
 
-/** One level's entry, on the address the page has, past the router. */
-function pushLevel() {
+/** The level of the current entry: 0 on the page's own. */
+function levelNow() {
+  const state: unknown = window.history.state
+  return state && typeof state === 'object' && MARK in state
+    ? Number(state[MARK])
+    : 0
+}
+
+/** The entry of `level`, on the address the page has, past the router. */
+function pushLevel(level: number) {
   const state: unknown = window.history.state
   History.prototype.pushState.call(
     window.history,
-    { ...(state && typeof state === 'object' ? state : {}), [MARK]: true },
+    { ...(state && typeof state === 'object' ? state : {}), [MARK]: level },
     '',
     window.location.href,
   )
@@ -45,7 +53,9 @@ export function useBackLevels(depth: number, onBack: () => void) {
         next?.()
         return
       }
-      if (pushed.current === 0) return
+      // Still on the last level: it was a popover's entry over it that
+      // went (`dismiss.ts`), a menu of Rápidos (#2969).
+      if (pushed.current === 0 || levelNow() === pushed.current) return
       event.stopImmediatePropagation()
       pushed.current--
       back.current()
@@ -65,8 +75,8 @@ export function useBackLevels(depth: number, onBack: () => void) {
   // In the commit, so the entry is there before the next event.
   useLayoutEffect(() => {
     while (pushed.current < depth) {
-      pushLevel()
       pushed.current++
+      pushLevel(pushed.current)
     }
     if (pushed.current > depth && ours.current === 0)
       pop(pushed.current - depth)

@@ -22,7 +22,7 @@ import {
 } from './theme-decorators'
 import { FilterBand } from './filter-sheet'
 import { FilterSheet } from './filter-sheet-panel'
-import { EMPTY_FILTERS, type FilterState } from './filter-state'
+import { activeCount, EMPTY_FILTERS, type FilterState } from './filter-state'
 import { Toast, ToastRegion } from './toast'
 
 export default { title: 'Design system/Sheet' } satisfies Meta
@@ -321,6 +321,7 @@ const filterSheetMeta = {
     onChange: fn(),
     resultCount: 1284,
     onApply: fn(),
+    onClear: fn(),
   },
   decorators: [light],
 } satisfies Meta<typeof FilterSheet>
@@ -366,6 +367,9 @@ function Live() {
       groups={SAMPLE_GROUPS}
       filters={filters}
       onChange={setFilters}
+      onClear={
+        activeCount(filters) > 0 ? () => setFilters(EMPTY_FILTERS) : undefined
+      }
       resultCount={filterSample(filters).length}
       onApply={() => {}}
     />

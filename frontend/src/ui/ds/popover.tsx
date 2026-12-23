@@ -5,6 +5,7 @@ import {
   type PopoverBase,
   type PopoverProps,
 } from './popover-shared'
+import { sheetOf } from './theme-of'
 
 // Every popover of the web (#2745, spec #2709): a menu (`Menu`, shadcn's DropdownMenu, its rows `MenuLink`) or a
 // panel of anything (`Popover`, shadcn's Popover), each over Base UI, which closes it on a second tap of what opened
@@ -25,10 +26,12 @@ const load = () =>
 function LazyPopover(props: PopoverProps) {
   const [loaded, setLoaded] = useState<Parts | undefined>(parts)
   const [startOpen, setStartOpen] = useState(props.defaultOpen === true)
+  const [host, setHost] = useState<HTMLElement>()
   useEffect(() => {
     if (startOpen && !loaded) void load().then(setLoaded)
   }, [startOpen, loaded])
-  if (loaded) return <loaded.LoadedPopover {...props} startOpen={startOpen} />
+  if (loaded)
+    return <loaded.LoadedPopover {...props} startOpen={startOpen} host={host} />
   return (
     <button
       type="button"
@@ -37,7 +40,10 @@ function LazyPopover(props: PopoverProps) {
       aria-expanded={false}
       className={props.triggerClassName}
       onPointerDown={() => void load()}
-      onClick={() => setStartOpen(true)}
+      onClick={(event) => {
+        setHost(sheetOf(event.currentTarget))
+        setStartOpen(true)
+      }}
     >
       {props.trigger}
     </button>

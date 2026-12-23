@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import type { Filters, Group } from './discovery'
 import { back, openFacet, type FilterNavigation } from './filter-navigation'
+import { exploreChrome } from './explore-chrome'
+import { LIST_FILTERS } from './filter-options'
 import { FilterScreen } from './filter-screens'
 
 // The filters' two screens for the stories (#2770, #2723): Screens/Filtros
@@ -44,16 +46,25 @@ const GROUPS: Group[] = [
     ].map((label) => ({ value: label, label })),
   },
   {
+    key: 'clima',
+    title: 'Clima',
+    exclude: 'sem-clima',
+    options: ['leve', 'pra rir', 'tenso', 'romântico', 'sombrio', 'épico'].map(
+      (label) => ({ value: label, label }),
+    ),
+  },
+  {
     key: 'nota',
-    title: 'Nota mínima',
+    title: 'Nota mínima no IMDb',
     options: ['6', '7', '8'].map((n) => ({ value: n, label: `${n} ou mais` })),
   },
   {
     key: 'decada',
     title: 'Década',
-    options: ['1970', '1980', '1990', '2000', '2010', '2020'].map((d) => ({
-      value: d,
-      label: `Anos ${d.slice(2)}`,
+    exclude: 'sem-decada',
+    options: [2020, 2010, 2000, 1990, 1980, 1970].map((year) => ({
+      value: String(year),
+      label: LIST_FILTERS.decadeOf(year),
     })),
   },
   {
@@ -66,19 +77,59 @@ const GROUPS: Group[] = [
       { value: '119', label: 'Prime Video' },
     ],
   },
-  { key: 'pessoa', title: 'Pessoas', lookup: true, options: [] },
+  {
+    key: 'pais',
+    title: 'País',
+    exclude: 'sem-pais',
+    options: [
+      { value: 'Q155', label: 'Brasil' },
+      { value: 'Q142', label: 'França' },
+      { value: 'Q30', label: 'Estados Unidos' },
+    ],
+  },
+  { key: 'com', title: 'Diretor ou ator', lookup: true, options: [] },
+  {
+    key: 'visto',
+    title: 'Já vi?',
+    options: [
+      { value: 'sim', label: 'Já vi' },
+      { value: 'nao', label: 'Não vi' },
+    ],
+  },
 ]
+
+/** The row's quick chips, as the server sends them. */
+const QUICK = exploreChrome(
+  {},
+  {
+    genres: (GROUPS[1]?.options ?? []).map(({ value, label }) => ({
+      id: value,
+      label,
+    })),
+    moods: [],
+    countries: [],
+    languages: [],
+    services: [],
+    awards: [],
+    curatedLists: [],
+    tags: [],
+    topRated: { size: 250 },
+    serviceRow: [{ id: 8, name: 'Netflix', logo: null }],
+  },
+).quick
 
 const CHOSEN: Filters = {
   tipo: 'filme',
   genero: 'Drama,Crime',
   'sem-genero': 'Terror',
   nota: '7',
+  pais: 'Q155',
+  'sem-pais': 'Q30',
 }
 
 /** The story's count: fewer titles for each value on. */
 const counted = (filters: Filters) =>
-  Math.max(0, 1240 - 180 * Object.values(filters).join(',').split(',').length)
+  Math.max(0, 1240 - 90 * Object.values(filters).join(',').split(',').length)
 
 export function Filtros({
   television,
@@ -95,14 +146,15 @@ export function Filtros({
     <View style={{ height }}>
       <FilterScreen
         groups={GROUPS}
+        quick={QUICK}
         draft={{ filters, found: [], last }}
         facet={level.level === 'facet' ? level.facet : undefined}
         television={television}
         total={counted(filters)}
         context={{}}
         change={setFilters}
-        open={(facet) => {
-          setLast(facet)
+        open={(facet, from) => {
+          setLast(from)
           setLevel(openFacet(level, facet))
         }}
         back={() => setLevel(back(level))}
