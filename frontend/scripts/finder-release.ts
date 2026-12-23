@@ -8,11 +8,13 @@
 // name and no process: a release lasts longer than one command, and one that died goes on under the same name. A
 // version on `master` that `teste` does not have yet is a release someone is on, with or without the lock.
 //
-// The build and its checks are `packages/finder/distribution/release.sh`. The server is reached with the `VPS_*` of
+// The steps are `packages/finder/distribution/release.sh`, of this checkout and never of the commit. The commit's own code
+// runs only in the sandbox (`buildApk`), with no key and no network; the signing comes after, on its result. The server is reached with the `VPS_*` of
 // `.env.deploy` (`FILMES_DEPLOY_ENV`).
 
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -29,12 +31,16 @@ import {
   type Execute,
   type Repository,
 } from './routine/workspace.ts'
+import { discard, HOME, runInSandbox } from './routine/sandbox.ts'
 import { keyFile } from './ssh-key.ts'
 import { overSsh, targetFrom, type Vps } from './vps.ts'
 
 const SITE = 'https://finder.temestudo.cloud'
 const SERVER = '/opt/filmes/android'
-const SCRIPT = 'packages/finder/distribution/release.sh'
+const SCRIPT = resolve(
+  import.meta.dirname,
+  '../../packages/finder/distribution/release.sh',
+)
 const FILES = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
 /** Of its own folders, how many stay: each has about 1 GB. */
 const KEPT = 2
@@ -60,6 +66,8 @@ export type ReleaseWorld = {
   published: () => Promise<{ teste: Version; estavel: number }>
   vps: () => Vps
   execute: Execute
+  /** Builds the commit in the folder's `src` into its `unsigned`. */
+  build: typeof buildApk
   now: () => Date
 }
 
@@ -188,9 +196,61 @@ function tidy(world: ReleaseWorld, folder: string) {
   for (const path of [
     join(folder, 'src'),
     join(folder, 'tmp'),
+    join(folder, 'unsigned'),
     ...old.slice(KEPT),
   ])
     rmSync(path, { recursive: true, force: true })
+}
+
+/** The build as the sandbox runs it. Gradle asks for a key: it gets one made
+ * there, which `release.sh sign` replaces. */
+const BUILD = `set -eu
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 FINDER_RELEASE_STORE_FILE=$HOME/throwaway.p12
+export FINDER_RELEASE_STORE_PASSWORD=throwaway FINDER_RELEASE_KEY_PASSWORD=throwaway FINDER_RELEASE_KEY_ALIAS=throwaway
+keytool -genkeypair -alias throwaway -keyalg RSA -dname CN=throwaway -storetype PKCS12 \\
+  -keystore "$FINDER_RELEASE_STORE_FILE" -storepass throwaway
+pnpm run prebuild
+(cd android && ./gradlew --offline --no-daemon --no-build-cache --max-workers=6 assembleRelease)
+cp android/app/build/outputs/apk/release/Finder-release.apk /out/Finder.apk
+pnpm exec expo-updates runtimeversion:resolve --platform android |
+  node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion)' > /out/runtime
+`
+
+/** Builds `src` of a release's folder into `unsigned/`, where the commit's
+ * code finds no key, no login and no network: what it needs of others is
+ * what this PC already downloaded. */
+export async function buildApk(folder: string) {
+  const layer = join(folder, 'box')
+  const out = join(folder, 'unsigned')
+  for (const old of [layer, out]) discard(old)
+  for (const made of [layer, out]) mkdirSync(made)
+  const go = join(homedir(), '.local', 'go1.27.5')
+  const modules = join(homedir(), 'go', 'pkg', 'mod')
+  const { code, output, errors } = await runInSandbox(
+    { checkout: join(folder, 'src'), layer },
+    {
+      cwd: 'packages/finder',
+      command: ['bash', '-c', BUILD],
+      env: {
+        PATH: '/opt/node:/opt/go/bin:/usr/bin',
+        GOPROXY: 'off',
+        GOFLAGS: '-buildvcs=false',
+        GOTOOLCHAIN: 'local',
+        // `source.sh` checks the engine's sum itself.
+        GONOSUMDB: '*',
+      },
+      readable: existsSync(go) ? [[go, '/opt/go']] : [],
+      layered: existsSync(modules) ? [[modules, `${HOME}/go/pkg/mod`]] : [],
+      writable: [[out, '/out']],
+      timeoutMs: 85 * 60_000,
+    },
+  ).finally(() => discard(layer))
+  if (code !== 0)
+    throw new Error(`the build: ${`${output}\n${errors}`.slice(-4000)}`)
+  // A link there would have the next step read a file of this machine.
+  for (const name of ['Finder.apk', 'runtime'])
+    if (!lstatSync(join(out, name)).isFile())
+      throw new Error(`the build left no plain ${name}`)
 }
 
 async function publish(world: ReleaseWorld, commit: string, who: string) {
@@ -203,7 +263,7 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
   const { folder, ready } = folderFor(world, held.version, commit)
   const stable = estavel === code ? before : estavel
   const step = (...args: string[]) =>
-    world.execute('bash', [join(world.workspace.checkout, SCRIPT), ...args], {
+    world.execute('bash', [SCRIPT, ...args], {
       env: {
         ...process.env,
         RELEASE_DIR: folder,
@@ -220,7 +280,8 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
   if (!ready) {
     await step('check')
     await step('prepare', commit)
-    await step('build')
+    await world.build(folder)
+    await step('sign')
     await step('test')
   }
   const vps = world.vps()
@@ -273,6 +334,7 @@ const worldHere = (workspace: ReleaseWorld['workspace']): ReleaseWorld => ({
   published: publishedNow,
   vps: serverHere,
   execute: run,
+  build: buildApk,
   now: () => new Date(),
 })
 

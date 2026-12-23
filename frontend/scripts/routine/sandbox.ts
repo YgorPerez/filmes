@@ -1,4 +1,5 @@
-// Where the routine runs code it did not write: the agent, and the tests of what the agent changed. bubblewrap gives
+// Where the routine runs code it did not write: the agent, the tests of what the agent changed, and the build of an APK
+// that has it. bubblewrap gives
 // a machine with no network, none of this user's files, no login, no key and no socket of the desktop. The checkout
 // is there under an overlay: what is written goes to `layer`, and the checkout outside stays as it was.
 
@@ -49,6 +50,8 @@ export type SandboxRun = {
   readable?: readonly (readonly [string, string])[]
   /** Folders of this machine the run may change: `[here, inside]`. */
   writable?: readonly (readonly [string, string])[]
+  /** Folders whose changes stay in the layer, like the checkout's. */
+  layered?: readonly (readonly [string, string])[]
 }
 
 /** A seccomp filter (x86-64) that refuses netlink sockets. Chrome finds no
@@ -116,7 +119,14 @@ function android(layer: string) {
 /** `bwrap`'s arguments. */
 function sandboxArgs(
   { checkout, layer }: Sandbox,
-  { command, cwd = '.', env = {}, readable = [], writable = [] }: SandboxRun,
+  {
+    command,
+    cwd = '.',
+    env = {},
+    readable = [],
+    writable = [],
+    layered = [],
+  }: SandboxRun,
 ): string[] {
   const home = join(layer, 'home')
   const temporary = join(layer, 'tmp')
@@ -158,6 +168,9 @@ function sandboxArgs(
     ...android(layer),
     ...overlay(checkout, join(layer, 'files')),
     ...readable.flatMap(([here, inside]) => pair('--ro-bind', here, inside)),
+    ...layered.flatMap(([here, inside], i) =>
+      overlay(here, join(layer, `layered-${i}`), inside),
+    ),
     ...writable.flatMap(([here, inside]) => pair('--bind', here, inside)),
     '--chdir',
     join(checkout, cwd),
