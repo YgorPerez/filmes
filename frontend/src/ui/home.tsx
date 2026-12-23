@@ -1,4 +1,3 @@
-import { News } from './releases'
 import { AppLink } from './ds/button'
 
 import {
@@ -835,7 +834,6 @@ export function Home(given: HomeProps) {
         <HomeStaleSessions home={home} />
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
-        <News />
         <HomeInstallInvite />
         <ToTell home={home} toTell={toTell} />
       </div>

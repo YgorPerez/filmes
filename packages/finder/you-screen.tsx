@@ -1,11 +1,12 @@
 // Você, her pages and her friends' on the phone.
 import { Linking } from 'react-native'
+import { YouMenu } from './about-screen'
 import { ProfileAvatar } from './access'
 import { button } from './app-buttons'
 import { device, pages, client, account } from './app-device'
 import { type Shortcut, type Screen } from './app-screens'
 import { PersonalArea } from './personal-screens'
-import { SettingsMenu, type MenuRow } from './settings-screens'
+import { type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { type App } from './use-app'
 
@@ -28,7 +29,7 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
     !device.television &&
     (!verifiedPerson || verifiedPerson === shelf.chooser.person)
   return (
-    <SettingsMenu
+    <YouMenu
       name={shelf?.chooser.name}
       avatar={
         shelf && (
@@ -71,6 +72,7 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
         ...(device.television && {
           site: () => setScreen({ kind: 'site', menu: from('site') }),
         }),
+        about: () => setScreen({ kind: 'about', back: from('about') }),
       }}
     >
       {shelf && button('Trocar perfil', switchProfile)}
@@ -82,7 +84,7 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
           void pages.forgetPerson(shelf.chooser.person)
           switchProfile()
         })}
-    </SettingsMenu>
+    </YouMenu>
   )
 }
 
