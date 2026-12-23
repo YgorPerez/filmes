@@ -83,8 +83,6 @@ import {
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
-  Meta,
-  OwnerTag,
   Alert as ProgramsAlert,
   Item,
   Items,
@@ -92,6 +90,8 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
+import { Meta } from './meta-line'
+import { OwnerTag } from './owner-tag'
 import type { HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'
@@ -107,7 +107,8 @@ import { Icon, InlineIcon } from './ds/icons'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
-import { Avatar, RowArrow } from './ds/avatar'
+import { Avatar } from './ds/avatar'
+import { RowArrow } from './ds/row-arrow'
 import { programsSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
 import {

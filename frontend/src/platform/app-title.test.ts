@@ -445,6 +445,30 @@ test('Meu gosto reopens changes for the selected profile and restores the episod
   await phone.taste(person, { target, action: 'unveto' })
   expect((await group())?.veto).toBeUndefined()
 })
+test('Meu gosto moves a Favorito one place up, and keeps the order the Perfil shows (#2984)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const phone = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    expect(response.status).toBe(200)
+    return response.json()
+  })
+  const films = [PEQUENOS_MILAGRES, 'tt9000702', 'tt9000101']
+  for (const target of films)
+    await phone.taste('bruno', { target, action: 'favorite' })
+  const order = async () => {
+    const view = await engine.run(personView('bruno'), { owner: 'bruno' })
+    if (view.exitCode !== 0) throw new Error('no view')
+    return view.output.favorites.map((favorite) => favorite.film)
+  }
+  expect(await order()).toEqual(films)
+  await phone.taste('bruno', { target: 'tt9000101', action: 'raise' })
+  expect(await order()).toEqual([PEQUENOS_MILAGRES, 'tt9000101', 'tt9000702'])
+  // The first one has nowhere to go, and neither has one that is not there.
+  await phone.taste('bruno', { target: PEQUENOS_MILAGRES, action: 'raise' })
+  await phone.taste('bruno', { target: 'tt9000102', action: 'raise' })
+  expect(await order()).toEqual([PEQUENOS_MILAGRES, 'tt9000101', 'tt9000702'])
+})
+
 test('Meu gosto requires the selected profile PIN for reads and writes', async () => {
   const { api, partial, complete } = await protectedPair(useFixture())
   const person = 'iara'

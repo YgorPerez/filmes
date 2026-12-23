@@ -28,12 +28,15 @@ const LINES = 3
 
 type Open = (entry: HistoryWatchView) => void
 
-const Entry = memo(function Entry({
+/** An entry's poster, with its day (`day` says how) and her Nota under it. */
+export const DiaryPoster = memo(function DiaryPoster({
   entry,
   open,
+  day = dayMark,
 }: {
   entry: HistoryWatchView
   open: Open
+  day?: (day: string) => string
 }) {
   return (
     <Choice
@@ -53,7 +56,7 @@ const Entry = memo(function Entry({
               numberOfLines={1}
               maxFontSizeMultiplier={1.3}
             >
-              {dayMark(entry.day)}
+              {day(entry.day)}
             </Text>
           )}
           {entry.rating !== null && (
@@ -113,7 +116,7 @@ const Block = memo(function Block({
       <View className="-mx-1.5 flex-row flex-wrap gap-y-2">
         {block.items.map((entry) => (
           <View key={entry.id} className={columns === 5 ? 'w-1/5' : 'w-1/3'}>
-            <Entry entry={entry} open={open} />
+            <DiaryPoster entry={entry} open={open} />
           </View>
         ))}
       </View>

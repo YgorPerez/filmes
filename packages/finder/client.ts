@@ -215,6 +215,8 @@ export function afterViewing<
 export type TasteChange =
   | 'favorite'
   | 'unfavorite'
+  /** One place up among the Favoritos (#2984). */
+  | 'raise'
   | 'veto'
   | 'unveto'
   | 'clear'

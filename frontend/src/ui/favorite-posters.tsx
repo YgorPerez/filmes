@@ -1,8 +1,8 @@
 import type { ProfileFavorite } from '#/platform/favorites'
+import { titled } from '@filmes/finder/profile-words'
 import { titlePath } from '#/content/paths'
 import { AppLink } from './ds/button'
 import { Poster } from './ds/poster'
-import { PROFILE } from './social-labels'
 
 // Her Favoritos as she sees them on Meu gosto (#2834) and everyone on her Perfil (#1174): up to 4 posters in her
 // order, each a link to the film's page, the title under it.
@@ -25,8 +25,8 @@ export function FavoritePosters({
               title={favorite.title}
               sizes="(min-width: 720px) 166px, 25vw"
             />
-            <span className="line-clamp-2 text-caption text-pretty">
-              {PROFILE.favorites.titled(favorite.title, favorite.year)}
+            <span className="line-clamp-3 text-caption text-pretty">
+              {titled(favorite.title, favorite.year)}
             </span>
           </AppLink>
         </li>

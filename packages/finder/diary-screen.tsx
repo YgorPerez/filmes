@@ -1,18 +1,27 @@
 // Her Diário on the phone and the TV (#2983, map #2937 D31), and the one of a Perfil: the months of posters, the pages
 // that come as she nears the end, and the sheet of the entry she opens.
 import { useCallback, useRef, useState } from 'react'
-import { Text } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { DIARY } from './diary'
 import { readDiary } from './diary-blocks'
 import { DiaryEntrySheet, type EditDiary } from './diary-entry'
-import { DiaryGrid } from './diary-grid'
+import { DiaryGrid, DiaryPoster } from './diary-grid'
 import { EpisodeHistory } from './episode-history'
-import { PageTitle } from './page-parts'
+import { BackLink, PageTitle } from './page-parts'
 import { appendPage } from './personal'
+import { SectionHead } from './profile-top'
+import { LATEST, latestDay, PROFILE_WORDS } from './profile-words'
 import { seenText } from './seen-words'
-import { Busy, Failed, type OpenTitle, type SocialNav } from './social-parts'
+import {
+  Busy,
+  Failed,
+  useRead,
+  type OpenTitle,
+  type SocialNav,
+} from './social-parts'
+import { useWideRow } from './use-wide-row'
 import type { HistoryView, HistoryWatchView } from './social-views'
 
 type Change = (next: HistoryView) => void
@@ -136,6 +145,103 @@ export function DiaryPage({
         </>
       )}
       {history.items.length > 0 && <DiaryPosters {...posters} />}
+    </>
+  )
+}
+
+/** The latest of a Perfil's Diário (#2984), and the way to the whole (`all`); a tap opens the entry's sheet. */
+export function LatestEntries({
+  history,
+  today,
+  all,
+  nav,
+}: {
+  history: HistoryView
+  today: string | undefined
+  all: () => void
+  nav: SocialNav
+}) {
+  const [entry, setEntry] = useState<HistoryWatchView | null>(null)
+  const close = useCallback(() => setEntry(null), [])
+  const day = useCallback((of: string) => latestDay(of, today), [today])
+  const wide = useWideRow()
+  const words = PROFILE_WORDS.diary
+  if (history.items.length === 0) return null
+  return (
+    <View className="gap-2">
+      <SectionHead
+        title={words.title}
+        action={words.all}
+        label={words.allLabel}
+        onPress={all}
+      />
+      <View className="-mx-1.5 flex-row flex-wrap gap-y-2">
+        {history.items.slice(0, LATEST).map((item) => (
+          <View key={item.id} className={wide ? 'w-1/6' : 'w-1/3'}>
+            <DiaryPoster entry={item} open={setEntry} day={day} />
+          </View>
+        ))}
+      </View>
+      <DiaryEntrySheet
+        entry={entry}
+        nav={nav}
+        openTitle={nav.openTitle}
+        television={Platform.isTV}
+        close={close}
+      />
+    </View>
+  )
+}
+
+/** The whole Diário of a Perfil, as who looks may see it: read only, each entry's sheet leading to its Curtidas. */
+export function ProfileDiaryScreen({
+  nav,
+  handle,
+  name,
+  asFollower = false,
+  back,
+  from,
+}: {
+  nav: SocialNav
+  handle: string
+  name: string
+  asFollower?: boolean
+  back: () => void
+  from?: string
+}) {
+  const { account } = nav
+  const read = useCallback(
+    (before?: string | null) => account.history(before, handle, asFollower),
+    [account, handle, asFollower],
+  )
+  const first = useCallback(() => read(), [read])
+  const { value, set } = useRead(first)
+  const history = typeof value === 'object' ? value : null
+  return (
+    <>
+      <BackLink label={from} onPress={back} />
+      <PageTitle>{PROFILE_WORDS.diary.of(name)}</PageTitle>
+      {value === 'busy' && <Busy />}
+      {(value === 'failed' || value === 'missing') && (
+        <Failed>Não foi possível abrir o Diário. Tente de novo.</Failed>
+      )}
+      {history && (
+        <Text className={body}>
+          {history.items.length > 0
+            ? seenText(history.counts)
+            : PROFILE_WORDS.diary.empty}
+        </Text>
+      )}
+      {history && history.items.length > 0 && (
+        <DiaryPosters
+          history={history}
+          change={set}
+          read={read}
+          nav={nav}
+          openTitle={nav.openTitle}
+          television={Platform.isTV}
+        />
+      )}
     </>
   )
 }

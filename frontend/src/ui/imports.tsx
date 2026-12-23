@@ -39,7 +39,7 @@ import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen-back-link'
 import type { ImportDoneView, PersonImportsView } from './people'
-import { RowArrow } from './ds/avatar'
+import { RowArrow } from './ds/row-arrow'
 import { FoldRow } from './ds/fold-row'
 import { PERSON_IMPORTS } from './import-status'
 
