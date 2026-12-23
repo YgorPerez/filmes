@@ -451,8 +451,7 @@ test('Opções › Fonte groups the sources by resolution and says what each one
     v.pause()
     v.currentTime = 56
   })
-  await audioGroup(page)
-  const tracks = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const tracks = await subtitlesPanel(page)
   await expect(
     tracks.getByText('Nenhuma legenda disponível nesta fonte.'),
   ).toBeVisible()
@@ -490,8 +489,8 @@ test('Opções › Fonte groups the sources by resolution and says what each one
       'Torrentio + MediaFusion',
       SOURCE_DETAILS[1].release,
     ],
-    // The browser lists no audio track: the source's own, as Áudio names it (#2049).
-    Áudio: ['Inglês e Português 7.1'],
+    // The browser lists no audio track: the source's own, as Voz names it (#2049).
+    Voz: ['Inglês e Português 7.1'],
     Legenda: ['Sem legendas'],
   })
 })
@@ -503,12 +502,18 @@ const AUDIO_DETAILS = [
   { next: 2, resolution: 720, codec: 'H.264', audio: ['pt-BR'] },
 ]
 
-/** Áudio e legendas' Áudio group. */
+/** Voz' tracks. */
 async function audioGroup(page: Page) {
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await page.getByRole('button', { name: 'Voz', exact: true }).click()
   return page
-    .getByRole('dialog', { name: 'Áudio e legendas' })
-    .getByRole('group', { name: 'Áudio' })
+    .getByRole('dialog', { name: 'Voz', exact: true })
+    .getByRole('group', { name: 'Voz', exact: true })
+}
+
+/** Legenda, open. */
+async function subtitlesPanel(page: Page) {
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  return page.getByRole('dialog', { name: 'Legenda', exact: true })
 }
 
 async function pauseWithSubtitles(video: Locator, position = 56) {
@@ -561,7 +566,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
 })
 
 /** Detalhes (#2055), from the top bar: each line of Em reprodução, as
- * Opções and Áudio e legendas name it. */
+ * Opções, Voz and Legenda name it. */
 async function expectPlaying(
   page: Page,
   facts: Record<string, (string | RegExp)[]>,
@@ -657,7 +662,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   await expect(step).toHaveCount(0)
   await holdClock(page)
   const row = page.getByRole('group', { name: 'Controles' })
-  const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
+  const tracks = row.getByRole('button', { name: 'Legenda', exact: true })
   await tracks.focus()
   await page.keyboard.press('ArrowRight')
   await expect(row.getByRole('button', { name: 'Velocidade' })).toBeFocused()
@@ -684,7 +689,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   await pauseScreen(page, info, video, shown)
 })
 
-/** The bar (#2043): the title in the middle, Áudio e legendas, Velocidade,
+/** The bar (#2043): the title in the middle, Voz, Legenda, Velocidade,
  * Opções and Tela cheia on the right, Detalhes up top. */
 async function expectBar(
   page: Page,
@@ -693,7 +698,7 @@ async function expectBar(
   video: Locator,
 ) {
   await expect(row.getByText('O Farol de Areia')).toBeVisible()
-  const right = ['Áudio e legendas', 'Velocidade', 'Opções', 'Tela cheia']
+  const right = ['Voz', 'Legenda', 'Velocidade', 'Opções', 'Tela cheia']
   const names = await row
     .getByRole('button')
     .evaluateAll((buttons) =>
@@ -877,18 +882,17 @@ function contrastWithWhite(rgb: number[]) {
   return 1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)
 }
 
-/** Pausing removes the player scrim but keeps the title page dark. */
-async function expectLightsDown(page: Page, video: Locator) {
+/** The page around the player looks the same playing and paused (#2950). */
+async function expectPageUnchanged(page: Page, video: Locator) {
   const box = (await video.boundingBox())!
   const around = () => pixelAt(page, 4, box.y + box.height / 2)
-  const frame = page.locator('[data-player]')
-  await expect(frame).toHaveAttribute('data-dim')
-  await expect(frame).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0.8)')
-  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.paused))
+    .toBe(false)
+  const playing = await around()
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await expect(frame).not.toHaveAttribute('data-dim')
-  await expect(frame).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
-  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
+  await expect.poll(around).toEqual(playing)
+  await expect(page.locator('[data-player]')).toHaveCSS('outline-style', 'none')
 }
 
 /** Over a white picture, the controls sit on dark bands at the top and the
@@ -933,7 +937,7 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
     .toEqual([255, 181, 71])
 }
 
-test('while the film plays the page goes dark, and the controls keep their contrast over a white picture', async ({
+test('while the film plays the page stays as it was, and the controls keep their contrast over a white picture', async ({
   page,
 }, info) => {
   await page.clock.install()
@@ -945,8 +949,8 @@ test('while the film plays the page goes dark, and the controls keep their contr
   await reactHydrated(start)
   const video = await startFilm(page, start)
   await holdClock(page)
-  await snap(page, info, 'lights-down', undefined)
-  await expectLightsDown(page, video)
+  await snap(page, info, 'playing', undefined)
+  await expectPageUnchanged(page, video)
   const frame = video.locator('..')
   await expectBands(page, frame, video)
   await snap(page, info, 'bands-white', frame)
@@ -989,12 +993,13 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
   const row = page.getByRole('group', { name: 'Controles' })
   const panels: Array<[Locator, string]> = [
     [row.getByRole('button', { name: 'Opções' }), 'Opções'],
-    [row.getByRole('button', { name: 'Áudio e legendas' }), 'Áudio e legendas'],
+    [row.getByRole('button', { name: 'Voz', exact: true }), 'Voz'],
+    [row.getByRole('button', { name: 'Legenda', exact: true }), 'Legenda'],
     [page.getByRole('button', { name: 'Detalhes', exact: true }), 'Detalhes'],
   ]
   for (const [opener, name] of panels) {
     await opener.click()
-    const sheet = page.getByRole('dialog', { name })
+    const sheet = page.getByRole('dialog', { name, exact: true })
     await expect(sheet).toBeVisible()
     // The controls stay while a sheet is open, past their 5 s (#2052).
     await page.clock.runFor(6000)
@@ -1076,6 +1081,17 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectPhoneBar(row)
   await expectTargets(frame)
   await snap(page, info, 'bar-portrait', undefined)
+  // The bar's six buttons fit the narrowest phone too (#2949).
+  await page.setViewportSize({ width: 360, height: 780 })
+  const narrow = (await frame.boundingBox())!
+  for (const name of ['Voz', 'Legenda', 'Opções', 'Tela cheia']) {
+    const at = (await row
+      .getByRole('button', { name, exact: true })
+      .boundingBox())!
+    expect(at.x).toBeGreaterThanOrEqual(narrow.x)
+    expect(at.x + at.width).toBeLessThanOrEqual(narrow.x + narrow.width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
   await expectSheets(page, info, frame)
 
   // Sideways, the picture fits over the tabs, and the bar is still the
@@ -1095,7 +1111,7 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectSidePanel(page, info, frame)
 })
 
-const DETAILS_OR_AUDIO = /^(Detalhes|Áudio e legendas)$/
+const OTHER_PANELS = /^(Detalhes|Voz|Legenda)$/
 
 /** Opens Opções and taps `target` outside it: the panel closes, the focus
  * is back on Opções, and the paused film hears nothing of the tap. */
@@ -1120,9 +1136,7 @@ async function expectOnlyCloses(
   else await page.mouse.click(x, y)
   await expect(panel).toHaveCount(0)
   await expect(opener).toBeFocused()
-  await expect(
-    page.getByRole('dialog', { name: DETAILS_OR_AUDIO }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: OTHER_PANELS })).toHaveCount(0)
   await expect(video).toHaveJSProperty('paused', true)
   expect(await time()).toBe(before)
   expect(await inFullscreen(page)).toBe(false)
@@ -1158,8 +1172,8 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
         page.getByRole('button', { name: 'Voltar', exact: true }),
         page.getByRole('button', { name: 'Detalhes', exact: true }),
       ]
-    : ['Áudio e legendas', 'Tela cheia', 'Opções'].map((name) =>
-        row.getByRole('button', { name }),
+    : ['Voz', 'Legenda', 'Tela cheia', 'Opções'].map((name) =>
+        row.getByRole('button', { name, exact: true }),
       )
   for (const control of controls) await expectOnlyCloses(page, video, control)
   // Out of the picture too: a link of the page does not open.
@@ -1170,9 +1184,9 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
       page.getByRole('link', { name: 'Explorar' }).first(),
     )
   // With the panel closed, the same tap acts again.
-  await row.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await row.getByRole('button', { name: 'Voz', exact: true }).click()
   await expect(
-    page.getByRole('dialog', { name: 'Áudio e legendas' }),
+    page.getByRole('dialog', { name: 'Voz', exact: true }),
   ).toBeVisible()
 })
 
@@ -1332,8 +1346,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
 })
 
 async function chooseSubtitleRelease(page: Page, video: Locator) {
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
-  const list = page.getByRole('group', { name: 'Legendas' })
+  const list = await subtitlesPanel(page)
   await expect(
     list.getByRole('radio', {
       name: /Português 1.*deste arquivo.*OpenSubtitles/,
@@ -2534,11 +2547,11 @@ async function verifyPlaybackPanels(
 ) {
   const video = page.getByLabel('Reprodução do filme')
   const paused = await video.evaluate((v: HTMLVideoElement) => v.paused)
-  const tracks = page.getByRole('button', { name: 'Áudio e legendas' })
+  const tracks = page.getByRole('button', { name: 'Voz', exact: true })
   await tracks.click()
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
   await snap(page, info, 'tracks', video.locator('..'))
-  const audio = panel.getByRole('group', { name: 'Áudio' })
+  const audio = panel.getByRole('group', { name: 'Voz', exact: true })
   await audio.getByRole('radio', { name: /português/i }).press('Space')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
@@ -5190,7 +5203,7 @@ test('German selection remains identified while its resolver is pending @layout'
   ).toBeDisabled()
   release.resolve()
   await expect(
-    page.getByRole('dialog', { name: 'Áudio e legendas' }).getByRole('alert'),
+    page.getByRole('dialog', { name: 'Voz', exact: true }).getByRole('alert'),
   ).toContainText('Fonte 2')
   await expect(
     audio.getByRole('radio', { name: /Inglês e Hindi/ }),
@@ -5369,7 +5382,7 @@ for (const outcome of [
     await pauseWithSubtitles(video, 10)
     const audio = await audioGroup(page)
     await audio.getByRole('radio', { name: /Alemão/ }).click()
-    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
     try {
       // The search prepares two files at once: while Fonte 6 is held, the
       // other may be ready before this looks, and the status says that instead.
@@ -5517,20 +5530,20 @@ test('manual source changes retain styled subtitles by language and explicit off
   })
   await reactHydrated(start)
   await startFilm(page, start)
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const portuguese = panel.getByRole('radio', { name: /Português.*com estilo/ })
   const off = panel.getByRole('radio', { name: /Sem legendas/ })
-  await audioGroup(page)
+  await subtitlesPanel(page)
   await off.click()
   await portuguese.click()
   await page.keyboard.press('Escape')
   await chooseSource(page, 'Fonte 2')
-  await audioGroup(page)
+  await subtitlesPanel(page)
   await expect(portuguese).toBeChecked()
   await off.click()
   await page.keyboard.press('Escape')
   await chooseSource(page, 'Fonte 1')
-  await audioGroup(page)
+  await subtitlesPanel(page)
   await expect(off).toBeChecked()
 })
 
@@ -5578,7 +5591,7 @@ test('inspect advertised audio files and try just one before searching the other
   const video = await startFilm(page, start)
   await pauseWithSubtitles(video)
   const audio = await audioGroup(page)
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
   await snap(page, info, 'audio-closed', panel)
   const count = audio.getByRole('button', { name: '6 fontes indicam alemão' })
   await expect(count).toHaveAttribute('aria-expanded', 'false')
@@ -6135,7 +6148,7 @@ test.describe('chosen language', () => {
     await expect(video).toHaveAttribute('src', /fixture\.webm/)
     const audio = await audioGroup(page)
     await audio.getByRole('radio', { name: /Alemão/ }).click()
-    const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+    const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
     const app = panel.getByRole('region', { name: 'Áudio no app' })
     await expect(app).toContainText(/áudio em alemão/i)
     const open = app.getByRole('link', { name: 'Abrir no Finder' })

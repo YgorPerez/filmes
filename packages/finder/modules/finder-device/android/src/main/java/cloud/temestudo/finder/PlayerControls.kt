@@ -149,7 +149,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
-     * the middle; then Próximo episódio, Episódios, Áudio e legendas and Opções at the right ([PlayerOptions.bar]). On the
+     * the middle; then Próximo episódio, Episódios, Voz, Legenda and Opções at the right ([PlayerOptions.bar]). On the
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }

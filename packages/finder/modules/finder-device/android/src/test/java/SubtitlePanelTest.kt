@@ -20,7 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Áudio e legendas' Legendas (#2056): the web's list and its Sincronização automática. */
+/** Legenda (#2056): the web's list and its Sincronização automática. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SubtitlePanelTest {
@@ -85,7 +85,7 @@ class SubtitlePanelTest {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats)
         fun shown(television: Boolean) = PlayerPanel(RuntimeEnvironment.getApplication(), television) {}.apply {
-            open("Áudio e legendas", { sections() })
+            open("Legenda", { sections() })
         }.allViews.filterIsInstance<TextView>().single { it.text.startsWith("Subtitles provided by") }
         val phone = shown(false)
         assertEquals("Subtitles provided by OpenSubtitles.com", phone.text.toString())

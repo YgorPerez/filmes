@@ -139,13 +139,13 @@ class SourceTest {
         fun entry(prefix: String) = screen.allViews.single {
             it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
         }
-        bar("Áudio e legendas").performClick()
-        assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Faixa 2") == true })
-        entry("Áudio, Faixa 1 · Inglês").performClick()
+        bar("Voz").performClick()
+        entry("Faixa 1 · Inglês")
+        assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true })
         entry("Faixa 2 · Português").performClick()
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
-        bar("Áudio e legendas").performClick()
+        bar("Legenda").performClick()
         entry("Atraso da legenda, 0,0 s").performClick()
         shownButton("+0,1 s").performClick()
         entry("Voltar ao menu").performClick()
@@ -231,10 +231,7 @@ class SourceTest {
         ready()
         player.seekTo(17000)
         player.pause()
-        if (tv) bar("Áudio e legendas").performClick() else {
-            bar("Áudio e legendas").performClick()
-            screen.allViews.single { it.isShown && it.tag == "menu:Áudio" }.performClick()
-        }
+        bar("Voz").performClick()
         val alternative = screen.allViews.filterIsInstance<Button>().single {
             it.isShown && it.text.startsWith("Outras fontes com áudio")
         }
@@ -465,7 +462,7 @@ class SourceTest {
         assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
         update("por", full)
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
-        bar("Áudio e legendas").performClick()
+        bar("Legenda").performClick()
         if (!television) screen.allViews.single {
             it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true
         }.performClick()
@@ -804,10 +801,13 @@ class SourceTest {
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
-        // One Áudio e legendas, as on the web and the TV (#2720): the audio first, then the subtitle's rows.
-        bar("Áudio e legendas").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Áudio", "Legenda", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
-        assertTrue(shown().indexOf("Áudio") < shown().indexOf("Legenda"))
+        // Voz and Legenda, each with its own (#2949).
+        bar("Voz").performClick()
+        assertTrue(shown().containsAll(listOf("Fechar", "Voz")))
+        assertFalse("Aparência da legenda" in shown())
+        closePanel()
+        bar("Legenda").performClick()
+        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
@@ -821,7 +821,7 @@ class SourceTest {
         start()
         fun appearance(value: String) = run {
             closePanel()
-            bar("Áudio e legendas").performClick()
+            bar("Legenda").performClick()
             screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value" }
         }
         appearance("Com fundo").performClick()
@@ -834,7 +834,8 @@ class SourceTest {
         assertEquals("x-large", phone.store.appearance("bruno")?.size)
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Never playing: the simulated audio could take the title to its end, which has no pause screen.
+    @Config(shadows = [InitiallyPausedTitle::class, PlayerEvents::class])
     @Test fun thePauseScreenAndDetalhesTellTheFilmAsTheServerReadItForTheChooser() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","runtimeMinutes":98}}""")
         assertTrue(phone.request.getBoolean("details"))
@@ -857,7 +858,7 @@ class SourceTest {
         bar("Detalhes").performClick()
         assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 10 de 10",
             "Em reprodução", "Fonte", "Fonte 1 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
-            "Áudio", "Legenda", "Sem legendas")))
+            "Voz", "Legenda", "Sem legendas")))
         // Only the first resolve asks for the film.
         closePanel()
         switch()

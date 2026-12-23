@@ -28,13 +28,13 @@ object FinderHost {
         (context.applicationContext as? ReactApplication)?.reactHost?.currentReactContext
 }
 
-/** Tells once no activity of the app is on screen any more. */
-internal class OnScreen(private val left: () -> Unit) : Application.ActivityLifecycleCallbacks {
+/** Tells when the first activity of the app comes on screen, and once none is any more. */
+internal class OnScreen(private val tell: (Boolean) -> Unit) : Application.ActivityLifecycleCallbacks {
     private var shown = 0
-    override fun onActivityStarted(activity: Activity) { shown++ }
+    override fun onActivityStarted(activity: Activity) { if (shown++ == 0) tell(true) }
     override fun onActivityStopped(activity: Activity) {
         // One recreated in place comes right back.
-        if (--shown == 0 && !activity.isChangingConfigurations) left()
+        if (--shown == 0 && !activity.isChangingConfigurations) tell(false)
     }
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}
     override fun onActivityResumed(activity: Activity) {}

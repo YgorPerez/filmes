@@ -123,8 +123,8 @@ class PlayerControlsTest {
         var picked = "Português · AC3 5.1"
         val labels = listOf("Português · AC3 5.1", "Inglês · DTS 5.1")
         controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel("Áudio e legendas", {
-            listOf(PanelSection("audio", "Áudio", labels.map { label -> PanelChoice(label, label == picked) { picked = label } }))
+        controls.openPanel("Voz", {
+            listOf(PanelSection("audio", "Voz", labels.map { label -> PanelChoice(label, label == picked) { picked = label } }))
         }, "audio")
         assertTrue(controls.panel.isOpen)
         assertEquals("✓  Português · AC3 5.1", controls.panel.findFocus().let { (it as Button).text.toString() })
@@ -204,7 +204,8 @@ class PlayerControlsTest {
 
     /** The bar's panels as ViewingActivity adds them, in [PlayerOptions.bar]'s order: no Velocidade, which is in Opções. */
     private fun PlayerControls.panels() {
-        action("Áudio e legendas", R.drawable.player_speech) {}
+        action("Voz", R.drawable.player_speech) {}
+        action("Legenda", R.drawable.player_tracks) {}
         action("Opções", R.drawable.player_options) {}
     }
 
@@ -214,7 +215,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Áudio e legendas", "Opções"),
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
         // Detalhes is the ⓘ beside Voltar, at the top.
@@ -230,7 +231,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Áudio e legendas", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)
@@ -239,7 +240,7 @@ class PlayerControlsTest {
     @Test fun backOnThePhoneLeavesOnceThePanelIsClosed() {
         val controls = controls(false)
         controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel("Áudio e legendas", { listOf(PanelSection("audio", "Áudio", note = "O vídeo ainda está abrindo.")) })
+        controls.openPanel("Voz", { listOf(PanelSection("audio", "Voz", note = "O vídeo ainda está abrindo.")) })
         assertTrue(controls.back())
         assertFalse(controls.back())
     }
@@ -334,8 +335,8 @@ class PlayerControlsTest {
         val controls = controls(true)
         var picked = "Português 1"
         controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel("Áudio e legendas", {
-            listOf(PanelSection("subtitles", "Legendas", listOf(
+        controls.openPanel("Legenda", {
+            listOf(PanelSection("subtitles", "Legenda", listOf(
                 PanelChoice("Português 1", picked == "Português 1", "deste arquivo · Subdl", section = "Português") { picked = "Português 1" },
                 PanelChoice("Inglês 1", picked == "Inglês 1", "embutida", section = "Inglês", folded = true) { picked = "Inglês 1" }
             )))
@@ -348,8 +349,8 @@ class PlayerControlsTest {
         assertEquals("Mostrar mais, aberto", controls.panel.findFocus().contentDescription)
         controls.button("Inglês 1\nembutida").performClick()
         // Chosen, the other language stays in sight when the panel opens again.
-        controls.openPanel("Áudio e legendas", {
-            listOf(PanelSection("subtitles", "Legendas", listOf(
+        controls.openPanel("Legenda", {
+            listOf(PanelSection("subtitles", "Legenda", listOf(
                 PanelChoice("Inglês 1", true, "embutida", section = "Inglês", folded = true) {}
             )))
         }, "subtitles")
@@ -449,7 +450,7 @@ class PlayerControlsTest {
         val leave = controls.described("Voltar")
         leave.setOnClickListener { left++ }
         controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel("Áudio e legendas", { listOf(PanelSection("audio", "Áudio", note = "Um")) })
+        controls.openPanel("Voz", { listOf(PanelSection("audio", "Voz", note = "Um")) })
         fun layout() {
             shadowOf(Looper.getMainLooper()).idle()
             controls.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),

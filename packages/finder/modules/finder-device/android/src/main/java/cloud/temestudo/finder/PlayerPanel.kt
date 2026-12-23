@@ -76,7 +76,7 @@ internal fun panelWidthDp(screenDp: Int, television: Boolean): Int =
     else minOf(320, screenDp / 2 - 42 - 16).coerceAtLeast(0)
 
 /**
- * The player's one side panel (#1941): Áudio e legendas, Velocidade, and Opções as a menu of
+ * The player's one side panel (#1941): Voz, Legenda, Velocidade, and Opções as a menu of
  * submenus (#2053), the same on phone and TV. It lives in the player's own layout, not in a
  * dialog, so the D-pad moves through its rows and Back closes it. The head (Voltar ao menu in a
  * submenu, the title, Fechar) stays put while the list scrolls, as the web's `PanelFrame`.
@@ -413,7 +413,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     }
 
     /**
-     * A title in the panel. A section's ("Áudio") is in caps; a heading inside a list, a resolution or a
+     * A title in the panel. A section's ("Voz") is in caps; a heading inside a list, a resolution or a
      * language, keeps its case, so "96p" reads as everywhere else (#2189).
      */
     private fun heading(label: String, caps: Boolean = true) = TextView(context).apply {

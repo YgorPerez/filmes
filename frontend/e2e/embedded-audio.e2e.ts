@@ -101,10 +101,10 @@ async function pauseAt(video: Locator, time: number, subtitle: boolean) {
 }
 
 async function audioGroup(page: Page) {
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
   if (!(await panel.isVisible()))
-    await page.getByRole('button', { name: 'Áudio e legendas' }).click()
-  return panel.getByRole('group', { name: 'Áudio' })
+    await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  return panel.getByRole('group', { name: 'Voz', exact: true })
 }
 
 /** Listens to the element from here on: an analyser behind it, its louder
@@ -746,11 +746,82 @@ test('while the converter is out, the link plays as the browser plays it, and th
     converted: ['en', 'de'],
   })
   await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
-  expect(asked).toHaveLength(1)
+  expect(asked).toHaveLength(3)
   // The file did not fail: no other is searched for (#2904).
   expect(searches).toBe(1)
   await expect(page.getByText(/alemão/i).first()).toBeVisible()
 })
+
+test('a converter that answers once with no film is asked again, and the film starts in German (#2936)', async ({
+  page,
+}) => {
+  const asked = piecesAsked(page)
+  await loginAsBruno(page)
+  await page.route(
+    '**/converted/**',
+    (route) =>
+      route.fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'video/mp4',
+        body: '',
+      }),
+    { times: 1 },
+  )
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'de',
+    position: 5000,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  expect(asked.slice(0, 2)).toEqual(['ger1 5', 'ger1 5'])
+  await listen(video)
+  await expectTone(page, GERMAN)
+})
+
+test(
+  'a converter out at the start still lists German, and is offered once it is back, at the same point (#2936)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    let out = true
+    await page.route('**/converted/**', (route) =>
+      out
+        ? route.fulfill({
+            status: 503,
+            headers: { 'access-control-allow-origin': '*' },
+          })
+        : route.fallback(),
+    )
+    const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+      language: 'de',
+      remux: true,
+      converted: ['en', 'de'],
+    })
+    await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
+    const audio = await audioGroup(page)
+    await expect(
+      audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
+    ).toBeChecked()
+    await expect(
+      audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }),
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await pauseAt(video, 8, true)
+    out = false
+    const change = page.getByRole('button', { name: 'Trocar para alemão' })
+    await expect(change).toBeVisible({ timeout: 15_000 })
+    await snap(page, info, 'language-back', video.locator('..'))
+    await change.click()
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expect(change).toHaveCount(0)
+    await expect.poll(() => position(video)).toEqual({ paused: true, time: 8 })
+    await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+    await listen(video)
+    await video.evaluate((v: HTMLVideoElement) => v.play())
+    await expectTone(page, GERMAN)
+  },
+)
 
 for (const converted of [undefined, ['en']])
   test(`a link no page may read is fetched by the browser alone, never by the service worker (${converted ? 'Real-Debrid' : 'any other'})`, async ({
