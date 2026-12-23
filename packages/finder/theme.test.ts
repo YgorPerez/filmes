@@ -227,7 +227,6 @@ const SCREENS = [
   'platform.native.tsx',
   'screens.tsx',
   'manage.tsx',
-  'casting.tsx',
   'approval.tsx',
   'administration.tsx',
   'posters.tsx',

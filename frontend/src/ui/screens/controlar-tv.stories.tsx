@@ -158,10 +158,14 @@ export const Playing: Story = {
     return <TvRemoteView {...args} playback={remote} />
   },
   play: async ({ canvas, userEvent }) => {
-    canvas.getByRole('slider', { name: 'Posição' }).focus()
-    await userEvent.keyboard('{ArrowRight}')
+    await expect(
+      canvas.getByRole('slider', { name: 'Posição' }),
+    ).toHaveAttribute('aria-valuetext', '25:20 de 105:00')
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Áudio 2 · Português' }),
+    )
     await expect(sent.mock.calls).toEqual([
-      [{ type: 'seek', nonce: 'a', position: 1_530_000 }],
+      [{ type: 'audio', nonce: 'a', value: 2 }],
     ])
   },
 }
