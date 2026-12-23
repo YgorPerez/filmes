@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import {
   AppleSteps,
   InstallSheet,
@@ -92,12 +92,15 @@ export function AppInviteSheet({
 }) {
   // The page to install from, once she asks how.
   const [href, setHref] = useState('')
+  // It opens by itself: the words take the focus, not the X.
+  const words = useRef<HTMLDivElement>(null)
   const steps = path !== 'android' && href !== ''
   return (
     <InstallSheet
       open={open}
       onClose={onClose}
       title={COPY.title}
+      initialFocus={words}
       description={steps ? STEPS_LEAD[path] : undefined}
     >
       <div className="flex flex-col gap-section">
@@ -106,7 +109,11 @@ export function AppInviteSheet({
             <AppleSteps path={path} href={href} />
           </div>
         ) : (
-          <div className="flex items-center gap-4">
+          <div
+            ref={words}
+            tabIndex={-1}
+            className="flex items-center gap-4 outline-none"
+          >
             <Logo variant="mark" height={56} />
             <p className="min-w-0 flex-1 text-body-l text-pretty">
               {COPY.lead}
