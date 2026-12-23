@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   MAX_QUALITIES,
+  MY_PROFILE_PATH,
   PLAYBACK_CHOICES,
   PLAYBACK_SWITCHES,
   SETTINGS,
@@ -18,6 +19,8 @@ import { buttonClass } from '#/ui/ds/button-class'
 import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
 import { useHydrated } from '#/ui/post-form'
 import { Avatar } from '#/ui/ds/avatar'
+import { FieldLabel } from '#/ui/ds/chip'
+import { NativeSelect, NativeSelectOption } from '#/ui/shadcn/native-select'
 
 export type SettingsArea = 'perfil' | 'aparelho' | 'casa'
 
@@ -107,12 +110,17 @@ export function ProfileSettings({
         <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
       )}
       <p className="text-body-m text-ink-2">
-        Para mudar avatar, áudio, legendas, próximo episódio e PIN, entre com a
-        sua Conta. O acesso da Casa não muda o perfil de ninguém.
+        Para mudar, entre com a sua Conta. O acesso da Casa não muda o perfil de
+        ninguém.
       </p>
-      <AppLink href={AUDIO_PROFILE_PATH} data-reload className={secondary}>
-        Mudar com a minha Conta
-      </AppLink>
+      <div className="flex flex-wrap gap-2">
+        <AppLink href={MY_PROFILE_PATH} data-reload className={secondary}>
+          Mudar avatar, PIN e tema
+        </AppLink>
+        <AppLink href={AUDIO_PROFILE_PATH} data-reload className={secondary}>
+          Mudar a reprodução
+        </AppLink>
+      </div>
     </section>
   )
 }
@@ -166,8 +174,7 @@ export function DeviceSettings({
       </h2>
       <p className="text-body-m text-ink-2">{SETTINGS.device.lead}</p>
       <BrowserQuality />
-      <BrowserCache kind="video" />
-      <BrowserCache kind="art" />
+      <BrowserStorage />
       <div className="flex flex-col gap-2">
         <h3 className="text-title-s">Downloads</h3>
         <p className="text-body-m text-ink-2">
@@ -186,7 +193,19 @@ export function DeviceSettings({
   )
 }
 
-function BrowserQuality() {
+/** What this browser keeps of the videos and the covers. */
+export function BrowserStorage() {
+  return (
+    <>
+      <BrowserCache kind="video" />
+      <BrowserCache kind="art" />
+    </>
+  )
+}
+
+/** This browser's own limit. In Reprodução it stands inside her form, which
+ * must not save it: no name, and its change stops here (#2961). */
+export function BrowserQuality() {
   // The server never knows this browser's choice: read it after hydration.
   const hydrated = useHydrated()
   const [chosen, setValue] = useState<number>()
@@ -195,29 +214,30 @@ function BrowserQuality() {
     ? (chosen ?? readMaxQuality(browserStorage()))
     : undefined
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-title-s">Qualidade máxima neste navegador</legend>
-      <p className="text-body-m text-ink-2">
-        As fontes acima dela ficam por último. Vale só para este navegador.
-      </p>
-      {MAX_QUALITIES.map(([quality, title]) => (
-        <label key={quality} className="flex min-h-touch items-center gap-3">
-          <input
-            type="radio"
-            name="qualidade-maxima"
-            value={quality}
-            checked={value === quality}
-            disabled={value === undefined}
-            onChange={() => {
-              const ok = saveMaxQuality(browserStorage(), quality)
-              if (ok) setValue(quality)
-              setSaved(ok)
-            }}
-            className="size-5 accent-ink"
-          />
-          {title}
-        </label>
-      ))}
+    <div className="flex flex-col gap-2">
+      <FieldLabel
+        label="Qualidade máxima neste navegador"
+        hint="As fontes acima dela ficam por último. Vale só para este navegador."
+      >
+        <NativeSelect
+          value={value ?? ''}
+          disabled={value === undefined}
+          onChange={(event) => {
+            event.stopPropagation()
+            const quality = Number(event.currentTarget.value)
+            const ok = saveMaxQuality(browserStorage(), quality)
+            if (ok) setValue(quality)
+            setSaved(ok)
+          }}
+        >
+          {value === undefined && <NativeSelectOption value="" />}
+          {MAX_QUALITIES.map(([quality, title]) => (
+            <NativeSelectOption key={quality} value={quality}>
+              {title}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </FieldLabel>
       {saved === false && (
         <p role="alert">
           Este navegador não guarda a escolha. Confira se ele permite salvar
@@ -225,7 +245,7 @@ function BrowserQuality() {
         </p>
       )}
       {saved && <p aria-live="polite">Qualidade salva neste navegador.</p>}
-    </fieldset>
+    </div>
   )
 }
 

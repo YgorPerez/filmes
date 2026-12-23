@@ -31,7 +31,7 @@ import {
   choicePathOf,
   type ShowDone,
 } from '#/content/person-action'
-import { audioProfilePathOf } from '#/content/paths'
+import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {
   type PeopleRefusal,
@@ -2411,6 +2411,14 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
       >
         Ajustar reprodução
       </AppLink>
+      {!own && (
+        <AppLink
+          href={myProfilePathOf(page.person)}
+          className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+        >
+          Avatar e PIN
+        </AppLink>
+      )}
     </div>
   )
 }

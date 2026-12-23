@@ -279,6 +279,7 @@ const FRIENDS_ROWS = new Set([
 
 /** Você's rows inside Ajustes (#2972). */
 const SETTINGS_ROWS = new Set([
+  'Meu perfil',
   'Reprodução',
   'Avisos',
   'Conta',
