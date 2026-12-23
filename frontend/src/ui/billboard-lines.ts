@@ -12,6 +12,7 @@ import type {
   SessionEditRefusal,
 } from '#/content/session-request'
 
+import { ASK_FILM, ASK_REFUSALS } from '@filmes/finder/ask-words'
 import {
   sharedVoting,
   missingVotes,
@@ -885,9 +886,9 @@ export const SESSIONS = {
     },
   },
   form: {
-    title: 'Nova Sessão',
-    label: 'Nova Sessão',
-    attendees: 'Quem vai assistir?',
+    title: ASK_FILM.title,
+    label: ASK_FILM.title,
+    attendees: ASK_FILM.who,
     /** Under the Presentes, before the links to the rating mode of those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
     /** With more than one of them: the names follow, each a link. */
@@ -935,7 +936,7 @@ export const SESSIONS = {
     },
     count: 'Quantos filmes',
     countHint: 'deixe em branco para usar o padrão',
-    words: 'Em uma frase',
+    words: ASK_FILM.words,
     wordsHint: 'opcional. Ler preenche o pedido.',
     wordsPlaceholder: 'algo leve, até 2h',
     read: 'Ler',
@@ -1001,18 +1002,18 @@ export const SESSIONS = {
       busy: 'Lendo…',
     },
     /** The duration out of the fold (#272), under its own question. */
-    time: 'Quanto tempo vocês têm?',
+    time: ASK_FILM.time,
     duration: 'Duração máxima',
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
     /** Under the other maximum, which takes the time as the chips say it (#1424). */
-    durationTyped: 'ex.: 1h40 ou 100 minutos',
+    durationTyped: ASK_FILM.otherTimeHint,
     /** The chips' "no limit" (#1043). */
     /** The minutes field under the chips, for any other time. */
-    durationOther: 'Outra duração máxima',
+    durationOther: ASK_FILM.otherTimeField,
     /** The chip that opens it (#1157). */
-    durationOtherChip: 'outra',
+    durationOtherChip: ASK_FILM.otherTime,
     since: 'Lançado desde',
     until: 'Lançado até',
     yearHint: 'ano',
@@ -1072,8 +1073,8 @@ export const SESSIONS = {
       'tanto-faz': 'Tanto faz',
     },
     seriesOrderDefault: 'padrão',
-    submit: 'Recomendar',
-    submitting: 'Abrindo…',
+    submit: ASK_FILM.submit,
+    submitting: ASK_FILM.submitting,
     /** The open Session of today the Dono is in (#548), by the others' names and the hour it opened ("20h05"), so she knows
      * which one (#1037). */
     today: (others: readonly string[], at: string | null) => {
@@ -1091,21 +1092,11 @@ export const SESSIONS = {
   },
 
   refusals: {
+    ...ASK_REFUSALS,
     frase: 'Escreva a frase antes de tocar em “Ler”.',
     'frase-longa': `A frase passa de ${REQUEST_READING_MAX_LENGTH} caracteres. Encurte e toque em “Ler” de novo.`,
-    presentes: 'Marque pelo menos um Presente.',
-    de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
-    quantos: 'Escolha de 1 a 50 filmes.',
-    duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
-    'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
-    anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
-    crianca: 'A idade da criança vai de 0 a 17.',
-    nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
-    votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
     parecido:
       '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
-    servicos:
-      'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
     com: '“Com” leva diretores, roteiristas ou atores com filme no Catálogo: escolha cada um na busca.',
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',

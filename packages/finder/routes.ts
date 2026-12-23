@@ -34,6 +34,7 @@ const SECTIONS: Readonly<Record<string, string>> = {
 /** One path a page has, whatever it holds. */
 const PATHS: Readonly<Record<string, string>> = {
   sessions: '/sessoes',
+  ask: '/sessoes/nova',
   you: '/voce',
   friends: '/amigos',
   accounts: '/voce/contas',
@@ -87,7 +88,14 @@ export function screenPath(
 /** A page a link asks for. */
 export type Place =
   | {
-      page: 'today' | 'search' | 'sessions' | 'you' | 'friends' | 'downloads'
+      page:
+        | 'today'
+        | 'search'
+        | 'sessions'
+        | 'ask'
+        | 'you'
+        | 'friends'
+        | 'downloads'
     }
   /** Explorar, with the filters of the link (#2868). */
   | { page: 'explore'; filters?: Record<string, string> }
@@ -172,8 +180,7 @@ export function linkPlace(link: string): Place | null {
   if (first === 'nome')
     return sub === undefined ? { page: 'site', path: '/nome/' + second } : null
   if (first !== 'sessoes') return null
-  // Pedir filme is on the app's Sessões.
-  if (second === 'nova') return sub === undefined ? { page: 'sessions' } : null
+  if (second === 'nova') return sub === undefined ? { page: 'ask' } : null
   // Contar como foi is on the app's Sessão; Editar o pedido only on the site.
   if (sub === undefined || sub === 'contar')
     return { page: 'session', id: second }
@@ -195,6 +202,8 @@ export function placePath(place: Place) {
       return place.path
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
+    case 'ask':
+      return PATHS.ask
     default:
       return PAGE_PATHS[place.page]
   }

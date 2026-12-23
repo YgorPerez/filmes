@@ -364,8 +364,8 @@ export async function pastTutorial(page: Page): Promise<boolean> {
   return true
 }
 
-/** The screens of Nova Sessão, a step each (#1480, twelve since #1531): the question that
- * names it and its line in the summary. */
+/** The screens of Editar o pedido, a step each (#1481, twelve since
+ * #1531): the question that names it and its line in the summary. */
 const STEPS = {
   quem: ['Quem vai assistir?', 'Quem'],
   tipo: ['Filme ou série?', 'Tipo'],
@@ -379,29 +379,65 @@ const STEPS = {
   tags: ['Algum subgênero ou tag?', 'Tags'],
   painel: ['O Painel', 'Painel'],
   grupo: ['Como o grupo escolhe', 'Grupo'],
-  // Nova Sessão's summary, and Editar o pedido's (#1481).
-  resumo: [/^(Resumo da noite|Editar o pedido)$/u, ''],
+  resumo: ['Editar o pedido', ''],
 } as const
 
 export type NewSessionStep = keyof typeof STEPS
 
-const stepScreen = (page: Page, step: NewSessionStep) => {
-  const [name] = STEPS[step]
-  return page.getByRole(
-    'region',
-    typeof name === 'string' ? { name, exact: true } : { name },
-  )
+const stepScreen = (page: Page, step: NewSessionStep) =>
+  page.getByRole('region', { name: STEPS[step][0], exact: true })
+
+/** Pedir filme's groups of Mais ajustes (#2956), by the step each was. */
+const MORE: Partial<Record<NewSessionStep, string>> = {
+  parecido: 'Parecido com',
+  onde: 'Onde assistir',
+  limites: 'Limites',
+  genero: 'Gênero e época',
+  origem: 'Origem e prêmios',
+  tags: 'Tags',
+  painel: 'Painel',
+  grupo: 'Como o grupo escolhe',
 }
 
-/** Whether the page is one of the steps (#1480): Nova Sessão, or
- * Editar o pedido (#1481). */
+/** Opens a fold of the page once: its summary closes an open one. */
+async function openFold(fold: Locator) {
+  if ((await fold.getAttribute('open')) === null)
+    await fold.locator('> summary').click()
+}
+
+/** What asks `step` on Pedir filme's one screen (#2956): its question, or
+ * its group with Mais ajustes open over it. */
+async function askPlace(page: Page, step: NewSessionStep) {
+  const form = page.getByRole('form', { name: 'Pedir filme' })
+  await reactHydrated(form)
+  const more = MORE[step]
+  if (more === undefined)
+    return step === 'tipo' || step === 'resumo' ? form : stepScreen(page, step)
+  await openFold(page.locator('#mais-ajustes'))
+  const group = page.getByRole('region', { name: more, exact: true })
+  await openFold(group.locator('> details'))
+  return group
+}
+
+/** The sentence of Pedir filme, its fold open over the Programas too. */
+export async function sentence(page: Page) {
+  const field = page.getByLabel('Em uma frase', { exact: false })
+  await openFold(page.locator('details').filter({ has: field }))
+  return field
+}
+
+/** Whether the page asks for a film: Pedir filme (#2956), or Editar o
+ * pedido, a step a screen (#1481). */
 export const onSteps = (page: Page) =>
   /^\/sessoes\/(nova|[^/]+\/pedido)$/u.test(new URL(page.url()).pathname)
 
-/** Goes to `step` of Nova Sessão (#1480) or Editar o pedido, keeping what the form holds:
- * Continuar up to the summary, then the step's line in it. Each move
- * changes the address (`?passo=`), which also says the page hydrated. */
+/** Shows what asks `step`: its place on Pedir filme's one screen (#2956), or
+ * its screen of Editar o pedido, keeping what the form holds: Continuar up
+ * to the summary, then the step's line in it. Each of those moves changes
+ * the address (`?passo=`), which also says the page hydrated. */
 export async function toStep(page: Page, step: NewSessionStep) {
+  if (new URL(page.url()).pathname === '/sessoes/nova')
+    return askPlace(page, step)
   const screen = stepScreen(page, step)
   if (await screen.isVisible()) return screen
   const summary = stepScreen(page, 'resumo')
@@ -476,10 +512,9 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
       .waitFor()
       .then(() => false),
   ])
-  // "Recomendar já" on a step, "Recomendar" on the summary (#1480).
   await page
     .locator('[data-action-bar]')
-    .getByRole('button', { name: /^Recomendar( já)?$/u })
+    .getByRole('button', { name: 'Recomendar', exact: true })
     .click()
   const another = page.getByRole('button', { name: 'Abrir outra' })
   const asked = await Promise.race([
