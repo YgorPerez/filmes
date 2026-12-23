@@ -246,6 +246,19 @@ function shellWord(word: string) {
 
 export class InitialSshTimeout extends Error {}
 
+/** Runs a publication from CI. A first connection that timed out on every
+ * attempt leaves the exit code 75: nothing ran on the VPS, and the workflow
+ * publishes once more from a fresh runner. Any other failure is thrown. */
+export function publication(publish: () => void) {
+  try {
+    publish()
+  } catch (error) {
+    if (!(error instanceof InitialSshTimeout)) throw error
+    console.error(error.message)
+    process.exitCode = 75
+  }
+}
+
 type RetryConfig = {
   started: boolean
   waitsMs: readonly number[]
@@ -675,7 +688,7 @@ if (import.meta.main) {
         console.log(
           `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${line}`,
         )
-      try {
+      publication(() => {
         publish({
           sha: a,
           dataRepo,
@@ -688,11 +701,7 @@ if (import.meta.main) {
           vps,
           say,
         })
-      } catch (error) {
-        if (!(error instanceof InitialSshTimeout)) throw error
-        console.error(error.message)
-        process.exitCode = 75
-      }
+      })
     } else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else if (mode === '--social' && a && socialOptions)
