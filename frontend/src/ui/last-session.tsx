@@ -1,3 +1,5 @@
+import { useHydrated, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
 import type {
   HomeAttendee,
   HomeSession,
@@ -9,12 +11,11 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionPath,
 } from '#/content/paths'
-import { repeatSubmit } from '#/content/session-mutations'
+import { repeatSession } from '#/content/sessions'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { Stars } from './ds/stars'
-import { ValidatedForm } from './post-form'
 import { RowCover } from './row-cover'
 
 /** Who was there and, once told, what she gave: "Você ★ 3". */
@@ -28,6 +29,46 @@ function Attendee({ person }: { person: HomeAttendee }) {
         <span className="text-fg-2">{level}</span>
       )}
     </li>
+  )
+}
+
+/** Refazer, in one tap: asks, then goes to the Sessão it opened. By hand,
+ * for the shared forms come with the Friends screen's code. */
+function Repeat({ id, label }: { id: string; label: string }) {
+  const router = useRouter()
+  const hydrated = useHydrated()
+  const [asking, setAsking] = useState<'busy' | 'failed'>()
+  const repeat = async () => {
+    setAsking('busy')
+    const { to } = await repeatSession({ data: id })
+    if (!to) return setAsking('failed')
+    // The pages kept from before do not have the new Sessão.
+    router.clearCache()
+    void router.options.context.queryClient.invalidateQueries({
+      refetchType: 'none',
+    })
+    await router.navigate({ href: to })
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        variant="secondary"
+        disabled={!hydrated || asking === 'busy'}
+        onClick={() => void repeat().catch(() => setAsking('failed'))}
+        aria-label={label}
+      >
+        <BusyLabel
+          busy={asking === 'busy'}
+          label={LAST_SESSION.again}
+          pending={LAST_SESSION.asking}
+        />
+      </Button>
+      {asking === 'failed' && (
+        <p role="alert" className="text-body-m text-fg">
+          {LAST_SESSION.failed}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -45,25 +86,7 @@ function Actions({ last, today }: { last: HomeSession; today: string | null }) {
         {LAST_SESSION.see}
       </AppLink>
       {!last.single && (
-        <ValidatedForm
-          submit={repeatSubmit}
-          action={`${sessionPath(last.id)}/refazer`}
-        >
-          {(busy) => (
-            <Button
-              type="submit"
-              variant="secondary"
-              disabled={busy}
-              aria-label={label(LAST_SESSION.again)}
-            >
-              <BusyLabel
-                busy={busy}
-                label={LAST_SESSION.again}
-                pending={LAST_SESSION.asking}
-              />
-            </Button>
-          )}
-        </ValidatedForm>
+        <Repeat id={last.id} label={label(LAST_SESSION.again)} />
       )}
       {last.state === 'to-tell' && (
         <AppLink href={feedbackPath(last.id)} className={secondary}>

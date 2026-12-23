@@ -11,7 +11,6 @@ import type {
   RequestCommand,
   SessionDeletionCommand,
   ReopenCommand,
-  RepeatCommand,
   FeedbackActionCommand,
   TonightCommand,
 } from '#/content/session-mutations'
@@ -22,6 +21,7 @@ import {
   destination,
   type Result,
   failureOf,
+  parameter,
   rejected,
 } from './form-post'
 import {
@@ -1149,17 +1149,17 @@ export async function repeatFor(engine: Engine, person: string, id: string) {
   return opened
 }
 
-/** `POST /sessoes/<id>/refazer`: to the Sessão it opened, or to Nova Sessão
+/** To the Sessão it opened, or to Nova Sessão
  * filled as that one was asked, saying why not. */
 async function repeatAction(
-  request: RepeatCommand,
+  http: Request,
   owner: Owner | null,
   id: string,
   engine: Engine,
   notes: Notes,
   origin: string | undefined,
 ): Promise<Result> {
-  const poster = authorize(request, owner, origin)
+  const poster = authorize(http, owner, origin)
   if (isResult(poster)) return poster
   const opened = await repeatFor(engine, poster.person, id)
   if (opened.exitCode !== 0) {
@@ -1174,9 +1174,16 @@ async function repeatAction(
 }
 
 /** The Refazer's route for the app. */
-export const serveRepeat = async (request: RepeatCommand, id: string) => {
-  const { owner, origin } = await identity(request.http)
-  return repeatAction(request, owner, id, appEngine(), appNotes(), origin)
+export async function serveRepeat(http: Request, id: string) {
+  const { owner, origin } = await identity(http)
+  return repeatAction(
+    http,
+    owner,
+    parameter(id),
+    appEngine(),
+    appNotes(),
+    origin,
+  )
 }
 
 // --- editing an open Session's request (#372) ------------------------------------

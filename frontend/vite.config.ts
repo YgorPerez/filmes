@@ -297,10 +297,9 @@ export default defineConfig({
                 // the Friends screen, and the Friends screen none of the popovers.
                 // The data attributes are what those pieces read of the tooltip and the
                 // collapsible: in another chunk, this one imports it back and breaks initialization.
-                // `theme-of` is theirs too, too small for a file of its own.
                 {
                   name: 'floating',
-                  test: /\/ui\/ds\/theme-of\.ts$|\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
+                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
                   minShareCount: 2,
                   priority: 7,
                 },
@@ -328,10 +327,12 @@ export default defineConfig({
                   maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
-                // dependencies before grouping the rest by fan-out.
+                // dependencies before grouping the rest by fan-out. `theme-of`, a few
+                // lines, goes with the shell: next to the popovers that read it, it
+                // brought all of Base UI's sheets to Amigos (#2944).
                 {
                   name: 'shell',
-                  test: /\/routes\/_owner\.tsx\?/,
+                  test: /\/routes\/_owner\.tsx\?|\/ui\/ds\/theme-of\.ts$/,
                   priority: 9,
                   includeDependenciesRecursively: true,
                 },

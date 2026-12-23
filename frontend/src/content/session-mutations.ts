@@ -76,9 +76,6 @@ export type RequestCommand = Command<ReturnType<typeof requestInput.read>>
 const reopenInput = input({})
 export type ReopenCommand = Command<ReturnType<typeof reopenInput.read>>
 
-const repeatInput = input({})
-export type RepeatCommand = Command<ReturnType<typeof repeatInput.read>>
-
 const attendeeEditMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('session', attendeeEditInput))
   .handler(async ({ data }) => {
@@ -153,20 +150,6 @@ const reopenMutation = createServerFn({ method: 'POST' })
 export const reopenSubmit = submit(reopenMutation, (form, url) => ({
   session: segment(url, 2),
   input: reopenInput.read(form),
-}))
-
-const repeatMutation = createServerFn({ method: 'POST' })
-  .validator(routeInput('session', repeatInput))
-  .handler(async ({ data }) => {
-    const { serveRepeat } = await import('#/platform/sessions')
-    return serveRepeat(
-      { ...requestContext(), data: data.input },
-      parameter(data.id),
-    )
-  })
-export const repeatSubmit = submit(repeatMutation, (form, url) => ({
-  session: segment(url, 2),
-  input: repeatInput.read(form),
 }))
 
 const sessionCountMutation = createServerFn({ method: 'POST' })
