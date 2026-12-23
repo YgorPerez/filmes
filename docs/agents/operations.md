@@ -12,6 +12,8 @@ Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São P
 
 Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-reports.sqlite`; na imagem, `/data/reports.sqlite`), sem backup nem export. `FILMES_FAILURE_REPORTS=on` liga o envio; sem ela, `/api/falhas` recusa e o que já chegou continua legível em Operações até expirar. As Falhas em que eles se juntam (#2927) ficam no mesmo arquivo e não expiram.
 
+As linhas de código de um relatório (#2929) vêm dos source maps, que entram na imagem pública cifrados. O secret `FILMES_SOURCE_MAPS_KEY` do GitHub (32 ou mais letras, dígitos, `-` ou `_`, por exemplo `openssl rand -hex 32`) serve ao build e ao deploy, que o grava no `app.env`; sem ele, os relatórios trazem as linhas do arquivo do build. Trocar a chave deixa ilegíveis os maps da semana guardados em `/data/source-maps`. Nunca publique um map nem o anexe a uma execução do CI: o repositório é público.
+
 ## Votação compartilhada (#2232)
 
 Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.

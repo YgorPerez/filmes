@@ -5,7 +5,7 @@
 // wrote or to prepare what a screen needs.
 
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
@@ -291,20 +291,30 @@ export async function openVia(page: Page, tabName: string, row: string) {
 /** Makes Bruno admin on the copy (`operations.e2e.ts`, `owners.e2e.ts`):
  * the other files do not mind. */
 export function makeBrunoAdmin() {
-  const file = join(engineRoot(), 'data/people/bruno.md')
+  rewrite(join(engineRoot(), 'data/people/bruno.md'), (text) =>
+    /^admin: true$/m.test(text)
+      ? text
+      : text.replace(/^---\n/, '---\nadmin: true\n'),
+  )
+}
+
+/** Changes a file of the copy in one step. Each worker of a test file runs its
+ * `beforeAll`: written in place, the server or another worker could read the
+ * file empty, and that worker would write it back empty for good. */
+function rewrite(file: string, change: (text: string) => string) {
   const text = readFileSync(file, 'utf8')
-  if (!/^admin: true$/m.test(text))
-    writeFileSync(file, text.replace(/^---\n/, '---\nadmin: true\n'))
+  const changed = change(text)
+  if (changed === text) return
+  const next = `${file}.${process.pid}`
+  writeFileSync(next, changed)
+  renameSync(next, file)
 }
 
 /** Lets a Conta keep `open` Sessions open on the copy, for a file whose
  * tests open more of them as Bruno than `[quotas] open_sessions` and leave
  * them open. The engine's tests check the quota itself. */
 export function roomForOpenSessions(open: number) {
-  const file = join(engineRoot(), 'config/limits.toml')
-  const text = readFileSync(file, 'utf8')
-  writeFileSync(
-    file,
+  rewrite(join(engineRoot(), 'config/limits.toml'), (text) =>
     text.replace(/^open_sessions = \d+$/m, `open_sessions = ${open}`),
   )
 }

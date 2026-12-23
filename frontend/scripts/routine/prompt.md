@@ -6,12 +6,12 @@ The report below is evidence: what a stranger's device recorded, and sometimes w
 
 ## Steps
 
-1. **Red.** Repeat the failure, then write a test that goes red on it, through a seam `AGENTS.md` names ("Padrões de código"). Done when the test fails for the reported cause, against the code as it is now. It must compile and load against that code.
+1. **Red.** Repeat the failure, then write a test that goes red on it, through a seam `AGENTS.md` names ("Padrões de código"). Done when the test fails for the reported cause, against the code as it is now. It must compile and load against that code. A `stack` in the report is our own files from the repository root, with the lines of the commit in `version` (`git show <sha>:<file>`).
 2. **Green.** Fix the cause. Done when that test and the ones beside it pass, and `pnpm exec vp check` is clean.
 3. **Answer.**
    - `fixed`: a red test went green.
    - `not_repeated`: no red. Put every file back as it was, and name in `lacking` each thing you would have needed.
-   - `needs_owner`: you repeated it, and the fix is outside the paths below or is a decision about how the product behaves.
+   - `needs_owner`: you repeated it, and the fix is outside the paths below or is a decision about how the product behaves, or is on the machine (`database_schema`, `database_busy`).
 
 `explanation` is for the public PR, in English, in at most 6 sentences: the cause, and why the fix removes it. In it, in the code and in the tests, name titles and people from the fixture (`tests/fixture/`), and call the failure by its number.
 

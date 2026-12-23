@@ -7,6 +7,7 @@ import { Icon } from './ds/icons'
 import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
 import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
+import { reportFailure } from '@filmes/finder/failure-report'
 
 // The signed-in shell uses the same destinations on wide and narrow screens,
 // fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. There is no other
@@ -24,6 +25,29 @@ const FailureNoticeStrip = lazy(async () => ({
 
 /** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
 const FRAME = 'max-w-page min-[900px]:max-w-wide'
+
+/** Reports each request of this page that the server says failed (#2929), the
+ * page's own too: most answers hide it behind what the page shows. One heard
+ * twice is sent once (`web-failure-report.ts`). */
+function useFailedRequests() {
+  useEffect(() => {
+    if (!('PerformanceObserver' in window)) return
+    const requests = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        for (const { name, description } of (entry as PerformanceResourceTiming)
+          .serverTiming ?? [])
+          if (name === 'failure')
+            reportFailure({
+              operation: 'page',
+              code: 'server_error',
+              request: description,
+            })
+    })
+    for (const type of ['navigation', 'resource'])
+      requests.observe({ type, buffered: true })
+    return () => requests.disconnect()
+  }, [])
+}
 
 /** The room a screen's action bar takes at the bottom of the window, in
  * `--action-bar-room` on the page, so what is scrolled into view or
@@ -126,6 +150,7 @@ export function AppShell({
   children: ReactNode
 }) {
   useActionBarRoom()
+  useFailedRequests()
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col">

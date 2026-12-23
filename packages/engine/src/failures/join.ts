@@ -40,6 +40,23 @@ export interface FailureSignature {
   readonly code: string
   /** The browser's engine. */
   readonly engine?: string | undefined
+  /** Our innermost line in the stack, as its file and function (#2929). */
+  readonly at?: string | undefined
+}
+
+/** What every query and every engine call goes through: a place there would
+ * make all of them one Falha. */
+const PLUMBING =
+  /^packages\/engine\/src\/(?:sqlite|runtime)\/|^frontend\/src\/platform\/(?:engine|server-env)\.ts$/
+
+/** The line itself stays out: any edit above it moves it, and a fixed Falha
+ * would come back as a new one. */
+const placeOf = ({ stack = [] }: FailureReport) => {
+  const known = stack.filter(({ file = '' }) =>
+    /^(?:frontend|packages)\//.test(file),
+  )
+  const ours = known.find(({ file = '' }) => !PLUMBING.test(file)) ?? known[0]
+  return ours && [ours.file, ours.name].filter(Boolean).join(' ')
 }
 
 const signatureOf = (report: FailureReport): FailureSignature => ({
@@ -47,6 +64,7 @@ const signatureOf = (report: FailureReport): FailureSignature => ({
   operation: report.operation,
   code: report.code,
   engine: report.device?.engine,
+  at: placeOf(report),
 })
 
 /** Whether `version` came after `than`, both of the same client. The site's
@@ -84,6 +102,7 @@ export const joinFailure = (
   const said = signatureOf(report)
   const signature = JSON.stringify(said)
   const version = report.version ?? null
+  const times = Math.max(1, report.times ?? 1)
   const known = db
     .prepare('SELECT * FROM failures WHERE signature = ?')
     .get(signature) as unknown as Known | undefined
@@ -97,9 +116,9 @@ export const joinFailure = (
         .prepare(
           `INSERT INTO failures
              (signature, state, count, first_version, last_version, first_on, last_on)
-           VALUES (?1, 'new', 1, ?2, ?2, ?3, ?3)`,
+           VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3)`,
         )
-        .run(signature, version, today).lastInsertRowid,
+        .run(signature, version, today, times).lastInsertRowid,
     )
     const news = { ...said, failure, state: 'new', version } as const
     return { failure, news: { ...news, fixedIn: null } }
@@ -120,10 +139,10 @@ export const joinFailure = (
       ? known.last_version
       : (version ?? known.last_version)
   db.prepare(
-    `UPDATE failures SET state = ?1, count = count + 1,
+    `UPDATE failures SET state = ?1, count = count + ?2,
        lacking = CASE WHEN state = ?1 THEN lacking END,
-       first_version = ?2, last_version = ?3, last_on = ?4 WHERE id = ?5`,
-  ).run(returned ? 'returned' : known.state, first, last, today, id)
+       first_version = ?3, last_version = ?4, last_on = ?5 WHERE id = ?6`,
+  ).run(returned ? 'returned' : known.state, times, first, last, today, id)
   return {
     failure: id,
     news: returned

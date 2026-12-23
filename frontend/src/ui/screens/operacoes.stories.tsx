@@ -170,6 +170,32 @@ export default {
   },
 } satisfies Meta<typeof Operations>
 
+/** What the server says of a request that broke (#2929). */
+const SERVER: KeptReport = {
+  id: 14,
+  failure: 5,
+  at: '2026-11-20T23:52:00Z',
+  account: null,
+  title: null,
+  report: {
+    client: 'server',
+    operation: 'request',
+    code: 'sqlite_error',
+    reason: 'database_busy',
+    request: '0f52f556-d2d4-4609-8e2f-dd56d2d4d609',
+    version: '20261120.101500-7ac8dd0a4',
+    stack: [
+      {
+        file: 'packages/engine/src/lists/lists.ts',
+        line: 88,
+        name: 'filmList',
+      },
+      { file: 'node_modules/effect/dist/internal/effect.js', line: 759 },
+      { file: 'frontend/src/platform/engine.ts', line: 128, name: 'run' },
+    ],
+  },
+}
+
 export const Web: StoryObj<typeof Operations> = {}
 
 /** `/operacoes/falhas/3`, one Falha with a report of it. */
@@ -180,4 +206,9 @@ export const Falha: StoryObj<typeof Operations> = {
 /** `/operacoes/relatorios/12`, one Relatório de falha. */
 export const Relatorio: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={FAILED} />,
+}
+
+/** `/operacoes/relatorios/14`, one of the server itself. */
+export const Servidor: StoryObj<typeof Operations> = {
+  render: () => <FailureReportScreen kept={SERVER} />,
 }

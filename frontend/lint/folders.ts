@@ -25,6 +25,7 @@ const APP_FOLDERS = ['content', 'fonts', 'platform', 'routes', 'ui']
  * and Vite look for there, and the one TanStack Router generates. */
 const APP_LOOSE_FILES = [
   'router.tsx',
+  'start.ts',
   'server.ts',
   'styles.css',
   'reset.d.ts',

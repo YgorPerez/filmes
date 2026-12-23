@@ -380,7 +380,7 @@ async function confirm(world: World, job: Job): Promise<Next> {
     ({ path }) => path,
   )
   const byUpdate =
-    job.client !== 'site' &&
+    (job.client === 'phone' || job.client === 'tv') &&
     !job.native &&
     paths.some((path) => path.startsWith('packages/finder/'))
   return until(world, async () => {
