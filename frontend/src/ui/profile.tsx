@@ -58,8 +58,10 @@ import {
   REACTIONS_SEND_PATH,
   reactionsHref,
 } from '#/content/person-action'
-import { type ModerationNotice as Done } from '#/content/moderation-search'
-import { type ModerationRefusal } from '#/content/moderation-search'
+import type {
+  ModerationNotice as Done,
+  ModerationRefusal,
+} from '#/content/moderation-search'
 import { type ReactionAnswer } from '#/content/reaction-search'
 import { MODERATION, targetSubject, REASON_OPTIONS } from './account-labels'
 import { MY_LISTS } from '#/content/session-request'
