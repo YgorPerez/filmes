@@ -112,7 +112,7 @@ export function ListRow({
         {leading}
         <View className="flex-1 gap-0.5">
           <Text>{title}</Text>
-          {detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
+          {!!detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
         {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}
         <Text
