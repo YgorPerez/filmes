@@ -834,7 +834,8 @@ class SourceTest {
         assertEquals("x-large", phone.store.appearance("bruno")?.size)
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    // Never playing: the simulated audio could take the title to its end, which has no pause screen.
+    @Config(shadows = [InitiallyPausedTitle::class, PlayerEvents::class])
     @Test fun thePauseScreenAndDetalhesTellTheFilmAsTheServerReadItForTheChooser() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","runtimeMinutes":98}}""")
         assertTrue(phone.request.getBoolean("details"))

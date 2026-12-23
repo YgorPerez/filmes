@@ -2,7 +2,9 @@ package cloud.temestudo.finder
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import java.io.Closeable
@@ -10,8 +12,11 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentSkipListSet
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** Reads frames of one file. */
 internal interface FrameReader : Closeable {
@@ -20,15 +25,77 @@ internal interface FrameReader : Closeable {
 }
 
 internal fun interface FrameReaders {
-    fun open(url: String): FrameReader
+    /** Opens [url]; once [stopped], its reads end, wherever they are. */
+    fun open(url: String, stopped: () -> Boolean): FrameReader
+}
+
+/**
+ * The bytes of [url] for the device's retriever. Reading a URL itself, the retriever cannot be interrupted: with
+ * the player closed and the engine or the network gone, it went on trying, and Android, which cannot freeze an app
+ * in the middle of a call, killed it some 15 seconds after Home (#2709). Here a read after [stopped], or after one
+ * that failed, is the end of the file.
+ */
+internal class RangeSource(
+    private val url: String, private val http: OkHttpClient, private val stopped: () -> Boolean,
+) : MediaDataSource() {
+    /** A replay's address stands for the engine's own, once it opened the torrent; null when it did not. */
+    private val address by lazy { runCatching { EngineAddress.of(Uri.parse(url)) ?: url }.getOrNull() }
+    private var length = -1L
+    private var failed = false
+    private val blocks = object : LinkedHashMap<Long, ByteArray>(KEPT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<Long, ByteArray>) = size > KEPT
+    }
+
+    @Synchronized override fun getSize(): Long {
+        if (length < 0) block(0)
+        return length
+    }
+
+    @Synchronized override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (size == 0) return 0
+        if (length in 0..position) return -1
+        val bytes = block(position / BLOCK) ?: return -1
+        val from = (position % BLOCK).toInt()
+        if (from >= bytes.size) return -1
+        val count = minOf(size, bytes.size - from)
+        bytes.copyInto(buffer, offset, from, from + count)
+        return count
+    }
+
+    private fun block(index: Long): ByteArray? {
+        if (failed || stopped()) return null
+        blocks[index]?.let { return it }
+        val start = index * BLOCK
+        val request = Request.Builder().url(address ?: return null).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
+        val bytes = runCatching {
+            http.newCall(request).execute().use {
+                check(it.code == 206)
+                length = it.header("Content-Range")!!.substringAfterLast('/').toLong()
+                it.body!!.bytes()
+            }
+        }.getOrNull()
+        if (bytes == null) failed = true else blocks[index] = bytes
+        return bytes
+    }
+
+    override fun close() = Unit
+
+    private companion object {
+        const val BLOCK = 128 * 1024
+        const val KEPT = 16
+    }
 }
 
 /** The device's own retriever: a URL (the engine's for a torrent, a link) or a downloaded file's path. */
 internal object RetrieverReaders : FrameReaders {
-    override fun open(url: String): FrameReader {
+    // A torrent with few peers takes its time over a piece.
+    private val http by lazy { LiveSocket.http.newBuilder().followRedirects(true).readTimeout(60, TimeUnit.SECONDS).build() }
+
+    override fun open(url: String, stopped: () -> Boolean): FrameReader {
         val retriever = MediaMetadataRetriever()
         try {
-            if (url.startsWith("/")) retriever.setDataSource(url) else retriever.setDataSource(url, emptyMap())
+            if (url.startsWith("/")) retriever.setDataSource(url)
+            else retriever.setDataSource(RangeSource(url, http, stopped))
         } catch (error: RuntimeException) {
             retriever.release()
             throw error
@@ -105,7 +172,7 @@ internal class SeekThumbnails(
 
     private fun read(run: Int, plan: Plan, url: String) {
         if (run != generation.get()) return
-        val reader = runCatching { readers.open(url) }.getOrNull() ?: return
+        val reader = runCatching { readers.open(url) { run != generation.get() } }.getOrNull() ?: return
         reader.use {
             var failures = 0
             for (index in coarseFirst(plan.count)) {

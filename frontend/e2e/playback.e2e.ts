@@ -882,18 +882,17 @@ function contrastWithWhite(rgb: number[]) {
   return 1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)
 }
 
-/** Pausing removes the player scrim but keeps the title page dark. */
-async function expectLightsDown(page: Page, video: Locator) {
+/** The page around the player looks the same playing and paused (#2950). */
+async function expectPageUnchanged(page: Page, video: Locator) {
   const box = (await video.boundingBox())!
   const around = () => pixelAt(page, 4, box.y + box.height / 2)
-  const frame = page.locator('[data-player]')
-  await expect(frame).toHaveAttribute('data-dim')
-  await expect(frame).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0.8)')
-  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.paused))
+    .toBe(false)
+  const playing = await around()
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await expect(frame).not.toHaveAttribute('data-dim')
-  await expect(frame).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
-  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
+  await expect.poll(around).toEqual(playing)
+  await expect(page.locator('[data-player]')).toHaveCSS('outline-style', 'none')
 }
 
 /** Over a white picture, the controls sit on dark bands at the top and the
@@ -938,7 +937,7 @@ async function expectBands(page: Page, frame: Locator, video: Locator) {
     .toEqual([255, 181, 71])
 }
 
-test('while the film plays the page goes dark, and the controls keep their contrast over a white picture', async ({
+test('while the film plays the page stays as it was, and the controls keep their contrast over a white picture', async ({
   page,
 }, info) => {
   await page.clock.install()
@@ -950,8 +949,8 @@ test('while the film plays the page goes dark, and the controls keep their contr
   await reactHydrated(start)
   const video = await startFilm(page, start)
   await holdClock(page)
-  await snap(page, info, 'lights-down', undefined)
-  await expectLightsDown(page, video)
+  await snap(page, info, 'playing', undefined)
+  await expectPageUnchanged(page, video)
   const frame = video.locator('..')
   await expectBands(page, frame, video)
   await snap(page, info, 'bands-white', frame)
