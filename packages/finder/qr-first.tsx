@@ -1,4 +1,4 @@
-import { use, useRef, useState, type ReactNode } from 'react'
+import { use, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Image, Text, View } from 'react-native'
 import { Choice, label as choiceLabel } from './access'
 import { body, codeStyle } from './cinema'
@@ -13,6 +13,7 @@ export function HiddenCode({
   code,
   help,
   preferred = false,
+  ref,
   onFocus,
 }: {
   television: boolean
@@ -22,18 +23,23 @@ export function HiddenCode({
   help: string
   /** The TV's focus starts on the link. */
   preferred?: boolean
+  ref?: Ref<ViewNode>
   onFocus?: () => void
 }) {
-  const [revealed, setRevealed] = useState(false)
+  // By its code: another one starts hidden, and the link stays where the TV's
+  // focus may be.
+  const [shown, show] = useState<string>()
+  const revealed = shown === code
   return (
     <>
       {/* It stays once open, so the TV's focus has where to be. */}
       <Choice
+        ref={ref}
         quiet
         preferred={preferred}
         expanded={revealed}
         onFocus={onFocus}
-        onPress={() => setRevealed(!revealed)}
+        onPress={() => show(revealed ? undefined : code)}
       >
         <Text className={choiceLabel}>{link}</Text>
       </Choice>
@@ -61,6 +67,7 @@ export function QrFirst({
   code,
   codeHelp,
   preferred = false,
+  link,
   children,
 }: {
   television: boolean
@@ -73,6 +80,8 @@ export function QrFirst({
   codeHelp: string
   /** The TV's focus starts on the link. */
   preferred?: boolean
+  /** The link that shows the code. */
+  link?: Ref<ViewNode>
   /** What to do with the QR, and any other way in. */
   children?: ReactNode
 }) {
@@ -94,6 +103,7 @@ export function QrFirst({
       <View className={television ? 'flex-1 gap-4' : 'gap-4'}>
         {children}
         <HiddenCode
+          ref={link}
           television={television}
           code={code}
           help={codeHelp}

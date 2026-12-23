@@ -3,7 +3,14 @@
 // of the same Perfil, Gosto and Estatísticas, with no server.
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
-import type { finderClient, Profile, TasteItem, TvProfile } from './client'
+import { diaryEntries } from './story-diary'
+import type {
+  finderClient,
+  Profile,
+  TasteItem,
+  TasteView,
+  TvProfile,
+} from './client'
 import { personalClient, type PersonalClient } from './personal'
 import type {
   HouseholdStats,
@@ -99,23 +106,25 @@ const HISTORY: HistoryView = {
       ],
     },
   ],
-  items: [
-    watch('tt9000101', 'O Farol de Areia', 2012, '2026-11-19', 9, {
-      poster: farol,
-      text: 'A última cena no farol ainda está comigo.',
-    }),
-    watch('tt9000601', 'Milagres de Domingo', 2019, '2026-11-12', 7, {
-      poster: milagres,
-      source: { kind: 'session' },
-    }),
-    watch('tt9000301', 'Cais', 2008, '2026-10-30', 6, { rewatch: true }),
-    watch('tt9000401', 'Noite de Inverno', 1997, null, null, {
-      source: { kind: 'letterboxd' },
-      visibility: 'private',
-    }),
-  ],
-  total: 4,
+  items: [],
+  total: 1010,
+  counts: { films: 731, viewings: 1010, shows: 4 },
   next: null,
+}
+
+/** Years of entries, the last ones without a day. */
+const ENTRIES = diaryEntries(1000, 10)
+
+/** A page of the Diário, whose cursor is the place of its first entry. */
+function diaryPage(before?: string | null): HistoryView {
+  const from = Number(before ?? 0)
+  const next = from + 60
+  return {
+    ...HISTORY,
+    items: ENTRIES.slice(from, next),
+    next: next < ENTRIES.length ? String(next) : null,
+    ...(from > 0 && { series: undefined }),
+  }
 }
 
 const LISTS: ListJsonView[] = [
@@ -163,9 +172,17 @@ const PROFILE: ProfileView = {
     memberSince: '2026-03-14',
     public: true,
     showHistory: true,
-    counts: { lists: 2, followers: 3, following: 5, history: 42 },
+    counts: {
+      lists: 2,
+      followers: 3,
+      following: 5,
+      watched: 31,
+      history: 42,
+      shows: 4,
+    },
   },
   lists: LISTS,
+  listCovers: { tt9000601: milagres, tt9000301: null, tt9000101: farol },
   favorites: [
     {
       film: 'tt9000101',
@@ -181,6 +198,7 @@ const PROFILE: ProfileView = {
     },
   ],
   follow: null,
+  today: '2026-11-20',
 }
 
 const LIST: ListView = {
@@ -199,15 +217,80 @@ const FRIEND: ProfileView = {
     ...IARA,
     memberSince: '2026-05-02',
     public: true,
-    counts: { lists: 1, followers: 8, following: 4, history: 19 },
+    counts: {
+      lists: 1,
+      followers: 8,
+      following: 4,
+      watched: 17,
+      history: 19,
+      shows: 0,
+    },
   },
   lists: [{ ...LISTS[0]!, owner: 'iara', title: 'Domingo com chuva' }],
   favorites: PROFILE.favorites,
   follow: { following: false },
+  today: '2026-11-20',
 }
+
+/** What Iara saw in one week: more films than a row holds. */
+const WEEK = (
+  [
+    ['tt9000101', 'O Farol de Areia', 2012, 8, farol],
+    ['tt9000601', 'Milagres de Domingo', 2019, 7, milagres],
+    ['tt9000301', 'Cais', 2008, null, null],
+    ['tt9000401', 'A Última Sessão da Meia-Noite', 1998, 9, null],
+    ['tt9000501', 'Sal', 2021, 6, farol],
+    ['tt9000701', 'Quarto 12', 2015, 5, milagres],
+    ['tt9000801', 'Noite sem Vento', 2003, 10, null],
+  ] as const
+).map(([film, title, year, rating, poster]) => ({
+  ...watch(film, title, year, '2026-11-18', rating, { poster }),
+  poster,
+  with: film === 'tt9000601' ? { named: [TEO], you: true, others: 0 } : null,
+}))
+
+const BLOCK = {
+  id: 'semana-2026-11-16',
+  target: 'watches:iara.semana-2026-11-16',
+  films: WEEK.length,
+  from: '2026-11-16',
+  to: '2026-11-19',
+  source: null,
+}
+
+/** The route the last place of Iara's row opens. */
+export const BLOCK_ROUTE = {
+  kind: 'block',
+  person: IARA,
+  block: BLOCK,
+} as const
 
 const FEED: FeedView = {
   items: [
+    {
+      kind: 'block',
+      at: '2026-11-19',
+      person: IARA,
+      ...BLOCK,
+      watches: WEEK.slice(0, 5),
+      poster: farol,
+      counts: { hearts: 3, comments: 1, hearted: true },
+    },
+    {
+      kind: 'block',
+      at: '2026-11-18',
+      person: TEO,
+      ...BLOCK,
+      id: 'import-letterboxd-2026-11-18',
+      target: 'watches:teo.import-letterboxd-2026-11-18',
+      films: 3,
+      from: '2023-03-12',
+      to: '2024-01-02',
+      source: 'letterboxd',
+      watches: WEEK.slice(0, 3),
+      poster: farol,
+      counts: { hearts: 0, comments: 0, hearted: false },
+    },
     {
       kind: 'watch',
       at: '2026-11-19T22:10:00Z',
@@ -216,7 +299,7 @@ const FEED: FeedView = {
         text: 'Fotografia linda, final um pouco corrido.',
       }),
       poster: farol,
-      counts: { hearts: 2, comments: 1 },
+      counts: { hearts: 2, comments: 1, hearted: false },
     },
     {
       kind: 'list',
@@ -229,7 +312,15 @@ const FEED: FeedView = {
         ranked: true,
         created: true,
         films: 6,
-        preview: [{ film: 'tt9000301', title: 'Cais', year: 2008 }],
+        preview: [
+          { film: 'tt9000301', title: 'Cais', year: 2008, poster: null },
+          {
+            film: 'tt9000601',
+            title: 'Milagres de Domingo',
+            year: 2019,
+            poster: milagres,
+          },
+        ],
       },
       poster: null,
     },
@@ -255,7 +346,7 @@ const WRITEUPS: WriteupsView = {
         text: 'O silêncio do porto diz mais que qualquer diálogo.',
       }),
       poster: null,
-      counts: { hearts: 5, comments: 0 },
+      counts: { hearts: 5, comments: 0, hearted: false },
       popular: true,
     },
   ],
@@ -281,6 +372,7 @@ const STATS: PersonalStats = {
   years: [2024, 2025, 2026],
   totals: {
     films: 128,
+    viewings: 141,
     minutes: 128 * 108,
     withoutDuration: 2,
     directors: 97,
@@ -372,10 +464,14 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     ...(query.de === 'iara' ? FRIEND : PROFILE),
     ...(query.como === 'seguidor' && { asFollower: 'open' }),
   }),
-  historico: () => HISTORY,
+  historico: (query) => diaryPage(query.antes && String(query.antes)),
   listas: () => ({ person: 'ana', lists: LISTS }),
   lista: () => LIST,
   feed: () => FEED,
+  bloco: () => ({
+    author: IARA,
+    block: { ...BLOCK, watches: WEEK, next: null },
+  }),
   resenhas: () => WRITEUPS,
   pessoas: () => PEOPLE,
   estatisticas: (query) =>
@@ -413,7 +509,7 @@ export const ACCOUNT: PersonalClient = personalClient(conta, ORIGIN)
 
 type FinderClient = ReturnType<typeof finderClient>
 
-const TASTE: TasteItem[] = [
+const TASTE_ITEMS: TasteItem[] = [
   {
     target: 'tt9000101',
     title: 'O Farol de Areia (2012)',
@@ -438,20 +534,60 @@ const TASTE: TasteItem[] = [
     target: 'tt9000301',
     title: 'Cais (2008)',
     favorite: false,
-    veto: 'Ana',
+    veto: 'nunca mais',
+  },
+  {
+    target: 'terror',
+    title: 'Terror',
+    favorite: false,
+    vetoOnly: true,
+    veto: 'nada de terror',
+  },
+  {
+    target: 'musical',
+    title: 'Musical',
+    favorite: false,
+    vetoOnly: true,
+  },
+  {
+    target: 'guerra',
+    title: 'Guerra',
+    favorite: false,
+    vetoOnly: true,
   },
 ]
+
+const TASTE: TasteView = {
+  items: TASTE_ITEMS,
+  posters: { tt9000101: farol, tt9000601: milagres, tt9000301: null },
+  likes: {
+    genres: ['Drama', 'Crime', 'Comédia', 'Romance'],
+    directors: ['Fernando Meirelles', 'Walter Salles', 'Anna Muylaert'],
+    actors: ['Fernanda Montenegro', 'Matheus Nachtergaele'],
+    decades: ['Anos 2000', 'Anos 1990'],
+  },
+  said: [
+    { text: '“adoro os filmes dele”', about: 'ama Walter Salles' },
+    { text: '“comédia romântica me descansa”', about: 'gosta de Romance' },
+  ],
+  compatibility: [
+    { name: 'Bruno', shared: 41, agreement: 0.88 },
+    { name: 'Iara', shared: 27, agreement: 0.76 },
+  ],
+}
 
 /** The TV client's reads of Ana's Perfil, Listas, Gosto, Estatísticas and
  * Amigos: the same data, as the Casa's device asks for it. */
 export const TV_CLIENT: Pick<
   FinderClient,
   | 'removeEpisode'
+  | 'diary'
+  | 'editDiary'
   | 'createList'
   | 'saveList'
   | 'search'
   | 'sharedList'
-  | 'taste'
+  | 'tasteView'
 > & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
@@ -462,11 +598,13 @@ export const TV_CLIENT: Pick<
   friends: (person: string) => PersonalClient
 } = {
   removeEpisode: async () => undefined,
+  diary: async (_person, before) => diaryPage(before),
+  editDiary: async () => ({ ok: true }),
   createList: async () => LISTS[0]!.id,
   saveList: async () => undefined,
   search: async () => [],
   sharedList: async () => LIST,
-  taste: async (person) => (person === 'ana' ? TASTE : []),
+  tasteView: async (person) => (person === 'ana' ? TASTE : { items: [] }),
   socialProfile: async (_person, personal) => ({
     profile: await ACCOUNT.profile(null, !personal),
     history: await ACCOUNT.history(),

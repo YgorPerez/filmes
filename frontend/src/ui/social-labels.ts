@@ -1,6 +1,6 @@
 import { FEED_ITEM } from '@filmes/finder/feed-words'
+import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/person-action'
-import { FOLLOWER_VIEW } from './came-from'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 
 /** "1 entrada", "3 entradas". */
@@ -108,7 +108,7 @@ export const FOLLOW_LIST = {
       title: FOLLOW_ROWS.followers,
       empty: 'Ninguém segue você ainda.',
       emptyHint:
-        'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
+        'Quem seguir seu Perfil aparece aqui. Um Diário à mostra no Perfil ajuda a ser encontrado.',
     },
     following: {
       title: FOLLOW_ROWS.following,
@@ -139,26 +139,13 @@ export const FEED = {
   rewatched: (name: string) => FEED_ITEM.watched(name, true),
   /** The day she watched, after "viu" (#1108). */
   on: (date: string) => `em ${date}`,
-  forgot: 'não lembra quando',
-  watchedMany: FEED_ITEM.watchedMany,
-  /** Where an import day came from, after its day. */
-  via: (source: string) => `pelo ${source}`,
-  sources: FEED_ITEM.sources,
-  otherSource: FEED_ITEM.otherSource,
-  /** The title of an import day: its first films. */
-  importTitle: (titles: readonly string[]) =>
-    titles.length <= 2
-      ? titles.join(' e ')
-      : `${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`,
-  seeFilms: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} filmes`,
+  forgot: FEED_ITEM.forgot,
   with: FEED_ITEM.with,
   newList: (name: string) => FEED_ITEM.list(name, true),
   changedList: (name: string) => FEED_ITEM.list(name, false),
   spoiler: SPOILER.show,
   films: FEED_ITEM.films,
   ranked: FEED_ITEM.ranked,
-  seeEntry: 'Curtir e comentar',
-  seeList: 'Ver a Lista',
   more: 'Carregar mais',
   loading: 'Carregando…',
   failed: 'Não deu para trazer mais.',
@@ -193,65 +180,35 @@ export const FEED_WORDS = {
 }
 
 export const PROFILE = {
-  memberSince: (date: string) => `No Finder desde ${date}`,
-  counts: {
-    label: 'Em números',
-    history: (n: number) => count(n, 'no Histórico', 'no Histórico'),
-    lists: (n: number) => count(n, 'Lista', 'Listas'),
-    followers: (n: number) => count(n, 'seguidor', 'seguidores'),
-    following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,
-  },
   statsHint: 'Filmes, horas e a Retrospectiva',
-  closed: 'Seu Perfil está fechado: só você vê esta página.',
-  /** On her own Perfil (#1039): what it is, and where she fills it. */
+  /** On her own Perfil (#1039). */
   own: {
-    lead: 'Assim os outros veem você.',
-    history: {
-      label: 'Seu Histórico',
-      hint: 'Cada filme que você viu, e o que achou',
-    },
-    lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
-    /** The follower's view of it (#1683). */
-    asFollower: {
-      label: FOLLOWER_VIEW.link,
-      hint: 'Sem o que só você vê',
-    },
     settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
   },
-  /** Her Favoritos (#1174): "O Farol de Areia (2012)". */
-  favorites: {
-    title: 'Favoritos',
-    titled: (title: string, year: number | null) =>
-      year === null ? title : `${title} (${year})`,
-  },
-  /** No Lista and nothing in the Histórico to show (#929). */
-  nothingYet: 'Nada público no Histórico nem nas Listas ainda.',
   /** A watch on its page (#602, #1743). */
   watch: {
     forgotten: 'não lembra quando',
-    rewatched: 'revisto',
-    /** Her "só eu" watch, on her own page (#1044). */
-    onlyYou: 'só você',
     spoiler: SPOILER.show,
     reactions: (hearts: number, comments: number) =>
       `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },
   entry: {
-    of: 'Histórico de',
+    of: 'Diário de',
     private: 'Só você vê esta vez, e ninguém curte nem comenta.',
   },
-  /** An import day's page (#1747). */
-  importDay: {
+  /** The page of what she watched close together (#2960). */
+  watches: {
+    films: 'Filmes',
     private:
-      'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
-    /** The ones without a day, by the day they entered. */
-    entered: (date: string) => `sem dia, entraram em ${date}`,
+      'Só você vê estes filmes: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
+    wrote: 'com Resenha',
+    more: 'Mais filmes',
   },
 } as const
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Histórico e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   see: 'Ver meu Perfil',
@@ -304,9 +261,20 @@ export const WRITEUPS = {
  * Sessões included; the Perfil stays open with her Listas. */
 export const SHOW_HISTORY = {
   notices: {
-    mostra: 'Seu Histórico aparece no seu Perfil.',
-    esconde: 'Só você vê seu Histórico. O Perfil continua aberto.',
+    mostra: 'Seu Diário aparece no seu Perfil.',
+    esconde: 'Só você vê seu Diário. O Perfil continua aberto.',
   },
 } as const
 
 // Remover de Continuar assistindo (#2030): what the removal says, on the home's cards and the film page.
+
+/** When she saw a block's films, and the import they came from. */
+export const blockWhen = ({
+  from,
+  to,
+  source,
+}: {
+  from: string | null
+  to: string | null
+  source: string | null
+}) => FEED_ITEM.when(from && shortDate(from), to && shortDate(to), source)

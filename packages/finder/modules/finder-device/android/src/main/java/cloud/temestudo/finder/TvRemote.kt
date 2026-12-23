@@ -30,6 +30,10 @@ internal class TvRemote(
     private val send: (JSONObject) -> Unit,
     /** To the app's pages. */
     private val tell: (event: String, body: String?) -> Unit,
+    /** Whether the TV's own keyboard is over the window. */
+    private val typing: (View) -> Boolean = {
+        ViewCompat.getRootWindowInsets(it)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
@@ -68,7 +72,8 @@ internal class TvRemote(
 
     // Keys.
 
-    private class Held(val name: String, val code: Int, val since: Long) {
+    /** `code`: the key the window holds; none for the ones that only act. */
+    private class Held(val name: String, val code: Int?, val since: Long) {
         var renewed = since
         var repeats = 0
     }
@@ -76,10 +81,12 @@ internal class TvRemote(
     private val repeat = object : Runnable {
         override fun run() {
             val key = held ?: return
-            // The phone says a held key again every second: silent for longer, it is gone.
+            // The phone says a held arrow again every second: silent for longer, it is gone.
             if (SystemClock.uptimeMillis() - key.renewed > RENEW_MS) return release()
-            key.repeats++
-            dispatch(key, KeyEvent.ACTION_DOWN)
+            if (key.name in ARROWS) {
+                key.repeats++
+                dispatch(key, KeyEvent.ACTION_DOWN)
+            }
             main.postDelayed(this, ViewConfiguration.getKeyRepeatDelay().toLong())
         }
     }
@@ -94,16 +101,24 @@ internal class TvRemote(
             return
         }
         release()
-        when (name) {
-            "back" -> back()
-            "home" -> home()
-            else -> hold(name, HELD_KEYS[name] ?: return)
+        val acts = when (name) {
+            "back" -> ::back
+            "home" -> ::home
+            else -> null
         }
+        if (acts == null && name !in HELD_KEYS) return
+        // The phone takes over from the TV's keyboard: the first press only closes it, as the TV's own Voltar does,
+        // and moves nothing on the page behind.
+        if (closeKeyboard() && name != "home") return hold(Held(name, null, SystemClock.uptimeMillis()))
+        hold(Held(name, HELD_KEYS[name], SystemClock.uptimeMillis()))
+        acts?.invoke()
     }
 
-    /** Down now, and again for as long as she holds it, as the TV's own remote does. */
-    private fun hold(name: String, code: Int) {
-        val key = Held(name, code, SystemClock.uptimeMillis())
+    /**
+     * Down now, and an arrow again for as long as she holds it, as the TV's own remote does. The others act once for
+     * each press, also for an older phone, which says any held key again.
+     */
+    private fun hold(key: Held) {
         held = key
         dispatch(key, KeyEvent.ACTION_DOWN)
         main.postDelayed(repeat, ViewConfiguration.getKeyRepeatTimeout().toLong())
@@ -121,21 +136,24 @@ internal class TvRemote(
      * took the arrow; a key dispatched to the views themselves never gets there.
      */
     private fun dispatch(key: Held, action: Int) {
+        val code = key.code ?: return
         val repeats = if (action == KeyEvent.ACTION_DOWN) key.repeats else 0
-        keyboard?.dispatchKeyEventFromInputMethod(focusedWindow(), event(key.code, action, key.since, repeats))
+        keyboard?.dispatchKeyEventFromInputMethod(focusedWindow(), event(code, action, key.since, repeats))
     }
 
     private fun event(code: Int, action: Int, since: Long, repeats: Int = 0) =
         KeyEvent(since, SystemClock.uptimeMillis(), action, code, repeats, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
             if (repeats == 1) KeyEvent.FLAG_LONG_PRESS else 0, InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_DPAD)
 
+    private fun closeKeyboard(): Boolean {
+        val window = focusedWindow()?.takeIf(typing) ?: return false
+        keyboard?.hideSoftInputFromWindow(window.windowToken, 0)
+        return true
+    }
+
     /** Straight to the window: Back moves no focus, and what the window answered says whether it went back. */
     private fun back() {
         val window = focusedWindow() ?: return
-        if (ViewCompat.getRootWindowInsets(window)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
-            keyboard?.hideSoftInputFromWindow(window.windowToken, 0)
-            return
-        }
         if (press(window, KeyEvent.KEYCODE_BACK)) return
         // Android 16 leaves Back to callbacks that only the system's own key reaches, and the window ignored this one.
         val activity = FinderHost.shown?.get()
@@ -291,6 +309,7 @@ internal class TvRemote(
         private const val OPEN_MS = 100L
         private const val OPEN_TRIES = 30
         private const val CONFIRM_MS = 300L
+        private val ARROWS = setOf("up", "down", "left", "right")
         private val HELD_KEYS = mapOf("up" to KeyEvent.KEYCODE_DPAD_UP, "down" to KeyEvent.KEYCODE_DPAD_DOWN,
             "left" to KeyEvent.KEYCODE_DPAD_LEFT, "right" to KeyEvent.KEYCODE_DPAD_RIGHT, "ok" to KeyEvent.KEYCODE_DPAD_CENTER)
 

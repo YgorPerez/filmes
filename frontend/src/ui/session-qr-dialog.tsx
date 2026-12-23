@@ -4,7 +4,7 @@ import ModalDialog from './ds/modal-dialog'
 import { useId, useState } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
-import { ShareButton } from './film-view'
+import { ShareButton } from './share-button'
 import { PARTICIPATION, SESSION_QR } from './billboard-lines'
 
 // The "Chamar" dialog (#396, #1509), with the QR encoder: `session-qr` loads it only when the Dono opens it, so the

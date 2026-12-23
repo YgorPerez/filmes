@@ -502,6 +502,9 @@ export { Weights }
 //                          (filmes-dados, the default) or `sqlite` (#465)
 //     FILMES_USERS_DB      users.sqlite, for the sqlite store  [paths] users
 //                          (default: <database stem>-users.sqlite beside it)
+//     FILMES_REPORTS_DB    the failure reports, 30 days of them, out of
+//                          the backup and the export      [paths] reports
+//                          (default: <database stem>-reports.sqlite beside it)
 //     FILMES_BACKUPS       the nightly `VACUUM INTO` copies of users.sqlite
 //                          (#480); set, with the sqlite store, the nightly
 //                          backup and export run      [paths] backups
@@ -518,7 +521,7 @@ export { Weights }
 //                          is kept under it (`restart-store.ts`, #1800);
 //                          unset, nothing is
 //
-// The last nine came after the Python engine (which never committed), so they are named in English like the app's
+// The last ten came after the Python engine (which never committed), so they are named in English like the app's
 // `FILMES_DATABASE`. Environment only, never local.toml: only the VPS pushes (ADR 0005).
 //
 // A variable wins over `[paths]` in local.toml. An empty variable counts as unset, as in Python.
@@ -543,6 +546,7 @@ const PATH_VARIABLES = {
   recordings: 'FILMES_GRAVACOES',
   evaluations: 'FILMES_AVALIACOES',
   users: 'FILMES_USERS_DB',
+  reports: 'FILMES_REPORTS_DB',
   backups: 'FILMES_BACKUPS',
 } as const
 
@@ -592,6 +596,7 @@ const LocalToml = Schema.Struct({
       recordings: Schema.optionalKey(Schema.String),
       evaluations: Schema.optionalKey(Schema.String),
       users: Schema.optionalKey(Schema.String),
+      reports: Schema.optionalKey(Schema.String),
       backups: Schema.optionalKey(Schema.String),
     }),
   ),
@@ -651,12 +656,13 @@ const checkToday = (value: string): Effect.Effect<string, EngineError> => {
 }
 
 export interface EnvironmentShape {
+  /** The connections to users.sqlite and to the failure reports. */
   readonly usersPool: DatabasePool
   /** The config folder (`FILMES_CONFIG`). */
   readonly config: string
-  /** Every path that is set, absolute or as given. `cache` and `users`
-   * default to `<database stem>-cache.sqlite` and `-users.sqlite` beside
-   * the database. */
+  /** Every path that is set, absolute or as given. `cache`, `users` and
+   * `reports` default to `<database stem>-cache.sqlite`, `-users.sqlite`
+   * and `-reports.sqlite` beside the database. */
   readonly paths: Readonly<Partial<Record<PathName, string>>>
   /** `weights.toml`, decoded. */
   readonly weights: Weights
@@ -740,6 +746,7 @@ const resolvePaths = (
     const stem = basename(database, extname(database))
     paths.cache ??= join(dirname(database), `${stem}-cache.sqlite`)
     paths.users ??= join(dirname(database), `${stem}-users.sqlite`)
+    paths.reports ??= join(dirname(database), `${stem}-reports.sqlite`)
   }
   return paths
 }

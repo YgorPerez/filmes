@@ -6,7 +6,11 @@
 // tool call runs on the process's one engine as that account (#524), with her own Pessoa as the Owner, in its own
 // Run: it sees only what the account has Acesso to (#516).
 
-import { createMcpServer, TOOLS } from '@filmes/mcp-server'
+import {
+  createMcpServer,
+  type McpServerOptions,
+  TOOLS,
+} from '@filmes/mcp-server'
 import type { AdminJobs, Engine } from '@filmes/engine'
 import {
   buildOAuthProtectedResourceMetadata,
@@ -23,6 +27,7 @@ import {
   ownerOf,
   type OAuthServer,
 } from './owners'
+import { failureLinks } from '../../server/failure-link'
 import { appAdminJobs, appEngine } from './engine'
 import { servePersonal } from './finder-personal'
 import { serverEnv } from './server-env'
@@ -48,6 +53,7 @@ const plain = (status: number, message: string) =>
 export function mcpHandler(
   engine: () => Engine,
   adminJobs?: () => AdminJobs,
+  tellAdmins?: McpServerOptions['tellAdmins'],
 ): McpHttpHandler {
   return createMcpHandler((ctx) => {
     const owner = ownerOf(ctx.authInfo)
@@ -64,7 +70,9 @@ export function mcpHandler(
       owner,
       account,
       admin: adminOf(ctx.authInfo),
+      failureLinks: failureLinks(engine(), { owner, account }),
       ...(adminJobs && { adminJobs: adminJobs() }),
+      ...(tellAdmins && { tellAdmins }),
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),
       ...(APP_ORIGIN && {
@@ -129,12 +137,16 @@ export async function mcpRequest(
 
 let handler: McpHttpHandler | undefined
 
-/** `mcpRequest` with the app's Auth (`authFromEnvironment`) and engine. */
-export const handleMcpRequest = (request: Request) =>
+/** `mcpRequest` with the app's Auth (`authFromEnvironment`) and engine, and
+ * its push to the admins. */
+export const handleMcpRequest = (
+  request: Request,
+  tellAdmins?: McpServerOptions['tellAdmins'],
+) =>
   mcpRequest(
     request,
     authFromEnvironment(),
-    (handler ??= mcpHandler(appEngine, appAdminJobs)),
+    (handler ??= mcpHandler(appEngine, appAdminJobs, tellAdmins)),
   )
 
 /** The Entrada pessoal of the Android phone (#2102), the other door of the

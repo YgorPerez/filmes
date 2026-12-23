@@ -287,16 +287,15 @@ describe('rating-draft', () => {
       { name: 'pedido', value: 'uma comédia' },
       { name: 'parecido', value: 'tt1' },
     ],
-    step: 'parecido',
   }
 
   describe('Pedir filme draft', () => {
-    it('keeps valid controls and the step, ignoring a broken saved value', () => {
+    it('keeps valid controls, ignoring a broken saved value', () => {
       expect(parseRequestDraft(JSON.stringify(draft))).toEqual(draft)
       expect(parseRequestDraft('{')).toBeNull()
-      expect(parseRequestDraft('{"controls":[]}')).toEqual({
+      // A draft of the step by step still opens (#2956).
+      expect(parseRequestDraft('{"controls":[],"step":"onde"}')).toEqual({
         controls: [],
-        step: 'quem',
       })
     })
 
@@ -309,7 +308,6 @@ describe('rating-draft', () => {
           { name: 'parecido', value: 'tt1,tt2' },
           { name: 'com', value: 'iara' },
         ],
-        step: draft.step,
       })
     })
   })

@@ -7,12 +7,23 @@ import { body } from './cinema'
 import { connectCode, type RemoteLinkState } from './remote-link'
 import { Input } from './ui/input'
 
+/** What to do for a TV that is not in the list. Only a TV that does not know
+ * this phone needs its QR read. */
+function help({ tvs, lost }: Pick<RemoteLinkState, 'tvs' | 'lost'>) {
+  if (lost || tvs?.length)
+    return 'Para outra TV, abra Conectar celular no menu dela e leia o QR.'
+  return tvs
+    ? 'Abra o Finder na TV. Se ela ainda não conhece este celular, abra Conectar celular no menu dela e leia o QR.'
+    : 'Procurando as TVs abertas…'
+}
+
 export function TvPicker({
   tvs,
+  lost,
   notice,
   control,
   claim,
-}: Pick<RemoteLinkState, 'tvs' | 'notice'> & {
+}: Pick<RemoteLinkState, 'tvs' | 'lost' | 'notice'> & {
   control: (id: string) => void
   claim: (code: string) => void
 }) {
@@ -30,16 +41,17 @@ export function TvPicker({
           {notice}
         </Text>
       )}
+      {lost && (
+        <Text accessibilityLiveRegion="polite" className={body}>
+          {`Reconectando a ${lost.name}… O controle volta sozinho quando o Finder abrir nela.`}
+        </Text>
+      )}
       {tvs?.map(({ id, name }) => (
         <Choice key={id} onPress={() => control(id)}>
           <Text className={label}>{name}</Text>
         </Choice>
       ))}
-      <Text className={body}>
-        {tvs?.length
-          ? 'Para outra TV, abra Conectar celular no menu dela e leia o QR.'
-          : 'Na TV, abra Conectar celular no menu do Finder e leia o QR com este celular.'}
-      </Text>
+      <Text className={body}>{help({ tvs, lost })}</Text>
       <Input
         accessibilityLabel="Código da TV"
         placeholder="Ou digite o código da TV"

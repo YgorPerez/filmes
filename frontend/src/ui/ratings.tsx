@@ -73,18 +73,19 @@ import {
   type Draft,
 } from './import-status'
 import { Chip } from './ds/chip'
-import { Screen, PageHeader } from './ds/page-head'
+import { PageHeader } from './ds/page-header'
+import { Screen } from './ds/page-head'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
 import {
   Alert,
-  Meta,
   PlainNotice,
   PostFailed,
   ActionForm,
   Submit,
   ActionTextField,
 } from './person-parts'
+import { Meta } from './meta-line'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { BACK_TO_EXPLORE } from './dates'
@@ -1500,7 +1501,7 @@ function AgeAsk({ view }: { view: Page }) {
 
 /** The strip of the open film and the pending count, at the foot. */
 const RatingFilmSheet = lazy(async () => ({
-  default: (await import('./film-view')).GalleryFilmSheet,
+  default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
 function Foot({

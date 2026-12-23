@@ -22,6 +22,7 @@ import {
   ratingsLead,
   showsLine,
   statsTiles,
+  viewingsLine,
   totalHours,
   withoutDuration,
   type Review,
@@ -164,6 +165,9 @@ function Lead({ stats, year }: { stats: PersonalStats; year: number | null }) {
         <>
           <Text className="text-title-l text-fg">{totalHours(stats)}</Text>
           <Text className={body}>Filmes: {statsTiles(stats).join(' · ')}</Text>
+          {stats.totals.films > 0 && (
+            <Text className={body}>{viewingsLine(stats)}</Text>
+          )}
           {stats.totals.withoutDuration > 0 && (
             <Text className={body}>
               {withoutDuration(stats.totals.withoutDuration)}

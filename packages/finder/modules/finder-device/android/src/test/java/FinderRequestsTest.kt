@@ -1053,7 +1053,8 @@ class FinderRequestsTest {
                     """{"household":"home","target":true,"profiles":[{"person":"iara","name":"Iara"},{"person":"teo","name":"Teo","locked":$pinRequired,
                     "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"pt","subtitleLanguage":"en",
                     "maxResolution":720,"subtitlesOnlyWhenAudioDiffers":false}}]}"""
-                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"}]"""
+                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"},{"film":"tt9050703","title":"Estação Norte",
+                    "item":{"episode":"tt9050705","season":1,"number":2,"title":"Plataforma 2","code":"T1E2"}}]"""
                 else if (paths.last().endsWith("desbloquear")) """{"unlock":"fixture"}"""
                 else if (request.url.encodedPath.endsWith("resolver")) {
                     val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
@@ -1205,12 +1206,17 @@ class FinderRequestsTest {
         drain()
         assertEquals(1, resolutions().size)
         cast()
-        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("1111")
-        dialog().getButton(-1).performClick()
+        val question = dialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        pin.setText("1111")
+        question.getButton(-1).performClick()
         repeat(2) { drain() }
         assertEquals(1, resolutions().size)
-        cast()
-        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        // A wrong PIN says so and leaves the question open for another try.
+        assertTrue(question.isShowing)
+        assertEquals("", pin.text.toString())
+        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "PIN incorreto" in it.text })
+        pin.setText("0042")
         dialog().getButton(-1).performClick()
         repeat(4) { drain() }
         assertEquals("teo", resolutions().last().getString("chooser"))
@@ -1226,6 +1232,31 @@ class FinderRequestsTest {
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    /** Enviar on the phone, or the keyboard's Enter, leaves the TV one OK away from the answer (#3034). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun theFocusGoesFromThePinToTheAnswerThatAccepts() = sentTitle("teo") {
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        val accepts = question.getButton(-1).apply { isFocusableInTouchMode = true }
+        pin.requestFocus()
+        pin.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        assertTrue(accepts.isFocused)
+        assertTrue(question.isShowing)
+    }
+
+    /** The phone sends only the ids, and the TV reads the names (#3034). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun anEpisodeFromAPhoneIsNamedAsTheTvNamesIt() = episodeTv {
+        receive(phones(connected = true))
+        receive(state().put("type","replace").put("film","tt9050703").put("episodeId","tt9050705").put("season",1).put("episode",2)
+            .put("chooser","iara").put("controller","phone"))
+        repeat(4) { drain() }
+        val text = window.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
+        assertTrue(text, "Estação Norte" in text)
+        assertTrue(text, "T1E2 · Plataforma 2" in text)
+        assertFalse(text, "tt90507" in text)
     }
 
     @Config(shadows = [PausedTitle::class])
@@ -1398,7 +1429,7 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SilentTitle::class])
-    @Test fun conectarCelularShowsTheQrWithItsCodeBehindALinkAndClosesWhenAPhoneConnects() = episodeTv {
+    @Test fun conectarCelularShowsTheQrWithItsCodeBehindALinkAndClosesWhenItsOwnCodeIsSpent() = episodeTv {
         window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Opções" }.performClick()
         window.decorView.allViews.single { it.isShown && it.tag == "menu:Conectar celular" }.performClick()
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
@@ -1412,7 +1443,14 @@ class FinderRequestsTest {
         dialog.window!!.decorView.allViews.filterIsInstance<android.widget.Button>()
             .single { it.text == "Não consigo ler o QR" }.performClick()
         assertTrue("ABCDEFGH" in shown())
+        assertTrue("Você › Controlar TV" in shown())
+        assertTrue("Ajustes técnicos › Aparelhos" in shown())
+        // A phone it remembers came back, and another code was spent: this one still waits.
         receive(phones(connected = true))
+        receive(JSONObject("""{"type":"claimed","code":"HGFEDCBA","name":"Celular de Teo"}"""))
+        assertTrue(dialog.isShowing)
+        assertTrue("ABCDEFGH" in shown())
+        receive(JSONObject("""{"type":"claimed","code":"ABCDEFGH","name":"Celular de Teo"}"""))
         assertFalse(dialog.isShowing)
     }
 
@@ -1572,5 +1610,34 @@ class FinderRequestsTest {
             pending.publish()
         }
         assertEquals("new.grant", store.deviceToken())
+    }
+
+    /** What `/api/falhas` got as its login, for a report about [watchers] from this device. */
+    private fun loginsOf(guest: Boolean, watchers: List<String>, account: PersonalAccount): List<String?> {
+        val logins = mutableListOf<String?>()
+        val requests = FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("/api/falhas", request.url.encodedPath)
+            assertNull(request.header("Cookie"))
+            logins += request.header("Authorization")
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"automatic":true}""".toResponseBody()).build()
+        }.build(), store)
+        val bearer = requests.reporter(guest, watchers, "fixture.grant", account)
+        requests.failures.leave(bearer, watchers)
+        requests.failures.post(bearer, watchers, JSONObject().put("code", "render"))
+        return logins
+    }
+
+    @Test fun aGuestsReportLeavesWithoutTheLoginOfThisDevice() {
+        // The phone is paired with a Casa and signed in to a Conta: neither may say who the guest is.
+        val records = DeviceRecords(app) { key }
+        records.write(PERSONAL_SLOT, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
+        val account = PersonalAccount(okhttp3.OkHttpClient(), records)
+        assertEquals(listOf(null, null), loginsOf(true, emptyList(), account))
+        // Even if a screen named someone.
+        assertEquals(listOf(null, null), loginsOf(true, listOf("iara"), account))
+        assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, listOf("iara"), account))
+        assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account))
     }
 }

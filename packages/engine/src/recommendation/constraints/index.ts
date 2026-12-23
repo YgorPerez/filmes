@@ -687,7 +687,8 @@ const storedSide = (value: unknown): ListFilter | undefined =>
     ? (value as ListFilter)
     : undefined
 
-const storedFilters = (stored: StoredConstraint): ListFilters => {
+/** The list filters a version kept, without their labels. */
+export const storedFilters = (stored: StoredConstraint): ListFilters => {
   const include = storedSide(stored['include'])
   const exclude = storedSide(stored['exclude'])
   const offers = stored['offerTypes']

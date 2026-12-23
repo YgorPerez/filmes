@@ -2,6 +2,44 @@ import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
 import type { Stream } from './addons/stremio'
 
+/** The torrents whose ids left lately, newest last: what a Relatório de falha
+ * names by the opaque id is told by its torrent (#2924). */
+const torrents = new Map<string, { infoHash: string; fileIndex: number }>()
+const MAX_TORRENTS = 5000
+
+/** The title each torrent was last listed for. */
+const listedFor = new Map<string, string>()
+
+export function rememberListing(film: string, streams: readonly Stream[]) {
+  for (const { hash } of streams) {
+    listedFor.delete(hash.toLowerCase())
+    listedFor.set(hash.toLowerCase(), film)
+    const oldest = listedFor.keys().next().value
+    if (listedFor.size > MAX_TORRENTS && oldest !== undefined)
+      listedFor.delete(oldest)
+  }
+}
+
+/** The torrent file behind an id this process gave, while it is known, if the
+ * addons listed it for `film`. */
+export function torrentOfFile(id: unknown, film: unknown) {
+  const torrent = torrents.get(String(id))
+  return torrent && listedFor.get(torrent.infoHash) === film
+    ? torrent
+    : undefined
+}
+
+function remember(
+  id: string,
+  { hash, index = 0 }: Pick<Stream, 'hash' | 'index'>,
+) {
+  torrents.delete(id)
+  torrents.set(id, { infoHash: hash.toLowerCase(), fileIndex: index })
+  const oldest = torrents.keys().next().value
+  if (torrents.size > MAX_TORRENTS && oldest !== undefined)
+    torrents.delete(oldest)
+}
+
 /** Only an opaque id crosses the resolver boundary. Signed links rotate. */
 export function playbackFile(
   file:
@@ -15,7 +53,9 @@ export function playbackFile(
       : 'folder' in file
         ? ['premiumize', file.folder, file.file]
         : directKey(new URL(file.url))
-  return createHash('sha256').update(JSON.stringify(key)).digest('hex')
+  const id = createHash('sha256').update(JSON.stringify(key)).digest('hex')
+  if ('hash' in file) remember(id, file)
+  return id
 }
 
 export function remainingFiles(

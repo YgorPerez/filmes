@@ -16,7 +16,7 @@ internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
-    "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "resenhas", "estatisticas",
+    "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
     "seguidores", "seguindo", "pessoas", "reacoes", "sessoes", "sessao",
 )
 
@@ -24,13 +24,13 @@ private val PERSONAL_READS = setOf(
  * filme; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
     "editar", "importar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
-    "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
+    "aparencia", "lista-copiar", "denunciar", "bloquear", "diario", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
 )
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
- * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas and the revision of a
- * Sessão she already shows (#2172). */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao")
+ * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas, the revision of a
+ * Sessão she already shows (#2172) and that this Finder draws the Feed's blocks (#2960). */
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao", "blocos")
 
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
@@ -198,6 +198,12 @@ internal class PersonalAccount(
         return call(tokens.getString("access"))
     }
 
+    /** Her live access token, for a Relatório de falha (#2930); null when she is out. */
+    fun reporter(): String? {
+        val tokens = saved() ?: return null
+        return (if (tokens.getLong("expires") <= now()) refresh(tokens) else tokens)?.getString("access")
+    }
+
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {
@@ -233,6 +239,8 @@ internal class PersonalAccount(
         pending = null
         val tokens = saved()
         records.write(PERSONAL_SLOT, null)
+        // Her reports that wait here go with her (#2935).
+        WaitingFailures(records).prune()
         if (tokens != null) try {
             send("/oauth/revoke", form("token" to tokens.getString("refresh"), "client_id" to tokens.getString("client")))
         } catch (_: IOException) {

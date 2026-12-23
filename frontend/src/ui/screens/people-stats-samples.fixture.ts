@@ -783,6 +783,7 @@ export const BRUNO_STATS: Page<typeof StatsScreen> = {
     },
     totals: {
       films: 11,
+      viewings: 12,
       minutes: 1186,
       withoutDuration: 0,
       directors: 5,

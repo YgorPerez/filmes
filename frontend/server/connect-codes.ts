@@ -1,5 +1,5 @@
-// The codes of "Conectar celular" (#3035): each connects one phone to the TV
-// that shows it. Only the live connections' process keeps them, so a restart
+// The codes of "Conectar celular" (#3035): each connects one phone or browser
+// to the TV that shows it, which may say it again if it missed the answer. Only the live connections' process keeps them, so a restart
 // ends them all, and the TV asks for another.
 import type { ClaimRefusal } from '@filmes/finder/live'
 import { randomInt } from 'node:crypto'
@@ -8,7 +8,14 @@ import { randomInt } from 'node:crypto'
 export const CODE_LIFETIME = 300
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 
-type Code = { tv: string; household: string; until: number; used: boolean }
+type Code = {
+  tv: string
+  household: string
+  until: number
+  used: boolean
+  /** The remote that spent it, until the TV removes it. */
+  by?: string
+}
 
 export function connectCodes(now: () => number = Date.now) {
   const codes = new Map<string, Code>()
@@ -19,10 +26,10 @@ export function connectCodes(now: () => number = Date.now) {
   }
   function end(tv: string) {
     for (const code of codes.values())
-      if (code.tv === tv) code.until = Math.min(code.until, now())
+      if (code.tv === tv && !code.used) code.until = Math.min(code.until, now())
   }
   return {
-    /** Ends the codes of a TV that left. */
+    /** Ends the code a TV that left was showing. */
     end,
     /** The TV's one live code. */
     issue: (tv: string, household: string) => {
@@ -39,24 +46,34 @@ export function connectCodes(now: () => number = Date.now) {
       codes.set(code, { tv, household, until, used: false })
       return code
     },
-    /** Spends the code at once, before anything is awaited. A phone of
-     * another Casa does not spend it. */
+    /** Spends the code at once, before anything is awaited: `first`, unless
+     * `remote` had spent it. A phone of another Casa does not spend it. */
     claim: (
       code: string,
       household: string,
-    ): { tv: string } | { refused: ClaimRefusal } => {
+      remote: string,
+    ): { tv: string; first: boolean } | { refused: ClaimRefusal } => {
       const entry = codes.get(code)
       if (!entry) return { refused: 'invalid' }
       if (entry.household !== household) return { refused: 'household' }
-      if (entry.used) return { refused: 'used' }
+      if (entry.used && entry.by !== remote) return { refused: 'used' }
       if (now() >= entry.until) return { refused: 'expired' }
+      const first = !entry.used
       entry.used = true
-      return { tv: entry.tv }
+      entry.by = remote
+      return { tv: entry.tv, first }
     },
     /** Gives back a code whose connection could not be saved. */
     restore: (code: string) => {
       const entry = codes.get(code)
-      if (entry) entry.used = false
+      if (!entry) return
+      entry.used = false
+      delete entry.by
+    },
+    /** The TV removed the remote, which needs another code to come back. */
+    forget: (tv: string, remote: string) => {
+      for (const code of codes.values())
+        if (code.tv === tv && code.by === remote) delete code.by
     },
   }
 }

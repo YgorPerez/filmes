@@ -101,9 +101,8 @@ test('Meu gosto identifies a series rating from episodes', async ({
       ),
     )
   await loginAs(page, email)
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=notas')
   const notes = section(page, 'Notas')
-  await notes.getByText('Ver as Notas, uma a uma').click()
   await expect(notes).toContainText('Nota calculada pelos episódios')
   await snap(page, info, 'taste', notes)
   await page.goto('/serie/' + VILA)

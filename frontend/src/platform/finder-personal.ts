@@ -21,7 +21,7 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
-import { approveOwnProfile } from './households'
+import { approveOwnProfile, failureReportSettings } from './households'
 import { personalShowProgress } from './title-page'
 import { reply } from './app-reply'
 import {
@@ -217,6 +217,7 @@ function isWrite(action: string) {
       'marcar',
       'aparencia',
       'autorizar-perfil',
+      'relatorios',
       SITE,
     ].includes(action)
   )
@@ -246,6 +247,29 @@ async function confirmedZip(
   return accountZip(as, signed.account, signed.owner, await importBody(request))
 }
 
+async function edited(
+  request: Request,
+  as: Engine,
+  signed: Holder,
+  deps: PersonalDeps,
+) {
+  const edit = (await request.json()) as import('@filmes/finder/edits').Edit
+  return reply(
+    await applyEdit(edit, {
+      owner: signed.owner,
+      engine: as,
+      path: deps.editLock ?? serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
+    }),
+  )
+}
+
+async function reportSettings(request: Request, as: Engine, person: string) {
+  const body: unknown = await request.json().catch(() => null)
+  return record(body)
+    ? failureReportSettings(as, person, body)
+    : reply({ error: 'invalid_request' }, 400)
+}
+
 /** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */
 export async function personalRequest(
   request: Request,
@@ -267,18 +291,7 @@ export async function personalRequest(
     if (action === 'pacote') return confirmedZip(request, as, signed, deps)
     if (action === 'importar')
       return finderImport(as, signed.owner, await importBody(request))
-    if (action === 'editar')
-      return reply(
-        await applyEdit(
-          (await request.json()) as import('@filmes/finder/edits').Edit,
-          {
-            owner: signed.owner,
-            engine: as,
-            path:
-              deps.editLock ?? serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
-          },
-        ),
-      )
+    if (action === 'editar') return edited(request, as, signed, deps)
     if (action === 'exportar')
       return personCsv(
         as,
@@ -288,6 +301,8 @@ export async function personalRequest(
       )
     if (action === 'marcar')
       return changeProgress(request, as, signed, cursorKey)
+    if (action === 'relatorios')
+      return reportSettings(request, as, signed.owner.person)
     if (action === 'aparencia')
       return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')

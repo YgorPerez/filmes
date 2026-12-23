@@ -44,10 +44,10 @@ export function Poster({
         )}
         lettering={(title) => (
           // The title beside the poster already names the film: the reader
-          // hears it once.
+          // hears it once. No padding under the clamp: it would show the top of a fourth line.
           <div aria-hidden="true" lang="pt-BR" className="@container size-full">
             <span
-              className="cover-title line-clamp-3 text-fg font-stretch-condensed"
+              className="cover-title line-clamp-3 pb-0 text-fg font-stretch-condensed"
               style={coverWordStyle(title)}
             >
               {title}
@@ -62,7 +62,7 @@ export function Poster({
 
 /** How far she got in the title, over a poster's foot: `fraction` is the engine's (`playbackPositions`), only strictly
  * between 0 and 1; without it, no bar. */
-export function PlaybackBar({ fraction }: { fraction?: number }) {
+function PlaybackBar({ fraction }: { fraction?: number }) {
   if (fraction === undefined) return null
   return (
     <span className="absolute inset-x-0 bottom-0 h-1 bg-line">

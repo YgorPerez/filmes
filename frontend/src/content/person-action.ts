@@ -10,7 +10,8 @@ import { MY_TASTE, personPath, titlePath } from './paths'
 import type { PersonActionInput, PersonCreateInput } from './people-mutations'
 import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
 import type { HistoryInput } from './lists'
-import type { ReactionsInput, ModerationActionInput } from '#/content/lists'
+import type { ModerationActionInput } from '#/content/lists'
+import type { ReactionsInput } from '#/content/reactions'
 
 // What the film page's forms ask (`POST /filme/<id>/acao`, #473) and what the page hears back in its query:
 // `?feito=<notice>` or `?erro=<refusal>`. Shared by the page and the server (`platform/film-actions.ts`), so nothing here
@@ -1069,15 +1070,16 @@ export function parseNewPerson(
   return { name: typed.name, aliases, owner: true, email: typed.email }
 }
 
-// What the Histórico's forms post (`POST /historico/enviar`, #1743, map #1740) and what the page hears back in its query:
+// What the Diário's forms post (`POST /historico/enviar`, #1743, map #1740) and what the page hears back in its query:
 // `?feito=` what was done, or `?erro=` why not, and `?aviso=` when a change kept here did not reach Trakt. An app watch
 // (`origem=app`) is edited or removed by its fato_id, and so is a watch her connected Trakt gave (`origem=trakt`, #1745:
 // only its day and Nota); a Diário entry became an app watch (#1744). A Sessão's watch (`origem=sessao`, map #1740) only
 // takes "só eu", and is never removed here. Shared by the page and the server (`platform/history.ts`), so nothing here
 // imports the engine.
 
-export const HISTORY_PATH = '/historico'
-export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
+/** Her Diário (#2983); `/historico` leads here. */
+export const HISTORY_PATH = '/diario'
+export const HISTORY_SEND_PATH = '/historico/enviar'
 
 /** Where an editable watch lives: her file's `## Já vistos` (a Diário entry too, #1744), her connected Trakt (#1745), or a
  * Sessão she was in (only its "só eu"). */
@@ -1174,16 +1176,6 @@ const HISTORY_WARNINGS = ['trakt', 'reconectar'] as const
 export type HistoryWarning = (typeof HISTORY_WARNINGS)[number]
 export const isHistoryWarning = within(HISTORY_WARNINGS)
 
-/** The origin of an editable item, by its source; none for an import's other than Trakt's. */
-export const originOf = (kind: string): HistoryOrigin | null =>
-  kind === 'app'
-    ? 'app'
-    : kind === 'trakt'
-      ? 'trakt'
-      : kind === 'session'
-        ? 'sessao'
-        : null
-
 // Curtidas and Comentários públicos on a page (#602, map #459): what their forms post (`REACTIONS_SEND_PATH`) and what the
 // page hears back in `?reacao=`. The read a page's loader makes is in `reactions.ts`. A watch that was an entry of the
 // Diário has them on `/u/<handle>/historico/<id>` (#1743, #1744; `/u/<handle>/diario/<id>` comes there); a Lista (#596)
@@ -1216,9 +1208,9 @@ export const watchPagePath = (
   )
 
 /** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>`, `seen:<slug>.<tconst>`, a film she watched (#1678),
- * or `imports:<slug>.<kind>.<day>`, an import day (#1747). */
+ * `imports:<slug>.<kind>.<day>`, an import day (#1747), or `watches:<slug>.<block>`, a Feed block (#2960). */
 const TARGET =
-  /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+|imports:[0-9a-z-]+\.[a-z]+\.r?\d{4}-\d{2}-\d{2})$/
+  /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+|imports:[0-9a-z-]+\.[a-z]+\.r?\d{4}-\d{2}-\d{2}|watches:[0-9a-z-]+\.(?:semana|import-[a-z]+)-\d{4}-\d{2}-\d{2})$/
 
 const isReactionTarget = (value: unknown): value is string =>
   typeof value === 'string' && TARGET.test(value)

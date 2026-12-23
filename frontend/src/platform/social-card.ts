@@ -6,8 +6,8 @@ import {
   type Outcome,
   type PublicProfile,
 } from '@filmes/engine'
-import { listed, shortDate } from '#/ui/dates'
-import { PROFILE } from '#/ui/social-labels'
+import { listed } from '#/ui/dates'
+import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import type { ProfileCardShows } from '#/ui/ds/profile-link-card'
 import type { ListCardShows } from '#/ui/ds/list-link-card'
 import { appEngine, logEngineError } from './engine'
@@ -61,7 +61,7 @@ export function profilePreview(
   profile: PublicProfile,
   posters: Readonly<Record<string, string | null>>,
 ): SocialPreview<ProfileCardShows> {
-  const since = PROFILE.memberSince(shortDate(profile.memberSince))
+  const since = PROFILE_WORDS.since(profile.memberSince)
   const favorites: CardFilm[] = profile.favorites.map((f) => ({
     id: f.film,
     title: f.title,

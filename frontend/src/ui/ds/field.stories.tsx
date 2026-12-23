@@ -7,13 +7,16 @@ import {
   spyOn,
   waitFor,
 } from 'storybook/test'
-import { Choices, Select, TextArea, TextField } from './field'
+import { Choices, Select, TextField } from './field'
+import { Frame } from './field-frame'
+import { TextArea } from './text-area'
 import { dark, light } from './theme-decorators'
 import { FIELD } from './button-class'
 import { FieldLabel } from './chip'
 import { FilePicker } from './file-picker'
-import { Hint } from './page-head'
+import { Hint } from './hint'
 import { Checkbox } from '../shadcn/checkbox'
+import { NativeSelect, NativeSelectOption } from '../shadcn/native-select'
 import { useState } from 'react'
 import { Segmented } from './segmented'
 import { SegmentedGroup } from './segmented-group'
@@ -69,6 +72,25 @@ export const FieldError: FieldStory = {
     await expect(field).toHaveAccessibleDescription(
       'Escreva um nome para a Lista.',
     )
+  },
+}
+
+/** The label and the hint alone, around a box a piece brings. */
+export const FieldFrame: FieldStory = {
+  parameters: fieldMeta.parameters,
+  decorators: fieldMeta.decorators,
+  args: fieldMeta.args,
+  render: () => (
+    <Frame id="moldura" label="Serviço" hint="Só os que a Casa assina.">
+      <NativeSelect id="moldura" aria-describedby="moldura-hint">
+        <NativeSelectOption value="mubi">MUBI</NativeSelectOption>
+      </NativeSelect>
+    </Frame>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('combobox', { name: 'Serviço' }),
+    ).toHaveAccessibleDescription('Só os que a Casa assina.')
   },
 }
 

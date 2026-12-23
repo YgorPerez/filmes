@@ -131,6 +131,70 @@ class TvRemoteTest {
         assertEquals(2, page.keys.count { it.action == KeyEvent.ACTION_UP })
     }
 
+    /** An older phone says any held key again every second. */
+    private fun hold(name: String) {
+        repeat(4) {
+            key(name, "down")
+            later(1_000)
+        }
+        key(name, "up")
+        later(3_000)
+    }
+
+    @Test fun aPressOverTheTvsKeyboardOnlyClosesIt() {
+        val keyboard = page.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        val typed = TvRemote(page.applicationContext, {}, { event, body -> told.add(event to body) }) { shadowOf(keyboard).isSoftInputVisible }
+        fun tap(name: String) = listOf("down", "up").forEach {
+            typed.receive(JSONObject("""{"type":"key","key":"$name","action":"$it"}"""))
+            later()
+        }
+        val field = EditText(page).shown()
+        Button(page).shown()
+        later()
+        for (name in listOf("down", "ok", "back")) {
+            assertTrue(field.requestFocus())
+            keyboard.showSoftInput(field, 0)
+            assertTrue(shadowOf(keyboard).isSoftInputVisible)
+            page.keys.clear()
+            tap(name)
+            assertFalse(name, shadowOf(keyboard).isSoftInputVisible)
+            assertTrue(name, page.keys.isEmpty())
+            assertTrue(name, field.isFocused)
+        }
+        assertEquals(0, page.backs)
+        // The next one is the page's again.
+        tap("down")
+        assertTrue(page.keys.isNotEmpty())
+        keyboard.showSoftInput(field, 0)
+        tap("home")
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+        assertEquals("FinderRemoteHome", told.last().first)
+    }
+
+    @Test fun heldVoltarAndInicioActOnce() {
+        hold("back")
+        assertEquals(1, page.backs)
+        hold("home")
+        assertEquals(1, told.count { it.first == "FinderRemoteHome" })
+        tap("back")
+        assertEquals(2, page.backs)
+    }
+
+    @Test fun aHeldOkIsOnePress() {
+        var pressed = 0
+        val button = Button(page).shown().apply { setOnClickListener { pressed++ } }
+        later()
+        button.requestFocus()
+        hold("ok")
+        assertEquals(1, page.keys.count { it.action == KeyEvent.ACTION_DOWN })
+        assertEquals(1, page.keys.count { it.action == KeyEvent.ACTION_UP })
+        assertTrue("$pressed", pressed <= 1)
+        // A phone that goes silent lets go of it too.
+        key("ok", "down")
+        later(3_000)
+        assertEquals(2, page.keys.count { it.action == KeyEvent.ACTION_UP })
+    }
+
     @Test fun theLastKeyWins() {
         Button(page).shown().requestFocus()
         key("right", "down")

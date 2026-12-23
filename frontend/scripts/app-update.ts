@@ -1,9 +1,14 @@
 // The Finder app's updates over the air, from CI to the VPS (#2757, map
-// #2752). `.github/workflows/app-update.yml` runs, in packages/finder:
+// #2752). `.github/workflows/app-update.yml` runs `expo export` and closes the
+// source map of the JS (`app-map.ts`) in a job with no secret, since the app's
+// code may have merged with nobody reading it (#2923). Then, in a job that
+// runs none of that code:
 //
-//   expo export --platform android --output-dir <dir>
 //   node frontend/scripts/app-update.ts prepare <dir> <runtime version>
 //   node frontend/scripts/app-update.ts publish <dir>   (VPS_* as for vps.ts)
+//
+// With `FILMES_SOURCE_MAPS_KEY`, `prepare` seals the map for the server
+// (#2935) and takes the one the export had out of it.
 //
 // `prepare` writes `<dir>/update.json`: the manifest the site serves
 // (`frontend/src/platform/app-updates.ts`) without its URLs, with the hash of
@@ -15,10 +20,18 @@
 // 75, as in vps.ts (#2953).
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { appBundle, sealMap } from '../server/source-maps.ts'
 import { appUpdatePlan, updatesFolder, type VpsPaths } from './deploy-plan.ts'
+import { openMap, plainFiles } from './map-box.ts'
 import { keyFile } from './ssh-key.ts'
 import {
   followThePlan,
@@ -75,15 +88,29 @@ function contentOf(bundle: string, assets: readonly string[]) {
     .digest('hex')
 }
 
+const exported = (dir: string) =>
+  (JSON.parse(readFileSync(join(dir, 'metadata.json'), 'utf8')) as Metadata)
+    .fileMetadata.android
+
+/** The JS of the export in `dir`, from its root. */
+export const bundleOf = (dir: string) => exported(dir).bundle
+
 type Update = ReturnType<typeof prepareUpdate>
 
 /** Writes `<dir>/update.json` for the export in `dir`. */
-export function prepareUpdate(dir: string, runtime: string, now = new Date()) {
-  const { bundle, assets } = (
-    JSON.parse(readFileSync(join(dir, 'metadata.json'), 'utf8')) as Metadata
-  ).fileMetadata.android
+export function prepareUpdate(
+  dir: string,
+  runtime: string,
+  now = new Date(),
+  secret = process.env.FILMES_SOURCE_MAPS_KEY,
+) {
+  // It goes whole to the VPS, and the site serves what it names.
+  const files = new Set(plainFiles(dir))
+  const { bundle, assets } = exported(dir)
+  for (const path of [bundle, ...assets.map((asset) => asset.path)])
+    if (!files.has(path)) throw new Error(`The export has no file ${path}.`)
   const launchAsset = asset(dir, bundle, 'application/javascript', '.bundle')
-  const files = assets.map(({ path, ext }) =>
+  const listed = assets.map(({ path, ext }) =>
     asset(
       dir,
       path,
@@ -95,13 +122,22 @@ export function prepareUpdate(dir: string, runtime: string, now = new Date()) {
     id: randomUUID(),
     content: contentOf(
       bundle,
-      files.map((f) => f.hash),
+      listed.map((f) => f.hash),
     ),
     createdAt: now.toISOString(),
     runtimeVersion: runtime,
     launchAsset,
-    assets: files,
+    assets: listed,
   }
+  const map = join(dir, `${bundle}.map`)
+  if (secret && existsSync(map)) {
+    const name = appBundle(update.id)
+    writeFileSync(
+      join(dir, name),
+      sealMap(name, openMap(readFileSync(map), secret), secret),
+    )
+  }
+  rmSync(map, { force: true })
   writeFileSync(join(dir, 'update.json'), `${JSON.stringify(update)}\n`)
   return update
 }
@@ -167,9 +203,7 @@ if (import.meta.main) {
     if (typeof target === 'string') stop(target)
     else {
       const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
-      publication(() => {
-        publishUpdate({ dir, vps, say })
-      })
+      publication(() => publishUpdate({ dir, vps, say }))
     }
   } else
     stop(

@@ -116,16 +116,6 @@ export const readFilmCard = createServerFn({ method: 'GET' })
     return appFilmCard(data.id, context.owner)
   })
 
-/** Meu gosto's look at her taste (#274): the genres and directors of the
- * films she liked. Null when the engine cannot run. */
-export const readTasteSummary = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
-    requireOwner(context.owner)
-    const { appTasteSummary } = await import('#/platform/imports')
-    return appTasteSummary(context.owner)
-  })
-
 /** Her Nota of each of some films (#274), so the rating screen says "sua
  * nota 9" on the film on the card and on the search's results. */
 export const readMyRatings = createServerFn({ method: 'GET' })

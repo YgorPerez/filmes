@@ -389,30 +389,6 @@ export function NewSessionLink({
   )
 }
 
-/** The night's request: its items on the shelf label, with the Dono's
- * words on the yellow paper; with no items, the paper alone, so an empty
- * rail never shows. */
-export function NightRequest({
-  items,
-  note,
-  added = [],
-}: {
-  items: readonly string[]
-  note: string | null
-  /** What the Dono added from the Cartaz since, in order (#272). */
-  added?: readonly string[]
-}) {
-  if (items.length > 0)
-    return <ShelfLabel items={items} note={note} added={added} />
-  if (!note && added.length === 0) return null
-  return (
-    <div className="flex flex-col items-start gap-xs">
-      {note && <HandNote>{note}</HandNote>}
-      <AddedNotes added={added} />
-    </div>
-  )
-}
-
 const film = (f: { title: string; year: number | null }) =>
   PAIRWISE.film(f.title, f.year)
 

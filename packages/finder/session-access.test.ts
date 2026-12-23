@@ -11,7 +11,6 @@ import {
   askHint,
   casaSessions,
   personalSessions,
-  sessionDay,
 } from './session-access.ts'
 
 void test('canceling a PIN or choosing again discards a late profile unlock', async () => {
@@ -35,15 +34,15 @@ void test('a paired phone follows the unlocked chooser on reads and writes, incl
   const { request, calls } = recorder(({ body }) =>
     body?.path === 'perfil'
       ? { profile: { handle: 'bruno' }, lists: [] }
-      : { same: true, ok: true, film: 'tt1' },
+      : { same: true, ok: true, people: [] },
   )
   const account = personalClient(request)
   const select = (person: string) =>
     viewerSessions(account, finderClient(request), person, account)
   const other = await select('iara')
   await other.read('s1')
-  await other.response('s1')
-  await other.tell('s1', { film: 'tt1', rating: 8, reports: [] })
+  await other.form('s1')
+  await other.tell('s1', { film: 'tt1', answers: [] })
   assert.deepEqual(
     calls.slice(1).map(({ action, body }) => [action, body?.person]),
     [
@@ -56,31 +55,18 @@ void test('a paired phone follows the unlocked chooser on reads and writes, incl
   assert.equal((await select('iara')).personal, false)
 })
 
-void test('the Casa reopens and submits Como foi as the chosen profile', async () => {
-  const { request, calls } = recorder(() => ({
-    ok: true,
-    film: 'tt1',
-    title: 'Cais',
-    rating: 8,
-    others: [],
-    reports: [],
-  }))
+void test('the Casa reads and tells Contar como foi as the chosen profile (#2958)', async () => {
+  const { request, calls } = recorder(() => ({ films: [], people: [] }))
   const access = casaSessions(finderClient(request), 'iara')
-  const response = await access.response('s1')
-  assert.equal(response.rating, 8)
-  await access.tell('s1', { film: 'tt1', rating: 9, reports: [] })
+  await access.form('s1')
+  const told = { film: 'tt1', answers: [{ person: 'iara', rating: 9 }] }
+  await access.tell('s1', told)
   assert.deepEqual(calls, [
-    { action: 'sessao-contar', body: { person: 'iara', session: 's1' } },
     {
       action: 'sessao-contar',
-      body: {
-        person: 'iara',
-        session: 's1',
-        film: 'tt1',
-        rating: 9,
-        reports: [],
-      },
+      body: { person: 'iara', session: 's1', form: true },
     },
+    { action: 'sessao-contar', body: { person: 'iara', session: 's1', told } },
   ])
 })
 
@@ -189,9 +175,15 @@ void test('on the Casa, Pedir filme opens the group’s Sessão with the Present
   assert.equal(await access.ask(['iara', 'teo']), 's9')
 })
 
-void test('a listed Sessão says its day, and Pedir filme waits for enough Presentes (#2172)', () => {
-  assert.equal(sessionDay({ id: 's1', date: '2026-12-18' }), 'Sessão de 18/12')
-  assert.equal(sessionDay({ id: 's1', date: '' }), 'Sessão s1')
+void test('a refused Pedir filme names its field, on the Casa as in her Conta (#2956)', async () => {
+  const { request } = recorder(() => ({ films: [], refused: 'anos' }))
+  const access = casaSessions(finderClient(request), 'iara')
+  await assert.rejects(access.ask(['iara', 'teo'], '', { desde: ['19'] }), {
+    message: 'anos',
+  })
+})
+
+void test('Pedir filme waits for enough Presentes (#2172)', () => {
   // The Casa opens a Sessão for two or more (ADR 0014); her Conta, for one.
   assert.equal(askHint([], true), 'Escolha quem vai ver.')
   assert.equal(askHint(['iara'], true), null)
@@ -383,5 +375,31 @@ void test('a failed Cartaz edit retries the same draft and only the Casa supplie
   assert.deepEqual(calls[2], {
     action: 'conta',
     body: { op: 'agir', path: 'sessao-editar', body: draft },
+  })
+})
+
+void test('Editar o pedido reads the current request, and a refusal says its field on both (#2980)', async () => {
+  const asked = { version: 3, fields: { duracao: ['120'] }, labels: {} }
+  const { request, calls } = recorder(({ body }) => {
+    const act = (body?.body ?? body) as { form?: true }
+    return act.form ? { ok: true, ...asked } : { error: 'anos' }
+  })
+  const client = finderClient(request)
+  const tv = casaSessions(client, 'bruno')
+  const phone = personalSessions(personalClient(request), client)
+  const change = {
+    session: 's1',
+    version: 3,
+    whole: true as const,
+    guide: { desde: ['99'] },
+  }
+  for (const access of [tv, phone]) {
+    const { version, fields } = await access.asked('s1')
+    assert.deepEqual({ version, fields, labels: {} }, asked)
+    await assert.rejects(access.edit(change), { message: 'anos' })
+  }
+  assert.deepEqual(calls[0], {
+    action: 'sessao-editar',
+    body: { session: 's1', person: 'bruno', form: true },
   })
 })

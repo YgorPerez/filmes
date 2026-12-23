@@ -5,7 +5,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from './ds/button-class'
-import { relativeDay } from '@filmes/finder/dates'
+import { relativeDay } from '@filmes/finder/relative-day'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
 
@@ -35,11 +35,6 @@ export const controlValues =
     form.addEventListener('formdata', add)
     return () => form.removeEventListener('formdata', add)
   }
-
-export const SEEN_AND_RATING = {
-  label: 'Já vistos e classificação',
-  rating: 'Classificação',
-}
 
 // The Hoje screens' buttons in the Sala de cinema (#991, DESIGN.md
 // Buttons), under the names the screens already used: `primary` and `big`

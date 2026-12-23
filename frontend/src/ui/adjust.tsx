@@ -49,7 +49,7 @@ import {
   CarouselPrevious,
 } from './shadcn/carousel'
 import { controlValues } from './session-actions'
-import { panelDefaultField, panelField } from '#/content/session-request'
+import { panelDefaultField, panelField } from '#/content/request-form'
 import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
@@ -141,7 +141,7 @@ export type RequestFiltersProps = {
 
 /** The one state of the list filters, with what the searches found, and
  * the groups as the steps name them. `fields` posts it, inside the
- * form; `groups(ids)` draws some of the groups, where a step shows them. */
+ * form; `groups(ids)` draws some of the groups, where a group shows them. */
 export function useRequestFilters({
   lists,
   initial,
@@ -1191,7 +1191,7 @@ type TagPickerProps = {
   /** The tag vocabulary's search (`searchTags`). */
   search: (text: string) => Promise<TagAnswer>
   /** The line under the field, when not the plain one: Pedir filme's
-   * Tags step says where the "só" and the "sem" of a tag are. */
+   * Tags group says where the "só" and the "sem" of a tag are. */
   hint?: string
 }
 

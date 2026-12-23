@@ -1,3 +1,5 @@
+import farol from '../fixture-posters/tt9000101.svg?url'
+import milagres from '../fixture-posters/tt9000601.svg?url'
 import type { HouseholdList, HouseholdScreen, NewHousehold } from '../household'
 
 // The Casas the households' screen stories (#2723) show: what the engine reads
@@ -58,7 +60,9 @@ export const NEW_HOUSEHOLD_PEOPLE: Props<typeof NewHousehold>['people'] = [
   },
 ]
 
-export const HOUSEHOLD: Props<typeof HouseholdScreen>['household'] = {
+export const HOUSEHOLD: NonNullable<
+  Props<typeof HouseholdScreen>['household']
+> = {
   household: 'casa-do-bruno',
   name: 'Casa do Bruno',
   members: [
@@ -110,6 +114,15 @@ export const HOUSEHOLD: Props<typeof HouseholdScreen>['household'] = {
     status: null,
   },
   tvs: [],
+  collection: [],
+  wanted: [],
+  technical: {
+    access: false,
+    devices: 0,
+    debrid: null,
+    deepl: false,
+    openSubtitles: false,
+  },
   history: {
     sessions: [],
     satisfaction: [],
@@ -117,9 +130,85 @@ export const HOUSEHOLD: Props<typeof HouseholdScreen>['household'] = {
   },
 }
 
-/** The same Casa with every service set up and a TV paired. */
+/** The same Casa with films, Serviços, Sessões, every service set up and a
+ * TV paired. */
 export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
   ...HOUSEHOLD,
+  services: {
+    chosen: [
+      { id: 8, name: 'Netflix', logo: null },
+      { id: 1899, name: 'Max', logo: null },
+    ],
+    offered: [
+      { id: 8, name: 'Netflix', logo: null, aliases: [] },
+      { id: 119, name: 'Amazon Prime Video', logo: null, aliases: [] },
+      { id: 337, name: 'Disney Plus', logo: null, aliases: [] },
+      { id: 1899, name: 'Max', logo: null, aliases: [] },
+    ],
+  },
+  collection: [
+    {
+      film: 'tt9000101',
+      title: 'O Farol',
+      year: 2019,
+      poster: farol,
+      format: 'disc',
+    },
+    {
+      film: 'tt9000602',
+      title: 'Mar Aberto',
+      year: 1987,
+      poster: null,
+      format: 'file',
+    },
+  ],
+  wanted: [
+    {
+      film: 'tt9000601',
+      title: 'Milagres',
+      year: 2021,
+      poster: milagres,
+      addedByName: 'Iara',
+      addedOn: '2026-11-18',
+    },
+    {
+      film: 'tt9000101',
+      title: 'O Farol',
+      year: 2019,
+      poster: farol,
+      addedByName: 'Bruno',
+      addedOn: '2026-11-02',
+    },
+  ],
+  technical: {
+    access: true,
+    devices: 1,
+    debrid: 'torbox',
+    deepl: true,
+    openSubtitles: true,
+  },
+  history: {
+    sessions: [
+      {
+        id: '2026-11-14-casa',
+        date: '2026-11-14',
+        open: false,
+        film: 'Milagres',
+        poster: milagres,
+        reactions: [{ name: 'Iara', rating: 9, report: null }],
+      },
+      {
+        id: '2026-11-07-casa',
+        date: '2026-11-07',
+        open: false,
+        film: null,
+        poster: null,
+        reactions: [],
+      },
+    ],
+    satisfaction: [{ person: 'iara', name: 'Iara', value: 0.8, sessions: 2 }],
+    reviewYears: [2025],
+  },
   access: {
     opened: true,
     status: { identifier: 'sala-azul', configuredOn: '20 nov 2026' },

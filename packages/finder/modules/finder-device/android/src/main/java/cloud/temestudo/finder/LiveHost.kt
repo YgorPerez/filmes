@@ -172,6 +172,11 @@ internal class LiveHost(
                 tell(it)
                 viewing?.receive(it)
             }
+            // Someone spent the code on the screen (#3035).
+            "claimed" -> {
+                tell(frame)
+                viewing?.receive(frame)
+            }
             "closed" -> {
                 left()
                 tell(frame)

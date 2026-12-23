@@ -10,16 +10,6 @@ import { reactionTarget } from './person-action'
 // What the Lista da Casa (#502) reads, as the logged-in Dono: the section of a Casa's page and the lists a Cartaz
 // card toggles.
 
-/** `/casas/<slug>`: the list (`householdListSection`). */
-export const readHouseholdListSection = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((value: unknown) => pathSlug(value))
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appHouseholdListSection } = await import('#/platform/lists')
-    return appHouseholdListSection(data, context.owner)
-  })
-
 /** Which members of the Casa saw the films the Queremos ver search found
  * (#1104): film → the line beside it. */
 export const readHouseholdSeen = createServerFn({ method: 'GET' })
@@ -116,19 +106,6 @@ export const readClaimKeeperPage = createServerFn({ method: 'GET' })
     )
     const { appClaimKeeperPage } = await import('#/platform/push')
     return appClaimKeeperPage(data.person, data.chave)
-  })
-
-// What the Coleção of a Casa's page reads (#656), as the logged-in Dono: a request with no Dono is refused, as the
-// other Casa reads.
-
-/** The Casa's Coleção; null when the engine cannot read it here. */
-export const readHouseholdCollection = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appHouseholdCollection } = await import('#/platform/households')
-    return appHouseholdCollection(data, context.owner)
   })
 
 // What the Padrões of a Casa's page read (#489): the Climas to choose from. A request with no Dono is refused, as the

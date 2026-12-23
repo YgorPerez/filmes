@@ -15,6 +15,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  openFilmRow,
   youTab,
   reactHydrated,
   snap,
@@ -50,12 +51,10 @@ test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session.id}`)
   await expect(page).toHaveTitle(/^Sessão de .+ · Finder$/)
-  const film = page.locator('article a[href^="/filme/"]').first()
-  // A tap before the Cartaz hydrates can be lost (#984).
-  await reactHydrated(film)
-  // The title opens the film sheet (#1533), and its "Abrir página" the
-  // film's page.
-  await film.click()
+  // The film's row opens its reasons (#2957), Ver detalhes the film sheet
+  // (#1533), and its "Abrir página" the film's page.
+  const film = await openFilmRow(page.getByRole('article').first())
+  await film.getByRole('button', { name: 'Ver detalhes' }).click()
   await page
     .getByRole('dialog', { name: 'Filme' })
     .getByRole('link', { name: 'Abrir página' })
@@ -252,12 +251,16 @@ test('she sees whom she follows on the film and logs that she saw it', async ({
   await diary.getByLabel('O que achou').fill('Uma tarde no cinema.')
   await diary.getByRole('button', { name: 'Salvar' }).click()
   await expect(vi).toHaveAttribute('aria-pressed', 'true')
-  await page.goto('/historico')
-  const entry = page
-    .getByRole('list', { name: 'Histórico' })
+  await page.goto('/diario')
+  const poster = page
+    .getByRole('main')
     .getByRole('listitem')
-  await expect(entry).toHaveCount(1)
-  await expect(entry.locator(`a[href="/filme/${FILM}"]`).first()).toBeVisible()
+    .getByRole('button')
+  await expect(poster).toHaveCount(1)
+  await reactHydrated(poster)
+  await poster.click()
+  const entry = page.getByRole('dialog')
+  await expect(entry.locator(`a[href="/filme/${FILM}"]`)).toBeVisible()
   await expect(entry).toContainText('Uma tarde no cinema.')
 })
 

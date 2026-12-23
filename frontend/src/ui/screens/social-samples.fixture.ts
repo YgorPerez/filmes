@@ -14,7 +14,12 @@ import type {
   WatchedMarkPage,
 } from '@filmes/engine'
 import type { ProfileFavorite } from '#/platform/favorites'
-import type { FeedCard, HistoryCard, ReactionsData } from '#/platform/lists'
+import type {
+  BlockWatchCard,
+  FeedCard,
+  HistoryCard,
+  ReactionsData,
+} from '#/platform/lists'
 
 export const POSTERS: Readonly<Record<string, string | null>> = {
   tt9000101: farol,
@@ -83,15 +88,74 @@ export const HISTORY: readonly HistoryCard[] = WATCHES.map((watch) => ({
   poster: POSTERS[watch.film] ?? null,
 }))
 
-/** The Feed's cards: a watch, a Lista and a Sessão. */
+/** What Caio saw in one week: more films than a row holds. */
+export const WEEK_WATCHES: readonly BlockWatchCard[] = (
+  [
+    ['tt9000101', 'O Farol de Areia', 2012, 9, farol],
+    ['tt9000601', 'Milagres de Domingo', 2019, 7, milagres],
+    ['tt9000301', 'Cais', 2008, null, null],
+    ['tt9000401', 'A Última Sessão da Meia-Noite', 1998, 8, null],
+    ['tt9000501', 'Sal', 2021, 6, farol],
+    ['tt9000701', 'Quarto 12', 2015, 5, milagres],
+    ['tt9000801', 'Noite sem Vento', 2003, 10, null],
+  ] as const
+).map(([film, title, year, rating, poster]) => ({
+  ...WATCH,
+  id: `f-caio-${film}`,
+  film,
+  title,
+  year,
+  rating,
+  text: film === 'tt9000101' ? WATCH.text : null,
+  target: `seen:caio.${film}`,
+  poster,
+  with: film === 'tt9000601' ? { named: [OLGA], you: true, others: 0 } : null,
+}))
+
+/** The block those films make. */
+export const WEEK = {
+  id: 'semana-2026-11-16',
+  target: 'watches:caio.semana-2026-11-16',
+  films: WEEK_WATCHES.length,
+  from: '2026-11-16',
+  to: '2026-11-19',
+  source: null,
+}
+
+/** The Feed's cards: a watch, two blocks, a Lista and a Sessão. */
 export const SAMPLE_FEED: readonly FeedCard[] = [
   {
     kind: 'watch',
     at: '2026-11-18',
     person: OLGA,
     watch: WATCH,
+    target: WATCH.target,
     poster: farol,
-    counts: { hearts: 3, comments: 1 },
+    counts: { hearts: 3, comments: 1, hearted: true },
+  },
+  {
+    kind: 'block',
+    at: '2026-11-18',
+    person: CAIO,
+    ...WEEK,
+    watches: WEEK_WATCHES.slice(0, 5),
+    poster: farol,
+    counts: { hearts: 1, comments: 2, hearted: false },
+  },
+  {
+    kind: 'block',
+    at: '2026-11-17',
+    person: OLGA,
+    ...WEEK,
+    id: 'import-letterboxd-2026-11-17',
+    target: 'watches:olga.import-letterboxd-2026-11-17',
+    films: 3,
+    from: '2023-03-12',
+    to: '2024-01-02',
+    source: 'letterboxd',
+    watches: WEEK_WATCHES.slice(0, 3),
+    poster: farol,
+    counts: { hearts: 0, comments: 0, hearted: false },
   },
   {
     kind: 'list',
@@ -105,12 +169,24 @@ export const SAMPLE_FEED: readonly FeedCard[] = [
       created: true,
       films: 3,
       preview: [
-        { film: 'tt9000601', title: 'Milagres de Domingo', year: 2019 },
-        { film: 'tt9000301', title: 'Cais', year: 2008 },
+        {
+          film: 'tt9000601',
+          title: 'Milagres de Domingo',
+          year: 2019,
+          poster: milagres,
+        },
+        { film: 'tt9000301', title: 'Cais', year: 2008, poster: null },
+        {
+          film: 'tt9000101',
+          title: 'O Farol de Areia',
+          year: 2012,
+          poster: farol,
+        },
       ],
     },
+    target: 'list:lista-domingo',
     poster: milagres,
-    counts: { hearts: 1, comments: 0 },
+    counts: { hearts: 1, comments: 0, hearted: false },
   },
   {
     kind: 'session',
@@ -118,8 +194,9 @@ export const SAMPLE_FEED: readonly FeedCard[] = [
     person: CAIO,
     watch: { ...WATCHES[2]!, target: 'seen:caio.tt9000301' },
     with: { named: [OLGA], you: true, others: 1 },
+    target: 'seen:caio.tt9000301',
     poster: null,
-    counts: { hearts: 0, comments: 2 },
+    counts: { hearts: 0, comments: 2, hearted: false },
   },
 ]
 
@@ -143,7 +220,14 @@ export const SAMPLE_PROFILE: PublicProfile = {
   name: 'Olga',
   memberSince: '2025-03-14',
   public: true,
-  counts: { lists: 2, followers: 12, following: 8, watched: 214, history: 3 },
+  counts: {
+    lists: 2,
+    followers: 12,
+    following: 8,
+    watched: 214,
+    history: 231,
+    shows: 6,
+  },
   favorites: [
     { film: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
     { film: 'tt9000601', title: 'Milagres de Domingo', year: 2019 },

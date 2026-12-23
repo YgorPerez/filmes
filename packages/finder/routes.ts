@@ -4,6 +4,7 @@
 import { LINK_HOST } from './app-links.ts'
 import { linkFilters } from './explore-link.ts'
 import { readFinderQr } from './finder-qr.ts'
+import { isTvCode } from './tv-code.ts'
 
 type Shown = {
   kind: string
@@ -11,6 +12,7 @@ type Shown = {
   person?: string
   section?: string
   settings?: true
+  technical?: true
   film?: { id: string; kind?: string }
   search?: {
     query?: string
@@ -39,10 +41,12 @@ const SECTIONS: Readonly<Record<string, string>> = {
 /** One path a page has, whatever it holds. */
 const PATHS: Readonly<Record<string, string>> = {
   sessions: '/sessoes',
+  ask: '/sessoes/nova',
   you: '/voce',
   friends: '/amigos',
   accounts: '/voce/contas',
   device: '/voce/aparelho',
+  reports: '/voce/relatorios',
   about: '/voce/sobre',
   import: '/voce/importar',
   site: '/voce/no-site',
@@ -79,6 +83,8 @@ export function screenPath(
       return '/'
     case 'menu':
       return screen.settings ? '/voce/ajustes' : '/voce'
+    case 'household':
+      return screen.technical ? '/voce/ajustes-tecnicos' : '/voce/casa'
     case 'session':
       return '/sessoes/' + screen.id
     case 'library':
@@ -94,7 +100,14 @@ export function screenPath(
 /** A page a link asks for. */
 export type Place =
   | {
-      page: 'today' | 'search' | 'sessions' | 'you' | 'friends' | 'downloads'
+      page:
+        | 'today'
+        | 'search'
+        | 'sessions'
+        | 'ask'
+        | 'you'
+        | 'friends'
+        | 'downloads'
     }
   /** Explorar, with the filters of the link (#2868). */
   | { page: 'explore'; filters?: Record<string, string> }
@@ -151,8 +164,8 @@ function catalogPlace(page: 'explore' | 'search', query: string): Place {
 }
 
 function controlPlace(query: string): Place | null {
-  const code = /^codigo=([A-HJ-NP-Z]{8})$/.exec(query)?.at(1)
-  return code === undefined ? null : { page: 'control', code }
+  const code = query.replace(/^codigo=/, '')
+  return query !== code && isTvCode(code) ? { page: 'control', code } : null
 }
 
 /** The page a link opens (#2755): the site's paths, from the site, from a
@@ -189,8 +202,7 @@ export function linkPlace(link: string): Place | null {
   if (first === 'nome')
     return sub === undefined ? { page: 'site', path: '/nome/' + second } : null
   if (first !== 'sessoes') return null
-  // Pedir filme is on the app's Sessões.
-  if (second === 'nova') return sub === undefined ? { page: 'sessions' } : null
+  if (second === 'nova') return sub === undefined ? { page: 'ask' } : null
   // Contar como foi is on the app's Sessão; Editar o pedido only on the site.
   if (sub === undefined || sub === 'contar')
     return { page: 'session', id: second }
@@ -215,6 +227,8 @@ export function placePath(place: Place) {
       return '/controle'
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
+    case 'ask':
+      return PATHS.ask
     default:
       return PAGE_PATHS[place.page]
   }

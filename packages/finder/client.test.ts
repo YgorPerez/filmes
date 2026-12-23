@@ -2059,7 +2059,10 @@ await test('Amigos keeps the chosen actor when opening another profile and switc
         body: { handle: 'iara', on: true },
       },
     ],
-    ['amigos', { person: 'iara', op: 'ler', path: 'feed' }],
+    [
+      'amigos',
+      { person: 'iara', op: 'ler', path: 'feed', query: { blocos: '1' } },
+    ],
   ])
 })
 

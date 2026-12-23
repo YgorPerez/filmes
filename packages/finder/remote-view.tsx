@@ -14,7 +14,7 @@ import {
   type TvScreen,
 } from './live'
 import { PageTitle, SectionTitle } from './page-parts'
-import { playbackLists, volumeNote, type remoteKeys } from './remote-control'
+import { playbackLists, remoteNow, type remoteKeys } from './remote-control'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Text } from './ui/text'
@@ -96,14 +96,10 @@ function useKeyboardShown() {
 
 /** What the TV takes now besides the keys. */
 function Now({ screen, frame, playback, write, submit }: RemoteViewProps) {
-  const field = screen?.field
-  // The last report outlives the player it came from.
-  const playing =
-    frame?.type === 'state' && screen?.at !== 'app' ? frame : undefined
-  const note = volumeNote(screen?.volume)
+  const { note, field, playing, waiting, idle } = remoteNow(screen, frame)
   return (
     <>
-      {!screen && (
+      {waiting && (
         <Text className="text-fg-2">
           Esperando a TV. Se as setas não funcionarem, atualize o Finder nela.
         </Text>
@@ -123,7 +119,7 @@ function Now({ screen, frame, playback, write, submit }: RemoteViewProps) {
         />
       )}
       {playing && <Playing state={playing} remote={playback} />}
-      {screen && !field && !playing && (
+      {idle && (
         <Text className="text-fg-2">
           Use as setas para andar pela TV. Num campo de texto, o teclado do
           celular aparece aqui.

@@ -1,11 +1,12 @@
 // The Sessões, and one of them.
 import { device, finishPractice, hasPracticed } from './app-device'
 import { type Screen } from './app-screens'
+import { AskScreen } from './ask-screen'
 import { SessionScreen } from './session-screen'
 import { SessionsScreen } from './sessions-screen'
 import { type App } from './use-app'
 
-/** The open Sessões and Pedir filme. */
+/** The open Sessões. */
 export function sessionsPage(
   app: App,
   screen: Extract<Screen, { kind: 'sessions' }>,
@@ -16,9 +17,14 @@ export function sessionsPage(
       enter={invitation.enter}
       tv={device.television}
       access={screen.access}
-      profiles={screen.back.profiles.filter((p) => !p.locked)}
-      viewers={screen.back.viewers.map((v) => v.person)}
-      chosen={screen.back.chooser.person}
+      ask={() =>
+        setScreen({
+          kind: 'ask',
+          access: screen.access,
+          back: screen.back,
+          list: screen,
+        })
+      }
       back={back}
       open={(id) =>
         setScreen({
@@ -29,6 +35,23 @@ export function sessionsPage(
           list: screen,
         })
       }
+    />
+  )
+}
+
+/** Pedir filme (#2956); the Sessão it opens goes back past it. */
+export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
+  const { back, setScreen } = app
+  return (
+    <AskScreen
+      tv={device.television}
+      access={screen.access}
+      profiles={screen.back.profiles.filter((p) => !p.locked)}
+      viewers={screen.back.viewers.map((v) => v.person)}
+      chosen={screen.back.chooser.person}
+      back={back}
+      backLabel={screen.list ? 'Sessões' : 'Início'}
+      open={(id) => setScreen({ ...screen, kind: 'session', id })}
     />
   )
 }

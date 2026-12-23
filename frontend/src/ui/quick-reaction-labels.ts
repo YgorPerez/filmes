@@ -1,4 +1,5 @@
 import { starsLabel } from '@filmes/finder/stars'
+import { TELL } from '@filmes/finder/tell'
 
 // The Como foi page's words (#581): one Presente gives her Nota in one tap, often from a notification and without an
 // account. No jargon.
@@ -31,7 +32,7 @@ export const QUICK_REACTION = {
   tellLink: 'Contar como foi',
   /** Contar como foi's "copiar link" for each other Presente. */
   share: {
-    title: 'Cada um dá a nota',
+    title: TELL.links,
     lead: 'Mande o link: cada um dá a nota em 1 toque, sem conta.',
     copy: (name: string) => `Copiar link de ${name}`,
     pasted: (name: string) => `Copiado. Agora mande para ${name}.`,

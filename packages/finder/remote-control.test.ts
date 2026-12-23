@@ -46,6 +46,18 @@ void test('a held key is said again until she lets it go', () => {
   assert.deepEqual(said(), [])
 })
 
+void test('Voltar, OK and Início are said once however long she holds them', () => {
+  const { keys, said, renew } = keypad()
+  for (const name of ['back', 'ok', 'home'] as const) {
+    keys.down(name)
+    renew()
+    renew()
+    assert.deepEqual(said(), [key(name, 'down')])
+    keys.up(name)
+    assert.deepEqual(said(), [key(name, 'up')])
+  }
+})
+
 void test('another key lets go of the first, and leaving the page of any', () => {
   const { keys, said } = keypad()
   keys.down('left')

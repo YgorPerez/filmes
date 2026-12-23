@@ -21,6 +21,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
+  src/failures/            Relatórios de falha: os campos que se guardam (fields.ts), as Falhas em que os iguais se juntam (join.ts) e o banco próprio deles, de 30 dias (store.ts, ADR 0010)
   src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<domínio>.ts, vocabulário em config/request_reading.toml
   src/data/                o `DataStore`, a costura de todo dado de usuário (a pasta filmes-dados ou `users.sqlite`, ADR 0010), e as migrações de `users.sqlite` em users-schema/
   src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), seções em sections/<domínio>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
@@ -33,7 +34,7 @@ packages/finder/           cliente compartilhado do Finder, adaptadores Web e Re
 packages/pc-service/       o Motor do filmes (#1938): o motor de torrent do app no PC, em Go, atrás de um portão que só aceita a origem do site no loopback; instala no login no Windows (MSI) e no Linux, e .github/workflows/pc-service.yml publica os instaladores na tag motor-v*
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<domínio>.ts, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz
-  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh, finder-wizard.sh (a mudança para o finder.temestudo.cloud, #1807), cloudflare-email-wizard.sh (o privacidade@ pelo Email Routing, #2592), updates-wizard.sh (a chave das atualizações do app, #2757), app-update.ts (o CI publica o JavaScript do app na VPS) e cloudflare.ts, a zona do Cloudflare; ADR 0006), o login do MCP para o Claude Code (mcp-token.ts) e a CLI do shadcn (shadcn.ts)
+  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, db-path.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh, finder-wizard.sh (a mudança para o finder.temestudo.cloud, #1807), cloudflare-email-wizard.sh (o privacidade@ pelo Email Routing, #2592), updates-wizard.sh (a chave das atualizações do app, #2757), app-update.ts (o CI publica o JavaScript do app na VPS), app-map.ts e map-box.ts (o source map do app, e como os maps passam fechados do build para o job com a chave) e cloudflare.ts, a zona do Cloudflare; ADR 0006), o login do MCP para o Claude Code (mcp-token.ts), a CLI do shadcn (shadcn.ts) as Falhas neste PC (failures.ts), a rotina que as corrige (routine/) e o lançamento do APK (finder-release.ts)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), folders.ts, que confere esta árvore no `pnpm check`, e stories.ts: primitiva de src/ui/ds/ sem história falha
   nginx/                   vhost, TLS, os IPs do Cloudflare (cloudflare-ips.conf), formato de log sem query e rotação que o deploy instala na VPS
   server/addons/           os add-ons do Stremio que a resolução de fontes do Finder pergunta, um arquivo cada (stremio.ts dá o protocolo), listados em index.ts; server/sources.ts junta as respostas por infoHash, guarda por título e as ordena
@@ -65,10 +66,10 @@ O motor em TypeScript usa o Effect v4, cuja API difere da que você lembra (v3 e
 
 ## Quatro jeitos de se machucar
 
-1. **Um push no ramo padrão publica o site.** Com o deploy do #79, o GitHub Actions publica em `finder.temestudo.cloud` a cada push no `master`, antes de o e2e rodar. Dê push no `master` só quando o usuário pedir; trabalho de ticket vai para o ramo `ticket/*`.
+1. **Um push no ramo padrão publica o site.** Com o deploy do #79, o GitHub Actions publica em `finder.temestudo.cloud` a cada push no `master`, antes de o e2e rodar. Dê push no `master` só quando o usuário pedir; trabalho de ticket vai para o ramo `ticket/*`. O Dono liberou uma exceção, que vale só para o script da rotina das Falhas (`frontend/scripts/routine/`), e não para outra sessão nem para o agente que ele chama: mesclar no `master` a correção que ele provou e publicar o APK em `teste` e `estavel`, sem perguntar (#2923, `docs/agents/failure-routine.md`).
 2. **O checkout principal é compartilhado.** Outras sessões trabalham nele enquanto você trabalha. Lá, nunca troque de ramo, nunca `git add -A` (adicione por caminho) e nunca reformate arquivo que você não tocou. Trabalhe num worktree.
 3. **Matar por padrão.** Pare só o PID que você guardou ao subir, ou o dono da porta do seu worktree. Nunca pare `node`, `vite` ou Chrome por nome ou padrão (`pkill`, `killall`): outras sessões rodam os seus.
-4. **Segredos e dados privados.** O filmes-dados e o `users.sqlite` são privados (gosto e e-mail de Pessoas reais), e a deploy key dele, as chaves `FILMES_*_CHAVE`, `config/local.toml`, o cliente OAuth do Google e o acesso à VPS são segredos. Nunca os leia para um log, um commit ou um comentário, e nunca troque um secret do GitHub sem perguntar. O mesmo vale para `users.sqlite`, que guarda as Contas e, com `FILMES_DATA_STORE=sqlite`, o dado de usuário que o filmes-dados guardava. Teste e experimento usam `tests/fixture/dados` ou uma cópia; dado de usuário só se lê e escreve pelo `DataStore`, e só a VPS escreve no de verdade (ADR 0010).
+4. **Segredos e dados privados.** O filmes-dados e o `users.sqlite` são privados (gosto e e-mail de Pessoas reais), e a deploy key dele, as chaves `FILMES_*_CHAVE`, `config/local.toml`, o cliente OAuth do Google e o acesso à VPS são segredos. Nunca os leia para um log, um commit ou um comentário, e nunca troque um secret do GitHub sem perguntar. O mesmo vale para `users.sqlite`, que guarda as Contas e, com `FILMES_DATA_STORE=sqlite`, o dado de usuário que o filmes-dados guardava. Teste e experimento usam `tests/fixture/dados` ou uma cópia; dado de usuário só se lê e escreve pelo `DataStore`, e só a VPS escreve no de verdade (ADR 0010). A exceção são os Relatórios de falha, que ficam no `reports.sqlite`, fora do backup e do export, e só passam pelo `withReports` (`packages/engine/src/failures/store.ts`, ADR 0010): dizem o que uma Pessoa via e são tão privados quanto o resto.
 
 ## Verificar
 
@@ -119,6 +120,7 @@ pnpm db:publish --build              # só monta e publica se faltar banco ou o 
 pnpm db:publish --build --force      # reconstrói mesmo com o mesmo schema
 pnpm db:pull [--dry-run]             # baixa o banco publicado na VPS para o caminho do banco desta máquina
 pnpm anon:copy [--no-start|--start|--clean]  # o banco e o users.sqlite da VPS anonimizados numa pasta fora do repositório, e o app sobre eles com o Google falso, para os testes de persona (#1005)
+pnpm failures new|list|show|prepare|play|clean|state|summary  # as Falhas do site e do app: ler, repetir neste PC e mudar o estado, com o login do MCP de um admin; o uso e os códigos de saída estão no topo de frontend/scripts/failures.ts
 pnpm cloudflare [--apply]            # confere (e com --apply acerta) a zona temestudo.cloud no Cloudflare, com o CLOUDFLARE_API_TOKEN do .env.deploy
 pnpm data:import <filmes-dados> <users.sqlite>   # a pasta em git para dentro do users.sqlite (#477)
 pnpm data:export <users.sqlite> <pasta>          # e de volta
@@ -174,6 +176,7 @@ Uma decisão que é do usuário (qual ticket, qual opção, se segue em frente) 
 
 - **Issue tracker:** GitHub Issues em `YgorPerez/filmes`, com o Wayfinding (mapa, tickets, ramos, resolver): `docs/agents/issue-tracker.md`.
 - **Labels de triagem:** os cinco papéis e o label de cada um: `docs/agents/triage-labels.md`.
+- **Rotina das Falhas:** ligar, pausar, ler a última execução, mudar o que ela pode publicar, e a trava que todo lançamento de APK toma: `docs/agents/failure-routine.md`.
 - **Docs do domínio:** um contexto só, `GLOSSARY.md` e `docs/adr/`: `docs/agents/domain.md`.
 
 ## Decisões que valem para todos
@@ -185,7 +188,7 @@ As decisões do Dono (e as do agente que ele aceitou) sobre o comportamento do m
 - `docs/decisions/recommendation.md`: Recomendação, Candidato, nota mínima, Evidência, Força, Elo, Clima, tag, Parecido, Painel, Restrição, Veto, Já visto, Nota prevista, Confiança, Aposta, Satisfação, Época, Leitura do pedido, Como o app escolhe.
 - `docs/decisions/sessions.md`: Sessão, Pedir filme, Editar o pedido, Presentes, refazer, Mantidos, Cartaz, Votos, swipe, match, Hoje é este, Indicação, Link da Sessão, convidado, Quem já viu?, Falta, Contar como foi, Programas.
 - `docs/decisions/catalog.md`: Catálogo, Explorar, Galeria, Filtros de lista, busca, página do filme e do nome, Ficha técnica, títulos, rótulos das tags, Onde assistir, Lançamentos, Prateleiras, Dica.
-- `docs/decisions/social.md`: Perfil, Visibilidade (`canSee`), Histórico, Diário, Já viu, Listas, Favoritos, Seguir, Feed, Resenhas, Curtidas, comentários, Bloqueio, Denúncia, Oculto.
+- `docs/decisions/social.md`: Perfil, Visibilidade (`canSee`), Diário, Já viu, Listas, Favoritos, Seguir, Feed, Resenhas, Curtidas, comentários, Bloqueio, Denúncia, Oculto.
 - `docs/decisions/stats.md`: Estatísticas, Retrospectiva, Assistida, Reprise, Progresso, Comparar o gosto.
 - `docs/decisions/ratings-and-imports.md`: Notas, Letterboxd, Trakt, IMDb, Netflix, CSV, Watchlist, Lista do Finder, Sagas, Dar notas, Avaliar, Escala de nota.
 - `docs/decisions/accounts.md`: Conta, Dono, Acesso, cadastro, reivindicar, limites, MCP nas Contas, Baixar meus dados, Restaurar, Excluir minha conta.

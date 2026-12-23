@@ -21,6 +21,8 @@ class FinderStore internal constructor(
         this(context, now, AndroidTvKeys, key)
 
     private val preferences = DeviceRecords(context, key)
+    /** The Relatórios de falha that wait to leave (#2935). */
+    internal val waiting = WaitingFailures(preferences)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
     private var activeViewer: String? = null

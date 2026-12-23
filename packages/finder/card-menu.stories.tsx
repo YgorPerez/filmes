@@ -50,6 +50,7 @@ function siteOf(mark?: { rating?: number; watched?: boolean }) {
             ...(await say('Não vi.', { rating: undefined, watched: false })),
             undoMs: 10_000,
           },
+    createList: async () => 'a1b2c3d4e5',
     titleAction: (
       _person: string,
       _film: string,
@@ -108,7 +109,10 @@ function Card({
 type Play = {
   canvas: { getByLabelText: (text: string) => HTMLElement }
   canvasElement: HTMLElement
-  userEvent: { click: (element: HTMLElement) => Promise<void> }
+  userEvent: {
+    click: (element: HTMLElement) => Promise<void>
+    type: (element: HTMLElement, text: string) => Promise<void>
+  }
 }
 
 /** A button of the open sheet, which the Modal draws outside the canvas. */
@@ -125,6 +129,15 @@ async function button(words: string) {
     await new Promise(requestAnimationFrame)
   }
   throw new Error('No ' + words)
+}
+
+/** What the sheet says it did, which comes after the options are back. */
+async function says(words: string) {
+  for (let i = 0; i < 60; i++) {
+    if (document.body.textContent?.includes(words)) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('The sheet did not say ' + words)
 }
 
 /** The sheet, open: its ⋯ pressed as a person presses it. */
@@ -183,7 +196,41 @@ async function held({ canvas, canvasElement }: Play) {
     throw new Error('The long press opened the title')
 }
 
+/** The form of a new Lista, in the place of the options (#2986). */
+async function listing(play: Play) {
+  await open(play)
+  await play.userEvent.click(await button('Pôr numa nova Lista'))
+  await button('Criar Lista')
+}
+
+/** The new Lista holds the film, and the options say so. */
+async function listsNew(play: Play) {
+  await listing(play)
+  const field = document.querySelector<HTMLInputElement>('input')
+  if (!field) throw new Error('No field')
+  await play.userEvent.type(field, 'Portos')
+  await play.userEvent.click(await button('Criar Lista'))
+  await button('Ver detalhes')
+  await says('nova Lista “Portos”')
+}
+
 export const Phone = { ...phone, render: () => <Card onTv={false} /> }
+
+export const PhoneListing = {
+  ...phone,
+  render: () => <Card onTv={false} />,
+  play: listing,
+}
+export const TVListing = {
+  ...tv,
+  render: () => <Card onTv />,
+  play: listing,
+}
+export const PhoneNewList = {
+  ...phone,
+  render: () => <Card onTv={false} />,
+  play: listsNew,
+}
 
 export const PhoneOpen = {
   ...phone,

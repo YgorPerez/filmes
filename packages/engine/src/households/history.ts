@@ -321,6 +321,19 @@ export const nameDevice = Effect.fnUntraced(function* (
   )
 })
 
+/** What the remotes call a TV: with the end of its id when another of the Casa
+ * has its name, as Aparelhos and the TV's own page show it. */
+function tvName(
+  grants: ReadonlyMap<string, TvGrant>,
+  id: string,
+  name: string,
+) {
+  const twin = [...grants].some(
+    ([other, grant]) => other !== id && grant.target && grant.name === name,
+  )
+  return twin ? name + ' · ' + id.slice(-4).toUpperCase() : name
+}
+
 /** The phones and browsers this TV remembers (#3035), each by its name now, and who
  * is in the Casa, for the checks of its live connection. */
 export const tvRemotes = Effect.fnUntraced(function* (token: string) {
@@ -330,7 +343,7 @@ export const tvRemotes = Effect.fnUntraced(function* (token: string) {
   return {
     id,
     household: h.slug,
-    ...(deviceName && { deviceName }),
+    ...(deviceName && { deviceName: tvName(grants, id, deviceName) }),
     members: all.map((p) => p.slug),
     remotes: [...(grants.get(id)?.remotes ?? [])].flatMap(
       ([remote, { person }]) => {

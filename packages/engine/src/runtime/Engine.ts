@@ -12,6 +12,7 @@ import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
 import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
+import { reportExpiryLayer } from '../failures/store.ts'
 import { restoreAddedFilms } from '../catalog/additions.ts'
 import {
   HomeJobs,
@@ -120,13 +121,17 @@ const restoreLayer = Layer.effectDiscard(
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
- * (`nightly.ts`), unless `nightly` is false (the admin worker's engine,
- * which lives beside the app's). */
+ * (`nightly.ts`), and so does the deletion of expired failure reports,
+ * unless `nightly` is false (the admin worker's engine, which lives beside
+ * the app's). */
 export const engineLayer = (
   vars: Vars,
   { nightly = true }: { readonly nightly?: boolean } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
-  Layer.merge(nightly ? nightlyLayer : Layer.empty, restoreLayer).pipe(
+  Layer.mergeAll(
+    nightly ? Layer.merge(nightlyLayer, reportExpiryLayer) : Layer.empty,
+    restoreLayer,
+  ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,
@@ -187,6 +192,9 @@ export interface RunOptions {
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
+  /** Hears the error itself of a run that ends as `internal` (#2929), for
+   * the app's Relatório de falha: the outcome has only its message. */
+  readonly onInternal?: (error: unknown) => void
 }
 
 export interface Engine {
@@ -236,9 +244,15 @@ export const makeEngine = (
           ),
         ),
       )
-      return Exit.isSuccess(exit)
-        ? { exitCode: 0, output: exit.value }
-        : errorOutcome(exit.cause)
+      if (Exit.isSuccess(exit)) return { exitCode: 0, output: exit.value }
+      const outcome = errorOutcome(exit.cause)
+      if (
+        outcome.exitCode !== 0 &&
+        outcome.output.error.code === 'internal' &&
+        !Cause.hasInterruptsOnly(exit.cause)
+      )
+        runOptions.onInternal?.(Cause.squash(exit.cause))
+      return outcome
     },
     dispose: () => runtime.dispose(),
   }

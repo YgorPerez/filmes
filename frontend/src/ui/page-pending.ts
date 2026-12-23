@@ -1,7 +1,7 @@
 import { createElement, useSyncExternalStore, useEffect } from 'react'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
-import { weekdayDate } from './dates'
+import { weekdayDate } from './weekday-date'
 import { openStorage } from './open-storage'
 
 /** `pendingComponent` of a route that looks like `shape`. */
@@ -35,19 +35,24 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 const NOT_FOUND = 'Página não encontrada'
 
+const numbered = (name: string, key: string) => (data: unknown) => {
+  const id = read(data, key, 'id')
+  return typeof id === 'number' ? `${name} ${id}` : null
+}
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
+  '/_owner/voce_/perfil': 'Meu perfil',
   '/_owner/voce_/sobre': 'Sobre o Finder',
   '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
   '/aceite': 'Antes de começar',
   '/exemplo': 'Um exemplo de Cartaz',
   '/_owner/sessoes/': 'Sessões',
-  '/_owner/sessoes/nova': 'Nova Sessão',
+  '/_owner/sessoes/nova': 'Pedir filme',
   '/_owner/sessoes/$sessao/': (data) => {
     const date = text(read(data, 'page', 'session', 'date'))
     return date && `Sessão de ${weekdayDate(date)}`
@@ -83,12 +88,14 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
   '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
-  '/_owner/listas/': 'Suas Listas',
+  '/_owner/listas/': 'Listas',
   '/_owner/listas/$id': (data) => {
     const title = text(read(data, 'list', 'title'))
     return title && `Editar ${title}`
   },
   '/_owner/operacoes': 'Operações',
+  '/_owner/operacoes_/falhas/$numero': numbered('Falha', 'failure'),
+  '/_owner/operacoes_/relatorios/$numero': numbered('Relatório', 'report'),
   // The link's pages: the names until a Presente is chosen (#275).
   '/participar': (data) => text(read(data, 'title')),
   '/participar/votar': 'Votar',

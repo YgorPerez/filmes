@@ -57,7 +57,8 @@ internal object PlayerOptions {
         "cast" to "Transmitir",
         "connect" to "Conectar celular",
         "remote" to "Controles conectados",
-        "settings" to "Você › Reprodução"
+        "settings" to "Você › Reprodução",
+        "report" to "Relatar problema"
     )
     /** The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. */
     val bar = listOf("Próximo episódio", "Episódios", "Voz", "Legenda", "Opções")
@@ -68,7 +69,7 @@ internal object PlayerOptions {
 /**
  * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Aparência da legenda
  * (#2057), then the rows that act at once, Baixar on a phone ([download], #2973), Conectar celular
- * ([connect]) and Controles conectados ([remote]) on a TV, and the way out of the player. Android does not cast. A row this viewing cannot
+ * ([connect]) and Controles conectados ([remote]) on a TV, the way out of the player and Relatar problema. Android does not cast. A row this viewing cannot
  * offer is left out: no [source] nor [quality] for a download, no [float] on a phone without the
  * floating window.
  */
@@ -83,7 +84,8 @@ internal fun optionRows(
     connect: (() -> Unit)? = null,
     remote: MenuRow? = null,
     picture: PanelSection? = null,
-    download: MenuRow? = null
+    download: MenuRow? = null,
+    report: (() -> Unit)? = null
 ): List<MenuRow> {
     val rows = mapOf(
         "source" to source?.let { MenuRow(PlayerOptions.label("source"), R.drawable.player_list, sourceValue ?: it.chosen(), list = it) },
@@ -95,7 +97,8 @@ internal fun optionRows(
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
         "connect" to connect?.let { MenuRow(PlayerOptions.label("connect"), R.drawable.player_connect, act = it) },
         "remote" to remote,
-        "settings" to settings?.let { MenuRow(PlayerOptions.label("settings"), R.drawable.player_profile, act = it) }
+        "settings" to settings?.let { MenuRow(PlayerOptions.label("settings"), R.drawable.player_profile, act = it) },
+        "report" to report?.let { MenuRow(PlayerOptions.label("report"), R.drawable.player_report, act = it) }
     )
     return PlayerOptions.rows.mapNotNull { (key, _) -> rows[key] }
 }

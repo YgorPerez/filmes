@@ -20,6 +20,7 @@ import {
   loginAsBruno,
   newCasa,
   notice,
+  openTechnical,
   openVia,
   reactHydrated,
   recommendNew,
@@ -68,7 +69,9 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await page.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} 2`)
 
-  // The row's Tirar is quiet; its confirmation removes (#1428).
+  // Editing is one tap away (#2988); the row's × asks, and its confirmation
+  // removes (#1428).
+  await unfold(members)
   await members
     .getByRole('listitem')
     .filter({ hasText: 'Quim' })
@@ -110,7 +113,10 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     `Debrid ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  await openTechnical(page)
+  await expect(page.getByText('Quem pode mudar: você.')).toBeVisible()
   const section = page.getByRole('region', { name: 'Serviço de debrid' })
+  await unfold(section)
   await expect(section).toContainText(
     'Só um Dono da Casa pode trocar ou remover.',
   )
@@ -206,7 +212,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Nova Sessão' }))
+  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
   // The Casa is at the top of "Quem vai assistir?" (#1156).
   const casa = page
     .getByRole('region', { name: 'Quem vai assistir?' })
@@ -223,19 +229,18 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
       posts.push(request.url())
   })
   await casa.getByRole('button', { name }).click()
-  // A Casa fills the steps and stays on Quem (#1504), saying so.
+  // A Casa fills the form and stays on Quem (#1504), saying so.
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(
-    page.getByText(`${name} preencheu os passos.`, { exact: false }),
+    page.getByText(`${name} preencheu o pedido.`, { exact: false }),
   ).toBeVisible()
   await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
-  // The Clima and the Limites are steps of their own (#1480).
   await expect(
     // The Clima puxa: the step's hidden box (#1580).
-    page.locator('#passo-clima input[name="climas"][value="leve"]'),
+    page.locator('#pedir-clima input[name="climas"][value="leve"]'),
   ).toBeChecked()
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),
@@ -303,7 +308,7 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await newCasa(page, name)
 
   const services = page.getByRole('region', { name: 'Serviços' })
-  // Open from the start (#1044).
+  await unfold(services)
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
   await services.getByRole('checkbox', { name: 'Looke' }).check()
@@ -312,6 +317,9 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await expect(notice(page)).toHaveText('Serviços salvos.')
 
   await page.reload()
+  // Its logos and names are the page's; the form is one tap away.
+  await expect(services.getByRole('listitem')).toHaveText([/Netflix/, /Looke/])
+  await unfold(services)
   await expect(
     services.getByRole('checkbox', { name: 'Netflix' }),
   ).toBeChecked()
@@ -393,6 +401,7 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
     `DeepL ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  await openTechnical(page)
   const section = page.getByRole('region', { name: 'Tradução de legendas' })
   await expect(section).toContainText('com o DeepL Free desta Casa')
   await unfold(section)
@@ -435,6 +444,7 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
     `Legendas ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
+  await openTechnical(page)
   const section = page.getByRole('region', {
     name: 'Legendas do OpenSubtitles',
   })
@@ -483,7 +493,12 @@ test('each service section links to the service’s site, and the debrid link fo
     `Links ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
-  for (const name of ['Legendas do OpenSubtitles', 'Tradução de legendas'])
+  await openTechnical(page)
+  for (const name of [
+    'Legendas do OpenSubtitles',
+    'Tradução de legendas',
+    'Serviço de debrid',
+  ])
     await unfold(page.getByRole('region', { name }))
   const outside = async (
     region: string,

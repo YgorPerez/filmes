@@ -31,7 +31,7 @@ import {
   nameIn,
   type Member,
 } from './household-settings'
-import { ShareButton } from './film-view'
+import { ShareButton } from './share-button'
 import { Button, AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import {
@@ -76,7 +76,7 @@ import { Panel } from './ds/panel'
 import { Columns, type ColumnItem, StatTile } from './ds/stat-tile'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
-import { Alert, Meta } from './person-parts'
+import { Meta } from './meta-line'
 import { FoldRow } from './ds/fold-row'
 import { CHOSEN_CURRENT, formButtonClass, buttonClass } from './ds/button-class'
 import type {
@@ -96,9 +96,13 @@ import {
   monthName,
   STATS,
 } from '@filmes/finder/stats-words'
-import { hasShows, YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './film-declared'
+import {
+  hasShows,
+  YEAR_IN_REVIEW,
+  YEAR_IN_REVIEW_CARD,
+} from './year-in-review-words'
 import { FilmCover } from './ds/film-cover'
-import { Alert as GroupStatsAlert } from './ds/notice'
+import { Alert, Alert as GroupStatsAlert } from './ds/notice'
 import { NewSessionLink } from './session-frame'
 import { householdPath } from '#/content/session-request'
 
@@ -2026,6 +2030,11 @@ function StatsTiles({ totals }: { totals: ShownStats['totals'] }) {
           label={tiles.countries(totals.countries)}
         />
       </div>
+      {totals.films > 0 && (
+        <p className="text-meta text-ink-2 tabular-nums">
+          {STATS.viewings(totals.films, totals.viewings)}
+        </p>
+      )}
       {totals.withoutDuration > 0 && (
         <p className="text-meta text-ink-2">
           {STATS.withoutDuration(totals.withoutDuration)}
