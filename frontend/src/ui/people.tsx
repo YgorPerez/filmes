@@ -113,7 +113,8 @@ import type {
   PersonImports,
   SourceFilms,
 } from '@filmes/engine'
-import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
+import { FoldRow } from './ds/fold-row'
+import { LinkList, LinkRow } from './ds/link-list'
 import { FavoritePosters } from './favorite-posters'
 import { seenText } from '@filmes/finder/seen-words'
 import { meanStarsLabel } from '@filmes/finder/stars'

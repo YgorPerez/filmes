@@ -15,6 +15,7 @@ import {
   reactHydrated,
   snap,
   test,
+  unfold,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -61,17 +62,19 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await page.goto(`/casas/${casa.household}`)
   const list = page.getByRole('region', { name: 'Queremos ver' })
   await expect(list.getByRole('listitem')).toHaveCount(1)
+  await unfold(list)
   await expect(list.getByRole('listitem')).toContainText('Bruno pôs em')
   await snap(page, info, 'casa-lista')
 
-  // The row's Tirar is quiet; its confirmation removes (#1428).
+  // The row's × asks; its confirmation removes (#1428).
   await list.getByRole('listitem').locator('summary').click()
   await list
     .getByRole('button', { name: new RegExp(`^Tirar .+ da lista$`) })
     .click()
   await expect(notice(page)).toHaveText('Filme tirado da lista.')
   await expect(list.getByRole('listitem')).toHaveCount(0)
-  await expect(list.getByText(/Ninguém pôs filme/)).toBeVisible()
+  await page.reload()
+  await expect(list.getByText(/^Os filmes que a Casa quer ver/)).toBeVisible()
   expect(film.id).toMatch(/^tt\d+$/)
 })
 
@@ -98,6 +101,7 @@ test('a new Casa says no Session left it yet, and the search says who saw a film
   await expect(page.getByText(/Não deu para carregar/)).toHaveCount(0)
 
   const list = page.getByRole('region', { name: 'Queremos ver' })
+  await unfold(list)
   const field = list.getByRole('combobox', { name: 'Filme para Queremos ver' })
   await reactHydrated(field)
   await field.fill('Jardim Suspenso')

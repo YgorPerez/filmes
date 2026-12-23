@@ -40,8 +40,8 @@ export function SecretField({
   )
 }
 
-/** A select with no answer until she picks one (#938): the first Pessoa was
- * a guest a tap on "Pôr na Casa" put in without a choice. */
+/** A select. With `choose`, it has no answer until she picks one (#938): the
+ * first Pessoa was a guest a tap on "Pôr na Casa" put in without a choice. */
 export function PickField({
   label,
   choose,
@@ -51,17 +51,19 @@ export function PickField({
 }: ComponentProps<typeof NativeSelect> & {
   label: string
   /** The first line, which cannot be picked: "Escolha uma Pessoa". */
-  choose: string
+  choose?: string
   options: readonly { value: string; label: string }[]
 }) {
   const id = useId()
   return (
     <div className={className}>
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect id={id} required defaultValue="" {...select}>
-        <NativeSelectOption value="" disabled>
-          {choose}
-        </NativeSelectOption>
+      <NativeSelect id={id} required defaultValue={choose && ''} {...select}>
+        {choose && (
+          <NativeSelectOption value="" disabled>
+            {choose}
+          </NativeSelectOption>
+        )}
         {options.map((o) => (
           <NativeSelectOption key={o.value} value={o.value}>
             {o.label}
