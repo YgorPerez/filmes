@@ -518,7 +518,7 @@ it('confirms the named phone, viewer and title before requesting a download', as
       }),
     )
   vi.stubGlobal('fetch', request)
-  render(<FilmPlayer {...film} />)
+  render(<FilmPlayer {...film} extras={document.body} />)
   await user.click(screen.getByText('Baixar no celular'))
   await user.click(await screen.findByText('Atualizar pedidos'))
   expect(screen.getByText('Download para Bruno')).toBeTruthy()
@@ -842,14 +842,32 @@ async function steppedAside(agent: string, reason: string) {
   return result
 }
 
-it('while another language plays, offers hers in the app on a phone, until she closes it (#2765)', async () => {
+it('while another language plays, offers hers in the app on a phone, also once its line left or was closed (#2765, #3186)', async () => {
+  localStorage.setItem('finder.continuar.tt9000101', '{"handoff":"old"}')
   const result = await steppedAside(ANDROID, 'no_source')
+  // Kept once for a card that is gone.
+  expect(localStorage.getItem('finder.continuar.tt9000101')).toBeNull()
   expect(result.current.languageElsewhere?.language).toBe('de')
+  act(() => result.current.languageLine.leave('app de'))
+  expect(result.current.languageLine).toMatchObject({ left: 'app de' })
+  act(() => result.current.languageLine.close())
+  expect(result.current.languageLine).toMatchObject({ closed: true })
   expect(result.current.preferredInApp?.language).toBe('de')
-  act(() => result.current.languageElsewhere?.close())
-  expect(result.current.languageElsewhere).toBeUndefined()
-  // The page below the player still has the way to the app.
-  expect(result.current.preferredInApp?.language).toBe('de')
+  expect(result.current.inApp?.href).toMatch(/^intent:/)
+})
+
+it('keeps the question about her language for Voz after its time (#3186)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, player } = await fellBack()
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(player().languageOffer?.status).toBe('ask')
+    await act(async () => player().languageOffer?.accept())
+    expect(asked.length).toBeGreaterThan(1)
+    expect(player().languageOffer?.status).toBe('ready')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('offers the Motor for her language on a computer without it (#2765)', async () => {

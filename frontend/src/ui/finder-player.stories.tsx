@@ -60,7 +60,8 @@ const player = {
   save: idle,
   attach: () => undefined,
   dismissFailure: () => undefined,
-  continueAgain: () => undefined,
+  inApp: undefined,
+  languageLine: { leave: idle, close: idle },
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
   subtitleSync: {
