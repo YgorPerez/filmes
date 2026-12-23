@@ -115,11 +115,11 @@ import {
   OTHER_LANGUAGE,
 } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
+import { starsLabel } from '@filmes/finder/stars'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
-import { ratingText } from './ds/nota'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
 import { appearanceRow } from './finder-player-appearance'
@@ -1185,11 +1185,11 @@ function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
     maximumFractionDigits: 1,
   })
   return [
-    // As the pause screen and the ficha say it: "Sua nota: 10 de 10".
+    // As the pause screen and the page say it: "Sua nota: 5 de 5 estrelas".
     score && {
       text:
         (score.predicted ? 'Nota prevista: ' : 'Sua nota: ') +
-        ratingText(score.text),
+        starsLabel(Number(score.text.replace(',', '.'))),
       predicted: score.predicted,
     },
     imdb && { text: 'IMDb ' + imdb },

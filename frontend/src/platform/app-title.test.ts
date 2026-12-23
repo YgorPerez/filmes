@@ -53,7 +53,7 @@ test('the app reads the title page the web builds, with her explained Nota previ
   expect(page.you?.predicted).toMatchObject({
     value: 6.87,
     caption:
-      'Nota prevista para você: 6,9, com 42% de confiança, pela nota de 5 pessoas de gosto parecido',
+      'Nota prevista para você: 3,5 de 5 estrelas, com 42% de confiança, pela nota de 5 pessoas de gosto parecido',
   })
   expect(breakdownLines(page.you!.breakdown!)[0]).toBe(
     '5 de 6 pessoas de gosto parecido deram nota a este filme.',

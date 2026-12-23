@@ -6,6 +6,8 @@
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
 import type { ComponentProps } from 'react'
 import { Image as WebImage, StyleSheet, View } from 'react-native'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Icon } from '../../frontend/src/ui/ds/icons'
 
 export * from 'react-native'
 
@@ -35,6 +37,24 @@ export const ToastAndroid = { show: () => undefined, SHORT: 0, LONG: 1 }
 const NOTHING =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
+/** The star of a Nota, as finder-assets.ts draws it: a scale of transparent
+ * pixels would show nothing of what a story is for. */
+const star = (filled: boolean) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    renderToStaticMarkup(<Icon name="star" filled={filled} />)
+      .replaceAll('currentColor', 'white')
+      .replace(
+        /viewBox="[^"]*"/,
+        'xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18"',
+      ),
+  )
+
+const DRAWN: Record<string, string> = {
+  'asset:/star.png': star(false),
+  'asset:/star-full.png': star(true),
+}
+
 export function Image(props: ComponentProps<typeof WebImage>) {
   const { source } = props
   const packaged =
@@ -50,7 +70,7 @@ export function Image(props: ComponentProps<typeof WebImage>) {
       {...props}
       style={style}
       tintColor={props.tintColor ?? tintColor}
-      source={packaged ? { uri: NOTHING } : source}
+      source={packaged ? { uri: DRAWN[source.uri!] ?? NOTHING } : source}
     />
   )
 }

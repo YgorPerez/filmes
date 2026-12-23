@@ -212,7 +212,7 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 ### Secondary
 
 - **Luz do corredor** (mark; dark-mark): o que o app pensa do filme. O selo "Escolha do app", "novo". Texto em on-mark.
-- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você", "previsto 8,9"), sem estrela, que a faria ler como nota. Nunca em botão nem em link.
+- **Luz como texto** (mark-ink): a nota prevista, com a estrela na mesma luz ("★ 4,5 pra você"): a cor e o "pra você" a separam da nota dela, que tem a estrela em veludo. Nunca em botão nem em link.
 
 ### Neutral
 
@@ -397,11 +397,15 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 ### Cabeçalho do filme: `film-header.tsx`
 
-O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado (IMDb, que leva à página do IMDb, e "pra você", esta em mark-ink); as ações.
+O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado: a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", com a estrela e o número em mark-ink; as ações.
 
-### Escala de nota: `ui/rating-scale.tsx`
+### Escala de nota: `star-scale.tsx`
 
-As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida tem a aparência do escolhido (contorno de veludo de 2px sobre o veludo claro, em negrito). Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
+Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o número ao lado ("4,5") e as âncoras "não gostei" e "adorei" embaixo. Cada metade é um alvo de 44px de altura, chamado "4,5 de 5 estrelas": um toque a dá, arrastar pela fileira dá aquela em que o dedo sai, e as setas andam de metade em metade. A nota é escolha dela, então as estrelas cheias são o veludo; as vazias, só o contorno em line-strong. Num formulário, as metades são rádios ou botões de envio. No celular e na TV, `packages/finder/star-scale.tsx`: na TV o foco mostra a metade antes de o OK a dar.
+
+Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
+
+As telas que o #2964, o #2965 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
 
 ### O escolhido: `button-class.ts`
 

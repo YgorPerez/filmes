@@ -743,6 +743,10 @@ _Evitar_: aviso de gatilho, classificação (que é a etária)
 A avaliação que uma Pessoa deu a um filme, sempre dita com o nome de quem deu.
 _Evitar_: nota própria, nota de amigo, rating
 
+**Escala de nota** [star scale, `StarScale`]:
+As cinco estrelas com metades em que uma Pessoa dá uma Nota e em que as telas a escrevem ("★ 4,5", lida "4,5 de 5 estrelas"). A Nota guardada, a do motor e a do MCP continuam de 1 a 10, e cada ponto é meia estrela: um 8 são 4 estrelas. A nota do IMDb fica de 0 a 10. Não é a Escala da Pessoa, que é o conjunto das Notas dela.
+_Evitar_: estrelas do Cartaz (medem a Recomendação), nota de 1 a 10 na tela
+
 **Percentil da Nota** [rating percentile, `ratingPercentile`]:
 Onde uma Nota fica na Escala da Pessoa, de 0 a 1: a parte das Notas da escala abaixo dela, mais metade das iguais. A régua tira a Força de uma Nota do percentil, pelos cortes de `[rating_percentile]` em `config/weights.toml`: o top 10% é forte.
 _Evitar_: posição, ranking
@@ -788,7 +792,7 @@ Os usuários do MovieLens mais perto do gosto de uma Pessoa: os que, nos filmes 
 _Evitar_: usuários parecidos, almas gêmeas
 
 **Nota prevista** [predicted rating, `predictedRating`]:
-A Nota que o motor espera que uma Pessoa dê a um filme, de 1 a 10 como o Já vi do Cartaz: o percentil médio dos vizinhos de gosto que viram o filme, lido de volta na Escala da Pessoa, de modo que o mesmo percentil é uma Nota mais alta para quem dá Notas altas. Sai com quantos vizinhos a sustentam e com o desvio entre eles [deviation, `deviation`], que diz quanto ela é incerta. Não é Fato nem Nota: é uma previsão, e o `evaluate` mede o erro dela contra as Notas retidas. A Sessão guarda a de cada filme da versão, e o Cartaz mostra a guardada, mesmo que os vizinhos mudem depois. É a Nota prevista calibrada; a de antes da Calibração [raw, `raw`] fica para o `evaluate`.
+A Nota que o motor espera que uma Pessoa dê a um filme, de 1 a 10 como a Nota guardada (a tela a escreve na Escala de nota, em âmbar, arredondada à meia estrela mais próxima, com "pra você"): o percentil médio dos vizinhos de gosto que viram o filme, lido de volta na Escala da Pessoa, de modo que o mesmo percentil é uma Nota mais alta para quem dá Notas altas. Sai com quantos vizinhos a sustentam e com o desvio entre eles [deviation, `deviation`], que diz quanto ela é incerta. Não é Fato nem Nota: é uma previsão, e o `evaluate` mede o erro dela contra as Notas retidas. A Sessão guarda a de cada filme da versão, e o Cartaz mostra a guardada, mesmo que os vizinhos mudem depois. É a Nota prevista calibrada; a de antes da Calibração [raw, `raw`] fica para o `evaluate`.
 _Evitar_: nota esperada, match
 
 **Confiança da Nota prevista** [prediction confidence, `confidence`]:
