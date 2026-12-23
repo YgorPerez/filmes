@@ -117,7 +117,9 @@ export function ExploreChips({
     (item) => item.on,
   )
   const start =
-    Object.entries(FACET_OF).find(([, key]) => key === returned)?.[0] ??
+    (returned === 'ordem'
+      ? 'sort'
+      : chrome.quick.find(({ id }) => QUICK_FACETS[id] === returned)?.id) ??
     highlight ??
     (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
   const reveal = (x: number) =>
