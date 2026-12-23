@@ -1413,6 +1413,7 @@ export {
   type HistoryPage,
   type HistorySource,
   type HistorySourceKind,
+  type SeenCounts,
 } from './social/history.ts'
 export { WRITEUP_MAX } from './people/watch.ts'
 export {

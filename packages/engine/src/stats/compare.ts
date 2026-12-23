@@ -17,7 +17,7 @@ import {
   type Weights,
 } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { filmSet, NOT_SHOW } from './film-set.ts'
+import { filmSet } from './film-set.ts'
 import {
   type StatsRanking,
   directors,
@@ -44,7 +44,7 @@ export interface CompareStatsRequest {
 export interface CompareSide {
   readonly person: string
   readonly name: string
-  /** Her Já vistos, each film once. */
+  /** Her Filmes vistos (#2959). */
   readonly films: number
   readonly ratings: StatsRatings
   readonly genres: StatsRanking
@@ -57,7 +57,7 @@ export interface CompareStats {
   readonly people: readonly [CompareSide, CompareSide]
   /** The fewest films both rated for a Compatibilidade. */
   readonly minShared: number
-  /** Films both have a Já visto of. */
+  /** Filmes vistos of both. */
   readonly bothSeen: number
   /** Films both rated. */
   readonly shared: number
@@ -71,14 +71,19 @@ export interface CompareStats {
   readonly disagreements: ReadonlyArray<CompatibilityFilm>
 }
 
-const BOTH_SEEN = `SELECT filme_id FROM ja_vistos WHERE pessoa = ?1 AND ${NOT_SHOW}
-  INTERSECT SELECT filme_id FROM ja_vistos WHERE pessoa = ?2`
+const inBoth = (a: readonly string[], b: readonly string[]) => {
+  const other = new Set(b)
+  return a.filter((film) => other.has(film)).length
+}
 
 const side = (
   db: Connection,
   person: Person,
   tuning: Weights['stats'],
-): Effect.Effect<CompareSide, SqliteError> =>
+): Effect.Effect<
+  { readonly seen: readonly string[]; readonly side: CompareSide },
+  SqliteError
+> =>
   Effect.flatMap(filmSet(db, person.slug, 'all'), (set) =>
     Effect.map(
       Effect.all({
@@ -88,10 +93,13 @@ const side = (
         directors: directors(db, set, tuning),
       }),
       (sections) => ({
-        person: person.slug,
-        name: person.name,
-        films: set.films.length,
-        ...sections,
+        seen: set.films,
+        side: {
+          person: person.slug,
+          name: person.name,
+          films: set.films.length,
+          ...sections,
+        },
       }),
     ),
   )
@@ -134,15 +142,14 @@ export const compareStats = (
         const shared = yield* sharedFilms(db, a.slug, scaleA, b.slug, scaleB)
         const pair = pairOf(b, shared, films)
         const counts = shared.length >= Math.max(1, minShared)
-        const seen = yield* db.all(BOTH_SEEN, a.slug, b.slug)
-        const sides = yield* Effect.all([
+        const [ofA, ofB] = yield* Effect.all([
           side(db, a, weights.stats),
           side(db, b, weights.stats),
         ])
         return {
-          people: sides,
+          people: [ofA.side, ofB.side] as const,
           minShared,
-          bothSeen: seen.length,
+          bothSeen: inBoth(ofA.seen, ofB.seen),
           shared: shared.length,
           agreement: counts ? pair.agreement : null,
           bothLoved: loved(

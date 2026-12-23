@@ -787,6 +787,10 @@ export const PERSON = {
   },
   seen: {
     title: 'Já vistos',
+    ownLead:
+      'A conta é de tudo o que você viu, como no Histórico. A lista abaixo traz só o que você disse que viu.',
+    lead: (name: string) =>
+      `A conta é de tudo o que ${name} viu. A lista abaixo traz só o que foi dito aqui.`,
     empty:
       'Nenhum filme visto sem Nota. Os que têm Nota já contam como vistos.',
     add: 'Acrescentar Já visto',
