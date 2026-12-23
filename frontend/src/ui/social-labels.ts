@@ -139,26 +139,13 @@ export const FEED = {
   rewatched: (name: string) => FEED_ITEM.watched(name, true),
   /** The day she watched, after "viu" (#1108). */
   on: (date: string) => `em ${date}`,
-  forgot: 'não lembra quando',
-  watchedMany: FEED_ITEM.watchedMany,
-  /** Where an import day came from, after its day. */
-  via: (source: string) => `pelo ${source}`,
-  sources: FEED_ITEM.sources,
-  otherSource: FEED_ITEM.otherSource,
-  /** The title of an import day: its first films. */
-  importTitle: (titles: readonly string[]) =>
-    titles.length <= 2
-      ? titles.join(' e ')
-      : `${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`,
-  seeFilms: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} filmes`,
+  forgot: FEED_ITEM.forgot,
   with: FEED_ITEM.with,
   newList: (name: string) => FEED_ITEM.list(name, true),
   changedList: (name: string) => FEED_ITEM.list(name, false),
   spoiler: SPOILER.show,
   films: FEED_ITEM.films,
   ranked: FEED_ITEM.ranked,
-  seeEntry: 'Curtir e comentar',
-  seeList: 'Ver a Lista',
   more: 'Carregar mais',
   loading: 'Carregando…',
   failed: 'Não deu para trazer mais.',
@@ -240,12 +227,13 @@ export const PROFILE = {
     of: 'Histórico de',
     private: 'Só você vê esta vez, e ninguém curte nem comenta.',
   },
-  /** An import day's page (#1747). */
-  importDay: {
+  /** The page of what she watched close together (#2960). */
+  watches: {
+    films: 'Filmes',
     private:
-      'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
-    /** The ones without a day, by the day they entered. */
-    entered: (date: string) => `sem dia, entraram em ${date}`,
+      'Só você vê estes filmes: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
+    wrote: 'com Resenha',
+    more: 'Mais filmes',
   },
 } as const
 

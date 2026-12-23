@@ -229,6 +229,7 @@ const SCREENS = [
   'posters.tsx',
 ]
 const MORE_SCREENS = [
+  'feed-block.tsx',
   'friends-screens.tsx',
   'last-session.tsx',
   'personal-lists.tsx',

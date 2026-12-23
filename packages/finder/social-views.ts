@@ -12,6 +12,8 @@ export type SocialPerson = { readonly handle: string; readonly name: string }
 export type SocialCounts = {
   readonly hearts: number
   readonly comments: number
+  /** Whether the reader hearted it; without it, it is hers. */
+  readonly hearted?: boolean
 }
 
 /** An admin hid it (Oculto): only its author and the admins see it, with this notice. */
@@ -83,7 +85,42 @@ export type FeedFilmView = {
   readonly year: number | null
 }
 
-/** One item of her Feed, with the poster of its film (of a Lista or an import day, the first one's) and its counts. */
+/** Who watched a Sessão's film with her, as the reader may know. */
+export type CompanyView = {
+  readonly named: readonly SocialPerson[]
+  readonly you: boolean
+  readonly others: number
+}
+
+/** What a block says of its films: what one Pessoa saw close together (#2960). */
+export type BlockHeadView = {
+  readonly id: string
+  readonly target: string
+  /** How many it has in all. */
+  readonly films: number
+  /** The first and the last day she watched; `null` when none says. */
+  readonly from: string | null
+  readonly to: string | null
+  /** The import they all came from. */
+  readonly source: string | null
+}
+
+export type BlockWatchView = WatchView & {
+  readonly poster: string | null
+  /** `null` out of a Sessão. */
+  readonly with: CompanyView | null
+}
+
+/** A page of a block's films. */
+export type BlockView = {
+  readonly author: SocialPerson
+  readonly block: BlockHeadView & {
+    readonly watches: readonly BlockWatchView[]
+    readonly next: string | null
+  }
+}
+
+/** One item of her Feed, with the poster of its film (of a Lista or a block, the first one's) and its counts. */
 export type FeedItemView = (
   | {
       readonly kind: 'watch'
@@ -91,15 +128,12 @@ export type FeedItemView = (
       readonly person: SocialPerson
       readonly watch: WatchView
     }
-  | {
-      readonly kind: 'imports'
+  | ({
+      readonly kind: 'block'
       readonly at: string
       readonly person: SocialPerson
-      readonly target: string
-      readonly source: { readonly kind: string }
-      readonly day: string | null
-      readonly watches: readonly WatchView[]
-    }
+      readonly watches: readonly BlockWatchView[]
+    } & BlockHeadView)
   | {
       readonly kind: 'list'
       readonly at: string
@@ -120,11 +154,7 @@ export type FeedItemView = (
       readonly at: string
       readonly person: SocialPerson
       readonly watch: WatchView
-      readonly with: {
-        readonly named: readonly SocialPerson[]
-        readonly you: boolean
-        readonly others: number
-      }
+      readonly with: CompanyView
     }
 ) & { readonly poster: string | null; readonly counts?: SocialCounts }
 
