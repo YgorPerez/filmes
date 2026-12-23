@@ -766,6 +766,38 @@ function Summary({ marks }: { marks: Marks }) {
   )
 }
 
+/** One marked film of the saga, with the scale of its Nota. */
+function SagaFilmRating({
+  film,
+  rating,
+  onRate,
+}: {
+  film: SagaFilmRow
+  rating: number | undefined
+  onRate: (rating: number) => void
+}) {
+  return (
+    <>
+      <SessionCover
+        poster={film.poster ?? null}
+        title={film.title}
+        sizes="160px"
+        load="eager"
+        className="w-40"
+      />
+      <p className="text-center text-row-title text-balance">{yearOf(film)}</p>
+      <div className="w-full">
+        <StarScale
+          label={SAGA_SHEET.rating(yearOf(film))}
+          showLabel={false}
+          value={rating ?? null}
+          onRate={onRate}
+        />
+      </div>
+    </>
+  )
+}
+
 /** Step 2: the marked films one at a time, each with the Escala de nota;
  * a Nota or "Pular" goes to the next, "Voltar um filme" to the one before
  * (#1559). After the last, the summary of what Gravar records. */
@@ -806,27 +838,14 @@ function RateStep({
         <p className="text-caption text-fg-2 tabular-nums">
           {SAGA_SHEET.position(at + 1, films.length)}
         </p>
-        <SessionCover
-          poster={film.poster ?? null}
-          title={film.title}
-          sizes="160px"
-          load="eager"
-          className="w-40"
+        <SagaFilmRating
+          film={film}
+          rating={marks.ratings[film.id]}
+          onRate={(n) => {
+            marks.rate(film.id, n)
+            onNext()
+          }}
         />
-        <p className="text-center text-row-title text-balance">
-          {yearOf(film)}
-        </p>
-        <div className="w-full">
-          <StarScale
-            label={SAGA_SHEET.rating(yearOf(film))}
-            showLabel={false}
-            value={marks.ratings[film.id] ?? null}
-            onRate={(n) => {
-              marks.rate(film.id, n)
-              onNext()
-            }}
-          />
-        </div>
         <div className="flex flex-wrap justify-center gap-2">
           {previous}
           <SagaPickerButton variant="quiet" onClick={onNext}>

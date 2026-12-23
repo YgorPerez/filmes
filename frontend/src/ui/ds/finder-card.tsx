@@ -100,6 +100,23 @@ function SeenSeal({ mark }: { mark: SeenMark }) {
   )
 }
 
+/** The Nota prevista, "★ 4,5 pra você", and how sure it is where the card
+ * has the room. */
+function Predicted({
+  rating,
+  confidence,
+}: {
+  rating: number
+  confidence?: string | null
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-1 font-semibold text-mark-ink">
+      <Stars rating={rating} predicted forYou className="whitespace-normal" />
+      <span className="hidden @min-[8rem]:inline">· {confidence}</span>
+    </span>
+  )
+}
+
 function CardCaption({
   title,
   heading,
@@ -140,15 +157,7 @@ function CardCaption({
           when && <span className="hidden @min-[6.9rem]:inline">{when}</span>
         )}
         {prediction !== undefined && (
-          <span className="flex flex-wrap items-center gap-x-1 font-semibold text-mark-ink">
-            <Stars
-              rating={prediction}
-              predicted
-              forYou
-              className="whitespace-normal"
-            />
-            <span className="hidden @min-[8rem]:inline">· {confidence}</span>
-          </span>
+          <Predicted rating={prediction} confidence={confidence} />
         )}
         {imdb && (
           <span
