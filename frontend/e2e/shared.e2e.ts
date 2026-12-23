@@ -779,7 +779,7 @@ async function checkPersonalApproval(
   expect(saved.showHistory).toBe(!visibility.showHistory)
   await page.goto('/meu-gosto/conta')
   const toggle = page.getByRole('switch', {
-    name: 'Mostrar meu Histórico no Perfil',
+    name: 'Mostrar meu Diário no Perfil',
   })
   await expect(toggle).toHaveAttribute(
     'aria-checked',

@@ -77,7 +77,7 @@ export const historyTool = defineTool({
     openWorldHint: false,
   },
   description:
-    'Lê o Histórico: cada vez que a Pessoa viu um filme ou série, de toda Fonte (o app, as Sessões e os imports), da mais ' +
+    'Lê o Diário: cada vez que a Pessoa viu um filme ou série, de toda Fonte (o app, as Sessões e os imports), da mais ' +
     `nova para a mais velha pelo dia em que viu, com "não lembro" no fim, ${HISTORY_PAGE_SIZE} por página. Cada vez traz ` +
     'o filme, o título, o dia (ou null), a Fonte, a Nota de 1 a 10, o que ela achou (text, com spoiler), a Reprise e a ' +
     'visibilidade; `next` é o cursor da página seguinte. `counts` diz quanto ela viu: filmes vistos (films), vezes ' +
@@ -596,7 +596,7 @@ const input = z.object({
     .boolean()
     .optional()
     .describe(
-      'seen, edit de Já visto: "só eu", só a própria Pessoa vê esta vez no Histórico',
+      'seen, edit de Já visto: "só eu", só a própria Pessoa vê esta vez no Diário',
     ),
   seenBefore: z
     .boolean()
@@ -968,7 +968,7 @@ export const personTool = defineTool({
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
     'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento", violent para "nada violento"). ' +
-    'seen: a Pessoa já viu o filme, uma vez no Histórico dela; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"); ' +
+    'seen: a Pessoa já viu o filme, uma vez no Diário dela; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"); ' +
     'watched é o dia em que viu (hoje sem ele, null quando ela não lembra), text o que achou (spoiler marca o spoiler), ' +
     'onlyMe é "só eu" e seenBefore "já tinha visto antes". ' +
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
@@ -1011,7 +1011,7 @@ export const statsTool = defineTool({
   },
   description:
     'As Estatísticas de uma Pessoa (`person`) ou de um grupo de Presentes (`people`), de sempre ou de um ano ' +
-    '(`period`). De uma Pessoa: os filmes dela (os do Histórico; num ano, as Assistidas daquele ano, com as Reprises), ' +
+    '(`period`). De uma Pessoa: os filmes dela (os do Diário; num ano, as Assistidas daquele ano, com as Reprises), ' +
     'em seções como `totals` (filmes, vezes em `viewings`, minutos, diretores, países), `ratings` (as Notas de 1 a 10), `decades`, ' +
     '`calendar` (por mês, semana, dia da semana, sequência de semanas), `genres`, `crew`, `crowd` (as Notas contra ' +
     'a do IMDb) e as que o motor tiver. De um grupo: as Sessões em que todos estiveram entre os Presentes, os Filmes ' +

@@ -1,4 +1,4 @@
-// The Histórico (#1743, map #1740) on the real engine fixture: a page of her watches with their posters, as each viewer sees
+// The Diário (#1743, map #1740) on the real engine fixture: a page of her watches with their posters, as each viewer sees
 // it, and the form route that edits and removes hers.
 import {
   makeEngine,
@@ -125,7 +125,7 @@ describe('historyPage', () => {
     })
   })
 
-  it('is empty for the others with "Mostrar meu Histórico no Perfil" off', async () => {
+  it('is empty for the others with "Mostrar meu Diário no Perfil" off', async () => {
     const fixture = useFixture()
     const { beto } = await withBeto(fixture)
     await fixture.ok(
@@ -163,7 +163,7 @@ describe('historyAction', () => {
       spoiler: 'sim',
       'so-eu': 'sim',
     })
-    expect(location).toBe('/historico?feito=editado')
+    expect(location).toBe('/diario?feito=editado')
     expect(page.items.find((i) => i.film === 'tt9000101')).toMatchObject({
       day: '2026-11-12',
       rating: 7,
@@ -190,7 +190,7 @@ describe('historyAction', () => {
       'nao-lembro': 'sim',
       revisto: 'sim',
     })
-    expect(edited.location).toBe('/historico?feito=editado')
+    expect(edited.location).toBe('/diario?feito=editado')
     expect(edited.page.items.find((i) => i.film === 'tt9000401')).toMatchObject(
       { day: null, rating: null, rewatch: true },
     )
@@ -200,7 +200,7 @@ describe('historyAction', () => {
       origem: 'app',
       id: entry.id,
     })
-    expect(removed.location).toBe('/historico?feito=apagado')
+    expect(removed.location).toBe('/diario?feito=apagado')
     expect(removed.page.items.map((i) => i.film)).toEqual(['tt9000101'])
   })
 
@@ -215,7 +215,7 @@ describe('historyAction', () => {
       origem: 'app',
       id: app.id,
     })
-    expect(location).toBe('/historico?feito=apagado')
+    expect(location).toBe('/diario?feito=apagado')
     expect(page.items.map((i) => i.film)).toEqual(['tt9000401'])
   })
 
@@ -246,7 +246,7 @@ describe('historyAction', () => {
       id: night.id,
       'so-eu': 'sim',
     })
-    expect(hidden.location).toBe('/historico?feito=editado')
+    expect(hidden.location).toBe('/diario?feito=editado')
     expect(hidden.page.items.find((i) => i.id === night.id)).toMatchObject({
       visibility: 'private',
     })
@@ -266,7 +266,7 @@ describe('historyAction', () => {
           id: night.id,
         })
       ).location,
-    ).toBe('/historico?erro=pedido')
+    ).toBe('/diario?erro=pedido')
   })
 
   it('refuses a day still to come, what is not hers and a form it never sends', async () => {
@@ -284,7 +284,7 @@ describe('historyAction', () => {
           dia: '21/11/2026',
         })
       ).location,
-    ).toBe('/historico?erro=pedido')
+    ).toBe('/diario?erro=pedido')
     expect(
       (
         await send(fixture, ana.owner, {
@@ -293,11 +293,11 @@ describe('historyAction', () => {
           id: entry.id,
         })
       ).location,
-    ).toBe('/historico?erro=alvo')
+    ).toBe('/diario?erro=alvo')
     expect(
       (await send(fixture, beto.owner, { acao: 'apagar', id: 'trakt' }))
         .location,
-    ).toBe('/historico?erro=pedido')
+    ).toBe('/diario?erro=pedido')
   })
 
   it('sends a Trakt watch’s day and Nota to Trakt, and says when Trakt did not take it', async () => {
@@ -325,14 +325,14 @@ describe('historyAction', () => {
       },
       trakt(['O Trakt de Beto recusou a conexão; reconecte o Trakt...']),
     )
-    expect(edited.location).toBe('/historico?feito=editado&aviso=reconectar')
+    expect(edited.location).toBe('/diario?feito=editado&aviso=reconectar')
     const removed = await send(
       fixture,
       beto.owner,
       { acao: 'apagar', origem: 'trakt', id: 'trakt:1a2b3c4d5e6f' },
       trakt(['A mudança ficou no Finder, mas o envio ao Trakt falhou.']),
     )
-    expect(removed.location).toBe('/historico?feito=apagado&aviso=trakt')
+    expect(removed.location).toBe('/diario?feito=apagado&aviso=trakt')
     expect(posts).toEqual([
       {
         owner: 'beto',
@@ -358,7 +358,7 @@ describe('historyAction', () => {
       origem: 'trakt',
       id: 'trakt:1a2b3c4d5e6f',
     })
-    expect(location).toMatch(/^\/historico\?erro=/)
+    expect(location).toMatch(/^\/diario\?erro=/)
   })
 
   it('sends a post with no Dono session to the login', async () => {

@@ -3,7 +3,7 @@
 
 export const YOU_ROWS = [
   { id: 'taste', label: 'Meu gosto' },
-  { id: 'history', label: 'Histórico' },
+  { id: 'history', label: 'Diário' },
   { id: 'lists', label: 'Listas' },
   { id: 'stats', label: 'Estatísticas' },
   { id: 'household', label: 'Casa' },

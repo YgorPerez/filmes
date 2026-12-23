@@ -614,10 +614,7 @@ export const watchBlock = (
     const item =
       watches.length === 0 ? undefined : (yield* blockItems(person)).get(id)
     if (item === undefined || !rule.canSee({ ...item, target }))
-      return yield* engineError(
-        'not_found',
-        `nenhum bloco do Histórico é '${id}'`,
-      )
+      return yield* engineError('not_found', `nenhum bloco do Diário é '${id}'`)
     const after =
       before === undefined
         ? watches

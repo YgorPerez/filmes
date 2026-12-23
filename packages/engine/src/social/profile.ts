@@ -906,8 +906,8 @@ export const setShowHistory = (
   Effect.map(
     changeVisibility(
       input,
-      `${input.show ? 'mostra' : 'esconde'} o Histórico`,
-      'só a própria Pessoa decide se mostra o Histórico',
+      `${input.show ? 'mostra' : 'esconde'} o Diário`,
+      'só a própria Pessoa decide se mostra o Diário',
     ),
     (result) => ({ ...result, show: input.show }),
   )
