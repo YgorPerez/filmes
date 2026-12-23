@@ -56,6 +56,15 @@ const STILL = 15
 /** What says she is moving the page herself. */
 const HERS = ['wheel', 'touchmove', 'keydown'] as const
 
+/** Whether `item` stands at `top`; scrolls there what is missing. */
+function broughtTo(item: Element | null | undefined, top: number) {
+  if (!item?.isConnected) return false
+  const off = item.getBoundingClientRect().top - top
+  if (Math.abs(off) < 1) return true
+  window.scrollBy(0, off)
+  return false
+}
+
 /** Scrolls until `find`'s element stands still at `top`: the rows over it are
  * measured as they are drawn. Her own scroll ends it. */
 export function holdPlace(find: () => Element | null | undefined, top: number) {
@@ -69,12 +78,7 @@ export function holdPlace(find: () => Element | null | undefined, top: number) {
     })
   const step = () => {
     if (hers.signal.aborted) return
-    const item = find()
-    const off = item?.isConnected
-      ? item.getBoundingClientRect().top - top
-      : undefined
-    if (off !== undefined && Math.abs(off) >= 1) window.scrollBy(0, off)
-    still = off !== undefined && Math.abs(off) < 1 ? still + 1 : 0
+    still = broughtTo(find(), top) ? still + 1 : 0
     if (still < STILL && left-- > 0) requestAnimationFrame(step)
     else hers.abort()
   }
