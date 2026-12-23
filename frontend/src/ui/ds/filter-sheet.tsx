@@ -236,6 +236,41 @@ export function ValueChip({
   )
 }
 
+/** Ver todos os N under a long group: opens the rest in place, or, with
+ * `onAll`, the group's own screen. */
+function AllButton({
+  group,
+  open,
+  className,
+  onToggle,
+  onAll,
+}: {
+  group: FilterGroup
+  open: boolean
+  className: string
+  onToggle: () => void
+  onAll?: () => void
+}) {
+  return (
+    <Button
+      variant="quiet"
+      className={className}
+      aria-expanded={onAll ? undefined : open}
+      onClick={onAll ?? onToggle}
+    >
+      {open
+        ? FILTER_SHEET.showFewer
+        : FILTER_SHEET.showAll(group.options.length)}
+      {onAll && (
+        <>
+          <span className="sr-only">, {group.title}</span>
+          <Icon name="chevronRight" size={16} />
+        </>
+      )}
+    </Button>
+  )
+}
+
 /** One group of the sheet: its title, its chips and its search. On its own
  * in Nova Sessão's Ajustar sheet (#1157). */
 export function FilterGroupSection({
@@ -279,23 +314,14 @@ export function FilterGroupSection({
       {group.note && <Notice className="mt-3">{group.note}</Notice>}
       <GroupSearch {...props} search={search} />
       {long && (
-        <Button
-          variant="quiet"
+        <AllButton
+          group={group}
+          open={all}
           // On its own row: the words line up with the options (#1462).
           className={cx('mt-2 -ml-2', rank === 'main' && '-mb-3')}
-          aria-expanded={onAll ? undefined : all}
-          onClick={onAll ?? (() => setAll(!all))}
-        >
-          {all
-            ? FILTER_SHEET.showFewer
-            : FILTER_SHEET.showAll(group.options.length)}
-          {onAll && (
-            <>
-              <span className="sr-only">, {group.title}</span>
-              <Icon name="chevronRight" size={16} />
-            </>
-          )}
-        </Button>
+          onToggle={() => setAll(!all)}
+          onAll={onAll}
+        />
       )}
     </section>
   )

@@ -390,45 +390,42 @@ function GalleryQuickFilters({
    * Rápidos (#2969). */
   everyFacet?: boolean
 }) {
+  const place = { go, hrefOf }
   const screenOf = (facet: string) =>
     everyFacet ? () => openFacet(facet) : undefined
   return (
     <>
       <QuickMenu
+        {...place}
         name={GALLERY.genre}
         choices={listOf(options, search, 'genres')}
         single={false}
-        go={go}
-        hrefOf={hrefOf}
         onPhone={() => openFacet('genres')}
       />
       <QuickMenu
+        {...place}
         name={GALLERY.decade}
         choices={listOf(options, search, 'decades')}
         single={false}
-        go={go}
-        hrefOf={hrefOf}
         onPhone={screenOf('decades')}
       />
       <QuickMenu
+        {...place}
         name={GALLERY.quickRating}
         choices={ratingChoices(search)}
         single
-        go={go}
-        hrefOf={hrefOf}
       />
       {marks && (
         <QuickMenu
+          {...place}
           name={GALLERY.services}
           choices={serviceChoices(options, search)}
           single={false}
-          go={go}
           foot={GALLERY.justWatch}
-          hrefOf={hrefOf}
           onPhone={screenOf('services')}
         />
       )}
-      {marks && <SeenToggle search={search} go={go} hrefOf={hrefOf} />}
+      {marks && <SeenToggle search={search} {...place} />}
     </>
   )
 }

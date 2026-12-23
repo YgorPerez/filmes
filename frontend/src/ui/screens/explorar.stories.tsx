@@ -98,6 +98,15 @@ export const Filters: StoryObj<typeof GalleryScreen> = {
       'aria-current',
       'true',
     )
+    // A menu opens over the sheet, once it is up, and leaves it open.
+    await Promise.all(dialog.getAnimations().map((move) => move.finished))
+    await userEvent.click(quick.getByRole('button', { name: 'Nota mínima' }))
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: '7 ou mais' }),
+    )
+    await waitFor(() =>
+      expect(quick.getByRole('button', { name: 'Nota 7+' })).toBeVisible(),
+    )
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Comédia' }),
     )

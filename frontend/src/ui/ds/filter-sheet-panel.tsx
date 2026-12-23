@@ -82,6 +82,36 @@ export type FilterSheetProps = FirstScreenProps & {
   upTo?: boolean
 }
 
+/** What scrolls: the first sections, and every other group with its chips
+ * under Mais filtros. */
+function SheetBody({
+  extra,
+  groups,
+  ...props
+}: Pick<
+  FilterSheetProps,
+  'groups' | 'filters' | 'onChange' | 'onFound' | 'extra' | 'quick' | 'more'
+>) {
+  const { quick: _, more: __, ...group } = props
+  return (
+    <FilterSections {...props} groups={groups}>
+      {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
+      <div className="divide-y divide-line">
+        {groups
+          .filter(({ main }) => !main)
+          .map((item) => (
+            <FilterGroupSection
+              key={item.id}
+              rank="sub"
+              group={item}
+              {...group}
+            />
+          ))}
+      </div>
+    </FilterSections>
+  )
+}
+
 export function FilterSheet({
   open,
   onClose,
@@ -128,29 +158,15 @@ export function FilterSheet({
         </SheetFoot>
       }
     >
-      <FilterSections
+      <SheetBody
         groups={groups}
         filters={filters}
         onChange={onChange}
+        onFound={onFound}
+        extra={extra}
         quick={quick}
         more={more}
-      >
-        {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
-        <div className="divide-y divide-line">
-          {groups
-            .filter((group) => !group.main)
-            .map((group) => (
-              <FilterGroupSection
-                key={group.id}
-                rank="sub"
-                group={group}
-                filters={filters}
-                onChange={onChange}
-                onFound={onFound}
-              />
-            ))}
-        </div>
-      </FilterSections>
+      />
     </Sheet>
   )
 }

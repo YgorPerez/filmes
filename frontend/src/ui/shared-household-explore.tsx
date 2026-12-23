@@ -506,6 +506,22 @@ function headerRow(
   }
 }
 
+/** The chips of what is on that is no list's value, the server's own words
+ * for the highest rated. */
+function casaChips(
+  applied: GallerySearch,
+  groups: readonly Group[],
+  alone: boolean,
+) {
+  const topRated = groups.find((group) => group.key === 'maior_nota')
+    ?.options[0]?.label
+  return otherChips(applied, 0, alone).map((chip) =>
+    chip.key === 'maior_nota' && topRated !== undefined
+      ? { ...chip, label: topRated }
+      : chip,
+  )
+}
+
 export function CasaExploreHead(props: ExploreHeadProps) {
   const { person, filters, page, open } = props
   const { groups, chrome } = page
@@ -513,7 +529,6 @@ export function CasaExploreHead(props: ExploreHeadProps) {
   const { search, count, apply } = casa
   const { named, learn } = useListGroups(person, groups, search)
   const alone = !filters.grupo
-  const topRated = groups.find((group) => group.key === 'maior_nota')
   return (
     <ListFilterControls
       applied={search}
@@ -541,21 +556,17 @@ export function CasaExploreHead(props: ExploreHeadProps) {
       onFound={learn}
       noun={nounOf(search)}
       on={filtersOn}
-      others={(applied) =>
-        otherChips(applied, 0, alone).map((chip) =>
-          chip.key === 'maior_nota' && topRated?.options[0]
-            ? { ...chip, label: topRated.options[0].label }
-            : chip,
-        )
-      }
+      others={(applied) => casaChips(applied, groups, alone)}
       more={moreOn}
       clear={unfiltered}
       quick={
         chrome &&
         ((draft, set, openFacet) => (
           <QuickChips
-            quick={quickOver(chrome.quick, draft, (group, value) =>
-              labelIn(named(galleryListState(draft)))(group, value),
+            quick={quickOver(
+              chrome.quick,
+              draft,
+              labelIn(named(galleryListState(draft))),
             )}
             hrefOf={casa.own.hrefOf}
             go={set}
