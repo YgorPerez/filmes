@@ -139,8 +139,10 @@ export const WebToTell: Story = {
     pendingOnly: true,
   },
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByRole('link', { name: /Cais/u, description: '' }),
-    ).toHaveAttribute('href', '/sessoes/2026-11-15-teo/contar')
+    const list = within(canvas.getByRole('list', { name: 'Para contar' }))
+    await expect(list.getAllByRole('link')[1]).toHaveAttribute(
+      'href',
+      '/sessoes/2026-11-15-teo/contar',
+    )
   },
 }
