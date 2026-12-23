@@ -43,6 +43,3 @@ export function Frame({
     </div>
   )
 }
-
-export const describedBy = (id: string, hint?: string, error?: string) =>
-  error ? `${id}-error` : hint ? `${id}-hint` : undefined

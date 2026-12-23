@@ -4,7 +4,8 @@ import {
   type Ref,
   type SelectHTMLAttributes,
 } from 'react'
-import { describedBy, Frame } from './field-frame'
+import { describedBy } from './described-by'
+import { Frame } from './field-frame'
 import { Icon, type IconName } from './icons'
 import { Input } from '../shadcn/input'
 import { NativeSelect, NativeSelectOption } from '../shadcn/native-select'

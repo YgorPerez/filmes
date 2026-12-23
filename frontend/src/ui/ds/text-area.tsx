@@ -1,6 +1,7 @@
 import { useId, type TextareaHTMLAttributes } from 'react'
 import { Textarea } from '../shadcn/textarea'
-import { describedBy, Frame } from './field-frame'
+import { describedBy } from './described-by'
+import { Frame } from './field-frame'
 
 /** A few lines of free text (#990): what she thinks of a film. */
 export function TextArea({
