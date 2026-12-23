@@ -488,32 +488,46 @@ function useEpisodeHistory(
       const count = counts.get(episode) ?? 1
       const question =
         count > 1 ? confirmEpisodes(viewer.name, count) : undefined
-      const actions = {
+      const act = {
         mark: () => void run({ episode, requestId: crypto.randomUUID() }),
         undo,
         retry: retry && (() => void run(retry)),
         refresh: () => void refresh(),
         saving: undefined,
-      }
+      }[state]
       return (at: MarkPlace) => (
-        <MarkAction
-          at={at}
-          state={state}
-          label={MARK_WORDS[state] + ', ' + code}
-          question={question}
-          onPress={() => {
-            if (state === 'mark' && question && !at.asking) {
-              at.ask(true)
-              return
-            }
-            at.ask(false)
-            stay()
-            actions[state]?.()
-          }}
-        />
+        <CasaMark {...{ at, state, code, question, act, stay }} />
       )
     },
   }
+}
+
+function CasaMark({
+  at,
+  state,
+  code,
+  question,
+  act,
+  stay,
+}: Pick<ComponentProps<typeof MarkAction>, 'at' | 'state' | 'question'> & {
+  code: string
+  act?: () => void
+  stay: () => void
+}) {
+  return (
+    <MarkAction
+      at={at}
+      state={state}
+      label={MARK_WORDS[state] + ', ' + code}
+      question={question}
+      onPress={() => {
+        if (state === 'mark' && question && !at.asking) return at.ask(true)
+        at.ask(false)
+        stay()
+        act?.()
+      }}
+    />
+  )
 }
 
 /** How the last change to the Histórico went, and what she can do of it. */

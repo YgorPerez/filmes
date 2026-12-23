@@ -5826,6 +5826,7 @@ test('an episode takes her own file from its sheet, before anything plays', asyn
     if (request.url().endsWith('/api/tv/resolver')) resolved.push('asked')
   })
   await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
   const more = page.getByRole('button', { name: /^Mais sobre T1E2 / })
   await reactHydrated(more)
   await more.click()
@@ -5842,7 +5843,11 @@ test('an episode takes her own file from its sheet, before anything plays', asyn
     .toBeGreaterThan(0)
   expect(resolved).toEqual([])
   // Another episode takes over: the file goes with its player.
-  await page.getByRole('button', { name: 'Reproduzir T1E1' }).click()
+  const seasons = page.getByRole('button', { name: /Escolher temporada/ })
+  await seasons.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await page.getByRole('button', { name: 'Reproduzir T2E1' }).click()
+  await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
   await expect(video).toHaveCount(0)
 })
 

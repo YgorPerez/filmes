@@ -76,31 +76,16 @@ export function EpisodeCard({
       else sheet.close()
     },
   })
-  const still = (start?: () => void) => (
-    <Picture
-      item={item}
-      settled={settled}
-      art={art}
-      fraction={fraction}
-      play={start}
-    />
-  )
   return (
     <li id={item.episode} tabIndex={-1} className={CARD}>
-      {play && player ? (
-        <Player
-          {...play}
-          still={still}
-          extras={extras}
-          outcome={outcome}
-          onSupplied={() => {
-            play.select()
-            sheet.close()
-          }}
-        />
-      ) : (
-        still(play?.select)
-      )}
+      <Scene
+        {...{ item, settled, art, fraction, play, extras, outcome }}
+        held={player}
+        onSupplied={() => {
+          play?.select()
+          sheet.close()
+        }}
+      />
       <CardText
         name={name}
         status={status}
@@ -162,24 +147,33 @@ function useSheet(opening: () => void) {
   }
 }
 
-function Player({
-  playing,
-  select,
-  still,
-  ...player
-}: EpisodePlay & {
-  still: (start: () => void) => ReactNode
+/** The picture, or the player in its place. */
+function Scene({
+  play,
+  held,
+  extras,
+  outcome,
+  onSupplied,
+  ...picture
+}: Omit<Parameters<typeof Picture>[0], 'play'> & {
+  play?: EpisodePlay
+  held: boolean
 } & Pick<
     Parameters<typeof FilmPlayer>[0],
     'extras' | 'outcome' | 'onSupplied'
   >) {
+  if (!play || !held) return <Picture {...picture} play={play?.select} />
+  const { playing, select, ...player } = play
   return (
     <FilmPlayer
       key={player.episode.episodeId}
       {...player}
+      {...{ extras, outcome, onSupplied }}
       idle={!playing}
       position={0}
-      still={(start) => still(playing ? start : select)}
+      still={(start) => (
+        <Picture {...picture} play={playing ? start : select} />
+      )}
     />
   )
 }

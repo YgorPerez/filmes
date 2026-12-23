@@ -6,7 +6,7 @@ import {
 } from '@filmes/finder/episode-marks'
 import { Button } from './ds/button'
 import { Icon } from './ds/icons'
-import { Sheet } from './ds/sheet'
+import { OptionsSheet } from './ds/card-menu'
 
 // An episode's ⋯ and its sheet (#2977, map #2937 D24): the whole synopsis,
 // Vi até aqui with its undo, the download and her own file. The ⋯ stands
@@ -58,12 +58,10 @@ export function EpisodeSheet({
   children: ReactNode
 }) {
   return (
-    <Sheet open={open} onClose={close} title={name}>
-      <div className="flex flex-col gap-3">
-        {synopsis && <p className="pb-1 text-body-m text-fg">{synopsis}</p>}
-        {children}
-      </div>
-    </Sheet>
+    <OptionsSheet open={open} onClose={close} title={name}>
+      {synopsis && <p className="pb-1 text-body-m text-fg">{synopsis}</p>}
+      {children}
+    </OptionsSheet>
   )
 }
 

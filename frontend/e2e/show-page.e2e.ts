@@ -170,6 +170,7 @@ test('confirming across seasons and undoing preserves earlier history', async ({
   await mark.click()
   await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
   await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeHidden()
   await expect(
     page.getByRole('button', { name: 'Desfazer Vi até aqui, T2E1' }),
   ).toBeVisible()

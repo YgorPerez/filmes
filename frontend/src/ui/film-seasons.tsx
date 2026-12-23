@@ -208,6 +208,33 @@ type PageEpisodeCardProps = {
   currentHousehold?: string
 }
 
+/** What marks her Histórico up to an episode, or takes that back. */
+function historyOf({
+  page,
+  episode,
+  undo,
+  markable,
+  ...mark
+}: Pick<
+  PageEpisodeCardProps,
+  'page' | 'episode' | 'undo' | 'markable' | 'stay' | 'count' | 'viewerName'
+>) {
+  const person = page.viewer?.person
+  if (!person || !(undo || markable)) return undefined
+  return (at: MarkPlace) =>
+    undo ? (
+      <UnmarkUpTo episode={episode} person={person} done={undo} at={at} />
+    ) : (
+      <MarkUpTo
+        {...mark}
+        episode={episode}
+        person={person}
+        page={page}
+        at={at}
+      />
+    )
+}
+
 /** One episode as the page draws it: what she may play, and what marks it. */
 function PageEpisodeCard({
   preview,
@@ -226,7 +253,15 @@ function PageEpisodeCard({
   advance,
   currentHousehold,
 }: PageEpisodeCardProps) {
-  const person = page.viewer?.person
+  const mark = historyOf({
+    page,
+    episode,
+    undo,
+    markable,
+    stay,
+    count,
+    viewerName,
+  })
   const player = playerOf(page, episode, preview.title, currentHousehold)
   return (
     <EpisodeCard
@@ -244,29 +279,7 @@ function PageEpisodeCard({
           advance: (id) => advance(id, player.household),
         }
       }
-      mark={
-        person && (undo || markable)
-          ? (at) =>
-              undo ? (
-                <UnmarkUpTo
-                  episode={episode}
-                  person={person}
-                  done={undo}
-                  at={at}
-                />
-              ) : (
-                <MarkUpTo
-                  viewerName={viewerName}
-                  count={count}
-                  episode={episode}
-                  person={person}
-                  page={page}
-                  at={at}
-                  stay={stay}
-                />
-              )
-          : undefined
-      }
+      mark={mark}
     />
   )
 }
@@ -296,6 +309,7 @@ function episodeMarking(
   page: FilmPage,
   watched: ReadonlySet<string>,
   done: ShowDone | undefined,
+  stay: () => void,
 ) {
   const next = page.viewer?.progress?.next
   const counts = episodeCounts(page.seasons, watched)
@@ -303,7 +317,8 @@ function episodeMarking(
   const after = next ? order.indexOf(next.episode) : -1
   const positions = new Map(order.map((id, i) => [id, i]))
   const marked = done?.kind === 'marked' ? done : undefined
-  const upTo = order.findLast((id) => marked?.episodes.includes(id))
+  const added = new Set(marked?.episodes)
+  const upTo = order.findLast((id) => added.has(id))
   return (episode: string) => {
     const place = positions.get(episode) ?? -1
     return {
@@ -312,6 +327,7 @@ function episodeMarking(
       next: after >= 0 && place === after,
       markable: counts.has(episode) && after >= 0 && place >= after,
       undo: episode === upTo ? marked : undefined,
+      stay,
     }
   }
 }
@@ -351,7 +367,7 @@ export function ShowSeasons({
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const browse = usePageSeason(page, show, resume)
-  const marking = episodeMarking(page, watched, done)
+  const marking = episodeMarking(page, watched, done, browse.stay)
   return (
     <section
       data-seasons={show.seasons}
@@ -394,7 +410,6 @@ export function ShowSeasons({
             currentHousehold={household}
             viewerName={viewerProgress?.name}
             {...marking(episode.episode)}
-            stay={browse.stay}
             page={page}
           />
         )}
