@@ -220,6 +220,14 @@ void test('Back never returns to the login or the picker once she is in', () => 
     // The login opens on Entrar com QR, where she left it.
     to: { ...login, from: 'pair' },
   })
+  // The TV opens on the pairing's QR (#3039): Back closes the app there, and
+  // leaves the password for it.
+  const pair = { kind: 'pair', qr: 'data:image/png;base64,' }
+  assert.deepEqual(backStep(pair, false), { step: 'system' })
+  assert.deepEqual(backStep({ ...login, back: pair }, false), {
+    step: 'show',
+    to: { ...pair, from: 'password' },
+  })
   for (const kind of ['login', 'profiles', 'pair'])
     assert.deepEqual(backStep({ kind: 'you', back: { kind } }, true), {
       step: 'return-home',

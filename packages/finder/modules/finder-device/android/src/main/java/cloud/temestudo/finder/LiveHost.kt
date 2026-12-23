@@ -153,7 +153,8 @@ internal class LiveHost(
                 remotes = Remote.list(frame)
                 tell(frame)
                 viewing?.receive(frame)
-                announce()
+                // The server starts a connection with nobody watching.
+                if (viewing != null) announce()
                 remote.phones(remotes.any { it.connected })
             }
             "remotes" -> {

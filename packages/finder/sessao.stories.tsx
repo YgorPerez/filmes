@@ -266,3 +266,13 @@ export const PhoneMarks = {
     await userEvent.click(half)
   },
 }
+
+/** Chamar's Código is nowhere on the page until it is asked for (#3039). */
+const asksCode = async ({ userEvent }: Play) => {
+  check(!document.body.innerHTML.includes(invite.code), 'The code was shown')
+  await userEvent.click(await button('Não consigo ler o QR'))
+  check(document.body.innerHTML.includes(invite.code), 'The code never came')
+}
+
+export const PhoneCode = { ...Phone, play: asksCode }
+export const TVCode = { ...TV, play: asksCode }

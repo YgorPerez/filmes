@@ -6,6 +6,7 @@ import {
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
+import { finderQrUrl } from '@filmes/finder/finder-qr'
 import {
   engineRun,
   addPerson,
@@ -714,6 +715,8 @@ test(
       })
     }).toPass({ timeout: 10000 })
     await snap(page, info, 'approve', panel)
+    // Before React has the form, the browser sends it and leaves the page.
+    await reactHydrated(panel.getByLabel('Código de administração'))
     await panel.getByLabel('Código de administração').fill('ADM-INVALID')
     await panel.getByRole('button', { name: 'Autorizar administração' }).click()
     await expect(panel.getByRole('alert')).toContainText('Código inválido')
@@ -729,6 +732,65 @@ test(
     expect((await post('exit', current.proof)).status()).toBe(200)
     expect((await post('open', current.proof)).status()).toBe(403)
     await checkPersonalApproval(page, info, tv.id, post)
+  },
+)
+
+test(
+  'the QR of an administration opens its approval through the Google login, and only the person approves',
+  { tag: '@layout' },
+  async ({ page, baseURL }, info) => {
+    const { household } = await engineRun((engine) =>
+      engine.run(
+        createHousehold({
+          name: 'Casa do QR ' + info.project.name,
+          members: [],
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    const tv = await engineRun((engine) =>
+      engine.run(pairTv(household, true), { owner: 'bruno' }),
+    )
+    const post = (action: string, proof?: string) =>
+      page.request.post('/api/tv/administrar', {
+        headers: { authorization: 'Bearer ' + tv.deviceToken },
+        data: { action, proof },
+      })
+    const started = (await (await post('start')).json()) as {
+      household: string
+      code: string
+      proof: string
+    }
+    const url = finderQrUrl(
+      {
+        kind: 'admin',
+        household: started.household,
+        device: tv.id,
+        code: started.code,
+      },
+      new URL(baseURL!).origin,
+    )
+    await page.goto(url)
+    await page.getByRole('link', { name: 'Entrar com Google' }).click()
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
+    const code = page.getByLabel('Código de administração')
+    await expect(code).toHaveValue(started.code)
+    await expect(code).toBeInViewport()
+    const answer = await page.request.get(url)
+    expect(answer.headers()['referrer-policy']).toBe('no-referrer')
+    expect(answer.headers()['cache-control']).toContain('no-store')
+    await snap(page, info, 'approval-qr')
+    // Opening the page approved nothing.
+    expect((await post('open', started.proof)).status()).toBe(403)
+    await reactHydrated(code)
+    await page.getByRole('button', { name: 'Autorizar administração' }).click()
+    await expect(notice(page)).toHaveText(
+      'Administração autorizada. Volte ao aparelho.',
+    )
+    expect(page.url()).not.toContain(started.code)
+    expect((await post('open', started.proof)).status()).toBe(200)
   },
 )
 

@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { usePathname, useRouter, useSegments } from 'expo-router'
 import {
+  approvalQr,
   device,
   network,
   openPlayer,
@@ -108,6 +109,29 @@ function homeResumeState() {
   }
 }
 
+/** Asks for the settings of the Casa, or of the profile `personal`: the
+ * code someone approves, and its QR (#3039). */
+async function startAdministration(id: string, personal?: string) {
+  const { code, path, household } = await network('administrar', {
+    action: 'start',
+    ...(personal && { personal }),
+  })
+  const approval = await approvalQr({
+    household,
+    device: id,
+    code,
+    ...(personal && { person: personal }),
+  })
+  return {
+    kind: 'administration' as const,
+    id,
+    personal,
+    code,
+    path,
+    approval,
+  }
+}
+
 /** Her screen, what she has chosen and every way from one page to another.
  * The pages take it whole, as `app`. */
 export function useApp() {
@@ -121,7 +145,7 @@ export function useApp() {
     interrupt,
     reread,
     afterDownload,
-  } = useScreen()
+  } = useScreen(device.television ? client.entrance : undefined)
   // The Casa was refused while she saw kept pages: start over, as a launch.
   const [lastShelf] = useState(lastShelfMemory)
   const restart = useCallback(() => {
@@ -159,17 +183,24 @@ export function useApp() {
   const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
   useEffect(() => {
     if (!recovery) return
-    void recovery.then((result) =>
+    let left = false
+    void recovery.then((result) => {
+      if (result.kind === 'refused') {
+        if (!left) void open(async () => ({ kind: 'login' }))
+        return
+      }
       setScreen((current) => {
         if (current.kind !== 'shelf' || current.recovery !== recovery)
           return current
-        if (result.kind === 'refused') return { kind: 'login' }
         return result.kind === 'ready'
           ? { ...current, recovery: undefined, shelf: result.shelf }
           : { ...current, recovery: undefined, failedShelves: true }
-      }),
-    )
-  }, [recovery, setScreen])
+      })
+    })
+    return () => {
+      left = true
+    }
+  }, [recovery, setScreen, open])
   const [viewingRevision, setViewingRevision] = useState(0)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
@@ -485,7 +516,6 @@ export function useApp() {
   }, [screen, open, setScreen])
   // The pairing screen asks every few seconds whether the Dono approved it,
   // and again when the phone comes back from the browser (#2099).
-  const pairing = useRef<ReturnType<typeof pairingWatch>>(undefined)
   useEffect(() => {
     if (screen.kind !== 'pair') return
     const watch = pairingWatch(screen, client.resume, (next) => {
@@ -495,7 +525,8 @@ export function useApp() {
         })
       else setScreen((current) => (current === screen ? next : current))
     })
-    pairing.current = watch
+    // A QR she comes back to may have ended meanwhile (#3039).
+    void watch.check()
     const timer = setInterval(() => void watch.check(), 5000)
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void watch.check()
@@ -506,7 +537,6 @@ export function useApp() {
       subscription.remove()
     }
   }, [screen, setScreen, target, open, launchPhone])
-  const checkPairing = () => void pairing.current?.check()
   /** `menu`: the Você she came from, which Back returns to (#2955). */
   async function library(person: string, name: string, menu?: Menu) {
     await open(
@@ -557,11 +587,7 @@ export function useApp() {
           if (next.kind !== 'profiles' || !next.id) return next
           if (!next.profiles.some((p) => p.person === person))
             return { kind: 'accounts', id: next.id, profiles: next.profiles }
-          const { code } = await network('administrar', {
-            action: 'start',
-            personal: person,
-          })
-          return { kind: 'administration', id: next.id, personal: person, code }
+          return startAdministration(next.id, person)
         }),
     )
     return () => listener.remove()
@@ -581,29 +607,16 @@ export function useApp() {
               const next = await home()
               if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
                 return next
-              const { code, path } = await network('administrar', {
-                action: 'start',
-              })
-              return { kind: 'administration', id: next.id, code, path }
+              return startAdministration(next.id)
             }),
     )
     return () => listener.remove()
   }, [open, askTerms])
   function administer(id: string, personal?: string, menu?: Menu) {
-    void open(async () => {
-      const { code, path } = await network('administrar', {
-        action: 'start',
-        ...(personal && { personal }),
-      })
-      return {
-        kind: 'administration',
-        id,
-        personal,
-        code,
-        path,
-        menu,
-      }
-    })
+    void open(async () => ({
+      ...(await startAdministration(id, personal)),
+      menu,
+    }))
   }
   function shortcut(from: Menu, kind: Shortcut) {
     const person = from.back?.chooser.person
@@ -1015,7 +1028,6 @@ export function useApp() {
     back,
     cardWidth,
     changeGroup,
-    checkPairing,
     clearShelves,
     column,
     discoverFilms,

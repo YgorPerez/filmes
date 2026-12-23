@@ -2,6 +2,7 @@
 // server through it and the pages kept on it.
 import { downloadReceiver, finderClient } from './client'
 import { FinderDevice } from './device'
+import { finderQrUrl } from './finder-qr'
 import { pendingLinks } from './handoff'
 import { keptAnswer } from './loading'
 import { devicePageStore, authorizedPages } from './page-cache'
@@ -78,5 +79,21 @@ export const homeSessions = (person: string, own: boolean) =>
 /** The TV's QR of a page of the site (#2173), drawn natively. */
 export const siteQr = async (path: SitePath) =>
   (await network('site-qr', { path })) as { url: string; qr: string }
+/** The QR of the site's page where someone approves this device's
+ * administration (#3039); none, and the code alone does. */
+export async function approvalQr(approval: {
+  household: string
+  device: string
+  code: string
+  person?: string
+}) {
+  try {
+    const url = finderQrUrl({ kind: 'admin', ...approval }, device.origin)
+    const { qr } = (await network('qr', { url })) as { qr: string }
+    return { url, qr }
+  } catch {
+    return undefined
+  }
+}
 
 export const home = device.television ? client.home : client.onlinePhone

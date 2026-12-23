@@ -271,6 +271,95 @@ await test('returning after expiry offers a fresh challenge', async () => {
   assert.equal(next.code, 'BCDEFGHJ')
 })
 
+/** A TV before its Casa: each QR is a new code, spent by `approve` or
+ * `expire`. */
+function unpairedTv() {
+  let asked = 0
+  let signedIn = false
+  let state: 'pending' | 'expired' | 'busy' = 'pending'
+  const client = finderClient(async (action) => {
+    if (action === 'codigo') {
+      if (state === 'busy')
+        throw Object.assign(new Error(), { code: 'offline' })
+      const code = 'ABCDEFGH'[asked]!.repeat(8)
+      asked++
+      state = 'pending'
+      return { code, url: 'https://finder.example/tv?codigo=' + code, qr: code }
+    }
+    if (action === 'token' && state === 'pending') return { status: 'pending' }
+    if (action === 'entrar') {
+      signedIn = true
+      return {}
+    }
+    if (action === 'perfis' && signedIn)
+      return { household: 'casa-do-bruno', profiles: [] }
+    throw Object.assign(new Error('Pair this device'), { code: 'pair' })
+  })
+  return {
+    client,
+    asked: () => asked,
+    set: (next: typeof state) => (state = next),
+    leave: () => (signedIn = false),
+  }
+}
+
+await test('the TV opens on its QR and keeps the same one until it expires', async () => {
+  const tv = unpairedTv()
+  const first = await tv.client.entrance({ kind: 'login' })
+  assert.equal(first.kind, 'pair')
+  // Back from the password, from Downloads, or a page drawn again.
+  assert.deepEqual(await tv.client.entrance({ kind: 'login' }), first)
+  assert.deepEqual(await tv.client.challenge(), first)
+  assert.deepEqual(await tv.client.resume(first), first)
+  assert.equal(tv.asked(), 1)
+  tv.set('expired')
+  const second = await tv.client.resume(first)
+  assert.equal(second.kind, 'pair')
+  assert.notDeepEqual(second, first)
+  assert.deepEqual(await tv.client.challenge(), second)
+  assert.equal(tv.asked(), 2)
+})
+
+await test('two ways in at once ask for one QR', async () => {
+  const tv = unpairedTv()
+  const [one, two] = await Promise.all([
+    tv.client.entrance({ kind: 'login' }),
+    tv.client.entrance({ kind: 'login' }),
+  ])
+  assert.deepEqual(one, two)
+  assert.equal(tv.asked(), 1)
+})
+
+await test('without a QR the TV still opens on the password, and says so', async () => {
+  const tv = unpairedTv()
+  tv.set('busy')
+  assert.deepEqual(await tv.client.entrance({ kind: 'login' }), {
+    kind: 'login',
+    from: 'pair',
+    noQr: true,
+  })
+  // A later try is not stuck on the failure.
+  tv.set('pending')
+  assert.equal((await tv.client.challenge()).kind, 'pair')
+})
+
+await test('a refused password stays on the form, and Downloads goes back to the QR', async () => {
+  const tv = unpairedTv()
+  const refused = { kind: 'login', refused: true } as const
+  assert.deepEqual(await tv.client.entrance(refused), refused)
+  const back = await tv.client.entrance({ kind: 'login', from: 'downloads' })
+  assert.equal(back.kind === 'pair' && back.from, 'downloads')
+})
+
+await test('a QR is not offered again after the TV entered by the password', async () => {
+  const tv = unpairedTv()
+  await tv.client.challenge()
+  await tv.client.signIn('sala-azul', 'uma senha comprida')
+  tv.leave()
+  await tv.client.entrance({ kind: 'login' })
+  assert.equal(tv.asked(), 2)
+})
+
 await test('a download says Continuar for the film or the episode she left halfway (#2885)', () => {
   const unfinished = [
     { id: 'tt9000101', title: 'O Farol de Areia', position: 60000 },

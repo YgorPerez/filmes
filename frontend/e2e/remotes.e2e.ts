@@ -24,7 +24,6 @@ import {
   loginAsBruno,
   snap,
   test,
-  reactHydrated,
 } from './support'
 
 test.describe.configure({ mode: 'default' })
@@ -324,7 +323,6 @@ test('the QR read by the camera of a phone offers the app, and connects nothing 
   await expect(
     page.getByRole('link', { name: 'Abrir no Finder' }),
   ).toHaveAttribute('href', 'finder://controle?codigo=ABCDEFGH')
-  await reactHydrated(page.getByRole('link', { name: 'Abrir no Finder' }))
   await snap(page, info, 'controle')
   await page.goto('/controle?codigo=outra-coisa')
   await expect(page.getByRole('link', { name: 'Abrir no Finder' })).toHaveCount(

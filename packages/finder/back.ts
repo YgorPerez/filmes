@@ -35,6 +35,8 @@ export type BackScreen = {
   menu?: unknown
   /** Ajustes, over Você (#2972). */
   settings?: true
+  /** The pairing's QR: only the TV has one (#3039). */
+  qr?: string
 }
 
 export type BackStep<S> =
@@ -107,7 +109,13 @@ function nextStep<S extends BackScreen>(
     case 'remote':
       return show(screen.back)
     case 'pair':
-      return show({ kind: 'login', from: 'pair' })
+      return screen.qr
+        ? { step: 'system' }
+        : show({ kind: 'login', from: 'pair' })
+    case 'login':
+      return screen.back
+        ? show({ ...screen.back, from: 'password' })
+        : { step: 'system' }
     case 'you':
     case 'friends':
     case 'connect':
