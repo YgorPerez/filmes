@@ -29,9 +29,6 @@ import { pendingShape } from '#/ui/page-pending'
 // that does not exist (#485).
 export const Route = createFileRoute('/_owner/casas/$casa/')({
   validateSearch: (search: Record<string, unknown>) => ({
-    // The approval's own keys, as they came: `approvalRequest` checks them
-    // outside the entry chunk, where this runs.
-    ...(search as ApprovalSearch),
     ...householdSearch(search),
     ano: searchYear(search.ano) ?? undefined,
     ...householdDefaultsSearch(search),
@@ -75,6 +72,10 @@ function HouseholdRoute() {
     'colecao-erro': collectionRefusal,
     lista,
   } = search
+  // The router also gives the keys `validateSearch` does not list, as they
+  // came. The approval's stay out of it, which runs in every page's entry
+  // chunk: `approvalRequest` checks them.
+  const asked = search as ApprovalSearch
   const { owner } = Route.useRouteContext()
   const { household, choices, collection, list, stats, shows } =
     Route.useLoaderData()
@@ -92,7 +93,7 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
-      approval={approvalRequest(search)}
+      approval={approvalRequest(asked)}
       defaults={{
         choices,
         saved: padroes === 'salvos',

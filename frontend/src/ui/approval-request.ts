@@ -6,8 +6,8 @@ export type ApprovalRequest = {
   readonly person?: string
 }
 
-/** The query of a device's QR, as the router read it: a value of digits
- * alone is a number. */
+/** The query of a device's QR, as the router read it. The server quotes a
+ * value that reads as a number (`platform/approval-address.ts`). */
 export type ApprovalSearch = Partial<
   Record<'aparelho' | 'aprovar' | 'perfil', string | number>
 >
