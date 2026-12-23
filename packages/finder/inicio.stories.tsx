@@ -8,6 +8,8 @@ import type { ShelfData } from './client'
 import { deviceDestinations } from './navigation'
 import { PageSkeleton } from './page-skeleton'
 import type { Film } from './screens'
+import { evenCards } from './story-cards'
+import { FULL_SHELF } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
@@ -212,7 +214,7 @@ const LONG: ShelfData = {
   },
 }
 
-/** The long title clamps at two lines and no row grows with it: the gap
+/** The long title is cut at one line (#2940) and no row grows with it: the gap
  * between any two rows is the section's (#2938). */
 function keepsTheGap({ canvasElement }: { canvasElement: HTMLElement }) {
   const leaves = [...canvasElement.querySelectorAll<HTMLElement>('*')].filter(
@@ -222,8 +224,8 @@ function keepsTheGap({ canvasElement }: { canvasElement: HTMLElement }) {
   const caption = leaves
     .filter((node) => node.textContent === LONG_TITLE)
     .at(-1)
-  if (!caption || caption.clientHeight > 40)
-    throw new Error('The long title takes more than two lines')
+  if (!caption || caption.clientHeight > 20)
+    throw new Error('The long title takes more than one line')
   const rows = [...canvasElement.querySelectorAll('[role="heading"], h2')]
     .filter((title) =>
       ['Para você', 'Para uma noite leve', 'Da sua lista'].includes(
@@ -249,6 +251,33 @@ export const TVLongTitle = {
   ...tv,
   render: () => <Inicio television shelf={LONG} />,
   play: keepsTheGap,
+}
+
+/** A row of every kind of card a shelf can hold (#2940). */
+const FULL: ShelfData = {
+  ...SHELF,
+  unfinished: [],
+  home: {
+    shelves: [
+      { slug: 'para-voce', title: 'Para você', films: [...FULL_SHELF] },
+      { slug: 'leve', title: 'Leve', films: [...FULL_SHELF].reverse() },
+    ],
+  },
+}
+
+const cardsAreEven = ({ canvasElement }: Room) =>
+  evenCards(canvasElement, '[data-testid^="poster/0/"]')
+
+export const PhoneFullShelf = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={FULL} />,
+  play: cardsAreEven,
+}
+
+export const TVFullShelf = {
+  ...tv,
+  render: () => <Inicio television shelf={FULL} />,
+  play: cardsAreEven,
 }
 
 /** The hero alone: the first of Para você changed, and nothing half seen. */

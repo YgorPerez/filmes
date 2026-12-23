@@ -681,7 +681,7 @@ function NominateRows({
 
 // A poster of the Galeria (#556, #562, redrawn in #992): the one title
 // card (`FinderCard`, #2718) that opens the film's page (`/filme/<id>`),
-// with the "Já vi" seal and her Nota, and Início's ⋯ menu over its corner
+// with the "Já vi" seal and her Nota, and Início's ⋯ menu beside its title
 // (`CardMenu`) in place of the row of icons it had under it. The menu
 // holds "Já vi", which opens the 1–10 strip (`Sheet`, at the foot of the
 // screen), "Desfazer" for what she has just said, "Quero ver" (#566) and
@@ -872,6 +872,7 @@ function GalleryPosterLink({
       className={CARD_LINK}
     >
       <FinderCard
+        menu
         film={card}
         priority={n === 1}
         sizes={GALLERY_SIZES}

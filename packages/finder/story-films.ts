@@ -41,3 +41,33 @@ export const FILMS: readonly Film[] = [
     progress: 0.3,
   },
 ]
+
+/** A full shelf (#2940): short and long titles, with and without a Nota
+ * prevista, an IMDb rating, a year, a Já vi, an episode and progress. */
+export const FULL_SHELF: readonly Film[] = [
+  FILMS[0]!,
+  {
+    id: 'tt9000602',
+    title: 'Aquele Querido Mês de Agosto em que Ninguém Voltou para Casa',
+    year: 1998,
+    runtimeMinutes: 147,
+    poster: milagres,
+    predicted: { value: 7.8, confidence: 0.6 },
+    imdbRating: 7.1,
+    position: 40 * 60000,
+    lengthMs: 147 * 60000,
+  },
+  FILMS[2]!,
+  FILMS[3]!,
+  { id: 'tt9000603', title: 'Ó', poster: farol, seen: 'seen', year: 2024 },
+  { id: 'tt9000604', title: 'Sem ano nem nota ainda', poster: milagres },
+  {
+    id: 'tt9000605',
+    title: 'Otorrinolaringologistas',
+    year: 1974,
+    poster: farol,
+    seen: 9,
+    predicted: { value: 10, confidence: 0.9 },
+    imdbRating: 10,
+  },
+]

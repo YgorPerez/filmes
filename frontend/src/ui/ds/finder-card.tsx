@@ -1,3 +1,4 @@
+import { STAR_SCALE } from '@filmes/finder/stars'
 import { cardInfo, type SeenMark } from '@filmes/finder/title-card'
 import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
@@ -19,6 +20,8 @@ type FinderCardProps = {
   heading?: 'h2' | 'h3'
   sizes?: string
   open?: boolean
+  /** A `CardMenu` stands beside the title: leaves it the room. */
+  menu?: boolean
   release?: ReleaseCaption
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
@@ -27,8 +30,7 @@ type FinderCardProps = {
 
 /** The Finder's one title card (#1973), on every screen since #2718: the poster with her Já vi (#2151),
  * a thin bar along its bottom edge for what she saw and the episode tag of
- * a series, then the title and the year with the Nota prevista in stars (#2964) and the IMDb
- * rating. The link around it carries the
+ * a series, then the caption (#2940). The link around it carries the
  * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
 export function FinderCard({
@@ -38,6 +40,7 @@ export function FinderCard({
   heading,
   sizes,
   open,
+  menu = false,
   release,
   seal,
 }: FinderCardProps) {
@@ -77,6 +80,8 @@ export function FinderCard({
       {caption && (
         <CardCaption
           title={film.title}
+          year={film.year}
+          menu={menu}
           heading={heading}
           facts={facts}
           release={release}
@@ -100,78 +105,66 @@ function SeenSeal({ mark }: { mark: SeenMark }) {
   )
 }
 
-/** The Nota prevista, "★ 4,5 pra você", and how sure it is where the card
- * has the room. */
-function Predicted({
-  rating,
-  confidence,
-}: {
-  rating: number
-  confidence?: string | null
-}) {
-  return (
-    <span className="flex flex-wrap items-center gap-x-1 font-semibold text-mark-ink">
-      <Stars rating={rating} predicted forYou className="whitespace-normal" />
-      <span className="hidden @min-[8rem]:inline">· {confidence}</span>
-    </span>
-  )
-}
-
+/** The title on one line, then the year and one score (#2940): the Nota
+ * prevista, or the IMDb rating where there is none. Both lines are there on
+ * every card, so a shelf keeps one height. A narrow card leaves "pra você"
+ * out, and the narrowest the year; a score that still does not fit drops off
+ * the line whole. */
 function CardCaption({
   title,
+  year,
   heading,
   facts,
   release,
+  menu,
 }: {
   title: string
+  year?: number | null
   heading?: 'h2' | 'h3'
   release?: ReleaseCaption
   facts: ReturnType<typeof cardInfo>
+  menu: boolean
 }) {
   const Title = heading ?? 'span'
-  const { when, prediction, confidence, imdb } = facts
+  const { prediction, imdb } = facts
   return (
-    <>
+    <div className="flex flex-col gap-0.5">
       <Title
         aria-hidden={Title === 'span'}
-        className="text-title-s font-semibold leading-tight text-fg line-clamp-2 wrap-anywhere"
+        className={cx(
+          'truncate text-title-s font-semibold leading-tight text-fg',
+          menu && 'pr-6',
+        )}
       >
         {title}
       </Title>
-      {release?.originalTitle && (
-        <span
-          aria-hidden="true"
-          className="line-clamp-2 text-caption text-fg-2"
-        >
-          {release.originalTitle}
-        </span>
-      )}
       <span
         aria-hidden="true"
         data-card-fact
-        className="flex flex-wrap gap-x-1.5 text-caption leading-snug text-fg-2 tabular-nums wrap-anywhere"
+        className="flex h-[1lh] flex-wrap gap-x-2 overflow-hidden text-caption text-fg-2 tabular-nums"
       >
         {release ? (
           <span>{release.date}</span>
         ) : (
-          when && <span className="hidden @min-[6.9rem]:inline">{when}</span>
+          year && <span className="hidden @min-[5.25rem]:inline">{year}</span>
         )}
-        {prediction !== undefined && (
-          <Predicted rating={prediction} confidence={confidence} />
-        )}
-        {imdb && (
-          <span
-            className={
-              prediction === undefined
-                ? undefined
-                : 'hidden @min-[4.9rem]:inline'
-            }
-          >
-            {imdb}
+        {prediction === undefined ? (
+          imdb && <span>{imdb}</span>
+        ) : (
+          <span className="inline-flex gap-1 font-semibold text-mark-ink">
+            <Stars rating={prediction} predicted />
+            <span className="hidden @min-[8.5rem]:inline">
+              {STAR_SCALE.forYou}
+            </span>
           </span>
         )}
       </span>
-    </>
+      {release?.originalTitle && (
+        <span aria-hidden="true" className="truncate text-caption text-fg-2">
+          {release.originalTitle}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -180,8 +173,10 @@ export function FinderCardSkeleton({ className }: { className?: string }) {
   return (
     <div aria-hidden="true" className={cx('flex flex-col gap-1.5', className)}>
       <Skeleton shape="md" className="aspect-[2/3]" />
-      <SkeletonText width="85%" className="text-title-s" />
-      <SkeletonText width="55%" className="text-caption" />
+      <div className="flex flex-col gap-0.5">
+        <SkeletonText width="85%" className="text-title-s" />
+        <SkeletonText width="55%" className="text-caption" />
+      </div>
     </div>
   )
 }

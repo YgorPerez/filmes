@@ -389,11 +389,11 @@ O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero
 
 ### Card do Finder e menu de opções
 
-O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda com a Nota prevista e a Confiança conforme o espaço. O `CardMenu` de `card-menu.tsx` fica ao lado do link, sobre o canto superior direito da capa. Abre um painel sob o ⋯ (o `Popover`, #2745) com o nome do filme, Assistir quando dá para ver (o veludo do painel, com o ícone), Ver detalhes e as ações da fileira.
+O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` é irmão do link, na legenda ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card ao lado de um `CardMenu` recebe `menu`, que guarda o lugar dos pontos no título; quem envolve os dois é `relative`. Na TV, o alvo passa um pouco do pé do card: é assim que o controle o acha ao descer. Abre um painel sob o ⋯ (o `Popover`, #2745) com o nome do filme, Assistir quando dá para ver (o veludo do painel, com o ícone), Ver detalhes e as ações da fileira.
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
-A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título em até duas linhas (o resto é cortado, e o leitor de tela ouve o nome inteiro), o ano e a duração, e a nota prevista em estrela, "★ 4,5 pra você", em mark-ink, com a confiança depois quando cabe (o leitor de tela ouve a frase inteira). O Já vi fica no pé da capa, num selo de 28px no tom da página, no corpo de **title-s**: a nota dela com a estrela em veludo ("★ 4,5") ou, sem nota, o ✓ (#2964). O selo âmbar no canto ("Escolha do app") é opcional.
+A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre a capa ficam só os selos. A legenda são sempre duas linhas, para toda fileira ter uma altura só (#2940): o título, cortado em uma, e o ano com uma nota, a prevista em mark-ink ("★ 4,5 pra você") ou, sem ela, a do IMDb. Num card estreito sai o "pra você" e, no mais estreito, o ano. O leitor de tela ouve o nome inteiro, a duração, as duas notas e a confiança. O Já vi fica no pé da capa, num selo de 28px no tom da página, no corpo de **title-s**: a nota dela com a estrela em veludo ("★ 4,5") ou, sem nota, o ✓ (#2964). O selo âmbar no canto ("Escolha do app") é opcional.
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
@@ -411,7 +411,7 @@ Uma fileira com título de cards que rola de lado, três e um pedaço no celular
 
 ### Continuar assistindo: `continue-row.tsx`
 
-A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o ⋯ no canto da capa, sempre à vista, sobre um círculo do tom da página: o `CardMenu`, com a ação extra "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
+A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o `CardMenu`, com a ação extra "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
 
 ### Mais da lista: `virtual-grid.tsx`
 
