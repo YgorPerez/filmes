@@ -599,10 +599,9 @@ test('a downloaded episode gets authorized navigation without a streaming URL', 
   expect((await navigation('vera')).ok).toBe(false)
 })
 
-test('Finder casting offers the same safe episodes on phone and web and skips another Casa for Next', async () => {
+test('Finder casting offers the phone only safe episodes and skips another Casa for Next', async () => {
   const f = useFixture()
   const { api, deviceToken } = await pairedDevice(f)
-  const { post } = personalPlayback(f)
   const film = 'tt9050703'
   const first = { film, season: 1, episode: 1 }
   const target = { household: tvCasa, attendees: ['bruno'] }
@@ -620,18 +619,13 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
     code: 'T2E1',
     title: 'Linha Nova',
   }
-  for (const response of [
-    await phone(['bruno']),
-    await post('transmitir', target),
-  ]) {
-    const titles = (await response.json()) as unknown[]
-    expect(titles).toHaveLength(2)
-    expect(titles[1]).toEqual({
-      film,
-      title: 'Estação Norte',
-      item: nextEpisode,
-    })
-  }
+  const titles = (await (await phone(['bruno'])).json()) as unknown[]
+  expect(titles).toHaveLength(2)
+  expect(titles[1]).toEqual({
+    film,
+    title: 'Estação Norte',
+    item: nextEpisode,
+  })
   expect((await phone(['vera'])).ok).toBe(false)
   const body = { ...target, ...first, episodeId: 'tt9050731', successor: true }
   const resolved = await api('resolver', deviceToken, body)

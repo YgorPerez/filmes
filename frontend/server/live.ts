@@ -16,7 +16,8 @@ import {
 // Two kinds of TV share this socket (ADR 0014, "Live controls"). An app from
 // before #3035 connects with `host` for one viewing and approves each sender.
 // Since then the TV connects with `open` while Finder is on its screen, and a
-// phone it remembers takes the control with no approval.
+// phone it remembers takes the control with no approval. A browser signed in
+// to the site is one more of those phones (#3040), with an id of its login.
 
 type Peer = {
   id: string
@@ -54,12 +55,13 @@ type TvRemotes = {
   members: string[]
   remotes: SavedRemote[]
 }
-/** A phone's connection, for as long as its app is open. */
+/** A phone's connection, for as long as its app is open, or the one of the
+ * site's remote. */
 type Phone = {
   peer: Peer
   household: string
   person: string
-  /** Its device id, which the TVs remember. */
+  /** What the TVs remember: its device id, or the browser's. */
   id: string
   /** The last list of TVs it was told. */
   told?: string
@@ -71,7 +73,7 @@ type Controller = {
   approved: boolean
   active: number
   nonce?: string
-  /** The phone's device id, on a TV that remembers it. */
+  /** The phone's or the browser's id, on a TV that remembers it. */
   remote?: string
 }
 const hosts = new Map<string, Viewing>()
@@ -168,15 +170,8 @@ function validDevice(
   )
 }
 
-async function member(peer: Peer, household: string, person: string) {
-  if (peer.request.headers.has('authorization')) {
-    if (await device(peer, household, [person], false))
-      return 'Celular · ' + person
-    return
-  }
-  return browserMember(peer, household, person)
-}
-async function browserMember(peer: Peer, household: string, person: string) {
+/** The id of a browser signed in as `person`, a member of the Casa. */
+async function browserOf(peer: Peer, household: string, person: string) {
   const origin = peer.request.headers.get('origin')
   const cookie = peer.request.headers.get('cookie')
   if (!origin || !cookie) return
@@ -185,15 +180,16 @@ async function browserMember(peer: Peer, household: string, person: string) {
     headers: { origin, cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ household, person }),
   })
-  if (answered(result)) return 'Navegador · ' + person
+  if (answered(result)) return ((await result.json()) as { id: string }).id
 }
 
-/** The device id of a phone of the Casa whose `person` is still in it. A
- * profile with a PIN counts: the phone acts as the TV's own remote, and the
+/** The id of a phone or a browser of the Casa whose `person` is still in it.
+ * A profile with a PIN counts: the phone acts as the TV's own remote, and the
  * TV still asks for the PIN. */
 async function phoneOf(peer: Peer, household: string, person: string) {
   const authorization = peer.request.headers.get('authorization')
-  const grant = authorization && (await profiles(authorization))
+  if (!authorization) return browserOf(peer, household, person)
+  const grant = await profiles(authorization)
   if (!grant || grant.target || grant.household !== household) return
   return grant.profiles.some((p) => p.person === person) ? grant.id : undefined
 }
@@ -202,7 +198,7 @@ async function current(c: Controller) {
   if (c.remote !== undefined) return remembered(c)
   if (
     Date.now() - c.active >= (c.approved ? idle : 60_000) ||
-    !(await member(c.peer, c.tv.household, c.person))
+    !(await device(c.peer, c.tv.household, [c.person], false))
   ) {
     reject(c.peer)
     return false
@@ -493,13 +489,14 @@ async function host(peer: Peer, household: string, attendees: unknown) {
   send(peer, { type: 'hosting', id })
 }
 
-async function ask(peer: Peer, tv: Viewing, person: string, label: string) {
+async function ask(peer: Peer, tv: Viewing, person: string) {
   if (!(await active(tv))) return reject(peer)
   if (tv.controllers.size >= 12) return reject(peer)
   const controller = { peer, tv, person, approved: false, active: Date.now() }
   tv.controllers.set(peer.id, controller)
   controls.set(peer.id, controller)
   send(peer, { type: 'waiting', controller: peer.id })
+  const label = 'Celular · ' + person
   send(tv.peer, { type: 'request', controller: peer.id, label })
 }
 
@@ -709,9 +706,10 @@ const canAttach = (phone: Phone) => phones.get(phone.peer.id) === phone
 function attach(phone: Phone, tv: Viewing) {
   const { peer, id: remote, person } = phone
   if (!canAttach(phone) || !hosts.has(tv.peer.id)) return
-  // The same phone again, over a connection that is dead or about to be.
+  // The same phone again, over a connection that is dead or about to be, or
+  // another tab of the same browser.
   for (const c of tv.controllers.values())
-    if (c.remote === remote && c.peer !== peer) reject(c.peer, LIVE_CLOSE.again)
+    if (c.remote === remote && c.peer !== peer) reject(c.peer, LIVE_CLOSE.taken)
   leaveController(peer)
   const c = { peer, tv, person, approved: true, active: Date.now(), remote }
   tv.controllers.set(peer.id, c)
@@ -771,8 +769,8 @@ async function discover(
   household: string,
   person: string,
 ) {
-  const label = await member(peer, household, person)
-  if (!label) return reject(peer)
+  // Only a phone: the site's remote connects by the TV's code.
+  if (!(await device(peer, household, [person], false))) return reject(peer)
   // Only the TVs that can still approve a sender.
   const available = [...hosts.values()].filter(
     (h) => h.household === household && !h.app,
@@ -781,7 +779,7 @@ async function discover(
     return send(peer, { type: 'list', ids: available.map((h) => h.id) })
   const target = available.find((h) => m.type === 'request' && h.id === m.id)
   if (!target) return reject(peer)
-  return ask(peer, target, person, label)
+  return ask(peer, target, person)
 }
 function join(peer: Peer, m: Frame) {
   const { household, attendees, person } = m

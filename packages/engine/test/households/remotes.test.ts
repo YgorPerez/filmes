@@ -96,3 +96,22 @@ test('a TV signed in with the Casa password remembers phones until it is disconn
   await asBruno(f, revokeTv(CASA, tv.id))
   await refuses(f.run(tvRemotes(tv.deviceToken)))
 })
+
+test('a TV remembers a signed-in browser of a member, until it is removed or she leaves the Casa', async () => {
+  const f = useFixture()
+  const { tv, phone, list } = await rememberedPhone(f)
+  const browser = 'browser-0123456789abcdef'
+  await f.ok(rememberRemote(tv.deviceToken, browser, 'bruno'))
+  await f.ok(nameDevice(tv.deviceToken, 'TV da sala'))
+  expect(await list()).toEqual([
+    { id: phone.id, name: 'Celular da sala', person: 'iara' },
+    { id: browser, name: 'Navegador de Bruno', person: 'bruno' },
+  ])
+  await refuses(f.run(rememberRemote(tv.deviceToken, browser, 'vera')))
+  await refuses(f.run(rememberRemote(tv.deviceToken, 'browser-x', 'bruno')))
+  await f.ok(forgetRemote(tv.deviceToken, browser))
+  expect(await list()).toHaveLength(1)
+  await f.ok(rememberRemote(tv.deviceToken, browser, 'iara'))
+  await asBruno(f, removeHouseholdMember({ ...casa, person: 'iara' }))
+  expect(await list()).toEqual([])
+})

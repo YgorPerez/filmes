@@ -5,9 +5,10 @@ import type {
   TvScreen,
 } from './live.ts'
 
-// The phone's side of the TVs that remember it (#3035): it follows which are
-// open, takes one, and takes it again when either side comes back. The one
-// connection is the native socket; here is only what to say on it.
+// The side of the TVs' remote (#3035), a phone or a browser (#3040): it
+// follows which TVs that remember it are open, takes one, and takes it again
+// when either side comes back. The one connection is the native socket, or
+// the page's; here is only what to say on it.
 
 export type RemoteTv = { id: string; name: string }
 export type RemoteLinkState = {
@@ -30,16 +31,29 @@ type Wire = {
   send: (message: object) => void
   close: () => void
 }
+/** Why a connection ended; with none, it connects again and says nothing. */
+type Ending = { revoked?: boolean; forgotten?: boolean; taken?: boolean }
 type Viewer = { household: string; person: string }
 
-const REFUSALS: Record<ClaimRefusal, string> = {
+type Words = Record<ClaimRefusal | 'forgotten' | 'revoked' | 'taken', string>
+
+const PHONE_WORDS: Words = {
   used: 'Este código já foi usado. Na TV, abra Conectar celular de novo.',
   expired: 'Este código venceu. Na TV, abra Conectar celular de novo.',
   household: 'Esta TV está em outra Casa. O celular precisa estar na mesma.',
   invalid: 'Código não reconhecido. Confira na TV e tente de novo.',
+  forgotten: 'A TV removeu este celular. Leia o QR dela para voltar.',
+  revoked: 'Este celular não tem mais acesso à Casa.',
+  taken: 'Este celular já controla a TV em outra conexão.',
 }
-const FORGOTTEN = 'A TV removeu este celular. Leia o QR dela para voltar.'
-const REVOKED = 'Este celular não tem mais acesso à Casa.'
+/** What the site's remote says instead (#3040). */
+export const BROWSER_WORDS: Words = {
+  ...PHONE_WORDS,
+  household: 'Esta TV está em outra Casa. Abra a página da Casa dela.',
+  forgotten: 'A TV removeu este navegador. Digite um código dela para voltar.',
+  revoked: 'Este navegador não tem mais acesso à Casa. Entre de novo no site.',
+  taken: 'Outra aba deste navegador passou a controlar a TV.',
+}
 
 const FIRST_WAIT = 3000
 const LAST_WAIT = 60_000
@@ -54,6 +68,7 @@ export function remoteLink(
   wire: Wire,
   /** Runs it later; what it gives back calls it off. */
   later: (run: () => void, ms: number) => () => void,
+  words = PHONE_WORDS,
 ) {
   let state: RemoteLinkState = {}
   let viewer: Viewer | undefined
@@ -88,15 +103,13 @@ export function remoteLink(
     connected = false
     wire.close()
   }
-  function closed(frame: { revoked?: boolean; forgotten?: boolean }) {
+  function closed(frame: Ending) {
     connected = false
-    if (frame.forgotten) wanted = undefined
-    const notice = frame.revoked
-      ? REVOKED
-      : frame.forgotten
-        ? FORGOTTEN
-        : state.notice
-    set({ notice })
+    if (frame.forgotten || frame.taken) wanted = undefined
+    const why = (['revoked', 'forgotten', 'taken'] as const).find(
+      (each) => frame[each],
+    )
+    set({ notice: why ? words[why] : state.notice })
     if (!viewer || frame.revoked) return
     callOff = later(connect, wait)
     wait = Math.min(wait * 2, LAST_WAIT)
@@ -173,7 +186,7 @@ export function remoteLink(
         | { type: 'connected'; tv: string; name: string }
         | { type: 'refused'; reason: ClaimRefusal }
         | { type: 'title'; answer: TitleAnswer }
-        | { type: 'closed'; revoked?: boolean; forgotten?: boolean },
+        | ({ type: 'closed' } & Ending),
     ) {
       switch (frame.type) {
         case 'closed':
@@ -184,7 +197,7 @@ export function remoteLink(
         case 'refused':
           answered()
           code = undefined
-          return set({ ...state, notice: REFUSALS[frame.reason] })
+          return set({ ...state, notice: words[frame.reason] })
         case 'connected':
           answered()
           code = undefined

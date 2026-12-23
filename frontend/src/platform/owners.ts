@@ -1720,6 +1720,9 @@ function personOperation(
 
 const CONFIRMATION_MS = 5 * 60_000
 const SESSION_SECONDS = 30 * 24 * 60 * 60
+/** The engine's `isBrowserRemote`. */
+const BROWSER = 'browser-'
+const BROWSER_KEY = 16
 const HOUR = 60 * 60 * 1000
 /** Wrong keys of a site link (#2173) a network may try before it waits. */
 const SITE_LINK_GUESSES = {
@@ -1825,6 +1828,25 @@ export class Auth {
     const row = db.session(sessionHash, this.now())
     if (!row) return null
     return { email: row.email, account: row.account, hash: sessionHash }
+  }
+
+  /** What a TV remembers of this browser (#3040): the start of its login's
+   * hash, which opens nothing and ends with the login. */
+  browserRemote(request: Request) {
+    const session = this.verifiedSession(request)
+    return session && BROWSER + session.hash.slice(0, BROWSER_KEY)
+  }
+
+  /** Whether that login is still in. */
+  hasBrowserRemote(id: string) {
+    using db = this.database()
+    return Boolean(
+      db
+        .prepare(
+          'SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND expires_at > ?',
+        )
+        .get(BROWSER_KEY, id.slice(BROWSER.length), this.now()),
+    )
   }
 
   confirmed(request: Request, scope: string) {

@@ -10,6 +10,8 @@ type Saved = { id: string; name: string; person: string }
 let remotes: Saved[]
 let members: string[]
 let down: boolean
+/** The site's login, which a sign-out ends. */
+let signedIn: boolean
 
 vi.mock('nitro/app', () => ({
   serverFetch: (path: string, init: { headers: object; body?: string }) => {
@@ -21,6 +23,15 @@ vi.mock('nitro/app', () => ({
       const profiles = members.map((person) => ({ person }))
       return Promise.resolve(
         Response.json({ id, target: false, household, profiles }),
+      )
+    }
+    if (path === '/api/tv/controle') {
+      const { person } = JSON.parse(init.body!) as { person: string }
+      const id = new Headers(init.headers as HeadersInit).get('cookie')
+      return Promise.resolve(
+        signedIn && members.includes(person)
+          ? Response.json({ id })
+          : new Response(null, { status: 403 }),
       )
     }
     const { remember, forget } = JSON.parse(init.body!) as {
@@ -63,16 +74,19 @@ const { crossws: live } = handler({} as never) as unknown as {
 
 let connections = 0
 /** A device's connection; `token` is also its device id. */
-function connect(token: string) {
+const connect = (token: string) =>
+  connection({ authorization: 'Bearer ' + token })
+/** A page of the site; `login` is also what the TVs remember. */
+const browser = (login: string) =>
+  connection({ cookie: login, origin: 'http://finder.test' })
+function connection(headers: Record<string, string>) {
   const said: Said[] = []
   const heard: Said[] = []
   const types: string[] = []
   let closed: number | undefined
   const peer = {
     id: String((connections += 1)),
-    request: new Request('http://finder.test/', {
-      headers: { authorization: 'Bearer ' + token },
-    }),
+    request: new Request('http://finder.test/', { headers }),
     send: (data: string) => {
       const frame = JSON.parse(data) as Said
       types.push(frame.type)
@@ -116,6 +130,7 @@ beforeEach(() => {
   remotes = []
   members = ['iara', 'bruno']
   down = false
+  signedIn = true
 })
 
 test('an app that cannot answer tells the device to try again, not that it was removed', async () => {
@@ -294,4 +309,66 @@ test('a phone that left the Casa plays nothing on the TV', async () => {
   await tv.next('invite')
   expect(tv.heard()).not.toContain('title')
   tv.leave()
+})
+
+async function controlledByBrowser() {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const page = browser('browser-1')
+  page.say(claim(code))
+  expect(await page.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  return { tv, page }
+}
+
+test('a browser connects by the code, and is one more remote the TV remembers and removes', async () => {
+  const { tv, page } = await controlledByBrowser()
+  await tv.next('remotes')
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'browser-1', connected: true },
+  ])
+  page.say({ type: 'key', key: 'up', action: 'down' })
+  expect(await tv.next('key')).toMatchObject({ key: 'up' })
+  // Another login of hers read no code.
+  const other = browser('browser-2')
+  other.say({ type: 'watch', household, person: 'iara' })
+  expect((await other.next('tvs')).tvs).toEqual([])
+  tv.say({ type: 'forget', remote: 'browser-1' })
+  expect(await page.closed()).toBe(LIVE_CLOSE.forgotten)
+  tv.leave()
+  other.leave()
+})
+
+test('a browser signed out delivers nothing, nor one whose Pessoa left the Casa', async () => {
+  for (const end of [() => (signedIn = false), () => (members = ['bruno'])]) {
+    remotes = []
+    members = ['iara', 'bruno']
+    signedIn = true
+    const { tv, page } = await controlledByBrowser()
+    end()
+    page.say({ type: 'text', value: '1234' })
+    expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
+    tv.say({ type: 'invite' })
+    await tv.next('invite')
+    expect(tv.heard()).not.toContain('text')
+    tv.leave()
+  }
+})
+
+test('a second tab takes the TV, and the first hears why', async () => {
+  const { tv, page } = await controlledByBrowser()
+  const tab = browser('browser-1')
+  tab.say({ type: 'watch', household, person: 'iara' })
+  await tab.next('tvs')
+  tab.say({ type: 'control', id: 'tv-da-sala' })
+  await tab.next('connected')
+  expect(await page.closed()).toBe(LIVE_CLOSE.taken)
+  tv.leave()
+  tab.leave()
+})
+
+test('a browser no longer asks an old TV for its approval', async () => {
+  const page = browser('browser-1')
+  page.say({ type: 'list', household, person: 'iara' })
+  expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
 })

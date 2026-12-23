@@ -2,17 +2,6 @@ import { clockText } from './clock.ts'
 
 export { clockText }
 
-export type CastTitle = {
-  film: string
-  title: string
-  item?: {
-    episode: string
-    season: number
-    number: number
-    code: string
-    title: string
-  }
-}
 export type Playback = {
   audio?: number[]
   subtitles?: number[]
@@ -38,13 +27,11 @@ export type Playback = {
 export type RemoteFrame =
   | Playback
   | { type: 'ready'; nonce: string }
-  | { type: 'waiting'; controller: string }
   | { type: 'idle' | 'closed' }
-  | { type: 'list'; ids: string[] }
 // The frames of the remote for all of Finder (#3034), on the same socket
 // `/api/tv/ao-vivo` as the ones above, which stay as they are.
 
-/** A phone the TV remembers. */
+/** A phone or a browser the TV remembers. */
 export type RememberedRemote = { id: string; name: string; connected: boolean }
 
 /** Why a "Conectar celular" code did not connect the phone. `household`: the
@@ -107,8 +94,14 @@ export type TvScreen = {
 
 /** Why the server closed a connection. `revoked`: the device lost its access,
  * and does not connect again by itself. `again`: the server could not check
- * it now. `forgotten`: the TV no longer remembers this phone. */
-export const LIVE_CLOSE = { revoked: 1008, again: 4000, forgotten: 4001 }
+ * it now. `forgotten`: the TV no longer remembers this remote. `taken`: the
+ * same one took the TV on another connection. */
+export const LIVE_CLOSE = {
+  revoked: 1008,
+  again: 4000,
+  forgotten: 4001,
+  taken: 4002,
+}
 
 /** From the TV: open while Finder is on the screen, with no Presentes. */
 export type TvFrame =
@@ -130,7 +123,7 @@ export type TvReply =
   | SentTitle
   | RemoteInput
 
-/** From the phone: `claim` spends a code, `watch` follows the open TVs that
+/** From the phone, or the site's remote (#3040): `claim` spends a code, `watch` follows the open TVs that
  * remember it, `control` takes one of them. */
 export type PhoneFrame =
   | { type: 'claim'; household: string; person: string; code: string }
@@ -146,20 +139,6 @@ export type PhoneReply =
   | { type: 'tvs'; tvs: { id: string; name: string }[] }
   | { type: 'title'; answer: TitleAnswer }
   | TvScreen
-
-/** A title of the Casa's list as the TV takes it. */
-export const castTarget = ({
-  film,
-  item,
-}: Pick<CastTitle, 'film' | 'item'>): TvTitle =>
-  item
-    ? {
-        film,
-        season: item.season,
-        episode: item.number,
-        episodeId: item.episode,
-      }
-    : { film }
 
 export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: RemoteFrame | undefined
@@ -253,39 +232,6 @@ export function playbackSteps(
       Math.min(state.duration, state.position + 10000),
     ),
     ...(state.hasNext ? [next] : []),
-  ]
-}
-
-export function playbackButtons(
-  state: Playback,
-  remote: ReturnType<typeof liveController>,
-) {
-  const steps = playbackSteps(state, remote)
-  if (state.countdown !== undefined) return steps
-  function choices(
-    type: 'source' | 'audio' | 'subtitles',
-    label: string,
-    values: number[] = [],
-    selected?: number,
-  ) {
-    return values.map((n) => ({
-      label:
-        (n ? label + ' ' + n : 'Sem legendas') +
-        (n === selected ? ' · atual' : ''),
-      run: () => remote.command(state, type, n),
-    }))
-  }
-  return [
-    ...steps.slice(0, 3),
-    ...choices('source', 'Fonte', state.sources, state.source),
-    ...choices('audio', 'Áudio', state.audio, state.selectedAudio),
-    ...choices(
-      'subtitles',
-      'Legenda',
-      state.subtitles?.length ? [0, ...state.subtitles] : [],
-      state.selectedSubtitles,
-    ),
-    ...steps.slice(3),
   ]
 }
 

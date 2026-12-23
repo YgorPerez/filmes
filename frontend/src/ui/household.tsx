@@ -1,5 +1,4 @@
 import { Input } from './shadcn/input'
-import { BrowserCasting } from '@filmes/finder/casting'
 import { ApprovalForm } from '@filmes/finder/approval'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
 import { serviceGroups } from '@filmes/finder/service-ids'
@@ -22,6 +21,8 @@ import {
 } from './household-service-status'
 import {
   type ReactNode,
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useState,
@@ -2323,14 +2324,6 @@ export function ProgramList({
   )
 }
 
-function remoteButton(title: string, run: () => void, key = title) {
-  return (
-    <Button key={key} variant="secondary" onClick={run}>
-      {title}
-    </Button>
-  )
-}
-
 const approvalButton = (title: string) => (
   <Button type="submit" variant="secondary">
     {title}
@@ -2391,6 +2384,34 @@ function deviceApprovals(
   )
 }
 
+const TvRemote = lazy(() => import('./tv-remote'))
+
+/** Controlar TV (#3040): the remote of any TV of the Casa with Finder open,
+ * from this browser. */
+function HouseholdRemote({ household, self }: { household: string; self: string }) {
+  const [open, setOpen] = useState<boolean>()
+  const close = () => setOpen(false)
+  if (open)
+    return (
+      <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+        <TvRemote household={household} person={self} close={close} />
+      </Suspense>
+    )
+  return (
+    <Button
+      variant="secondary"
+      className="self-start"
+      // Fechar was under the focus: the button takes it.
+      ref={(button) => {
+        if (open === false) button?.focus()
+      }}
+      onClick={() => setOpen(true)}
+    >
+      Controlar TV
+    </Button>
+  )
+}
+
 /** The Casa's devices; nothing while it has none. */
 function HouseholdTvs({
   household,
@@ -2401,13 +2422,13 @@ function HouseholdTvs({
   self: string
   approval?: ApprovalRequest
 }) {
-  const slug = household.household
   const problem = approval && approvalProblem(household, self, approval)
   if (household.tvs?.length === 0)
     return problem ? <Alert>{problem}</Alert> : null
   return (
     <Panel id="tvs" title="Finder TV">
       {problem && <Alert>{problem}</Alert>}
+      <HouseholdRemote household={household.household} self={self} />
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
@@ -2430,20 +2451,6 @@ function HouseholdTvs({
                     <Button type="submit" variant="secondary" disabled={busy}>
                       {target ? 'Desconectar TV' : 'Desconectar aparelho'}
                     </Button>
-                    {target && (
-                      <BrowserCasting
-                        household={slug}
-                        person={self}
-                        viewer={
-                          household.members.find(
-                            (member) => member.person === self,
-                          )?.name ?? self
-                        }
-                        id={id}
-                        field={FIELD}
-                        button={remoteButton}
-                      />
-                    )}
                   </>
                 )}
               </ValidatedForm>
