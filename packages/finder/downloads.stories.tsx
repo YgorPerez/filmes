@@ -24,7 +24,7 @@ const press = () => undefined
 function Downloads({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television}>
-      {!television && <BackLink onPress={press} />}
+      {!television && <BackLink label="Você" onPress={press} />}
       <PageTitle>Downloads</PageTitle>
       <DownloadDestination client={downloads} television={television} />
       <DownloadAction

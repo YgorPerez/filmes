@@ -106,7 +106,8 @@ export function freeSpaceText(bytes: number) {
 export type DownloadEvent =
   | { revoked: true }
   | { person: string; films: Download[] }
-  | (Download & { person: string; progress: string })
+  /** One title's step; none in `progress` once it is ready. */
+  | (Download & { person: string })
 
 export function updateLibrary(
   person: string,
@@ -117,6 +118,32 @@ export function updateLibrary(
   if (event.person !== person) return films
   if ('films' in event) return event.films
   return films.map((film) => (film.id === event.id ? event : film))
+}
+
+/** Where a download stops until something changes: the Wi-Fi, the room on
+ * the phone or her. */
+const STOPPED = /^(wifi|offline|failed|unsupported|space:)/
+
+/** The titles on their way to this device, for any profile, after an event
+ * (#2955): each one by its profile and its id. */
+export function downloading(
+  active: readonly string[],
+  event: DownloadEvent,
+): readonly string[] {
+  if ('revoked' in event) return []
+  const { person } = event
+  const key = ({ id }: Pick<Download, 'id'>) => person + ' ' + id
+  const films = 'films' in event ? event.films : [event]
+  const others =
+    'films' in event
+      ? active.filter((item) => !item.startsWith(person + ' '))
+      : active.filter((item) => item !== key(event))
+  return [
+    ...others,
+    ...films
+      .filter(({ progress }) => progress && !STOPPED.test(progress))
+      .map(key),
+  ]
 }
 
 export type Episode = {
@@ -663,7 +690,7 @@ export function finderClient(request: Request) {
       const body = { person, retry }
       return request('download', body)
     },
-    async library(person: string) {
+    async library(this: void, person: string) {
       return (await request('downloads', { person })) as Download[]
     },
     /** Where the phone starts (#2149): its Casa online; offline, what it

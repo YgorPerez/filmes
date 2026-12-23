@@ -185,6 +185,20 @@ void test('a failed page leaves; Downloads goes back to her launch', () => {
     assert.deepEqual(backStep({ kind }, false), { step: 'downloads' })
 })
 
+void test('Downloads opened from Você goes back to its row (#2955)', () => {
+  const menu = { kind: 'menu', focus: 'downloads' }
+  assert.deepEqual(backStep({ kind: 'downloads', menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+  // A profile's downloads and its PIN keep the way back.
+  for (const kind of ['library', 'unlock'])
+    assert.deepEqual(backStep({ kind, menu }, true), {
+      step: 'downloads',
+      menu,
+    })
+})
+
 void test('Back never returns to the login or the picker once she is in', () => {
   const login = { kind: 'login' }
   // Before she signs in, Sua Conta and the pairing go back to the login.

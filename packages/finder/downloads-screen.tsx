@@ -19,7 +19,9 @@ export function downloadsPage(
   const { back, launchPhone, library, open, setScreen, shelfShell } = app
   return (
     <>
-      {shelfShell && !device.television && <BackLink onPress={back} />}
+      {shelfShell && !device.television && (
+        <BackLink label={screen.menu && 'Você'} onPress={back} />
+      )}
       <PageTitle>Downloads</PageTitle>
       <DownloadDestination client={client} />
       <DownloadAction
@@ -39,8 +41,8 @@ export function downloadsPage(
           preferred={index === 0}
           onPress={() =>
             locked
-              ? setScreen({ kind: 'unlock', name, person })
-              : void library(person, name)
+              ? setScreen({ kind: 'unlock', name, person, menu: screen.menu })
+              : void library(person, name, screen.menu)
           }
         >
           <Text className={label}>
@@ -78,14 +80,14 @@ export function unlockPage(
   app: App,
   screen: Extract<Screen, { kind: 'unlock' }>,
 ) {
-  const { downloads, library } = app
+  const { downloadsFrom, library } = app
   return (
     <PinPrompt
       profile={screen}
       unlock={client.unlockDownloads}
       television={device.television}
-      done={() => library(screen.person, screen.name)}
-      cancel={downloads}
+      done={() => library(screen.person, screen.name, screen.menu)}
+      cancel={() => downloadsFrom(screen.menu)}
     />
   )
 }
@@ -95,10 +97,10 @@ export function libraryPage(
   app: App,
   screen: Extract<Screen, { kind: 'library' }>,
 ) {
-  const { afterDownload, downloads, household, library, shelfShell } = app
+  const { afterDownload, downloadsFrom, household, library, shelfShell } = app
   return (
     <>
-      <BackLink label="Downloads" onPress={downloads} />
+      <BackLink label="Downloads" onPress={() => downloadsFrom(screen.menu)} />
       {!device.television && household && (
         <PhoneInbox
           receiver={receiver}
@@ -122,7 +124,7 @@ export function libraryPage(
         retry={(id) =>
           afterDownload(
             () => client.retry(screen.person, id),
-            () => library(screen.person, screen.name),
+            () => library(screen.person, screen.name, screen.menu),
           )
         }
         play={(film) =>

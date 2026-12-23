@@ -4,7 +4,8 @@ import { useState, type ComponentProps } from 'react'
 import type { CardMarks } from './card-marks'
 import { View } from 'react-native'
 import { Catalog } from './cinema'
-import type { ShelfData } from './client'
+import type { Download, ShelfData } from './client'
+import { HomeDownloads } from './home-downloads'
 import { deviceDestinations } from './navigation'
 import { PageSkeleton } from './page-skeleton'
 import type { Film } from './screens'
@@ -42,7 +43,7 @@ function Inicio({
   shelf?: ShelfData
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry' | 'marks'
+  'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'notice'
 >) {
   const [listed, list] = useState(false)
   const marks: CardMarks = {
@@ -126,6 +127,63 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** Início with Downloads over it (#2955): a title on its way, or no
+ * connection. */
+const Downloading = ({
+  offline = false,
+  progress,
+}: {
+  offline?: boolean
+  progress?: string
+}) => {
+  const [films] = useState<Download[]>([
+    {
+      id: 'tt1',
+      title: 'Um filme',
+      quality: 720,
+      ...(progress && { progress }),
+    },
+  ])
+  const [library] = useState(() => async () => films)
+  return (
+    <Inicio
+      television={false}
+      notice={
+        <HomeDownloads
+          person={ANA.person}
+          offline={offline}
+          library={library}
+          open={press}
+        />
+      }
+    />
+  )
+}
+
+const says =
+  (aside: string | null) =>
+  async ({ canvasElement }: Room) => {
+    const row = () =>
+      canvasElement
+        .querySelector('[aria-label^="Downloads"]')
+        ?.getAttribute('aria-label') ?? null
+    const wanted = aside && 'Downloads, ' + aside
+    for (let tries = 0; tries < 50 && row() !== wanted; tries++)
+      await new Promise(requestAnimationFrame)
+    if (row() !== wanted) throw new Error('Downloads says ' + row())
+  }
+
+export const PhoneDownloading = {
+  ...phone,
+  render: () => <Downloading progress="queued" />,
+  play: says('Baixando'),
+}
+export const PhoneOffline = {
+  ...phone,
+  render: () => <Downloading offline />,
+  play: says('Sem conexão'),
+}
 
 // Her Sessão in progress takes the hero's place.
 const SESSION: ShelfData = { ...SHELF, session: 'sessao' }

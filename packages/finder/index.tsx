@@ -39,7 +39,6 @@ function Finder({ children }: { children: ReactNode }) {
     cardWidth,
     changeGroup,
     discoverFilms,
-    downloads,
     goHome,
     household,
     invitation,
@@ -72,8 +71,6 @@ function Finder({ children }: { children: ReactNode }) {
   const remote = phone && shelfShell && (
     <PhoneRemote
       onHome={goHome}
-      downloads={downloads}
-      inDownloads={tab === 'download'}
       film={
         screen.kind === 'shelf' && screen.film?.kind !== 'show'
           ? screen.film

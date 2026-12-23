@@ -7,6 +7,8 @@ export const YOU_ROWS = [
   { id: 'lists', label: 'Listas' },
   { id: 'stats', label: 'Estatísticas' },
   { id: 'household', label: 'Casa' },
+  /** The app's: the site keeps nothing on the device. */
+  { id: 'downloads', label: 'Downloads' },
   { id: 'settings', label: 'Ajustes' },
   { id: 'about', label: 'Sobre o Finder' },
 ] as const

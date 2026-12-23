@@ -91,7 +91,7 @@ export function YouLanding({
   stats: string
 }) {
   useRowFocus(handle)
-  const pages: Record<YouRow, Omit<LinkListItem, 'label'>> = {
+  const pages: Partial<Record<YouRow, Omit<LinkListItem, 'label'>>> = {
     taste: { href: MY_TASTE },
     history: { href: HISTORY_PATH },
     lists: { href: '/listas' },

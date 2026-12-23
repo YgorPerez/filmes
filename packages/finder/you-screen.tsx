@@ -17,7 +17,14 @@ export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
 
 /** Her Perfil, her pages and Ajustes. */
 function landing(app: App, screen: Menu) {
-  const { administer, back, setScreen, shortcut, switchProfile } = app
+  const {
+    administer,
+    back,
+    downloadsFrom,
+    setScreen,
+    shortcut,
+    switchProfile,
+  } = app
   const { back: shelf, home } = screen
   const from = (focus: MenuRow) => ({ ...screen, focus })
   const to = (kind: Shortcut) => () => shortcut(screen, kind)
@@ -46,6 +53,7 @@ function landing(app: App, screen: Menu) {
         ...(home.id && {
           household: () => administer(home.id!, undefined, from('household')),
         }),
+        downloads: () => downloadsFrom(from('downloads')),
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),
         about: () => setScreen({ kind: 'about', back: from('about') }),
