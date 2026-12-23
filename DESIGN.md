@@ -423,7 +423,7 @@ A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
-### Cabeçalho da tela: `page-head.tsx`
+### Cabeçalho da tela: `page-header.tsx`
 
 A volta para a página da aba ("‹ Explorar", o `ScreenBackLink`), o título estreito e uma linha do que a tela tem. `PageHead` é o mesmo cabeçalho sem a volta. Um título que recebe o foco ou dá nome a uma seção usa a mesma aparência pelo `PAGE_TITLE` de `page-title.ts` (#2832). Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
 

@@ -1,7 +1,7 @@
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
 import { PRIVACY_POLICY, TERMS_PATH } from '#/content/terms'
 import { AppLink } from './ds/button'
-import type { ScreenBack } from './ds/screen-back-link'
+import type { ScreenBack } from './ds/screen-back'
 import {
   LEGAL_LINK as LINK,
   LegalList as List,
