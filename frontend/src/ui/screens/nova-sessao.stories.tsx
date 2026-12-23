@@ -82,8 +82,9 @@ export const Filled: StoryObj<typeof NewSession> = {
     await expect(
       page.getByText('ninguém viu · nada lento', { exact: false }),
     ).toBeVisible()
+    // Everyone is a chip already: only the catalog's search is a combobox.
     await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
+      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(1),
     )
   },
 }

@@ -635,17 +635,12 @@ export function requestOf(data: FormData, extras: NightExtras): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-// Pedir filme step by step (#1480, map #1209): the request's form as twelve questions, one per screen, then the
+// The request step by step (#1480, map #1209), Editar o pedido's alone since #2956: the request's form as twelve questions, one per screen, then the
 // summary, a line per step (#1531, map #1503: every Galeria filter but the order has a step, and there is no
 // Ajustar). The steps are only where a field shows: every field is still the one form's, under the name it always
 // posted, so the summary of Editar o pedido (#1481) reads the same lines from its own form.
 
-export {
-  STEPS,
-  isStepScreen,
-  type Step,
-  type StepScreenId,
-} from '#/content/session-request'
+export { STEPS, type Step, type StepScreenId } from '#/content/session-request'
 
 /** The screen after `screen`, and the one before; null at either end. */
 export const nextOf = (screen: StepScreenId): StepScreenId | null =>
@@ -1401,7 +1396,7 @@ export function parseRequestDraft(text: string | null): RequestDraft | null {
   }
 }
 
-export const storedRequestDraft = (owner: string): string | null =>
+const storedRequestDraft = (owner: string): string | null =>
   openStorage()?.getItem(keyOf(owner)) ?? null
 
 export function subscribeRequestDraft(listener: () => void): () => void {
