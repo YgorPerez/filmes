@@ -209,7 +209,7 @@ export const PROFILE_SWITCH = {
   on: 'Aberto',
   off: 'Fechado',
   see: 'Ver meu Perfil',
-  lists: 'Suas Listas',
+  lists: 'Listas',
   notices: {
     aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',
     fechado: 'Seu Perfil está fechado: só você o vê.',

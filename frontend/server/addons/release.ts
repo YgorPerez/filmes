@@ -15,7 +15,7 @@ export type Release = {
   /** `2.0`, `5.1`, `7.1`... */
   channels?: string
   /** The audio codec the release names (#2575): a browser may need to
-   * convert Dolby audio, and cannot play DTS or TrueHD. */
+   * convert Dolby and DTS audio. */
   audioCodec?: AudioCodec
 }
 

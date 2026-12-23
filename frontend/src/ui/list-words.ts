@@ -21,7 +21,8 @@ export const FILM_LIST = {
   shelf: {
     title: 'Listas',
     empty: 'Nenhuma Lista pública ainda.',
-    mine: 'Suas Listas',
+    mine: 'Ver tudo',
+    mineLabel: 'Ver todas as suas Listas',
   },
 } as const
 

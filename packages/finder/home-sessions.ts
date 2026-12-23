@@ -38,6 +38,8 @@ export type HomeSessions = {
     people: string[]
     /** The first titles of its list. */
     films: string[]
+    /** Their posters, in the same order (#2990). */
+    posters?: (string | null)[]
   } | null
   /** The latest of the others. */
   last: HomeSession | null

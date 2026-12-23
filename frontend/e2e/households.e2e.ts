@@ -284,11 +284,11 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
   const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
   const slug = await newCasa(page, name, [other])
   const history = page.getByRole('region', { name: 'Sessões da Casa' })
-  await expect(history).toContainText('só aparece aqui se você abrir pela Casa')
+  await expect(history).toContainText(
+    'só aparece aqui se você pedir o filme pela Casa',
+  )
   await snap(page, info, 'casa-sem-sessoes')
-  await history
-    .getByRole('link', { name: 'Abrir uma Sessão pela Casa' })
-    .click()
+  await history.getByRole('link', { name: 'Pedir filme' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
   // Filled from the Casa, the page opens on the summary (#1480).
   await expect(

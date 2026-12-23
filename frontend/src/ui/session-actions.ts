@@ -248,7 +248,6 @@ export const HOME = {
         title: 'Meu gosto: dê notas ou importe',
         text: 'Dê nota a filmes que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
         rate: 'Dar notas',
-        ratingMode: 'Avaliar o que já vi',
         import: 'Importar',
         /** The first visit's step, after her name (#1512). */
         bring: {
@@ -274,8 +273,7 @@ export const HOME = {
   },
   tonight: {
     title: 'Sessão de hoje',
-    when: (date: string, today: string | null, names: readonly string[]) =>
-      `${relativeDay(date, today)} · ${together(names)}`,
+    people: (names: readonly string[]) => together(names),
     films: 'Filmes da Sessão',
     back: 'Voltar para a Sessão',
   },

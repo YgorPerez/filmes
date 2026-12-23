@@ -1,7 +1,7 @@
 // The speech in the audio that plays, read in the browser (#2641, map
 // #2567), for the subtitle sync by the audio when no Motor runs on the
 // computer. Mediabunny reads a stretch of the file by ranges and decodes the
-// audio track that plays (WebCodecs, or the AC-3 WASM decoder for Dolby);
+// audio track that plays (WebCodecs, or a WASM decoder for Dolby and DTS);
 // the WebRTC voice activity detector, compiled to WASM (@echogarden/fvad-wasm),
 // tells each 20 ms of it whether someone speaks. Only the spans leave the
 // page, never the audio. The page loads this module only when a subtitle is
@@ -163,8 +163,6 @@ function playing(
 }
 
 async function decodable(track: InputAudioTrack) {
-  if (await track.canDecode()) return true
-  if (track.codec !== 'ac3' && track.codec !== 'eac3') return false
   await loadDecoder(track)
   return track.canDecode()
 }

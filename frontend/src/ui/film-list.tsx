@@ -227,7 +227,6 @@ const buttonId = (film: string, what: 'up' | 'down' | 'remove') =>
   `lista-${what}-${film}`
 
 type EditorProps = {
-  actor: string
   fractions?: Record<string, number>
   list: FilmListJson
   /** Each film's poster, or null (#1044); a film put in by the search has
@@ -251,7 +250,6 @@ export function FilmListEditor({ list, ...props }: EditorProps) {
 const SEARCH_FIELD = 'buscar'
 
 function Editor({
-  actor,
   initial,
   covers = {},
   fractions = {},
@@ -358,7 +356,6 @@ function Editor({
   return (
     <Screen
       title={text.title}
-      lead={`Editando como ${actor}`}
       back={{ href: MY_LISTS, label: text.back }}
       actions={
         <AppLink
@@ -686,17 +683,7 @@ function Row({
           <span className="min-w-0 break-words">{name}</span>
         </h3>
       </div>
-      {folded ? (
-        <Button
-          type="button"
-          aria-label={films.addNoteLabel(name)}
-          onClick={() => setNoting(true)}
-          variant="quiet"
-          className="-ml-2 self-start sm:ml-0 sm:self-center"
-        >
-          {films.addNote}
-        </Button>
-      ) : (
+      {!folded && (
         <div ref={noteBox} className="sm:order-last sm:basis-full">
           <TextArea
             label={films.note(name)}
@@ -709,7 +696,7 @@ function Row({
           />
         </div>
       )}
-      <div className="flex flex-wrap gap-2 sm:shrink-0">
+      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
         <Button
           type="button"
           id={buttonId(item.film, 'up')}
@@ -741,6 +728,16 @@ function Row({
         >
           {films.removeText}
         </Button>
+        {folded && (
+          <Button
+            type="button"
+            aria-label={films.addNoteLabel(name)}
+            onClick={() => setNoting(true)}
+            variant="quiet"
+          >
+            {films.addNote}
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -834,7 +831,7 @@ export function FilmListScreen({
                 ) : (
                   <AppLink
                     href={filmPath(item.film)}
-                    className="tap-target text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+                    className="tap-target text-fg no-underline underline-offset-4 hover:underline"
                   >
                     {filmYear(item)}
                   </AppLink>
@@ -984,22 +981,14 @@ export function MyListsScreen({
 }) {
   const text = MY_LISTS_COPY
   const [creating, setCreating] = useState(false)
-  const create = (icon: boolean) => (
-    <Button
-      variant="primary"
-      icon="plus"
-      size={icon ? 'square' : 'md'}
-      aria-label={NEW_LIST.title}
-      // The 44px square centres on the title's line.
-      className={icon ? '-mt-2 min-[900px]:mt-0' : undefined}
-      onClick={() => setCreating(true)}
-    >
-      {!icon && NEW_LIST.title}
+  const create = (
+    <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
+      {NEW_LIST.title}
     </Button>
   )
   const empty = read?.lists.length === 0
   return (
-    <Screen title={text.title} back={YOU_BACK} actions={!empty && create(true)}>
+    <Screen title={text.title} back={YOU_BACK} actions={!empty && create}>
       {refusal ? (
         <Notice tone="alert">{text.refusals[refusal]}</Notice>
       ) : (
@@ -1008,7 +997,7 @@ export function MyListsScreen({
       {read === null ? (
         <Notice tone="alert">{text.unavailable}</Notice>
       ) : empty ? (
-        <EmptyState icon="list" title={NO_LISTS.title} action={create(false)}>
+        <EmptyState icon="list" title={NO_LISTS.title} action={create}>
           {NO_LISTS.hint}
         </EmptyState>
       ) : (

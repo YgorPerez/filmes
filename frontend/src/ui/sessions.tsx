@@ -29,7 +29,7 @@ import {
   reopenSubmit,
 } from '#/content/session-mutations'
 import { cx } from './ds/cx'
-import { COMPACT_MENU_ROW as MENU_ROW } from './ds/button-class'
+import { COMPACT_MENU_ROW as MENU_ROW, MENU_DOTS } from './ds/button-class'
 import { PostFailed, Alert } from './ds/notice'
 import { useRouter } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
@@ -652,9 +652,6 @@ type MenuProps = {
 /** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so it is a sheet (the
  * drawer, `ds/sheet.tsx`). */
 function SessionMenu(props: MenuProps) {
-  const face = <span aria-hidden="true">⋯</span>
-  const button =
-    'grid size-control cursor-pointer place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg'
   return (
     <>
       <button
@@ -663,9 +660,9 @@ function SessionMenu(props: MenuProps) {
         aria-haspopup="dialog"
         aria-expanded={props.open}
         onClick={props.onOpen}
-        className={button}
+        className={MENU_DOTS}
       >
-        {face}
+        <Icon name="more" size={22} />
       </button>
       {props.open && (
         <Sheet open onClose={props.onClose} title={SESSIONS.session.menuTitle}>

@@ -212,6 +212,11 @@ export const CARD_ACTION = buttonClass({
 /** The Session menu fits its longer actions on the same 44px target. */
 export const COMPACT_MENU_ROW = `${ROW} gap-2.5 rounded-sm px-2.5 py-1.5 text-control-s text-fg hover:bg-sunken`
 
+/** The ⋯ that opens a page's or a row's other actions, one look everywhere (#2990): the bare dots in a 44px circle,
+ * lit under the pointer. */
+export const MENU_DOTS =
+  'relative z-10 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink'
+
 export const MENU_PANEL = 'rounded-md border border-line bg-raised p-1 font-ui'
 
 /** The name of a group of rows, over them. */

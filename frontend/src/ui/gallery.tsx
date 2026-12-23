@@ -620,10 +620,10 @@ function useGalleryFilters(
 }
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
-// nominates the film for it (#506); with no open Session, "Nova Sessão com este", the form with the Parecido filled
+// nominates the film for it (#506); with no open Session, "Pedir algo parecido", the form with the Parecido filled
 // (#473).
 
-/** The menu's rows: a Session each, or "Nova Sessão com este". */
+/** The menu's rows: a Session each, or "Pedir algo parecido". */
 function NominateRows({
   film,
   sessions,

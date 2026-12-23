@@ -50,6 +50,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon } from './ds/icons'
+import { PAGE_TITLE } from './ds/page-title'
 import { Screen } from './ds/page-head'
 import { MutationForm } from '#/ui/post-form'
 import {
@@ -2194,7 +2195,7 @@ function NotOpen({
   const { form } = FEEDBACK
   return (
     <section className="flex flex-col gap-3">
-      <h1 className="text-display font-stretch-condensed">
+      <h1 className={PAGE_TITLE}>
         {told
           ? told.outside
             ? form.toldOutside
@@ -2234,7 +2235,7 @@ function Heading({
   const { form } = FEEDBACK
   return (
     <div className="flex flex-col gap-group">
-      <h1 className="text-display font-stretch-condensed">
+      <h1 className={PAGE_TITLE}>
         {correcting ? form.correctTitle : form.title}
       </h1>
       <div className="flex items-center gap-3">

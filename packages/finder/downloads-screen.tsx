@@ -63,14 +63,20 @@ export function downloadsPage(
           downloads. Para entrar de novo, saia deste aparelho.
         </Text>
       )}
-      {button(
-        'Abrir catálogo online',
-        () =>
-          void open(device.television ? home : launchPhone, {
-            shelves: true,
-          }),
+      {/* Opened from Você, the tabs lead to the Catálogo and Este aparelho
+          signs out; a phone without its Casa has only this page. */}
+      {(!screen.menu || screen.revoked) && (
+        <>
+          {button(
+            'Abrir catálogo online',
+            () =>
+              void open(device.television ? home : launchPhone, {
+                shelves: true,
+              }),
+          )}
+          {signOut(app, shelfShell?.chooser.person)}
+        </>
       )}
-      {signOut(app, shelfShell?.chooser.person)}
     </>
   )
 }

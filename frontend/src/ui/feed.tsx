@@ -1014,6 +1014,7 @@ const FOOTER_LINK =
 const WIDTHS = {
   page: 'max-w-page',
   card: 'max-w-[464px]',
+  login: 'max-w-[464px] min-[900px]:max-w-page',
 } as const
 
 export function SiteFooter({

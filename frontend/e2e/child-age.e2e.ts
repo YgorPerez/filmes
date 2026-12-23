@@ -38,7 +38,7 @@ test('the age of a child turns the child Restrição on', async ({
 
   // Avaliar for her starts at "Classificação até L".
   await expect(
-    page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
+    page.getByRole('link', { name: `Dar notas como ${name}` }).first(),
   ).toHaveAttribute(
     'href',
     `/explorar?avaliar=1&classificacao=L&pessoa=${slug}`,

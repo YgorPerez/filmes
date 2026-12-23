@@ -63,7 +63,8 @@ export function SessionsScreen({
       className="-mx-5"
       contentContainerClassName="gap-4 px-5 py-1"
     >
-      <BackLink preferred={false} label="Início" onPress={back} />
+      {/* The phone has it as a tab, with nowhere to go back to. */}
+      {tv && <BackLink preferred={false} label="Início" onPress={back} />}
       <PageTitle>{SESSION_LIST.title}</PageTitle>
       <Button variant="primary" focusable hasTVPreferredFocus onPress={ask}>
         <Words>+ Pedir filme</Words>
@@ -79,7 +80,7 @@ export function SessionsScreen({
         <SessionRows rows={rows} tv={tv} open={open} />
       )}
       <Choice onPress={enter}>
-        <Text className={label}>Entrar com código de Sessão</Text>
+        <Text className={label}>Tenho um código de Sessão</Text>
       </Choice>
     </ScrollView>
   )

@@ -58,8 +58,8 @@ export function TriChip({
   )
 }
 
-/** A field's label (DESIGN.md, Campos): Archivo 700 14px, with the hint in
- * the system's 14px `fg-2` beside it, over the field. With `error`, what
+/** A field's label (DESIGN.md, Campos): Archivo 700 14px, with the hint
+ * on the line under it, over the field (#2990). With `error`, what
  * is wrong with the field, under it: ink with the alert icon (an error
  * takes no colour of its own); the field names it in `aria-describedby`. */
 export function FieldLabel({
@@ -78,10 +78,7 @@ export function FieldLabel({
       <span className="text-control-s leading-snug">
         {label}
         {hint && (
-          <>
-            {' '}
-            <span className="font-normal text-fg-2">{hint}</span>
-          </>
+          <span className="mt-0.5 block text-caption text-fg-2">{hint}</span>
         )}
       </span>
       {children}

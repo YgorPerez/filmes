@@ -645,7 +645,7 @@ function FichaLine({
   return (
     <View className="border-b border-line">
       <ReadingRow television={television} className="mx-[-3px] flex-row gap-4">
-        <Text className={small + ' w-28 pt-0.5'}>{role}</Text>
+        <Text className={small + ' w-28 pt-2'}>{role}</Text>
         <Text className={text + ' flex-1 py-1.5'}>
           {folded ? shown.join(', ') : value}
         </Text>

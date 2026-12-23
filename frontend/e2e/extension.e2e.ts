@@ -112,6 +112,23 @@ test('a Dolby track of a Real-Debrid link starts with sound, changes and seeks, 
   expect(new Set(seen.file)).toEqual(new Set(['f']))
 })
 
+test('a Real-Debrid link in DTS plays without the converter (#3128)', async ({
+  page,
+}) => {
+  const seen = asked(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/dts-tracks/film.mkv', {
+    language: 'de',
+    position: 4000,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  expect(seen.converter).toBe(0)
+})
+
 test('a link the page cannot read goes to the converter, and then to the browser', async ({
   page,
 }) => {

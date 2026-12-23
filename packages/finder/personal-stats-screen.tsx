@@ -113,6 +113,8 @@ function YearTabs({
   stats: Pick<PersonalStats, 'year' | 'years'>
   pick: (year: number | null) => void
 }) {
+  // One period is no choice (#2990).
+  if (stats.years.length === 0 && stats.year === null) return null
   return (
     <View className="gap-2">
       <Text className={body}>Período</Text>

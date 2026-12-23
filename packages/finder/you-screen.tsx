@@ -135,6 +135,13 @@ export function personalPage(
   return (
     <PersonalArea
       initial={screen.kind === 'you' ? screen.initial : undefined}
+      from={
+        screen.kind === 'you' && screen.back?.kind === 'menu'
+          ? screen.initial
+            ? 'Você'
+            : 'Ajustes'
+          : undefined
+      }
       key={screen.kind}
       friendsOnly={screen.kind === 'friends'}
       viewer={
