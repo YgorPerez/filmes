@@ -173,6 +173,9 @@ import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
 import { receiveFailures } from './failure-report'
 import { appFailures } from './app-failure-report'
+import * as Updates from 'expo-updates'
+import { bundleName, routeOf, watchErrors } from './app-errors'
+import version from './app-version.json'
 import { FailureNotice, FailureReportsScreen } from './failure-notice'
 import { PersonalArea } from './personal-screens'
 import { ImportScreen } from './import-screen'
@@ -238,7 +241,24 @@ const device: {
   prepare(body: string | null): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
+  /** Writes what is about to close the app (#2935). */
+  crashed: (failure: string) => void
 } = FinderDevice
+const globals = globalThis as {
+  ErrorUtils?: Parameters<typeof watchErrors>[0]['errors']
+  HermesInternal?: Parameters<typeof watchErrors>[0]['hermes']
+}
+/** Hears the errors of every screen (#2935), and where she is as one comes. */
+const lookAt = watchErrors({
+  errors: globals.ErrorUtils,
+  hermes: globals.HermesInternal,
+  bundle: bundleName(
+    version.code,
+    Updates.isEmbeddedLaunch ? null : Updates.updateId,
+  ),
+  call: (action, body) => device.call(action, body),
+  crashed: device.crashed,
+})
 let practiced = device.practiced
 function finishPractice() {
   practiced = true
@@ -1910,6 +1930,20 @@ function Finder({ children }: { children: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const segments = useSegments()
+  const people = JSON.stringify(
+    shelfShell
+      ? [shelfShell.chooser, ...shelfShell.viewers].map((v) => v.person)
+      : [],
+  )
+  const route = routeOf(segments)
+  useEffect(() => {
+    lookAt({
+      route,
+      film: /\/(tt\d{7,10})(?:\/|$)/.exec(pathname)?.[1],
+      watchers: [...new Set(JSON.parse(people) as string[])],
+      guest,
+    })
+  }, [route, pathname, people, guest])
   const shownPath = screenPath(screen, device.television)
   const written = useRef<string>(undefined)
   // The paths she came through, as the router's stack holds them: a page

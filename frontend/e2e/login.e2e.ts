@@ -89,8 +89,9 @@ test('a visitor reads the example Cartaz from Entrar, with no account', async ({
     '3Cais 2',
   ])
   await expect(page.getByText('Iara: sim, em 1º lugar')).toBeAttached()
-  // Read-only: the way on is the sign-in, and the way back is Entrar.
-  await expect(page.getByRole('button')).toHaveCount(0)
+  // Read-only, but for the page's own "Relatar problema": the way on is the
+  // sign-in, and the way back is Entrar.
+  await expect(page.getByRole('button')).toHaveText(['Relatar problema'])
   await expect(
     page.getByRole('link', { name: 'Entrar com Google' }),
   ).toHaveAttribute('href', '/auth/google')

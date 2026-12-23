@@ -148,7 +148,7 @@ A marca que um admin põe numa Casa, em Operações, para ela receber fontes de 
 _Evitar_: Casa ativa, reprodução habilitada
 
 **Falha** [failure, `Failure`]:
-O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Um erro numa página ou no servidor também é (#2929). Relatórios com o mesmo cliente, operação, código, motor do navegador e lugar no código são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927).
+O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Um erro numa página ou no servidor também é (#2929), e no app também um Download que não termina e o app que fecha sozinho (#2935). Relatórios com o mesmo cliente, operação, código, motor do navegador e lugar no código são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927).
 
 **Estado da falha** [failure state, `FailureState`]:
 Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927).
@@ -156,6 +156,10 @@ Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida
 **Relatório de falha** [failure report, `FailureReport`]:
 O que o servidor guarda de uma Falha para que se possa repeti-la: a Conta, o título, o arquivo, a versão, o navegador ou aparelho e os Últimos passos. Só tem os campos de uma lista fixa, nunca chave, senha, cookie, link de vídeo nem endereço IP. O de um Perfil infantil e o de quem não tem Conta saem sem nome, e nada distingue um do outro. Só um admin o lê, em Operações, e ele some depois de 30 dias (#2923).
 _Evitar_: Relato (é o que a Pessoa disse de um filme), Denúncia, log
+
+**Relatar problema** [report by the button, `ReportProblem`]:
+O botão que manda um Relatório de falha quando a pessoa quer, com um texto e uma imagem se ela quiser. Serve para o que não dá erro, como a legenda fora de tempo. Sem uma falha na tela, o código é `reported` e a Falha se chama "Problema relatado" (#2928).
+_Evitar_: Relato, feedback, suporte
 
 **Faixa da Política** [failure notice, `FailureNotice`]:
 A faixa que conta, uma vez, a uma Conta de antes da versão 2 da Política de privacidade que o Finder passou a mandar Relatórios de falha. Nenhum relatório automático sai pela Conta antes de a faixa aparecer na tela dela; fechar a faixa não é aceite (#2925).

@@ -21,6 +21,7 @@ import {
   failure,
   failureReport,
   failureReportsLeave,
+  failureReportTakesWords,
   failures,
   keepFailureReport,
   sendFailureNews,
@@ -1195,6 +1196,19 @@ export async function servePlaybackToggle(
 /** A report is small: 40 steps and a file's name. */
 const MAX_BYTES = 32_768
 
+/** One by "Relatar problema" may bring an image of 1 MB, in base64. */
+const MAX_BUTTON_BYTES = 1_500_000
+
+type Sender = {
+  watchers: string[]
+  /** Whose switch counts, when not only theirs. */
+  asked?: string[]
+  as?: { owner: string }
+  /** A Casa is open here and it is not known who is at it, who may be a
+   * child. */
+  unchecked: boolean
+}
+
 /** Who asks: a login of the site or of the phone (her `finder` token), or a
  * paired device by its Casa's token (#2930); neither for a visitor. A token of
  * nobody is a refusal: its report would be kept as a stranger's. */
@@ -1219,7 +1233,7 @@ async function watchersOf(
   request: Request,
   { owner, device }: Exclude<Awaited<ReturnType<typeof senderOf>>, Response>,
   said: unknown,
-): Promise<Parameters<typeof reportsLeave>[0]> {
+): Promise<Sender> {
   const watchers = Array.isArray(said)
     ? said
         .slice(0, 20)
@@ -1228,35 +1242,38 @@ async function watchersOf(
             typeof w === 'string' && /^[a-z\d-]{1,100}$/.test(w),
         )
     : []
+  // On her own login, whoever else she names only matters if a child.
   if (owner)
-    // On her own login, whoever else she names only matters if a child.
     return {
       watchers: [owner.person, ...watchers],
       as: { owner: owner.person },
+      unchecked: false,
     }
-  return device
-    ? device.watchers(watchers)
-    : { watchers: await casaWatchers(request, watchers) }
+  if (device) {
+    const known = device.watchers(watchers)
+    return { ...known, unchecked: known.watchers.length === 0 }
+  }
+  const casa = await casaWatchers(request, watchers)
+  return { watchers: casa ?? [], unchecked: casa?.length === 0 }
 }
+const takesReports = () => serverEnv().FILMES_FAILURE_REPORTS === 'on'
 
 /** Whether a client may send on its own what failed: the server takes
  * reports, and the Conta saw the strip and left the switch on (#2925). Asked
  * again as each report arrives. */
-async function reportsLeave({
-  watchers,
-  asked = watchers,
-  as,
-}: {
-  watchers: string[]
-  /** Whose switch counts, when not only theirs. */
-  asked?: string[]
-  as?: { owner: string }
-}) {
-  if (serverEnv().FILMES_FAILURE_REPORTS !== 'on') return false
+async function reportsLeave({ watchers, asked = watchers, as }: Sender) {
+  if (!takesReports()) return false
   const leave = await appEngine().run(failureReportsLeave(asked), as)
   if (leave.exitCode === 0) return leave.output
   logEngineError(leave)
   return false
+}
+
+/** Whether "Relatar problema" takes a text and an image from her (#2928). */
+async function takesWords({ watchers, as, unchecked }: Sender) {
+  if (unchecked) return false
+  const takes = await appEngine().run(failureReportTakesWords(watchers), as)
+  return takes.exitCode === 0 && takes.output
 }
 
 const HOUR = 3_600_000
@@ -1265,11 +1282,14 @@ const HOUR = 3_600_000
  * it, or the Casa's device, since a phone's address may be shared by many. In
  * memory only. */
 const deviceLimit = requestLimit({ max: 30, windowMs: HOUR, waitMs: HOUR })
+/** Apart from the ones that leave on their own: a page that keeps failing
+ * does not take the button from her. */
+const buttonLimit = requestLimit({ max: 10, windowMs: HOUR, waitMs: HOUR })
 
-async function bodyOf(request: Request) {
-  if (Number(request.headers.get('content-length')) > MAX_BYTES) return null
+async function bodyOf(request: Request, max: number) {
+  if (Number(request.headers.get('content-length')) > max) return null
   const text = await request.text()
-  if (Buffer.byteLength(text) > MAX_BYTES) return null
+  if (Buffer.byteLength(text) > max) return null
   try {
     const body: unknown = JSON.parse(text)
     return object(body) ? body : null
@@ -1281,24 +1301,39 @@ async function bodyOf(request: Request) {
 let frames: ReturnType<typeof sourceMaps> | undefined
 
 /** The build's source maps: the image's, then the ones of the week's builds
- * before it, which the server's start adds to. */
+ * before it, which the server's start adds to, and the app's (#2935). */
 export function readSourceMaps() {
-  const { FILMES_SOURCE_MAPS_KEY: key, FILMES_SOURCE_MAPS: kept } = serverEnv()
+  const {
+    FILMES_SOURCE_MAPS_KEY: key,
+    FILMES_SOURCE_MAPS: kept,
+    FILMES_UPDATES: updates,
+  } = serverEnv()
   const built = join(dirname(process.argv[1] ?? ''), 'source-maps')
   const site = join(built, 'site')
   if (key && kept) keepMaps(site, kept)
   return (frames = sourceMaps(
-    [site, join(built, 'server'), ...(kept ? [kept] : [])],
+    [
+      site,
+      join(built, 'server'),
+      ...(kept ? [kept] : []),
+      ...(updates ? [join(updates, 'maps')] : []),
+    ],
     key,
   ))
 }
 
 /** The stack in our files and lines. The client only says the built ones:
  * what the maps do not know stays so and never tells one Falha from another. */
-const inSource = (stack: unknown) => (frames ?? readSourceMaps())(stack)
-const withSource = (report: object) => ({
+const inSource = (stack: unknown, app?: boolean) =>
+  (frames ?? readSourceMaps())(stack, app)
+const withSource = (
+  report: object & { client?: unknown; stack?: unknown; file?: unknown },
+) => ({
   ...report,
-  stack: inSource((report as { stack?: unknown }).stack),
+  stack: inSource(
+    report.stack,
+    report.client === 'phone' || report.client === 'tv',
+  ),
 })
 
 /** Keeps a failure of the server itself (#2929) and tells the admins. It has
@@ -1341,38 +1376,56 @@ function withTorrent(report: object & { file?: unknown }) {
   return torrent ? { ...report, file: { ...report.file, ...torrent } } : report
 }
 
-/** `GET`: whether an automatic report may leave, with who was watching in
- * the query (`quem`, one each). `POST`: one report, with
- * who was watching (`watchers`) beside it (`report`). */
+/** What she added to a report by the button: `image` is a JPEG in base64. */
+async function wordsOf(body: Record<string, unknown>, sender: Sender) {
+  if (!(await takesWords(sender))) return {}
+  const { text, image } = body
+  return {
+    text,
+    image: typeof image === 'string' ? Buffer.from(image, 'base64') : undefined,
+  }
+}
+
+/** `GET`: whether an automatic report may leave (`automatic`), with who was
+ * watching in the query (`quem`, one each), and whether the button takes a
+ * text and an image from her (`words`). `POST`: one report, with who was
+ * watching (`watchers`) beside it (`report`). With `?botao=1` she sent it
+ * herself (#2928): whatever her switch says, and with `text` and `image`. */
 export async function serveFailureReports(request: Request) {
   const from = await senderOf(request)
+  const { searchParams } = new URL(request.url)
   if (request.method === 'GET') {
-    if (from instanceof Response) return reply({ automatic: false })
-    const said = new URL(request.url).searchParams.getAll('quem')
+    if (from instanceof Response)
+      return reply({ automatic: false, words: false })
+    const sender = await watchersOf(request, from, searchParams.getAll('quem'))
     return reply({
-      automatic: await reportsLeave(await watchersOf(request, from, said)),
+      automatic: await reportsLeave(sender),
+      words: await takesWords(sender),
     })
   }
   if (from instanceof Response) return from
   // No page can make a browser send a token of the app.
   if ('origin' in from && !fromThisSite(request, from.origin))
     return reply({}, 403)
+  const button = searchParams.has('botao')
   const who = from.owner?.person ?? from.device?.id ?? ''
   const device = `${clientIpHash(request)} ${who}`
-  if (deviceLimit.waiting(device, Date.now()))
-    return reply({ error: 'busy' }, 429)
-  deviceLimit.count(device, Date.now())
-  const body = await bodyOf(request)
+  const limit = button ? buttonLimit : deviceLimit
+  if (limit.waiting(device, Date.now())) return reply({ error: 'busy' }, 429)
+  limit.count(device, Date.now())
+  const body = await bodyOf(request, button ? MAX_BUTTON_BYTES : MAX_BYTES)
   if (!body) return invalid()
   const { report } = body
   // Only the server speaks for itself.
   if (!object(report) || report.client === 'server') return invalid()
   const sender = await watchersOf(request, from, body.watchers)
-  if (!(await reportsLeave(sender))) return reply({ error: 'reports_off' }, 403)
+  if (!(button ? takesReports() : await reportsLeave(sender)))
+    return reply({ error: 'reports_off' }, 403)
   const kept = await appEngine().run(
     keepFailureReport({
       watchers: sender.watchers,
       report: withSource(withTorrent(report)),
+      button: button ? await wordsOf(body, sender) : undefined,
     }),
     sender.as,
   )

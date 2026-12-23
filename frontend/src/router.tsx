@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
-import { NotFound, OutsideShell } from './ui/outside-shell'
+import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
 import { pageFailed, watchPage } from './ui/page-failures'
 import { PageSkeleton } from './ui/page-skeleton'
@@ -43,7 +43,7 @@ export function getRouter() {
     defaultRemountDeps: ({ params }) => params,
     defaultNotFoundComponent: () => (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     ),
     defaultErrorComponent: Failed,

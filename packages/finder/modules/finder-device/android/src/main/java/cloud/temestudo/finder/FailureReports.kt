@@ -19,7 +19,7 @@ import org.json.JSONObject
  * (packages/engine/src/failures/fields.ts). No answer of it signs this device out, whatever its status: it never goes
  * through [FinderStore.revokeIfRejected]. Every call blocks.
  */
-internal class FailureReports(client: OkHttpClient) {
+internal class FailureReports(client: OkHttpClient, private val waiting: WaitingFailures) {
     private val http = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
     private val links = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
 
@@ -30,20 +30,39 @@ internal class FailureReports(client: OkHttpClient) {
     private fun request(url: okhttp3.HttpUrl, bearer: String?) = Request.Builder().url(url).header("Origin", ORIGIN)
         .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
 
-    /** Whether a report about [watchers] may leave on its own: their strip was seen and their switch is on. */
+    /** Whether a report about [watchers] may leave on its own: their strip was seen and their switch is on. Throws
+     * when nobody said: offline, a server in maintenance, or a network that answers in its place. */
     @Throws(IOException::class)
     fun leave(bearer: String?, watchers: List<String>): Boolean {
         val url = "$ORIGIN/api/falhas".toHttpUrl().newBuilder()
             .apply { watchers.forEach { addQueryParameter("quem", it) } }.build()
         return http.newCall(request(url, bearer).build()).execute().use {
-            it.isSuccessful && runCatching { JSONObject(it.body!!.string()).opt("automatic") == true }.getOrDefault(false)
+            if (it.code == 429 || it.code >= 500) throw IOException("Failure reports unavailable")
+            it.isSuccessful && (runCatching { JSONObject(it.body!!.string()).getBoolean("automatic") }.getOrNull()
+                ?: throw IOException("Not the server's answer"))
+        }.also { waiting.leave(watchers, it) }
+    }
+
+    /** Sends [failure] on its own, if one about [viewers] may leave; it waits when it does not get there (#2935). */
+    fun tell(context: Context, viewers: Viewers, failure: JSONObject): Answer {
+        val report = reportOf(context, failure)
+        val answer = try {
+            // Her login could not be renewed now. Without it this would pass for a visitor's, past her switch.
+            if (viewers.bearer == null && viewers.login != WaitingFailures.Login.GUEST) throw IOException("No login now")
+            if (leave(viewers.bearer, viewers.people)) post(viewers.bearer, viewers.people, report) else Answer.REFUSED
+        } catch (_: IOException) {
+            Answer.LATER
         }
+        if (answer == Answer.LATER) waiting.keep(viewers.login, viewers.people, report)
+        return answer
     }
 
     /** Sends [failure] with what this device is. Ask [leave] first, unless she asked to send it. */
-    fun send(context: Context, bearer: String?, watchers: List<String>, failure: JSONObject): Answer {
-        val report = JSONObject(failure.toString()).put("client", if (context.isTelevision()) "tv" else "phone")
-            .put("version", BuildConfig.VERSION_CODE.toString()).put("device", device(context))
+    fun send(context: Context, bearer: String?, watchers: List<String>, failure: JSONObject) =
+        post(bearer, watchers, reportOf(context, failure))
+
+    /** Sends a whole [report], as [reportOf] made it. */
+    fun post(bearer: String?, watchers: List<String>, report: JSONObject): Answer {
         val body = JSONObject().put("watchers", JSONArray(watchers)).put("report", report).toString()
             .toRequestBody("application/json".toMediaType())
         return try {
@@ -65,6 +84,11 @@ internal class FailureReports(client: OkHttpClient) {
         JSONObject().put("readable", false)
     }
 
+    /** [failure] with what this device is and runs now; one of before (a crash) says its own version. */
+    fun reportOf(context: Context, failure: JSONObject): JSONObject =
+        JSONObject(failure.toString()).put("client", if (context.isTelevision()) "tv" else "phone")
+            .put("version", failure.optString("version").ifEmpty { BuildConfig.VERSION_CODE.toString() }).put("device", device(context))
+
     private fun device(context: Context): JSONObject {
         val here = context.playbackContext()
         return JSONObject().put("kind", here.getString("device")).put("network", here.getString("network"))
@@ -72,6 +96,9 @@ internal class FailureReports(client: OkHttpClient) {
             .put("system", "android").put("systemVersion", Build.VERSION.RELEASE)
     }
 }
+
+/** Who was there, and the token of the [login] that says so. */
+internal data class Viewers(val bearer: String?, val people: List<String>, val login: WaitingFailures.Login = WaitingFailures.Login.CASA)
 
 /** `Google Chromecast HD`; the maker once when the model already begins with it. */
 internal fun deviceModel(maker: String, model: String) =

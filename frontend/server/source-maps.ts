@@ -33,6 +33,10 @@ export type BuiltMap = SourceMapPayload & {
   >
 }
 
+/** The app's JavaScript (#2935), from `scripts/app-update.ts`: the one of an
+ * update by its id, the one inside an APK by its version code. */
+export const appBundle = (key: string) => `finder-${key}.js`
+
 /** One line of a stack trace. */
 export type StackFrame = {
   /** From the repository's root, or the built file when no map says. */
@@ -42,6 +46,8 @@ export type StackFrame = {
   readonly column?: number
   readonly name?: string
 }
+
+type Opened = { map: SourceMap; functions: BuiltMap['functions'] }
 
 const cipherKey = (secret: string) =>
   createHash('sha256').update(secret).digest()
@@ -71,46 +77,99 @@ function openMap(name: string, file: Buffer, secret: string) {
 const FRAME = /^([\w.$~-]+\.m?js):(\d{1,7}):(\d{1,7})$/
 const isBuilt = (file: string) => /^[\w.$~-]+\.m?js$/.test(file)
 
-export function sourceMaps(folders: readonly string[], secret?: string) {
-  // The same failure comes again and again, and a map is slow to read.
-  const known = new Map<string, StackFrame>()
+/** A line of the app's Kotlin or of Java: `a.b.Film$play$1.invoke(Film.kt:12)`.
+ * R8 is off, so it is already our own. */
+const CLASS_FRAME =
+  /^((?:[a-z][\w$]*\.)*)([\w$]+)\.([\w$<>-]+)\(([\w$-]+\.(?:kt|java)):(\d{1,7})\)$/
+/** A library of the app's, by the byte in it: `libx.so:4096:name`. */
+const LIBRARY_FRAME = /^([\w.$+-]{1,80}\.so):(\d{1,10}):([\w$]{0,60})$/
+const KOTLIN = 'packages/finder/modules/finder-device/android/src/main/java/'
+
+/** The function the code is in, without the numbers the compiler gives a
+ * lambda, which change with any edit: `Film$play$1.invoke` is `play`. */
+const writtenName = (type: string, method: string) =>
+  [...type.split('$').slice(1), ...method.split('$')].find(
+    (word) =>
+      /^[a-z]\w*$/.test(word) && !/^(?:lambda|access|r8|special)$/.test(word),
+  )
+
+function nativeFrame(said: string): StackFrame | undefined {
+  const [, library, byte, symbol] = LIBRARY_FRAME.exec(said) ?? []
+  if (library)
+    return {
+      file: library,
+      line: Number(byte),
+      ...(symbol && { name: symbol }),
+    }
+  const [, folder = '', type = '', method = '', file, line] =
+    CLASS_FRAME.exec(said) ?? []
+  if (!file) return undefined
+  const path = folder.replaceAll('.', '/') + file
+  const name = writtenName(type, method)
+  return {
+    file: folder === 'cloud.temestudo.finder.' ? KOTLIN + path : path,
+    line: Number(line),
+    ...(name && { name }),
+  }
+}
+
+/** Finds our line in the maps of `folders`. One for each stack: the app's map
+ * is its whole JavaScript, read once for all the lines and then let go. */
+function lineFinder(folders: readonly string[], secret?: string) {
+  const opened = new Map<string, Opened>()
 
   function read(name: string) {
+    const already = opened.get(name)
+    if (already) return already
     const file = folders
       .map((folder) => join(folder, name))
       .find((path) => existsSync(path))
     try {
-      return secret && file
-        ? openMap(name, readFileSync(file), secret)
-        : undefined
+      if (!secret || !file) return undefined
+      const map = openMap(name, readFileSync(file), secret)
+      const one = { map: new SourceMap(map), functions: map.functions }
+      opened.set(name, one)
+      return one
     } catch {
       return undefined
     }
   }
 
   function find(file: string, line: number, column: number): StackFrame {
-    const map = read(file)
-    const origin = map && new SourceMap(map).findOrigin(line, column)
+    const built = read(file)
+    const origin = built?.map.findOrigin(line, column)
     if (!origin || !('fileName' in origin)) return { file, line, column }
     const { fileName, lineNumber, columnNumber } = origin
     // The server is built twice: its map leads to the first build's file.
     if (isBuilt(fileName)) return find(fileName, lineNumber, columnNumber)
-    const name = map.functions[fileName]?.findLast(
+    const name = built!.functions[fileName]?.findLast(
       ([, from, to]) => from <= lineNumber && lineNumber <= to,
     )?.[0]
     return { file: fileName, line: lineNumber, ...(name && { name }) }
   }
 
-  /** The frames of ours that `stack` says, each as `file.js:line:column`. */
-  return (stack: unknown): StackFrame[] => {
+  return find
+}
+
+export function sourceMaps(folders: readonly string[], secret?: string) {
+  // The same failure comes again and again, and a map is slow to read.
+  const known = new Map<string, StackFrame>()
+
+  /** The frames of ours that `stack` says, each as `file.js:line:column`, or,
+   * from the `app`, as its native side says it. */
+  return (stack: unknown, app = false): StackFrame[] => {
     if (!Array.isArray(stack)) return []
+    const find = lineFinder(folders, secret)
     return stack.slice(0, 12).flatMap((given: unknown) => {
       const said = String(given)
+      const native = app && nativeFrame(said)
+      if (native) return [native]
       const [, file, line, column] = FRAME.exec(said) ?? []
       if (!file) return []
       const frame = known.get(said) ?? find(file, Number(line), Number(column))
       if (known.size > 1000) known.clear()
-      known.set(said, frame)
+      // The map of an APK may come after its first report.
+      if (frame.column === undefined) known.set(said, frame)
       return [frame]
     })
   }

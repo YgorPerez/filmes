@@ -40,8 +40,20 @@ class PhoneDownloads(
         val manager = context.getSystemService(ConnectivityManager::class.java)
         manager.activeNetwork?.let { it.downloadClient(manager.getNetworkCapabilities(it), cellular) }
     },
-    executor: Executor? = null
+    executor: Executor? = null,
+    /** A Download that failed, for its Relatório de falha (#2935): the Casa's token, whose it is, and what failed. */
+    private val failed: (String, String, JSONObject) -> Unit = { _, _, _ -> }
 ) {
+    /** What the report says; nothing for a refusal the server means. */
+    private fun tell(token: String, film: Download, code: String, error: Exception?, file: JSONObject?) {
+        val status = (error as? PlaybackFailure)?.status?.takeIf { it > 0 }
+        if (code != FILE_REFUSED && status in setOf(401, 403, 410)) return
+        val failure = (error?.let(AppCrashes::failureOf) ?: JSONObject()).put("operation", "download").put("code", code).put("status", status)
+            .put("film", film.show ?: film.id).put("file", file)
+        if (film.show != null) failure.put("episodeId", film.id).put("season", film.season).put("episode", film.number)
+        failed(token, film.person, failure)
+    }
+
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<(JSONObject) -> Unit>()
 
     private fun notifyDownload(event: JSONObject) {
@@ -201,6 +213,8 @@ class PhoneDownloads(
                         ?.also { selected = it } ?: return@execute
                 }
                 val film = Download(job)
+                var broke: Pair<String, Exception>? = null
+                var file: JSONObject? = null
                 val failure = try {
                     // Publication may have succeeded just before the process stopped.
                     if (store.file(film.person, film.id) != null) null
@@ -214,15 +228,23 @@ class PhoneDownloads(
                                 if (generation != version || device.deviceToken() != token) return@execute
                                 active = client
                             }
-                            save(client, token, job.put("cellular", cellular), film)
+                            save(client, token, job.put("cellular", cellular), film) { file = it }
                             null
                         }
                     }
-                } catch (_: UnsupportedVideo) {
+                } catch (error: UnsupportedVideo) {
+                    broke = "unsupported_video" to error
                     "unsupported"
                 } catch (error: DownloadCapacity) {
                     "space:" + error.message
-                } catch (_: Exception) { "failed" }
+                } catch (error: Exception) {
+                    broke = when (error) {
+                        is PlaybackFailure -> error.reason
+                        is IOException -> "network_error"
+                        else -> "download_failed"
+                    } to error
+                    "failed"
+                }
                 synchronized(lock) {
                     if (generation != version) return@execute
                     selected = null
@@ -235,11 +257,13 @@ class PhoneDownloads(
                     }
                     val jobs = store.jobs()
                     val entry = jobs.firstOrNull { same(it, job) } ?: return@synchronized
+                    broke?.let { (code, error) -> tell(token, film, code, error, file) }
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
                     val event = film.json().put("progress", failure)
                     try {
                         store.saveJobs(jobs)
-                    } catch (_: IOException) {
+                    } catch (error: IOException) {
+                        tell(token, film, "download_queue", error, null)
                         // Stop duplicate scheduled workers until an explicit retry can persist the queue.
                         generation++
                         pausedToken = token
@@ -266,9 +290,9 @@ class PhoneDownloads(
         ownedWorker?.shutdownNow()
     }
 
-    private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download) {
+    private fun save(client: OkHttpClient, token: String, data: JSONObject, film: Download, chose: (JSONObject?) -> Unit) {
         device.beginDownload(token, film).use { pending ->
-            transfer(client, token, data, film, pending)
+            transfer(client, token, data, film, pending, chose)
             if (!pending.playable(playable)) throw UnsupportedVideo()
             report(client, film, "Etapa 3 de 3 · Salvando · ≈99% · falta ≈1 s")
             synchronized(lock) {
@@ -287,7 +311,7 @@ class PhoneDownloads(
     }
 
     private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
-                         film: Download, pending: DownloadStore.Pending) {
+                         film: Download, pending: DownloadStore.Pending, chose: (JSONObject?) -> Unit) {
         var started = 0L
         var estimated = 0L
         var last = -1L
@@ -301,7 +325,7 @@ class PhoneDownloads(
             started = android.os.SystemClock.elapsedRealtime()
             report(client, film, "Etapa 2 de 3 · Baixando · ≈1% · ${storageSize(length)} · faltam\u00a0≈${estimated / 1000 + 1}\u00a0s")
         }
-        FinderRequests(client, device).transfer(token, data.getString("household"), film, pending, ::connected) { value ->
+        FinderRequests(client, device).transfer(token, data.getString("household"), film, pending, ::connected, { chose(failedFile(it)) }) { value ->
             if (value != last && value in 1..99) {
                 last = value
                 val elapsed = android.os.SystemClock.elapsedRealtime() - started

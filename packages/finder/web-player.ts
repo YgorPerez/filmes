@@ -4,6 +4,7 @@ import {
   type ResolverTrace,
 } from './playback-trace'
 import {
+  describePlaying,
   reportFailure,
   reportsLeave,
   type FailureFile,
@@ -1661,6 +1662,30 @@ function useSource(
     if (failed.terms || failed.refused) return
     tell(failed.code ?? lastMedia.current, { status: failed.status }, chosen)
   }
+  /** This play as it is now, `code` being what went wrong. */
+  function described(
+    code: string,
+    said: { status?: number; audio?: string; subtitle?: string } = {},
+    chosen?: number,
+  ) {
+    const { film, episode } = props
+    const place = source && playbackResume(source)
+    const subtitles = place?.subtitles
+    return {
+      operation: 'playback' as const,
+      code,
+      film,
+      episodeId: episode?.episodeId,
+      season: episode?.season,
+      episode: episode?.episode,
+      position: place && place.position / 1000,
+      audio: wantedAudio(),
+      subtitle: subtitles === null ? 'off' : subtitles,
+      file: failedFile(source, chosen, source ?? listed.current),
+      steps: trace.steps(),
+      ...said,
+    }
+  }
   /** What this play already reported of each file. */
   const told = useRef(new Set<string>())
   /** Reports `code`, once for each file of a play. Only the report waits for
@@ -1671,29 +1696,14 @@ function useSource(
     chosen?: number,
   ) {
     if (source?.supplied) return
-    const file = failedFile(source, chosen, source ?? listed.current)
+    const failure = described(code, said, chosen)
+    const { file } = failure
     const id = file?.id ?? (chosen === undefined ? source?.url : undefined)
     const once = `${code} ${id}`
     if (told.current.has(once)) return
     told.current.add(once)
-    const { film, episode } = props
-    const place = source && playbackResume(source)
-    const subtitles = place?.subtitles
-    const failure = {
-      operation: 'playback' as const,
-      code,
-      film,
-      episodeId: episode?.episodeId,
-      season: episode?.season,
-      episode: episode?.episode,
-      position: place && place.position / 1000,
-      audio: wantedAudio(),
-      subtitle: subtitles === null ? 'off' : subtitles,
-      steps: trace.steps(),
-      ...said,
-    }
     const test = id && tested.current.get(id)
-    if (!test) return reportFailure({ ...failure, file }, watchers())
+    if (!test) return reportFailure(failure, watchers())
     void test.link.then((link) =>
       reportFailure({ ...failure, file: { ...file, link } }, watchers()),
     )
@@ -3017,6 +3027,18 @@ function useSource(
       maxResolution,
     )
   }
+  // For "Relatar problema" (#2928): this play, with why it failed if it did.
+  // The sheet asks as it renders, so this is not an effect event.
+  useEffect(() =>
+    describePlaying(() => {
+      if (source?.supplied) return null
+      if (failure && !failure.terms && !failure.refused) {
+        const { code, status } = failure
+        return [described(code ?? lastMedia.current, { status }), watchers()]
+      }
+      return source || pending ? [described('reported'), watchers()] : undefined
+    }),
+  )
   return {
     supply,
     vlc: vlc && {

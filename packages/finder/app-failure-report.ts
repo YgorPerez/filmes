@@ -18,7 +18,11 @@ function told(failure: Failure | PageFailure) {
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
  * who opened it has no name. */
 export function appFailures(call: Call, guest: () => boolean) {
-  const ask = async (watchers: Watchers, report?: Failure | PageFailure) =>
+  const ask = async (
+    watchers: Watchers,
+    report?: Failure | PageFailure,
+    automatic = false,
+  ) =>
     JSON.parse(
       await call(
         'falha',
@@ -26,6 +30,7 @@ export function appFailures(call: Call, guest: () => boolean) {
           guest: guest(),
           watchers,
           report: report && told(report),
+          automatic,
         }),
       ),
     ) as { automatic?: unknown; sent?: 'sent' | 'refused' | 'later' }
@@ -35,14 +40,12 @@ export function appFailures(call: Call, guest: () => boolean) {
    * not reach the server. */
   const sendNow = async (failure: Failure | PageFailure, watchers: Watchers) =>
     (await ask(watchers, failure)).sent ?? 'later'
-  const send = async (failure: Failure | PageFailure, watchers: Watchers) => {
-    if (await leaves(watchers)) await sendNow(failure, watchers)
-  }
   return {
     leaves,
     sendNow,
+    // The device asks whether it may, and keeps one that did not arrive.
     send: (failure, watchers) =>
-      void send(failure, watchers).catch(() => undefined),
+      void ask(watchers, failure, true).catch(() => undefined),
   } satisfies FailureReceiver & Record<string, unknown>
 }
 

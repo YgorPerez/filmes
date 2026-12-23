@@ -13,6 +13,9 @@ import org.json.JSONObject
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
+/** The link of a Download answered with no file (#2935). */
+internal const val FILE_REFUSED = "file_refused"
+
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false, private val importFile: ImportFile = ImportFile()) {
     private val browsing by lazy {
         client.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
@@ -101,7 +104,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     /** Relatórios de falha (#2930), with the Casa's token of [token] as [reporter] gives it. */
-    val failures by lazy { FailureReports(client) }
+    val failures by lazy { FailureReports(client, store.waiting) }
 
     fun reporter(token: String) = bearer(token, castProof)
 
@@ -297,18 +300,19 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     fun transfer(token: String, household: String, film: Download, pending: DownloadStore.Pending,
-                 connected: (Long, String) -> Unit = { _, _ -> }, progress: (Long) -> Unit) {
+                 connected: (Long, String) -> Unit = { _, _ -> }, chose: (JSONObject) -> Unit = {}, progress: (Long) -> Unit) {
         val body = JSONObject().put("film", film.show ?: film.id).put("household", household)
             .put("attendees", org.json.JSONArray().put(film.person))
         if (film.show != null) body.put("season", film.season).put("episode", film.number)
         if (film.quality != 0) body.put("quality", film.quality)
         val source = resolve(token, body)
+        chose(source)
         val url = source.getString("url")
         val request = Request.Builder().url(url).build()
         val call = client.newCall(request)
         checkNotNull(store.monitor(token, body, call::cancel)).use {
             call.execute().use {
-                check(it.code == 200)
+                if (it.code != 200) throw PlaybackFailure(FILE_REFUSED, status = it.code)
                 val media = requireNotNull(it.body)
                 val length = media.contentLength()
                 if (length > 0) connected(length, if (source.has("file")) "debrid" else "direct")

@@ -1,0 +1,243 @@
+package cloud.temestudo.finder
+
+import android.app.ActivityManager
+import android.app.Application
+import android.app.ApplicationExitInfo
+import java.io.IOException
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivityManager
+
+/** The Relatórios de falha made with no connection, and what closed the app, on the phone and on the TV (#2935). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class WaitingFailuresTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+    private val store by lazy { FinderStore(app) { key }.also { it.pair("casa.token") } }
+    /** The app closed and opened again: only what is on the disk is left. */
+    private fun reopened() = FinderStore(app) { key }
+
+    private var online = true
+    private var automatic = """{"automatic":true}"""
+    private var status = 204
+    private val sent = mutableListOf<JSONObject>()
+    private val bearers = mutableListOf<String?>()
+    private val client = OkHttpClient.Builder().addInterceptor { chain ->
+        if (!online) throw IOException("offline")
+        val request = chain.request()
+        if (request.method == "POST") {
+            bearers += request.header("Authorization")
+            sent += JSONObject(okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8())
+        }
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
+            .code(if (request.method == "GET") 200 else status).body(automatic.toResponseBody()).build()
+    }.build()
+
+    private fun failures(from: FinderStore = store) = FinderRequests(client, from).failures
+    private fun fail(code: String, person: String = "bruno") = failures().tell(app, Viewers("casa.token", listOf(person)),
+        JSONObject().put("operation", "playback").put("code", code).put("film", "tt9000101"))
+    private fun flush(from: FinderStore = reopened(), conta: String? = null) = from.waiting.flush(failures(from)) {
+        when (it) {
+            WaitingFailures.Login.CASA -> from.deviceToken()
+            WaitingFailures.Login.CONTA -> conta
+            WaitingFailures.Login.GUEST -> null
+        }
+    }
+    private fun codes() = sent.map { it.getJSONObject("report").getString("code") }
+
+    private val before = Thread.getDefaultUncaughtExceptionHandler()
+    @Before fun start() { ShadowActivityManager.reset() }
+    @After fun restore() = Thread.setDefaultUncaughtExceptionHandler(before)
+
+    @Test fun oneMadeOfflineLeavesOnceThereIsANetworkAndOnlyOnce() {
+        online = false
+        repeat(3) { assertEquals(FailureReports.Answer.LATER, fail("media_stalled")) }
+        flush()
+        assertEquals(emptyList<String>(), codes())
+        online = true
+        flush()
+        flush()
+        val report = sent.single().getJSONObject("report")
+        assertEquals("""["bruno"]""", sent.single().getJSONArray("watchers").toString())
+        assertEquals("media_stalled", report.getString("code"))
+        assertEquals("phone", report.getString("client"))
+        assertEquals(3, report.getInt("times"))
+        assertTrue(report.getLong("waited") >= 0)
+        assertEquals(listOf<String?>("Bearer casa.token"), bearers)
+    }
+
+    @Test fun theServersLimitKeepsThemForLaterAndTheDeviceKeepsTheNewest20() {
+        status = 429
+        repeat(25) { fail("code_$it") }
+        sent.clear()
+        flush()
+        assertEquals(listOf("code_5"), codes())
+        status = 204
+        sent.clear()
+        flush()
+        assertEquals((5..24).map { "code_$it" }, codes())
+    }
+
+    @Test fun oneThatWaitedDoesNotLeaveAfterSheTurnedThemOff() {
+        online = false
+        fail("no_source")
+        online = true
+        automatic = """{"automatic":false}"""
+        flush()
+        automatic = """{"automatic":true}"""
+        flush()
+        assertEquals(emptyList<String>(), codes())
+    }
+
+    @Test fun whatFailsOfflineWhileTheyAreOffIsNotKeptForWhenSheTurnsThemOn() {
+        online = false
+        fail("no_source")
+        store.waiting.leave(listOf("bruno"), false)
+        fail("media_stalled")
+        fail("media_silent", person = "iara")
+        online = true
+        store.waiting.leave(listOf("bruno"), true)
+        flush()
+        assertEquals(listOf("media_silent"), codes())
+    }
+
+    @Test fun hersWaitsWhenHerLoginCannotBeRenewedInsteadOfLeavingAsAVisitors() {
+        DeviceRecords(app) { key }.write(PERSONAL_SLOT, """{"client":"phone"}""")
+        val hers = Viewers(null, emptyList(), WaitingFailures.Login.CONTA)
+        assertEquals(FailureReports.Answer.LATER, failures().tell(app, hers, JSONObject().put("code", "render")))
+        assertEquals(emptyList<String>(), codes())
+        flush(conta = "conta")
+        assertEquals(listOf<String?>("Bearer conta"), bearers)
+    }
+
+    /** A deploy, or the sign-in page of a hotel's network. */
+    @Test fun noAnswerIsNotANo() {
+        automatic = "<html>"
+        assertEquals(FailureReports.Answer.LATER, fail("no_source"))
+        automatic = """{"automatic":true}"""
+        flush()
+        assertEquals(listOf("no_source"), codes())
+    }
+
+    @Test fun thoseOfALoginThatEndedAreDeleted() {
+        val records = DeviceRecords(app) { key }
+        fun signIn(client: String) = records.write(PERSONAL_SLOT, """{"client":"$client"}""")
+        online = false
+        fail("of_the_casa")
+        store.waiting.keep(WaitingFailures.Login.CONTA, emptyList(), JSONObject().put("code", "of_the_conta"))
+        signIn("first")
+        store.waiting.keep(WaitingFailures.Login.CONTA, emptyList(), JSONObject().put("code", "of_the_first"))
+        signIn("second")
+        store.revoke("casa.token")
+        store.pair("another.token")
+        assertEquals(emptyList<JSONObject>(), store.waiting.prune())
+        online = true
+        flush(conta = "token")
+        assertEquals(emptyList<String>(), codes())
+    }
+
+    private fun crash(error: Throwable): Boolean {
+        var closed = false
+        Thread.setDefaultUncaughtExceptionHandler { _, _ -> closed = true }
+        AppCrashes.watch(app)
+        Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), error)
+        return closed
+    }
+
+    private fun places(report: JSONObject) = report.getJSONArray("stack").everyString()
+
+    @Test fun aCrashIsToldOnTheNextOpeningWithItsPlaceAndNotItsWords() {
+        val error = RuntimeException("tt9000101", IllegalStateException("https://private.test/?token=1"))
+        assertTrue("Android still closes the app", crash(error))
+        val crash = AppCrashes.collect(app).single()
+        assertEquals("crash", crash.getString("operation"))
+        assertEquals("illegal_state_exception", crash.getString("code"))
+        assertTrue(places(crash).toString(), places(crash).first().matches(
+            Regex("cloud\\.temestudo\\.finder\\.WaitingFailuresTest\\.\\w+\\(WaitingFailuresTest\\.kt:\\d+\\)")))
+        assertFalse(crash.toString().contains("private") || crash.toString().contains("tt9000101"))
+        assertEquals(emptyList<JSONObject>(), AppCrashes.collect(app))
+    }
+
+    /** React Native throws the screens' error again on the native side. */
+    @Test fun anErrorOfTheScreensIsToldOnce() {
+        val again = com.facebook.react.common.JavascriptException("TypeError: Ana, stack:\nrender@1:89\nanonymous@1:1199\n")
+        AppCrashes.running("finder-1107.js")
+        crash(RuntimeException(again))
+        val alone = AppCrashes.collect(app).single()
+        assertEquals("type_error", alone.getString("code"))
+        assertEquals(listOf("finder-1107.js:1:90", "finder-1107.js:1:1200"), places(alone))
+        AppCrashes.screens(app, JSONObject().put("code", "range_error"))
+        crash(again)
+        assertEquals("range_error", AppCrashes.collect(app).single().getString("code"))
+    }
+
+    private fun ended(reason: Int, trace: ByteArray, after: Long = 1000) = shadowOf(app.getSystemService(ActivityManager::class.java))
+        .addApplicationExitInfo(ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder().setReason(reason)
+            .setTimestamp(System.currentTimeMillis() + after).setTraceInputStream(trace.inputStream()).build())
+
+    @Test fun whatOnlyTheSystemSawIsToldToo() {
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, byteArrayOf(), after = -1000)
+        assertEquals("before the first opening that asks", emptyList<JSONObject>(), AppCrashes.collect(app))
+        ended(ApplicationExitInfo.REASON_ANR, """
+            "Signal Catcher" daemon prio=10
+              at java.lang.Thread.run(Thread.java:1012)
+
+            "main" prio=5 tid=1 Blocked
+              | group="main"
+              at android.os.MessageQueue.next(MessageQueue.java:335)
+              - waiting to lock <0x0>
+              at cloud.temestudo.finder.FinderStore.deviceToken(FinderStore.kt:220)
+
+            "other" prio=5
+              at cloud.temestudo.finder.Other.run(Other.kt:1)""".trimIndent().encodeToByteArray())
+        val stopped = AppCrashes.collect(app).single()
+        assertEquals("not_responding", stopped.getString("code"))
+        assertEquals(cloud.temestudo.finder.device.BuildConfig.VERSION_CODE.toString(), stopped.getString("version"))
+        assertEquals(listOf("android.os.MessageQueue.next(MessageQueue.java:335)",
+            "cloud.temestudo.finder.FinderStore.deviceToken(FinderStore.kt:220)"), places(stopped))
+    }
+
+    /** A field of a protobuf: a small number, or bytes. */
+    private fun field(number: Int, value: Any): ByteArray {
+        val bytes = value as? ByteArray ?: (value as? String)?.encodeToByteArray()
+        fun varint(n: Int): ByteArray = if (n < 128) byteArrayOf(n.toByte()) else byteArrayOf((n and 127 or 128).toByte()) + varint(n ushr 7)
+        return if (bytes == null) varint(number shl 3) + varint(value as Int) else varint(number shl 3 or 2) + varint(bytes.size) + bytes
+    }
+
+    @Test fun aNativeCrashSaysItsLibraries() {
+        fun frame(at: Int, name: String, file: String) = field(4, field(1, at) + field(4, name) + field(6, file))
+        val other = field(1, 7) + field(2, frame(1, "poll", "/system/lib64/libc.so"))
+        val crashed = field(1, 300) + field(2, field(2, "engine") + frame(4096, "", "/data/app/x/base.apk!librivulet-engine.so") +
+            frame(12, "art_quick", "/apex/lib64/libart.so") + frame(9, "", "/data/app/x/base.odex"))
+        val trace = field(6, 300) + field(14, "abort: https://private.test") + field(16, other) + field(16, crashed)
+        assertEquals(listOf("librivulet-engine.so:4096:", "libart.so:12:art_quick"), AppCrashes.tombstone(trace.inputStream()))
+    }
+
+    @Test fun onTheTvTheReportSaysSo() {
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        online = false
+        store.waiting.watching(listOf("iara"), false)
+        crash(IllegalStateException())
+        val again = reopened()
+        val (people, guest) = again.waiting.watching()
+        val crash = AppCrashes.collect(app).single()
+        again.waiting.keep(again.waiting.loginOf(people, guest), people, failures(again).reportOf(app, crash))
+        online = true
+        flush(again)
+        assertEquals("tv", sent.single().getJSONObject("report").getString("client"))
+        assertEquals("""["iara"]""", sent.single().getJSONArray("watchers").toString())
+    }
+}

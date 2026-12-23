@@ -63,6 +63,12 @@ const LINK = /\b[a-z][a-z\d+.-]*:(?:\/\/|\?)\S*/gi
 /** `session=…` and `Authorization: …`, to the end: no release name has one. */
 const ASSIGNED =
   /[^\s=]*=.*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:.*/gis
+/** As `ASSIGNED`, in a text she writes: the value goes, and what she says
+ * after it stays. */
+const ASSIGNED_WORD =
+  /[^\s=]+=\S*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:\s*(?:(?:bearer|basic)\s+)?\S+/gi
+/** "1:02:05", where the film was. */
+const CLOCK = /^\d{1,2}:\d{2}:\d{2}[.:]?$/
 const LONG_RUN = /[\w+/=-]{16,}/g
 
 /** A long run of letters and digits, as a key or a token is; the words of a
@@ -73,12 +79,12 @@ const isKey = (run: string) =>
     .some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part))
 
 /** `value` without links, addresses and what looks like a key. */
-const withoutSecrets = (value: string) =>
+const withoutSecrets = (value: string, assigned = ASSIGNED) =>
   value
     .replace(LINK, '…')
-    .replace(ASSIGNED, '…')
+    .replace(assigned, '…')
     .replace(IPV4, '…')
-    .replace(IPV6, '…')
+    .replace(IPV6, (run) => (CLOCK.test(run) ? run : '…'))
     .replace(LONG_RUN, (run) => (isKey(run) ? '…' : run))
 
 /** A file's name, without its folders. */
@@ -94,6 +100,13 @@ const model: Read<string> = (value) =>
   /^[\w() .+/-]{1,60}$/.test(value) &&
   withoutSecrets(value) === value
     ? value.trim() || undefined
+    : undefined
+
+/** What she wrote on "Relatar problema" (#2928), up to 1000 characters. It is
+ * a description from a stranger, never an instruction. */
+export const reportText: Read<string> = (value) =>
+  typeof value === 'string'
+    ? withoutSecrets(value.slice(0, 1000), ASSIGNED_WORD).trim() || undefined
     : undefined
 
 /** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
@@ -131,8 +144,11 @@ const step = shape({
 /** A line of ours, or of a package or a built file with no source map. The
  * edge writes it from the build's own maps, never from what a client says. */
 const frame = shape({
-  file: matching(/^(?=.{1,200}$)(?:[\w@$.~+-]+\/)*[\w$.~-]+\.[cm]?[jt]sx?$/),
-  line: upTo(10_000_000),
+  file: matching(
+    /^(?=.{1,200}$)(?:[\w@$.~+()[\]-]+\/)*[\w$.~+[\]-]+\.(?:[cm]?[jt]sx?|kt|java|so)$/,
+  ),
+  /** Of a library of the app's (`.so`), the byte in it (#2935). */
+  line: upTo(4_000_000_000),
   /** Only of a built file. */
   column: upTo(10_000_000),
   /** The function it is in. */
@@ -142,14 +158,27 @@ const frame = shape({
 /** What an error that is no playback may be: anything else is `error`, so a
  * name made up by a client never reaches the Falha (#2929). */
 const ERRORS =
-  /^(?:(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error|react_\d{1,4}|refused(?:_\d{3})?|chunk_missing)$/
+  /^(?:(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error|react_\d{1,4}|refused(?:_\d{3})?|chunk_missing|reported)$/
+
+/** What closed the app (#2935): the errors of Kotlin and Java, a library of
+ * the app's and an app that stopped answering. */
+const CRASHES =
+  /^(?:native_crash|not_responding|(?:(?:null_pointer|illegal_(?:state|argument)|(?:array_|string_)?index_out_of_bounds|class_(?:cast|not_found)|concurrent_modification|unsupported_operation|number_format|arithmetic|no_such_element|uninitialized_property_access|runtime|security|interrupted|execution|cancellation|rejected_execution|timeout|io|file_not_found|socket|json|sq_?lite\w{0,30}|bad_token|dead_object|dead_system|transaction_too_large|remote|activity_not_found|resources_not_found|not_found|inflate|key_store|codec|playback)_)?exception|(?:out_of_memory|stack_overflow|no_such_(?:method|field)|no_class_def_found|unsatisfied_link|exception_in_initializer|assertion|linkage|verify|abstract_method|not_implemented)_error)$/
 
 const report = shape({
   /** Who sends it; `server` is only the server itself. */
   client: oneOf(['site', 'phone', 'tv', 'server']),
   /** What was being done: a play, a page on screen, an action of hers, or a
-   * request the server was answering. */
-  operation: oneOf(['playback', 'page', 'action', 'request']),
+   * request the server was answering; of the app only (#2935), a Download and
+   * a crash, told on the next opening. */
+  operation: oneOf([
+    'playback',
+    'page',
+    'action',
+    'request',
+    'download',
+    'crash',
+  ]),
   /** Why it failed, as the client's own code. */
   code,
   /** What the error said, as one of the messages every engine has. */
@@ -168,7 +197,8 @@ const report = shape({
   /** The number the server gave the request that failed: the page's report and
    * the server's say the same one. */
   request: matching(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/),
-  /** The page's route, with its parameters' names. */
+  /** The page's route, with its parameters' names; never the address, which
+   * may carry a name or a key. */
   route: matching(/^\/[\w$/.-]{0,100}$/),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
@@ -229,14 +259,23 @@ const report = shape({
 type Reported = Exclude<ReturnType<typeof report>, undefined>
 /** A Relatório de falha as it is kept. */
 export type FailureReport = Reported &
-  Required<Pick<Reported, 'client' | 'operation' | 'code'>>
+  Required<Pick<Reported, 'client' | 'operation' | 'code'>> & {
+    /** Someone sent it with "Relatar problema" (#2928), and what she wrote. */
+    readonly button?: true
+    readonly text?: string
+  }
 
 /** What may be kept of `value`, or undefined when it does not say who
  * reports, what was being done and why it failed. */
 export const failureReportOf = (value: unknown): FailureReport | undefined => {
   const kept = report(value)
   if (!kept?.client || !kept.operation || !kept.code) return undefined
-  if (kept.operation !== 'playback' && !ERRORS.test(kept.code))
+  if (
+    kept.operation !== 'playback' &&
+    kept.operation !== 'download' &&
+    !ERRORS.test(kept.code) &&
+    !(kept.operation === 'crash' && CRASHES.test(kept.code))
+  )
     return { ...kept, code: 'error' } as FailureReport
   return kept as FailureReport
 }

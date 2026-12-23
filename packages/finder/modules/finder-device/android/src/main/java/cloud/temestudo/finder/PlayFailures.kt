@@ -10,9 +10,6 @@ import org.json.JSONObject
  * on the main thread.
  */
 internal class PlayFailures(private val context: Context, private val executor: Executor, private val reports: () -> FailureReports) {
-    /** Who was watching, and the token that says so. */
-    data class Viewers(val bearer: String?, val people: List<String>)
-
     private val told = mutableSetOf<String>()
     /** What came of reading each failed file's link, once. */
     private val links = mutableMapOf<String, Lazy<JSONObject?>>()
@@ -48,9 +45,8 @@ internal class PlayFailures(private val context: Context, private val executor: 
         val app = context.applicationContext
         executor.execute {
             runCatching {
-                if (!reports().leave(viewers.bearer, viewers.people)) return@execute
                 file?.put("link", link?.value)
-                reports().send(app, viewers.bearer, viewers.people, failure.put("file", file))
+                reports().tell(app, viewers, failure.put("file", file))
             }
         }
     }

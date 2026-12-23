@@ -144,6 +144,54 @@ test('a page says neither a place of ours nor a failure of the server', async ()
   expect((await send({ ...PAGE, client: 'server' })).status).toBe(400)
 })
 
+test('a crash of the app says our Kotlin, whatever number its lambda has, and a page says none', async () => {
+  const { send, reports, failures: known } = await serverOn(useFixture())
+  const crash = (stack: string[], given = {}) =>
+    send({
+      client: 'phone',
+      operation: 'crash',
+      code: 'illegal_state_exception',
+      stack,
+      waited: 60_000,
+      ...given,
+    })
+  const top = 'java.util.ArrayList.get(ArrayList.java:437)'
+  const ours = (n: number, line: number) =>
+    `cloud.temestudo.finder.FinderStore$sync$${n}.invoke(FinderStore.kt:${line})`
+  await crash([top, ours(1, 540)])
+  await crash([top, ours(2, 561)], { film: 'tt9000101' })
+  await crash(['librivulet-engine.so:4096:'], {
+    client: 'tv',
+    code: 'native_crash',
+  })
+  await crash([ours(1, 540)], { client: 'site', code: 'bruno_exception' })
+  const kotlin =
+    'packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/FinderStore.kt'
+  const kept = (await reports()).map(({ report }) => [
+    report.client,
+    report.code,
+    report.stack,
+  ])
+  expect(kept).toHaveLength(4)
+  expect(kept).toEqual(
+    expect.arrayContaining([
+      [
+        'phone',
+        'illegal_state_exception',
+        [
+          { file: 'java/util/ArrayList.java', line: 437, name: 'get' },
+          { file: kotlin, line: 540, name: 'sync' },
+        ],
+      ],
+      ['tv', 'native_crash', [{ file: 'librivulet-engine.so', line: 4096 }]],
+      ['site', 'error', undefined],
+    ]),
+  )
+  expect((await known()).filter(({ at }) => at === `${kotlin} sync`)).toEqual([
+    expect.objectContaining({ client: 'phone', count: 2 }),
+  ])
+})
+
 test('a failure of the server is kept once for its request, with nothing the error said', async () => {
   const { reports } = await serverOn(useFixture())
   const secret = 'bruno@example.org saw https://example.org/f.mkv?token=T0K3N'

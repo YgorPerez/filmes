@@ -62,7 +62,8 @@ const FAILURES: Failure[] = [
   },
 ]
 
-const FAILED: KeptReport = {
+const FAILED: KeptReport & { image: string | null } = {
+  image: null,
   id: 12,
   failure: 3,
   at: '2026-11-20T23:41:00Z',
@@ -209,5 +210,5 @@ export const Relatorio: StoryObj<typeof Operations> = {
 
 /** `/operacoes/relatorios/14`, one of the server itself. */
 export const Servidor: StoryObj<typeof Operations> = {
-  render: () => <FailureReportScreen kept={SERVER} />,
+  render: () => <FailureReportScreen kept={{ ...SERVER, image: null }} />,
 }

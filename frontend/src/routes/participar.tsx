@@ -195,7 +195,7 @@ function SessionLinkRoute() {
           </>
         )}
       </main>
-      <SiteFooter />
+      <SiteFooter child={participation?.selected?.child} />
     </div>
   )
 }

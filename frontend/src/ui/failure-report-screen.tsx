@@ -1,7 +1,8 @@
-import type { Failure, FailureReport, KeptReport } from '@filmes/engine'
-import type { ReactNode } from 'react'
+import type { FailureReport } from '@filmes/engine'
+import type { Failure, KeptReport } from '@filmes/engine'
 import {
   FAILURE_CLIENTS,
+  failureName,
   failureState,
   failureTitle,
   NO_ACCOUNT,
@@ -14,6 +15,8 @@ import { dateTime, shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { Screen } from './ds/page-head'
 import { Item, Items, Meta, Section } from './person-parts'
+import { Facts, FileFacts, Steps } from './report-facts'
+import { browserOf, OPERATIONS, whatFacts, whereFacts } from './report-values'
 
 // The Falhas on Operações (#2927), one of them, at `/operacoes/falhas/<n>`, and one of its Relatórios (#2924), at `/operacoes/relatorios/<n>`.
 
@@ -26,129 +29,13 @@ const COPY = {
   what: 'O que falhou',
   where: 'Onde',
   file: 'Arquivo',
+  text: 'O que a pessoa escreveu',
+  image: 'Imagem que veio junto',
   noFile: 'Nenhum arquivo chegou a abrir.',
   steps: 'Últimos passos',
   noSteps: 'Nenhum passo registrado.',
   stack: 'No código',
   stackLead: 'De onde o erro saiu, do ponto exato para quem o chamou.',
-}
-const OPERATIONS = {
-  playback: 'Reprodução',
-  page: 'Página',
-  action: 'Ação recusada',
-  request: 'Pedido ao servidor',
-}
-
-const CACHES = {
-  answered: 'respondeu ao player',
-  idle: 'tinha o arquivo e não foi usado',
-  none: 'não tinha o arquivo',
-  silent: 'não respondeu',
-}
-
-const joined = (parts: readonly (string | number | null | undefined)[]) =>
-  parts.filter((p) => p !== undefined && p !== null && p !== '').join(' ')
-
-const browserOf = ({ device = {} }: FailureReport) =>
-  joined([device.browser, device.browserVersion])
-
-/** "1:02:05", from seconds. */
-const clock = (seconds: number) =>
-  [seconds / 3600, (seconds / 60) % 60, seconds % 60]
-    .map((part) => String(Math.floor(part)).padStart(2, '0'))
-    .join(':')
-
-/** Names and values, the ones the report does not say left out. */
-function Facts({ facts }: { facts: readonly [string, ReactNode][] }) {
-  return (
-    <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-lg gap-y-sm text-meta">
-      {facts
-        .filter(([, value]) => value !== undefined && value !== '')
-        .map(([name, value]) => (
-          <div key={name} className="contents">
-            <dt className="text-ink-2">{name}</dt>
-            <dd className="break-words">{value}</dd>
-          </div>
-        ))}
-    </dl>
-  )
-}
-
-const gigabytes = (bytes: number) =>
-  `${(bytes / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
-
-type FileLink = NonNullable<NonNullable<FailureReport['file']>['link']>
-
-const linkOutcome = (link: FileLink) =>
-  [
-    link.readable ? 'o player pôde ler' : 'o player não pôde ler',
-    link.status && `HTTP ${link.status}`,
-    link.type,
-    link.readable && (link.ranges ? 'aceita trechos' : 'não aceita trechos'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-function FileFacts({ file }: { file: NonNullable<FailureReport['file']> }) {
-  return (
-    <Facts
-      facts={[
-        ['Nome', file.name],
-        ['Tamanho', file.size && gigabytes(file.size)],
-        [
-          'Formato',
-          joined([
-            file.container,
-            file.codec,
-            file.resolution && `${file.resolution}p`,
-          ]),
-        ],
-        ['Áudio', file.audio?.join(', ')],
-        ['Legendas', file.subtitles?.join(', ')],
-        ['Veio de', joined([file.provider, file.route])],
-        ['Torrent', joined([file.infoHash, file.fileIndex])],
-        ['Link depois da falha', file.link && linkOutcome(file.link)],
-        // On the site, the service worker keeps the video.
-        ['Cache do vídeo', file.link?.cache && CACHES[file.link.cache]],
-        ['Id', file.id],
-      ]}
-    />
-  )
-}
-
-function Steps({ steps }: { steps: NonNullable<FailureReport['steps']> }) {
-  return (
-    <ol className="flex flex-col gap-sm text-meta">
-      {steps.map((step) => (
-        <li
-          key={[step.ago, step.step, step.reason, step.origin].join(' ')}
-          className="flex flex-wrap gap-x-md"
-        >
-          <span className="text-ink-2 tabular-nums">
-            {((step.ago ?? 0) / 1000).toLocaleString('pt-BR', {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            })}{' '}
-            s antes
-          </span>
-          <span className="font-semibold">{step.step}</span>
-          <span>
-            {[
-              step.reason,
-              step.status ? `HTTP ${step.status}` : undefined,
-              step.duration ? `${step.duration} ms` : undefined,
-              step.format === 'none' ? undefined : step.format,
-              step.origin,
-              step.language,
-              step.position === undefined ? undefined : clock(step.position),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </li>
-      ))}
-    </ol>
-  )
 }
 
 function Stack({ stack }: { stack: NonNullable<FailureReport['stack']> }) {
@@ -192,7 +79,7 @@ export function FailuresSection({
                 href={failurePath(failure.id)}
                 className="flex min-h-touch items-center font-semibold underline"
               >
-                Falha {failure.id}: {failure.code}
+                Falha {failure.id}: {failureName(failure)}
               </AppLink>
               <span className="text-meta font-semibold">
                 {failureState(failure)}
@@ -274,10 +161,37 @@ export function FailureScreen({
   )
 }
 
+/** What she wrote and sent with it, by "Relatar problema" (#2928). */
+function Hers({ text, image }: { text?: string; image: string | null }) {
+  return (
+    <>
+      {text && (
+        <Section id="texto" title={COPY.text}>
+          <p className="break-words whitespace-pre-wrap">{text}</p>
+        </Section>
+      )}
+      {image && (
+        <Section id="imagem" title={COPY.image}>
+          <img
+            src={`data:image/jpeg;base64,${image}`}
+            alt={COPY.image}
+            className="max-w-full"
+          />
+        </Section>
+      )}
+    </>
+  )
+}
+
 /** One report, whole. */
-export function FailureReportScreen({ kept }: { kept: KeptReport }) {
+export function FailureReportScreen({
+  kept,
+}: {
+  /** `image`: a JPEG in base64 (#2928). */
+  kept: KeptReport & { image: string | null }
+}) {
   const { report } = kept
-  const { device = {}, film } = report
+  const { film } = report
   const title = film ? (
     <AppLink href={filmPath(film)} className="underline">
       {failureTitle(kept)}
@@ -299,36 +213,16 @@ export function FailureReportScreen({ kept }: { kept: KeptReport }) {
             ['Título', title],
             ['Conta', kept.account ?? NO_ACCOUNT],
             ['Quando', dateTime(kept.at)],
-            ['O quê', OPERATIONS[report.operation]],
-            ['Código', report.code],
-            ['Motivo', report.reason],
-            ['Página', report.route],
-            ['HTTP', report.status || undefined],
-            ['Pedido', report.request],
-            [
-              'Posição',
-              report.position === undefined
-                ? undefined
-                : clock(report.position),
-            ],
-            ['Áudio', report.audio],
-            [
-              'Legenda',
-              report.subtitle === 'off' ? 'desligada' : report.subtitle,
-            ],
+            ...whatFacts(report),
           ]}
         />
       </Section>
+      <Hers text={report.text} image={kept.image} />
       <Section id="onde" title={COPY.where}>
         <Facts
           facts={[
             ['Cliente', FAILURE_CLIENTS[report.client]],
-            ['Versão', report.version],
-            ['Navegador', browserOf(report)],
-            ['Motor', device.engine],
-            ['Sistema', joined([device.system, device.systemVersion])],
-            ['Aparelho', joined([device.kind, device.model])],
-            ['Rede', device.network],
+            ...whereFacts(report),
           ]}
         />
       </Section>
