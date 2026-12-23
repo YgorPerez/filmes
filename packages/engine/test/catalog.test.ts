@@ -1375,6 +1375,32 @@ describe('film page', () => {
   })
 })
 
+/** TMDB with the recorded show, whose extras come only once `answered` is. */
+const slowShowExtras = (tconst: string, answered: Promise<void>) =>
+  (async (input: string | URL | Request) => {
+    const { pathname, searchParams } = new URL(
+      input instanceof Request ? input.url : input,
+    )
+    const wide = searchParams.has('append_to_response')
+    if (wide) await answered
+    const key = pathname.includes('/find/')
+      ? `find-${tconst}-pt-BR`
+      : wide && 'extras-tv-9501'
+    return key
+      ? new Response(readFileSync(join(RECORDINGS, 'tmdb', `${key}.json`)))
+      : new Response('', { status: 404 })
+  }) as typeof fetch
+
+/** A clock on which the page's own patience runs out at once; a request's,
+ * never. */
+const impatientClock = () =>
+  Object.create(Effect.runSync(Effect.service(Clock.Clock)), {
+    sleep: {
+      value: (time: Duration.Duration) =>
+        Duration.toSeconds(time) < 5 ? Effect.void : Effect.never,
+    },
+  }) as Clock.Clock
+
 describe('a Série de TV with TMDB (#3178)', () => {
   const VILA = 'tt9050701'
   const NINA = 'https://image.tmdb.org/t/p/w185/nInAtElEs.jpg'
@@ -1414,34 +1440,11 @@ describe('a Série de TV with TMDB (#3178)', () => {
 
   test('a slow answer does not hold the page, and the next one has it', async () => {
     const slow = Promise.withResolvers<void>()
-    const network = async (input: string | URL | Request) => {
-      const { pathname, searchParams } = new URL(
-        input instanceof Request ? input.url : input,
-      )
-      const wide = searchParams.has('append_to_response')
-      if (wide) await slow.promise
-      const key = pathname.includes('/find/')
-        ? `find-${VILA}-pt-BR`
-        : wide && 'extras-tv-9501'
-      return key
-        ? new Response(readFileSync(join(RECORDINGS, 'tmdb', `${key}.json`)))
-        : new Response('', { status: 404 })
-    }
-    // The page's own patience runs out at once; a request's, never.
-    const impatient = Object.create(
-      Effect.runSync(Effect.service(Clock.Clock)),
-      {
-        sleep: {
-          value: (time: Duration.Duration) =>
-            Duration.toSeconds(time) < 5 ? Effect.void : Effect.never,
-        },
-      },
-    ) as Clock.Clock
     const engine = makeEngine({ ...useFixture().vars, FILMES_TMDB_CHAVE: 'x' })
     onTestFinished(() => engine.dispose())
     const read = async (clock?: Clock.Clock) => {
       const asked = filmPage({ id: VILA }).pipe(
-        Effect.provideService(Fetch, network as typeof fetch),
+        Effect.provideService(Fetch, slowShowExtras(VILA, slow.promise)),
       )
       const outcome = await engine.run(
         clock ? Effect.provideService(asked, Clock.Clock, clock) : asked,
@@ -1450,7 +1453,7 @@ describe('a Série de TV with TMDB (#3178)', () => {
       return outcome.output.details
     }
 
-    const first = await read(impatient)
+    const first = await read(impatientClock())
     expect(first.backdrop).toBeNull()
     expect(first.cast.map((member) => member.name)).toEqual(['Nina Teles'])
 
