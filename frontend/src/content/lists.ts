@@ -47,7 +47,7 @@ export const readPublicList = createServerFn({ method: 'GET' })
     return appPublicList(data.handle, data.id, context.owner?.person ?? null)
   })
 
-const householdActionInput = input(
+export const householdActionInput = input(
   {
     action: 'acao',
     name: 'nome',

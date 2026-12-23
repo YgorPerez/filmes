@@ -1684,7 +1684,7 @@ const isTechnical = (action: string | undefined) =>
  * Casa goes to the list (`?feito=excluida`), and so does one the Dono can
  * no longer see (`?erro=casa`): she took herself out, or it is gone. */
 async function householdAction(
-  request: HouseholdActionCommand,
+  request: Pick<HouseholdActionCommand, 'headers' | 'data'>,
   household: string,
   owner: Owner | null,
   households: Households,
@@ -1736,10 +1736,27 @@ export const serveHouseholdAction = async (
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)
-  const prompt = owner && confirmation(request.http, 'casa', household)
-  if (prompt) return destination(prompt)
-  return householdAction(request, household, owner, appHouseholds(), origin)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const action = parseHouseholdAction(request.data)
+  if (typeof action !== 'string' && action.kind === 'delete') {
+    const prompt = confirmation(request.http, {
+      action: 'casa',
+      target: household,
+      input: request.data,
+    })
+    if (prompt) return destination(prompt)
+  }
+  return runHouseholdAction(request, household, poster, origin)
 }
+
+/** A form of the Casa's page over the app's engine, its Google done. */
+export const runHouseholdAction = (
+  request: Pick<HouseholdActionCommand, 'headers' | 'data'>,
+  household: string,
+  owner: Owner | null,
+  origin: string | undefined,
+) => householdAction(request, household, owner, appHouseholds(), origin)
 
 // Finder TV (#1810, ADR 0014): a TV shows a code and QR, a Dono member
 // confirms it at `/tv` and picks the Casa, and the TV collects a device
@@ -1935,11 +1952,6 @@ export async function tvAction(
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
-  const prompt =
-    owner &&
-    request.data.household &&
-    confirmation(request.http, 'tv', request.data.household)
-  if (prompt) return destination(prompt)
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
@@ -4680,30 +4692,11 @@ export async function serveTv(request: Request, action: string) {
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
-    if (
-      action === 'aprovar' &&
-      owner &&
-      origin &&
-      request.headers.get('origin') === origin
-    ) {
-      const prompt = await tvConfirmation(request)
-      if (prompt) return sharedRedirect(prompt)
-    }
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
   const origin =
     action === 'codigo' ? (await identity(request)).origin : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
-}
-
-async function tvConfirmation(request: Request) {
-  const household = (
-    await request
-      .clone()
-      .formData()
-      .catch(() => null)
-  )?.get('household')
-  return typeof household === 'string' && confirmation(request, 'tv', household)
 }
 
 // Shared browser sessions (#1845).
@@ -4870,8 +4863,6 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     const household = form?.get('casa')
     if (typeof household !== 'string' || !/^[a-z0-9-]+$/.test(household))
       return new Response(null, { status: 400 })
-    const prompt = confirmation(request, 'casa', household)
-    if (prompt) return sharedRedirect(prompt)
     const saved = await appEngine().run(
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
@@ -5723,8 +5714,7 @@ async function profileAction(
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
   if (action === 'pin') {
     if (!owner) return forbidden()
-    const prompt = confirmation(request, 'pin', person)
-    return prompt ? sharedRedirect(prompt) : savePin(owner, person, form)
+    return savePin(owner, person, form)
   }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)

@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs'
-import { householdTechnicalPath } from '@filmes/finder/household-page'
 import {
   createHmac,
   timingSafeEqual,
@@ -35,12 +34,18 @@ import {
   claimPagePath,
   consentPath,
   ACCOUNT_DELETION_PAGE,
+  CONFIRM_PATH,
+  confirmPath,
   CONSENT_DELETION_PAGE,
   isClaimKey,
   loginBack,
   type LoginRefusal,
 } from '#/content/paths'
-import { myProfilePathOf } from '@filmes/finder/settings'
+import type { HouseholdActionInput } from '#/content/lists'
+import type {
+  ClaimKeeperActionInput,
+  PersonActionInput,
+} from '#/content/people-mutations'
 import {
   appLinkEngine,
   logEngineError,
@@ -357,8 +362,9 @@ export type GoogleResult =
     }
   /** `expired`: no live attempt for this state and browser (old tab, second
    * use, another browser). `google`: Google refused or did not answer, or
-   * the email is not verified. */
-  | { ok: false; reason: 'expired' | 'google' }
+   * the email is not verified; `purpose` is what the login was for. */
+  | { ok: false; reason: 'expired' }
+  | { ok: false; reason: 'google'; purpose: string }
 
 const ATTEMPT_MS = 10 * 60_000
 const random = () => randomBytes(32).toString('base64url')
@@ -447,7 +453,9 @@ export class GoogleLogin {
       db.close()
     }
     if (!attempt) return { ok: false, reason: 'expired' }
-    if (!code) return { ok: false, reason: 'google' }
+    const purpose = String(attempt.purpose)
+    const refusal = { ok: false, reason: 'google', purpose } as const
+    if (!code) return refusal
     try {
       const identity = await this.verifiedIdentity(
         code,
@@ -457,13 +465,13 @@ export class GoogleLogin {
         ? {
             ok: true,
             ...identity,
-            purpose: String(attempt.purpose),
+            purpose,
             payload: String(attempt.payload),
           }
-        : { ok: false, reason: 'google' }
+        : refusal
     } catch {
       // Codes, tokens and identity never reach a log.
-      return { ok: false, reason: 'google' }
+      return refusal
     }
   }
 
@@ -1735,6 +1743,8 @@ button { width: 100%; padding: .8rem; border: 0; border-radius: 8px; background:
 //                        page it comes back to (#1175)
 //   GET  /auth/callback  Google's return, shared by the web login and the
 //                        MCP connector's `/oauth/authorize` (#120)
+//   POST /auth/confirmar the page `/confirmar`'s button (#3203): to Google,
+//                        for what waits on the server; the callback runs it
 //   POST /auth/logout    ends the session
 //   GET  /auth/app       a site link the phone asked for (#2173,
 //                        `site-sign-in.ts`): her session, then the page
@@ -1753,76 +1763,63 @@ export type AuthOptions = {
   claims?: {
     claim(chave: string, identity: GoogleIdentity): Promise<ClaimByLink | null>
   }
+  /** Runs what waited for Google (#3203); without it, nothing does. */
+  finishAsked?: FinishAsked
   endpoints?: GoogleEndpoints
   fetch?: typeof fetch
   now?: () => number
 }
 
-type Sensitive =
-  | 'pin'
-  | 'casa'
-  | 'conta'
-  | 'acesso'
-  | 'excluir'
-  | 'entregar'
-  | 'tv'
-export function confirmation(
+/** What needs Google again (#3203, D30 of #3166), with the form as she sent it: to delete her Conta, a Pessoa or a Casa,
+ * to change who has Acesso to a Pessoa, and to hand her over. `target` is the Pessoa's or the Casa's slug. */
+export type Asked = { readonly target: string } & (
+  | { readonly action: 'conta'; readonly input: { readonly confirm: string } }
+  | {
+      readonly action: 'excluir' | 'acesso'
+      readonly input: PersonActionInput
+    }
+  | { readonly action: 'entregar'; readonly input: ClaimKeeperActionInput }
+  | { readonly action: 'casa'; readonly input: HouseholdActionInput }
+)
+
+/** `Asked` while it waits for Google. `id` names it on the page's form and in the login attempt, never in an address;
+ * `origin` is where its form came from, already checked and checked again when it runs. */
+export type Waiting = Asked & { readonly id: string; readonly origin: string }
+
+/** Finishes what waited, as `owner`: where the browser goes, or null when it was refused, and the cookie to set. */
+export type FinishAsked = (
+  waiting: Waiting,
+  owner: Owner,
   request: Request,
-  action: Sensitive,
-  target: string,
-) {
-  return authFromEnvironment().confirmed(request, action + ':' + target)
-    ? null
-    : '/auth/google?confirmar=' + action + '&alvo=' + encodeURIComponent(target)
+) => Promise<{ to: string | null; cookie?: string }>
+
+/** Null when the login behind `request` is recent enough to do what is `asked`. If not, `asked` waits on the server and
+ * the answer is the page that asks for Google. Only for a form the caller already took (`authorize`). */
+export function confirmation(request: Request, asked: Asked): string | null {
+  const auth = authFromEnvironment()
+  if (auth.confirmed(request, scopeOf(asked))) return null
+  auth.ask(request, asked)
+  return CONFIRM_PATH
 }
 
-function operation(action: string | null, target: string, self: string) {
-  if (!/^[a-z0-9-]+$/.test(target)) return null
-  const person = target === self ? '/meu-gosto' : '/pessoas/' + target
-  switch (action) {
-    case 'pin':
-      return {
-        label: 'alterar o PIN de @' + target,
-        back: myProfilePathOf(target === self ? undefined : target) + '#pin',
-      }
-    case 'casa':
-      return { label: 'administrar a Casa ' + target, back: '/casas/' + target }
-    case 'tv':
-      return {
-        label: 'autorizar um aparelho na Casa ' + target,
-        back: householdTechnicalPath(target) + '#tvs',
-      }
-    case 'conta':
-      return {
-        label: 'excluir sua Conta e os dados dela',
-        back: '/meu-gosto/excluir-conta',
-      }
-    default:
-      return personOperation(action, target, person)
-  }
-}
+const scopeOf = ({ action, target }: Asked) => `${action}:${target}`
 
-function personOperation(
-  action: string | null,
-  target: string,
-  person: string,
-) {
-  switch (action) {
-    case 'acesso':
-      return { label: 'alterar o acesso de @' + target, back: person }
-    case 'excluir':
-      return { label: 'excluir @' + target + ' e seus dados', back: person }
-    case 'entregar':
-      return {
-        label: 'gerenciar a reivindicação de @' + target,
-        back: person + '/entregar',
-      }
-    default:
-      return null
-  }
-}
+/** A row of `asked_actions`. Only `ask` writes them, from a typed form. */
+const waitingOf = (row: Record<string, unknown> | undefined) =>
+  row
+    ? ({
+        id: row.id,
+        action: row.action,
+        target: row.target,
+        input: JSON.parse(String(row.input)),
+        origin: row.origin,
+      } as Waiting)
+    : null
 
+/** How long a login counts as recent, and what was asked waits. */
 const CONFIRMATION_MS = 5 * 60_000
+/** The longest form that waits, in characters: a real one is a few hundred. */
+const MAX_ASKED = 8192
 const SESSION_SECONDS = 30 * 24 * 60 * 60
 const HOUR = 60 * 60 * 1000
 /** Wrong keys of a site link (#2173) a network may try before it waits. */
@@ -2016,16 +2013,18 @@ export class Auth {
     string,
     (request: Request, query: URLSearchParams) => Promise<Response> | Response
   > = {
-    'GET /auth/google': (request, query) =>
-      query.has('confirmar')
-        ? this.confirmIdentity(request, query)
-        : this.start(query.get('reivindicar'), query.get('voltar')),
+    'GET /auth/google': (_request, query) =>
+      this.start(query.get('reivindicar'), query.get('voltar')),
     'GET /auth/callback': (request) => this.callback(request),
     'GET /auth/app': (request, query) =>
       this.fromApp(request, query.get('chave')),
     'POST /auth/logout': (request) =>
       request.headers.get('origin') === this.options.origin
         ? this.logout(request)
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+    'POST /auth/confirmar': (request) =>
+      request.headers.get('origin') === this.options.origin
+        ? this.confirmWithGoogle(request)
         : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
     'POST /auth/aceite': (request) =>
       request.headers.get('origin') === this.options.origin
@@ -2101,72 +2100,126 @@ export class Auth {
     return page
   }
 
-  private async confirmIdentity(request: Request, query: URLSearchParams) {
-    // Deleting her Conta is one of her rights: no sign-up step first.
-    const owner = await (query.get('confirmar') === 'conta'
-      ? this.rightsHolder(request)
-      : this.current(request))
+  /** Keeps what this request's session `asked` until Google confirms her. One per session: the last asked is the one
+   * that waits. A form past `MAX_ASKED` keeps nothing, and the page says to ask again. */
+  ask(request: Request, asked: Asked) {
     const session = this.verifiedSession(request)
-    if (!owner || !session?.account || !this.google) return refused('expirou')
-    const change = operation(
-      query.get('confirmar'),
-      query.get('alvo') ?? '',
-      owner.person,
-    )
-    if (!change) return authPlain(400, 'Operação inválida.')
-    if (query.get('continuar') === 'sim') {
-      const scope = query.get('confirmar') + ':' + query.get('alvo')
-      return this.google.start(
-        'confirm',
-        [session.hash, change.back, scope].join('|'),
-      )
-    }
-    query.set('continuar', 'sim')
-    return devicePage(
-      'Confirmar Conta',
-      '<p>Para ' +
-        escapeHtml(change.label) +
-        ', confirme a Conta de ' +
-        escapeHtml(owner.name) +
-        ' (@' +
-        escapeHtml(owner.person) +
-        ') com o Google.</p><p>Nada foi alterado. Depois de confirmar, volte a enviar a alteração em até 5 minutos.</p><p><a href="/auth/google?' +
-        escapeHtml(query.toString()) +
-        '">Confirmar com Google</a></p><a href="' +
-        escapeHtml(change.back) +
-        '">Cancelar</a>',
+    const input = JSON.stringify(asked.input)
+    if (!session || input.length > MAX_ASKED) return
+    using db = this.database()
+    this.sweepAsked(db)
+    db.prepare(
+      'INSERT OR REPLACE INTO asked_actions (session_hash, id, action, target, input, origin, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(
+      session.hash,
+      randomBytes(32).toString('base64url'),
+      asked.action,
+      asked.target,
+      input,
+      request.headers.get('origin') ?? '',
+      this.now() + CONFIRMATION_MS,
     )
   }
 
-  private async confirmSession(
+  /** What this request's session asked and still waits for Google, or null. */
+  asked(request: Request): Waiting | null {
+    const session = this.verifiedSession(request)
+    if (!session) return null
+    using db = this.database()
+    return waitingOf(
+      db
+        .prepare(
+          'SELECT * FROM asked_actions WHERE session_hash = ? AND expires_at > ?',
+        )
+        .get(session.hash, this.now()),
+    )
+  }
+
+  /** What `session` asked under `id`, spent by this read: whoever takes it is the only one to run it. */
+  private takeAsked(session: string, id: string) {
+    using db = this.database()
+    return waitingOf(
+      db
+        .prepare(
+          'DELETE FROM asked_actions WHERE session_hash = ? AND id = ? AND expires_at > ? RETURNING *',
+        )
+        .get(session, id, this.now()),
+    )
+  }
+
+  private sweepAsked(db: AuthDatabase) {
+    db.prepare('DELETE FROM asked_actions WHERE expires_at <= ?').run(
+      this.now(),
+    )
+  }
+
+  /** The page's button: to Google, for the very thing the page showed. */
+  private async confirmWithGoogle(request: Request) {
+    const form = new URLSearchParams((await readBody(request)) ?? '')
+    const session = this.verifiedSession(request)
+    const waiting = this.asked(request)
+    if (!this.google || !session || waiting?.id !== form.get('pedido'))
+      return redirect(confirmPath('expirou'))
+    return this.google.start('confirm', `${session.hash}|${waiting.id}`)
+  }
+
+  /** Back from Google: the same session and the same Conta finish what was asked, once. Anyone else leaves it as it
+   * was, waiting for its few minutes. */
+  private async finishAsked(
     request: Request,
     result: GoogleIdentity & { payload: string },
     clear: string,
   ) {
-    const [key, back, scope] = result.payload.split('|')
-    const login = this.verifiedSession(request)
+    const [key = '', id = ''] = result.payload.split('|')
+    const session = this.verifiedSession(request)
+    if (!session?.account || session.hash !== key)
+      return redirect(confirmPath('expirou'), [clear])
     if (
-      !back ||
-      !scope ||
-      !login?.account ||
-      key !== login.hash ||
-      (await this.options.accounts.idBySubject(result.sub)) !== login.account
-    ) {
-      const page = devicePage(
-        'Conta não confirmada',
-        '<p>Nada foi alterado. Volte e tente de novo com a mesma Conta.</p><a href="' +
-          escapeHtml(back ?? '/') +
-          '">Voltar</a>',
-        403,
-      )
-      page.headers.append('set-cookie', clear)
-      return page
-    }
+      (await this.options.accounts.idBySubject(result.sub)) !== session.account
+    )
+      return redirect(confirmPath('conta'), [clear])
+    // Deleting her Conta is one of her rights: no sign-up step first.
+    const owner = await (this.asked(request)?.action === 'conta'
+      ? this.rightsHolder(request)
+      : this.current(request))
+    const waiting = owner && this.takeAsked(key, id)
+    if (!waiting || !this.options.finishAsked)
+      return redirect(confirmPath('expirou'), [clear])
+    this.confirm(key, scopeOf(waiting))
+    const { to, cookie } = await this.options.finishAsked(
+      waiting,
+      owner,
+      request,
+    )
+    return redirect(to ?? confirmPath('falha'), [
+      clear,
+      ...(cookie ? [cookie] : []),
+    ])
+  }
+
+  /** The recent proof of a login: `scope` alone, for a few minutes. */
+  private confirm(session: string, scope: string) {
     using db = this.database()
     db.prepare(
       'UPDATE web_sessions SET confirmed_until = ?, confirmation_scope = ? WHERE token_hash = ?',
-    ).run(this.now() + CONFIRMATION_MS, scope, key)
-    return redirect(back, [clear])
+    ).run(this.now() + CONFIRMATION_MS, scope, session)
+  }
+
+  /** A trip to Google that ended with no identity. The one that confirms
+   * what she asked goes back to its page, which says that nothing changed;
+   * so does an old one of someone signed in, whose purpose is gone. */
+  private unfinished(
+    request: Request,
+    result: Extract<GoogleResult, { ok: false }>,
+    clear: string,
+  ) {
+    if (result.reason === 'google')
+      return result.purpose === 'confirm'
+        ? redirect(confirmPath('google'), [clear])
+        : refused('google', [clear])
+    return this.verifiedSession(request)
+      ? redirect(confirmPath('expirou'), [clear])
+      : refused('expirou', [clear])
   }
 
   /** The web login, which keeps the title's page it comes back to
@@ -2182,10 +2235,7 @@ export class Auth {
     if (!this.google) return refused('indisponivel')
     const clear = this.google.clearCookie()
     const result = await this.google.finish(request)
-    if (!result.ok)
-      return refused(result.reason === 'expired' ? 'expirou' : 'google', [
-        clear,
-      ])
+    if (!result.ok) return this.unfinished(request, result, clear)
     const ip = clientIpHash(request)
     const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
     // The MCP connector's login (`auth.ts`) answers its client; it
@@ -2194,7 +2244,7 @@ export class Auth {
       return this.oauth.resume(result, result.payload, clear, signIn)
     if (result.purpose === 'claim') return this.claim(request, result, clear)
     if (result.purpose === 'confirm')
-      return this.confirmSession(request, result, clear)
+      return this.finishAsked(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
     const signed = await signIn(result)
     if (!signed) return refused('indisponivel', [clear])
@@ -2236,7 +2286,8 @@ export class Auth {
     return signed
   }
 
-  /** Deletes the sign-ups' IP summaries older than an hour (#527): before
+  /** Deletes what waited for Google past its minutes (#3203), and the
+   * sign-ups' IP summaries older than an hour (#527): before
    * each count, and on `startSignUpSweep`'s schedule, so none outlives the
    * hour the privacy policy gives it by more than the sweep's interval. */
   sweepSignUps() {
@@ -2246,6 +2297,7 @@ export class Auth {
     const db = this.database()
     try {
       db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
+      this.sweepAsked(db)
     } finally {
       db.close()
     }
@@ -2365,7 +2417,10 @@ export class Auth {
 
 /** The app's Auth, from the environment (`server-env.ts`). Read on each call;
  * the Pessoas come from the process's engine. */
-export function authFromEnvironment(variables = process.env) {
+export function authFromEnvironment(
+  variables = process.env,
+  finishAsked?: FinishAsked,
+) {
   const env = serverEnv(variables)
   // A stand-in for Google, for the e2e only: honoured on a local origin, so
   // a stray variable on the VPS cannot send the login elsewhere.
@@ -2382,6 +2437,7 @@ export function authFromEnvironment(variables = process.env) {
     databasePath: env.AUTH_DATABASE_PATH,
     accounts: accountsFromEngine(appEngine()),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
+    finishAsked,
     endpoints: stub,
   })
 }
@@ -2404,8 +2460,14 @@ export function startSignUpSweep() {
   setInterval(sweep, SIGN_UP_SWEEP_MS).unref()
 }
 
-export const handleAuthRequest = (request: Request) =>
-  authFromEnvironment().handle(request)
+/** `finishAsked` comes from the server's entry: the actions it runs import
+ * this file. */
+export const handleAuthRequest = (request: Request, finishAsked: FinishAsked) =>
+  authFromEnvironment(process.env, finishAsked).handle(request)
+
+/** What this request's session asked and still waits for Google (#3203). */
+export const currentlyAsked = async (request: Request) =>
+  authFromEnvironment().asked(request)
 
 export const currentOwner = (request: Request) =>
   requestMemo('owner', () => authFromEnvironment().current(request))
@@ -2420,9 +2482,10 @@ export const currentRightsHolder = (request: Request) =>
   requestMemo('rights', () => authFromEnvironment().rightsHolder(request))
 
 /** The pages a session with the step pending still opens: the step, its
- * Excluir minha conta, the texts it links to and the credits. */
+ * Excluir minha conta and Google's confirmation of it (#3203), the texts
+ * it links to and the credits. */
 const OPEN_BEFORE_CONSENT =
-  /^\/(?:aceite(?:\/excluir-conta)?|termos|privacidade|creditos)$/
+  /^\/(?:aceite(?:\/excluir-conta)?|confirmar|termos|privacidade|creditos)$/
 
 /** A page asked by a session that has not given the sign-up step goes to
  * the step (#2534), and comes back to it after; null for any other

@@ -1534,7 +1534,7 @@ function refusalOf(outcome: { output: ErrorOutput }): PersonRefusal {
  * page saying what happened (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site (the `Origin`, as
  * the logout checks): the page gate does not cover this route. Giving or taking access is for an admin only. */
 export async function personAction(
-  request: PersonActionCommand,
+  request: Pick<PersonActionCommand, 'headers' | 'data'>,
   person: string,
   owner: Owner | null,
   people: People,
@@ -1809,23 +1809,33 @@ export const servePersonAction = async (
   person: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const action = parseAction(request.data)
+  // Someone who may not change the Acesso hears so with no trip to Google.
   if (
-    owner &&
     action &&
-    (isAccessAction(action) ||
+    ((isAccessAction(action) && poster.admin) ||
       action.kind === 'dropKeeper' ||
       action.kind === 'delete')
   ) {
-    const prompt = confirmation(
-      request.http,
-      action.kind === 'delete' ? 'excluir' : 'acesso',
-      person,
-    )
+    const prompt = confirmation(request.http, {
+      action: action.kind === 'delete' ? 'excluir' : 'acesso',
+      target: person,
+      input: request.data,
+    })
     if (prompt) return destination(prompt)
   }
-  return personAction(request, person, owner, appPeople(), origin)
+  return runPersonAction(request, person, poster, origin)
 }
+
+/** A form of the Pessoa's page over the app's engine, its Google done. */
+export const runPersonAction = (
+  request: Pick<PersonActionCommand, 'headers' | 'data'>,
+  person: string,
+  owner: Owner | null,
+  origin: string | undefined,
+) => personAction(request, person, owner, appPeople(), origin)
 
 /** The create route for the app. */
 export const servePersonCreate = async (request: PersonCreateCommand) => {
