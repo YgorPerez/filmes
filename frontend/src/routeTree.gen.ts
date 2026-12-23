@@ -35,7 +35,6 @@ import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
 import { Route as AceiteExcluirContaRouteImport } from './routes/aceite/excluir-conta'
-import { Route as ApiFalhasRouteImport } from './routes/api/falhas'
 import { Route as AppAtualizacaoRouteImport } from './routes/app/atualizacao'
 import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
@@ -264,11 +263,6 @@ const AceiteIndexRoute = AceiteIndexRouteImport.update({
 const AceiteExcluirContaRoute = AceiteExcluirContaRouteImport.update({
   id: '/aceite/excluir-conta',
   path: '/aceite/excluir-conta',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiFalhasRoute = ApiFalhasRouteImport.update({
-  id: '/api/falhas',
-  path: '/api/falhas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAtualizacaoRoute = AppAtualizacaoRouteImport.update({
@@ -819,7 +813,6 @@ export interface FileRoutesByFullPath {
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
-  '/api/falhas': typeof ApiFalhasRoute
   '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -945,7 +938,6 @@ export interface FileRoutesByTo {
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
-  '/api/falhas': typeof ApiFalhasRoute
   '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -1074,7 +1066,6 @@ export interface FileRoutesById {
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
-  '/api/falhas': typeof ApiFalhasRoute
   '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
   '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
@@ -1203,7 +1194,6 @@ export interface FileRouteTypes {
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
-    | '/api/falhas'
     | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
@@ -1329,7 +1319,6 @@ export interface FileRouteTypes {
     | '/tv'
     | '/voce'
     | '/aceite/excluir-conta'
-    | '/api/falhas'
     | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
@@ -1457,7 +1446,6 @@ export interface FileRouteTypes {
     | '/_owner/tv'
     | '/_owner/voce'
     | '/aceite/excluir-conta'
-    | '/api/falhas'
     | '/app/atualizacao'
     | '/avatares/$'
     | '/avisos/chave'
@@ -1579,7 +1567,6 @@ export interface RootRouteChildren {
   TraktRoute: typeof TraktRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
-  ApiFalhasRoute: typeof ApiFalhasRoute
   AppAtualizacaoRoute: typeof AppAtualizacaoRouteWithChildren
   AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
@@ -1815,13 +1802,6 @@ declare module '@tanstack/react-router' {
       path: '/aceite/excluir-conta'
       fullPath: '/aceite/excluir-conta'
       preLoaderRoute: typeof AceiteExcluirContaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/falhas': {
-      id: '/api/falhas'
-      path: '/api/falhas'
-      fullPath: '/api/falhas'
-      preLoaderRoute: typeof ApiFalhasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/atualizacao': {
@@ -2681,7 +2661,6 @@ const rootRouteChildren: RootRouteChildren = {
   TraktRoute: TraktRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   AceiteExcluirContaRoute: AceiteExcluirContaRoute,
-  ApiFalhasRoute: ApiFalhasRoute,
   AppAtualizacaoRoute: AppAtualizacaoRouteWithChildren,
   AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,

@@ -7,8 +7,13 @@ import {
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import { keepServerFailure, readSourceMaps } from '#/platform/failure-reports'
-import { startNotificationSender, tellAdmins } from '#/platform/operations'
+import {
+  handleFailureReports,
+  keepServerFailure,
+  readSourceMaps,
+  startNotificationSender,
+  tellAdmins,
+} from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
   requestTimings,
@@ -81,6 +86,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
     handleTraktRequest,
     (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
+    handleFailureReports,
   ]) {
     const response = await route(request)
     if (response) return response

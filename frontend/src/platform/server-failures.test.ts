@@ -20,7 +20,7 @@ import {
 } from '../../server/source-maps'
 import { tvOrigin } from '../../test/finder'
 import * as engines from './engine'
-import { keepServerFailure, serveFailureReports } from './failure-reports'
+import { keepServerFailure, serveFailureReports } from './operations'
 import * as owners from './owners'
 import { serverTimingHeader, timedEngine, withRequestScope } from './server-env'
 import {
@@ -65,7 +65,7 @@ async function serverOn(fixture: Fixture) {
   vi.stubEnv('FILMES_FAILURE_REPORTS', 'on')
   vi.stubEnv('FILMES_SOURCE_MAPS_KEY', KEY)
   vi.stubEnv('FILMES_SOURCE_MAPS', sealed(join(fixture.root, 'maps')))
-  const { readSourceMaps } = await import('./failure-reports')
+  const { readSourceMaps } = await import('./operations')
   readSourceMaps()
   // Each report the server keeps, to wait for.
   const kept: Promise<unknown>[] = []

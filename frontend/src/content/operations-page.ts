@@ -65,7 +65,7 @@ export const readFailures = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireAdmin(context.owner)
-    const { appFailures } = await import('#/platform/failure-reports')
+    const { appFailures } = await import('#/platform/operations')
     return appFailures()
   })
 
@@ -79,7 +79,7 @@ export const readFailure = createServerFn({ method: 'GET' })
   .validator(numbered)
   .handler(async ({ context, data }) => {
     requireAdmin(context.owner)
-    const { appFailure } = await import('#/platform/failure-reports')
+    const { appFailure } = await import('#/platform/operations')
     return appFailure(data)
   })
 
@@ -89,7 +89,7 @@ export const readFailureReport = createServerFn({ method: 'GET' })
   .validator(numbered)
   .handler(async ({ context, data }) => {
     requireAdmin(context.owner)
-    const { appFailureReport } = await import('#/platform/failure-reports')
+    const { appFailureReport } = await import('#/platform/operations')
     return appFailureReport(data)
   })
 
