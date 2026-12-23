@@ -7,8 +7,6 @@ import {
 } from './ds/button-class'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
-import type { BillboardReaction } from '@filmes/engine'
-import { ratingText } from './ds/nota'
 
 export type ControlValues =
   | [string, string][]
@@ -425,24 +423,3 @@ export const STALE_SESSIONS = {
     all: 'Ver',
   },
 } as const
-
-const CHOSEN = {
-  predicted: (rating: string) => `previsto ${rating}`,
-  /** Her Nota on the Já vi's scale, said with it (#272). */
-  rating: (rating: string) => `deu ${ratingText(rating)}`,
-  reaction: { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' },
-  line: (name: string, parts: readonly string[]) =>
-    `${name}: ${parts.join(' · ')}`,
-} as const
-export const reactionLine = (
-  name: string,
-  reaction: BillboardReaction,
-): string =>
-  CHOSEN.line(
-    name,
-    [
-      reaction.predicted !== null && CHOSEN.predicted(reaction.predicted),
-      reaction.rating !== null && CHOSEN.rating(reaction.rating),
-      reaction.reaction !== null && CHOSEN.reaction[reaction.reaction],
-    ].filter((part): part is string => typeof part === 'string'),
-  )

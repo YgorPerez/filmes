@@ -24,15 +24,21 @@ function RadioGroup({
   )
 }
 
+/** `size="tight"` lets five words fit a 320px phone. */
 function RadioGroupItem({
   className,
+  size = 'default',
   ...props
-}: RadioPrimitive.Root.Props & { className?: string }) {
+}: RadioPrimitive.Root.Props & {
+  className?: string
+  size?: 'default' | 'tight'
+}) {
   return (
     <RadioPrimitive.Root
       data-slot="radio-group-item"
       className={cn(
-        'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-ink data-checked:bg-lifted data-checked:font-bold data-checked:text-fg',
+        'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-ink data-checked:bg-lifted data-checked:font-bold data-checked:text-fg',
+        size === 'tight' ? 'px-0.5' : 'px-3',
         className,
       )}
       {...props}

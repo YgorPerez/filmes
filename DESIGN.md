@@ -374,7 +374,7 @@ Campo de texto (o Input do shadcn), área de texto (o Textarea) e seleção com 
 
 ### Segmentado: `segmented.tsx`
 
-Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a quatro opções do mesmo eixo (Filmes ou Séries).
+Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunken; o escolhido erguido (lifted) e em negrito. Para duas a cinco opções do mesmo eixo (Filmes ou Séries). A Vontade de ver do Cartaz (#2965) é um segmentado de cinco palavras, sem estrela nem número, e pode ficar sem nenhuma escolhida.
 
 ### Recomendação em destaque: `finder-hero.tsx`
 
@@ -435,7 +435,7 @@ Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o núme
 
 Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
 
-As telas que o #2964, o #2965 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
+As telas que o #2964 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
 
 ### O escolhido: `button-class.ts`
 

@@ -15,7 +15,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -55,13 +54,16 @@ import {
 import { chipMoods, InReplyForm } from './household-settings'
 import { buttonClass } from './ds/button-class'
 import { Option, MarkText } from './ds/option'
+import { Segmented } from './ds/segmented'
 import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
 import { InlineIcon, Icon } from './ds/icons'
 import { groupReasons, groupWhy } from '@filmes/finder/session-view'
 import { Sheet } from './ds/sheet'
-import { RatingScale } from './rating-scale'
+import { Stars, StarScale } from './ds/star-scale'
+import { INTEREST, interestText } from './interest'
+import { ReactionLine } from './reaction-line'
 import { NEVER_AGAIN } from './account-labels'
 import { titlePath } from '#/content/paths'
 import { AgeRating, FilmDetails } from './film-details'
@@ -573,15 +575,15 @@ function ReplyBar({
 }
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
-// Estrelas). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
+// Vontade de ver). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
 // (her own Já vi when she is alone; else a sheet with Todos and each
 // Presente). The title and poster open the film sheet. Each
-// Já vi opens her note (the 1 to 10 scale and what she thought) under the
+// Já vi opens her note (the stars and what she thought) under the
 // row, and without a number nothing is marked (#1542). In the film's
-// sheet: the stars, then Comentar, whose field opens in its place, so the
+// sheet: the Vontade de ver, then Comentar, whose field opens in its place, so the
 // sheet carries no empty field. Nunca mais and Já vi, mas reveria are only
 // the swipe's (#1542). A Trocar that came on by itself (a Já vi with its
-// Nota and "Só filmes que ninguém viu", or 1 to 3 stars: `withSwap` in
+// Nota and "Só filmes que ninguém viu", or little Vontade: `withSwap` in
 // `billboard-marks.ts`) says why under the row (#326).
 
 /** An option that stays pressed, with the ✓ before the word, the same
@@ -642,11 +644,11 @@ function SeenNote({
         <Avatar person={person} />
         {copy.note(person.owner ? null : person.name)}
       </span>
-      {/* The one Nota scale (#1215); the same again takes the Nota off. */}
+      {/* The same half again takes the Nota off. */}
       {rating === '' && (
         <p className="text-caption text-fg-2">{copy.needsRating(who)}</p>
       )}
-      <RatingScale
+      <StarScale
         label={copy.ratingLabel(who, position, kind)}
         showLabel={false}
         value={rating === '' ? null : Number(rating)}
@@ -676,46 +678,32 @@ function SeenNote({
   )
 }
 
-/** Five stars. Those the Dono gave in an earlier version show until she
- * gives others (#272): the card never shows the stars twice. */
-function Stars({
-  stars,
+/** The Vontade de ver: how much the Dono wants to see the film, five words
+ * from none to a lot. It is not a Nota, so it has no star and no number
+ * (#2965); the reply still carries it as `estrelas: 1` to `5`. The one given
+ * in an earlier version shows until she gives another (#272). */
+function Interest({
+  value,
   before,
   onChange,
 }: {
-  stars: number
+  value: number
   before: number
-  onChange: (stars: number) => void
+  onChange: (value: number) => void
 }) {
-  const { marks: copy } = BILLBOARD
-  const shown = stars > 0 ? stars : before
-  const id = useId()
+  const shown = value > 0 ? value : before
   return (
-    <div className="flex flex-col gap-2xs">
-      {/* Not a Nota (1 to 10): how the suggestion landed (#1043). */}
-      <span id={id} className={label}>
-        {copy.stars}
-      </span>
-      <div role="group" aria-labelledby={id} className="inline-flex">
-        {[1, 2, 3, 4, 5].map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-label={copy.star(value)}
-            aria-pressed={shown === value}
-            // The same star again takes the stars off.
-            onClick={() => onChange(stars === value ? 0 : value)}
-            className={`grid size-touch cursor-pointer place-items-center ${value <= shown ? 'text-mark-ink [&_svg]:fill-current' : 'text-fg-2/45'}`}
-          >
-            <CartazIcon name="star" className="size-6" />
-          </button>
-        ))}
-      </div>
-    </div>
+    <Segmented
+      label={BILLBOARD.marks.interest}
+      showLabel
+      options={INTEREST.map((label, i) => ({ value: String(i + 1), label }))}
+      value={shown > 0 ? String(shown) : ''}
+      onChange={(next) => onChange(Number(next))}
+      // The same word again takes it off.
+      onReselect={() => onChange(value > 0 ? 0 : shown)}
+    />
   )
 }
-
-const label = 'text-control-s text-fg-2 uppercase'
 
 /** The comment's field, at the end of the card's marks; opened by a tap
  * on Comentar it takes the typing. */
@@ -772,25 +760,6 @@ function SwapWhy({
             )
           : null
   return why && <p className="text-caption text-fg-2">{why}</p>
-}
-
-/** The stars, in the film's sheet (#1533). */
-function MoreRow({
-  film,
-  marks,
-  onChange,
-}: {
-  film: BillboardFilm
-  marks: FilmMarks
-  onChange: (marks: FilmMarks) => void
-}) {
-  return (
-    <Stars
-      stars={marks.stars}
-      before={film.notes?.stars ?? 0}
-      onChange={(stars) => onChange({ ...marks, stars })}
-    />
-  )
 }
 
 type MarksProps = {
@@ -980,21 +949,25 @@ function FilmMarksControls({ film, people, marks, onChange }: MarksProps) {
   )
 }
 
-/** The marks in the film's sheet (#1533): the stars and last Comentar,
+/** The marks in the film's sheet (#1533): the Vontade de ver and last Comentar,
  * whose field opens in its place (#1542 took Nunca mais and Já vi, mas
  * reveria to the swipe alone). */
 function SheetMarks({ film, marks, onChange }: MarksProps) {
   return (
     <div className="flex flex-col gap-md">
-      <MoreRow film={film} marks={marks} onChange={onChange} />
+      <Interest
+        value={marks.stars}
+        before={film.notes?.stars ?? 0}
+        onChange={(stars) => onChange({ ...marks, stars })}
+      />
       <CommentField film={film} marks={marks} onChange={onChange} />
     </div>
   )
 }
 
 // The chosen film on a closed Cartaz (#264): below "Por que", opened by the same rule, one line per Presente with the
-// Nota prevista the version stored beside her Reação ("Ana: previsto 8,3 · gostou", "Bruno: previsto 7,1 · deu 6 de
-// 10"). A Presente with only one of the two has that one; the engine leaves out who has neither. A chosen film with
+// Nota prevista the version stored beside her Reação ("Ana: previsto ★ 4 · gostou", "Bruno: previsto ★ 3,5 · deu
+// ★ 3"). A Presente with only one of the two has that one; the engine leaves out who has neither. A chosen film with
 // no card (outside the Recomendação, or not among the films shown) has a block of its own above the cards,
 // `ChosenFilm`, with its title, its ClassInd and the compact Ficha técnica, as on a card (#572), and the same lines.
 // What a Presente said of it in the Feedback goes under her line, in the clerk's hand (#272). Each Presente is named
@@ -1033,10 +1006,10 @@ function Lines({
             )}
             <span className="flex flex-col gap-2xs">
               <span>
-                {CHOSEN.reactionLine(
-                  person?.label ?? reaction.person,
-                  reaction,
-                )}
+                <ReactionLine
+                  name={person?.label ?? reaction.person}
+                  reaction={reaction}
+                />
               </span>
               {reaction.comment && (
                 <span className="text-body-m text-fg">
@@ -1536,14 +1509,14 @@ function Why({ film, people, open }: WhyProps) {
   )
 }
 
-/** The stars and comments the Dono gave the film in this Session, kept
+/** The Vontade and comments the Dono gave the film in this Session, kept
  * in sight after a redo and once it is closed (#272). */
 function Notes({
   notes,
   marking,
 }: {
   notes: BillboardNotes
-  /** The Session takes marks: the stars are in their controls. */
+  /** The Session takes marks: the Vontade is in its control. */
   marking: boolean
 }) {
   const { card } = BILLBOARD
@@ -1554,20 +1527,7 @@ function Notes({
       <span className="text-control-s uppercase">
         {marking ? card.notesComments : card.notes}
       </span>
-      {stars !== null && (
-        <span className="inline-flex items-center gap-xs">
-          <span
-            role="img"
-            aria-label={card.notesStars(stars)}
-            className="inline-flex text-mark-ink"
-          >
-            {Array.from({ length: stars }, (_, i) => (
-              <CartazIcon key={i} name="star" className="size-4 fill-current" />
-            ))}
-          </span>
-          <span aria-hidden="true">{card.notesStarsText(stars)}</span>
-        </span>
-      )}
+      {stars !== null && <span className="text-fg">{interestText(stars)}</span>}
       {notes.comments.map((comment) => (
         <q key={comment} className="text-fg">
           {comment}
@@ -2884,7 +2844,7 @@ type ExampleFilm = {
   /** Year, length and genres. */
   facts: readonly string[]
   /** Each Presente's Nota prevista; nobody is guessed. */
-  predicted: readonly { person: string; value: string }[]
+  predicted: readonly { person: string; value: number }[]
   lines: readonly ExampleLine[]
   /** The Presentes the app knows nothing of about this film. */
   withoutFact: readonly string[]
@@ -2896,8 +2856,8 @@ const FILMS: readonly ExampleFilm[] = [
     title: 'Sal & Ferrugem',
     facts: ['2019', '1h52', 'Aventura', 'Comédia'],
     predicted: [
-      { person: 'Iara', value: '8,6' },
-      { person: 'Teo', value: '8,1' },
+      { person: 'Iara', value: 8.6 },
+      { person: 'Teo', value: 8.1 },
     ],
     lines: [
       {
@@ -2922,7 +2882,7 @@ const FILMS: readonly ExampleFilm[] = [
   {
     title: 'Jardim Suspenso',
     facts: ['2016', '1h38', 'Comédia', 'Romance'],
-    predicted: [{ person: 'Iara', value: '7,9' }],
+    predicted: [{ person: 'Iara', value: 7.9 }],
     lines: [
       {
         person: 'Teo',
@@ -2946,7 +2906,7 @@ const FILMS: readonly ExampleFilm[] = [
   {
     title: 'Cais 2',
     facts: ['2018', '1h45', 'Comédia'],
-    predicted: [{ person: 'Teo', value: '8,3' }],
+    predicted: [{ person: 'Teo', value: 8.3 }],
     lines: [
       {
         person: 'Teo',
@@ -3103,10 +3063,13 @@ function ExampleFilmCard({
         <p className="text-caption text-fg-2">{film.facts.join(' · ')}</p>
         {film.predicted.length > 0 && (
           <p className="text-control-s text-mark-ink tabular-nums">
-            {[
-              EXAMPLE.predicted,
-              ...film.predicted.map((p) => `${p.person} ${p.value}`),
-            ].join(' · ')}
+            {EXAMPLE.predicted}
+            {film.predicted.map((p) => (
+              <span key={p.person}>
+                {' · '}
+                {p.person} <Stars rating={p.value} predicted who={p.person} />
+              </span>
+            ))}
           </p>
         )}
       </div>

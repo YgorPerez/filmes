@@ -53,7 +53,6 @@ import {
 
 import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from './social-labels'
-import { useInstallPath } from './page-pending'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
@@ -61,10 +60,6 @@ const ContinueRow = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('./ds/continue-row')).ContinueRow,
     }))
-
-const InstallInvite = lazy(async () => ({
-  default: (await import('./install-sheet')).InstallInvite,
-}))
 
 const StaleSessions = import.meta.env.SSR
   ? (await import('./stale-sessions')).StaleSessions
@@ -639,15 +634,6 @@ function HomeShows({
   )
 }
 
-function HomeInstallInvite() {
-  if (useInstallPath() === 'none') return null
-  return (
-    <Suspense fallback={null}>
-      <InstallInvite />
-    </Suspense>
-  )
-}
-
 /** A card's page: a series' at the episode to watch. */
 const continueHref = (film: HomeFilm) =>
   film.kind === 'show'
@@ -834,7 +820,6 @@ export function Home(given: HomeProps) {
         <HomeStaleSessions home={home} />
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
-        <HomeInstallInvite />
         <ToTell home={home} toTell={toTell} />
       </div>
     </main>
