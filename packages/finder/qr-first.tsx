@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { use, useRef, useState, type ReactNode } from 'react'
 import { Image, Text, View } from 'react-native'
 import { Choice, label as choiceLabel } from './access'
 import { body, codeStyle } from './cinema'
+import type { ViewNode } from './native-refs'
+import { PageFrameContext } from './use-landing'
 
 /** A code out of sight until its link is pressed: in no element and no
  * accessible name before that. */
@@ -11,6 +13,7 @@ export function HiddenCode({
   code,
   help,
   preferred = false,
+  onFocus,
 }: {
   television: boolean
   link?: string
@@ -19,6 +22,7 @@ export function HiddenCode({
   help: string
   /** The TV's focus starts on the link. */
   preferred?: boolean
+  onFocus?: () => void
 }) {
   const [revealed, setRevealed] = useState(false)
   return (
@@ -28,6 +32,7 @@ export function HiddenCode({
         quiet
         preferred={preferred}
         expanded={revealed}
+        onFocus={onFocus}
         onPress={() => setRevealed(!revealed)}
       >
         <Text className={choiceLabel}>{link}</Text>
@@ -71,9 +76,14 @@ export function QrFirst({
   /** What to do with the QR, and any other way in. */
   children?: ReactNode
 }) {
+  const frame = use(PageFrameContext)
+  const whole = useRef<ViewNode>(null)
   const size = television ? 280 : 240
   return (
-    <View className={television ? 'flex-row items-center gap-8' : 'gap-4'}>
+    <View
+      ref={whole}
+      className={television ? 'flex-row items-center gap-8' : 'gap-4'}
+    >
       <Image
         source={{ uri: qr }}
         accessible
@@ -88,6 +98,11 @@ export function QrFirst({
           code={code}
           help={codeHelp}
           preferred={preferred}
+          // The TV scrolls to the link alone, which would cut a QR lower on
+          // the page.
+          onFocus={() => {
+            if (television && whole.current) frame?.bring(whole.current)
+          }}
         />
       </View>
     </View>

@@ -92,6 +92,7 @@ export function Choice({
   ref,
   onPress,
   onLongPress,
+  onFocus,
   children,
   accessibilityLabel,
   expanded,
@@ -111,6 +112,7 @@ export function Choice({
   /** Optional when a primitive's trigger gives it (`asChild`, #2748). */
   onPress?: () => void
   onLongPress?: () => void
+  onFocus?: () => void
   ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
@@ -148,6 +150,7 @@ export function Choice({
       disabled={disabled}
       onPress={onPress}
       onLongPress={onLongPress}
+      onFocus={onFocus}
       testID={testID}
       variant={choiceVariant({ compact, quiet, card, primary, danger })}
       size={compact ? 'chip' : card ? 'card' : 'default'}
