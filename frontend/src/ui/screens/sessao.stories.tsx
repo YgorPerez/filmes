@@ -78,12 +78,11 @@ export const Voting: StoryObj<typeof SessionScreen> = {
 export const RowOpen: StoryObj<typeof SessionScreen> = {
   args: Long.args,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(
-      canvas.getByRole('button', { name: /As Horas Lentas/u }),
-    )
-    await expect(
-      canvas.getByRole('button', { name: /As Horas Lentas/u }),
-    ).toHaveAttribute('aria-expanded', 'true')
+    const row = within(canvas.getAllByRole('article')[0]!)
+    const [title] = row.getAllByRole('button')
+    await userEvent.click(title!)
+    await expect(title).toHaveAttribute('aria-expanded', 'true')
+    await expect(row.getByText('Ver detalhes')).toBeVisible()
   },
 }
 
