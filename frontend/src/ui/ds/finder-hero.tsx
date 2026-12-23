@@ -4,7 +4,7 @@ import {
   trailerEmbed,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore, useTransition } from 'react'
 import { Button, AppLink } from './button'
 import { buttonClass, HERO_FOCUS } from './button-class'
 import { cx } from './cx'
@@ -148,20 +148,15 @@ export type ListTitle = (
 function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
   const from = film.watchlist ?? null
   const [said, say] = useState<{ on: string | null; over: string | null }>()
-  const [busy, setBusy] = useState(false)
+  const [busy, start] = useTransition()
   const [notice, tell] = useState('')
   const now = said?.over === from ? said.on : from
-  const toggle = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
+  const toggle = () =>
+    start(async () => {
       const answer = await list({ ...film, watchlist: now }, now === null)
       tell('notice' in answer ? answer.notice : '')
       if ('watchlist' in answer) say({ on: answer.watchlist, over: from })
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
   return (
     <>
       <Button
@@ -169,7 +164,7 @@ function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
         aria-pressed={now !== null}
         aria-busy={busy}
         data-home-row={-1}
-        onClick={() => void toggle()}
+        onClick={busy ? undefined : toggle}
         variant="choice"
         size="hero"
         className="grow min-[600px]:min-h-control-lg min-[600px]:grow-0"
