@@ -132,7 +132,10 @@ export function Updates() {
           {waiting ? 'Atualizar agora' : 'Verificar atualizações'}
         </Button>
       </div>
-      <p role="status">{message}</p>
+      {/* Empty, it takes no gap at the end of Você. */}
+      <p role="status" className="empty:-mt-sm">
+        {message}
+      </p>
     </section>
   )
 }

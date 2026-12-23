@@ -1,3 +1,5 @@
+import { theme } from './theme.ts'
+
 // The size a screen lays out against. React Native's window size can stay at the
 // landscape width after the phone player closes (#2096), while the root view is
 // always laid out at the real size, so a measured root wins over the window.
@@ -56,14 +58,41 @@ export function pageWidth(window: number, rail: boolean) {
 // The catalog grid and the film page poster, by the width the page has
 // (`pageWidth`): on the TV, five cards across the screen, four beside the rail.
 export function catalogLayout(width: number, television: boolean) {
-  const gutter = television ? 48 : 20
+  const { gutterWide, group } = theme.spacing
+  const gutter = television ? gutterWide : theme.spacing.gutter
   const columns = television ? (width < 900 ? 4 : 5) : width > 600 ? 4 : 2
   return {
     gutter,
     columns,
-    cardWidth: Math.floor((width - 2 * gutter - (columns - 1) * 12) / columns),
+    cardWidth: Math.floor(
+      (width - 2 * gutter - (columns - 1) * group) / columns,
+    ),
     posterWidth: Math.min(220, width * (television ? 0.24 : 0.28)),
     narrowPadding: (limit: number) => Math.max(gutter, (width - limit) / 2),
+  }
+}
+
+/** The width of a page's column: a short form or a list, a title's page, or
+ * the Catálogo's grid from margin to margin. */
+export type PageLayout = 'compact' | 'film' | 'wide'
+
+/** What a page's scroll keeps around it: the margin, and at its end one
+ * section gap above the tab bar (DESIGN.md, Layout). */
+export function pageRoom(
+  width: number,
+  television: boolean,
+  layout: PageLayout,
+) {
+  const { gutter, narrowPadding } = catalogLayout(width, television)
+  return {
+    paddingHorizontal:
+      layout === 'compact'
+        ? narrowPadding(television ? 680 : 560)
+        : layout === 'film'
+          ? narrowPadding(television ? 940 : 680)
+          : gutter,
+    paddingTop: television ? 30 : 24,
+    paddingBottom: theme.spacing.section,
   }
 }
 

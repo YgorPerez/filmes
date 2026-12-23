@@ -406,7 +406,7 @@ export function SocialPage({
     <div className="min-h-full bg-canvas font-ui text-fg">
       <main
         aria-busy={busy || undefined}
-        className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-3 pb-10 min-[900px]:pt-8"
+        className="mx-auto flex max-w-page flex-col gap-6 px-gutter pt-3 min-[900px]:pt-8"
       >
         {head}
         <header

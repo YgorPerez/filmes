@@ -90,7 +90,8 @@ export function SettingsMenu({
           <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
         </View>
       </View>
-      <View className="gap-6">
+      {/* Over the 16 the page keeps between its parts. */}
+      <View className="mt-4 gap-section">
         {groups.map(({ title, shown }) => (
           <View key={title} className="gap-2">
             <SectionTitle>{title}</SectionTitle>

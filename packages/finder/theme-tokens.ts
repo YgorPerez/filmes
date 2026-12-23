@@ -20,6 +20,8 @@ export type Tokens = {
   color: Record<string, string>
   text: Record<string, TextStyle>
   radius: Record<string, number>
+  /** The rhythm and the controls' heights (DESIGN.md, Layout), in px. */
+  spacing: Record<string, number>
 }
 
 /** The custom properties declared in one `{ … }` block of tokens.css. */
@@ -41,6 +43,7 @@ export function readTokens(css: string): Tokens {
   const color: Tokens['color'] = {}
   const text: Tokens['text'] = {}
   const radius: Tokens['radius'] = {}
+  const spacing: Tokens['spacing'] = {}
   for (const [name, value] of all) {
     if (name.startsWith('color-')) color[name.slice(6)] = value
     const size = /^text-([\w-]+?)$/.exec(name)?.[1]
@@ -55,11 +58,13 @@ export function readTokens(css: string): Tokens {
     }
     if (/^radius-(xs|sm|md|lg)$/.test(name))
       radius[name.slice(7)] = parseFloat(value)
+    if (/^spacing-(gutter|section|group|control)/.test(name))
+      spacing[name.slice(8)] = parseFloat(value)
   }
   const light: Tokens['light'] = {}
   for (const [name, value] of base)
     if (name.startsWith('color-')) light[name.slice(6)] = value
-  return { light, color, text, radius }
+  return { light, color, text, radius, spacing }
 }
 
 const GENERATED =
@@ -101,8 +106,8 @@ export function shadcnWebTheme() {
 
 const px = (n: number) => `${Number(n.toFixed(2))}px`
 
-/** `uniwind-theme.gen.css`: the site's colors, radii and type scale as
- * Tailwind classes on React Native (`bg-sunken`, `rounded-md`,
+/** `uniwind-theme.gen.css`: the site's colors, radii, rhythm and type scale as
+ * Tailwind classes on React Native (`bg-sunken`, `rounded-md`, `gap-section`,
  * `text-body-l`), and shadcn's colours for the React Native Reusables
  * (`bg-primary`, `border-input`). Each `text-*` also carries the font file of its weight,
  * since a native text takes one family name and no variable weight. */
@@ -114,6 +119,8 @@ export function uniwindTheme(tokens: Tokens) {
     lines.push(`  --font-${role}: '${file}';`)
   for (const [name, value] of Object.entries(tokens.radius))
     lines.push(`  --radius-${name}: ${px(value)};`)
+  for (const [name, value] of Object.entries(tokens.spacing))
+    lines.push(`  --spacing-${name}: ${px(value)};`)
   for (const [name, value] of Object.entries(shadcnColors(tokens.color)))
     lines.push(`  ${name}: ${value};`)
   lines.push(`  --radius: ${px(tokens.radius[SHADCN_RADIUS]!)};`)

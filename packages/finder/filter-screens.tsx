@@ -19,6 +19,7 @@ import {
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { Button } from './ui/button'
+import { theme } from './theme'
 import { pageFrame } from './page-frame'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { Text as Words } from './ui/text'
@@ -63,9 +64,11 @@ export function FilterScreen(props: FilterScreenProps) {
   return (
     <View className="flex-1 bg-canvas">
       <View
-        className="flex-row items-center gap-2 border-b border-line px-4 py-2"
+        className="flex-row items-center gap-2 border-b border-line px-gutter py-2"
         style={
-          television ? { paddingHorizontal: 48, paddingTop: 28 } : undefined
+          television
+            ? { paddingHorizontal: theme.spacing.gutterWide, paddingTop: 28 }
+            : undefined
         }
       >
         {!television && (
@@ -86,7 +89,7 @@ export function FilterScreen(props: FilterScreenProps) {
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{
-          padding: television ? 48 : 16,
+          padding: television ? theme.spacing.gutterWide : theme.spacing.gutter,
           paddingTop: television ? 24 : 16,
           gap: 16,
           maxWidth: television ? 960 : undefined,
@@ -341,8 +344,10 @@ function Foot({
   const words = WORDS.apply(total, upTo)
   return (
     <View
-      className="flex-row items-center gap-2 border-t border-line bg-raised px-4 py-3"
-      style={television ? { paddingHorizontal: 48 } : undefined}
+      className="flex-row items-center gap-2 border-t border-line bg-raised px-gutter py-3"
+      style={
+        television ? { paddingHorizontal: theme.spacing.gutterWide } : undefined
+      }
     >
       {on && (
         <Choice
