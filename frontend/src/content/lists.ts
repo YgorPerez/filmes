@@ -375,6 +375,8 @@ const tvInput = input({
   code: 'codigo',
   device: 'tv',
   target: 'receptor',
+  // Limpar (#3204): the devices it listed, by comma.
+  unused: 'limpar',
 })
 export type TvCommand = Command<ReturnType<typeof tvInput.read>>
 const tvMutation = createServerFn({ method: 'POST' })

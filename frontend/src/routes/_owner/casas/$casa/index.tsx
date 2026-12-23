@@ -80,7 +80,7 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
-      technical={ajustes !== undefined}
+      technical={ajustes}
       defaults={{
         choices,
         saved: padroes === 'salvos',

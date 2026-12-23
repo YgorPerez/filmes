@@ -159,6 +159,63 @@ export function technicalLine(state: TechnicalState) {
   }`
 }
 
+/** The services of Ajustes técnicos (#3204), in order. */
+export const TECHNICAL_SERVICES = ['debrid', 'deepl', 'opensubtitles'] as const
+export type TechnicalService = (typeof TECHNICAL_SERVICES)[number]
+
+/** What each service is for: `purpose` on its row while it is off, `lead`
+ * on its own page. */
+export const SERVICE_WORDS: Record<
+  TechnicalService,
+  { title: string; purpose: string; lead: string }
+> = {
+  debrid: {
+    title: HOUSEHOLDS.page.debridServices['real-debrid'],
+    purpose: 'Filmes e séries pela sua conta de debrid',
+    lead: 'Os aparelhos da Casa tocam e baixam pela sua conta de debrid.',
+  },
+  deepl: {
+    title: 'DeepL',
+    purpose: 'Traduz legendas para o idioma do perfil',
+    lead: 'Sem legenda no idioma do perfil, o Finder traduz a melhor em inglês.',
+  },
+  opensubtitles: {
+    title: 'OpenSubtitles',
+    purpose: 'Mais legendas, pela sua conta',
+    lead: 'As legendas do OpenSubtitles.com entram pela sua conta, com a cota dela.',
+  },
+}
+
+/** The words of the Aparelhos (#3204). */
+export const DEVICE_WORDS = {
+  used: (day: string) => `Último uso em ${day}`,
+  unknown: 'Sem uso registrado',
+  paired: (day: string) => `Conectado em ${day}`,
+  connect: 'Conectar',
+  clean: 'Limpar',
+  cleanLead: 'Sem uso há 30 dias ou mais. Para voltar, é só conectar de novo.',
+  cleanSubmit: (count: number) =>
+    count === 1 ? 'Desconectar 1 aparelho' : `Desconectar ${count} aparelhos`,
+  disconnect: 'Desconectar',
+  approve: 'Autorizar com código',
+} as const
+
+/** Each device by the name it says, with the last letters of its id only
+ * when another has the same name. */
+export function namedDevices<
+  T extends { id: string; name?: string; target?: boolean },
+>(devices: readonly T[]) {
+  const nameOf = ({ name, target }: T) => name ?? (target ? 'TV' : 'Aparelho')
+  return devices.map((device) => {
+    const name = nameOf(device)
+    const alone = devices.filter((other) => nameOf(other) === name).length === 1
+    const label = alone
+      ? name
+      : `${name} · ${device.id.slice(-4).toUpperCase()}`
+    return { ...device, label }
+  })
+}
+
 /** Who may change the Casa: its Donos. `viewer` reads as "você", first. */
 export function managersLine(
   members: readonly HouseholdMember[],
@@ -170,6 +227,7 @@ export function managersLine(
   return `Quem pode mudar: ${HOUSEHOLDS.members(you ? ['você', ...names] : names)}.`
 }
 
-/** Ajustes técnicos on the site: `slug`'s page, with its first query. */
-export const householdTechnicalPath = (slug: string) =>
-  `/casas/${encodeURIComponent(slug)}?ajustes=tecnicos`
+/** Ajustes técnicos on the site: `slug`'s page, with its first query. `view`
+ * is the page of one of its services or devices (#3204). */
+export const householdTechnicalPath = (slug: string, view = 'tecnicos') =>
+  `/casas/${encodeURIComponent(slug)}?ajustes=${view}`

@@ -13,7 +13,8 @@ import {
   type WantedFilm,
 } from '@filmes/finder/household-page'
 import { PickField } from './household-field'
-import { HouseholdForm, HouseholdTechnical } from './household-technical'
+import { HouseholdForm } from './household-services'
+import { TechnicalScreen, useOldAddress } from './household-technical'
 import {
   type ReactNode,
   useEffect,
@@ -97,7 +98,6 @@ import type { HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'
 import { TextField } from './ds/field'
-import { useLocation, useRouter } from '@tanstack/react-router'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
 import { ShowListSection } from './stale-sessions'
@@ -1544,8 +1544,9 @@ type HouseholdScreenProps = {
   /** What the Lista da Casa's heard (#502), and who saw a film of its
    * search. */
   list?: Omit<ComponentProps<typeof HouseholdListPanel>, 'household' | 'films'>
-  /** Ajustes técnicos (#2988), in the page's place. */
-  technical?: boolean
+  /** Ajustes técnicos (#2988), in the page's place: the list, or a service
+   * or device of it (#3204). */
+  technical?: string
   year?: number
   /** Its Estatísticas (#626), which its route reads apart; null when they
    * did not open. */
@@ -1604,21 +1605,13 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
     )
   if (props.technical)
     return (
-      <Screen
-        beside
-        title={HOUSEHOLD_PAGE.technical}
-        back={{
-          href: householdPath(household.household),
-          label: household.name,
-        }}
-      >
-        <HouseholdHead notice={notice} refusal={refusal} />
-        <HouseholdTechnical
-          household={household}
-          self={self}
-          answered={refusal ?? notice}
-        />
-      </Screen>
+      <TechnicalScreen
+        household={household}
+        self={self}
+        view={props.technical}
+        refusal={refusal}
+        notice={<HouseholdHead notice={notice} />}
+      />
     )
   return (
     <Screen
@@ -1643,19 +1636,8 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
 
 const HOUSEHOLDS_BACK = { href: '/casas', label: page.back }
 
-/** The parts of Ajustes técnicos had their addresses on the first page until
- * #2988: a link saved then still leads to its part. */
-function useOldAddress(slug: string) {
-  const router = useRouter()
-  const hash = useLocation({ select: (location) => location.hash })
-  useEffect(() => {
-    if (/^(acesso|tvs|debrid|deepl|opensubtitles)$/.test(hash))
-      void router.navigate({
-        href: `${householdTechnicalPath(slug)}#${hash}`,
-        replace: true,
-      })
-  }, [router, slug, hash])
-}
+/** Every part of Ajustes técnicos had its address here until #2988. */
+const MOVED = /^(acesso|tvs|debrid|deepl|opensubtitles)$/
 
 type HouseholdPartsProps = HouseholdScreenProps & { household: HouseholdPage }
 
@@ -1670,7 +1652,7 @@ function HouseholdParts({
   list,
 }: HouseholdPartsProps) {
   const slug = household.household
-  useOldAddress(slug)
+  useOldAddress(slug, MOVED)
   const refusedBy = (...of: HouseholdRefusal[]) =>
     refusal !== undefined && of.includes(refusal)
   return (
