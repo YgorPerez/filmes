@@ -217,11 +217,15 @@ test(
     })
     await expect.poll(() => shownSubtitle(video)).toBe(undefined)
     const time = (await position(video)).time
+    const germanStream = await video.getAttribute('src')
     await (
       await audioGroup(page)
     )
       .getByRole('radio', { name: /^Faixa 3/ })
       .click()
+    // The list marks the track as soon as she taps it: the switch is over
+    // once the element has the new stream.
+    await expect(video).not.toHaveAttribute('src', germanStream!)
     await expect(
       (await audioGroup(page)).getByRole('radio', { name: /^Faixa 3/ }),
     ).toBeChecked()
