@@ -1644,22 +1644,25 @@ test(
     await snap(page, info, 'filtros-facetas')
 
     // The browser's Back pops a level too, and stays on Explorar.
-    await facets.getByRole('button', { name: /^Gênero/ }).click()
+    const all = facets
+      .getByRole('region', { name: 'Gênero' })
+      .getByRole('button', { name: /^Ver todos/ })
+    await all.click()
     const genre = sheet(page, 'Gênero')
     await expect(genre).toBeVisible()
     await page.goBack()
     await expect(facets).toBeVisible()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
 
-    await facets.getByRole('button', { name: /^Gênero/ }).click()
+    await all.click()
     const drama = genre.getByRole('button', { name: /^Drama/ })
     await drama.click()
     await expect(drama).toHaveAttribute('data-state', 'include')
     await snap(page, info, 'filtros-genero')
     await genre.getByRole('button', { name: 'Voltar' }).click()
     await expect(
-      facets.getByRole('button', { name: /^Gênero.*Drama/ }),
-    ).toBeVisible()
+      facets.getByRole('button', { name: /^Drama/ }),
+    ).toHaveAttribute('data-state', 'include')
     await facets.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
     await expect(facets).toBeHidden()
     await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
