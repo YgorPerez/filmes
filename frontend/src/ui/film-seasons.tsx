@@ -313,7 +313,7 @@ function playerOf(
   return {
     household,
     film: page.id,
-    details: { ...page, episodeTitle },
+    details: { ...page, backdrop: page.details.backdrop, episodeTitle },
     person: page.viewer.person,
     profile: playback.profile,
     episode: { season, episode: number, code, episodeId: episode },
