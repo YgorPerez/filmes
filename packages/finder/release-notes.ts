@@ -19,6 +19,8 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No computador e na TV, o destaque do Início toca o trailer, com um botão para parar.',
       'Dar notas vem primeiro no Explorar, e Ordenar fica sempre à vista.',
       'No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',
+      'Relatar problema conta o que deu errado, no site, no celular e na TV.',
+      'Na TV, a seta para a esquerda diminui a altura da legenda, em vez de fechar o menu.',
     ],
   },
   {

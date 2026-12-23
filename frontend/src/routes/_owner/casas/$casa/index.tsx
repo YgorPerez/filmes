@@ -20,7 +20,7 @@ import {
 import { householdSearch } from '#/content/session-request'
 import { readShowDone, showSearch } from '#/content/person-action'
 import { HouseholdScreen } from '#/ui/household'
-import { NotFound } from '#/ui/outside-shell'
+import { NotFound } from '#/ui/not-found'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Casa's page (#487). One the Dono is not in is the 404, the same as one

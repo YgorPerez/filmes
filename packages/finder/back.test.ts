@@ -147,7 +147,7 @@ void test('her other pages go back to where they opened, else to Início', () =>
   assert.deepEqual(backStep({ kind: 'accounts' }, true), {
     step: 'return-home',
   })
-  for (const kind of ['import', 'device', 'social', 'site'])
+  for (const kind of ['import', 'device', 'reports', 'social', 'site'])
     assert.deepEqual(backStep({ kind, menu }, true), { step: 'show', to: menu })
   assert.deepEqual(backStep({ kind: 'about', back: menu }, true), {
     step: 'show',

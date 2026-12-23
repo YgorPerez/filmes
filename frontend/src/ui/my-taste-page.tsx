@@ -21,6 +21,7 @@ import {
 } from './profile'
 import { GuestTasteInvite } from './guest-link'
 import { Connections } from './connections'
+import { FailureReportSwitch } from './failure-report-choice'
 import { GUEST_IMPORT } from './import-status'
 import { MyDataDownload, RestorePackage } from './my-data'
 import type { MyTasteData } from './my-taste-queries'
@@ -36,7 +37,8 @@ import { LinkList } from './ds/fold-row'
 import { YOU_BACK } from './dates'
 import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
-import { Section, SelectField, Submit } from './person-parts'
+import { SelectField, Submit } from './person-parts'
+import { Section } from './section-parts'
 import { usePreviewedWeight } from './link-weight-preview'
 
 // Como o app escolhe (#1000, map #985): Meu gosto's screen where she sets the Candidate minimums, the weight of each
@@ -393,6 +395,9 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
         notice={search.moderacao}
         refusal={search['moderacao-erro']}
       />
+      {data.reports !== undefined && (
+        <FailureReportSwitch initial={data.reports} />
+      )}
       <BlockedPeople count={moderation.blocked?.length ?? null} />
       <Connections list={data.connections} />
     </PersonScreen>

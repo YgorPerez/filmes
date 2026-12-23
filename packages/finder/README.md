@@ -68,6 +68,8 @@ Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licen
 
 ## Canais Android (#1866)
 
+Um lançamento toma antes a trava deste PC (`pnpm finder:release lock <quem>`), que a rotina das Falhas também usa: `docs/agents/failure-routine.md`. O `pnpm finder:release publish` compila num sandbox sem rede e sem as chaves, e assina depois.
+
 O [APK estável](https://finder.temestudo.cloud/android/estavel/Finder.apk) e o [APK de teste](https://finder.temestudo.cloud/android/teste/Finder.apk) têm páginas permanentes com o histórico [estável](https://finder.temestudo.cloud/android/estavel/) e [de teste](https://finder.temestudo.cloud/android/teste/). Cada canal começa vazio (404). As páginas incluem versões anteriores de teste e ligam cada APK ao código correspondente. Os canais compartilham pacote, certificado e sequência crescente de códigos de versão. Para voltar ao estável, espere uma versão mais nova.
 
 Rode os comandos na pasta deste pacote com as ferramentas de compilação 36.0.0 do SDK. Aumente os dois campos de versão em `app-version.json`. Compile em ambiente privado com as quatro variáveis de assinatura originais. Mantenha as chaves fora do repositório. Remova as variáveis de assinatura antes de preparar a distribuição. Forneça o APK completo anterior de origem confiável e o arquivo completo de fontes revisado à parte, conforme a seção sobre origem. Nunca empacote um diretório de trabalho. O único `*.pem` aceito no arquivo de fontes é o certificado público `packages/finder/certs/updates.pem`, igual ao deste checkout. As verificações automáticas não comprovam que o arquivo está completo nem detectam todos os segredos.
@@ -78,6 +80,8 @@ node distribution/channels.ts test "$ROOT" "$PREVIOUS" android/app/build/outputs
 # Só depois da aprovação separada deste código de versão testado
 node distribution/channels.ts promote "$ROOT" "$PREVIOUS" "$CODE"
 ```
+
+Depois do `assembleRelease`, envie o source map do JavaScript deste APK, para que os Relatórios de falha digam as nossas linhas (#2935): `node ../../frontend/scripts/app-map.ts apk` (`docs/agents/operations.md`).
 
 ROOT é uma árvore local de distribuição fora do repositório. Para publicar, copie só a pasta numerada nova para /opt/filmes/android/ no servidor do Finder. Substitua de forma atômica só o link simbólico relativo aprovado (teste ou estavel) pelo destino local correspondente. Mantenha os diretórios legíveis e acessíveis ao Nginx. Não siga links ao copiar. Confira versions.json, Finder.apk e source.tar.gz com os hashes locais. A publicação do site não distribui o APK.
 

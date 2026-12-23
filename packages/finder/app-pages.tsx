@@ -17,7 +17,9 @@ import { accountsPage, administrationPage } from './manage-screens'
 import { type PageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
+import { optionRowLabel } from './player-options'
 import { profilesPage } from './profiles-screen'
+import { reportsPage } from './reports-screen'
 import { sessionsPage, sessionPage } from './session-pages'
 import { titlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
@@ -58,6 +60,7 @@ const views: Views = {
   site: sitePage,
   device: devicePage,
   about: aboutPage,
+  reports: reportsPage,
   accounts: accountsPage,
   administration: administrationPage,
   sessions: sessionsPage,
@@ -87,7 +90,7 @@ const show = (app: App, screen: Screen, frame: PageFrame) =>
 /** A page in its frame (#2755), drawn by the route that keeps it: it
  * scrolls on its own, as Início and the TV's Buscar scroll their rows. */
 export function framed(app: App, screen: Screen, frame: PageFrame) {
-  const { pageRoom, phone, goHome } = app
+  const { pageRoom, phone, goHome, rail, report } = app
   const page = pageOf(screen)
   const layout = layoutOf(screen)
   const compact = !['shelf', 'search', 'film'].includes(layout)
@@ -135,6 +138,10 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
             title={ABOUT.title}
             onPress={() => app.setScreen({ kind: 'about', back: screen })}
           />
+        )}
+        {/* The TV's rail has it, and Você is a row of it (#2931). */}
+        {!rail && (screen.kind !== 'menu' || screen.settings) && (
+          <ListRow title={optionRowLabel('report')} onPress={() => report()} />
         )}
       </View>
     </ScrollView>

@@ -61,6 +61,8 @@ export type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Relatórios de falha of the profile in use (#2930). */
+  | { kind: 'reports'; profile: Profile; menu: Menu }
   /** Sobre o Finder (#2945), back to Você or to the page before it. */
   | { kind: 'about'; back: Screen }
   | { kind: 'import'; menu: Menu; profile: Profile }

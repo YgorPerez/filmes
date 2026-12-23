@@ -7,11 +7,13 @@ import { type ShelfScreen } from './app-screens'
 import { sessionAccess, shelfFor } from './app-shelves'
 import { shelfPlay } from './app-viewing'
 import { Catalog } from './cinema'
+import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
 import { shelfRecovery, pageOpening } from './loading'
 import { savedOn, pageKey } from './page-cache'
 import { type PageFrame } from './page-frame'
 import { PhoneInbox } from './phone-inbox'
+import { seeReports } from './reports-screen'
 import { type App } from './use-app'
 import { ViewingChoices } from './viewing-choices'
 
@@ -100,6 +102,11 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
         }
         notice={
           <>
+            <FailureNotice
+              person={screen.chooser.person}
+              request={network}
+              see={() => seeReports(app, screen)}
+            />
             {!device.television && (
               <HomeDownloads
                 person={screen.chooser.person}

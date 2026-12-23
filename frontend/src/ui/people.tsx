@@ -77,20 +77,17 @@ import {
   OwnerTag,
   Alert,
   Disclosure,
-  Meta,
   PlainNotice,
   PostFailed,
   Submit,
   ActionTextField,
   ActionForm,
-  Item,
   ActionForms,
-  Items,
   RemoveForm,
   SelectField,
   useRefusedInPlace,
-  Section,
 } from './person-parts'
+import { Meta, Item, Items, Section } from './section-parts'
 import { RowArrow, Breakable } from './ds/avatar'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
@@ -134,7 +131,7 @@ import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { StrengthMark } from './ds/film-header'
 import { FilmTitle } from './ds/film-cover'
-import { importActionSubmit } from '#/content/operations'
+import { importActionSubmit } from '#/content/import-actions'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { useBack } from './came-from'

@@ -7,6 +7,7 @@ import {
   useEffect,
   type RefObject,
 } from 'react'
+import { reportFailure } from '@filmes/finder/failure-report'
 import { ownerQuery } from '#/content/owner'
 
 export type Submit = (address: string, form: FormData) => Promise<object>
@@ -87,6 +88,17 @@ function submissionData(form: HTMLFormElement, submitter: HTMLElement | null) {
   return data
 }
 
+/** Refusals a page may meet: a login that ended, a page that changed under
+ * her, a lock, too many at once. */
+const EXPECTED = [401, 409, 423, 429]
+
+/** Reports a refusal the page has no words for (#2929). A failure of the
+ * server says its own (`useFailedRequests`). */
+function reportRefusal({ status = 0 }: { status?: number }) {
+  if (status >= 400 && status < 500 && !EXPECTED.includes(status))
+    reportFailure({ operation: 'action', code: `refused_${status}` })
+}
+
 /** `onSubmit` for a `<form method="post">`; `busy`, the `name` of the
  * button whose post is running (`''` for one without a name), null when
  * none is; and `failed`, true when the last post got no answer to go by:
@@ -131,13 +143,17 @@ export function useMutationSubmit(
     count(1)
     void submit(form.action, data)
       .then((result) => {
+        reportRefusal(result)
         if ('pending' in result || 'conflict' in result || 'locked' in result)
           return
         if ('to' in result && typeof result.to === 'string' && result.to)
           return go(result.to, form)
         setFailed(true)
       })
-      .catch(() => setFailed(true))
+      .catch((error) => {
+        reportFailure({ operation: 'action', error })
+        setFailed(true)
+      })
       .finally(() => {
         count(-1)
         running.current = false

@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
@@ -40,6 +41,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var heard: HeardAudio? = null
     /** The speech heard of the file, when the server asked for it (#1945). */
     @Volatile internal var speech: HeardSpeech? = null
+    /** Some audio of the source in play was decoded; [PlayWatch] starts it over with each. */
+    @Volatile internal var sounded = false
 
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
@@ -103,6 +106,13 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var spoken: Format? = null
     private var written: Format? = null
     private var captionsOff = false
+    /** The subtitle the source was turned to; none without one. */
+    internal var caption: Format? = null
+        private set
+    /** As a Relatório de falha says it. */
+    internal val subtitleChoice get() = if (captionsOff) "off" else caption?.language
+    /** She turned to an audio track by hand. */
+    internal val audioPicked get() = spoken != null
 
     /** Legendas desligadas, as she left them in the browser (#2571), until she picks one. */
     fun turnCaptionsOff() {
@@ -161,6 +171,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         }
         val chosen = if (captionsOff) null else captions.match(written)
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
+        caption = chosen?.format
         val settings = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -191,7 +202,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 
     private fun item() = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
-        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(loaded[it.id] ?: it.url))
+        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(addressOf(it)))
             .setId(it.id)
             .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
             .setLanguage(it.language)
@@ -202,6 +213,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The side-loaded subtitle Media3 lists as [formatId]; none for the file's own. */
     internal fun subtitleOf(formatId: String?): ExternalSubtitle? =
         formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
+
+    /** Where [subtitle] is read from now. */
+    internal fun addressOf(subtitle: ExternalSubtitle) = loaded[subtitle.id] ?: subtitle.url
 
     /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
     internal fun syncState(formatId: String?): SyncState? =
@@ -265,6 +279,8 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
             // And the speech the server aligns subtitles to (#1945).
             ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
+            // And whether there is any (#2930).
+            ?.let { sink -> SoundedSink(sink) { playback?.sounded = true } }
 
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {
@@ -273,6 +289,14 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         playback?.cues = placed
         super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
         built.mapTo(out) { DelayedText(it, playback) { playback?.subtitleDelayMs ?: 0L } }
+    }
+}
+
+/** Says that audio is on its way out, decoded or passed through. */
+internal class SoundedSink(sink: AudioSink, private val sounded: () -> Unit) : ForwardingAudioSink(sink) {
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        sounded()
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 }
 

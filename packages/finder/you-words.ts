@@ -11,6 +11,8 @@ export const YOU_ROWS = [
   { id: 'downloads', label: 'Downloads' },
   { id: 'settings', label: 'Ajustes' },
   { id: 'about', label: 'Sobre o Finder' },
+  /** The app's: the site has it at the foot of every page (#2931). */
+  { id: 'report', label: 'Relatar problema' },
 ] as const
 
 export const SETTINGS_ROWS = [
@@ -19,6 +21,8 @@ export const SETTINGS_ROWS = [
   { id: 'device', label: 'Este aparelho' },
   { id: 'notifications', label: 'Avisos' },
   { id: 'account', label: 'Conta' },
+  /** The app's: the site has the switch in Conta (#2930). */
+  { id: 'reports', label: 'Relatórios de falha' },
   { id: 'data', label: 'Dados' },
   /** The TV's: elsewhere Importar opens from Meu gosto or Conta. */
   { id: 'import', label: 'Importar histórico' },

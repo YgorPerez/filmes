@@ -6,6 +6,7 @@ import { button } from './app-buttons'
 import { device, pages, client, account } from './app-device'
 import { type Menu, type Shortcut, type Screen } from './app-screens'
 import { PersonalArea } from './personal-screens'
+import { reportsOf } from './reports-screen'
 import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { type App } from './use-app'
@@ -21,6 +22,7 @@ function landing(app: App, screen: Menu) {
     administer,
     back,
     downloadsFrom,
+    report,
     setScreen,
     shortcut,
     switchProfile,
@@ -57,6 +59,7 @@ function landing(app: App, screen: Menu) {
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),
         about: () => setScreen({ kind: 'about', back: from('about') }),
+        report: () => report(),
       }}
     >
       {shelf && (
@@ -100,6 +103,10 @@ function settingsPage(app: App, screen: Menu) {
         device: () => setScreen({ kind: 'device', home, menu: from('device') }),
         ...(ownAccount && {
           account: () => setScreen({ kind: 'you', back: from('account') }),
+        }),
+        ...(shelf && {
+          reports: () =>
+            setScreen(reportsOf(shelf.chooser.person, from('reports'))),
         }),
         ...(shelf &&
           device.television && {

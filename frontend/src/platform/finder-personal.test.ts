@@ -104,6 +104,27 @@ async function signedIn(
   return { engine, account, ask, bearer, readers }
 }
 
+test('the phone reads and changes the switch and the strip of the failure reports of her own Conta', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const change = async (body: object) => {
+    const answer = await ask('relatorios', {
+      method: 'POST',
+      ...bearer('phone'),
+      body: JSON.stringify(body),
+    })
+    return { status: answer.status, body: await answer.json() }
+  }
+  const on = { reports: { automatic: true, notice: null } }
+  expect(await change({})).toEqual({ status: 200, body: on })
+  // Whoever the body names, it is hers.
+  expect(await change({ person: 'vera', automatic: false })).toEqual({
+    status: 200,
+    body: { reports: { automatic: false, notice: null } },
+  })
+  expect((await change({ automatic: 'no' })).status).toBe(400)
+  expect((await change({ notice: 'later' })).status).toBe(400)
+})
+
 test('CSV lets Ana export IMDb ratings for herself only', async () => {
   const { bearer, engine, account } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)

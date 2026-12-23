@@ -99,6 +99,7 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
       wide={home}
       tabs={!!selected}
       aside={data && <Bar data={data} search={search} />}
+      watchers={selected?.viewers.map((viewer) => viewer.person)}
     >
       <div className={frame.page}>
         {stale && (

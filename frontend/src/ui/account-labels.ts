@@ -267,6 +267,7 @@ export const PUSH_SETTINGS = {
     reminder: 'Lembrete do dia seguinte',
     invite: 'Convite para Sessão',
     arrival: 'Filme da lista chegou num serviço da Casa',
+    failure: 'Falha nova no Finder, ou uma que voltou',
   } as Readonly<Record<string, string>>,
 } as const
 

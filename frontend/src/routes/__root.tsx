@@ -17,9 +17,11 @@ import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
-import { NotFound, OutsideShell } from '#/ui/outside-shell'
+import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
+import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useAppInvite, useServiceWorker, titleOf } from '#/ui/page-pending'
+import { sendWaitingFailures } from '#/ui/page-failures'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -30,6 +32,11 @@ import { siteOrigin } from '#/content/site-origin'
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
+const NotFound = lazy(async () => ({
+  default: (await import('#/ui/not-found')).NotFound,
+}))
+
+reportSheet.load = () => import('#/ui/report-problem')
 
 const loadInvite = () => import('#/ui/app-invite')
 
@@ -106,7 +113,7 @@ function RootNotFound() {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (
@@ -141,6 +148,7 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
+  useEffect(sendWaitingFailures, [])
   return (
     // Two scripts mark <html> before hydration: the size of the posters and
     // the intro (`ui/intro.tsx`).
@@ -157,7 +165,7 @@ function Root() {
         <NavigationRecovery />
         <AppInvite />
         {staticLogin ? (
-          <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+          <script>{`try {localStorage.removeItem('finder.pages.v1');localStorage.removeItem('finder.failures')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (
           <Scripts />
         )}

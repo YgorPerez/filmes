@@ -12,6 +12,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import okhttp3.mockwebserver.MockResponse
@@ -252,5 +258,46 @@ class SuppliedMediaTest {
         val keeping = data.walkTopDown().filter { it.isFile && it.name != "own.mkv" }
             .filter { file -> runCatching { file.readText().contains(token) }.getOrDefault(false) }.toList()
         assertEquals(emptyList<File>(), keeping)
+    }
+
+    /** Runs [block] and tells every address asked of the network besides [server]; nothing answers there. */
+    private fun askedElsewhere(block: () -> Unit): List<String> {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val before = ProxySelector.getDefault()
+        ProxySelector.setDefault(object : ProxySelector() {
+            override fun select(uri: URI): List<Proxy> {
+                if (uri.host == server.hostName && uri.port == server.port) return listOf(Proxy.NO_PROXY)
+                asked += uri.toString()
+                return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(InetAddress.getLoopbackAddress(), 1)))
+            }
+            override fun connectFailed(uri: URI, address: SocketAddress, error: java.io.IOException) = Unit
+        })
+        try {
+            block()
+        } finally {
+            ProxySelector.setDefault(before)
+        }
+        return asked
+    }
+
+    @Test fun anOwnLinkThatFailsSendsNothingAboutIt() {
+        serve { MockResponse().setResponseCode(410) }
+        val link = Uri.parse(server.url("/d/SIGNED-TOKEN/a.mp4").toString())
+        assertEquals(emptyList<String>(), askedElsewhere { assertEquals("expired", play(link, "link").getString("problem")) })
+        // The link itself was asked, with no login.
+        assertTrue(server.requestCount > 0)
+        repeat(server.requestCount) {
+            val request = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+            assertEquals("/d/SIGNED-TOKEN/a.mp4", request.path)
+            assertNull(request.getHeader("Authorization"))
+        }
+    }
+
+    @Test fun anOwnFileThatFailsSendsNothingAboutIt() {
+        File(app.cacheDir, "own.mkv").writeBytes(ByteArray(64) { 7 })
+        Robolectric.setupContentProvider(Files::class.java, "fixture.supplied")
+        val file = Uri.parse("content://fixture.supplied/own.mkv")
+        assertEquals(emptyList<String>(), askedElsewhere { assertFalse(play(file, "file").getBoolean("opened")) })
+        assertEquals(0, server.requestCount)
     }
 }

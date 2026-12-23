@@ -78,13 +78,13 @@ import { ScreenBackLink } from './ds/screen-back-link'
 import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
 import {
   Alert,
-  Meta,
   PlainNotice,
   PostFailed,
   ActionForm,
   Submit,
   ActionTextField,
 } from './person-parts'
+import { Meta } from './section-parts'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { BACK_TO_EXPLORE } from './dates'
