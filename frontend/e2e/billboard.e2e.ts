@@ -122,7 +122,7 @@ async function markEveryKind(page: Page) {
       .filter({ hasText: /^Trocar$/ }),
   ).toBeVisible()
   const sheet = await openSheet(page, 3)
-  await sheet.getByRole('button', { name: '4 de 5' }).click()
+  await sheet.getByRole('button', { name: '4 de 5', exact: true }).click()
   await sheet.getByRole('button', { name: 'Comentar' }).click()
   await sheet.getByLabel('comentário sobre o filme 3').fill('longo')
   await closeSheet(page)
@@ -153,7 +153,7 @@ async function expectMarksBack(page: Page, info: TestInfo) {
   ).toHaveAttribute('aria-pressed', 'true')
   await hydrated(page)
   await expect(
-    (await openSheet(page, 3)).getByRole('button', { name: '4 de 5' }),
+    (await openSheet(page, 3)).getByRole('button', { name: '4 de 5', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await closeSheet(page)
   await snap(page, info, 'cartaz-marcado')
@@ -431,7 +431,7 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   await (
     await openSheet(page, 1)
   )
-    .getByRole('button', { name: '5 de 5' })
+    .getByRole('button', { name: '5 de 5', exact: true })
     .click()
   await closeSheet(page)
   // The web sends the reply itself: no Copiar pro chat (#272).
@@ -446,7 +446,7 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   // The stars it was given fill its controls, never a second row (#272).
   await hydrated(page)
   await expect(
-    (await openSheet(page, 1)).getByRole('button', { name: '5 de 5' }),
+    (await openSheet(page, 1)).getByRole('button', { name: '5 de 5', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await closeSheet(page)
   await expect(
