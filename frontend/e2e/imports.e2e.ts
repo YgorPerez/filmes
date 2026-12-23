@@ -569,22 +569,24 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
   const grid = page.getByRole('list', { name: 'Filmes' })
   const strip = page.getByRole('dialog', { name: /^Nota de / })
-  const rate = async (film: string, rating: number) => {
+  const rate = async (film: string, rating: string) => {
     const cover = grid.getByRole('button', { name: film })
     await expect(async () => {
       await cover.click()
       await expect(strip).toBeVisible({ timeout: 1000 })
     }).toPass()
-    await strip.getByRole('button', { name: `Nota ${rating}` }).click()
+    await strip
+      .getByRole('button', { name: `${rating} de 5 estrelas`, exact: true })
+      .click()
     await expect(cover).toHaveAccessibleName(
-      new RegExp(`, Já vi · ${rating} de 10$`),
+      new RegExp(`, Já vi · ${rating} de 5 estrelas$`),
     )
   }
   const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
   await reactHydrated(search)
   await search.fill('fronteira')
   await expect(page).toHaveURL(/[?&]q=fronteira/)
-  await rate('Fronteira (2008)', 6)
+  await rate('Fronteira (2008)', '3')
   await search.fill('')
   await expect(page).not.toHaveURL(/[?&]q=/)
   await page
@@ -596,7 +598,7 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
     .getByRole('menuitem', { name: 'anos 2010', exact: true })
     .click()
   await expect(page).toHaveURL(/[?&]decada=2010/)
-  await rate('Pequenos Milagres (2019)', 8)
+  await rate('Pequenos Milagres (2019)', '4')
   await expect(page.getByText('2 notas a gravar')).toBeVisible()
   await snap(page, info, 'notas-rascunho')
   await page.getByRole('button', { name: 'Pronto' }).click()
@@ -654,7 +656,9 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   await cover.click()
   const sheet = page.getByRole('dialog', { name: 'Trilogia do Cais' })
   await sheet.getByRole('button', { name: 'Próximo' }).click()
-  await sheet.getByRole('button', { name: 'Nota 8' }).click()
+  await sheet
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),

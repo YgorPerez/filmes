@@ -6,7 +6,8 @@ import type { finderClient, Profile } from './client'
 import type { Film } from './screens'
 import type { SeenMark } from './title-card'
 import type { TitleActionDone, TitleYou } from './title-page'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './star-scale'
+import { starsAmount } from './stars'
 import { BarRoom } from './viewport-root'
 
 /** Seen, with no Nota and no date (#2841), as the site's Dar notas. */
@@ -22,7 +23,7 @@ const wordsOf = (wish: Wish) => {
   if (wish === 'seen') return `salvar ${NO_RATING}`
   if (wish === 'unsee') return `marcar ${NOT_SEEN}`
   if (wish === 'undo') return UNDO.toLowerCase()
-  return `salvar ${wish}/10`
+  return `salvar ${starsAmount(wish)}`
 }
 
 type RatingClient = Pick<
@@ -122,11 +123,7 @@ const Loading = () => (
     className="gap-3"
   >
     <Skeleton className="h-5 w-32 bg-raised" />
-    <View className="flex-row flex-wrap gap-2">
-      {Array.from({ length: 10 }, (_, i) => (
-        <Skeleton key={i} className="h-12 w-12 bg-raised" />
-      ))}
-    </View>
+    <Skeleton className="h-12 w-full max-w-72 bg-raised" />
     <Skeleton className="h-5 w-full bg-raised" />
   </View>
 )
@@ -228,10 +225,7 @@ export function GridRating({
                 <Text className="text-title-m text-fg">
                   {film.title} {film.year && `(${film.year})`}
                 </Text>
-                <Text className={label}>
-                  Avaliando como {profile.name}
-                  {rating != null && ` · ${rating}/10`}
-                </Text>
+                <Text className={label}>Avaliando como {profile.name}</Text>
                 {status === 'loading' && <Loading />}
                 {status === 'saving' && (
                   <Text className={label}>Salvando…</Text>
@@ -249,7 +243,8 @@ export function GridRating({
                 {status === 'ready' && (
                   <>
                     <Outcome failed={failed} answer={answer} ask={ask} />
-                    <RatingScale
+                    <StarScale
+                      title={null}
                       rating={rating}
                       focus={failed === undefined && !answer?.undoMs}
                       choose={(value) => void ask(value)}
