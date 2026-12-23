@@ -518,6 +518,16 @@ function Preview({
   )
 }
 
+// The focus guide takes no `className`.
+const SAVED_PLACE = {
+  position: 'absolute',
+  left: 0,
+  right: 0,
+  bottom: 4,
+  flexDirection: 'row',
+  justifyContent: 'flex-end',
+} as const
+
 const pictured = (film: Film) => !!(film.backdrop || film.poster)
 
 /** The phone's hero (#1953): the first of Para você, its still, what it
@@ -910,9 +920,12 @@ export function Catalog({
             {/* Beside the words, over the still: a line of its own pushed
                 the first shelf's heading out of the page (#2918). */}
             {saved && (
-              <View className="absolute right-0 bottom-1 flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
-                {saved}
-              </View>
+              // As wide as the row under it: Up from any card gets there.
+              <TVFocusGuideView autoFocus style={SAVED_PLACE}>
+                <View className="flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
+                  {saved}
+                </View>
+              </TVFocusGuideView>
             )}
           </View>
         )}
