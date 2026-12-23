@@ -362,3 +362,22 @@
     }
   }
 }
+
+/* The two fades of one screen each, written out: Tailwind's gradient
+ * classes bring a kilobyte of variables with them. The hero's picture into
+ * the page on a phone, and the ground of a Voto's title over its poster. */
+@utility hero-fade {
+  background-image: linear-gradient(
+    to top in oklab,
+    var(--color-canvas),
+    transparent
+  );
+}
+@utility vote-shade {
+  background-image: linear-gradient(
+    to bottom in oklab,
+    transparent,
+    color-mix(in oklab, var(--color-case) 85%, transparent) 40%,
+    var(--color-case)
+  );
+}
