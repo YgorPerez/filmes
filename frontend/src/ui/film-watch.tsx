@@ -51,6 +51,7 @@ import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass, HEAD_COLUMN } from './ds/button-class'
+import { cx } from './ds/cx'
 import { TextField } from './ds/field'
 import { TextArea } from './ds/text-area'
 import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
@@ -525,13 +526,7 @@ export function PhoneDownload({
         <Button
           variant={look === 'menu' ? 'menu' : 'secondary'}
           icon={look && look !== 'sheet' ? 'install' : undefined}
-          className={
-            look === 'sheet'
-              ? 'min-h-12 w-full'
-              : look === 'column'
-                ? 'w-full'
-                : undefined
-          }
+          className={cx(look === 'sheet' && 'min-h-12', look && 'w-full')}
           onClick={run}
         >
           {label}

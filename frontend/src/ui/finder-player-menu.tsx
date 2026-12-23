@@ -153,19 +153,8 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
   dialog.scrollTop += offset - dialog.clientHeight / 2
 }
 
-/** Opções: the menu, or the submenu of one of its rows. */
-export function PlayerMenu({
-  title,
-  rows,
-  busy = false,
-  onClose,
-}: {
-  title: string
-  rows: readonly MenuRow[]
-  /** A source is loading: the lists wait for it. */
-  busy?: boolean
-  onClose: () => void
-}) {
+/** Which submenu is open, with the menu's keys and the focus each view takes. */
+function useMenuView() {
   const [opened, setOpened] = useState<string>()
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
@@ -192,6 +181,23 @@ export function PlayerMenu({
         ?.focus()
     else focusView(dialog, opened)
   }, [dialog, opened])
+  return { opened, setOpened, setDialog, back }
+}
+
+/** Opções: the menu, or the submenu of one of its rows. */
+export function PlayerMenu({
+  title,
+  rows,
+  busy = false,
+  onClose,
+}: {
+  title: string
+  rows: readonly MenuRow[]
+  /** A source is loading: the lists wait for it. */
+  busy?: boolean
+  onClose: () => void
+}) {
+  const { opened, setOpened, setDialog, back } = useMenuView()
   const row = rows.find((r) => r.label === opened)
   const icons = rows.some((r) => r.icon)
   return (

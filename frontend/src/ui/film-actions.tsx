@@ -173,6 +173,31 @@ function SeenElsewhere({ sources }: { sources: readonly string[] }) {
   )
 }
 
+/** Minha lista and Já vi; a visitor's lead to Entrar and back. */
+function Marks({ page, action }: { page: FilmPage; action: string }) {
+  const { viewer, id, kind } = page
+  if (viewer)
+    return (
+      <div className={PAIR}>
+        <ListMark viewer={viewer} action={action} />
+        <SeenMark viewer={viewer} action={action} kind={kind} />
+      </div>
+    )
+  const login = signInPath(titlePath(id, kind))
+  return (
+    <div className={PAIR}>
+      <AppLink href={login} className={MARK}>
+        <Icon name="plus" size={20} />
+        {FILM_ACTIONS.list}
+      </AppLink>
+      <AppLink href={login} className={MARK}>
+        <Icon name="eye" size={20} />
+        {FILM_ACTIONS.seen}
+      </AppLink>
+    </div>
+  )
+}
+
 /** What she does most with the title, in its first screen (#2948), on the page and in a poster's sheet: Minha lista,
  * Já vi, her stars, which a link opens on (`#sua-nota`), and the diary of a watch. The rare actions are in the ⋯ over it (`film-more.tsx`), or
  * here when they are too few for a menu. For a visitor, each one leads to Entrar and back. */
@@ -192,32 +217,13 @@ export function FilmActions({
 }) {
   const { viewer, id, kind } = page
   const action = filmActionPath(id)
-  const login = signInPath(titlePath(id, kind))
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
       {...editScope(page)}
       className="flex flex-col gap-group"
     >
-      <div className={PAIR}>
-        {viewer ? (
-          <>
-            <ListMark viewer={viewer} action={action} />
-            <SeenMark viewer={viewer} action={action} kind={kind} />
-          </>
-        ) : (
-          <>
-            <AppLink href={login} className={MARK}>
-              <Icon name="plus" size={20} />
-              {FILM_ACTIONS.list}
-            </AppLink>
-            <AppLink href={login} className={MARK}>
-              <Icon name="eye" size={20} />
-              {FILM_ACTIONS.seen}
-            </AppLink>
-          </>
-        )}
-      </div>
+      <Marks page={page} action={action} />
       {status}
       {viewer && (
         <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-2">

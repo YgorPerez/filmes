@@ -1,5 +1,5 @@
 import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
 import { showActionSubmit } from '#/content/gallery'
 import { CARD_ACTION } from './ds/button-class'
 import { ValidatedForm } from './post-form'
@@ -54,8 +54,23 @@ const SHOW_SEASONS = {
 /** Where she is in the show, beside the season's button. With no next episode she
  * finished it only if she saw one: no episode at all is a Catálogo with
  * none, never "terminou" (#1042). */
-function Where({ progress }: { progress: ShowPageProgress }) {
-  const { last, next } = progress
+function Where({
+  progress,
+  children,
+}: {
+  progress: ShowPageProgress | null
+  /** The season's button. */
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      {children}
+      {progress && <Place {...progress} />}
+    </div>
+  )
+}
+
+function Place({ last, next }: ShowPageProgress) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
   if (next === null)
@@ -390,10 +405,7 @@ export function ShowSeasons({
       {page.seasons.length === 0 ? (
         <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {browse.selector}
-          {progress && <Where progress={progress} />}
-        </div>
+        <Where progress={progress}>{browse.selector}</Where>
       )}
       <FinderEpisodePicker
         selection={show.selection}

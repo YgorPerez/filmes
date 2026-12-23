@@ -2,7 +2,7 @@ import { type Kind, FILM_ACTIONS, FILM_PAGE } from './film-declared'
 import { SECTION_IDS } from './film-sections'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { Poster } from './ds/poster'
+import { FilmCover } from './ds/film-cover'
 import {
   type TitleAbout,
   type WatchOffers as WatchProviders,
@@ -239,11 +239,11 @@ function RelatedFilms({
               <span className="w-5 shrink-0 text-caption text-fg-2 tabular-nums">
                 {n + 1}
               </span>
-              <Poster
-                src={posters.get(film.id)}
+              <FilmCover
+                poster={posters.get(film.id) ?? null}
                 title={film.title}
                 sizes="40px"
-                className="w-10 shrink-0 rounded-sm"
+                small
               />
               {film.current ? (
                 <span aria-current="page" className="text-control-m">
