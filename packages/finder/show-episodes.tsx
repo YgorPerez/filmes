@@ -4,7 +4,8 @@ import { Text, View } from 'react-native'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
 import { type Episode, type Season, type Profile } from './client'
-import { confirmEpisodes, episodeCounts } from './episode-marks'
+import { confirmEpisodes, episodeCounts, MARK_WORDS } from './episode-marks'
+import type { EpisodeExtras } from './episode-menu'
 import { type ViewNode } from './native-refs'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
@@ -34,7 +35,7 @@ export function ShowEpisodes({
   seriesImage,
   resume,
   download,
-  paired,
+  more,
   initialAttendees,
   profiles,
   play,
@@ -53,8 +54,10 @@ export function ShowEpisodes({
   show: string
   seriesImage?: string | null
   resume?: CardProgress & { episode?: Episode; position: number }
-  paired?: (season: number, episodeId?: string) => ReactNode
-  download: (target: Season | Episode) => ReactNode
+  /** Beside the season's button. */
+  download: (season: Season) => ReactNode
+  /** What the sheet of an episode that plays offers. */
+  more?: (episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
@@ -77,7 +80,6 @@ export function ShowEpisodes({
     device.television ? undefined : liveAccount,
     pairedClient,
   )
-  const [menu, setMenu] = useState<string>()
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number | undefined>(() =>
@@ -217,6 +219,32 @@ export function ShowEpisodes({
       )
     : undefined
   const focus = episodesFocus(step, !!primary)
+  /** Vi até aqui on `item`, what takes it back, or how it goes. */
+  function historyOf(item: Episode) {
+    const state = history.markOf(item.episode)
+    if (!state) return undefined
+    const count = counts.get(item.episode) ?? 0
+    const change = () => {
+      setCurrent(item.season)
+      void history.change(item.episode)
+    }
+    const press = {
+      mark: () => {
+        if (count <= 1) change()
+        else
+          ask({
+            title: MARK_WORDS.mark,
+            text: confirmEpisodes(chooser.name, count),
+            answers: [{ text: 'Confirmar', onPress: change }],
+          })
+      },
+      undo: change,
+      saving: () => undefined,
+      retry: history.retry,
+      refresh: history.retry,
+    }
+    return { state, name: chooser.name, press: press[state] }
+  }
   return (
     <>
       {primary && getReady(primary.item, attendees)}
@@ -327,12 +355,7 @@ export function ShowEpisodes({
                 setStep('season')
                 setCurrent(number)
               }}
-              download={
-                <>
-                  {paired?.(chosen.number)}
-                  {download(chosen)}
-                </>
-              }
+              download={download(chosen)}
             />
             <SeasonCards key={chosen.number} start={start}>
               {rows}
@@ -341,50 +364,7 @@ export function ShowEpisodes({
         )}
         row={(item, resumed) => {
           const watched = (progress ?? viewer)?.watched.includes(item.episode)
-          const undo = history.undo === item.episode
           const next = viewer ? viewer.next === item.code : resumed
-          const count = counts.get(item.episode) ?? 0
-          const marks =
-            progress && !history.busy && !history.failed && (undo || !watched)
-          const folded = !undo && !next && menu !== item.episode
-          const more = marks && folded && (
-            <Choice
-              quiet
-              compact
-              accessibilityLabel={'Mais sobre ' + item.code}
-              onPress={() => setMenu(item.episode)}
-            >
-              <Text className={label}>•••</Text>
-            </Choice>
-          )
-          const mark = marks && !folded && (
-            <Choice
-              quiet
-              compact
-              accessibilityLabel={
-                (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
-                item.code +
-                ', ' +
-                progress.name
-              }
-              onPress={() => {
-                setCurrent(item.season)
-                const change = () => {
-                  setMenu(undefined)
-                  void history.change(item.episode)
-                }
-                if (undo || count <= 1) change()
-                else
-                  ask({
-                    title: 'Vi até aqui',
-                    text: confirmEpisodes(progress.name, count),
-                    answers: [{ text: 'Confirmar', onPress: change }],
-                  })
-              }}
-            >
-              <Text className={label}>{undo ? 'Desfazer' : 'Vi até aqui'}</Text>
-            </Choice>
-          )
           return (
             <PhoneEpisode
               key={item.episode}
@@ -395,16 +375,10 @@ export function ShowEpisodes({
               watched={watched}
               percent={resumed && resume ? cardInfo(resume).percent : 0}
               next={next}
-              mark={mark}
-              menu={more}
+              history={historyOf(item)}
+              more={more && ((sheet) => more(item, sheet))}
               position={resumed ? resume?.position : undefined}
               play={() => play(item, attendees)}
-              download={
-                <>
-                  {paired?.(item.season, item.episode)}
-                  {download(item)}
-                </>
-              }
             />
           )
         }}

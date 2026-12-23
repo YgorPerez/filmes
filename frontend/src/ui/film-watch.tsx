@@ -380,6 +380,8 @@ export type FilmPlayerSlots = {
   still?: Still
   /** Where the card says the episode was seen, on a line it already has. */
   outcome?: HTMLElement | null
+  /** Her own file or link took the picture's place. */
+  onSupplied?: () => void
 }
 
 export function FilmPlayer({
@@ -387,6 +389,7 @@ export function FilmPlayer({
   extras,
   still,
   outcome,
+  onSupplied,
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
@@ -454,8 +457,16 @@ export function FilmPlayer({
       {notice}
       {!inPicture && actions}
       <Extras slot={extras}>
-        <SuppliedMedia playing={source?.url} supply={player.supply} />
-        <PhoneDownload {...props} />
+        <SuppliedMedia
+          playing={source?.url}
+          inSheet={!!still}
+          supply={(url) => {
+            player.supply(url)
+            onSupplied?.()
+          }}
+        />
+        {/* An episode's sheet has its own, before the player is there. */}
+        {!still && <PhoneDownload {...props} />}
       </Extras>
       {/* The player's own notice says the same while it is open (#3004). */}
       {!player.languageElsewhere && (
@@ -494,7 +505,10 @@ export function FilmPlayer({
   )
 }
 
-export function PhoneDownload(props: FilmPlayerProps) {
+export function PhoneDownload({
+  look = 'secondary',
+  ...props
+}: FilmPlayerProps & { look?: 'secondary' | 'sheet' }) {
   return (
     <PairedDownload
       season={props.episode?.season}
@@ -506,7 +520,11 @@ export function PhoneDownload(props: FilmPlayerProps) {
         props.shared?.session,
       ])}
       button={(label, run) => (
-        <Button variant="secondary" onClick={run}>
+        <Button
+          variant="secondary"
+          className={look === 'sheet' ? 'min-h-12 w-full' : undefined}
+          onClick={run}
+        >
           {label}
         </Button>
       )}

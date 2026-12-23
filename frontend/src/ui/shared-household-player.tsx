@@ -1,6 +1,8 @@
 import {
   episodeCounts,
   confirmEpisodes,
+  episodeMark,
+  MARK_WORDS,
   saveEpisodes,
   type Change,
   type Receipt,
@@ -23,6 +25,7 @@ import { Button } from './ds/button'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
 import { EpisodeCard, type EpisodePlay } from './episode-card'
+import { MarkAction, type MarkPlace } from './episode-menu'
 import { useSeason } from './season-previews'
 import { CasaFace, CasaSections } from './shared-household-title'
 import { activeViewer } from './shared-household-viewer'
@@ -394,7 +397,7 @@ function CasaEpisodePicker({
               item={preview}
               settled={browse.settled}
               {...casaEpisode(episode, item, viewerProgress, preview.runtime)}
-              {...history.action(episode.episode, episode.code)}
+              mark={history.mark(episode, browse.stay)}
               play={{
                 ...playback,
                 details: { ...item, episodeTitle: preview.title },
@@ -422,9 +425,11 @@ function useEpisodeHistory(
   const [receipt, remember] = useState<Receipt>()
   const [retry, setRetry] = useState<Change>()
   const [status, setStatus] = useState<'saving' | 'refresh' | 'saved'>()
+  const [pressed, press] = useState<string>()
   const counts = episodeCounts(seasons, new Set(progress?.watched))
   async function run(change: Change) {
     if (!viewer) return
+    press(change.episode)
     setStatus('saving')
     setRetry(undefined)
     const result = await saveEpisodes(
@@ -446,67 +451,69 @@ function useEpisodeHistory(
     remember(result.receipt)
     setStatus(result.failed ? 'refresh' : 'saved')
   }
-  function mark(episode: string, count: number) {
-    if (
-      viewer &&
-      (count === 1 || window.confirm(confirmEpisodes(viewer.name, count)))
-    )
-      void run({ episode, requestId: crypto.randomUUID() })
-  }
   async function refresh() {
     await router.invalidate()
     setStatus('saved')
   }
+  const step = retry ? 'retry' : status === 'saved' ? undefined : status
+  const undo =
+    receipt &&
+    (() =>
+      void run({
+        episode: receipt.episode,
+        undo: receipt.token,
+        requestId: crypto.randomUUID(),
+      }))
   return {
     notice: viewer && progress && (
       <HistoryNotice
         status={status}
         retry={retry && (() => void run(retry))}
         refresh={() => void refresh()}
-        undo={
-          receipt &&
-          (() =>
-            void run({
-              episode: receipt.episode,
-              undo: receipt.token,
-              requestId: crypto.randomUUID(),
-            }))
-        }
+        undo={undo}
       />
     ),
-    action(episode: string, code: string) {
-      const count = counts.get(episode)
-      if (!viewer || !progress || !count) return null
-      const inSight = progress.next === code || (!progress.next && count === 1)
-      const button = (
-        <SeenUpToHere
-          inSight={inSight}
-          disabled={status === 'saving' || !!retry || status === 'refresh'}
-          onClick={() => mark(episode, count)}
+    /** What an episode's sheet does with her Histórico, if anything. */
+    mark({ episode, code }: CasaEpisode, stay: () => void) {
+      if (!viewer || !progress) return undefined
+      const { watched } = progress
+      const undoes = receipt?.episode
+      const state = episodeMark(episode, {
+        watched,
+        undo: undoes,
+        pressed,
+        step,
+      })
+      if (!state) return undefined
+      const count = counts.get(episode) ?? 1
+      const question =
+        count > 1 ? confirmEpisodes(viewer.name, count) : undefined
+      const actions = {
+        mark: () => void run({ episode, requestId: crypto.randomUUID() }),
+        undo,
+        retry: retry && (() => void run(retry)),
+        refresh: () => void refresh(),
+        saving: undefined,
+      }
+      return (at: MarkPlace) => (
+        <MarkAction
+          at={at}
+          state={state}
+          label={MARK_WORDS[state] + ', ' + code}
+          question={question}
+          onPress={() => {
+            if (state === 'mark' && question && !at.asking) {
+              at.ask(true)
+              return
+            }
+            at.ask(false)
+            stay()
+            actions[state]?.()
+          }}
         />
       )
-      return inSight ? { mark: button } : { more: button }
     },
   }
-}
-
-function SeenUpToHere({
-  inSight,
-  ...button
-}: {
-  inSight: boolean
-  disabled: boolean
-  onClick: () => void
-}) {
-  return (
-    <Button
-      {...button}
-      variant="quiet"
-      className={inSight ? '-ms-2' : undefined}
-    >
-      Vi até aqui
-    </Button>
-  )
 }
 
 /** How the last change to the Histórico went, and what she can do of it. */

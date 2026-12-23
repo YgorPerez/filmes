@@ -6,7 +6,7 @@ import {
 } from '@filmes/finder/supplied-media'
 import { Button } from './ds/button'
 import { TextField } from './ds/field'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, CARD_ACTION } from './ds/button-class'
 
 // Usar arquivo ou link próprio (#2569, spec #2567): a file of this device or an authorized https link plays in the
 // Finder's player. The page checks it on this device before switching, so a failed or canceled choice leaves the
@@ -64,17 +64,24 @@ function useSuppliedCheck(supply: (url: string) => void, playing?: string) {
 export function SuppliedMedia({
   playing,
   supply,
+  inSheet = false,
 }: {
   /** The URL the player plays now. */
   playing?: string
   supply: (url: string) => void
+  /** One of the actions of an episode's sheet, as wide as the others. */
+  inSheet?: boolean
 }) {
   const { said, setSaid, check, cancel } = useSuppliedCheck(supply, playing)
   const checking = said === 'checking'
   return (
     <div role="group" aria-label={LABEL} className="w-full">
       <details>
-        <summary className={buttonClass({ variant: 'quiet' })}>{LABEL}</summary>
+        <summary
+          className={inSheet ? CARD_ACTION : buttonClass({ variant: 'quiet' })}
+        >
+          {LABEL}
+        </summary>
         <div className="flex max-w-120 flex-col gap-3 pt-2">
           <p className="text-caption text-fg-2">
             Um arquivo deste aparelho ou um link https que você pode acessar.

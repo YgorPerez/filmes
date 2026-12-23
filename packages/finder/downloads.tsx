@@ -22,7 +22,6 @@ import { body, alert } from './cinema'
 import { ask } from './question'
 import { PageTitle, SectionTitle } from './page-parts'
 import { PreferenceSwitch } from './settings-screens'
-import { useColors } from './palette'
 import { PlayLabel } from './play-action'
 
 function qualityLabel(quality: number) {
@@ -40,9 +39,8 @@ function Action({
   run: () => void
   /** The word on the button when `title` stays only for the screen reader. */
   short?: string
-  /** `play`, outlined after the play icon; `quiet` and `remove`, text only;
-   * `icon`, the download icon with no word. */
-  look?: 'play' | 'quiet' | 'remove' | 'icon'
+  /** `play`, outlined after the play icon; `quiet` and `remove`, text only. */
+  look?: 'play' | 'quiet' | 'remove'
 }) {
   const words = short ?? title
   return (
@@ -50,35 +48,14 @@ function Action({
       preferred={preferred}
       quiet={!!look && look !== 'play'}
       onPress={run}
-      accessibilityLabel={short || look === 'icon' ? title : undefined}
+      accessibilityLabel={short ? title : undefined}
     >
-      {look === 'icon' ? (
-        <DownloadGlyph />
-      ) : look === 'play' ? (
+      {look === 'play' ? (
         <PlayLabel outlined>{words}</PlayLabel>
       ) : (
         <Text className={look === 'remove' ? dangerLabel : label}>{words}</Text>
       )}
     </Choice>
-  )
-}
-
-/** The download icon (an arrow into a tray), drawn with borders as the play
- * triangle is: the app has no SVG. */
-function DownloadGlyph() {
-  const { fg } = useColors()
-  return (
-    <View accessible={false} className="size-5 items-center self-center">
-      <View className="h-3 w-0.5" style={{ backgroundColor: fg }} />
-      <View
-        className="absolute top-1 size-2 rotate-45 border-r-2 border-b-2"
-        style={{ borderColor: fg }}
-      />
-      <View
-        className="absolute bottom-0 h-1.5 w-full border-x-2 border-b-2"
-        style={{ borderColor: fg }}
-      />
-    </View>
   )
 }
 
@@ -280,13 +257,10 @@ export function DownloadAction({
   description,
   mode,
   save,
-  icon = false,
   preferred = false,
 }: {
   /** The TV's focus opens on it. */
   preferred?: boolean
-  /** The download icon alone, on a row of many (an episode's). */
-  icon?: boolean
   description?: string
   client: OptionsClient
   title: string
@@ -357,7 +331,6 @@ export function DownloadAction({
       <Action
         title={title}
         short={short}
-        look={icon ? 'icon' : undefined}
         preferred={preferred}
         run={() => void run()}
       />

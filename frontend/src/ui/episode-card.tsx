@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { synopsisLabel } from '@filmes/finder/title-page'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
-import { Button } from './ds/button'
-import { Icon, PlayIcon } from './ds/icons'
+import { PlayIcon } from './ds/icons'
 import { PlaybackBar } from './ds/playback-bar'
+import { EpisodeMenuButton, EpisodeSheet, type MarkPlace } from './episode-menu'
 import { FilmPlayer, PhoneDownload } from './film-watch'
 import type { Preview } from './season-previews'
 
@@ -13,7 +13,8 @@ import type { Preview } from './season-previews'
 // as the column, and under it the name, the facts, two lines of the synopsis.
 // Play turns the picture into the player, in its place and at its size, so
 // nothing around it moves; what fails is said there too (`FilmPlayer`'s
-// `still`). What is said once it plays goes on lines the card already has.
+// `still`). What is said once it plays goes on lines the card already has,
+// and everything else she may do is behind the ⋯ (`episode-menu.tsx`).
 
 /** No wider than the player goes (`fit` in `finder-player.tsx`), so the
  * picture and the video that takes its place are one size on a low window. */
@@ -43,10 +44,8 @@ type EpisodeCardProps = {
   fraction?: number
   /** Its player, when a Casa of hers plays it. */
   play?: EpisodePlay
-  /** The one action in sight. */
-  mark?: ReactNode
-  /** What waits behind the ⋯. */
-  more?: ReactNode
+  /** Vi até aqui, or its undo, drawn for its place. */
+  mark?: (at: MarkPlace) => ReactNode
 }
 
 export function EpisodeCard({
@@ -60,10 +59,23 @@ export function EpisodeCard({
   fraction,
   play,
   mark,
-  more,
 }: EpisodeCardProps) {
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
+  const [cut, measure] = useState(false)
+  const offer = episodeOffer({ more: !!play, mark: !!mark, cut })
+  const [player, holdPlayer] = useHeldPlayer(!!play?.playing)
+  const sheet = useSheet(holdPlayer)
+  const name = [item.code, item.title].filter(Boolean).join(' · ')
+  const place = (compact: boolean): MarkPlace => ({
+    compact,
+    asking: !compact && sheet.asking,
+    ask: (asking) => {
+      // The question of an action that stands alone is all the sheet is for.
+      if (asking || offer !== 'mark') sheet.ask(asking)
+      else sheet.close()
+    },
+  })
   const still = (start?: () => void) => (
     <Picture
       item={item}
@@ -75,43 +87,101 @@ export function EpisodeCard({
   )
   return (
     <li id={item.episode} tabIndex={-1} className={CARD}>
-      {play?.playing ? (
-        <Playing {...play} still={still} extras={extras} outcome={outcome} />
+      {play && player ? (
+        <Player
+          {...play}
+          still={still}
+          extras={extras}
+          outcome={outcome}
+          onSupplied={() => {
+            play.select()
+            sheet.close()
+          }}
+        />
       ) : (
         still(play?.select)
       )}
       <CardText
-        name={[item.code, item.title].filter(Boolean).join(' · ')}
+        name={name}
         status={status}
         facts={facts}
         seen={seen}
         outcome={setOutcome}
-        more={
-          Boolean(more || play) && {
-            label: `Mais sobre ${item.code ?? 'este episódio'} de ${show}`,
-            panel: (
-              <>
-                {more}
-                {play && !play.playing && <Download {...play} />}
-                <div ref={setExtras} className="contents" />
-              </>
-            ),
-          }
-        }
-      />
-      <Synopsis item={item} />
-      {mark}
+      >
+        {offer === 'menu' && (
+          <EpisodeMenuButton
+            label={`${EPISODE_MENU.more(item.code)} de ${show}`}
+            open={sheet.open}
+            show={sheet.show}
+          />
+        )}
+        {offer === 'mark' && mark?.(place(true))}
+      </CardText>
+      <Synopsis item={item} measure={measure} opens={offer === 'synopsis'} />
+      <EpisodeSheet
+        name={name}
+        synopsis={item.synopsis}
+        open={sheet.open}
+        close={sheet.close}
+      >
+        {mark?.(place(false))}
+        {play && <Download {...play} />}
+        <div ref={setExtras} className="contents" />
+      </EpisodeSheet>
     </li>
   )
 }
 
-function Playing({
-  playing: _playing,
-  select: _select,
+/** Whether the card has its player: while it plays, and, before that, from
+ * the first time its sheet opens, since her own file goes through it. When
+ * another episode takes over, the player goes, whatever it was playing. */
+function useHeldPlayer(playing: boolean) {
+  const [held, hold] = useState(false)
+  const [was, setWas] = useState(playing)
+  if (was !== playing) {
+    setWas(playing)
+    if (!playing) hold(false)
+  }
+  return [playing || held, () => hold(true)] as const
+}
+
+/** The sheet, and whether it asks before a batch is marked. */
+function useSheet(opening: () => void) {
+  const [state, set] = useState({ open: false, asking: false })
+  const show = (asking: boolean) => {
+    opening()
+    set({ open: true, asking })
+  }
+  return {
+    ...state,
+    show: () => show(false),
+    ask: (asking: boolean) =>
+      asking ? show(true) : set((now) => ({ ...now, asking })),
+    // The question stays while the sheet goes down.
+    close: () => set((now) => ({ ...now, open: false })),
+  }
+}
+
+function Player({
+  playing,
+  select,
+  still,
   ...player
-}: EpisodePlay &
-  Pick<Parameters<typeof FilmPlayer>[0], 'still' | 'extras' | 'outcome'>) {
-  return <FilmPlayer key={player.episode.episodeId} {...player} position={0} />
+}: EpisodePlay & {
+  still: (start: () => void) => ReactNode
+} & Pick<
+    Parameters<typeof FilmPlayer>[0],
+    'extras' | 'outcome' | 'onSupplied'
+  >) {
+  return (
+    <FilmPlayer
+      key={player.episode.episodeId}
+      {...player}
+      idle={!playing}
+      position={0}
+      still={(start) => still(playing ? start : select)}
+    />
+  )
 }
 
 function Download({
@@ -119,7 +189,7 @@ function Download({
   select: _select,
   ...player
 }: EpisodePlay) {
-  return <PhoneDownload {...player} position={0} />
+  return <PhoneDownload {...player} look="sheet" position={0} />
 }
 
 /** The name with the ⋯ beside it, and the line of facts under it. */
@@ -129,55 +199,31 @@ function CardText({
   facts,
   seen,
   outcome,
-  more,
+  children,
 }: {
   name: string
   status?: string | null
   facts?: string
   seen: boolean
   outcome: (line: HTMLElement | null) => void
-  more?: { label: string; panel: ReactNode } | false
+  /** Beside the name. */
+  children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
-  const panel = useId()
   return (
-    <>
-      <div className="flex items-start gap-2 pt-group">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="text-title-s wrap-anywhere">{name}</h3>
-          <p className="flex flex-wrap items-baseline gap-x-2 text-body-m text-fg-2">
-            {status && (
-              <span className="text-control-m text-brand-ink">{status}</span>
-            )}
-            {facts && <span>{facts}</span>}
-            {seen && <span>{watchedLabel}</span>}
-            <span ref={outcome} className="empty:hidden" />
-          </p>
-        </div>
-        {more && (
-          <button
-            type="button"
-            aria-label={more.label}
-            aria-expanded={open}
-            aria-controls={panel}
-            className="-mt-2.5 -me-2.5 inline-flex size-control shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink"
-            onClick={() => setOpen(!open)}
-          >
-            <Icon name="more" size={22} />
-          </button>
-        )}
+    <div className="flex items-start gap-2 pt-group">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="text-title-s wrap-anywhere">{name}</h3>
+        <p className="flex flex-wrap items-baseline gap-x-2 text-body-m text-fg-2">
+          {status && (
+            <span className="text-control-m text-brand-ink">{status}</span>
+          )}
+          {facts && <span>{facts}</span>}
+          {seen && <span>{watchedLabel}</span>}
+          <span ref={outcome} className="empty:hidden" />
+        </p>
       </div>
-      {/* Hidden, not gone: her own file plays from in here. */}
-      {more && (
-        <div
-          id={panel}
-          hidden={!open}
-          className="mt-2 flex flex-col items-start gap-1 rounded-md border border-line bg-raised p-1"
-        >
-          {more.panel}
-        </div>
-      )}
-    </>
+      {children}
+    </div>
   )
 }
 
@@ -267,47 +313,51 @@ function Composed({ item, art }: { item: Preview; art?: string | null }) {
   )
 }
 
-/** Two lines of it, and the rest on a tap. */
-function Synopsis({ item }: { item: Preview }) {
+/** Two lines of it; the whole is in the sheet, or, when the sheet would hold
+ * nothing else, opens here on a tap. */
+function Synopsis({
+  item,
+  measure,
+  opens,
+}: {
+  item: Preview
+  measure: (cut: boolean) => void
+  opens: boolean
+}) {
   const [expanded, expand] = useState(false)
-  const [overflow, measure] = useState(false)
   const text = useRef<HTMLParagraphElement>(null)
+  const whole = opens && expanded
   useEffect(() => {
     const node = text.current
-    if (!item.synopsis || !node || expanded) return
+    if (!item.synopsis || !node || whole) return
     const observer = new ResizeObserver(() =>
       measure(node.scrollHeight > node.clientHeight),
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [expanded, item.synopsis])
+  }, [whole, item.synopsis, measure])
   if (!item.synopsis) return null
   return (
-    <>
+    <div className="relative pt-1">
       <p
         ref={text}
-        className={
-          'pt-1 text-body-m text-fg-2 ' + (expanded ? '' : 'line-clamp-2')
-        }
+        className={'text-body-m text-fg-2 ' + (whole ? '' : 'line-clamp-2')}
       >
         {item.synopsis}
       </p>
-      {overflow && (
-        <Button
+      {opens && (
+        <button
           type="button"
-          variant="quiet"
-          className="-ms-2"
           aria-expanded={expanded}
           aria-label={
             (expanded ? 'Recolher' : 'Ler') +
             ' sinopse de ' +
             (item.code ?? item.title)
           }
+          className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-brand-ink"
           onClick={() => expand(!expanded)}
-        >
-          {synopsisLabel(expanded)}
-        </Button>
+        />
       )}
-    </>
+    </div>
   )
 }

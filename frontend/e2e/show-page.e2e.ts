@@ -58,6 +58,13 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   await expect(notice(page)).toContainText('Estação Norte: 1 episódio marcado.')
   await expect(page).toHaveURL(new RegExp(`/serie/${ESTACAO}\\?`, 'u'))
   await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+
+  // The episode takes it back where it was marked (#2977).
+  await page.getByRole('button', { name: 'Desfazer Vi até aqui, T2E1' }).click()
+  await expect(notice(page)).toContainText('Estação Norte: desfeito.')
+  await expect(
+    page.getByRole('button', { name: 'Marcar até T2E1 de Estação Norte' }),
+  ).toBeVisible()
 })
 
 test('a show’s id under /filme goes to its /serie page', async ({
@@ -88,9 +95,14 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toHaveCount(0)
   await expect(page.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  // One action alone is no menu (#2977).
+  const more = page.getByRole('button', {
+    name: 'Mais sobre T2E1 de Vila Serena',
+  })
+  await expect(more).toHaveCount(0)
   await expect(
-    page.getByRole('button', { name: /Ler sinopse de T2E1/ }),
-  ).toHaveCount(0)
+    page.getByRole('button', { name: 'Marcar até T2E1 de Vila Serena' }),
+  ).toBeVisible()
   const season = page.getByRole('list', { name: 'Temporada 2' })
   await expect(season.getByRole('heading', { name: /^T2E1 · / })).toBeVisible()
   const widths = await season
@@ -108,19 +120,15 @@ test('a show’s id under /filme goes to its /serie page', async ({
     content:
       '[aria-label="Temporada 2"] p {font-size: 2rem;line-height:1.4;max-width: 5em}',
   })
-  const expand = page.getByRole('button', { name: 'Ler sinopse de T2E1' })
-  await expect(expand).toHaveAttribute('aria-expanded', 'false')
-  await expand.click()
-  const collapse = page.getByRole('button', {
-    name: 'Recolher sinopse de T2E1',
-  })
-  await expect(collapse).toHaveAttribute('aria-expanded', 'true')
-  await collapse.click()
-  await expect(expand).toBeVisible()
+  await more.click()
+  const sheet = page.getByRole('dialog', { name: /^T2E1 · / })
+  await expect(sheet.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Fechar' }).click()
+  await expect(more).toBeFocused()
   await narrow.evaluate((style) => {
     style.textContent = ''
   })
-  await expect(expand).toHaveCount(0)
+  await expect(more).toHaveCount(0)
   await expect(page.getByText('Você está em dia')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: /^(Assistir|Continuar|Reproduzir) T/ }),
@@ -146,12 +154,11 @@ test('confirming across seasons and undoing preserves earlier history', async ({
   await reactHydrated(choose)
   await choose.click()
   await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
-  const more = page.getByLabel('Mais sobre T2E1 de Estação Norte')
-  await reactHydrated(more)
-  await more.click()
   const mark = page.getByRole('button', {
     name: 'Marcar até T2E1 de Estação Norte',
   })
+  await reactHydrated(mark)
+  // The question is asked in the episode's sheet.
   await mark.click()
   await expect(
     page.getByText(
@@ -163,6 +170,9 @@ test('confirming across seasons and undoing preserves earlier history', async ({
   await mark.click()
   await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
   await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Desfazer Vi até aqui, T2E1' }),
+  ).toBeVisible()
   await page.reload()
   await page
     .getByRole('button', { name: 'Desfazer o que marquei em Estação Norte' })

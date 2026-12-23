@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, DeviceEventEmitter, Platform } from 'react-native'
 import type { PhonePlayback } from './client'
 import type { personalClient, ShowProgress } from './personal'
-import { saveEpisodes, type Change, type Receipt } from './episode-marks'
+import {
+  episodeMark,
+  saveEpisodes,
+  type Change,
+  type MarkStep,
+  type Receipt,
+} from './episode-marks'
 
 type Account = ReturnType<typeof personalClient>
 type Failure = Change | 'refresh'
@@ -20,6 +26,8 @@ export function useShowProgress(
   const [undo, setUndo] = useState<Receipt>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Failure>()
+  /** The episode of the last change. */
+  const [pressed, press] = useState<string>()
   const source = useRef(paired)
   const read = useCallback(async () => {
     const version = ++latest.current
@@ -76,6 +84,7 @@ export function useShowProgress(
     if (!progress || saving.current) return
     saving.current = true
     setBusy(true)
+    press(action.episode)
     const client = source.current
     const result = await saveEpisodes(
       action,
@@ -101,9 +110,20 @@ export function useShowProgress(
     saving.current = false
     setBusy(false)
   }
+  const step: MarkStep | undefined = busy
+    ? 'saving'
+    : failed && (failed === 'refresh' ? 'refresh' : 'retry')
   return {
     progress,
-    undo: undo?.episode,
+    /** What an episode's button does with her Histórico, if anything. */
+    markOf: (episode: string) =>
+      progress &&
+      episodeMark(episode, {
+        watched: progress.watched,
+        undo: undo?.episode,
+        pressed,
+        step,
+      }),
     busy,
     failed,
     change: (episode: string) =>

@@ -1,21 +1,27 @@
 import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { showActionSubmit } from '#/content/gallery'
-import { MENU_ROW } from './ds/button-class'
+import { CARD_ACTION } from './ds/button-class'
 import { ValidatedForm } from './post-form'
-import { ShowDoneStatus } from './stale-sessions'
+import { ShowDoneStatus, UndoMarked } from './stale-sessions'
 import { personTarget } from './show-form'
 import {
   SHOW_MARK_PATH,
   type ShowDone,
   SEASONS_ANCHOR,
 } from '#/content/person-action'
-import { confirmEpisodes, episodeCounts } from '@filmes/finder/episode-marks'
-import { BusyLabel, Button } from './ds/button'
+import {
+  confirmEpisodes,
+  episodeCounts,
+  MARK_WORDS,
+} from '@filmes/finder/episode-marks'
+import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
+
+type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
 const SHOW_SEASONS = {
   title: 'Temporadas',
@@ -32,8 +38,6 @@ const SHOW_SEASONS = {
     'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
   finished: (code: string | null) =>
     code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
-  mark: 'Vi até aqui',
-  marking: 'Salvando…',
   /** The button's name for a screen reader: up to which episode of which
    * show. */
   markLabel: (code: string | null, show: string) =>
@@ -41,9 +45,9 @@ const SHOW_SEASONS = {
 } as const
 
 // A Série de TV's seasons on its title page (#529): each season's episodes as cards (`episode-card.tsx`, #2976), the ones
-// the viewer watched marked, where she stopped and the next episode, and on each episode after the last she watched a
-// "Vi até aqui" that marks every episode up to it, "sem data" (#520's route, coming back here): in sight on the next
-// episode's card, behind the ⋯ on the ones after it (#1368), never a button on every card. Specials are not listed: the
+// the viewer watched marked, where she stopped and the next episode, and in the sheet of each episode from the next one
+// on (`episode-menu.tsx`, #2977) a "Vi até aqui" that marks every episode up to it, "sem data" (#520's route, coming
+// back here), and then takes it back. Specials are not listed: the
 // Progresso leaves them out, and nothing marks up to one. A show the Catálogo has no episodes of says so, never that she
 // finished it (#1042).
 
@@ -66,7 +70,7 @@ function Where({ progress }: { progress: ShowPageProgress }) {
   )
 }
 
-function useEpisodeSubmit() {
+function useEpisodeSubmit(onSaved: () => void) {
   const requestId = useRef<string | null>(null)
   const [saved, setSaved] = useState<string>()
 
@@ -78,35 +82,45 @@ function useEpisodeSubmit() {
       'to' in result &&
       typeof result.to === 'string' &&
       result.to.includes('resultado=marcado')
-    )
+    ) {
       setSaved(result.to)
+      onSaved()
+    }
     return result
   }
   return { saved, submit }
 }
 
-/** The form that marks every episode up to `episode` for `person`. */
+type Marking = {
+  page: FilmPage
+  episode: PageEpisode
+  at: MarkPlace
+}
+
+/** The form that marks every episode up to `episode` for the viewer. */
 function MarkUpTo({
   episode,
   person,
   page,
   viewerName,
   count,
-  inMenu = false,
-}: {
-  episode: PageEpisode
+  at,
+  stay,
+}: Marking & {
   person: string
-  page: FilmPage
   viewerName?: string
   count: number
-  /** A row of the ⋯ menu, not the button in sight. */
-  inMenu?: boolean
+  stay: () => void
 }) {
-  const [confirm, setConfirm] = useState(false)
-  const { saved, submit } = useEpisodeSubmit()
+  const { saved, submit } = useEpisodeSubmit(() => {
+    at.ask(false)
+    stay()
+  })
+  const question =
+    count > 1 ? confirmEpisodes(viewerName ?? person, count) : undefined
   if (saved)
     return (
-      <a className={MENU_ROW} href={saved}>
+      <a className={at.compact ? undefined : CARD_ACTION} href={saved}>
         Marcação salva. Atualizar progresso
       </a>
     )
@@ -114,8 +128,8 @@ function MarkUpTo({
     <ValidatedForm
       submit={submit}
       check={() => {
-        if (count < 2 || confirm) return true
-        setConfirm(true)
+        if (!question || at.asking) return true
+        at.ask(true)
         return false
       }}
       values={{
@@ -124,84 +138,48 @@ function MarkUpTo({
         ate: episode.episode,
       }}
       action={SHOW_MARK_PATH}
-      className={inMenu ? undefined : 'shrink-0'}
     >
       {(busy) => (
-        <MarkButtons
-          busy={busy}
-          cancel={() => setConfirm(false)}
-          message={
-            confirm ? confirmEpisodes(viewerName ?? person, count) : undefined
-          }
+        <MarkAction
+          at={at}
+          state={busy ? 'saving' : 'mark'}
+          question={question}
           label={SHOW_SEASONS.markLabel(episode.code, page.title)}
-          inMenu={inMenu}
         />
       )}
     </ValidatedForm>
   )
 }
 
-function MarkButtons({
-  busy,
-  cancel,
-  message,
-  label,
-  inMenu,
-}: {
-  busy: boolean
-  cancel: () => void
-  message?: string
-  label: string
-  inMenu: boolean
+/** Takes back the mark that went up to `episode`. */
+function UnmarkUpTo({
+  episode,
+  person,
+  done,
+  at,
+}: Pick<Marking, 'episode' | 'at'> & {
+  person: string
+  done: MarkedEpisodes
 }) {
-  const submit = {
-    type: 'submit',
-    disabled: busy,
-    'aria-label': message ? 'Confirmar' : label,
-    children: (
-      <BusyLabel
-        busy={busy}
-        label={message ? 'Confirmar' : SHOW_SEASONS.mark}
-        pending={SHOW_SEASONS.marking}
-      />
-    ),
-  } as const
   return (
-    <>
-      {message && (
-        <>
-          <p role="status" className="text-body-m">
-            {message}
-          </p>
-          <button
-            type="button"
-            className={MENU_ROW}
-            disabled={busy}
-            onClick={cancel}
-          >
-            Cancelar
-          </button>
-        </>
+    <UndoMarked done={done} target={personTarget(person, 'titulo')}>
+      {(busy) => (
+        <MarkAction
+          at={at}
+          state={busy ? 'saving' : 'undo'}
+          label={[MARK_WORDS.undo, episode.code].filter(Boolean).join(', ')}
+        />
       )}
-      {inMenu ? (
-        <button {...submit} className={MENU_ROW} />
-      ) : (
-        <Button {...submit} variant="quiet" className="-ms-2" />
-      )}
-    </>
+    </UndoMarked>
   )
 }
 
 /** Where she stands in an episode, and its facts. */
-function standing(
-  page: FilmPage,
-  episode: PageEpisode,
-  mark: 'next' | 'later' | null,
-) {
+function standing(page: FilmPage, episode: PageEpisode, next: boolean) {
   const interrupted =
     page.viewer?.episodePlayback?.interrupted === episode.episode
   return {
-    status: interrupted ? 'Continuar' : mark === 'next' ? 'A seguir' : null,
+    status: interrupted ? 'Continuar' : next ? 'A seguir' : null,
     facts: SHOW_SEASONS.meta(
       episode.year,
       episode.runtime && runtimeText(episode.runtime),
@@ -218,9 +196,12 @@ type PageEpisodeCardProps = {
   seen: boolean
   viewerName?: string
   count: number
-  /** The next episode's "Vi até aqui" in sight, a later one's behind the ⋯,
-   * or none (one she watched, or no viewer). */
-  mark: 'next' | 'later' | null
+  next: boolean
+  /** What takes back the last mark, on the episode it went up to. */
+  undo?: MarkedEpisodes
+  /** Whether Vi até aqui applies: not to one she watched, nor to a visitor. */
+  markable: boolean
+  stay: () => void
   playing: boolean
   select: () => void
   advance: (id: string, household: string) => void
@@ -234,7 +215,10 @@ function PageEpisodeCard({
   episode,
   page,
   seen,
-  mark,
+  next,
+  undo,
+  markable,
+  stay,
   count,
   viewerName,
   playing,
@@ -242,16 +226,7 @@ function PageEpisodeCard({
   advance,
   currentHousehold,
 }: PageEpisodeCardProps) {
-  const button = mark && page.viewer && (
-    <MarkUpTo
-      viewerName={viewerName}
-      count={count}
-      episode={episode}
-      person={page.viewer.person}
-      page={page}
-      inMenu={mark === 'later'}
-    />
-  )
+  const person = page.viewer?.person
   const player = playerOf(page, episode, preview.title, currentHousehold)
   return (
     <EpisodeCard
@@ -259,7 +234,7 @@ function PageEpisodeCard({
       settled={settled}
       art={page.details.backdrop ?? page.poster}
       show={page.title}
-      {...standing(page, episode, mark)}
+      {...standing(page, episode, next)}
       seen={seen}
       play={
         player && {
@@ -269,8 +244,29 @@ function PageEpisodeCard({
           advance: (id) => advance(id, player.household),
         }
       }
-      mark={mark === 'next' && button}
-      more={mark === 'later' && button}
+      mark={
+        person && (undo || markable)
+          ? (at) =>
+              undo ? (
+                <UnmarkUpTo
+                  episode={episode}
+                  person={person}
+                  done={undo}
+                  at={at}
+                />
+              ) : (
+                <MarkUpTo
+                  viewerName={viewerName}
+                  count={count}
+                  episode={episode}
+                  person={person}
+                  page={page}
+                  at={at}
+                  stay={stay}
+                />
+              )
+          : undefined
+      }
     />
   )
 }
@@ -296,24 +292,28 @@ function playerOf(
   }
 }
 
-/** An episode's "Marcar até aqui" by its place in the order against the
- * next episode's (`after`, -1 when none). */
-const markOf = (place: number, after: number): 'next' | 'later' | null =>
-  after < 0 || place < after ? null : place === after ? 'next' : 'later'
-
-function episodeMarking(page: FilmPage, watched: ReadonlySet<string>) {
+function episodeMarking(
+  page: FilmPage,
+  watched: ReadonlySet<string>,
+  done: ShowDone | undefined,
+) {
   const next = page.viewer?.progress?.next
   const counts = episodeCounts(page.seasons, watched)
   const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
   const after = next ? order.indexOf(next.episode) : -1
   const positions = new Map(order.map((id, i) => [id, i]))
-  return (episode: string) => ({
-    seen: watched.has(episode),
-    count: counts.get(episode) ?? 0,
-    mark: counts.has(episode)
-      ? markOf(positions.get(episode) ?? -1, after)
-      : null,
-  })
+  const marked = done?.kind === 'marked' ? done : undefined
+  const upTo = order.findLast((id) => marked?.episodes.includes(id))
+  return (episode: string) => {
+    const place = positions.get(episode) ?? -1
+    return {
+      seen: watched.has(episode),
+      count: counts.get(episode) ?? 0,
+      next: after >= 0 && place === after,
+      markable: counts.has(episode) && after >= 0 && place >= after,
+      undo: episode === upTo ? marked : undefined,
+    }
+  }
 }
 
 type ShowSeasonsProps = {
@@ -351,7 +351,7 @@ export function ShowSeasons({
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const browse = usePageSeason(page, show, resume)
-  const marking = episodeMarking(page, watched)
+  const marking = episodeMarking(page, watched, done)
   return (
     <section
       data-seasons={show.seasons}
@@ -394,6 +394,7 @@ export function ShowSeasons({
             currentHousehold={household}
             viewerName={viewerProgress?.name}
             {...marking(episode.episode)}
+            stay={browse.stay}
             page={page}
           />
         )}
@@ -410,7 +411,8 @@ function subscribeEpisode(change: () => void) {
 function useEpisodeHash() {
   return useSyncExternalStore(
     subscribeEpisode,
-    () => window.location.hash.slice(1),
+    // `#temporadas`, where a mark comes back to, is no episode.
+    () => /^#(tt\d+)$/.exec(window.location.hash)?.[1] ?? '',
     () => '',
   )
 }
