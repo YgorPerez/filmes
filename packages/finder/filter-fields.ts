@@ -71,8 +71,3 @@ export const HIGHLIGHTS = [
   { label: 'Criterion', group: 'curatedLists', value: 'Q1204187' },
   { label: 'Oscar de melhor filme', group: 'awards', value: 'Q102427' },
 ] as const
-
-/** Whether a quick chip's facet is open as chips on Filtros' first screen:
- * there Rápidos leaves it out, or the page says it twice (#2947). */
-export const openBelow = ({ id }: { id: string }) =>
-  MAIN_GROUPS.some((group) => group === id)

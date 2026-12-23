@@ -15,7 +15,6 @@ import {
   GALLERY_PARAMS,
   LIST_GROUPS,
   MAIN_GROUPS,
-  openBelow,
 } from '@filmes/finder/filter-fields'
 import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import {
@@ -331,10 +330,15 @@ function QuickChips({
   hrefOf,
   go,
   openFacet,
+  everyFacet = false,
 }: Go<GallerySearch> & {
   quick: ExploreChrome['quick']
-  openFacet?: (facet: string) => void
+  openFacet: (facet: string) => void
+  /** Every list chip opens its screen on the phone, not Gênero's alone:
+   * Filtros' Rápidos (#2969). */
+  everyFacet?: boolean
 }) {
+  const opens = (id: string) => id === 'genres' || (everyFacet && MAIN.has(id))
   return quick.map((chip) =>
     chip.id === 'seen' ? (
       <TriToggle
@@ -360,11 +364,7 @@ function QuickChips({
         foot={chip.foot}
         hrefOf={hrefOf}
         go={go}
-        onPhone={
-          openFacet && chip.id === 'genres'
-            ? () => openFacet(chip.id)
-            : undefined
-        }
+        onPhone={opens(chip.id) ? () => openFacet(chip.id) : undefined}
       />
     ),
   )
@@ -598,16 +598,17 @@ export function CasaExploreHead(props: ExploreHeadProps) {
       clear={unfiltered}
       quick={
         chrome &&
-        ((draft, set) => (
+        ((draft, set, openFacet) => (
           <QuickChips
             quick={quickOver(
-              // Gênero, Década and Onde assistir are open under it (#2947).
-              chrome.quick.filter((chip) => !openBelow(chip)),
+              chrome.quick,
               draft,
               labelIn(named(galleryListState(draft))),
             )}
             hrefOf={casa.own.hrefOf}
             go={set}
+            openFacet={openFacet}
+            everyFacet
           />
         ))
       }

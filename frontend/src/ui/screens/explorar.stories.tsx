@@ -94,8 +94,9 @@ export const Filters: StoryObj<typeof GalleryScreen> = {
     const quick = within(
       within(dialog).getByRole('region', { name: 'Rápidos' }),
     )
-    // Gênero is open under Rápidos, which does not repeat it (#2947).
-    await expect(quick.queryByRole('button', { name: /^Gênero/ })).toBeNull()
+    await expect(
+      quick.getAllByRole('button', { name: /^Gênero · 2/ })[0],
+    ).toBeInTheDocument()
     await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
       'aria-current',
       'true',
@@ -112,9 +113,11 @@ export const Filters: StoryObj<typeof GalleryScreen> = {
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Comédia' }),
     )
-    await expect(
-      await within(dialog).findByText(/^2 escolhidos/),
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        quick.getAllByRole('button', { name: /^Gênero · 3/ })[0],
+      ).toBeInTheDocument(),
+    )
   },
 }
 

@@ -375,6 +375,7 @@ function GalleryQuickFilters({
   hrefOf,
   marks = true,
   openFacet,
+  everyFacet = false,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -383,44 +384,45 @@ function GalleryQuickFilters({
   hrefOf?: HrefOf
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
-  /** On a phone, the filters' screen of a facet (#2717). None in Filtros'
-   * Rápidos: the lists are open as chips under it (#2947). */
-  openFacet?: (facet: string) => void
+  /** On a phone, the filters' screen of a facet (#2717). */
+  openFacet: (facet: string) => void
+  /** Every list chip opens its screen there, not Gênero's alone: Filtros'
+   * Rápidos (#2969). */
+  everyFacet?: boolean
 }) {
   const place = { go, hrefOf }
-  const lists = openFacet !== undefined
+  const screenOf = (facet: string) =>
+    everyFacet ? () => openFacet(facet) : undefined
   return (
     <>
-      {lists && (
-        <>
-          <QuickMenu
-            {...place}
-            name={GALLERY.genre}
-            choices={listOf(options, search, 'genres')}
-            single={false}
-            onPhone={() => openFacet('genres')}
-          />
-          <QuickMenu
-            {...place}
-            name={GALLERY.decade}
-            choices={listOf(options, search, 'decades')}
-            single={false}
-          />
-        </>
-      )}
+      <QuickMenu
+        {...place}
+        name={GALLERY.genre}
+        choices={listOf(options, search, 'genres')}
+        single={false}
+        onPhone={() => openFacet('genres')}
+      />
+      <QuickMenu
+        {...place}
+        name={GALLERY.decade}
+        choices={listOf(options, search, 'decades')}
+        single={false}
+        onPhone={screenOf('decades')}
+      />
       <QuickMenu
         {...place}
         name={GALLERY.quickRating}
         choices={ratingChoices(search)}
         single
       />
-      {lists && marks && (
+      {marks && (
         <QuickMenu
           {...place}
           name={GALLERY.services}
           choices={serviceChoices(options, search)}
           single={false}
           foot={GALLERY.justWatch}
+          onPhone={screenOf('services')}
         />
       )}
       {marks && <SeenToggle search={search} {...place} />}
@@ -1440,13 +1442,15 @@ export function GalleryFilters({
         ...unfiltered(draft),
         ...(rating && draft.visto && { visto: draft.visto }),
       })}
-      quick={(draft, set) => (
+      quick={(draft, set, openFacet) => (
         <GalleryQuickFilters
           options={options}
           search={draft}
           go={set}
           hrefOf={rating?.hrefOf}
           marks={flags.marks}
+          openFacet={openFacet}
+          everyFacet
         />
       )}
       extra={(draft, set) => (

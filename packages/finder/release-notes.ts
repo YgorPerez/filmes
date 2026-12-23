@@ -16,9 +16,9 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
     date: '2026-12-23',
     title: 'Início e Explorar redesenhados',
     notes: [
-      'O destaque do Início mostra o trailer, com um botão para parar.',
+      'No computador e na TV, o destaque do Início toca o trailer, com um botão para parar.',
       'Dar notas vem primeiro no Explorar, e Ordenar fica sempre à vista.',
-      'Segure um card para dar nota, marcar Já vi ou guardar na Minha lista.',
+      'No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',
     ],
   },
   {
