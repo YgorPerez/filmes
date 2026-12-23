@@ -63,7 +63,6 @@ export type SessionButtonVariant =
   | 'toggle-subtle'
   | 'opener'
   | 'send'
-  | 'digit'
   | 'skip'
   | 'tool'
 
@@ -109,11 +108,6 @@ const LOOKS: Record<
   // The Cartaz's Enviar: outlined and at full ink while there is nothing to send.
   send: {
     adds: 'disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
-  },
-  // A Nota of the 1 to 10 strip.
-  digit: {
-    variant: 'secondary',
-    adds: cx(PRESSED_OPTION, 'px-0 tabular-nums'),
   },
   // The quiet one beside other words, not on its own row.
   skip: { variant: 'quiet', adds: 'justify-start px-sm' },

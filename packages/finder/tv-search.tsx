@@ -12,6 +12,7 @@ import { TitleCard } from './cinema'
 import { pageFrame } from './page-frame'
 import { focusFoot, focusRoom, PageFrameContext } from './use-landing'
 import { cardInfo, cardLabel } from './home'
+import { Stars } from './star-scale'
 import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
 import { Button } from './ui/button'
@@ -127,29 +128,39 @@ function FinderKeyboard({
 }
 
 /** A result's facts, one line under its title, in the card's words and
- * colours (`CardFacts`): the kind and the year, then the previsto in amber.
+ * colours (`CardFacts`): the kind and the year, then the Nota prevista in amber.
  * What the line may cut comes last. */
 function ResultFacts({ film }: { film: Film }) {
-  const { prediction, confidence, length, imdb } = cardInfo(film)
+  const { prediction, length, imdb } = cardInfo(film)
   const kind = film.kind === 'show' ? 'Série' : 'Filme'
   const rest = [
     film.originalTitle !== film.title && film.originalTitle,
     length,
     imdb,
   ].filter(Boolean)
+  const words = 'text-caption text-fg-2 tabular-nums'
   return (
-    <Text numberOfLines={1} className="text-caption text-fg-2 tabular-nums">
-      {[kind, film.year].filter(Boolean).join(' · ')}
-      {!!prediction && (
-        <>
-          {' · '}
-          <Text className="font-strong text-mark-ink">
-            {prediction} · {confidence}
-          </Text>
-        </>
+    <View className="flex-row items-center gap-1">
+      <Text className={words + ' shrink-0'}>
+        {[kind, film.year].filter(Boolean).join(' · ')}
+        {(prediction !== undefined || rest.length > 0) && ' ·'}
+      </Text>
+      {prediction !== undefined && (
+        <View className="shrink-0">
+          <Stars
+            rating={prediction}
+            predicted
+            forYou
+            className="text-caption font-strong tabular-nums"
+            size={13}
+          />
+        </View>
       )}
-      {rest.map((fact) => ' · ' + fact).join('')}
-    </Text>
+      <Text numberOfLines={1} className={words + ' min-w-0 flex-1'}>
+        {prediction !== undefined && rest.length > 0 && '· '}
+        {rest.join(' · ')}
+      </Text>
+    </View>
   )
 }
 

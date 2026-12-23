@@ -15,6 +15,7 @@ import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { cardLabel } from '@filmes/finder/home'
+import { starsAmount, starsText } from '@filmes/finder/stars'
 import { titleFacts } from '@filmes/finder/title-facts'
 import { FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
@@ -157,8 +158,8 @@ const RELEASES = {
     justWatch: 'dados: JustWatch',
     predicted: 'Nota prevista',
     any: 'Tanto faz',
-    atLeast: (n: number) => `${n} ou mais`,
-    predictedChip: (n: number) => `Prevista ${n}+`,
+    atLeast: (n: number) => `${starsAmount(n)} ou mais`,
+    predictedChip: (n: number) => `Prevista ${starsText(n)}+ estrelas`,
     list: 'Na minha lista',
     seenAny: 'Tanto faz',
     seenYes: 'Já vi',

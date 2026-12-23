@@ -3,6 +3,8 @@
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.
 
+import { predictedLabel, starsLabel } from './stars.ts'
+
 /** Her Já vi on a title: her Nota, 1 to 10, or `seen` for a Já visto
  * without one. */
 export type SeenMark = number | 'seen'
@@ -38,10 +40,10 @@ export type TitleCard = {
   progress?: number
 }
 
-/** The Já vi stamp of a card: "Já vi", or "Já vi · 8,5 de 10" with her
+/** Her Já vi in words: "Já vi", or "Já vi · 4,5 de 5 estrelas" with her
  * Nota. */
 export const seenStamp = (mark: SeenMark) =>
-  mark === 'seen' ? 'Já vi' : 'Já vi · ' + seenRating(mark) + ' de 10'
+  mark === 'seen' ? 'Já vi' : 'Já vi · ' + starsLabel(mark)
 
 /** Where the viewing profile stopped a title (#1973): the position and the
  * length of what she played, in ms, and whether she took it out of
@@ -72,10 +74,11 @@ export function runtimeText(minutes: number) {
   return hours + 'h' + (rest ? String(rest).padStart(2, '0') : '')
 }
 
-/** What a title card says: the year, the previsto and the IMDb rating
- * (#2170), how much of it she saw (0 to 100) and whether it belongs in Continuar assistindo, between 3%
- * and 95% for a film (past 95% are the credits) and any episode to watch. */
-export function cardInfo(film: CardProgress, fontScale = 1) {
+/** What a title card says: the year, the Nota prevista, 1 to 10 for `Stars`
+ * to draw (#2964), and the IMDb rating (#2170), how much of it she saw (0
+ * to 100) and whether it belongs in Continuar assistindo, between 3% and
+ * 95% for a film (past 95% are the credits) and any episode to watch. */
+export function cardInfo(film: CardProgress) {
   const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
   const percent =
     film.position === undefined || !duration
@@ -87,23 +90,13 @@ export function cardInfo(film: CardProgress, fontScale = 1) {
       ? runtimeText(film.runtimeMinutes)
       : ''
   const when = [film.year, length].filter(Boolean).join(' · ')
-  const prediction =
-    film.predicted && 'previsto ' + decimalText(film.predicted.value)
+  const prediction = film.predicted?.value
   const confidence =
     film.predicted && Math.round(film.predicted.confidence * 100) + '%'
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
-  const detail = [
-    fontScale < 1.2 && when,
-    prediction,
-    fontScale < 1.4 && confidence,
-    (!prediction || fontScale < 1.75) && imdb,
-  ]
-    .filter(Boolean)
-    .join(' · ')
   const continuing =
     !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
   return {
-    detail,
     percent,
     continuing,
     length,
@@ -121,12 +114,11 @@ export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
  * of the app names a film, then her Já vi, the episode to watch and how
  * much of it she saw. */
 export function cardLabel(film: CardProgress & { title: string }) {
-  const { percent, length, prediction, confidence, imdb } = cardInfo(film)
+  const { percent, length, imdb } = cardInfo(film)
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
     length,
-    prediction,
-    confidence && 'confiança ' + confidence,
+    film.predicted && predictedLabel(film.predicted),
     imdb,
     film.seen != null && seenStamp(film.seen),
     film.episode?.code,
@@ -137,5 +129,3 @@ export function cardLabel(film: CardProgress & { title: string }) {
 }
 
 export const imdbText = (rating: number) => 'IMDb ' + decimalText(rating)
-export const seenRating = (mark: SeenMark) =>
-  mark === 'seen' ? '' : String(mark).replace('.', ',')
