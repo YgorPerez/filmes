@@ -1,5 +1,5 @@
 // A waiting worker stages its own fallback and public bundles. The active
-// worker retains its generation until the browser permits activation.
+// worker keeps its generation until no other tab may still be on it.
 const CACHE = 'filmes-offline-' + BUILD
 const OFFLINE = '/sem-conexao'
 const SLOW = '/demorando'
@@ -26,7 +26,9 @@ self.addEventListener('install', (event) => {
 })
 
 // Normally the browser activates after the last controlled tab closes.
-// Even an unresponsive or older tab must veto an early takeover.
+// A tab takes the next version by loading its page again, under either
+// worker (#3171). This one takes over early only for a tab that is alone:
+// another may be playing through the active worker, or be on its version.
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'finder-video') {
     registerVideo(event)
@@ -41,14 +43,19 @@ self.addEventListener('message', (event) => {
     hand(event)
     return
   }
+  if (event.data === 'finder-build') {
+    event.ports[0]?.postMessage(BUILD)
+    return
+  }
   if (event.data !== 'finder-update') return
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then(async (tabs) => {
-        const alone = tabs.length === 1 && tabs[0].id === event.source.id
-        if (alone) await self.skipWaiting()
-        event.ports[0].postMessage(alone)
+        if (tabs.length === 1 && tabs[0].id === event.source.id)
+          await self.skipWaiting()
+        // A page of before #3171 waits for the yes to load again.
+        event.ports[0]?.postMessage(true)
       }),
   )
 })
@@ -77,9 +84,6 @@ function isPublicArtwork(request, url) {
   )
 }
 
-function staged(url) {
-  return !url.search && ASSETS.includes(url.pathname)
-}
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
@@ -112,11 +116,11 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return
   if (UNTOUCHED.test(url.pathname)) return
-  if (staged(url)) {
+  // The names carry a hash, so any version's cache may answer: the waiting
+  // one's has the files of a tab already on it.
+  if (url.pathname.startsWith('/assets/') && !url.search) {
     event.respondWith(
-      caches
-        .open(CACHE)
-        .then(async (cache) => (await cache.match(request)) ?? fetch(request)),
+      caches.match(request).then((file) => file ?? fetch(request)),
     )
     return
   }

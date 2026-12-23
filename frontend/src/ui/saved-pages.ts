@@ -101,7 +101,7 @@ function localPage(link: HTMLAnchorElement) {
   )
 }
 
-export function listen(router: Router, person: string | null) {
+function listen(router: Router, person: string | null) {
   const storage = openStorage()
   if (!storage) return
   const controller = new AbortController()
@@ -153,4 +153,28 @@ function cardLabel(link: HTMLAnchorElement) {
     link.getAttribute('aria-label') ||
     link.querySelector('img')?.alt
   )
+}
+
+/** Takes a waiting version between two pages. Its code loads only once
+ * there is another version than the active one. */
+function nextVersion(router: Router) {
+  const stop = new AbortController()
+  const { signal } = stop
+  void navigator.serviceWorker?.ready.then((reg) => {
+    const load = () => {
+      void import('./next-version')
+        .then(({ takeNextVersion }) => takeNextVersion(router, reg, signal))
+        .catch(() => {})
+    }
+    if (reg.installing || reg.waiting) load()
+    else reg.addEventListener('updatefound', load, { once: true, signal })
+  })
+  return () => stop.abort()
+}
+
+/** What a page behind the service worker keeps up: the pages saved for the
+ * offline reader, and the next version. */
+export function keepUp(router: Router, person: string | null) {
+  const stops = [listen(router, person), nextVersion(router)]
+  return () => stops.forEach((stop) => stop?.())
 }
