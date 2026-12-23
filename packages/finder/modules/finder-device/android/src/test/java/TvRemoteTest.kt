@@ -131,6 +131,40 @@ class TvRemoteTest {
         assertEquals(2, page.keys.count { it.action == KeyEvent.ACTION_UP })
     }
 
+    /** An older phone says any held key again every second. */
+    private fun hold(name: String) {
+        repeat(4) {
+            key(name, "down")
+            later(1_000)
+        }
+        key(name, "up")
+        later(3_000)
+    }
+
+    @Test fun heldVoltarAndInicioActOnce() {
+        hold("back")
+        assertEquals(1, page.backs)
+        hold("home")
+        assertEquals(1, told.count { it.first == "FinderRemoteHome" })
+        tap("back")
+        assertEquals(2, page.backs)
+    }
+
+    @Test fun aHeldOkIsOnePress() {
+        var pressed = 0
+        val button = Button(page).shown().apply { setOnClickListener { pressed++ } }
+        later()
+        button.requestFocus()
+        hold("ok")
+        assertEquals(1, page.keys.count { it.action == KeyEvent.ACTION_DOWN })
+        assertEquals(1, page.keys.count { it.action == KeyEvent.ACTION_UP })
+        assertTrue("$pressed", pressed <= 1)
+        // A phone that goes silent lets go of it too.
+        key("ok", "down")
+        later(3_000)
+        assertEquals(2, page.keys.count { it.action == KeyEvent.ACTION_UP })
+    }
+
     @Test fun theLastKeyWins() {
         Button(page).shown().requestFocus()
         key("right", "down")

@@ -41,16 +41,16 @@ class LiveHostTest {
     private val told = mutableListOf<JSONObject>()
     private var now = 0L
     private lateinit var host: LiveHost
+    private val factory = object : WebSocket.Factory {
+        override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
+            assertEquals("Bearer home.secret", request.header("Authorization"))
+            return Connection(listener).also { connections.add(it) }
+        }
+    }
 
     @Before fun pairedTv() {
         store = FinderStore(app) { key }
         store.pair("home.secret")
-        val factory = object : WebSocket.Factory {
-            override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
-                assertEquals("Bearer home.secret", request.header("Authorization"))
-                return Connection(listener).also { connections.add(it) }
-            }
-        }
         host = LiveHost(app, { store }, factory, { told.add(it) }, { now })
     }
 
@@ -161,6 +161,30 @@ class LiveHostTest {
         assertEquals(listOf("""{"type":"invite"}""", """{"type":"forget","remote":"p1"}"""), asked)
         server("""{"type":"invite","code":"ABCDEFGH","url":"https://elsewhere.example/controle?codigo=ABCDEFGH","expiresIn":300}""")
         assertEquals("opened", told.last().getString("type"))
+    }
+
+    @Test fun aSpentCodeIsToldToThePageAndThePlayer() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        val player = Player()
+        host.attach(player)
+        val claimed = """{"type":"claimed","code":"ABCDEFGH","name":"Celular da Iara"}"""
+        server(claimed)
+        assertEquals(claimed, told.last().toString())
+        assertEquals(claimed, player.received.last().toString())
+        assertFalse(host.busy())
+    }
+
+    @Test fun aConnectionThatEndsSaysWhy() {
+        val ends = mutableListOf<JSONObject>()
+        val socket = LiveSocket(store, factory) { ends.add(it) }
+        for (code in listOf(1008, 4001, 4002, 4000)) {
+            socket.connect("home.secret", """{"type":"open","household":"home"}""")
+            closed(code)
+        }
+        val reasons = listOf("revoked", "forgotten", "taken")
+        assertEquals(listOf(listOf("revoked"), listOf("forgotten"), listOf("taken"), emptyList()),
+            ends.map { end -> reasons.filter { end.optBoolean(it) } })
     }
 
     @Test fun aTitleGoesToThePagesAndNeverOverAnOpenPlayer() {

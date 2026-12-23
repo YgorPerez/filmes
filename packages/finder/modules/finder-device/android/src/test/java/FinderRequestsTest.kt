@@ -1398,7 +1398,7 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SilentTitle::class])
-    @Test fun conectarCelularShowsTheQrWithItsCodeBehindALinkAndClosesWhenAPhoneConnects() = episodeTv {
+    @Test fun conectarCelularShowsTheQrWithItsCodeBehindALinkAndClosesWhenItsOwnCodeIsSpent() = episodeTv {
         window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Opções" }.performClick()
         window.decorView.allViews.single { it.isShown && it.tag == "menu:Conectar celular" }.performClick()
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
@@ -1412,7 +1412,14 @@ class FinderRequestsTest {
         dialog.window!!.decorView.allViews.filterIsInstance<android.widget.Button>()
             .single { it.text == "Não consigo ler o QR" }.performClick()
         assertTrue("ABCDEFGH" in shown())
+        assertTrue("Você › Controlar TV" in shown())
+        assertTrue("Ajustes técnicos › Aparelhos" in shown())
+        // A phone it remembers came back, and another code was spent: this one still waits.
         receive(phones(connected = true))
+        receive(JSONObject("""{"type":"claimed","code":"HGFEDCBA","name":"Celular de Teo"}"""))
+        assertTrue(dialog.isShowing)
+        assertTrue("ABCDEFGH" in shown())
+        receive(JSONObject("""{"type":"claimed","code":"ABCDEFGH","name":"Celular de Teo"}"""))
         assertFalse(dialog.isShowing)
     }
 
