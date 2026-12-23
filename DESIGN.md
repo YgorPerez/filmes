@@ -393,7 +393,7 @@ O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o J
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
-A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título em até duas linhas (o resto é cortado, e o leitor de tela ouve o nome inteiro), o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
+A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título em até duas linhas (o resto é cortado, e o leitor de tela ouve o nome inteiro), o ano e a duração, e a nota prevista em estrela, "★ 4,5 pra você", em mark-ink, com a confiança depois quando cabe (o leitor de tela ouve a frase inteira). O Já vi fica no pé da capa, num selo de 28px no tom da página, no corpo de **title-s**: a nota dela com a estrela em veludo ("★ 4,5") ou, sem nota, o ✓ (#2964). O selo âmbar no canto ("Escolha do app") é opcional.
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
@@ -435,7 +435,7 @@ Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o núme
 
 Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
 
-As telas que o #2964 e o #2965 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
+As telas que o #2965 ainda não mudou seguem na escala de dez células, `ui/rating-scale.tsx`.
 
 ### O escolhido: `button-class.ts`
 

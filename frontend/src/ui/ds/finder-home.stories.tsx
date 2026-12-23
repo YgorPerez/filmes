@@ -188,7 +188,7 @@ export const ContinueWatching: Story = {
         .parentElement!,
     )
     const watched = row.getByRole('link', {
-      name: /2h, previsto 8,4, confiança 70%, IMDb 7,9, Já vi · 8 de 10/,
+      name: /2h, Nota prevista para você: 4 de 5 estrelas, com 70% de confiança, IMDb 7,9, Já vi · 4 de 5 estrelas/,
     })
     const menu = row.getByRole('button', {
       name: /Opções: Uma noite/,
@@ -198,7 +198,7 @@ export const ContinueWatching: Story = {
     await expect(fallback.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       menu.getBoundingClientRect().bottom,
     )
-    const stamp = within(watched).getByText('8')
+    const stamp = within(watched).getByText('4')
     await expect(stamp.getBoundingClientRect().right).toBeLessThanOrEqual(
       menu.getBoundingClientRect().left,
     )

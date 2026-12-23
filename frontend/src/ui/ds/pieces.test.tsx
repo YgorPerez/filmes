@@ -89,7 +89,7 @@ describe('pieces', () => {
         />,
       )
       expect(screen.getByRole('link').textContent).toContain(
-        '8,4 previsto para você',
+        'Nota prevista para você: 4 de 5 estrelas',
       )
       cleanup()
       render(
