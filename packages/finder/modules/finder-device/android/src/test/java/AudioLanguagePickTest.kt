@@ -83,14 +83,10 @@ class AudioLanguagePickTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** Áudio e legendas, and on the phone its Idioma do áudio. Then the language, by name. */
+    /** Voz, then the language, by name. */
     private fun Viewing.pick(name: String, tv: Boolean) {
         val bar = screen().allViews.filterIsInstance<Button>()
-        if (tv) press(bar.single { it.contentDescription == "Áudio e legendas" }, true)
-        else {
-            press(bar.single { it.contentDescription == "Áudio e legendas" }, false)
-            press(screen().allViews.single { it.isShown && it.tag == "menu:Idioma do áudio" }, false)
-        }
+        press(bar.single { it.contentDescription == "Voz" }, tv)
         press(screen().allViews.filterIsInstance<Button>().first { it.isShown && it.text.lines().first() == name }, tv)
     }
 

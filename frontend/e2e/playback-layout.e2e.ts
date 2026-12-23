@@ -1,6 +1,7 @@
 // This file gets a fresh fixture, and both projects share its server and
 // Bruno's progress on Estação Norte: every series test starts T1E2, so none
 // may leave it watched or saved past the 60-second clip's end (#2624).
+import type { Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
@@ -9,6 +10,18 @@ import {
   shownSubtitle,
   stubAudioTracks,
 } from './playback-support'
+
+/** Opens Voz or Legenda; a tap on its button while the other is open would
+ * only close that one. */
+async function openPanel(page: Page, name: 'Voz' | 'Legenda') {
+  const open = page.getByRole('dialog', { name: /^(Voz|Legenda)$/ })
+  if (await open.isVisible()) {
+    await page.keyboard.press('Escape')
+    await expect(open).toHaveCount(0)
+  }
+  await page.getByRole('button', { name, exact: true }).click()
+  return page.getByRole('dialog', { name, exact: true })
+}
 
 test(
   'episode opening identifies the episode and keeps skip clear of playback controls',
@@ -166,7 +179,7 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
     })
   })
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
     name: /Outras fontes com áudio em Alemão/,
   })
@@ -258,15 +271,16 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
     v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
   })
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await openPanel(page, 'Legenda')
   await page.getByRole('radio', { name: 'Sem legendas' }).click()
   await expect.poll(() => shownSubtitle(video)).toBeUndefined()
+  await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
     name: /Outras fontes com áudio em Alemão/,
   })
   await german.click()
   await expect(
-    page.getByRole('group', { name: 'Áudio', exact: true }).getByRole('alert'),
+    page.getByRole('group', { name: 'Voz', exact: true }).getByRole('alert'),
   ).toContainText('Não foi possível abrir esta fonte')
   await expect(video).toHaveAttribute('data-original', 'yes')
   broken = false
@@ -295,7 +309,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('subtitles', 'Português', 'pt-BR')
   })
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  await openPanel(page, 'Legenda')
   await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
 })
 
@@ -457,9 +471,13 @@ for (const episode of [true, false])
         },
         long ? 2220 : 32,
       )
-      await page.getByRole('button', { name: 'Áudio e legendas' }).click()
       if (long)
-        await page.getByRole('radio', { name: /Português.*com estilo/ }).click()
+        await (
+          await openPanel(page, 'Legenda')
+        )
+          .getByRole('radio', { name: /Português.*com estilo/ })
+          .click()
+      await openPanel(page, 'Voz')
       await page
         .getByRole('radio', { name: episode ? /Alemão/ : /Francês/ })
         .click()
@@ -467,11 +485,11 @@ for (const episode of [true, false])
       else {
         await expect(
           page
-            .getByRole('group', { name: 'Áudio', exact: true })
+            .getByRole('group', { name: 'Voz', exact: true })
             .getByRole('alert'),
         ).toContainText('indisponível')
         await expect(video).toHaveAttribute('data-original', 'yes')
-        const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+        const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
         await snap(page, info, episode ? 'vlc-exhausted' : 'vlc-film', panel)
         await expect(
           panel.getByText(/Talvez você precise escolher a faixa/),
@@ -484,7 +502,12 @@ for (const episode of [true, false])
           await expect(
             panel.getByText(/retomar em 37:00.*selecione Português/),
           ).toBeVisible()
-          await panel.getByRole('radio', { name: 'Sem legendas' }).click()
+          await (
+            await openPanel(page, 'Legenda')
+          )
+            .getByRole('radio', { name: 'Sem legendas' })
+            .click()
+          await openPanel(page, 'Voz')
           await video.evaluate((v: HTMLVideoElement) => {
             v.currentTime = 2190
           })
@@ -494,9 +517,12 @@ for (const episode of [true, false])
           await video.evaluate((v: HTMLVideoElement) => {
             v.currentTime = 2220
           })
-          await panel
+          await (
+            await openPanel(page, 'Legenda')
+          )
             .getByRole('radio', { name: /Português.*com estilo/ })
             .click()
+          await openPanel(page, 'Voz')
           await expect(
             panel.getByText(/retomar em 37:00.*selecione Português/),
           ).toBeVisible()

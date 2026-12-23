@@ -568,7 +568,7 @@ export type PlayingFact = {
 }
 
 /** What is playing (#2055): the source, the audio and the subtitle, as
- * Opções and Áudio e legendas name them. */
+ * Opções, Voz and Legenda name them. */
 export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
   const heading = useId()
   return (

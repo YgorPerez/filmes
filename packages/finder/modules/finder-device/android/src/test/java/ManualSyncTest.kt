@@ -87,7 +87,7 @@ class ManualSyncTest {
                 override fun getCurrentTracks() = tracks
             }
             val controls = screen.window.decorView.allViews.filterIsInstance<PlayerControls>().single()
-            controls.openPanel("Áudio e legendas", { trackSections(media, playback) {} })
+            controls.openPanel("Legenda", { trackSections(media, playback) {} })
             screen.hold = true
             screen.run(playback)
         } finally {

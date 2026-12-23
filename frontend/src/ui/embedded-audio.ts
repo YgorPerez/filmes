@@ -1,5 +1,5 @@
 // The file's own audio tracks when the browser hides them (#2570, map #2567).
-// The player asks for them when the viewer opens Áudio e legendas; only then
+// The player asks for them when the viewer opens Voz; only then
 // does the page load Mediabunny (embedded-audio-stream.ts). A switch is tried
 // on a muted element of its own first: the picture on screen changes only
 // once the new pair plays, and a switch that fails there, or later on the

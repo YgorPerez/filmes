@@ -620,17 +620,20 @@ open class ViewingActivity : Activity() {
     }
 
     private fun attachBarActions() {
-        val (next, episodes, tracks, options) = PlayerOptions.bar
+        val (next, episodes, voice, subtitles, options) = PlayerOptions.bar
         if (!offline) nextButton = overlay.action(next, R.drawable.player_next) {
             if (!replacing && controls.player != null) requestNext()
         }.apply { visibility = View.GONE }
         episodesButton = overlay.action(episodes, R.drawable.player_list) {
             openEpisodes(episodes)
         }.apply { visibility = View.GONE }
-        overlay.action(tracks, R.drawable.player_speech) {
+        overlay.action(voice, R.drawable.player_speech) {
+            if (!ended && !replacing) overlay.openPanel(voice, ::voiceSections, "audio")
+        }
+        overlay.action(subtitles, R.drawable.player_tracks) {
             if (ended || replacing) return@action
-            if (phone == null) overlay.openPanel(tracks, ::panelSections, "audio")
-            else overlay.openMenu(tracks, rows = ::trackMenu)
+            if (phone == null) overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
+            else overlay.openMenu(subtitles, rows = ::subtitleMenu)
         }
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
@@ -687,25 +690,21 @@ open class ViewingActivity : Activity() {
             }
     }
 
-    /**
-     * Áudio e legendas on the phone (#2253, #2720): one button, as on the web and the TV, that opens
-     * a menu with what plays now in each row, the audio first and then every subtitle control.
-     */
-    private fun trackMenu(): List<MenuRow> {
-        val sections = panelSections()
-        fun tracks(key: String, title: String) = sections.firstOrNull { it.key == key }
-            ?: PanelSection(key, title, note = "O vídeo ainda está abrindo.")
-        val audio = tracks("audio", "Áudio")
-        val subtitles = tracks("subtitles", "Legendas")
-        return buildList {
-            add(MenuRow("Áudio", R.drawable.player_audio, audio.chosen() ?: audio.note, list = audio))
-            sections.firstOrNull { it.key == "language" }?.let { add(MenuRow("Idioma do áudio", R.drawable.player_audio, it.chosen(), list = it)) }
-            add(MenuRow("Legenda", R.drawable.player_tracks, subtitles.chosen() ?: subtitles.note, list = subtitles))
-            appearanceMenu()?.let { add(it) }
-            for (section in sections) when (section.key) {
-                "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
-                "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
+    /** Voz (#2949): the file's audio and the other sources', then the language this play asks for. */
+    private fun voiceSections() = panelSections().filter { it.key in VOICE_SECTIONS }
+
+    /** Legenda on the TV (#2949): the subtitles, their sync and their delay; Aparência is in Opções. */
+    private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }
+
+    /** Legenda on the phone: a menu with every subtitle control and what each is now. */
+    private fun subtitleMenu(): List<MenuRow> = buildList {
+        for (section in subtitleSections()) when (section.key) {
+            "subtitles" -> {
+                add(MenuRow(section.title, R.drawable.player_tracks, section.chosen() ?: section.note, list = section))
+                appearanceMenu()?.let { add(it) }
             }
+            "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
+            "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
         }
     }
 
@@ -725,7 +724,8 @@ open class ViewingActivity : Activity() {
             view?.let { playback?.style(it) }
             report()
         }
-        if (shown == null) sections += PanelSection("audio", "Áudio e legendas", note = "O vídeo ainda está abrindo.")
+        if (shown == null) for ((key, title) in listOf("audio" to "Voz", "subtitles" to "Legenda"))
+            sections += PanelSection(key, title, note = "O vídeo ainda está abrindo.")
         if (download == null && !offline) sections += audioLanguages(shown)
         return sections
     }
@@ -3044,6 +3044,7 @@ private const val CONFIRM_AGAIN_MS = 5_000L
 /** The server refuses the play itself: no account, no permission, a login that ended. */
 private val REFUSED = setOf(401, 403, 410)
 /** What a kept source keeps of itself when the server answers again: what was read of its file. */
+private val VOICE_SECTIONS = setOf("audio", "language")
 private val OF_THE_FILE = listOf("url", "torrent", "subtitles", "subtitleFile", "subtitleNeeds", "speechQuery")
 private val OF_THE_TITLE = listOf("title", "details")
 /** Bytes a second that count as a torrent still on its way. */
