@@ -8,7 +8,7 @@ import { ScreenFrame } from './story-screen'
 // The page that failed (#2723), app-only and with no path of its own: it
 // stands over the page she was on, in her shell when she is in it. Her
 // shelves that did not open, with Tentar novamente first, as
-// `views.error` in `index.tsx` draws it.
+// `error-screen.tsx` draws it.
 
 export default {
   title: 'Screens/Erro',

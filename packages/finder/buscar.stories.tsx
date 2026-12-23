@@ -11,7 +11,7 @@ import { searchScope } from './tv-title-search'
 import { TvSearch } from './tv-search'
 
 // Buscar on the TV (#2723, path `/buscar`): the live search the rail's
-// Buscar opens, as the `shelf` view draws it in `index.tsx` for a search
+// Buscar opens, as `explore-screen.tsx` draws it for a search
 // with no filters. The Finder's keyboard on the left, what she typed over
 // it, and the titles that match on the right, each with its menu. Only the
 // TV has this page: the phone searches in Explorar's field (Screens/Explorar).

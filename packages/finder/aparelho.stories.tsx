@@ -10,7 +10,7 @@ import { framed, phone, tv } from './story-rooms'
 
 // Este aparelho on the phone and the TV (#2723): the highest quality it
 // plays, Downloads, and Sair deste aparelho. Missing here: the device's
-// name and its rename, and the Cache automático, which `index.tsx` draws
+// name and its rename, and the Cache automático, which `device-screen.tsx` draws
 // with DeviceName and StorageSettings, both its own and not exported.
 
 export default {
