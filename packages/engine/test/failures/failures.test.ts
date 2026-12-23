@@ -379,7 +379,8 @@ test('a version of no such form, or later than the newest there is, is not said 
     [app, '1105'],
   ] as const)
     await f.ok(setFailureState(id, { state: 'fixed', version }), {}, admin)
-  for (const version of ['zzz', '99999999.999999-aaaaaaaaa', V3, '1106', '9'])
+  const sameSecond = V2.replace(/-.*/, '-fffffffff')
+  for (const version of ['zzz', sameSecond, V3, '1106', '9'])
     expect((await from({ version })).news).toBeNull()
   for (const version of ['zzz', '1107', '1106+z', V2])
     expect((await from({ client: 'phone', version })).news).toBeNull()

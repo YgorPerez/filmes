@@ -1209,6 +1209,19 @@ type Sender = ReportViewers & {
   unknown?: boolean
 }
 
+/** The Conta of a phone's `finder` token; a 503 when the accounts could not be
+ * read, which is not a token of nobody's. */
+async function phoneOwner(token: string) {
+  try {
+    const phone = await authFromEnvironment().oauth?.verifyAccessToken(token)
+    return phone?.scopes.includes(FINDER_SCOPE)
+      ? (phone.extra?.['owner'] as Owner | undefined)
+      : undefined
+  } catch (error) {
+    return error instanceof OAuthError ? undefined : unavailable()
+  }
+}
+
 /** Who asks: a login of the site or of the phone (her `finder` token), or a
  * paired device by its Casa's token (#2930); neither for a visitor. A token of
  * nobody is a refusal: its report would be kept as a stranger's. */
@@ -1216,15 +1229,9 @@ async function senderOf(request: Request) {
   const sent = request.headers.get('authorization')
   if (sent === null) return { ...(await identity(request)), device: undefined }
   const token = /^Bearer ([\w.-]+)$/i.exec(sent)?.[1] ?? ''
-  if (!token.includes('.'))
-    try {
-      const phone = await authFromEnvironment().oauth?.verifyAccessToken(token)
-      if (phone?.scopes.includes(FINDER_SCOPE) && phone.extra?.['owner'])
-        return { owner: phone.extra['owner'] as Owner, device: undefined }
-    } catch (error) {
-      // Not that the token is nobody's: the accounts could not be read.
-      if (!(error instanceof OAuthError)) return unavailable()
-    }
+  const owner = token.includes('.') ? undefined : await phoneOwner(token)
+  if (owner instanceof Response) return owner
+  if (owner) return { owner, device: undefined }
   const device = await reportingDevice(token)
   return device instanceof Response ? device : { owner: null, device }
 }
