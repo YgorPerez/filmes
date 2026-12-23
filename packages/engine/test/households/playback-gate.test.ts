@@ -17,7 +17,12 @@ import {
   tvProfiles,
 } from '../../src/index.ts'
 import { asAdmin, signUp } from '../data/accounts.ts'
-import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
+import {
+  engineUsersDb,
+  onSqlite,
+  useFixture,
+  type Fixture,
+} from '../fixture.ts'
 
 // Reprodução liberada (#2610): only a Casa an admin let play gets sources.
 
@@ -142,7 +147,7 @@ test('the migration lets play the Casas that played before it: a debrid key or a
   const { deviceToken } = await asBruno(f, pairTv(withPosition))
   await f.ok(tvPosition(deviceToken, ['bruno'], 'tt9000301', 1000, [0]))
 
-  unmigrate(f.usersDb)
+  unmigrate(engineUsersDb(f))
 
   expect(await f.ok(playbackGate(withKey))).toBe('open')
   // On the git store the positions are not in the users.sqlite it reads.

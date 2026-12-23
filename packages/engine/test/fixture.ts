@@ -238,8 +238,7 @@ export interface Fixture {
   readonly database: string
   /** The config folder (English TOML). */
   readonly config: string
-  /** users.sqlite as the engine finds it: with the documents on the sqlite
-   * store, beside the database on the git one. */
+  /** users.sqlite, the sqlite store's documents. */
   readonly usersDb: string
   /** The documents of the store this run is on. */
   readonly docs: Documents
@@ -263,6 +262,11 @@ export interface Fixture {
     options?: RunOptions,
   ) => Promise<A>
 }
+
+/** The users.sqlite the engine of `fixture.vars` reads: with the documents on
+ * the sqlite store, beside the database on the git one. */
+export const engineUsersDb = (fixture: Fixture) =>
+  onSqlite ? fixture.usersDb : join(fixture.root, 'filmes-users.sqlite')
 
 /** A copy of the built fixture for the current test. */
 export function useFixture(): Fixture {
@@ -293,7 +297,7 @@ const fixtureVars = (root: string) => {
   const data = join(root, 'data')
   const database = join(root, 'filmes.sqlite')
   const config = join(root, 'config')
-  const usersDb = join(root, onSqlite ? 'users.sqlite' : 'filmes-users.sqlite')
+  const usersDb = join(root, 'users.sqlite')
   const vars: Vars = {
     ...(onSqlite && {
       FILMES_DATA_STORE: 'sqlite',
