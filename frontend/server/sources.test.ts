@@ -1160,6 +1160,29 @@ test('A page that converts HEVC takes a German file in it, behind one it plays a
   expect(hevc && playsAsItIs(hevc, page.capabilities)).toBe(false)
 })
 
+test('A page that converts HDR takes a German file in HDR10, and never one that names only Dolby Vision or runs in 2160p (#3138)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '4k', title: 'Film 2160p HDR10 🇩🇪 x265 👤 80', file: 'uhd.mkv' },
+    { name: '1080p', title: 'Film DV 🇩🇪 x265 AAC 👤 70', file: 'dv.mkv' },
+    { name: '1080p', title: 'Film DV HDR10 🇩🇪 x265 👤 60', file: 'hdr.mkv' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: {
+      video: ['H.264'],
+      repackage: ['mkv'],
+      convertVideo: ['HEVC', 'HDR'],
+    },
+  }
+  expect((await ranking(streams, page)).slice(0, 2)).toEqual([
+    'hdr.mkv',
+    'english.mp4',
+  ])
+})
+
 test('A page that plays the converted version takes a German link in any codec ahead of English, behind one it plays as it is (#2879)', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
