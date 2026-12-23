@@ -21,7 +21,7 @@ export function filterPage(
   screen: ShelfScreen,
   search: EditedSearch,
 ) {
-  const { back, discoverFilms, setScreen } = app
+  const { back, discoverFilms, posters, setScreen } = app
   const { profiles } = screen
   const { primary } = shelfPlay(app, screen)
   const applied = titleFilters(search.filters, search.query)
@@ -50,7 +50,18 @@ export function filterPage(
       quick={search.results.chrome?.quick}
       open={(facet, last) => withDraft({ facet, draft: { ...draft, last } })}
       back={back}
-      apply={() => discoverFilms(screen, draft.filters, false, true)}
+      posters={{
+        room: posters.room,
+        size: posters.size,
+        choose: posters.choose,
+      }}
+      // Only the size of the posters changed: back to them, where she was.
+      apply={() =>
+        search.straight &&
+        JSON.stringify(draft.filters) === JSON.stringify(applied)
+          ? back()
+          : discoverFilms(screen, draft.filters, false, true)
+      }
     />
   )
 }

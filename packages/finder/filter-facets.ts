@@ -132,13 +132,17 @@ export const QUICK_FACETS: Readonly<Record<QuickChipId, string>> = {
   seen: 'visto',
 }
 
+/** The order's facet, which Ordenar opens with the size of the posters
+ * (#2942): no row of Filtros. */
+export const SORT_FACET = 'ordem'
+
 const MAIN_KEYS: readonly string[] = MAIN_GROUPS.map(
   (group) => GALLERY_PARAMS[group].include,
 )
 
 /** Filtros' first screen (#2969): the row's quick chips over the draft, the
  * facets open as chips, and the others, a row each, with how many filters
- * are on there. A facet Rápidos has is no row. */
+ * are on there. A facet Rápidos has is no row, nor is the order. */
 export function firstScreen(
   groups: readonly Group[],
   filters: Filters,
@@ -159,6 +163,7 @@ export function firstScreen(
   )
   const above = new Set([
     ...MAIN_KEYS,
+    SORT_FACET,
     ...quick.map((chip) => QUICK_FACETS[chip.id]),
   ])
   return {

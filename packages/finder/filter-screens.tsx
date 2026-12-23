@@ -15,6 +15,7 @@ import {
   facetValues,
   firstScreen,
   QUICK_FACETS,
+  SORT_FACET,
   toggleRow,
   type FacetRow,
   type FacetValue,
@@ -37,6 +38,13 @@ import { pageFrame } from './page-frame'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { Text as Words } from './ui/text'
 import { Separator } from './ui/separator'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import {
+  posterChoices,
+  posterSizeOf,
+  type PosterRoom,
+  type PosterSize,
+} from './poster-size'
 
 // The filters on the phone and the TV (#2770, spec #2709 D7): two full
 // screens, each a route of its own over Explorar (`/explorar/filtros` and
@@ -64,6 +72,12 @@ export type FilterScreenProps = {
   /** A filter the count leaves out is on: the most it can be. */
   upTo?: boolean
   context: ValueContext
+  /** The size of Explorar's posters on this device, under the order. */
+  posters?: {
+    room: PosterRoom
+    size: PosterSize
+    choose: (size: PosterSize) => void
+  }
   change: (filters: Filters, found?: readonly Option[]) => void
   /** Opens a facet; `from`, what the TV's focus comes back to. */
   open: (facet: string, from: string) => void
@@ -94,7 +108,9 @@ export function FilterScreen(props: FilterScreenProps) {
           </Choice>
         )}
         <Text accessibilityRole="header" className={heading}>
-          {group?.title ?? WORDS.title}
+          {group?.key === SORT_FACET
+            ? EXPLORE_WORDS.display
+            : (group?.title ?? WORDS.title)}
         </Text>
       </View>
       <ScrollView
@@ -108,12 +124,14 @@ export function FilterScreen(props: FilterScreenProps) {
         contentContainerStyle={{
           padding: television ? theme.spacing.gutterWide : theme.spacing.gutter,
           paddingTop: television ? 24 : 16,
-          gap: group ? 16 : theme.spacing.section,
+          gap: group && group.key !== SORT_FACET ? 16 : theme.spacing.section,
           maxWidth: television ? 960 : undefined,
         }}
       >
         <PageFrameContext value={frame}>
-          {group ? (
+          {group?.key === SORT_FACET ? (
+            <DisplayPage {...props} group={group} />
+          ) : group ? (
             <FacetPage {...props} group={group} />
           ) : (
             <Facets {...props} />
@@ -371,6 +389,56 @@ function ValueChips({
         </Button>
       ))}
     </View>
+  )
+}
+
+/** "Ordenar e exibir" (#2942): the order, which waits for Ver N títulos as
+ * any filter, and the size of the posters, which changes at once. */
+function DisplayPage({
+  group,
+  draft,
+  television,
+  posters,
+  change,
+}: FilterScreenProps & { group: Group }) {
+  return (
+    <>
+      <View className="gap-2">
+        <SectionHead title={group.title} />
+        <ValueChips
+          values={facetValues(group, draft.filters)}
+          press={(value) => change(chooseValue(group, draft.filters, value))}
+          first={television}
+        />
+      </View>
+      {posters && (
+        <View className="gap-2">
+          <SectionHead title={EXPLORE_WORDS.perLine} />
+          <ToggleGroup
+            type="single"
+            size="seat"
+            value={posters.size}
+            onValueChange={(size) => size && posters.choose(posterSizeOf(size))}
+          >
+            {posterChoices(posters.room).map(({ value, label }) => {
+              const on = value === posters.size
+              return (
+                <ToggleGroupItem
+                  key={value}
+                  value={value}
+                  accessibilityLabel={
+                    `${label}, ${EXPLORE_WORDS.perLine}` +
+                    (on ? ', ligado' : '')
+                  }
+                >
+                  <Words>{(on ? '✓ ' : '') + label}</Words>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </View>
+      )}
+    </>
   )
 }
 

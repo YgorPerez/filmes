@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { TitleCard } from './cinema'
-import { ExploreChips, FiltersChip } from './explore-chips'
+import { DisplayChip, ExploreChips, FiltersChip } from './explore-chips'
 import {
   EXPLORE_HIGHLIGHTS,
   exploreChrome,
@@ -15,13 +15,14 @@ import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { SearchField } from './search-field'
 import { TitleSearch } from './title-search'
-import { catalogLayout, pageWidth } from './viewport'
+import type { PosterSize } from './poster-size'
+import { pageWidth, posterGrid } from './viewport'
 import { useViewport } from './viewport-root'
 
 // Explorar on the phone and the TV (#2716, spec #2709 D5): two rows over
-// the cards, as `explore-screen.tsx` lays them out. The search with Filtros and the
-// quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
-// the Destaques, the quick filters, Ordenar and what is on. Lançamentos
+// the cards, as `explore-screen.tsx` lays them out. The search with Filtros,
+// Ordenar (#2942) and the quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
+// the Destaques, the quick filters and what is on. Lançamentos
 // and Chegou show the Destaque on, with no filter of the Galeria. In her shell, on
 // the Explorar tab (#2723). On the TV, the search is a button until she
 // searches; then it is the field with Buscar beside it.
@@ -59,9 +60,11 @@ const openFacet = (key: string) => {
 function Explore({
   filters,
   television,
+  size = 'medium',
 }: {
   filters: Filters
   television: boolean
+  size?: PosterSize
 }) {
   const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
@@ -70,7 +73,11 @@ function Explore({
   })
   const query = filters.q ?? ''
   const { width } = useViewport()
-  const { cardWidth } = catalogLayout(pageWidth(width, television), television)
+  const { cardWidth, posters } = posterGrid(
+    pageWidth(width, television),
+    television,
+    size,
+  )
   return (
     <ScreenFrame television={television} tab="explore" layout="wide">
       <View className="flex-row items-center gap-2">
@@ -83,7 +90,13 @@ function Explore({
             {(field) => (
               <>
                 <View className="flex-1">
-                  <SearchField field={field} television={television} />
+                  <SearchField
+                    field={
+                      television ? field : { ...field, placeholder: 'Buscar' }
+                    }
+                    television={television}
+                    level
+                  />
                 </View>
                 {television && (
                   <Choice onPress={press}>
@@ -95,9 +108,16 @@ function Explore({
           </TitleSearch>
         )}
         <FiltersChip filters={filters} onPress={press} />
+        <DisplayChip
+          sort={chrome.sort}
+          television={television}
+          onPress={() => openFacet('ordem')}
+        />
         {!highlight && (
           <Choice quiet compact={!television} onPress={press}>
-            <Text className={link}>{EXPLORE_WORDS.rate}</Text>
+            <Text className={link}>
+              {television ? EXPLORE_WORDS.rate : '★'}
+            </Text>
           </Choice>
         )}
       </View>
@@ -112,7 +132,7 @@ function Explore({
       <View className="flex-row flex-wrap gap-3">
         {FILMS.map((film) => (
           <View key={film.id} style={{ width: cardWidth }}>
-            <TitleCard film={film} />
+            <TitleCard film={film} caption={!posters} lettering />
           </View>
         ))}
       </View>
@@ -127,6 +147,28 @@ const ARRIVALS = { destaque: 'chegou' }
 export const Phone = {
   ...phone,
   render: () => <Explore filters={FILTERED} television={false} />,
+}
+
+/** Four to a line are posters alone (#2942). */
+export const PhoneSmallPosters = {
+  ...phone,
+  render: () => <Explore filters={{}} television={false} size="small" />,
+}
+
+/** Ordenar stands beside Filtros, whatever the chips do, and opens the
+ * order with the size of the posters (#2942). */
+export const PhoneOrder = {
+  ...phone,
+  render: () => <Explore filters={FILTERED} television={false} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    opened = undefined
+    const order = canvas.getByLabelText('Ordenar e exibir: Nota do IMDb')
+    const { left, right, height } = order.getBoundingClientRect()
+    if (left < 0 || right > window.innerWidth || height < 44)
+      throw new Error('Ordenar is cut or too small')
+    await userEvent.click(order)
+    if (opened !== 'ordem') throw new Error('Ordenar did not open the order')
+  },
 }
 
 export const TV = {
@@ -160,7 +202,10 @@ export const TVArrivals = {
 }
 
 type Play = {
-  canvas: { getByText: (text: RegExp) => HTMLElement }
+  canvas: {
+    getByText: (text: RegExp) => HTMLElement
+    getByLabelText: (text: string) => HTMLElement
+  }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
 

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-/** A Nota on the 1 to 10 scale, as Brazil writes it ("8,3"). */
+/** The IMDb's note, which stays out of 10 ("8,3"). A Pessoa's Nota is `Stars`. */
 export function formatNota(n: number): string {
   return n.toLocaleString('pt-BR', {
     minimumFractionDigits: 1,

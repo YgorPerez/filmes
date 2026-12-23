@@ -61,7 +61,10 @@ export function CardMenu({ label, children, ...menu }: CardMenuProps) {
       </div>
       {/* Over the card, which is a link: a poster's room, then the ⋯ as tall as the caption, clear of the picture. Its
           dots end where the poster does, and the target runs on into the gap before the next card. */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-end">
+      <div
+        data-card-menu=""
+        className="pointer-events-none absolute inset-0 flex flex-col items-end"
+      >
         <span className="aspect-[2/3] w-full shrink-0" />
         <button
           ref={dots}

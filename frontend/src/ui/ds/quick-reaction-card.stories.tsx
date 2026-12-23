@@ -25,7 +25,7 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The film's question, its spine and the ten cells of the scale. */
+/** The film's question, its spine and the scale's five stars. */
 export const Film: Story = {
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('img', {
@@ -33,7 +33,7 @@ export const Film: Story = {
     })
     await expect(card).toHaveAttribute('viewBox', '0 0 1200 630')
     await expect(card.querySelectorAll('rect[rx="6"]')).toHaveLength(1)
-    await expect(card.querySelectorAll('rect[rx="8"]')).toHaveLength(10)
+    await expect(card.querySelectorAll('g[fill="none"] path')).toHaveLength(5)
   },
 }
 

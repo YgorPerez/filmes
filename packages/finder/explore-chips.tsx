@@ -24,14 +24,15 @@ import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 // Explorar's chip row on the phone and the TV (#2154, map #2146; #2716,
 // spec #2709 D5): the same row the web draws, in `EXPLORE_ROW`'s order,
 // from the chrome the server sends with the cards: the kind, the
-// Destaques (Lançamentos, then the shelves), the quick filters, Ordenar
-// and the chips of what is on. A facet chip (Gênero, Década, Nota mínima,
-// Onde assistir, Já vi, Ordenar) opens that facet's full screen, as
+// Destaques (Lançamentos, then the shelves), the quick filters and the
+// chips of what is on. A facet chip (Gênero, Década, Nota mínima,
+// Onde assistir, Já vi) opens that facet's full screen, as
 // Filtros opens the facets (#2770, spec #2709 D7), and Back from it comes
 // back here; a kind, a Destaque or a removable chip applies its query at
 // once. Every chip is a seat (DESIGN.md), and the row scrolls sideways: under
 // the finger on the phone, with the focus on the TV, as Início's rows do
-// (#2807). Filtros sits beside the search (`FiltersChip`).
+// (#2807). Filtros and Ordenar sit beside the search (`FiltersChip`,
+// `DisplayChip`).
 
 /** The app's filters for a query the chrome gives: the same fields as the
  * web's address, and the group the screen keeps (Assistir com). */
@@ -80,10 +81,6 @@ export function Seat({
   )
 }
 
-/** The facet a chip of the row opens (#2770). */
-const facetOf = (id: keyof typeof QUICK_FACETS | 'sort') =>
-  id === 'sort' ? 'ordem' : QUICK_FACETS[id]
-
 export function ExploreChips({
   chrome,
   filters,
@@ -121,9 +118,7 @@ export function ExploreChips({
     (item) => item.on,
   )
   const start =
-    ([...chrome.quick.map(({ id }) => id), 'sort'] as const).find(
-      (id) => facetOf(id) === returned,
-    ) ??
+    chrome.quick.find(({ id }) => QUICK_FACETS[id] === returned)?.id ??
     highlight ??
     (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
   const reveal = (x: number) =>
@@ -149,12 +144,7 @@ export function ExploreChips({
     </View>
   )
   // A facet chip opens its facet's full screen (#2770), the values there.
-  const facets = [
-    ...chrome.quick,
-    ...(chrome.sort
-      ? [{ id: 'sort' as const, text: chrome.sort.text, on: false }]
-      : []),
-  ].map((chip) => (
+  const facets = chrome.quick.map((chip) => (
     <Seat
       key={chip.id}
       preferred={chip.id === start}
@@ -164,7 +154,7 @@ export function ExploreChips({
           : undefined
       }
       selected={chip.on}
-      onPress={() => facet(facetOf(chip.id))}
+      onPress={() => facet(QUICK_FACETS[chip.id])}
       label={chip.text}
     >
       {chip.text} ›
@@ -179,8 +169,7 @@ export function ExploreChips({
     shelves: chrome.shelves.map((item) =>
       choice(item, () => go(item.next, item.key)),
     ),
-    quick: facets.filter((_, i) => i < chrome.quick.length),
-    sort: facets.filter((_, i) => i >= chrome.quick.length),
+    quick: facets,
     active: chrome.active.map((chip) => (
       <Seat
         key={chip.key}
@@ -261,6 +250,35 @@ export function FiltersChip({
     >
       {EXPLORE_WORDS.filters}
       {on > 0 ? ' · ' + on : ''}
+    </Seat>
+  )
+}
+
+/** Ordenar, beside Filtros (#2942): two arrows on the phone, the order on
+ * beside them on the TV. It opens "Ordenar e exibir". None where the list
+ * has an order of its own (a group, a Destaque like Lançamentos). */
+export function DisplayChip({
+  sort,
+  television,
+  preferred = false,
+  onPress,
+}: {
+  sort: ExploreChrome['sort']
+  television: boolean
+  /** The TV's focus lands here: she is back from it. */
+  preferred?: boolean
+  onPress: () => void
+}) {
+  if (!sort) return null
+  const on = sort.choices.find((choice) => choice.on)
+  return (
+    <Seat
+      selected={!!on && on !== sort.choices[0]}
+      label={EXPLORE_WORDS.displayNow(sort.short)}
+      preferred={preferred}
+      onPress={onPress}
+    >
+      ↑↓{television ? ' ' + sort.short : ''}
     </Seat>
   )
 }

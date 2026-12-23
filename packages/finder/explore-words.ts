@@ -56,7 +56,12 @@ export const EXPLORE_WORDS = {
   services: 'Onde assistir',
   justWatch: 'dados: JustWatch',
   sort: 'Ordem',
-  /** The button in the filter row (#1543): the order on. */
+  /** The button beside Filtros (#2942) and what it opens: the order, then
+   * the size of the posters. */
+  display: 'Ordenar e exibir',
+  displayNow: (order: string) => `Ordenar e exibir: ${order}`,
+  perLine: 'Pôsteres por linha',
+  /** The order on, for the apps that still draw it in the row (#1543). */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
   /** Filtros' first section: the row's quick filters (#2969). */

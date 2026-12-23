@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard, MarkedCards } from './home'
@@ -26,11 +26,17 @@ import { SHELF_PAGE } from './session-actions'
 import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { GALLERY_SIZES, GalleryPoster, QuickMenu, type Choice } from './gallery'
+import { usePosterImage } from './poster-grid'
+import { GalleryPoster, QuickMenu, type Choice } from './gallery'
 import { TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
-import { ExploreHeader, HighlightChips, KindChips } from './explore-header'
+import {
+  DisplayButton,
+  ExploreHeader,
+  HighlightChips,
+  KindChips,
+} from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
@@ -151,10 +157,8 @@ const RELEASES = {
     now: 'Nada nos cinemas agora.',
     coming: 'Nada estreando nos próximos meses.',
   },
-  /** The Ordenar button (#1543). */
+  /** Ordenar's choices (#1543). */
   sort: {
-    label: 'Ordenar',
-    by: (order: string) => `Ordenar: ${order}`,
     popularidade: 'Popularidade',
     data: 'Data',
     nota: 'Nota prevista',
@@ -385,7 +389,7 @@ function OwnerFilters({
 const ORDERS = ['popularidade', 'data', 'nota'] as const
 const VISITOR_ORDERS = ['popularidade', 'data'] as const
 
-function ReleasesOrder({
+function ReleasesDisplay({
   search,
   go,
   orders,
@@ -396,10 +400,7 @@ function ReleasesOrder({
 }) {
   const order = search.ordem ?? 'popularidade'
   return (
-    <QuickMenu
-      name={RELEASES.sort.label}
-      single
-      words={RELEASES.sort.by(RELEASES.sort[order])}
+    <DisplayButton
       choices={orders.map((value) => ({
         key: value,
         label: RELEASES.sort[value],
@@ -423,14 +424,14 @@ function ReleasesOrder({
 // popular, and the original title under the title when it differs, and the search matches either title.
 // A film the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
-// sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
+// sections, the filter row of #1543, with the order in Ordenar beside the search (#2942); a line says how many films outside the
 // Catálogo a filter about her left out.
 
 type Section = 'now' | 'coming'
 
-/** The same width as the Galeria's cards, for the `srcset`. */
-const GRID =
-  'relative grid grid-cols-2 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+function OutsideCard(props: ComponentProps<typeof FinderCard>) {
+  return <FinderCard {...props} sizes={usePosterImage()} />
+}
 
 function releaseItem(
   item: ReleasesPage['items'][number],
@@ -453,14 +454,13 @@ function releaseItem(
   // Out of the Catálogo: the same card, with no link (#2718).
   const card = (
     <>
-      <FinderCard
+      <OutsideCard
         film={{
           id: String(item.tmdbId),
           title: item.title,
           poster: item.poster,
         }}
         priority={first}
-        sizes={GALLERY_SIZES}
         release={{ date, originalTitle: item.originalTitle }}
       />
       <span className="sr-only">
@@ -507,7 +507,7 @@ function ReleaseSection({
       {items.length === 0 ? (
         <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
       ) : (
-        <ul className={GRID}>
+        <ul className="poster-grid relative">
           {items.map((item, i) =>
             releaseItem(item, year, i + 1, section === 'now' && i < 3),
           )}
@@ -636,7 +636,7 @@ function FilteredEmpty({
 
 /** The Lançamentos as a Destaque of Explorar (#2715): under its header,
  * the box searching their titles, the kinds leading to the Galeria, the
- * Destaques with Lançamentos on, their filters and Ordenar; then Nos
+ * Destaques with Lançamentos on and their filters, Ordenar beside the box; then Nos
  * cinemas and Chegando. */
 export function Releases({
   page,
@@ -659,18 +659,25 @@ export function Releases({
     <>
       <ExploreHeader
         search={
-          <search className="min-w-0 flex-1">
-            <TextField
-              type="search"
-              label={RELEASES.search}
-              hideLabel
-              placeholder={RELEASES.placeholder}
-              icon="search"
-              autoComplete="off"
-              value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
+          <>
+            <search className="min-w-0 flex-1">
+              <TextField
+                type="search"
+                label={RELEASES.search}
+                hideLabel
+                placeholder={RELEASES.placeholder}
+                icon="search"
+                autoComplete="off"
+                value={query}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+              />
+            </search>
+            <ReleasesDisplay
+              search={search}
+              go={onSearch}
+              orders={visitor ? VISITOR_ORDERS : ORDERS}
             />
-          </search>
+          </>
         }
         row={{
           kinds: <KindChips none />,
@@ -683,13 +690,6 @@ export function Releases({
               search={search}
               go={onSearch}
               visitor={visitor}
-            />
-          ),
-          sort: (
-            <ReleasesOrder
-              search={search}
-              go={onSearch}
-              orders={visitor ? VISITOR_ORDERS : ORDERS}
             />
           ),
         }}
@@ -781,7 +781,7 @@ export function ProfileShelf({
     <Shelf
       films={films}
       grid={(films, render) => (
-        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <ol className="poster-grid">
           {films.map((f, i) => (
             <li key={f.id}>{render(f, i)}</li>
           ))}

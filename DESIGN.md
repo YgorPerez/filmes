@@ -344,7 +344,7 @@ O que precisa de resposta antes de a página seguir, sobre o mesmo Dialog da fol
 
 ### Popover, menu e combobox: `popover.tsx`, `combobox.tsx`
 
-Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de uma linha, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.
+Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de uma linha, o Ordenar do Explorar, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.
 
 No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/questions.tsx` (#2871): folha embaixo no celular, painel no meio na TV, a resposta que age em cima e a saída segura por último, em texto. O toque fora cancela.
 
@@ -417,6 +417,10 @@ Uma fileira com título de cards que rola de lado, três e um pedaço no celular
 ### Continuar assistindo: `continue-row.tsx`
 
 A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o `CardMenu`, com a ação extra "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
+
+### Grade de pôsteres: `poster-grid`
+
+Toda grade do Explorar usa a classe `poster-grid` (`ui/base.css`) e o `usePosterGrid` de `ui/poster-grid.ts`; o app usa o `posterGrid` de `viewport.ts`. As colunas de cada tamanho vêm de `packages/finder/poster-size.ts`: mude ali e na classe juntos. O `<html>` traz o tamanho (`data-posters`) antes da primeira pintura, então a página e o esqueleto já nascem na grade certa. Com 4 por linha no celular, a classe esconde a legenda (`data-card-caption`) e só mostra o ⋯ (`data-card-menu`) com o foco do teclado; o toque longo abre a mesma folha. No app, o `CardMenu` recebe `dots={false}`.
 
 ### Mais da lista: `virtual-grid.tsx`
 

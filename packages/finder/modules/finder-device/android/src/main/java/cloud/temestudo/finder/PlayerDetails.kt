@@ -7,17 +7,16 @@ import org.json.JSONObject
 
 private val portuguese = Locale.forLanguageTag("pt-BR")
 
-/** A Nota of 1 to 10 in stars, to the nearest half: "8,6" is "4,5". */
+/** A Nota of 1 to 10 in stars, to the nearest half: "8,6" is "4,5 de 5 estrelas". */
 private fun stars(text: String): String {
-    val rating = text.replace(',', '.').toDoubleOrNull() ?: return text
-    val halves = Math.round(rating).coerceIn(1, 10)
-    return "${halves / 2}" + if (halves % 2 == 1L) ",5" else ""
+    val rating = text.replace(',', '.').toDoubleOrNull() ?: return "$text de 5 estrelas"
+    return starsLabel(Math.round(rating).coerceIn(1, 10).toInt())
 }
 
 /** Her Nota, else her Nota prevista, as "9" (#2050). */
 internal data class Score(val predicted: Boolean, val text: String) {
     /** As the pause screen and Detalhes say it, in stars (#2939, `stars.ts`): "Sua nota: 4,5 de 5 estrelas". */
-    val line get() = (if (predicted) "Nota prevista: " else "Sua nota: ") + stars(text) + " de 5 estrelas"
+    val line get() = (if (predicted) "Nota prevista: " else "Sua nota: ") + stars(text)
 }
 
 /**

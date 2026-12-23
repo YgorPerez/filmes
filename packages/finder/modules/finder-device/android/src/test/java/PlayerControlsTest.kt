@@ -180,6 +180,42 @@ class PlayerControlsTest {
         assertFalse(controls.panel.isOpen)
     }
 
+    @Test fun leftLowersTheSubtitleHeightAndOnlyLeavesTheSubmenuFromAnOrdinaryRow() {
+        val controls = controls(true)
+        controls.update(0, 60000, playing = true, active = true)
+        var look = SubtitleAppearance(position = "7%")
+        controls.openMenu("Opções", "Aparência da legenda") { listOf(appearanceRow(look, false, {}) { look = it }) }
+        shadowOf(Looper.getMainLooper()).idle()
+        val slider = controls.panel.allViews.filterIsInstance<SeekBar>().single()
+        assertTrue(slider.requestFocus())
+        controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals("6%", look.position)
+        controls.key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("7%", look.position)
+        // At the lowest height, ← does nothing.
+        repeat(4) { controls.key(KeyEvent.KEYCODE_DPAD_LEFT) }
+        assertEquals("5%", look.position)
+        assertSame(slider, controls.panel.findFocus())
+        assertTrue(controls.button("✓  Personalizada").requestFocus())
+        controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSame(controls.row("Aparência da legenda"), controls.panel.findFocus())
+    }
+
+    @Test fun leftGoesFromPlusToMinusAndStopsThere() {
+        val controls = controls(true)
+        controls.update(0, 60000, playing = true, active = true)
+        val stepper = PanelStepper("0,0 s", "−", "+", {}, {})
+        controls.openMenu("Opções", "Atraso") {
+            listOf(MenuRow("Atraso", R.drawable.player_text_size, list = PanelSection("delay", "Atraso da legenda", stepper = stepper)))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(controls.button("+").requestFocus())
+        repeat(2) {
+            controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertSame(controls.button("−"), controls.panel.findFocus())
+        }
+    }
+
     @Test fun theDpadReachesEveryRowOfOpcoesAndStaysInThePanel() {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)

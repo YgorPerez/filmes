@@ -638,14 +638,13 @@ export function highlightChoices(
 
 /** The parts of Explorar's chip row, in the order every client draws
  * them (#2715, spec #2709 D5): the kind, the Destaques of their own
- * (Lançamentos, Chegou), the shelves, the quick filters, Ordenar and the
- * chips of what is on. */
+ * (Lançamentos, Chegou), the shelves, the quick filters and the chips of
+ * what is on. Ordenar is beside Filtros, over the row (#2942). */
 export const EXPLORE_ROW = [
   'kinds',
   'highlights',
   'shelves',
   'quick',
-  'sort',
   'active',
 ] as const
 export type ExploreRowPart = (typeof EXPLORE_ROW)[number]

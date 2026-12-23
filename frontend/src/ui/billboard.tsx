@@ -2864,7 +2864,7 @@ const FILMS: readonly ExampleFilm[] = [
       {
         person: 'Iara',
         strength: 'strong',
-        text: 'deu 10 de 10 a As Horas Lentas (2021), também de Helena Prado',
+        text: 'deu 5 estrelas a As Horas Lentas (2021), também de Helena Prado',
         source: 'Letterboxd da Iara',
       },
       {
@@ -2894,7 +2894,7 @@ const FILMS: readonly ExampleFilm[] = [
       {
         person: 'Iara',
         strength: 'moderate',
-        text: 'deu 9 de 10 a Pequenos Milagres (2014); das 500 pessoas que deram 8 ou mais a ele, 62% fizeram o mesmo com este',
+        text: 'deu 4,5 estrelas a Pequenos Milagres (2014); das 500 pessoas que deram 4 estrelas ou mais a ele, 62% fizeram o mesmo com este',
         source: 'MovieLens',
       },
     ],
@@ -2912,7 +2912,7 @@ const FILMS: readonly ExampleFilm[] = [
       {
         person: 'Teo',
         strength: 'strong',
-        text: 'deu 9 de 10 a Cais (2015), da mesma série',
+        text: 'deu 4,5 estrelas a Cais (2015), da mesma série',
         source: 'Trakt do Teo',
       },
     ],

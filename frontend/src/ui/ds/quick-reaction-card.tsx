@@ -1,8 +1,9 @@
-import { CONDENSED, fontOf, wrapText } from './card-text'
+import { CONDENSED, wrapText } from './card-text'
+import { StarShape } from './icons'
 import { CardLine, CardPoster, LinkCard } from './link-card'
 
 // The Como foi link's preview (#1998, map #1993): "Como foi A Chegada?" beside the film's poster, with "Dá a nota
-// em 1 toque" over the 1 to 10 scale she taps on the page. The film alone: never her name, her Nota or the Session,
+// em 1 toque" over the five stars she taps on the page. The film alone: never her name, her Nota or the Session,
 // because the card's address carries no key and anyone may draw it.
 
 /** The poster, 2:3, on the card's left. */
@@ -15,10 +16,10 @@ const TITLE_SIZE = 76
 const TITLE_LINES = 3
 const LINE_HEIGHT = 84
 
-/** The scale's ten cells, as wide as the words. */
-const CELLS = 10
-const CELL_GAP = 8
-const CELL = (WIDTH - CELL_GAP * (CELLS - 1)) / CELLS
+/** The scale's stars. */
+const STARS = [0, 1, 2, 3, 4]
+const STAR = 88
+const STAR_GAP = 24
 
 export function QuickReactionCard({
   title,
@@ -62,38 +63,25 @@ export function QuickReactionCard({
   )
 }
 
-/** The 1 to 10 the page asks for, drawn as its cells. */
+/** The five empty stars the page asks for. */
 function Scale({ y }: { y: number }) {
+  const scale = STAR / 18
   return (
-    <g>
-      {Array.from({ length: CELLS }, (_, i) => i + 1).map((n) => {
-        const x = LEFT + (n - 1) * (CELL + CELL_GAP)
-        return (
-          <g key={n}>
-            <rect
-              x={x}
-              y={y}
-              width={CELL}
-              height={CELL}
-              rx={8}
-              fill="var(--color-sunken)"
-              stroke="var(--color-line)"
-              strokeWidth={2}
-            />
-            <text
-              x={x + CELL / 2}
-              y={y + CELL / 2 + 12}
-              textAnchor="middle"
-              {...fontOf(CONDENSED)}
-              fontWeight={800}
-              fontSize={32}
-              fill="var(--color-fg)"
-            >
-              {n}
-            </text>
-          </g>
-        )
-      })}
+    <g
+      fill="none"
+      stroke="var(--color-line-strong)"
+      strokeWidth={1.5}
+      strokeLinejoin="round"
+    >
+      {STARS.map((n) => (
+        // The star starts 3 in and 3 down its box of 24.
+        <g
+          key={n}
+          transform={`translate(${LEFT + n * (STAR + STAR_GAP) - 3 * scale} ${y - 3 * scale}) scale(${scale})`}
+        >
+          <StarShape />
+        </g>
+      ))}
     </g>
   )
 }

@@ -441,8 +441,12 @@ O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, a
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:
-O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos filtros estão ligados no botão Filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi. A fileira de chips tem uma ordem só, a de `EXPLORE_ROW`: tipo, Destaques, filtros rápidos, Ordenar e o que está ligado (#2715).
+O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos filtros estão ligados no botão Filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi. A fileira de chips tem uma ordem só, a de `EXPLORE_ROW`: tipo, Destaques, filtros rápidos e o que está ligado (#2715). Ordenar fica fora dela, ao lado de Filtros, e guarda também o Tamanho dos pôsteres (#2942).
 _Evitar_: toolbar, cabeçalho de filtros
+
+**Tamanho dos pôsteres** [poster size, `PosterSize`]:
+Quão grandes são os pôsteres das grades de Explorar, grande, médio ou pequeno, guardado em cada aparelho (#2942). Na tela é dito por quantos cabem numa linha ali: no celular, 2, 3 ou 4.
+_Evitar_: densidade, zoom, colunas
 
 **Destaque** [highlight, `ExploreHighlight`; as prateleiras, `shelves`]:
 Um chip dos Destaques do Explorar: uma prateleira editorial da Galeria (um prêmio, uma lista curada, os 250 de maior nota, #658), que é um filtro, ou uma lista à parte que aparece embaixo do mesmo cabeçalho, Lançamentos ou Chegou (`destaque=lancamentos`, `destaque=chegou`, #2715).

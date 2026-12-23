@@ -20,6 +20,32 @@ export const Phone = {
   render: () => <Filtros television={false} start={GENRES} />,
 }
 
+const ORDER: FilterNavigation = { level: 'facet', facet: 'ordem' }
+
+type Play = {
+  canvas: { getByLabelText: (text: string) => HTMLElement }
+  userEvent: { click: (element: HTMLElement) => Promise<void> }
+}
+
+/** Ordenar e exibir (#2942): one order on, and under it the size of the
+ * posters, which starts at three to a line. */
+export const PhoneOrder = {
+  ...phone,
+  render: () => <Filtros television={false} start={ORDER} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(canvas.getByLabelText('Mais novos'))
+    canvas.getByLabelText('Mais novos, incluído')
+    canvas.getByLabelText('3, Pôsteres por linha, ligado')
+    await userEvent.click(canvas.getByLabelText('4, Pôsteres por linha'))
+    canvas.getByLabelText('4, Pôsteres por linha, ligado')
+  },
+}
+
+export const TVOrder = {
+  ...tv,
+  render: () => <Filtros television start={ORDER} />,
+}
+
 export const TV = {
   ...tv,
   render: () => <Filtros television start={GENRES} />,
