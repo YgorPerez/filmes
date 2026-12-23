@@ -1127,7 +1127,7 @@ export const SESSION_EDIT = {
   title: 'Editar o pedido',
   label: 'Editar o pedido da Sessão',
   lead: 'Os filmes que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
-  /** In the head's ⋯ menu of an open Session. */
+  /** Beside what an open Session asked, on its Cartaz (#2957). */
   menu: 'Editar pedido',
   /** Come from the Cartaz's acrescentar with a list filter (#1221). */
   filled: (words: readonly string[]) =>

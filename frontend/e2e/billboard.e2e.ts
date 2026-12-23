@@ -19,7 +19,6 @@ import {
   expect,
   loginAsBruno,
   openFilmRow,
-  openSessionMenu,
   reactHydrated,
   toStep,
   notice,
@@ -564,15 +563,12 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
   await openSheet(page, 3)
   await closeSheet(page)
   const edit = async () => {
-    await openSessionMenu(page)
     await page.getByRole('link', { name: 'Editar pedido' }).click()
     await expect(page).toHaveURL(path + '/pedido')
   }
   await edit()
   await page.goBack()
   await hydrated(page)
-  // Browser Back can restore the menu that led to Editar pedido.
-  await page.keyboard.press('Escape')
   await openRow(page, 2)
   await expect(swap).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Enviar' }).click()
@@ -606,7 +602,11 @@ test(
     await hydrated(page)
     await snap(page, info, 'cartaz-linhas')
     const film = card(page, 1)
-    await expect(film).toBeInViewport()
+    await expect(film).toBeInViewport({ ratio: 1 })
+    // Editar pedido is in sight, and nowhere else (#2980).
+    await expect(
+      page.getByRole('link', { name: 'Editar pedido' }),
+    ).toBeInViewport()
     // At least four films fit on one phone screen, closed.
     const boxes = await Promise.all(
       [1, 4].map((n) => card(page, n).boundingBox()),

@@ -29,6 +29,7 @@ import {
   type TitleKind,
   BILLBOARD,
   CHOSEN,
+  SESSION_EDIT,
   titleKind,
   rowFacts,
 } from './billboard-lines'
@@ -1985,6 +1986,8 @@ type BillboardProps = {
   /** False when the page put the shelf label above already: the closed
    * Session opens with it, over the tape given back (#346). */
   request?: boolean
+  /** Editar pedido, beside what was asked, for whoever may (#2957). */
+  editPath?: string | null
   /** False when the page put the "?" of the Forças beside its title
    * (#934). */
   legend?: boolean
@@ -2047,7 +2050,7 @@ export function BillboardRequest({
   const items = askedParts(billboard.request)
   const speech = billboard.request.speech
   const note = speech && !repeatsLabel(speech, items) ? speech : null
-  if (items.length === 0 && note === null && after === undefined) return null
+  if (items.length === 0 && note === null) return after || null
   return <ShelfLabel items={items} note={note} after={after} />
 }
 
@@ -2150,6 +2153,7 @@ function BillboardBody({
   unread,
   after,
   request = true,
+  editPath = null,
   legend = true,
   justSent = false,
   since,
@@ -2203,6 +2207,7 @@ function BillboardBody({
         }
         after={after}
         request={request}
+        editPath={editPath}
         legend={legend}
         redone={redone.line}
       />
@@ -2314,6 +2319,7 @@ function PageTop({
   shelf,
   after,
   request,
+  editPath,
   legend,
   redone,
 }: {
@@ -2324,6 +2330,7 @@ function PageTop({
   shelf: ReactNode
   after: ReactNode
   request: boolean
+  editPath: string | null
   legend: boolean
 }) {
   return (
@@ -2335,7 +2342,21 @@ function PageTop({
             Painel's line is in the page's ⋯ (#1533). */}
         {(request || legend) && (
           <div className="flex items-start justify-between gap-md">
-            {request && <BillboardRequest billboard={billboard} />}
+            {request && (
+              <BillboardRequest
+                billboard={billboard}
+                after={
+                  editPath !== null && (
+                    <AppLink
+                      href={editPath}
+                      className={buttonVariants({ variant: 'link' })}
+                    >
+                      {SESSION_EDIT.menu}
+                    </AppLink>
+                  )
+                }
+              />
+            )}
             {legend && (
               <div className="flex shrink-0 items-center gap-sm">
                 <Legend />
