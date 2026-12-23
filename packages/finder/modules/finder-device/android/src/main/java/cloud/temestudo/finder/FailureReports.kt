@@ -47,6 +47,8 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
     fun tell(context: Context, viewers: Viewers, failure: JSONObject): Answer {
         val report = reportOf(context, failure)
         val answer = try {
+            // Her login could not be renewed now. Without it this would pass for a visitor's, past her switch.
+            if (viewers.bearer == null && viewers.login != WaitingFailures.Login.GUEST) throw IOException("No login now")
             if (leave(viewers.bearer, viewers.people)) post(viewers.bearer, viewers.people, report) else Answer.REFUSED
         } catch (_: IOException) {
             Answer.LATER

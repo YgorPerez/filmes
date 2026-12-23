@@ -494,11 +494,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             return@execute
         }
         val login = store.waiting.loginOf(watchers, guest)
-        val bearer = when (login) {
-            WaitingFailures.Login.CASA -> store.deviceToken()?.let(requests::reporter)
-            WaitingFailures.Login.CONTA -> runCatching { account.reporter() }.getOrNull()
-            WaitingFailures.Login.GUEST -> null
-        }
+        val bearer = requests.reporter(guest, watchers, store.deviceToken(), account)
         // The network takes its time apart from the screens' requests.
         failureWorker.execute {
             val report = input.optJSONObject("report")

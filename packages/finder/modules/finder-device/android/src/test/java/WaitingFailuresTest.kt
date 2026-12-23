@@ -114,6 +114,15 @@ class WaitingFailuresTest {
         assertEquals(listOf("media_silent"), codes())
     }
 
+    @Test fun hersWaitsWhenHerLoginCannotBeRenewedInsteadOfLeavingAsAVisitors() {
+        DeviceRecords(app) { key }.write(PERSONAL_SLOT, """{"client":"phone"}""")
+        val hers = Viewers(null, emptyList(), WaitingFailures.Login.CONTA)
+        assertEquals(FailureReports.Answer.LATER, failures().tell(app, hers, JSONObject().put("code", "render")))
+        assertEquals(emptyList<String>(), codes())
+        flush(conta = "conta")
+        assertEquals(listOf<String?>("Bearer conta"), bearers)
+    }
+
     /** A deploy, or the sign-in page of a hotel's network. */
     @Test fun noAnswerIsNotANo() {
         automatic = "<html>"
