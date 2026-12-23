@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { Failure } from '@filmes/engine'
 import type { Proven } from './gate.ts'
 
 /** Where a Falha stands. Each step can be run again from its phase. */
@@ -28,7 +29,7 @@ export type Phase =
 export type Job = {
   failure: number
   report: number
-  client: 'site' | 'phone' | 'tv'
+  client: Failure['client']
   phase: Phase
   branch: string
   /** Runs that started the agent, one that died included. */

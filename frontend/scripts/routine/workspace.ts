@@ -37,14 +37,14 @@ export const run: Execute = async (command, args, options = {}) => {
 }
 
 /** One at a time, in order: this PC has other work. */
-export const inTurn = <A, B>(
+export async function inTurn<A, B>(
   items: readonly A[],
   each: (item: A) => Promise<B>,
-) =>
-  items.reduce<Promise<B[]>>(
-    async (before, item) => [...(await before), await each(item)],
-    Promise.resolve([]),
-  )
+): Promise<B[]> {
+  if (items.length === 0) return []
+  const first = await each(items[0]!)
+  return [first, ...(await inTurn(items.slice(1), each))]
+}
 
 /** The clone as the steps use it. */
 export type Repository = Pick<

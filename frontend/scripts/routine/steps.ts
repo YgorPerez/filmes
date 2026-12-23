@@ -241,8 +241,10 @@ async function investigate(world: World, job: Job): Promise<Next> {
   state.save(job)
   job.base = await workspace.update(job.base ?? undefined)
   await asked(world, 'state', String(job.failure), 'investigating')
-  const given = await caseOf(world, String(job.report))
-  const sandbox = await layerFor(world, job)
+  const [given, sandbox] = await Promise.all([
+    caseOf(world, String(job.report)),
+    layerFor(world, job),
+  ])
   for (let rounds = 0; rounds < ROUNDS; rounds++) {
     if (state.paused) return 'later'
     const next = await round(world, job, given, sandbox)

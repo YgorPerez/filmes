@@ -152,12 +152,14 @@ async function ran(
     ...(env && { env }),
     timeoutMs: 25 * MINUTE,
   })
+  const said = `${ended.output}\n${ended.errors}`.slice(-4000)
+  // Stopped for its time: what it had written is not the whole.
+  if (ended.code === null) return { said, results: [] }
   const written = await runInSandbox(sandbox, {
     cwd,
     command: read,
     timeoutMs: MINUTE,
   })
-  const said = `${ended.output}\n${ended.errors}`.slice(-4000)
   try {
     return { said, results: written.code === 0 ? parse(written.output) : [] }
   } catch {
@@ -219,8 +221,10 @@ export async function prove(
   }
   const kept = changes.filter(({ status }) => status !== 'D')
   const paths = kept.map(({ path }) => path)
-  const before = await at('before', paths.filter(isTest))
-  const after = await at('after', paths)
+  const [before, after] = await Promise.all([
+    at('before', paths.filter(isTest)),
+    at('after', paths),
+  ])
   const gone = changes.filter(({ status }) => status === 'D')
   if (gone.length > 0)
     await runInSandbox(after, {
