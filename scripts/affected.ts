@@ -38,7 +38,7 @@ const TEXT_ONLY = /(\.md$|^docs\/|^\.claude\/)/
 const CONFIG = /^config\//
 /** A test folder, whose files (fixtures, a corpus) are data. */
 const TEST_DATA = /(^|\/)tests?\//
-const FROM_ROOT = /^(\.github\/)?scripts\//
+const FROM_ROOT = /^((\.github\/)?scripts|packages\/extension)\//
 /** What the engine's and the MCP server's tests read outside the import
  * graph: the fixture and the config the engine's fixture is built from
  * (`packages/engine/test/global-setup.ts`). */

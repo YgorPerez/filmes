@@ -49,16 +49,18 @@ function askCache(url: string) {
 }
 
 /** What came of the link of a file that failed (#2926), read only once a
- * report may leave (`allowed`): nothing is read for nobody. */
+ * report may leave (`allowed`): nothing is read for nobody. `address` is
+ * where the page reads it, when that is another name of the same file. */
 export async function testLink(
   url: string,
   allowed: Promise<boolean>,
+  address = url,
 ): Promise<Link | undefined> {
   const { href } = new URL(url, location.href)
   // Asked first: the next file takes this one's place in the cache. The
   // question stays in the browser.
   const said = askCache(href)
   if (!(await allowed)) return undefined
-  const read = await readLink(href)
+  const read = await readLink(new URL(address, href).href)
   return { ...read, cache: await said }
 }

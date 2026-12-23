@@ -375,6 +375,11 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       response,
       false,
     )
+  // The same under the name of a film, or under none, which is how the
+  // extension's reader asks for it (#3116).
+  const link = /^\/no-cors\/((?:audio|dolby)-tracks)\/[^/]+$/.exec(url.pathname)
+  if (link)
+    return serveClip(`/${link[1]}.mkv`, request.headers.range, response, false)
   // The same clip from a site that lets the page play it but not read it.
   if (url.pathname === '/no-cors/dialogue.webm')
     return serveClip('/dialogue.webm', request.headers.range, response, false)

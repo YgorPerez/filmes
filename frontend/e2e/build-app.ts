@@ -8,7 +8,12 @@ const windows = process.platform === 'win32'
 const build = spawn('pnpm', ['build'], {
   stdio: ['ignore', 'inherit', 'inherit'],
   shell: windows,
-  env: { ...process.env, FILMES_SOURCE_MAPS_KEY: SOURCE_MAPS_KEY },
+  env: {
+    ...process.env,
+    FILMES_SOURCE_MAPS_KEY: SOURCE_MAPS_KEY,
+    // The offer needs an address before the store has the extension (#3116).
+    FINDER_EXTENSION: 'e2e-extension',
+  },
   // A process group of its own, which is ended as one.
   detached: !windows,
   // On Windows this process has no console, so its children would each open

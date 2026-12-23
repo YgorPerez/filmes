@@ -24,6 +24,7 @@ import {
 } from 'mediabunny'
 import type { SpeechReader } from '@filmes/finder/web-player'
 import type { ConvertedFile } from '@filmes/finder/converted-file'
+import { neutralLink, readsLink } from '@filmes/finder/extension'
 import { filmFrom } from './converted-stream'
 import { loadDecoder } from './embedded-audio-convert'
 
@@ -278,12 +279,24 @@ async function readConverted(
 }
 
 export const readSpeech: SpeechReader = async (request) => {
-  const { url, audio, from, seconds, signal, converted } = request
-  if (converted) {
-    const file = await converted.about()
-    if (signal.aborted) throw new Error('Speech reading cancelled')
-    return file ? readConverted(file, request) : { unreadable: true }
+  const { url, audio, signal, converted } = request
+  if (!converted) return readFile(request)
+  if (readsLink(url)) {
+    const position = audio.id ?? audio.position
+    const read = await readFile({
+      ...request,
+      url: neutralLink(url),
+      audio: { ...audio, id: undefined, position },
+    })
+    if (!('unreadable' in read)) return read
   }
+  const file = await converted.about()
+  if (signal.aborted) throw new Error('Speech reading cancelled')
+  return file ? readConverted(file, request) : { unreadable: true }
+}
+
+const readFile: SpeechReader = async (request) => {
+  const { url, audio, from, seconds, signal } = request
   const input = new Input({
     source: new UrlSource(url, {
       maxCacheSize: CACHE_BYTES,

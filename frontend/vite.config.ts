@@ -7,6 +7,7 @@ import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
@@ -131,6 +132,10 @@ export default defineConfig({
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
     'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
+    // The e2e offers the extension before the store has it.
+    'import.meta.env.FINDER_EXTENSION': JSON.stringify(
+      process.env.FINDER_EXTENSION ?? STORE_ID,
+    ),
     'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
   },
   environments: {
@@ -383,7 +388,7 @@ export default defineConfig({
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 900000,
+                  maxSize: 1200000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out. `theme-of`, a few
