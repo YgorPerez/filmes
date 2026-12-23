@@ -279,8 +279,19 @@
         display: none;
       }
 
-      & [data-card-menu] {
-        visibility: hidden;
+      /* No caption for the ⋯ to stand in: a long press opens the sheet, and
+         the keyboard finds the ⋯ at the poster's foot. */
+      & [data-card-menu] > button {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        margin: 0;
+        background: var(--color-canvas);
+
+        &:not(:focus-visible) {
+          opacity: 0;
+          pointer-events: none;
+        }
       }
     }
   }

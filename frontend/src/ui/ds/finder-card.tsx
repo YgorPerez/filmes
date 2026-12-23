@@ -5,7 +5,7 @@ import { Icon } from './icons'
 import { Poster } from './poster'
 import { cx } from './cx'
 import { Skeleton, SkeletonText } from './skeleton'
-import { Stars } from './star-scale'
+import { Stars } from './stars'
 
 /** The link around a card: the whole card opens the title. */
 export const CARD_LINK =

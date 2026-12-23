@@ -1,4 +1,5 @@
 // Explorar and Buscar: the search, the chips and the results.
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { button } from './app-buttons'
@@ -6,7 +7,8 @@ import { device, liveClient } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
 import { highlightVisit } from './catalog-memory'
-import { CardMenu, TitleCard } from './cinema'
+import { CardMenu, type Hold } from './card-menu'
+import { TitleCard } from './cinema'
 import { discoveryStatus, type Filters } from './discovery'
 import { DisplayChip, ExploreChips, FiltersChip } from './explore-chips'
 import { EXPLORE_WORDS } from './explore-words'
@@ -94,9 +96,11 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
   // The TV's closed field stays a button when a title comes back (#2884).
   const asked = searchEntry(search, device.television)
   const entry = selected && asked !== 'shortcut' ? 'field' : asked
+  // Back from the filters, the TV's focus is on what opened them (#2918).
+  const { returned } = search
   const highlight = preferredHighlight(
     search.results?.chrome,
-    selected ? undefined : search.highlight,
+    selected || returned ? undefined : search.highlight,
     device.television,
   )
   const filters = search.filters
@@ -150,6 +154,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       search: {
         ...search,
         focusSearch: false,
+        returned: undefined,
         query: search.query || applied.q || '',
       },
     })
@@ -163,16 +168,24 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       item,
     )
   }
-  const resultMenu = (item: Film, inline = false) => (
+  const resultMenu = (
+    item: Film,
+    card: (hold: Hold) => ReactNode,
+    inline = false,
+  ) => (
     <CardMenu
+      key={item.id}
       film={withProgress(item, shelf.unfinished ?? [])}
       row="explore"
       marks={marks}
       tv={device.television}
       inline={inline}
+      dots={!posters.posters}
       select={() => openResult(item)}
       resume={() => playResult(item)}
-    />
+    >
+      {card}
+    </CardMenu>
   )
   const change = (query: string) =>
     search.live
@@ -190,7 +203,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               withProgress(item, shelf.unfinished ?? []),
             )}
             open={openResult}
-            menu={(item) => resultMenu(item, true)}
+            menu={(item, result) => resultMenu(item, result, true)}
           >
             {kept && (
               <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
@@ -287,7 +300,10 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         {filters && status && (
           <FiltersChip
             filters={filters}
-            preferred={!search.results?.chrome && !films.length}
+            preferred={
+              returned === 'filters' ||
+              (!returned && !search.results?.chrome && !films.length)
+            }
             onPress={() => editFilters()}
           />
         )}
@@ -295,6 +311,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
           <DisplayChip
             sort={search.results?.chrome?.sort}
             television={device.television}
+            preferred={returned === SORT_FACET}
             onPress={() => editFilters(SORT_FACET)}
           />
         )}
@@ -383,7 +400,8 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                 )
               }
               television={device.television}
-              preferred={!highlight && !films.length}
+              preferred={!highlight && !returned && !films.length}
+              returned={returned}
             />
           )}
           {status?.notice && <Text className={label}>{status.notice}</Text>}
@@ -410,9 +428,10 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         <Shelf
           films={films}
           grid={(items, render) => items.map(render)}
-          card={(item) => (
-            <View key={item.id} className="pb-1">
+          card={(item) =>
+            resultMenu(item, (hold) => (
               <Choice
+                {...hold}
                 accessibilityLabel={cardLabel(
                   withProgress(item, shelf.unfinished ?? []),
                 )}
@@ -421,6 +440,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                 preferred={
                   device.television &&
                   !highlight &&
+                  !returned &&
                   item.id === first?.id &&
                   !unfinished.some((film) => film.id === item.id)
                 }
@@ -433,10 +453,8 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                   film={withProgress(item, shelf.unfinished ?? [])}
                 />
               </Choice>
-              {/* The ⋯ stands in the caption, which four a line have not. */}
-              {!posters.posters && resultMenu(item)}
-            </View>
-          )}
+            ))
+          }
         />
       </HeldGrid>
       {search?.results?.next && (

@@ -20,7 +20,7 @@ import type {
 } from '#/content/shared-household'
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { EpisodeAction, FilmPlayer } from './film-watch'
 import {
   Collapsible,

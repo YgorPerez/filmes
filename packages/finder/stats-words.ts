@@ -1,9 +1,7 @@
 import { MONTHS } from './personal-words.ts'
+import { meanStarsLabel, starsAmount } from './stars.ts'
 
 export const count = (n: number) => n.toLocaleString('pt-BR')
-
-/** A mean on 1 to 10 with one decimal at most: "8,3". */
-export const oneDecimal = (value: number) => Math.round(value * 10) / 10
 
 const SHORT_MONTHS = MONTHS.map((month) => `${month.slice(0, 3)}.`)
 
@@ -25,11 +23,9 @@ const showsApart = (n: number) =>
       ? ' A Nota de 1 série fica fora desta conta.'
       : ` As Notas de ${count(n)} séries ficam fora desta conta.`
 
-/** A signed difference to one place: "+1,2", "−0,4", "0". */
-const signed = (value: number) => {
-  const text = Math.abs(oneDecimal(value)).toLocaleString('pt-BR')
-  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
-}
+/** A signed difference of Notas: "+0,6 estrela", "−2 estrelas". */
+const signed = (value: number) =>
+  `${value > 0 ? '+' : value < 0 ? '−' : ''}${starsAmount(Math.abs(value))}`
 
 const statsKindsFilms = (n: number) =>
   n === 1 ? '1 filme' : `${count(n)} filmes`
@@ -99,11 +95,11 @@ export const STATS = {
       : `${count(n)} filmes sem duração conhecida ficaram fora das horas.`,
   ratings: {
     title: 'Notas',
-    caption: 'Quantos filmes com cada Nota, de 1 a 10',
+    caption: 'Quantos filmes com cada Nota, de 0,5 a 5 estrelas',
     /** Her Notas of the films seen, the Séries de TV apart (#629): says
      * so, since Meu gosto counts every Nota (#923). */
     lead: (n: number, mean: number, shows = 0) =>
-      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${count(oneDecimal(mean))} de 10.${showsApart(shows)}`,
+      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${meanStarsLabel(mean)}.${showsApart(shows)}`,
     none: (shows = 0) => `Nenhuma Nota nos filmes vistos.${showsApart(shows)}`,
   },
   decades: {
@@ -151,7 +147,7 @@ export const STATS = {
   watchedCaption: (title: string, unit = 'filmes') =>
     `${title} mais vistos, por ${unit}`,
   ratedCaption: (title: string) =>
-    `${title} de maior nota, pela média de 1 a 10`,
+    `${title} de maior nota, pela média em estrelas`,
   /** No item has enough rated films for "Maior nota". */
   fewRated: 'Ainda faltam filmes com Nota para esta lista.',
   calendar: {
@@ -211,23 +207,24 @@ export const STATS = {
     title: 'Contra o IMDb',
     /** In the person's words (#1428): how much more or less she gives
      * than the IMDb, then how often hers is the higher. A mean that rounds
-     * to 0 is the same Nota (#1044). `who` null is the one looking. */
+     * to 0 is the same Nota (#1044). The IMDb's 0 to 10 is read as stars,
+     * half of it (#2966). `who` null is the one looking. */
     lead: (who: string | null, mean: number, shareAbove: number) => {
-      const gap = oneDecimal(mean)
-      const amount = Math.abs(gap).toLocaleString('pt-BR')
+      const amount = starsAmount(Math.abs(mean))
       const gives =
-        gap === 0
+        amount === starsAmount(0)
           ? 'a mesma nota que o IMDb'
-          : `${amount} a ${gap > 0 ? 'mais' : 'menos'} que o IMDb`
+          : `${amount} a ${mean > 0 ? 'mais' : 'menos'} que o IMDb`
       const share = `${Math.round(shareAbove * 100)}%`
       return who === null
-        ? `Você dá em média ${gives}; em ${share} dos filmes, a sua nota é maior.`
-        : `${who} dá em média ${gives}; em ${share} dos filmes, a nota de ${who} é maior.`
+        ? `Você dá em média ${gives}; em ${share} dos filmes, a sua nota é maior. Um 8 do IMDb conta como 4 estrelas.`
+        : `${who} dá em média ${gives}; em ${share} dos filmes, a nota de ${who} é maior. Um 8 do IMDb conta como 4 estrelas.`
     },
     above: 'Mais acima do IMDb',
     below: 'Mais abaixo do IMDb',
-    row: (rating: number, imdb: number, difference: number) =>
-      `${count(rating)} · IMDb ${imdb.toLocaleString('pt-BR')} · ${signed(difference)}`,
+    /** After her stars: "IMDb 7,9 · +0,6 estrela". */
+    row: (imdb: number, difference: number) =>
+      `IMDb ${imdb.toLocaleString('pt-BR')} · ${signed(difference)}`,
   },
   progress: {
     title: 'Progresso',
@@ -348,15 +345,13 @@ export const COMPARE = {
   },
   /** The agreement, 0 to 1, as a whole percentage. */
   percent: (value: number) => `${Math.round(value * 100)}%`,
-  /** A mean on 1 to 10, "7,4". */
-  mean: (value: number) => count(oneDecimal(value)),
   eachOne: 'Cada Pessoa',
   ratings: {
     title: 'Notas',
     /** "Você e Quim: …"; either may be "você" (#1233). */
     caption: (a: string, b: string) =>
-      `${capitalized(a)} e ${b}: a parte das Notas de cada um em cada valor, de 1 a 10`,
-    lead: 'A parte das Notas de cada Pessoa em cada valor, de 1 a 10.',
+      `${capitalized(a)} e ${b}: a parte das Notas de cada um em cada valor, de 0,5 a 5 estrelas`,
+    lead: 'A parte das Notas de cada Pessoa em cada valor, de 0,5 a 5 estrelas.',
     none: 'Ninguém aqui deu Nota ainda.',
   },
   bothLoved: {
@@ -372,9 +367,6 @@ export const COMPARE = {
   },
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
-  /** Each one's Nota, 1 to 10: "Bruno 9 · Quim 10", "Você 9 · Quim 10". */
-  ratingsOf: (a: string, mine: number, b: string, theirs: number) =>
-    `${capitalized(a)} ${mine} · ${capitalized(b)} ${theirs}`,
   sections: [
     { id: 'generos', part: 'genres', title: 'Gêneros' },
     { id: 'decadas', part: 'decades', title: 'Décadas' },

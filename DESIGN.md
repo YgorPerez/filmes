@@ -344,7 +344,7 @@ O que precisa de resposta antes de a página seguir, sobre o mesmo Dialog da fol
 
 ### Popover, menu e combobox: `popover.tsx`, `combobox.tsx`
 
-Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de um card ou de uma linha, o Ordenar do Explorar, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.
+Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de uma linha, o Ordenar do Explorar, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.
 
 No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/questions.tsx` (#2871): folha embaixo no celular, painel no meio na TV, a resposta que age em cima e a saída segura por último, em texto. O toque fora cancela.
 
@@ -389,7 +389,9 @@ O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero
 
 ### Card do Finder e menu de opções
 
-O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` é irmão do link, na legenda ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card ao lado de um `CardMenu` recebe `menu`, que guarda o lugar dos pontos no título; quem envolve os dois é `relative`. Na TV, o alvo passa um pouco do pé do card: é assim que o controle o acha ao descer. Abre um painel sob o ⋯ (o `Popover`, #2745) com o nome do filme, Assistir quando dá para ver (o veludo do painel, com o ícone), Ver detalhes e as ações da fileira.
+O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` envolve o link e põe o ⋯ na legenda, ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card dentro dele recebe `menu`, que guarda o lugar dos pontos no título. Na TV, o alvo passa um pouco do pé do card: é assim que o controle o acha ao descer.
+
+O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Ver detalhes e as ações da fileira. Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
@@ -415,7 +417,7 @@ A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o
 
 ### Grade de pôsteres: `poster-grid`
 
-Toda grade do Explorar usa a classe `poster-grid` (`ui/base.css`) e o `usePosterGrid` de `ui/poster-grid.ts`; o app usa o `posterGrid` de `viewport.ts`. As colunas de cada tamanho vêm de `packages/finder/poster-size.ts`: mude ali e na classe juntos. O `<html>` traz o tamanho (`data-posters`) antes da primeira pintura, então a página e o esqueleto já nascem na grade certa. Com 4 por linha no celular, a classe esconde a legenda (`data-card-caption`) e o ⋯ (`data-card-menu`).
+Toda grade do Explorar usa a classe `poster-grid` (`ui/base.css`) e o `usePosterGrid` de `ui/poster-grid.ts`; o app usa o `posterGrid` de `viewport.ts`. As colunas de cada tamanho vêm de `packages/finder/poster-size.ts`: mude ali e na classe juntos. O `<html>` traz o tamanho (`data-posters`) antes da primeira pintura, então a página e o esqueleto já nascem na grade certa. Com 4 por linha no celular, a classe esconde a legenda (`data-card-caption`) e só mostra o ⋯ (`data-card-menu`) com o foco do teclado; o toque longo abre a mesma folha. No app, o `CardMenu` recebe `dots={false}`.
 
 ### Mais da lista: `virtual-grid.tsx`
 
@@ -437,9 +439,7 @@ O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma m�
 
 Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o número ao lado ("4,5") e as âncoras "não gostei" e "adorei" embaixo. Cada metade é um alvo de 44px de altura, chamado "4,5 de 5 estrelas": um toque a dá, arrastar pela fileira dá aquela em que o dedo sai, e as setas andam de metade em metade. A nota é escolha dela, então as estrelas cheias são o veludo; as vazias, só o contorno em line-strong. Num formulário, as metades são rádios ou botões de envio. No celular e na TV, `packages/finder/star-scale.tsx`: na TV o foco mostra a metade antes de o OK a dar.
 
-Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
-
-As telas que o #2964 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
+Uma nota escrita é a estrela cheia e o número (`Stars`, `ds/stars.tsx`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
 
 ### O escolhido: `button-class.ts`
 

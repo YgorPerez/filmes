@@ -29,7 +29,6 @@ import {
   guessColumn,
   refusedForm,
 } from './gallery-search'
-import { markSeenInput } from './gallery'
 import { requestInput } from '#/content/session-mutations'
 import { movedPart, myTastePath, myTasteTab, myTasteTabParam } from './paths'
 import {
@@ -250,18 +249,10 @@ describe('sessions', () => {
     })
   })
 
-  const markOf = (fields: [string, string][]) =>
-    markSeenInput.read(formOf(fields))
-
   describe('parseSeen', () => {
     it('reads "Vi, sem nota", "reveria" and a Nota', () => {
-      const mark = (nota: string) =>
-        parseSeen(
-          markOf([
-            ['filme', 'tt9000101'],
-            ['nota', nota],
-          ]),
-        )
+      const mark = (rating: string) =>
+        parseSeen({ film: 'tt9000101', rating, undo: [] })
       expect(mark('sem')).toEqual({
         kind: 'mark',
         film: 'tt9000101',
@@ -275,36 +266,15 @@ describe('sessions', () => {
       expect(mark('7')).toEqual({ kind: 'mark', film: 'tt9000101', said: 7 })
     })
 
-    it('refuses a bad film, a file, and more than two undo tokens', () => {
-      expect(
-        parseSeen(
-          markOf([
-            ['filme', 'x'],
-            ['nota', 'sem'],
-          ]),
-        ),
-      ).toBeNull()
-      expect(() =>
-        markSeenInput.read(
-          formOf([
-            ['filme', new Blob(['tt9000101'])],
-            ['nota', 'sem'],
-          ]),
-        ),
-      ).toThrow('Expected text')
-      expect(
-        parseSeen(
-          markOf([
-            ['desfazer', 'seen:a'],
-            ['desfazer', 'seen:b'],
-            ['desfazer', 'seen:c'],
-          ]),
-        ),
-      ).toBeNull()
-      expect(parseSeen(markOf([['desfazer', 'seen:a']]))).toEqual({
-        kind: 'undo',
-        tokens: ['seen:a'],
-      })
+    it('refuses a bad film and a bad undo token', () => {
+      expect(parseSeen({ film: 'x', rating: 'sem', undo: [] })).toBeNull()
+      expect(parseSeen({ undo: ['seen:a', 'outro:b'] })).toBeNull()
+    })
+
+    // Já vi, then her stars three times: Desfazer takes all four back.
+    it('takes back every change of her stars', () => {
+      const tokens = ['seen:a', 'seen:b', 'seen:c', 'seen:d']
+      expect(parseSeen({ undo: tokens })).toEqual({ kind: 'undo', tokens })
     })
   })
 

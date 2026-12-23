@@ -107,6 +107,11 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
     }
 
+    /** The remote stands on what takes its OK: the game while it plays, so no choice looks focused, else the main button. */
+    fun holdFocus() {
+        if (game.visibility != VISIBLE || !game.requestFocus()) action.requestFocus()
+    }
+
     private var heldKey: Int? = null
 
     /** Keep the whole press, even if the first frame arrives before the remote releases OK. */
@@ -121,7 +126,12 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         if (game.visibility != VISIBLE || controlsActive) return false
         when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> game.visibility = INVISIBLE
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val held = game.hasFocus()
+                game.visibility = INVISIBLE
+                // The choice takes OK back, and shows it: this arrow only did that.
+                if (held && action.requestFocus()) return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 heldKey = code
                 game.attempt()

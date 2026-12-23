@@ -412,6 +412,11 @@ function Glyph({
   )
 }
 
+/** The star of a Nota, for a card that draws its own SVG. */
+export function StarShape() {
+  return <>{PATHS.star}</>
+}
+
 /** One side of the star, cut at its middle: two of them are one star of the
  * scale of a Nota (`star-scale.tsx`), each filled on its own. */
 export function HalfStar({

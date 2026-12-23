@@ -89,6 +89,7 @@ export function ExploreChips({
   facet,
   television,
   preferred = false,
+  returned,
   highlight,
 }: {
   chrome: ExploreChrome
@@ -102,6 +103,8 @@ export function ExploreChips({
   television: boolean
   /** The D-pad starts on the row (no result to start on). */
   preferred?: boolean
+  /** The facet she just left (#2918): the focus goes back to its chip. */
+  returned?: string
 }) {
   const [said, setSaid] = useState('')
   const go = (next: GallerySearch, key?: string) => {
@@ -115,7 +118,9 @@ export function ExploreChips({
     (item) => item.on,
   )
   const start =
-    highlight ?? (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
+    chrome.quick.find(({ id }) => QUICK_FACETS[id] === returned)?.id ??
+    highlight ??
+    (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
   const reveal = (x: number) =>
     scroller.current?.scrollTo({ x: Math.max(0, x - 16), animated: false })
   const choice = (item: ExploreChoice<unknown>, press: () => void) => (
@@ -255,10 +260,13 @@ export function FiltersChip({
 export function DisplayChip({
   sort,
   television,
+  preferred = false,
   onPress,
 }: {
   sort: ExploreChrome['sort']
   television: boolean
+  /** The TV's focus lands here: she is back from it. */
+  preferred?: boolean
   onPress: () => void
 }) {
   if (!sort) return null
@@ -267,6 +275,7 @@ export function DisplayChip({
     <Seat
       selected={!!on && on !== sort.choices[0]}
       label={EXPLORE_WORDS.displayNow(sort.short)}
+      preferred={preferred}
       onPress={onPress}
     >
       ↑↓{television ? ' ' + sort.short : ''}

@@ -6,6 +6,7 @@ import {
   ReadingRow,
   SectionTitle,
 } from './page-parts'
+import { starsLabel, starsText } from './stars'
 import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
@@ -48,15 +49,19 @@ type Request = {
   attempt: number
 }
 
-/** Rows of a label, a bar as long as its share of the largest, and the count. */
-function Bars({ rows }: { rows: { label: string; value: number }[] }) {
+/** Rows of a label, a bar as long as its share of the largest, and the count. `name` is the label said whole. */
+function Bars({
+  rows,
+}: {
+  rows: { label: string; name?: string; value: number }[]
+}) {
   const most = Math.max(1, ...rows.map((row) => row.value))
   return (
     <View className="gap-1">
       {rows.map((row) => (
         <View
           key={row.label}
-          accessibilityLabel={`${row.label}: ${row.value}`}
+          accessibilityLabel={`${row.name ?? row.label}: ${row.value}`}
           className="flex-row items-center gap-2"
         >
           <Text className={body + ' w-12'}>{row.label}</Text>
@@ -199,7 +204,8 @@ function Summary({ stats }: { stats: PersonalStats }) {
         {stats.ratings.count > 0 && (
           <Bars
             rows={stats.ratings.buckets.map((value, index) => ({
-              label: String(index + 1),
+              label: starsText(index + 1),
+              name: starsLabel(index + 1),
               value,
             }))}
           />

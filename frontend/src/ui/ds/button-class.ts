@@ -202,6 +202,9 @@ const ROW =
 
 export const MENU_ROW = `${ROW} gap-3 rounded-sm px-3 py-2 text-control-m text-fg transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink`
 
+/** A row of a card's sheet (`card-menu.tsx`), under the marks. */
+export const CARD_ACTION = `${MENU_ROW} min-h-12 bg-transparent`
+
 /** The Session menu fits its longer actions on the same 44px target. */
 export const COMPACT_MENU_ROW = `${ROW} gap-md rounded-rail px-md py-xs text-control text-ink hover:bg-surface-2`
 

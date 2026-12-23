@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
 import { choosePosterSize } from '../poster-grid'
+import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen } from './screen.fixture'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
@@ -50,6 +51,7 @@ export default {
     search: {},
     onSearch: fn(),
     sessions: [],
+    sends: STORY_SENDS,
   },
 } satisfies Meta<typeof GalleryScreen>
 

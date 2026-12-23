@@ -91,6 +91,7 @@ export const FillsCell = createContext(false)
 export function Choice({
   ref,
   onPress,
+  onLongPress,
   children,
   accessibilityLabel,
   expanded,
@@ -107,9 +108,9 @@ export function Choice({
   width,
   testID,
 }: {
-  /** Optional when a primitive's trigger gives it (`DropdownMenuTrigger
-   * asChild`, #2748). */
+  /** Optional when a primitive's trigger gives it (`asChild`, #2748). */
   onPress?: () => void
+  onLongPress?: () => void
   ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
@@ -146,6 +147,7 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       disabled={disabled}
       onPress={onPress}
+      onLongPress={onLongPress}
       testID={testID}
       variant={choiceVariant({ compact, quiet, card, primary, danger })}
       size={compact ? 'chip' : card ? 'card' : 'default'}
@@ -210,15 +212,15 @@ export function Login({
   signIn,
   refused,
   pair,
-  returned = false,
+  returned,
 }: {
   television: boolean
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
   pair: () => void
-  /** She came back from the pairing: the TV's focus is where she left. */
-  returned?: boolean
+  /** Where she came back from: the TV's focus is on the way there. */
+  returned?: 'pair' | 'downloads'
 }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -267,7 +269,7 @@ export function Login({
           )}
         />
       </TVFocusGuideView>
-      <Choice preferred={returned} onPress={pair}>
+      <Choice preferred={returned === 'pair'} onPress={pair}>
         <Text className={label}>
           {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
         </Text>
@@ -770,7 +772,7 @@ export function WatchTogether({
                     <Text className={primaryLabel}>Confirmar</Text>
                   </Choice>
                   <Choice quiet onPress={close}>
-                    <Text className={link}>Cancelar</Text>
+                    <Text className={label + ' text-center'}>Cancelar</Text>
                   </Choice>
                 </>
               ))}

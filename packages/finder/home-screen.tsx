@@ -64,29 +64,31 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
       <Catalog
         key={screen.chooser.person}
         frame={frame}
-        notice={
-          <>
-            {kept.length > 0 && (
+        saved={
+          kept.length > 0 && (
+            <>
               <Text className={label}>Salvo em {savedOn(kept[0].savedAt)}</Text>
-            )}
-            {kept.some((item) => item.changed) &&
-              button('Atualizar Prateleiras', () => {
-                clearShelves()
-                setScreen({
-                  ...screen,
-                  recovery: shelfRecovery(
-                    shelfFor(screen.viewers, screen.chooser),
-                  ),
-                })
-              })}
-            {screen.viewers.length === 1 && (
-              <ViewingChoices
-                key={primary.person}
-                person={primary.person}
-                request={network}
-              />
-            )}
-          </>
+              {kept.some((item) => item.changed) &&
+                button('Atualizar Prateleiras', () => {
+                  clearShelves()
+                  setScreen({
+                    ...screen,
+                    recovery: shelfRecovery(
+                      shelfFor(screen.viewers, screen.chooser),
+                    ),
+                  })
+                })}
+            </>
+          )
+        }
+        notice={
+          screen.viewers.length === 1 && (
+            <ViewingChoices
+              key={primary.person}
+              person={primary.person}
+              request={network}
+            />
+          )
         }
         personalSessions={
           verifiedPerson === screen.chooser.person &&

@@ -21,7 +21,7 @@ import type {
   ShelfPageView,
   ShelfView,
 } from '#/platform/sessions'
-import { buttonClass, PAGE_ACTION } from './ds/button-class'
+import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
 import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
 
@@ -31,6 +31,12 @@ import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { CardMenu } from './ds/card-menu'
 import {
+  sameFacts,
+  useCardMarks,
+  type CardMarks,
+  type CardSends,
+} from './card-marks'
+import {
   FinderCard,
   FinderCardSkeleton,
   ShelfRowSkeleton,
@@ -39,11 +45,7 @@ import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
-import {
-  FinderHero,
-  FinderHeroSkeleton,
-  type ListTitle,
-} from './ds/finder-hero'
+import { FinderHero, FinderHeroSkeleton } from './ds/finder-hero'
 import {
   cardLabel,
   homeFeature,
@@ -53,6 +55,8 @@ import {
 
 import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from './social-labels'
+import { VisitorActions } from './open-page'
+import { useVisitorSignIn } from './visitor-sign-in'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
@@ -401,6 +405,22 @@ const playPath = (id: string) => filmPath(id) + '#continuar'
 
 const PlaybackFractions = createContext<Record<string, number>>({})
 
+/** What she says of the page's titles from their cards and the hero
+ * (#2968); none for a visitor. */
+const Marks = createContext<CardMarks | undefined>(undefined)
+
+/** Marks the cards under it, all of them together: a film stands in more
+ * than one row. */
+export function MarkedCards({
+  sends,
+  children,
+}: {
+  sends?: CardSends
+  children: ReactNode
+}) {
+  return <Marks value={useCardMarks(sends, sameFacts)}>{children}</Marks>
+}
+
 export function FilmCard({
   heading = 'h2',
   film,
@@ -410,12 +430,25 @@ export function FilmCard({
   heading?: 'h2' | 'h3'
   priority: boolean
 }) {
+  const marks = useContext(Marks)
+  const visitor = useVisitorSignIn()
   const card = {
-    ...film,
+    ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
   }
   return (
-    <div className="relative">
+    <CardMenu
+      film={card}
+      row="shelf"
+      href={filmPath(film.id)}
+      playHref={visitor === null ? playPath(film.id) : undefined}
+      marks={marks?.menu(film)}
+      actions={() =>
+        visitor !== null && (
+          <VisitorActions title={film.title} className={CARD_ACTION} />
+        )
+      }
+    >
       <a
         href={filmPath(film.id)}
         aria-label={cardLabel(card)}
@@ -423,13 +456,7 @@ export function FilmCard({
       >
         <FinderCard menu film={card} priority={priority} heading={heading} />
       </a>
-      <CardMenu
-        film={card}
-        row="shelf"
-        href={filmPath(film.id)}
-        playHref={playPath(film.id)}
-      />
-    </div>
+    </CardMenu>
   )
 }
 
@@ -592,8 +619,8 @@ type HomeProps = {
   lastShelves?: HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
   loadShelf?: ShelfLoader
-  /** Minha lista in the hero (#2943). */
-  list?: ListTitle
+  /** What the cards and the hero post (#2943, #2968). */
+  sends?: CardSends
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
   /** What the last marking did. */
@@ -643,10 +670,12 @@ const continueHref = (film: HomeFilm) =>
 
 /** Continuar assistindo, the Finder's row (#2027). */
 function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
+  const marks = useContext(Marks)
   if (!unfinished.length) return null
   return (
     <Suspense fallback={null}>
       <ContinueRow
+        marks={marks}
         unfinished={unfinished}
         href={continueHref}
         labels={REMOVE_CONTINUE}
@@ -675,17 +704,12 @@ type RecommendationProps = Pick<HomeProps, 'unfinished'> & {
   shelves: NonNullable<HomeProps['shelves']>
   /** Assistir is the screen's velvet; off beside the first visit's guide. */
   primary?: boolean
-  list?: ListTitle
 }
 
 /** The large recommendation with Assistir (#2830), drawn as the app's and
  * the Casa's. */
-function Recommendation({
-  shelves,
-  unfinished,
-  primary,
-  list,
-}: RecommendationProps) {
+function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
+  const marks = useContext(Marks)
   const resolved = shelves instanceof Promise ? use(shelves) : shelves
   const feature = featureOf(resolved, unfinished)
   if (!feature) return null
@@ -694,10 +718,10 @@ function Recommendation({
     <FinderHero
       frame="column"
       reload={false}
-      list={list}
+      list={marks?.list}
       primary={primary}
       title={title}
-      film={film}
+      film={marks?.film(film) ?? film}
       href={film.kind === 'show' ? continueHref(film) : playPath(film.id)}
     />
   )
@@ -767,15 +791,22 @@ function ToTell({ home, toTell }: Pick<HomeProps, 'home' | 'toTell'>) {
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
-export function Home(given: HomeProps) {
+export function Home({ sends, ...props }: HomeProps) {
+  return (
+    <MarkedCards sends={sends}>
+      <HomePage {...props} />
+    </MarkedCards>
+  )
+}
+
+function HomePage(given: Omit<HomeProps, 'sends'>) {
   // A read again of the page (a return to Início) brings shelves still on
   // their way: the ones on the screen stay until they arrive (#2710), and
   // the page opens on the last ones she saw (#2877).
   const shelvesNow = useDeferredValue(given.shelves, given.lastShelves)
   const props = { ...given, shelves: shelvesNow }
-  const { home, shelves, unfinished, name, toTell, list } = props
+  const { home, shelves, unfinished, name } = props
   const setup = home.setup
-  const recommends = useRecommends(props)
   const catalog = <HomeCatalog {...props} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
@@ -788,7 +819,6 @@ export function Home(given: HomeProps) {
           <HomeRecommendation
             shelves={shelves}
             unfinished={unfinished}
-            list={list}
             primary={false}
           />
         }
@@ -797,15 +827,21 @@ export function Home(given: HomeProps) {
         {catalog}
       </FirstVisit>
     )
+  return <OpenHome {...props}>{catalog}</OpenHome>
+}
+
+/** Início past the first visit: tonight's Sessão, or the recommendation. */
+function OpenHome({
+  children,
+  ...props
+}: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
+  const { home, shelves, unfinished, toTell } = props
+  const recommends = useRecommends(props)
   const tonight = tonightOf(home)
   return (
     <main className={PAGE}>
       {!tonight && (
-        <HomeRecommendation
-          shelves={shelves}
-          unfinished={unfinished}
-          list={list}
-        />
+        <HomeRecommendation shelves={shelves} unfinished={unfinished} />
       )}
       <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
         {tonight && (
@@ -816,7 +852,7 @@ export function Home(given: HomeProps) {
           />
         )}
         <Ask secondary={tonight !== null || recommends} />
-        {catalog}
+        {children}
         <HomeStaleSessions home={home} />
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}

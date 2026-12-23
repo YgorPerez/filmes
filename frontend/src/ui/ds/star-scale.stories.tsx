@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn } from 'storybook/test'
-import { Stars, StarScale } from './star-scale'
+import { StarScale } from './star-scale'
+import { Stars } from './stars'
 import { dark } from './theme-decorators'
 
 // The scale of a Nota in stars (#2939), each way in, and a Nota written.

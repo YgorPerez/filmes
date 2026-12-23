@@ -11,9 +11,10 @@ import { Icon } from '../../frontend/src/ui/ds/icons'
 
 export * from 'react-native'
 
-/** The TV's focus guide: on the web, focus moves by itself. */
+/** The TV's focus guide: on the web, focus moves by itself. It takes no
+ * `className` on a device, so none here either (#2918). */
 export function TVFocusGuideView(props: ComponentProps<typeof View>) {
-  return <View {...props} />
+  return <View {...props} className={undefined} />
 }
 
 /** No native node on the web: React Native Reusables' primitives (#2748)

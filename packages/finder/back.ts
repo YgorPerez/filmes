@@ -17,6 +17,8 @@ type Search = {
   draft?: unknown
   rating?: unknown
   back?: unknown
+  /** What opened the filters she left: Filtros or a facet's chip (#2918). */
+  returned?: string
 }
 
 export type BackScreen = {
@@ -143,6 +145,7 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
                 facet: undefined,
                 straight: undefined,
                 draft: undefined,
+                returned: (search.straight && search.facet) || 'filters',
               },
       },
     }

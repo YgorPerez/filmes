@@ -24,6 +24,9 @@ export type Search = {
   /** The facet opened straight from its chip in Explorar's row (#2770):
    * Back goes to Explorar. */
   straight?: boolean
+  /** The filters she just left (#2918): 'filters' for Filtros, or the facet
+   * of the chip that opened them. The TV's focus goes back there. */
+  returned?: string
   /** What she chose on the filters' screens, before Ver N títulos. */
   draft?: FilterDraft
   focusSearch?: boolean

@@ -229,6 +229,42 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 })
 
+// A finger held on a card (#2968) opens its sheet, not the film nor the
+// browser's menu; her list changes there and is put back.
+test(
+  'a long press on a card opens its sheet, and Minha lista answers there',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a finger')
+    await homeWithShelves(page)
+    const card = page
+      .getByRole('region', { name: 'Para você', exact: true })
+      .locator('a[href^="/filme/"]')
+      .first()
+    await reactHydrated(card)
+    await card.scrollIntoViewIfNeeded()
+    const box = (await card.boundingBox())!
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+    const touch = await page.context().newCDPSession(page)
+    const sheet = page.getByRole('dialog')
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [at],
+    })
+    await expect(sheet).toBeVisible()
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    const list = sheet.getByRole('button', { name: 'Minha lista' })
+    for (const on of ['true', 'false']) {
+      await list.click()
+      await expect(list).toHaveAttribute('aria-pressed', on)
+    }
+    await expect(page).toHaveURL(/\/$/)
+  },
+)
+
 test('the first keyboard action pages the home shelf without a mouse', async ({
   page,
 }, info) => {
