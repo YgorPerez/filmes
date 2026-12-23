@@ -25,6 +25,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAudioManager
 
 /** What a phone's remote does on the TV's windows (#3036). The keys go in as on a device, down to `ViewRootImpl`. */
 @RunWith(RobolectricTestRunner::class)
@@ -214,8 +217,14 @@ class TvRemoteTest {
         assertFalse(sent.last().getJSONObject("volume").has("unconfirmed"))
     }
 
-    @Test fun aTvThatFixesTheVolumeSaysSo() {
-        shadowOf(audio).setIsVolumeFixed(true)
+    @Implements(AudioManager::class)
+    class FixedVolume : ShadowAudioManager() {
+        @Implementation fun isVolumeFixed() = true
+    }
+
+    @Test
+    @Config(shadows = [FixedVolume::class])
+    fun aTvThatFixesTheVolumeSaysSo() {
         remote.phones(true)
         assertTrue(sent.last().getJSONObject("volume").getBoolean("fixed"))
     }
