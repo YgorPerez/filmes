@@ -241,11 +241,14 @@ export function Artwork({
   film,
   wide = false,
   lettering = false,
+  square = false,
   children,
 }: {
   film: Film
   wide?: boolean
   lettering?: boolean
+  /** Without its own corners, inside a card that has them. */
+  square?: boolean
   children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
@@ -254,7 +257,8 @@ export function Artwork({
       // A wide one runs from edge to edge of the phone.
       className={
         'w-full justify-start overflow-hidden ' +
-        (wide ? 'aspect-[16/9]' : 'aspect-[2/3] rounded-sm')
+        (wide ? 'aspect-[16/9]' : 'aspect-[2/3]') +
+        (wide || square ? '' : ' rounded-sm')
       }
       // The dark room's, in the light theme too.
       style={{ backgroundColor: surface }}
@@ -460,6 +464,7 @@ export function Catalog({
   chooser,
   attendees,
   openSession,
+  ask,
   repeatSession,
   dismissInvitation,
   recovery,
@@ -490,6 +495,8 @@ export function Catalog({
   }
   attendees: string[]
   openSession: (id: string) => void
+  /** Opens Pedir filme. */
+  ask?: () => void
   /** Asks again as that Sessão was asked, and opens the new one. */
   repeatSession: (id: string) => Promise<void>
   chooser: string
@@ -569,7 +576,6 @@ export function Catalog({
     shelf.session ? attendees : hers?.tonight?.people,
   )
   const active = feature?.kind === 'session' ? feature : undefined
-  const request = menu.find((item) => item.id === 'sessions')
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
   const initial = focusRow(rows, selected, selectedRow)
   const start = restoreCard(
@@ -790,9 +796,9 @@ export function Catalog({
               resume={() => resume(hero)}
             />
           )}
-          {request && (
+          {ask && (
             <View className={edge}>
-              <AskFilm ask={request.go} />
+              <AskFilm ask={ask} />
             </View>
           )}
           {rows.map((row, index) => {
@@ -935,7 +941,7 @@ export function Catalog({
                 tv={tv}
                 open={openSession}
                 again={repeatSession}
-                pending={request?.go}
+                pending={menu.find((item) => item.id === 'sessions')?.go}
               />
             </View>
           )}

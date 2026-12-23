@@ -11,7 +11,9 @@ import { body } from './cinema'
 import { DIARY } from './diary'
 import { DiaryPage, DiaryPosters } from './diary-screen'
 import type { TvProfile } from './client'
-import { CreateList, ListEditor } from './list-editor'
+import { ListEditor } from './list-editor'
+import { NewListHead } from './new-list'
+import { NO_LISTS } from './list-card'
 import type { finderClient } from './client'
 import { memberSince, profileCounts } from './personal'
 import {
@@ -24,8 +26,9 @@ import {
   type OpenTitle,
 } from './social-parts'
 import type { PersonalClient } from './personal'
+import { BlockScreen } from './feed-block'
 import { FriendsSection } from './friends-screens'
-import { ListPage, ListRows } from './personal-lists'
+import { ListCards, ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { Favorites, ProfileScreen, FollowsScreen } from './social-screens'
@@ -52,10 +55,10 @@ type Reads = Pick<
   ) => Promise<ListView>
 }
 
-/** Histórico or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
- * `create` stands under the title of Listas. */
+/** Diário or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
+ * `newList` is the head of Listas. */
 function ProfilePage({
-  create,
+  newList,
   diary,
   section,
   page,
@@ -63,7 +66,8 @@ function ProfilePage({
   friends,
   back,
 }: {
-  create: ReactNode
+  /** The head of Listas, with its +. */
+  newList: ReactNode
   section: SocialSection
   /** The months of posters, read-only in the preview. */
   diary: ReactNode
@@ -94,8 +98,12 @@ function ProfilePage({
       <BackLink label="Você" onPress={back} />
       {section === 'lists' && (
         <>
-          <PageTitle>Listas</PageTitle>
-          <Text className={body}>{profile.name}</Text>
+          {newList}
+          <ListCards
+            lists={page.profile.lists}
+            covers={page.profile.listCovers}
+            open={(list) => open(list.id)}
+          />
         </>
       )}
       {section === 'preview' && (
@@ -108,12 +116,16 @@ function ProfilePage({
           <Favorites favorites={page.profile.favorites} />
         </>
       )}
-      {section === 'preview' ? <SectionTitle>Listas</SectionTitle> : create}
-      <ListRows
-        lists={page.profile.lists}
-        owner={section === 'preview' ? profile.name : null}
-        open={(list) => open(list.id)}
-      />
+      {section === 'preview' && (
+        <>
+          <SectionTitle>Listas</SectionTitle>
+          <ListRows
+            lists={page.profile.lists}
+            owner={profile.name}
+            open={(list) => open(list.id)}
+          />
+        </>
+      )}
       {section === 'preview' && page.history.items.length > 0 && (
         <>
           <SectionTitle>{DIARY.title}</SectionTitle>
@@ -149,7 +161,6 @@ export function TvSocial({
   )
   const { value, reload, set } = useRead(readProfile)
   const [opened, setOpened] = useState<string | null>(null)
-  const [link, setLink] = useState('')
   const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
     () =>
@@ -214,12 +225,23 @@ export function TvSocial({
   return (
     <>
       <ProfilePage
-        create={
-          <CreateList
-            actor={value.profile.profile.name}
+        newList={
+          <NewListHead
+            title="Listas"
+            detail={value.profile.profile.name}
+            television
+            empty={value.profile.lists.length === 0 ? NO_LISTS : undefined}
             create={async (title) =>
               setOpened(await client.createList(person, title))
             }
+            more={(close) => (
+              <SharedLink
+                open={(link) => {
+                  close()
+                  setShared(link)
+                }}
+              />
+            )}
           />
         }
         diary={
@@ -244,21 +266,32 @@ export function TvSocial({
         friends={friends}
         back={back}
       />
-      {section === 'lists' && (
-        <>
-          <SectionTitle>Lista compartilhada</SectionTitle>
-          <Field
-            title="Link da Lista"
-            television
-            value={link}
-            change={setLink}
-            limit={256}
-          />
-          <Choice onPress={() => setShared(link.trim() || null)}>
-            <Text className={label}>Abrir Lista compartilhada</Text>
-          </Choice>
-        </>
-      )}
+    </>
+  )
+}
+
+/** Under the form of a new Lista: the way to one someone sent her. */
+function SharedLink({ open }: { open: (link: string) => void }) {
+  const [link, setLink] = useState<string | null>(null)
+  if (link === null)
+    return (
+      <Choice quiet onPress={() => setLink('')}>
+        <Text className={label}>Abrir Lista compartilhada</Text>
+      </Choice>
+    )
+  return (
+    <>
+      <SectionTitle>Lista compartilhada</SectionTitle>
+      <Field
+        title="Link da Lista"
+        television
+        value={link}
+        change={setLink}
+        limit={256}
+      />
+      <Choice onPress={() => link.trim() && open(link.trim())}>
+        <Text className={label}>Abrir</Text>
+      </Choice>
     </>
   )
 }
@@ -336,6 +369,16 @@ export function PairedFriends({
         handle={top.handle}
         name={top.name}
         side={top.side}
+        from={from}
+        back={pop}
+      />
+    )
+  if (top?.kind === 'block')
+    return (
+      <BlockScreen
+        key={stack.length}
+        route={top}
+        nav={nav}
         from={from}
         back={pop}
       />

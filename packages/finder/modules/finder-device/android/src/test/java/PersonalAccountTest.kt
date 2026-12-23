@@ -173,10 +173,15 @@ class PersonalAccountTest {
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
         assertEquals("Bearer access-1", site.seen.last().second)
 
-        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""", 200 to """{"items":[],"next":null}""")
         site.routes["/api/pessoal/resenhas"] = mutableListOf(200 to """{"items":[],"next":null}""")
         assertEquals(200, account.read("feed").first)
         assertEquals(200, account.read("resenhas").first)
+        // The Feed's blocks, and a page of one (#2960).
+        site.routes["/api/pessoal/bloco"] = mutableListOf(200 to """{"block":{"watches":[]}}""")
+        assertEquals(200, account.read("feed", mapOf("blocos" to "1")).first)
+        assertEquals("1", site.urls.last().queryParameter("blocos"))
+        assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
         assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
     }
 

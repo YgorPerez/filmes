@@ -198,8 +198,6 @@ function Read({
           }}
           target={entry.target}
           title={titled(entry)}
-          hearts={0}
-          comments={0}
         />
       )}
       {edit && !entry.editable && (

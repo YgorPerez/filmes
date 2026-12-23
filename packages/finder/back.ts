@@ -112,6 +112,7 @@ function nextStep<S extends BackScreen>(
     case 'sessions':
       return screen.back ? show(screen.back) : { step: 'launch' }
     case 'session':
+    case 'ask':
       return show(screen.list ?? screen.back)
     case 'shelf':
       return shelfStep(screen)

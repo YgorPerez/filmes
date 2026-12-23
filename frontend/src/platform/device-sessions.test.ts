@@ -574,9 +574,13 @@ test('Pedir filme reopens with the same visible request from words or the guide 
   })
   expect(refined.cards).toHaveLength(1)
   expect(refined.request).toContain('leve')
-  expect(
-    (await call('sessao', { attendees, guide: { duracao: ['-1'] } })).status,
-  ).toBe(400)
+  // A refusal about a field is said there (#2956): the app hears its code.
+  const refused = await call('sessao', {
+    attendees,
+    guide: { duracao: ['-1'] },
+  })
+  expect(refused.status).toBe(200)
+  expect(await refused.json()).toEqual({ films: [], refused: 'duracao' })
   expect(
     (await call('sessao', { attendees, guide: { casa: ['outra'] } })).status,
   ).toBe(400)

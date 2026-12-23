@@ -176,6 +176,7 @@ const PROFILE: ProfileView = {
     },
   },
   lists: LISTS,
+  listCovers: { tt9000601: milagres, tt9000301: null, tt9000101: farol },
   favorites: [
     {
       film: 'tt9000101',
@@ -223,8 +224,65 @@ const FRIEND: ProfileView = {
   follow: { following: false },
 }
 
+/** What Iara saw in one week: more films than a row holds. */
+const WEEK = (
+  [
+    ['tt9000101', 'O Farol de Areia', 2012, 8, farol],
+    ['tt9000601', 'Milagres de Domingo', 2019, 7, milagres],
+    ['tt9000301', 'Cais', 2008, null, null],
+    ['tt9000401', 'A Última Sessão da Meia-Noite', 1998, 9, null],
+    ['tt9000501', 'Sal', 2021, 6, farol],
+    ['tt9000701', 'Quarto 12', 2015, 5, milagres],
+    ['tt9000801', 'Noite sem Vento', 2003, 10, null],
+  ] as const
+).map(([film, title, year, rating, poster]) => ({
+  ...watch(film, title, year, '2026-11-18', rating, { poster }),
+  poster,
+  with: film === 'tt9000601' ? { named: [TEO], you: true, others: 0 } : null,
+}))
+
+const BLOCK = {
+  id: 'semana-2026-11-16',
+  target: 'watches:iara.semana-2026-11-16',
+  films: WEEK.length,
+  from: '2026-11-16',
+  to: '2026-11-19',
+  source: null,
+}
+
+/** The route the last place of Iara's row opens. */
+export const BLOCK_ROUTE = {
+  kind: 'block',
+  person: IARA,
+  block: BLOCK,
+} as const
+
 const FEED: FeedView = {
   items: [
+    {
+      kind: 'block',
+      at: '2026-11-19',
+      person: IARA,
+      ...BLOCK,
+      watches: WEEK.slice(0, 5),
+      poster: farol,
+      counts: { hearts: 3, comments: 1, hearted: true },
+    },
+    {
+      kind: 'block',
+      at: '2026-11-18',
+      person: TEO,
+      ...BLOCK,
+      id: 'import-letterboxd-2026-11-18',
+      target: 'watches:teo.import-letterboxd-2026-11-18',
+      films: 3,
+      from: '2023-03-12',
+      to: '2024-01-02',
+      source: 'letterboxd',
+      watches: WEEK.slice(0, 3),
+      poster: farol,
+      counts: { hearts: 0, comments: 0, hearted: false },
+    },
     {
       kind: 'watch',
       at: '2026-11-19T22:10:00Z',
@@ -233,7 +291,7 @@ const FEED: FeedView = {
         text: 'Fotografia linda, final um pouco corrido.',
       }),
       poster: farol,
-      counts: { hearts: 2, comments: 1 },
+      counts: { hearts: 2, comments: 1, hearted: false },
     },
     {
       kind: 'list',
@@ -272,7 +330,7 @@ const WRITEUPS: WriteupsView = {
         text: 'O silêncio do porto diz mais que qualquer diálogo.',
       }),
       poster: null,
-      counts: { hearts: 5, comments: 0 },
+      counts: { hearts: 5, comments: 0, hearted: false },
       popular: true,
     },
   ],
@@ -394,6 +452,10 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
   listas: () => ({ person: 'ana', lists: LISTS }),
   lista: () => LIST,
   feed: () => FEED,
+  bloco: () => ({
+    author: IARA,
+    block: { ...BLOCK, watches: WEEK, next: null },
+  }),
   resenhas: () => WRITEUPS,
   pessoas: () => PEOPLE,
   estatisticas: (query) =>

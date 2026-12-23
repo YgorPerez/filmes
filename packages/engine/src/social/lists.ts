@@ -34,7 +34,7 @@ import {
   type Visibility,
 } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import type { FeedPerson } from './watched.ts'
+import type { FeedPerson } from './feed.ts'
 
 // A Lista (`FilmList`, #595, map #459): a Pessoa's own collection of films, ranked or not, with a note per film,
 // public or only hers. Its document is `lists/<owner>/<id>.md` in filmes-dados, only frontmatter, read and written
@@ -868,6 +868,21 @@ const listsWithFilmVisibleLists = (
             target: `list:${list.id}`,
           }),
         ),
+  )
+
+/** The films of every Lista of `people`, a JSON list of slugs, by Lista and in its order: what the Feed shows. */
+export const filmsOfLists = (db: Connection, people: string) =>
+  Effect.map(
+    db.all(
+      `SELECT i.list, i.film, ${displayTitleSql('f')} AS title, f.ano AS year
+         FROM film_list_items i
+         JOIN film_lists l ON l.id = i.list
+         LEFT JOIN filmes f ON f.id = i.film
+        WHERE l.owner IN (SELECT value FROM json_each(?))
+        ORDER BY i.list, i.position`,
+      people,
+    ),
+    (rows) => Map.groupBy(rows, (row) => String(row['list'])),
   )
 
 /** The film's title and kind; none out of the Catálogo. */

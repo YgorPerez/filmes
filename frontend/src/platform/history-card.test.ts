@@ -134,6 +134,7 @@ const tagsOf = async (handle: string, id: string) => {
   }
   const loaderData = await loader({
     params: { handle, id },
+    deps: {},
     context: { origin: 'https://finder.example' },
   })
   const { meta } = head({ loaderData })

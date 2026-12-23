@@ -1174,6 +1174,11 @@ const TARGET_KINDS: Readonly<
     label: (name) => `Dia de import de ${name}`,
     subject: (name) => `o dia de import de ${name}`,
   },
+  // A block of the Feed (#2960).
+  watches: {
+    label: (name) => `Filmes que ${name} viu`,
+    subject: (name) => `os filmes que ${name} viu`,
+  },
   comment: {
     label: (name) => `Comentário de ${name}`,
     subject: (name) => `o comentário de ${name}`,

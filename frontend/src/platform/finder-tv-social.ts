@@ -26,7 +26,7 @@ import {
   reply as json,
   viewRefusal,
 } from './app-reply'
-import { historyPage, profilePage, publicList } from './lists'
+import { historyPage, listCovers, profilePage, publicList } from './lists'
 
 /** A paired TV's operation: its Casa token and the body it posted. */
 type Play = (
@@ -319,7 +319,13 @@ export const TV_SOCIAL = {
       profilePage(engine, shown, shown, as),
       historyPage(engine, shown, shown, undefined, as, true),
     ])
-    return answer(profile) ?? answer(history) ?? json({ profile, history })
+    if (profile === null || profile === 'unknown')
+      return answer(profile) ?? unavailable()
+    const covers = await listCovers(engine, profile.lists)
+    return (
+      answer(history) ??
+      json({ profile: { ...profile, listCovers: covers }, history })
+    )
   },
   /** A page of her Diário after `before`, or, with `entry`, the edit or the removal of one (#2983). */
   diario: async (engine, token, { person, personal, before, entry }) => {

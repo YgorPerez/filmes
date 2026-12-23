@@ -55,6 +55,7 @@ export function homeSends(client: QueryClient, person: string): CardSends {
     unsee: async (film) => (await sends()).unsee(film),
     restore: async (film) => (await sends()).restore(film),
     list: async (film, on) => (await sends()).list(film, on),
+    newList: async (film, title) => (await sends()).newList?.(film, title),
     keep: (film, facts) =>
       client.setQueryData<HomeShelves>(shelvesKey(person), (kept) =>
         kept ? withFacts(kept, film, facts) : kept,
