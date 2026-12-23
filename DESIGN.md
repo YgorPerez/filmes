@@ -446,6 +446,10 @@ O que uma Pessoa viu perto (#2960): o nome e a conta em title-s, os dias numa li
 
 Para listas: capa pequena, título, fatos e a primeira razão; à direita, a nota prevista ou uma ação.
 
+### Linha do Cartaz: `billboard.tsx`, `cartaz-list.tsx`
+
+A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um fio entre elas, não um card por filme. A linha: capa de 56px, número em fg-2 e título em title-s, ano e duração com uma Nota só, e um motivo em duas linhas no máximo, com os pontos da Força. Pelo menos quatro cabem numa tela de 390px. A linha inteira é o botão, e nenhuma ação se repete nela, fora o Sim e o Não do app. Aberta, mostra os motivos de cada Presente e as ações. No site ela abre no lugar; no app, por cima da página (`FilmRow` nos dois). O que os limites tiraram é uma linha só depois da lista.
+
 ### Cabeçalho do filme: `film-header.tsx`
 
 O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado: a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", com a estrela e o número em mark-ink; as ações.

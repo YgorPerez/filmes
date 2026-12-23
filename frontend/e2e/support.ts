@@ -677,3 +677,14 @@ export async function sizeText(
     document.documentElement.style.fontSize = percent + '%'
   }, scale)
 }
+
+/** A film's row on the Cartaz, opened (#2957): its title is the button, and
+ * the reasons and the marks come under it. */
+export async function openFilmRow(row: Locator) {
+  const title = row.getByRole('heading').first().getByRole('button')
+  await reactHydrated(title)
+  if ((await title.getAttribute('aria-expanded')) === 'false')
+    await title.click()
+  await expect(title).toHaveAttribute('aria-expanded', 'true')
+  return row
+}

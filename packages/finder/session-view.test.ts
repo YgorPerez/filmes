@@ -2,6 +2,9 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   groupReasons,
+  publicReason,
+  sharedLines,
+  strongestLine,
   cardNotes,
   inviteWords,
   sessionLine,
@@ -271,4 +274,36 @@ void test('a poll keeps a reaction only on the same active card of the same Vez'
   assert.equal(advanced, undefined)
   assert.equal(currentReaction(turn, advanced), undefined)
   assert.equal(currentReaction({ ...turn, films: ['tt2'] }, pending), undefined)
+})
+
+void test('a row says the strongest reason for the film, its own before a shared one (#2957)', () => {
+  const line = (text: string, strength: 'strong' | 'moderate' | 'weak') => ({
+    text,
+    people: ['iara'],
+    strength,
+    against: false,
+  })
+  const seen = { ...line('já viu', 'strong'), against: true }
+  const director = line('dirigido por Helena Prado', 'strong')
+  const cast = line('com Rui Tavares', 'strong')
+  const tag = line('tem farol', 'moderate')
+  const shared = sharedLines([
+    { lines: [director, cast] },
+    { lines: [director, tag] },
+  ])
+  assert.equal(strongestLine([director, cast], shared), cast)
+  assert.equal(strongestLine([director, tag], shared), director)
+  assert.equal(strongestLine([seen, tag], shared), tag)
+  assert.equal(strongestLine([seen], shared), seen)
+  assert.equal(strongestLine([], shared), undefined)
+})
+
+void test('on the room’s screen a row says what the Catálogo knows (#2957)', () => {
+  const chips = ['2020', '1h45', 'Drama', 'Mistério']
+  assert.equal(
+    publicReason({ chips, awards: ['Palma de Ouro'], critics: ['92%'] }),
+    'Palma de Ouro',
+  )
+  assert.equal(publicReason({ chips, critics: ['92%'] }), '92%')
+  assert.equal(publicReason({ chips }), 'Drama · Mistério')
 })
