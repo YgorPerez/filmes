@@ -379,3 +379,48 @@ export const TVOpening = {
   render: () => <Opening television />,
   play: sameBox,
 }
+
+const TRAILED = heroOf({ trailer: 'https://www.youtube.com/watch?v=abcDEF123' })
+
+const until = async (what: string, found: () => boolean) => {
+  for (const start = performance.now(); !found();) {
+    if (performance.now() - start > 15_000) throw new Error('No ' + what)
+    await new Promise(requestAnimationFrame)
+  }
+}
+
+/** After a still moment the trailer plays over the picture, muted, and the
+ * remote stays on Assistir; the sound is the button after Minha lista
+ * (#2971). */
+export const TVTrailer = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const trailer = () =>
+      canvasElement.querySelector<HTMLElement>('[data-testid="trailer"]')
+    const watch = buttonOf(canvasElement, 'Assistir')
+    watch.focus()
+    if (trailer()) throw new Error('The trailer plays with no still moment')
+    await until(
+      'trailer',
+      () => !!trailer()?.checkVisibility({ opacityProperty: true }),
+    )
+    if (document.activeElement !== watch) throw new Error('The focus moved')
+    const says = (text: string) =>
+      [...canvasElement.querySelectorAll('[role="button"]')].find(
+        (button) => button.textContent === text,
+      ) as HTMLElement | undefined
+    const sound = says('Ligar o som')
+    if (!sound || trailer()!.ariaLabel !== 'sem som')
+      throw new Error('The trailer is not muted, or the sound has no button')
+    sound.click()
+    await until('sound', () => trailer()?.ariaLabel === 'com som')
+    if (!says('Desligar o som')) throw new Error('The sound does not turn off')
+  },
+}
+
+/** The phone keeps the still, whatever the title has. */
+export const PhoneTrailer = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={TRAILED} />,
+}

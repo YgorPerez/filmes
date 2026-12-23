@@ -384,6 +384,7 @@ O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero
 - O pôster tem o fio de 1px em volta, que o separa da sala quando ele é preto.
 - O destaque é a sala escura nos dois temas.
 - Falta uma imagem: o pôster e a imagem de fundo se substituem, e sem as duas fica o F do Finder.
+- O trailer (`hero-trailer.tsx`, no site e no app) fica sobre a imagem e leva o mesmo escuro por cima, então as palavras leem igual. No site o botão do som fica no canto de baixo, à direita; na TV, depois de Minha lista, onde o controle chega. Abaixo de 600px de largura ou 480px de altura não há trailer, e o código dele nem carrega.
 - O esqueleto usa a caixa do destaque (`BOX` no site, `heroBox` no app): mude a altura só ali.
 - Com o destaque, "Pedir filme" é secundário. Com uma Sessão hoje, ele sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
 

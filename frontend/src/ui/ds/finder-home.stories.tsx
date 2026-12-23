@@ -81,7 +81,8 @@ export const Home: Story = {
   },
 }
 
-/** A device low on memory keeps the still and offers the trailer. */
+/** A device low on memory keeps the still and offers the trailer; a phone
+ * only keeps the still (#2971). */
 export const TrailerOnRequest: Story = {
   args: {
     rows: homeRows({
@@ -103,6 +104,12 @@ export const TrailerOnRequest: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.queryByTitle(/Trailer de/)).toBeNull()
+    if (innerWidth < 600) {
+      await expect(
+        page.queryByRole('button', { name: 'Ver trailer' }),
+      ).toBeNull()
+      return
+    }
     const trailer = page.getByRole('button', { name: 'Ver trailer' })
     const request = page.getByRole('link', { name: 'Pedir filme' })
     await expect(trailer).toBeVisible()

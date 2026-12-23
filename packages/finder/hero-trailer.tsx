@@ -1,0 +1,99 @@
+// The trailer in the TV's hero (#2971, map #2937, D6), the site's
+// `ds/hero-trailer.tsx`: over the picture and under the dark, muted, after a
+// still moment, and gone while the player or another app is in front. The
+// remote never lands on it. The phone has none.
+import { useEffect, useState, type ReactNode } from 'react'
+import { AccessibilityInfo, AppState, View } from 'react-native'
+import { FinderDevice, TrailerView } from './device'
+import { trailerStart } from './home'
+import type { Film } from './screens'
+import { trailerPage } from './trailer'
+import { useTrailer } from './use-trailer'
+
+/** Android's `isLowRamDevice`. */
+const { lowMemory } = FinderDevice as { lowMemory?: boolean }
+
+/** Whether this device plays trailers by itself, once it has said so. */
+function useAffords() {
+  const [reducedMotion, reduce] = useState(true)
+  useEffect(() => {
+    let current = true
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (current) reduce(reduced)
+    })
+    return () => {
+      current = false
+    }
+  }, [])
+  return { lowMemory, reducedMotion }
+}
+
+/** The trailer of the title in the TV's hero, and its sound. */
+export function useHeroTrailer(film: Film, tv: boolean) {
+  const affords = useAffords()
+  const [stage, setStage] = useState(() => ({
+    front: AppState.currentState === 'active',
+    left: false,
+  }))
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) =>
+      setStage({ front: state === 'active', left: false }),
+    )
+    return () => listener.remove()
+  }, [])
+  const [state, set] = useState({ film: '', loud: false })
+  const plays = tv && trailerStart(film.trailer, affords) === 'itself'
+  const showing = plays && stage.front && !stage.left
+  const played = plays && state.film === film.id
+  return {
+    /** The film to play now. */
+    film: showing ? film : undefined,
+    loud: played && showing && state.loud,
+    /** Each time it comes into view, the sound is off again. */
+    started: () => set({ film: film.id, loud: false }),
+    /** She chose the title: it stops before the player, or the terms a
+     * first play asks, stands over it, until she is back from the player. */
+    leave: () => setStage((now) => ({ ...now, left: true })),
+    /** Hers to turn on once it has played. It stays while the title does:
+     * the remote may be on it when the trailer stops. */
+    sound: played ? () => set({ film: film.id, loud: !state.loud }) : undefined,
+  }
+}
+
+/** The player, unseen until it plays. */
+export function TrailerPicture({
+  film,
+  loud,
+  started,
+  className,
+  children,
+}: {
+  film: Film
+  loud: boolean
+  started: () => void
+  /** Where the picture under it goes. */
+  className: string
+  /** The dark over it. */
+  children: ReactNode
+}) {
+  const { mounted, visible, hear } = useTrailer({
+    changed: (phase) => phase === 'playing' && started(),
+  })
+  const page = mounted && trailerPage(film.trailer)
+  if (!page) return null
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      className={className}
+      style={{ opacity: visible ? 1 : 0, pointerEvents: 'none' }}
+    >
+      <TrailerView
+        style={{ flex: 1 }}
+        page={page}
+        sound={loud}
+        onSaid={(event) => hear(event.nativeEvent.message)}
+      />
+      {children}
+    </View>
+  )
+}

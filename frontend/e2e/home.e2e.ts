@@ -89,6 +89,111 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(page).toHaveURL(new RegExp(`${href}$`))
 })
 
+/** YouTube's player, as far as the hero talks to it: it answers the page's
+ * hello that it plays, and says back what the page told it of the sound. */
+const PLAYER = `<body style="background:teal"><script>
+onmessage = ({ data }) => {
+  const { event, func } = JSON.parse(data)
+  if (event === 'listening')
+    parent.postMessage('{"event":"infoDelivery","info":{"playerState":1}}', '*')
+  if (func?.endsWith('ute')) document.body.append(func)
+}</script>`
+
+/** The home on a stopped clock, with the trailers it asked YouTube for. */
+async function homeWithTrailer(page: Page, plays: boolean) {
+  await homeWithShelves(page)
+  const asked: string[] = []
+  await page.route('https://www.youtube-nocookie.com/**', (route) => {
+    asked.push(route.request().url())
+    return plays
+      ? route.fulfill({ contentType: 'text/html', body: PLAYER })
+      : route.abort()
+  })
+  await page.clock.install()
+  await page.goto('/')
+  const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
+  await reactHydrated(watch)
+  await watch.focus()
+  return { asked, watch, trailer: page.getByTitle(/^Trailer de /) }
+}
+
+test(
+  'after a still moment the hero plays its trailer muted, never on a phone',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { asked, watch, trailer } = await homeWithTrailer(page, true)
+    expect(asked).toEqual([])
+    await page.clock.runFor(3_500)
+    if (info.project.name === 'mobile') {
+      await page.clock.runFor(10_000)
+      expect(asked).toEqual([])
+      await expect(trailer).toHaveCount(0)
+      return
+    }
+    // It says it plays, and only then is it in view, with its sound to turn on.
+    const sound = page.getByRole('button', { name: 'Ligar o som' })
+    await expect(async () => {
+      await page.clock.runFor(1_000)
+      await expect(sound).toBeVisible({ timeout: 500 })
+    }).toPass()
+    expect(new URL(asked[0]!).searchParams.get('mute')).toBe('1')
+    await expect(watch).toBeFocused()
+    await snap(page, info, 'home-trailer')
+    await sound.click()
+    const player = page.frameLocator('iframe[title^="Trailer de "]')
+    await expect(player.locator('body')).toContainText('unMute')
+    await page.getByRole('button', { name: 'Desligar o som' }).click()
+    await expect(player.locator('body')).toContainText('unMutemute')
+
+    // Out of view it stops, and comes back after another still moment.
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await expect(trailer).toHaveCount(0)
+    await page.evaluate(() => scrollTo(0, 0))
+    await expect(async () => {
+      await page.clock.runFor(1_000)
+      await expect(sound).toBeVisible({ timeout: 500 })
+    }).toPass()
+    expect(asked).toHaveLength(2)
+  },
+)
+
+test('a trailer that does not play leaves the still, and says nothing', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a phone asks for no trailer')
+  const { asked, trailer } = await homeWithTrailer(page, false)
+  await expect(async () => {
+    await page.clock.runFor(1_000)
+    expect(asked).toHaveLength(1)
+  }).toPass()
+  await expect(trailer).toHaveCount(1)
+  await page.clock.runFor(21_000)
+  await expect(trailer).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ligar o som' })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('with reduced motion the still stays until she asks for the trailer', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a phone asks for no trailer')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { asked } = await homeWithTrailer(page, true)
+  await page.clock.runFor(10_000)
+  expect(asked).toEqual([])
+  await page.getByRole('button', { name: 'Ver trailer' }).click()
+  const stop = page.getByRole('button', { name: 'Parar trailer' })
+  await expect(stop).toBeFocused()
+  await expect(async () => {
+    await page.clock.runFor(1_000)
+    await expect(page.getByRole('button', { name: 'Ligar o som' })).toBeVisible(
+      { timeout: 500 },
+    )
+  }).toPass()
+  await stop.click()
+  await expect(page.getByTitle(/^Trailer de /)).toHaveCount(0)
+})
+
 // Hoje open to a visitor (#2063, map #2059): no taste, but the invitation
 // to Entrar, Nos cinemas and the Catálogo's most voted films by genre, each
 // poster on the film's page. Her page may be kept 10 minutes, is indexable

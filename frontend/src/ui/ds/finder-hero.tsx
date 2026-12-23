@@ -1,10 +1,12 @@
 import { heroAction, HERO_LIST, titleFacts } from '@filmes/finder/title-facts'
+import { trailerStart, type TrailerDevice } from '@filmes/finder/home'
 import {
-  trailerAutoplay,
-  trailerEmbed,
-  type TrailerDevice,
-} from '@filmes/finder/home'
-import { useState, useSyncExternalStore, useTransition } from 'react'
+  lazy,
+  Suspense,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from 'react'
 import { Button, AppLink } from './button'
 import { buttonClass, HERO_FOCUS } from './button-class'
 import { cx } from './cx'
@@ -14,9 +16,13 @@ import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from './logo'
 import { ShadcnSkeleton } from '../shadcn/skeleton'
 import { TmdbImage } from './tmdb-image'
 
+const HeroTrailer = lazy(async () => ({
+  default: (await import('./hero-trailer')).HeroTrailer,
+}))
+
 // The recommendation a home opens with: the first of Para você, large, with Assistir (#1953). On a phone, a tall poster
 // with the words and the buttons inside it, over its darkened base; from 600px, the backdrop from edge to edge with the
-// words over its darkened left (#2943, map #2937, D4 and D5). `page` is the Casa's, with the trailer and the Casa's wide
+// words over its darkened left (#2943, map #2937, D4 and D5), where a trailer may play (#2971, D6). `page` is the Casa's, with the trailer and the Casa's wide
 // margin; `column` is Início's, its words on the page's column. A file of its own so Início's chunk leaves the Casa's
 // home out.
 
@@ -66,9 +72,26 @@ let device: TrailerDevice | null = null
 const once = () => () => {}
 const snapshot = () => (device ??= readDevice())
 
-function useDevice(fixed?: TrailerDevice) {
+/** Neither a phone upright nor one on its side: only there does a trailer
+ * play, or its code load (D6). */
+const ROOMY = '(min-width: 600px) and (min-height: 480px)'
+const resized = (changed: () => void) => {
+  const room = matchMedia(ROOMY)
+  room.addEventListener('change', changed)
+  return () => room.removeEventListener('change', changed)
+}
+
+/** How the film's trailer starts here; never on a phone, nor before the
+ * device is read. */
+function useTrailerStart(film: HomeFilm, fixed?: TrailerDevice) {
   const read = useSyncExternalStore(once, snapshot, () => null)
-  return fixed ?? read
+  const roomy = useSyncExternalStore(
+    resized,
+    () => matchMedia(ROOMY).matches,
+    () => false,
+  )
+  const device = fixed ?? read
+  return roomy && device ? trailerStart(film.trailer, device) : 'never'
 }
 
 /** Where the picture goes. With both, the poster fills the phone's and the
@@ -97,7 +120,12 @@ function NoPicture() {
   )
 }
 
-function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
+/** The dark the words of a wide hero stand on; they end before it does. */
+const SHADE = (
+  <div className="absolute inset-0 hidden bg-linear-to-r from-canvas/90 from-50% via-canvas/55 via-68% to-transparent min-[600px]:block" />
+)
+
+function HeroArt({ film }: { film: HomeFilm }) {
   const [failed, fail] = useState(false)
   const src = film.poster ?? film.backdrop
   return (
@@ -120,18 +148,7 @@ function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
           className={pictureClass(film)}
         />
       )}
-      {embed && (
-        <iframe
-          title={'Trailer de ' + film.title}
-          src={embed}
-          tabIndex={-1}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="pointer-events-none absolute top-1/2 left-1/2 aspect-video h-full min-h-full w-auto min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
-        />
-      )}
-      {/* The words end before the dark does. */}
-      <div className="absolute inset-0 hidden bg-linear-to-r from-canvas/90 from-50% via-canvas/55 via-68% to-transparent min-[600px]:block" />
+      {SHADE}
     </div>
   )
 }
@@ -191,7 +208,7 @@ const FIRST = cx(HERO_FOCUS, 'min-[600px]:w-auto min-[600px]:min-w-44')
 export function HeroActions({
   film,
   href,
-  ask,
+  trailer,
   list,
   primary = true,
   reload = true,
@@ -199,8 +216,8 @@ export function HeroActions({
   film: HomeFilm
   /** Where Assistir plays; a series she has not started, its page. */
   href: string
-  /** Starts the trailer; none, no button. */
-  ask?: () => void
+  /** The trailer that waits for her; none, no button. */
+  trailer?: { on: boolean; turn: (on: boolean) => void }
   /** Minha lista; none, no button. */
   list?: ListTitle
   /** The screen's velvet; off where another button has it. */
@@ -224,16 +241,16 @@ export function HeroActions({
         {heroAction(film).label}
       </AppLink>
       {list && <ListToggle key={film.id} film={film} list={list} />}
-      {ask && (
+      {trailer && (
         <Button
           type="button"
           data-home-row={-1}
-          onClick={ask}
+          onClick={() => trailer.turn(!trailer.on)}
           variant="secondary"
           size="hero"
           className="grow min-[600px]:min-h-control-lg min-[600px]:grow-0"
         >
-          Ver trailer
+          {trailer.on ? 'Parar trailer' : 'Ver trailer'}
         </Button>
       )}
     </div>
@@ -290,18 +307,15 @@ export function FinderHero({
   /** For a story: the device as given, never the browser's. */
   trailerDevice?: TrailerDevice
 }) {
-  const device = useDevice(trailerDevice)
+  const start = useTrailerStart(film, trailerDevice)
   const [asked, ask] = useState(false)
-  const embed = trailerEmbed(film.trailer)
-  const autoplay = device !== null && trailerAutoplay(film.trailer, device)
-  const playing = embed && (asked || autoplay) ? embed : null
   return (
     <section
       aria-labelledby="finder-hero-title"
       data-theme="dark"
       className={BOX}
     >
-      <HeroArt key={film.id} film={film} embed={playing} />
+      <HeroArt key={film.id} film={film} />
       <div
         aria-hidden="true"
         className={cx(
@@ -324,10 +338,22 @@ export function FinderHero({
             list={list}
             primary={primary}
             reload={reload}
-            ask={embed && !playing ? () => ask(true) : undefined}
+            trailer={start === 'asked' ? { on: asked, turn: ask } : undefined}
           />
         </div>
       </div>
+      {(start === 'itself' || (start === 'asked' && asked)) && (
+        <Suspense>
+          <HeroTrailer
+            key={film.id}
+            film={film}
+            asked={asked}
+            failed={() => ask(false)}
+          >
+            {SHADE}
+          </HeroTrailer>
+        </Suspense>
+      )}
     </section>
   )
 }

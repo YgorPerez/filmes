@@ -283,10 +283,11 @@ export default defineConfig({
                   priority: 7,
                 },
                 // The open sheet and the open modal (#2870) are one popup on the
-                // same Dialog, loaded at the first press of a button.
+                // same Dialog, loaded at the first press of a button. The question
+                // of the vote is a few lines on that modal, not a file of its own.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/ds\/(?:sheet|modal)-dialog\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet|modal)-dialog|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
