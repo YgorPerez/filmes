@@ -48,6 +48,27 @@ test('a TV remembers each phone by its own name, through renames and later pairi
   expect((await list()).map((r) => r.id)).toEqual([other.id])
 })
 
+test('two TVs of the Casa with one name are told apart by the end of their ids', async () => {
+  const f = useFixture()
+  const [first, second, kitchen] = [
+    await asBruno(f, pairTv(CASA, true)),
+    await asBruno(f, pairTv(CASA, true)),
+    await asBruno(f, pairTv(CASA, true)),
+  ]
+  const phone = await asBruno(f, pairTv(CASA))
+  const name = async (tv: typeof first) =>
+    (await f.ok(tvRemotes(tv.deviceToken))).deviceName
+  for (const each of [first, phone])
+    await f.ok(nameDevice(each.deviceToken, 'Google TV'))
+  await f.ok(nameDevice(kitchen.deviceToken, 'TV da cozinha'))
+  // A phone is not in the list of TVs.
+  expect(await name(first)).toBe('Google TV')
+  await f.ok(nameDevice(second.deviceToken, 'Google TV'))
+  for (const tv of [first, second])
+    expect(await name(tv)).toBe('Google TV · ' + tv.id.slice(-4).toUpperCase())
+  expect(await name(kitchen)).toBe('TV da cozinha')
+})
+
 test('a TV remembers only a phone and a person of its Casa', async () => {
   const f = useFixture()
   const { tv, phone, list } = await rememberedPhone(f)

@@ -141,6 +141,36 @@ class TvRemoteTest {
         later(3_000)
     }
 
+    @Test fun aPressOverTheTvsKeyboardOnlyClosesIt() {
+        val keyboard = page.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        val typed = TvRemote(page.applicationContext, {}, { event, body -> told.add(event to body) }) { shadowOf(keyboard).isSoftInputVisible }
+        fun tap(name: String) = listOf("down", "up").forEach {
+            typed.receive(JSONObject("""{"type":"key","key":"$name","action":"$it"}"""))
+            later()
+        }
+        val field = EditText(page).shown()
+        Button(page).shown()
+        later()
+        for (name in listOf("down", "ok", "back")) {
+            assertTrue(field.requestFocus())
+            keyboard.showSoftInput(field, 0)
+            assertTrue(shadowOf(keyboard).isSoftInputVisible)
+            page.keys.clear()
+            tap(name)
+            assertFalse(name, shadowOf(keyboard).isSoftInputVisible)
+            assertTrue(name, page.keys.isEmpty())
+            assertTrue(name, field.isFocused)
+        }
+        assertEquals(0, page.backs)
+        // The next one is the page's again.
+        tap("down")
+        assertTrue(page.keys.isNotEmpty())
+        keyboard.showSoftInput(field, 0)
+        tap("home")
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+        assertEquals("FinderRemoteHome", told.last().first)
+    }
+
     @Test fun heldVoltarAndInicioActOnce() {
         hold("back")
         assertEquals(1, page.backs)

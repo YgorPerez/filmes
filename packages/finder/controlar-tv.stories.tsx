@@ -26,6 +26,11 @@ function Page(props: Partial<Parameters<typeof TvPicker>[0]>) {
 
 export const None = { ...phone, render: () => <Page tvs={[]} /> }
 
+export const Reconnecting = {
+  ...phone,
+  render: () => <Page lost={{ id: 'a1', name: 'TV da sala' }} />,
+}
+
 export const Remembered = {
   ...phone,
   render: () => <Page tvs={[{ id: 'a1', name: 'TV da sala' }]} />,

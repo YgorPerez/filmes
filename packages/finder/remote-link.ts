@@ -19,6 +19,8 @@ export type RemoteLinkState = {
   tvs?: readonly RemoteTv[]
   /** The one it controls. */
   tv?: RemoteTv
+  /** The one it controlled, away for now: it takes it again by itself. */
+  lost?: RemoteTv
   /** What that TV said last. */
   frame?: RemoteFrame
   /** Where that TV is, the field on it that takes a text and its volume. */
@@ -112,15 +114,18 @@ export function remoteLink(
     const why = (['revoked', 'forgotten', 'taken'] as const).find(
       (each) => frame[each],
     )
-    set({ notice: why ? words[why] : state.notice })
+    const again = wanted !== undefined && !frame.revoked
+    const lost = again ? (state.tv ?? state.lost) : undefined
+    set({ lost, notice: why ? words[why] : state.notice })
     if (!viewer || frame.revoked) return
     callOff = later(connect, wait)
     wait = Math.min(wait * 2, LAST_WAIT)
   }
   function listed(tvs: readonly RemoteTv[]) {
-    const here = (id?: string) => tvs.some((tv) => tv.id === id)
-    if (state.tv && !here(state.tv.id)) set({ tvs, notice: state.notice })
-    else set({ ...state, tvs })
+    const here = (id?: string) => tvs.find((tv) => tv.id === id)
+    const tv = here(state.tv?.id)
+    if (state.tv && !tv) set({ tvs, lost: state.tv, notice: state.notice })
+    else set({ ...state, tvs, tv })
     if (wanted !== undefined && !state.tv && here(wanted))
       wire.send({ type: 'control', id: wanted })
   }
@@ -169,7 +174,7 @@ export function remoteLink(
     },
     control: (id: string) => {
       wanted = id
-      set({ ...state, notice: undefined })
+      set({ ...state, lost: undefined, notice: undefined })
       wire.send({ type: 'control', id })
     },
     /** Stops controlling, still remembered. */

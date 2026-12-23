@@ -37,7 +37,7 @@ import { Label } from './shadcn/label'
 
 export type TvRemoteViewProps = Pick<
   RemoteLinkState,
-  'tv' | 'tvs' | 'notice' | 'screen' | 'frame'
+  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame'
 > & {
   playback: ReturnType<typeof liveController>
   keys: ReturnType<typeof remoteKeys>
@@ -183,13 +183,20 @@ export function TvRemoteView(props: TvRemoteViewProps) {
   )
 }
 
-function Picker({ tvs, control, claim }: TvRemoteViewProps) {
+function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
   const [typed, setTyped] = useState('')
   const field = useId()
   const code = connectCode(typed)
   return (
     <div className="flex max-w-[60ch] flex-col gap-md">
-      {tvs === undefined && <p role="status">Procurando as TVs abertas…</p>}
+      {lost ? (
+        <p role="status" className="text-pretty">
+          Reconectando a {lost.name}… O controle volta sozinho quando o Finder
+          abrir nela.
+        </p>
+      ) : (
+        tvs === undefined && <p role="status">Procurando as TVs abertas…</p>
+      )}
       {tvs?.map(({ id, name }) => (
         <Button
           key={id}
@@ -201,9 +208,11 @@ function Picker({ tvs, control, claim }: TvRemoteViewProps) {
         </Button>
       ))}
       <p className="text-body-m text-pretty text-fg-2">
-        {tvs?.length ? 'Para outra TV, abra' : 'Na TV, abra'} Conectar celular
-        no menu do Finder, escolha “Não consigo ler o QR” e digite aqui o código
-        que aparece. A TV passa a lembrar deste navegador.
+        {lost || tvs?.length
+          ? 'Para outra TV, abra'
+          : 'Abra o Finder na TV. Se ela ainda não conhece este navegador, abra'}{' '}
+        Conectar celular no menu do Finder, escolha “Não consigo ler o QR” e
+        digite aqui o código que aparece. A TV passa a lembrar deste navegador.
       </p>
       <form
         className="flex flex-wrap items-end gap-sm"

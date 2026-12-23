@@ -1146,15 +1146,20 @@ open class ViewingActivity : Activity() {
         if (sent != null && media == null && incoming == null) finish()
     }
 
+    private fun playSent(film: String, item: JSONObject?) {
+        play(film, item)
+        item?.let { readSentName(film, it) }
+    }
+
     private fun cast(frame: JSONObject) {
         val id = frame.optString("controller")
         val film = frame.getString("film")
         val item = castEpisode(frame)
         // Without the phone's identity it cannot switch profiles.
-        if (id.isEmpty()) return play(film, item)
+        if (id.isEmpty()) return playSent(film, item)
         if (remotes.none { it.id == id && it.connected } || incoming != null) return
         if (handoff != null && handoff?.controller != id) return
-        if (frame.getString("chooser") == chooser) return play(film, item)
+        if (frame.getString("chooser") == chooser) return playSent(film, item)
         val offer = CastHandoff(this, requireNotNull(token), original, frame)
         incoming = offer
         val version = generation
@@ -1174,6 +1179,7 @@ open class ViewingActivity : Activity() {
                 castSession = JSONObject().put("household", original.getString("household"))
                     .put("attendees", JSONArray().put(offer.person)).put("chooser", offer.person)
                     .put("playbackProfile", offer.profile.getJSONObject("playbackProfile"))
+                item?.let { nameSent(film, it, offer.entry) }
                 beginTitle(film, item)
             }
             val current = controls.player
@@ -1517,8 +1523,30 @@ open class ViewingActivity : Activity() {
         val season = frame.getInt("season")
         val number = frame.getInt("episode")
         return JSONObject().put("episode", frame.getString("episodeId")).put("season", season)
-            .put("number", number).put("title", frame.optString("episodeTitle", frame.getString("film")))
-            .put("code", "T${season}E$number")
+            .put("number", number).put("title", "").put("code", "T${season}E$number")
+    }
+
+    /** The series of the last episode a phone sent, by its id: the phone sends no names (ADR 0014). */
+    private var sentShow: Pair<String, String>? = null
+
+    /** [entry]: what the server calls the episode [item] of [film]. */
+    private fun nameSent(film: String, item: JSONObject, entry: JSONObject) {
+        val name = entry.getString("title")
+        sentShow = film to name
+        entry.optJSONObject("item")?.let { item.put("title", it.optString("title")) }
+        if (ended || titleId != film || episode?.id != item.getString("episode")) return
+        filmTitle = name
+        describeTitle()
+    }
+
+    /** Apart from the play, which does not wait for a name. */
+    private fun readSentName(film: String, item: JSONObject) {
+        val asked = JSONObject().put("household", original.getString("household"))
+            .put("attendees", original.getJSONArray("attendees")).put("film", film).put("episodeId", item.getString("episode"))
+        torrentWorker.execute {
+            val entry = runCatching { requests.castTitle(requireNotNull(token), asked, null) }.getOrNull() ?: return@execute
+            main.post { nameSent(film, item, entry) }
+        }
     }
 
     private fun play(id: String, item: JSONObject? = session.optJSONObject("episode")?.takeIf { id == session.optString("film") }) {
@@ -1550,7 +1578,7 @@ open class ViewingActivity : Activity() {
         filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
                 .firstOrNull { it.getString("id") == id }?.getString("title")
-        } else null
+        } else sentShow?.takeIf { item != null && it.first == id }?.second
         controls.prepared = null
         checkpoint = null
         unsaved = false

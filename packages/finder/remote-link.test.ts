@@ -116,6 +116,50 @@ void test('it takes the TV again when the server comes back, waiting longer each
   assert.equal(waits(), 3000)
 })
 
+void test('while the TV it controls is away it says so, and asks for no code', () => {
+  const { link, later } = phone()
+  link.follow(iara)
+  link.receive({ type: 'connected', tv: tv.id, name: tv.name })
+  assert.equal(link.state().lost, undefined)
+  // The server fell, then the TV is not back yet.
+  link.receive({ type: 'closed' })
+  assert.deepEqual(link.state().lost, tv)
+  later()
+  link.receive({ type: 'closed' })
+  assert.deepEqual(link.state().lost, tv)
+  later()
+  link.receive({ type: 'tvs', tvs: [] })
+  assert.deepEqual(link.state().lost, tv)
+  link.receive({ type: 'tvs', tvs: [tv] })
+  link.receive({ type: 'connected', tv: tv.id, name: tv.name })
+  assert.equal(link.state().lost, undefined)
+  // The TV closed Finder.
+  link.receive({ type: 'tvs', tvs: [] })
+  assert.deepEqual(link.state().lost, tv)
+  // The TV forgot it: only a code brings it back.
+  link.receive({ type: 'closed', forgotten: true })
+  assert.equal(link.state().lost, undefined)
+})
+
+void test('a TV she stopped controlling is not waited for', () => {
+  const { link } = phone()
+  link.follow(iara)
+  link.receive({ type: 'connected', tv: tv.id, name: tv.name })
+  link.receive({ type: 'closed' })
+  link.release()
+  assert.equal(link.state().lost, undefined)
+  link.receive({ type: 'tvs', tvs: [] })
+  assert.equal(link.state().lost, undefined)
+})
+
+void test('the TV in control takes the name the list gives it', () => {
+  const { link } = phone()
+  link.follow(iara)
+  link.receive({ type: 'connected', tv: tv.id, name: tv.name })
+  link.receive({ type: 'tvs', tvs: [{ ...tv, name: 'TV da sala · CCDD' }] })
+  assert.equal(link.state().tv?.name, 'TV da sala · CCDD')
+})
+
 void test('a removed phone says so and does not take the TV again', () => {
   const { link, said, later } = phone()
   link.follow(iara)

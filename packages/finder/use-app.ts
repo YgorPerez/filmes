@@ -95,6 +95,13 @@ import {
 } from './viewport'
 import { useViewport } from './viewport-root'
 
+/** The Termos de reprodução her Casa still has to accept, read again. */
+async function readTerms() {
+  const next = await home()
+  if (next.kind !== 'profiles') throw new Error('No profiles')
+  return next.playbackTerms
+}
+
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
  * the play's household and attendees after it, from the native player. */
 const TERMS_RECOVERY = 'terms '
@@ -169,7 +176,11 @@ export function useApp() {
       }),
     [lastShelf],
   )
-  const playbackTerms = usePlaybackTerms(openPlayer, client.acceptPlaybackTerms)
+  const playbackTerms = usePlaybackTerms(
+    openPlayer,
+    client.acceptPlaybackTerms,
+    readTerms,
+  )
   const { watch, known: knownTerms, ask: askPlaybackTerms } = playbackTerms
   /** The play the player gave back for the terms: who played, asked with
    * the pending list read again. */

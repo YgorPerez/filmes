@@ -30,6 +30,10 @@ internal class TvRemote(
     private val send: (JSONObject) -> Unit,
     /** To the app's pages. */
     private val tell: (event: String, body: String?) -> Unit,
+    /** Whether the TV's own keyboard is over the window. */
+    private val typing: (View) -> Boolean = {
+        ViewCompat.getRootWindowInsets(it)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
@@ -103,6 +107,9 @@ internal class TvRemote(
             else -> null
         }
         if (acts == null && name !in HELD_KEYS) return
+        // The phone takes over from the TV's keyboard: the first press only closes it, as the TV's own Voltar does,
+        // and moves nothing on the page behind.
+        if (closeKeyboard() && name != "home") return hold(Held(name, null, SystemClock.uptimeMillis()))
         hold(Held(name, HELD_KEYS[name], SystemClock.uptimeMillis()))
         acts?.invoke()
     }
@@ -138,13 +145,15 @@ internal class TvRemote(
         KeyEvent(since, SystemClock.uptimeMillis(), action, code, repeats, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
             if (repeats == 1) KeyEvent.FLAG_LONG_PRESS else 0, InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_DPAD)
 
+    private fun closeKeyboard(): Boolean {
+        val window = focusedWindow()?.takeIf(typing) ?: return false
+        keyboard?.hideSoftInputFromWindow(window.windowToken, 0)
+        return true
+    }
+
     /** Straight to the window: Back moves no focus, and what the window answered says whether it went back. */
     private fun back() {
         val window = focusedWindow() ?: return
-        if (ViewCompat.getRootWindowInsets(window)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
-            keyboard?.hideSoftInputFromWindow(window.windowToken, 0)
-            return
-        }
         if (press(window, KeyEvent.KEYCODE_BACK)) return
         // Android 16 leaves Back to callbacks that only the system's own key reaches, and the window ignored this one.
         val activity = FinderHost.shown?.get()

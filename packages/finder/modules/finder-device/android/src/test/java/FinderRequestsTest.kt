@@ -1053,7 +1053,8 @@ class FinderRequestsTest {
                     """{"household":"home","target":true,"profiles":[{"person":"iara","name":"Iara"},{"person":"teo","name":"Teo","locked":$pinRequired,
                     "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"pt","subtitleLanguage":"en",
                     "maxResolution":720,"subtitlesOnlyWhenAudioDiffers":false}}]}"""
-                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"}]"""
+                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"},{"film":"tt9050703","title":"Estação Norte",
+                    "item":{"episode":"tt9050705","season":1,"number":2,"title":"Plataforma 2","code":"T1E2"}}]"""
                 else if (paths.last().endsWith("desbloquear")) """{"unlock":"fixture"}"""
                 else if (request.url.encodedPath.endsWith("resolver")) {
                     val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
@@ -1205,12 +1206,17 @@ class FinderRequestsTest {
         drain()
         assertEquals(1, resolutions().size)
         cast()
-        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("1111")
-        dialog().getButton(-1).performClick()
+        val question = dialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        pin.setText("1111")
+        question.getButton(-1).performClick()
         repeat(2) { drain() }
         assertEquals(1, resolutions().size)
-        cast()
-        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        // A wrong PIN says so and leaves the question open for another try.
+        assertTrue(question.isShowing)
+        assertEquals("", pin.text.toString())
+        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "PIN incorreto" in it.text })
+        pin.setText("0042")
         dialog().getButton(-1).performClick()
         repeat(4) { drain() }
         assertEquals("teo", resolutions().last().getString("chooser"))
@@ -1226,6 +1232,31 @@ class FinderRequestsTest {
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    /** Enviar on the phone, or the keyboard's Enter, leaves the TV one OK away from the answer (#3034). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun theFocusGoesFromThePinToTheAnswerThatAccepts() = sentTitle("teo") {
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        val accepts = question.getButton(-1).apply { isFocusableInTouchMode = true }
+        pin.requestFocus()
+        pin.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        assertTrue(accepts.isFocused)
+        assertTrue(question.isShowing)
+    }
+
+    /** The phone sends only the ids, and the TV reads the names (#3034). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun anEpisodeFromAPhoneIsNamedAsTheTvNamesIt() = episodeTv {
+        receive(phones(connected = true))
+        receive(state().put("type","replace").put("film","tt9050703").put("episodeId","tt9050705").put("season",1).put("episode",2)
+            .put("chooser","iara").put("controller","phone"))
+        repeat(4) { drain() }
+        val text = window.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
+        assertTrue(text, "Estação Norte" in text)
+        assertTrue(text, "T1E2 · Plataforma 2" in text)
+        assertFalse(text, "tt90507" in text)
     }
 
     @Config(shadows = [PausedTitle::class])
