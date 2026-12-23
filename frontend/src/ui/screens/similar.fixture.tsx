@@ -1,7 +1,7 @@
 import type { FilmPage } from '@filmes/engine'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { similarQuery } from '../film-similar'
+import { similarQuery } from '../similar-titles'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
 /** A decorator: the Parecidos of `page` are read already (#2978). */

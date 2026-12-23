@@ -381,6 +381,11 @@ export type FilmPlayerSlots = {
   onSupplied?: () => void
 }
 
+/** Her own media and the download, as their place draws them: an episode's
+ * sheet, the page's ⋯, or neither. */
+const lookOf = ({ still, extras }: FilmPlayerSlots) =>
+  still ? 'sheet' : extras ? 'menu' : undefined
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -401,6 +406,7 @@ export function FilmPlayer({
     ? !player.failure?.mediaFailed
     : player.pending && !player.torrents
   const inPicture = !opened && still
+  const look = lookOf({ still, extras })
   const actions = (
     <SourceActions
       fullWidth={fullWidth}
@@ -456,16 +462,14 @@ export function FilmPlayer({
       <Extras slot={extras}>
         <SuppliedMedia
           playing={source?.url}
-          look={still ? 'sheet' : extras ? 'menu' : undefined}
+          look={look}
           supply={(url) => {
             player.supply(url)
             onSupplied?.()
           }}
         />
         {/* An episode's sheet has its own, before the player is there. */}
-        {!still && (
-          <PhoneDownload {...props} look={extras ? 'menu' : undefined} />
-        )}
+        {!still && <PhoneDownload {...props} look={look} />}
       </Extras>
       {/* The player's own notice says the same while it is open (#3004). */}
       {!player.languageElsewhere && (

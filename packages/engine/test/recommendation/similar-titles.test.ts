@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
 import { personVeto, similarTitles } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
@@ -31,6 +32,21 @@ test('a title with nothing in common with any has none', async () => {
   expect(await useFixture().ok(similarTitles({ film: 'tt9006721' }))).toEqual(
     [],
   )
+})
+
+test('a series has the series most like it, and never a film', async () => {
+  const fixture = useFixture()
+  // No two series of the fixture have anything in common: here Vila Serena
+  // and O Vale Calado share their director, with a film.
+  const db = new DatabaseSync(fixture.database)
+  const directed = db.prepare(
+    `INSERT INTO arestas (filme_id, predicado, entidade_id, fonte, data, fato_id)
+     VALUES (?, 'diretor', 'Q9006701', 'Wikidata', '2026-11-20', ?)`,
+  )
+  for (const id of ['tt9050701', 'tt9050702']) directed.run(id, id)
+  db.close()
+  const titles = await fixture.ok(similarTitles({ film: 'tt9050701' }))
+  expect(titles).toMatchObject([{ id: 'tt9050702', kind: 'show' }])
 })
 
 test('what she vetoed is not there, and it is for whoever did not', async () => {

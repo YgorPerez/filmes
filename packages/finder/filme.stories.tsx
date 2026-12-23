@@ -226,6 +226,29 @@ function scrollerOf(node: HTMLElement): HTMLElement {
     : scrollerOf(parent)
 }
 
+/** The last of the Parecidos is in view. */
+function similar() {
+  const last = [...document.querySelectorAll<HTMLElement>('[role="button"]')]
+    .filter((node) => node.textContent.includes('A Volta do Mar'))
+    .at(-1)
+  if (!last?.offsetParent) throw new Error('No Parecidos')
+}
+
+/** Parecidos, with the Nova Sessão parecida over them. */
+export const PhoneParecidos = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Parecidos' }),
+    )
+    button('Nova Sessão parecida com este')
+    similar()
+  },
+}
+
 export const TV = { ...tv, render: () => <Filme television />, play: sections }
 
 /** The remote opens Elenco and stays on the row of tabs. */
@@ -239,5 +262,18 @@ export const TVElenco = {
     await play.userEvent.keyboard('{Enter}')
     await play.canvas.findByText('Marina Duarte')
     if (document.activeElement !== tab) throw new Error('The focus left Elenco')
+  },
+}
+
+/** The remote opens Parecidos. */
+export const TVParecidos = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
+    await play.userEvent.keyboard('{Enter}')
+    similar()
   },
 }

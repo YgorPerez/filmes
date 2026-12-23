@@ -80,6 +80,6 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
     ).toHaveAttribute('href', '/sessoes/nova?parecido=tt9000101')
     await expect(
       canvas.getByRole('link', { name: /^Cidade de Deus/ }),
-    ).toHaveAccessibleName(/sua nota/)
+    ).toHaveAccessibleName(/Já vi/)
   },
 }

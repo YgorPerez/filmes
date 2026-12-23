@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
+import { withSimilar } from './similar.fixture'
 import { playable, SHOW_PAGE } from './title-samples.fixture'
 
 // `/serie/$id`, a Série de TV's page (#529): the film's page with its
@@ -50,5 +51,16 @@ export const ComFonte: StoryObj<typeof FilmScreen> = {
     await expect(
       canvas.getByRole('heading', { name: 'T1E1 · Episódio 1' }),
     ).toBeVisible()
+  },
+}
+
+/** A series' Parecidos, beside its Episódios. */
+export const Parecidos: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(SHOW_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await expect(
+      canvas.getByRole('link', { name: 'Nova Sessão parecida com esta' }),
+    ).toHaveAttribute('href', '/sessoes/nova?parecido=tt9000701&tipo=serie')
   },
 }
