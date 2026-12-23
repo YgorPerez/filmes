@@ -895,10 +895,10 @@ class SourceTest {
         screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
         // The card's title stays; the rest is the server's.
-        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52", "L", "Drama", "Sua nota: 10 de 10",
+        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52", "L", "Drama", "Sua nota: 5 de 5 estrelas",
             "Uma noite no mar.", "dirigido por Helena Prado", "Direção: Helena Prado")))
         bar("Detalhes").performClick()
-        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 10 de 10",
+        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 5 de 5 estrelas",
             "Em reprodução", "Fonte", "Fonte 1 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
             "Voz", "Legenda", "Sem legendas")))
         // Only the first resolve asks for the film.

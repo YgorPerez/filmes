@@ -157,7 +157,9 @@ describe('pieces', () => {
         'Amélie',
       )
       expect(screen.getByText('IMDb · 800 mil votos')).toBeTruthy()
-      expect(screen.getByText('previsto')).toBeTruthy()
+      expect(
+        screen.getByText('Nota prevista para você: 4 de 5 estrelas'),
+      ).toBeTruthy()
       cleanup()
       render(
         <FilmHeader film={{ title: 'Amélie', facts: '2001', imdb: 8.3 }} />,

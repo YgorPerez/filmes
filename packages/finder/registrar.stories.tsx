@@ -41,7 +41,7 @@ async function saves({ canvas, userEvent }: Play) {
   await userEvent.click(
     canvas.getByRole('button', { name: 'Registrar que vi' }),
   )
-  await userEvent.click(canvas.getByRole('button', { name: 'Nota 8' }))
+  await userEvent.click(canvas.getByRole('button', { name: '4 de 5 estrelas' }))
   const save = canvas.getByRole('button', { name: 'Salvar' })
   save.focus()
   await userEvent.click(save)

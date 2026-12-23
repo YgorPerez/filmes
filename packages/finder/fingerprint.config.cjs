@@ -23,7 +23,7 @@ function drawnIcons() {
   const drawing = read(DRAWING)
   return [
     ...read('../../frontend/src/ui/ds/icons.tsx').matchAll(
-      /^ {2}(\w+): \(\s*<>([\s\S]*?)<\/>/gm,
+      /^ {2}(\w+): \(\s*(?:<>([\s\S]*?)<\/>|(<path [^>]*\/>))/gm,
     ),
   ]
     .filter(
@@ -31,7 +31,7 @@ function drawnIcons() {
         drawing.includes(`'${name}'`) &&
         all.findIndex((other) => other[1] === name) === at,
     )
-    .map(([, name, paths]) => ({ name, paths }))
+    .map(([, name, paths, path]) => ({ name, paths: paths ?? path }))
 }
 
 const file = (filePath) => ({ type: 'file', filePath, reasons: ['native'] })

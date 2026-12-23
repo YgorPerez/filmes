@@ -12,6 +12,7 @@ import {
   type PlaybackResume,
 } from '@filmes/finder/handoff'
 import { browserStorage } from '@filmes/finder/settings'
+import { languageUnheardNote } from '@filmes/finder/playback-recovery'
 import { languageName } from '@filmes/finder/web-player'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -104,6 +105,8 @@ export function PreferredInApp({
   primary?: boolean
   offer?: {
     language: string
+    /** Real-Debrid's converter is what keeps it from playing (#3004). */
+    converter?: boolean
     href: string
     label: string
     continueInApp: (plain: string) => Promise<string>
@@ -116,8 +119,9 @@ export function PreferredInApp({
       className="flex flex-wrap items-center gap-2"
     >
       <p className="w-full text-body-m text-fg-2">
-        Os arquivos com áudio em {languageName(offer.language)} não tocaram
-        neste navegador. No app do Finder eles podem tocar.
+        {offer.converter
+          ? `${languageUnheardNote(languageName(offer.language), true)} No app do Finder, o áudio pode tocar.`
+          : `Os arquivos com áudio em ${languageName(offer.language)} não tocaram neste navegador. No app do Finder eles podem tocar.`}
       </p>
       <OpenInFinder
         href={offer.href}

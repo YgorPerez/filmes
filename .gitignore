@@ -29,3 +29,7 @@ playwright-report/
 # screenshots of a failing story (`pnpm test:stories`).
 storybook-static/
 .vitest/
+
+# What CI's test runner settled (`.github/scripts/run-tests.ts`).
+/settled/
+/report/

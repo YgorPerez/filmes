@@ -242,7 +242,9 @@ test('Quero ver and a Nota in the sheet update the release cover', async ({
   )
   await page.keyboard.press('Escape')
   await cover.click()
-  await sheet.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await sheet
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
   await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)
   await page.reload()
   await expect(cover).toHaveAccessibleName(/Já vi · 7 de 10/)

@@ -72,23 +72,29 @@ export const languageBackLabels = (code: string) => {
   }
 }
 
-/** While another language plays for the wanted one, whose files this browser
- * does not open or reach (#2765): where it plays. */
-export const languageElsewhereLabels = (code: string, way: 'app' | 'motor') => {
+/** Why the wanted language does not play here: its files do not open in this
+ * browser (#2765), or the one that plays has it and Real-Debrid's converter,
+ * which this browser needs for it, is out (#3004). */
+export const languageUnheardNote = (name: string, converter = false) =>
+  converter
+    ? `O áudio em ${name} depende do conversor do Real-Debrid, que não respondeu.`
+    : `O áudio em ${name} não abre neste navegador.`
+
+/** While another language plays for the wanted one: where it plays. */
+export const languageElsewhereLabels = (
+  code: string,
+  way: 'app' | 'motor',
+  converter?: boolean,
+) => {
   const name = inSentence(code)
   // The button is short: "português", not "português (Brasil)".
   const short = name.replace(/ \(.*\)$/, '')
-  const note = `O áudio em ${name} não abre neste navegador.`
+  const note = languageUnheardNote(name, converter)
   return way === 'app'
-    ? {
-        note,
-        action: `Continuar em ${short} no app`,
-        brief: `${short.charAt(0).toLocaleUpperCase('pt-BR') + short.slice(1)} no app`,
-      }
+    ? { note, action: `Continuar em ${short} no app` }
     : {
-        note: note + ' Com o Motor do filmes, ele toca aqui.',
+        note: note + ' Com o Motor do filmes, o áudio toca aqui.',
         action: 'Instalar o Motor',
-        brief: 'Instalar o Motor',
       }
 }
 
