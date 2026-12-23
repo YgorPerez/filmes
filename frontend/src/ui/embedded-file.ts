@@ -12,7 +12,8 @@ const SWITCH_MS = 15_000
  * is a picture the browser plays only from the file as it is; `converter`,
  * Real-Debrid's gave nothing of the track (#3004); `conversion`,
  * a Dolby track this device can neither play nor convert; `slow`, a picture
- * it converts slower than it plays (#2878). */
+ * it converts or draws slower than it plays (#2878); `graphics`, the graphics
+ * card that drew the picture was lost (#3159). */
 export type SwitchFailure =
   | 'format'
   | 'connection'
@@ -21,6 +22,7 @@ export type SwitchFailure =
   | 'video'
   | 'conversion'
   | 'slow'
+  | 'graphics'
 
 export class EmbeddedSwitchError extends Error {
   constructor(readonly reason: SwitchFailure) {

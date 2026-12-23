@@ -288,8 +288,9 @@ function serveClip(
  * stereo German TrueHD commentary at 1320 Hz, which no browser plays (#3128).
  * hevc-tracks.mkv runs 24 s of 10-bit HEVC with an open GOP every 2 s, as x265
  * releases have, German AAC at 880 Hz first and English at 440 Hz second.
- * hdr-tracks.mkv runs 20 s of HEVC in HDR10 (#3138): #c85028 on the left and
- * #808080 on the right, with the same two sounds.
+ * hdr-tracks.mkv runs 20 s of HEVC in HDR10 (#3138) and hlg-tracks.mkv 8 s of
+ * it in HLG (#3159): two known colors under a box that says the time, with the
+ * same two sounds (hdr-clip.ts).
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
  * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
@@ -311,6 +312,7 @@ const CLIPS = new Set([
   '/dts-tracks.mkv',
   '/hevc-tracks.mkv',
   '/hdr-tracks.mkv',
+  '/hlg-tracks.mkv',
   '/dialogue.webm',
   '/dialogue-surround.mkv',
   '/sustained.mkv',
@@ -377,7 +379,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // the name of a film, or none, which is how the extension's reader asks
   // for it (#3116).
   const link =
-    /^\/no-cors\/((?:audio|dolby|dts)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
+    /^\/no-cors\/((?:audio|dolby|dts|hdr)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
       url.pathname,
     )
   if (link)

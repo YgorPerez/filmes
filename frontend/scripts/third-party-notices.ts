@@ -110,35 +110,40 @@ const ffmpegEmbedded =
     ]
   }
 
-/** The version of `@hevcjs/mediabunny-plugin` whose release workflow was read
- * (Emscripten 6.0.8): the package names no toolchain of its own. */
-const HEVC_REVIEWED = '0.2.0'
-
-/** The Emscripten glue inlined in `@hevcjs/mediabunny-plugin`. */
-function hevcEmbedded(_dir: string, version: string): Notice[] {
-  if (version !== HEVC_REVIEWED)
-    throw new Error(
-      `@hevcjs/mediabunny-plugin ${version}: read the Emscripten version in the release workflow of its tag, update the license files in frontend/scripts/notices/ and HEVC_REVIEWED.`,
-    )
-  return [
-    {
-      name: 'Emscripten 6.0.8 (código de ligação e libc musl)',
-      license: 'MIT OR NCSA',
-      source: 'https://github.com/emscripten-core/emscripten/tree/6.0.8',
-      texts: [
-        {
-          title: 'LICENSE',
-          text: read(join(VENDORED, 'emscripten-LICENSE.txt')),
-        },
-        {
-          title: 'musl COPYRIGHT',
-          text: read(join(VENDORED, 'musl-COPYRIGHT-6.0.8.txt')),
-        },
-      ],
-      includes: [],
-    },
-  ]
+/** The versions of hevc.js whose release workflow was read (Emscripten
+ * 6.0.8): the packages name no toolchain of their own. */
+const HEVC_REVIEWED = {
+  '@hevcjs/core': '1.9.3',
+  '@hevcjs/mediabunny-plugin': '0.2.0',
 }
+
+/** The Emscripten glue of the decoder, in the two packages of hevc.js. */
+const hevcEmbedded =
+  (name: keyof typeof HEVC_REVIEWED) =>
+  (_dir: string, version: string): Notice[] => {
+    if (version !== HEVC_REVIEWED[name])
+      throw new Error(
+        `${name} ${version}: read the Emscripten version in the release workflow of its tag, update the license files in frontend/scripts/notices/ and HEVC_REVIEWED.`,
+      )
+    return [
+      {
+        name: 'Emscripten 6.0.8 (código de ligação e libc musl)',
+        license: 'MIT OR NCSA',
+        source: 'https://github.com/emscripten-core/emscripten/tree/6.0.8',
+        texts: [
+          {
+            title: 'LICENSE',
+            text: read(join(VENDORED, 'emscripten-LICENSE.txt')),
+          },
+          {
+            title: 'musl COPYRIGHT',
+            text: read(join(VENDORED, 'musl-COPYRIGHT-6.0.8.txt')),
+          },
+        ],
+        includes: [],
+      },
+    ]
+  }
 
 /** Packages a prebuilt bundle carries that its publisher's build took
  * from its own tree (Webpack's `events`, a dev dependency), so they are not
@@ -214,10 +219,11 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
   },
   '@hevcjs/mediabunny-plugin': {
     use: 'Converte no aparelho a imagem HEVC (H.265) que o navegador não toca.',
-    embedded: hevcEmbedded,
+    embedded: hevcEmbedded('@hevcjs/mediabunny-plugin'),
   },
   '@hevcjs/core': {
-    use: 'O decodificador HEVC, em WebAssembly, que a conversão da imagem usa.',
+    use: 'O decodificador HEVC, em WebAssembly, que a conversão da imagem e o desenho do HDR usam.',
+    embedded: hevcEmbedded('@hevcjs/core'),
   },
   '@echogarden/fvad-wasm': {
     use: 'Acha no aparelho os trechos de fala do áudio, para sincronizar a legenda pelo áudio.',
