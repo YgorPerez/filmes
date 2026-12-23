@@ -1,13 +1,10 @@
 // This browser's connection to the TVs of a Casa (#3040), for
 // `tv-remote-view.tsx` to draw. It loads when she opens the remote.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import {
-  LIVE_CLOSE,
-  liveController,
-  type RemoteFrame,
-} from '@filmes/finder/live'
+import { LIVE_CLOSE } from '@filmes/finder/live'
 import { remoteKeys, RENEW_MS } from '@filmes/finder/remote-control'
 import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
+import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
 import { TvRemoteView } from './tv-remote-view'
 
 type Viewer = { household: string; person: string }
@@ -83,15 +80,6 @@ function browserLink(viewer: Viewer) {
   }
 }
 
-/** What the TV plays, with one use for each report it sends. */
-function usePlayback(send: (message: object) => void, frame?: RemoteFrame) {
-  const [remote] = useState(() => liveController(send))
-  useEffect(() => {
-    if (frame) remote.receive(frame)
-  }, [frame, remote])
-  return remote
-}
-
 export default function TvRemote({
   close,
   ...viewer
@@ -99,7 +87,7 @@ export default function TvRemote({
   const [{ link, keys, start }] = useState(() => browserLink(viewer))
   useEffect(start, [start])
   const state = useSyncExternalStore(link.subscribe, link.state, link.state)
-  const playback = usePlayback(link.send, state.frame)
+  const playback = usePlaybackRemote(link.send, state.frame)
   return (
     <TvRemoteView
       {...state}

@@ -142,8 +142,13 @@ export interface RemoteGrant {
 }
 
 /** The id of a browser signed in to the site (#3040), which has no grant in
- * the Casa: the app gives one to each login (ADR 0014). */
+ * the Casa: the app gives one to each login (ADR 0014), from
+ * the start of its hash. */
+export const browserRemoteId = (loginHash: string) =>
+  'browser-' + loginHash.slice(0, 16)
 export const isBrowserRemote = (id: string) => /^browser-[\w-]{16}$/.test(id)
+/** The start of the login's hash that the id holds. */
+export const browserLogin = (id: string) => id.slice('browser-'.length)
 
 /** A paired device (#1810): the SHA-256 of its device token and the pairing
  * day. `target`: it said it is a TV. `remotes`: the phones and

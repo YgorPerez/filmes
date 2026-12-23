@@ -4,6 +4,7 @@
 import { LINK_HOST } from './app-links.ts'
 import { linkFilters } from './explore-link.ts'
 import { readFinderQr } from './finder-qr.ts'
+import { isTvCode } from './tv-code.ts'
 
 type Shown = {
   kind: string
@@ -163,8 +164,8 @@ function catalogPlace(page: 'explore' | 'search', query: string): Place {
 }
 
 function controlPlace(query: string): Place | null {
-  const code = /^codigo=([A-HJ-NP-Z]{8})$/.exec(query)?.at(1)
-  return code === undefined ? null : { page: 'control', code }
+  const code = query.replace(/^codigo=/, '')
+  return query !== code && isTvCode(code) ? { page: 'control', code } : null
 }
 
 /** The page a link opens (#2755): the site's paths, from the site, from a

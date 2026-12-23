@@ -220,10 +220,10 @@ _Evitar_: grupo, turma, família
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
 **Controle remoto** [controller, `Controller`]:
-Um celular ou navegador que comanda a TV de uma Casa enquanto o Finder está aberto nela. Os dois conectam por Conectar celular e agem como o controle da própria TV: o PIN de um perfil continua a ser pedido nela (#3035, #3040).
+Um celular ou navegador que comanda a TV de uma Casa enquanto o Finder está aberto nela. Os dois conectam por Conectar celular e agem como o controle da própria TV: o PIN de um perfil continua a ser pedido nela (#3035, #3040). O que toca na TV para os Presentes é a exibição [viewing, `viewing`], e ela acaba quando o player fecha ou um deles sai da Casa. A TV que recebe os comandos é o receptor [target, `target`].
 
 **Conectar celular** [`invite`, `claim`]:
-A TV mostra um QR com um código de um uso só, que vence em minutos. O celular da mesma Casa que o lê [claim, `claim`] vira um controle remoto dela, sem aprovação na TV (#3034). No site, a pessoa digita o código em Controlar TV, na página da Casa (#3040).
+A TV mostra um QR com um código de um uso só, que vence em minutos. O celular da mesma Casa que o lê [claim, `claim`] vira um controle remoto dela, sem aprovação na TV (#3034). No site, a pessoa digita o código em Controlar TV, em Aparelhos, nos Ajustes técnicos da Casa (#3040).
 _Evitar_: parear o celular, Receber do celular
 
 **Controle lembrado** [remembered remote, `RememberedRemote`, `remotes`]:

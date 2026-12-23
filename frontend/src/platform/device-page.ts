@@ -1,6 +1,7 @@
 // The pages a phone sees outside the app: the device flow (`owners.ts`) and
 // the QR of Conectar celular. Server only.
 import { sessionLinkHeaders } from '#/content/paths'
+import { isTvCode } from '@filmes/finder/tv-code'
 
 export const escapeHtml = (text: string) =>
   text.replace(
@@ -37,6 +38,7 @@ input { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem;
 button, .button { display: block; box-sizing: border-box; width: 100%; padding: .8rem; border: 0; border-radius: 8px; background: AccentColor;
   color: AccentColorText; font: inherit; font-weight: 600; text-align: center;
   text-decoration: none; }
+summary { padding: .8rem 0; cursor: pointer; text-decoration: underline; }
 </style>
 </head>
 <body><main><h1>${escapeHtml(title)}</h1>${body}</main></body>
@@ -58,12 +60,14 @@ button, .button { display: block; box-sizing: border-box; width: 100%; padding: 
  * The app connects the phone; opening the page claims nothing. */
 export function connectPhonePage(request: Request) {
   const code = new URL(request.url).searchParams.get('codigo') ?? ''
-  const page = /^[A-HJ-NP-Z]{8}$/.test(code)
+  const page = isTvCode(code)
     ? devicePage(
         'Conectar o celular à TV',
         `<p>O celular controla a TV pelo app Finder, com a mesma Casa da TV. Abra o app para conectar.</p>
 <p><a class="button" href="finder://controle?codigo=${code}">Abrir no Finder</a></p>
-<p>Sem o app? Entre no site, abra a página da Casa, toque em Controlar TV e digite <strong>${code}</strong>.</p>
+<details><summary>Não consigo abrir o Finder</summary>
+<p>Entre no site, abra a página da Casa e, em Ajustes técnicos › Aparelhos, escolha Controlar TV. Digite este código:</p>
+<p class="code">${code}</p></details>
 <p>O código vale por poucos minutos e conecta um aparelho só.</p>`,
       )
     : devicePage(

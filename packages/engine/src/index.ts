@@ -647,7 +647,11 @@ export {
   type HouseholdAccessStatus,
   readHouseholdAccess,
 } from './households/access.ts'
-export { isBrowserRemote } from './households/Household.ts'
+export {
+  browserLogin,
+  browserRemoteId,
+  isBrowserRemote,
+} from './households/Household.ts'
 export {
   failureReport,
   failureReportTakesWords,

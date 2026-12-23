@@ -9,6 +9,8 @@ import {
   randomInt,
 } from 'node:crypto'
 import {
+  browserLogin,
+  browserRemoteId,
   claimByLink,
   readClaimLink,
   type ClaimByLink,
@@ -1724,9 +1726,6 @@ function personOperation(
 
 const CONFIRMATION_MS = 5 * 60_000
 const SESSION_SECONDS = 30 * 24 * 60 * 60
-/** The engine's `isBrowserRemote`. */
-const BROWSER = 'browser-'
-const BROWSER_KEY = 16
 const HOUR = 60 * 60 * 1000
 /** Wrong keys of a site link (#2173) a network may try before it waits. */
 const SITE_LINK_GUESSES = {
@@ -1858,18 +1857,19 @@ export class Auth {
    * hash, which opens nothing and ends with the login. */
   browserRemote(request: Request) {
     const session = this.verifiedSession(request)
-    return session && BROWSER + session.hash.slice(0, BROWSER_KEY)
+    return session && browserRemoteId(session.hash)
   }
 
   /** Whether that login is still in. */
   hasBrowserRemote(id: string) {
+    const login = browserLogin(id)
     using db = this.database()
     return Boolean(
       db
         .prepare(
           'SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND expires_at > ?',
         )
-        .get(BROWSER_KEY, id.slice(BROWSER.length), this.now()),
+        .get(login.length, login, this.now()),
     )
   }
 

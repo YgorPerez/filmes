@@ -1,9 +1,12 @@
 import type {
   ClaimRefusal,
+  PhoneFrame,
+  PhoneReply,
   RemoteFrame,
   TitleAnswer,
   TvScreen,
 } from './live.ts'
+import { isTvCode } from './tv-code.ts'
 
 // The side of the TVs' remote (#3035), a phone or a browser (#3040): it
 // follows which TVs that remember it are open, takes one, and takes it again
@@ -27,7 +30,7 @@ export type RemoteLinkState = {
 }
 type Wire = {
   /** Connects anew, saying this first. */
-  open: (hello: object) => void
+  open: (hello: Extract<PhoneFrame, { type: 'claim' | 'watch' }>) => void
   send: (message: object) => void
   close: () => void
 }
@@ -61,7 +64,7 @@ const LAST_WAIT = 60_000
 /** The code as typed: any case, with spaces or hyphens. */
 export const connectCode = (typed: string) => {
   const code = typed.toUpperCase().replace(/[\s-]/g, '')
-  return /^[A-HJ-NP-Z]{8}$/.test(code) ? code : undefined
+  return isTvCode(code) ? code : undefined
 }
 
 export function remoteLink(
@@ -181,11 +184,7 @@ export function remoteLink(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
         | { type: 'idle' }
-        | TvScreen
-        | { type: 'tvs'; tvs: readonly RemoteTv[] }
-        | { type: 'connected'; tv: string; name: string }
-        | { type: 'refused'; reason: ClaimRefusal }
-        | { type: 'title'; answer: TitleAnswer }
+        | PhoneReply
         | ({ type: 'closed' } & Ending),
     ) {
       switch (frame.type) {
