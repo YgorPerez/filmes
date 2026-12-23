@@ -46,7 +46,7 @@ export function ProfileSections({
   return (
     <View
       className="gap-section"
-      pointerEvents={busy ? 'none' : 'auto'}
+      style={{ pointerEvents: busy ? 'none' : 'auto' }}
       accessibilityState={{ busy }}
     >
       {section === 'playback' ? (

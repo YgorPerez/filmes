@@ -220,8 +220,11 @@ function CaptionLine({ look }: { look: SubtitleAppearance }) {
         OUTLINE.map(([left, top]) => (
           <Text
             key={left + ',' + top}
-            className="absolute text-subtitle-edge"
-            style={{ ...letters, left, top }}
+            className="absolute inset-0 text-subtitle-edge"
+            style={{
+              ...letters,
+              transform: [{ translateX: left }, { translateY: top }],
+            }}
           >
             {SAMPLE}
           </Text>
