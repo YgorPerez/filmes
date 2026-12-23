@@ -377,7 +377,7 @@ function galleryAnswer(
   to: string,
   result: Awaited<ReturnType<typeof mark | typeof toggle>>,
 ): Answer {
-  return result.exitCode === 0 && !('error' in result.output)
+  return result.exitCode === 0
     ? { to, gallery: result.output }
     : { pending: true }
 }

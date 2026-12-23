@@ -59,11 +59,7 @@ import type {
   NameRoleFilms,
 } from '@filmes/engine'
 import { type RateModeInput, within, field } from './form-fields'
-import type {
-  NominateFromGalleryInput,
-  MarkSeenInput,
-  ToggleWatchlistInput,
-} from '#/content/gallery'
+import type { NominateFromGalleryInput } from '#/content/gallery'
 import type {
   MutationFields,
   ProgramsInput,
@@ -1313,12 +1309,8 @@ export function parseNominate(
 export const newSessionLike = (film: string) =>
   `/sessoes/nova?parecido=${encodeURIComponent(film)}`
 
-// The Galeria's one-tap Já vi (#562, map #452): the strip on a poster posts to `GALLERY_SEEN` the film (`filme`) and
-// what she says of it (`nota`: 1 to 10, `sem` for "Vi, sem nota", `reveria` for "Já vi, mas reveria"), or the Fatos
-// "Desfazer" takes back (`desfazer`, each `seen:<id>` or `stated:<id>`), and gets JSON back (`SeenAnswer`). The strip
-// needs the script, as the rating mode's does (#569). Client-safe.
-
-export const GALLERY_SEEN = '/galeria/ja-vi'
+// What a card's sheet says of a title (#562, #566, #2968): her Já vi, with or without a Nota, or the Fatos "Desfazer"
+// takes back (each `seen:<id>` or `stated:<id>`), and her Lista do Finder. Client-safe.
 
 /** What she says of the film: a Nota, seen without one, or a Reveria. */
 export type SeenSaid = number | 'seen' | 'rewatch'
@@ -1330,17 +1322,11 @@ export type SeenRequest =
   | { readonly kind: 'mark'; readonly film: string; readonly said: SeenSaid }
   | { readonly kind: 'undo'; readonly tokens: readonly UndoToken[] }
 
-/** Why a Já vi was not written. */
-export type SeenRefusal = 'pedido' | 'alvo' | 'indisponivel' | 'falha'
-
-/** The JSON answer: the poster's stamp (null when undone) and what
- * "Desfazer" takes back, or why nothing was written. */
-export type SeenAnswer =
-  | {
-      readonly mark: number | 'seen' | null
-      readonly undo: readonly UndoToken[]
-    }
-  | { readonly error: SeenRefusal }
+/** The card's stamp (null when undone) and what "Desfazer" takes back. */
+export type SeenAnswer = {
+  readonly mark: number | 'seen' | null
+  readonly undo: readonly UndoToken[]
+}
 
 function saidOf(value: string | null): SeenSaid | null {
   if (value === 'sem') return 'seen'
@@ -1351,11 +1337,18 @@ function saidOf(value: string | null): SeenSaid | null {
 const isToken = (value: unknown): value is UndoToken =>
   typeof value === 'string' && /^(seen|stated):[\w:-]{1,128}$/.test(value)
 
-/** The strip's form, or null for one the page never sends. */
-export function parseSeen(form: MarkSeenInput): SeenRequest | null {
+/** Each change of her stars before a "Desfazer" adds one. */
+const UNDO_LIMIT = 50
+
+/** What the sheet sent, or null for what it never sends. */
+export function parseSeen(form: {
+  film?: string
+  rating?: string
+  undo: readonly string[]
+}): SeenRequest | null {
   const tokens = form.undo
   if (tokens.length > 0)
-    return tokens.length <= 2 && tokens.every(isToken)
+    return tokens.length <= UNDO_LIMIT && tokens.every(isToken)
       ? { kind: 'undo', tokens }
       : null
   const film = form.film ?? null
@@ -1365,43 +1358,15 @@ export function parseSeen(form: MarkSeenInput): SeenRequest | null {
     : null
 }
 
-// The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu posts to `GALLERY_WATCHLIST` the film
-// (`filme`) and whether it goes on her Lista do Finder (`lista`: `sim` or `nao`), and gets JSON back
-// (`WatchlistAnswer`): the list the film is on now. Client-safe.
-
-export const GALLERY_WATCHLIST = '/galeria/quero-ver'
-
 export interface WatchlistRequest {
   readonly film: string
   /** On her Lista do Finder, or off it. */
   readonly on: boolean
 }
 
-/** Why the toggle wrote nothing: `importado` is a film only an imported
- * list has, removed at its service. */
-export type WatchlistRefusal =
-  | 'pedido'
-  | 'alvo'
-  | 'importado'
-  | 'indisponivel'
-  | 'falha'
-
-/** The list the film is on now (`filmes`, or the imported service's
- * name; null for none), or why nothing was written. */
-export type WatchlistAnswer =
-  | { readonly watchlist: string | null }
-  | { readonly error: WatchlistRefusal }
-
-/** The toggle's form, or null for one the page never sends. */
-export function parseWatchlist(
-  form: ToggleWatchlistInput,
-): WatchlistRequest | null {
-  const film = form.film
-  const on = form.on
-  if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
-  if (on !== 'sim' && on !== 'nao') return null
-  return { film, on: on === 'sim' }
-}
+/** The list the film is on now: `filmes`, or the imported service's name;
+ * null for none. */
+export type WatchlistAnswer = { readonly watchlist: string | null }
 
 const BACK_PATHS = new Set<string>(['/meu-gosto/notas', '/meu-gosto/importar'])
 

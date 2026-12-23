@@ -22,20 +22,17 @@ export type MarkedFilm = CardFacts & { id: string; title: string }
 /** Nothing when the edit waits on this device. */
 type Sent<T> = Promise<T | { notice: string } | undefined>
 
-export type SeenSent = Exclude<SeenAnswer, { error: unknown }>
-export type ListSent = Exclude<WatchlistAnswer, { error: unknown }>
-
 export type CardSends = {
   /** Já vi, or a Nota. */
-  readonly seen: (film: MarkedFilm, said: SeenSaid) => Sent<SeenSent>
+  readonly seen: (film: MarkedFilm, said: SeenSaid) => Sent<SeenAnswer>
   readonly undo: (
     film: MarkedFilm,
     tokens: readonly UndoToken[],
-  ) => Sent<SeenSent>
+  ) => Sent<SeenAnswer>
   /** Não vi: everything she registered of it goes, until `due`. */
   readonly unsee: (film: MarkedFilm) => Sent<{ due: number }>
   readonly restore: (film: MarkedFilm) => Sent<object>
-  readonly list: (film: MarkedFilm, on: boolean) => Sent<ListSent>
+  readonly list: (film: MarkedFilm, on: boolean) => Sent<WatchlistAnswer>
   /** Hears what each card says after a mark. */
   readonly keep?: (film: string, facts: CardFacts) => void
 }
@@ -66,7 +63,7 @@ export type CardMarks = {
   /** The card with what she has said since. */
   film: <F extends MarkedFilm>(film: F) => F
   menu: (film: MarkedFilm) => CardMenuMarks
-  list: (film: MarkedFilm, on: boolean) => Sent<ListSent>
+  list: (film: MarkedFilm, on: boolean) => Sent<WatchlistAnswer>
 }
 
 /** None without `sends`: a visitor's page. */
@@ -123,7 +120,10 @@ export function useCardMarks(
   ): MarkAnswer => {
     const done = await sent
     if (done === undefined) return 'close'
-    say(film, 'notice' in done ? { notice: String(done.notice) } : then(done as T))
+    say(
+      film,
+      'notice' in done ? { notice: String(done.notice) } : then(done as T),
+    )
   }
 
   const mark = (film: MarkedFilm, said: SeenSaid) => {
@@ -156,16 +156,14 @@ export function useCardMarks(
   }
   const list = async (film: MarkedFilm, on: boolean) => {
     const done = await sends.list(now(film), on)
-    if (done && 'watchlist' in done)
-      say(film, { watchlist: done.watchlist })
+    if (done && 'watchlist' in done) say(film, { watchlist: done.watchlist })
     return done
   }
   return {
     film: now,
     list,
     menu: (film) => ({
-      onSeen: () =>
-        now(film).seen == null ? mark(film, 'seen') : unsee(film),
+      onSeen: () => (now(film).seen == null ? mark(film, 'seen') : unsee(film)),
       onRate: (rating) => mark(film, rating),
       onList: async () => {
         const done = await list(film, now(film).watchlist == null)
