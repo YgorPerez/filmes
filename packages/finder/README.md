@@ -68,7 +68,7 @@ Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licen
 
 ## Canais Android (#1866)
 
-Um lançamento toma antes a trava deste PC (`pnpm finder:release lock <quem>`), que a rotina das Falhas também usa: `docs/agents/failure-routine.md`.
+Um lançamento toma antes a trava deste PC (`pnpm finder:release lock <quem>`), que a rotina das Falhas também usa: `docs/agents/failure-routine.md`. O `pnpm finder:release publish` compila num sandbox sem rede e sem as chaves, e assina depois.
 
 O [APK estável](https://finder.temestudo.cloud/android/estavel/Finder.apk) e o [APK de teste](https://finder.temestudo.cloud/android/teste/Finder.apk) têm páginas permanentes com o histórico [estável](https://finder.temestudo.cloud/android/estavel/) e [de teste](https://finder.temestudo.cloud/android/teste/). Cada canal começa vazio (404). As páginas incluem versões anteriores de teste e ligam cada APK ao código correspondente. Os canais compartilham pacote, certificado e sequência crescente de códigos de versão. Para voltar ao estável, espere uma versão mais nova.
 
