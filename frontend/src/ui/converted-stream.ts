@@ -93,6 +93,7 @@ export function convertedFile(file: ConvertedFile): EmbeddedFile | undefined {
     }
   }
   return {
+    reader: 'converter',
     pictureConverts: !playsCodec('video', file.video),
     tracks: file.audio.map(({ language, codec, channels }, index) => ({
       id: index + 1,
