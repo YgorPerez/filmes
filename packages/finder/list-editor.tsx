@@ -9,52 +9,6 @@ import type { ListView, ListItemView } from './social-views'
 type Match = { id: string; title: string; year?: number | null; kind?: string }
 type Search = (query: string) => Promise<readonly Match[]>
 
-export function CreateList({
-  actor,
-  create,
-}: {
-  actor: string
-  create: (title: string) => Promise<void>
-}) {
-  const [title, setTitle] = useState<string | null>(null)
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  async function submit() {
-    if (!title?.trim() || state === 'busy') return
-    setState('busy')
-    try {
-      await create(title.trim())
-      setState('idle')
-      setTitle(null)
-    } catch {
-      setState('failed')
-    }
-  }
-  return (
-    <View className="gap-2">
-      {title === null ? (
-        <Choice primary onPress={() => setTitle('')}>
-          <Text className={primaryLabel}>Nova Lista</Text>
-        </Choice>
-      ) : (
-        <>
-          <Text className={body}>Criando como {actor}</Text>
-          <Field title="Título" value={title} change={setTitle} limit={100} />
-          {state === 'busy' ? (
-            <Busy />
-          ) : (
-            <Choice primary onPress={() => void submit()}>
-              <Text className={primaryLabel}>Criar Lista privada</Text>
-            </Choice>
-          )}
-          {state === 'failed' && (
-            <Failed>Não foi possível criar a Lista. Tente de novo.</Failed>
-          )}
-        </>
-      )}
-    </View>
-  )
-}
-
 function AddFilm({
   search,
   add,

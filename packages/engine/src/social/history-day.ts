@@ -33,7 +33,7 @@ const imported = (item: HistoryItem) =>
   item.source.kind !== 'app' && item.source.kind !== 'session'
 
 /** The id of the import day the watch belongs to; `null` for a watch of the app or of a Sessão. */
-export const importDayId = (item: HistoryItem): string | null =>
+const importDayId = (item: HistoryItem): string | null =>
   imported(item)
     ? `${item.source.kind}.${item.day ?? `r${item.recorded}`}`
     : null

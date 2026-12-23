@@ -47,7 +47,11 @@ import {
   InlineIcon as QueueIcon,
   InlineIcon as OnlyOursIcon,
 } from './ds/icons'
-import { useBeforeUnload, usePostedFeedback } from './mutation-submit'
+import {
+  useBeforeUnload,
+  useMutationSubmit,
+  usePostedFeedback,
+} from './mutation-submit'
 import { Option, OptionHint, MarkText } from './ds/option'
 import { AppLink, Button, BusyLabel, FormButton } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -70,14 +74,17 @@ import {
   importsPath,
   MY_TASTE,
 } from '#/content/paths'
-import { field } from '#/content/form-fields'
-import { LinkList } from './ds/fold-row'
+import { field as fieldOf } from '#/content/form-fields'
+import { ListCard } from './ds/list-card'
+import { NewListForm } from './ds/new-list-form'
+import { Sheet } from './ds/sheet'
+import { NEW_LIST, NO_LISTS } from '@filmes/finder/list-card'
 import { YOU_BACK, weekdayDate, shortDate } from './dates'
 import { REACTIONS } from './social-labels'
 import { FilmListRows } from './film-social'
 import { Stars } from './ds/stars'
 import { watchedPath, type ReactionAnswer } from '#/content/person-action'
-import type { ReactionsData } from '#/platform/lists'
+import type { MyLists, ReactionsData } from '#/platform/lists'
 import { FlagDialog, ModerationDialog, Reactions } from './profile'
 import { REASON_OPTIONS, MODERATION, targetSubject } from './account-labels'
 import { queueActionSubmit } from '#/content/operations'
@@ -935,81 +942,109 @@ export function FilmListSkeleton() {
   )
 }
 
-// `/listas` (#596): her Listas, each a link to its editor, and "Nova lista", a form with the title that opens
-// the new one, private, in the editor. `lists` is null when the engine cannot run here.
+// `/listas` (#596, #2986): her Listas, each a card to its editor, and behind the + the form of a new one, which opens
+// private in the editor. `lists` is null when the engine cannot run here.
 
 export function MyListsScreen({
-  actor,
   person,
-  lists,
+  lists: read,
   done,
   refusal,
 }: {
-  actor: string
   person: string
-  lists: readonly FilmListJson[] | null
+  lists: MyLists | null
   done?: ListDone
   refusal?: ListRefusal
 }) {
   const text = MY_LISTS_COPY
+  const [creating, setCreating] = useState(false)
+  const create = (icon: boolean) => (
+    <Button
+      variant="primary"
+      icon="plus"
+      size={icon ? 'square' : 'md'}
+      aria-label={NEW_LIST.title}
+      // The 44px square centres on the title's line.
+      className={icon ? '-mt-2 min-[900px]:mt-0' : undefined}
+      onClick={() => setCreating(true)}
+    >
+      {!icon && NEW_LIST.title}
+    </Button>
+  )
+  const empty = read?.lists.length === 0
   return (
-    <Screen title={text.title} lead={text.lead} back={YOU_BACK}>
-      <p className="text-body-m text-fg-2">Criando como {actor}</p>
+    <Screen title={text.title} back={YOU_BACK} actions={!empty && create(true)}>
       {refusal ? (
         <Notice tone="alert">{text.refusals[refusal]}</Notice>
       ) : (
         done && <Notice tone="ok">{text.done[done]}</Notice>
       )}
-      <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
-        <MutationForm
-          submit={(_, form) =>
-            saveEdit({
-              id: crypto.randomUUID(),
-              person,
-              ...newList(field(form, 'titulo') ?? ''),
-            })
-          }
-          className="flex flex-wrap items-end gap-2"
-        >
-          <div className="min-w-0 flex-1 basis-[220px]">
-            <TextField
-              label={text.create.label}
-              name="titulo"
-              required
-              maxLength={100}
-              autoComplete="off"
-            />
-          </div>
-          <Button type="submit">{text.create.submit}</Button>
-        </MutationForm>
-      </Panel>
-      <Lists lists={lists} />
+      {read === null ? (
+        <Notice tone="alert">{text.unavailable}</Notice>
+      ) : empty ? (
+        <EmptyState icon="list" title={NO_LISTS.title} action={create(false)}>
+          {NO_LISTS.hint}
+        </EmptyState>
+      ) : (
+        <ul className="grid gap-3 min-[560px]:grid-cols-2">
+          {read.lists.map((list, index) => (
+            <li key={list.id} className="min-w-0">
+              <ListCard
+                href={listEditorPath(list.id)}
+                list={list}
+                covers={read.covers}
+                priority={index === 0}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <NewListSheet
+        person={person}
+        open={creating}
+        close={() => setCreating(false)}
+      />
     </Screen>
   )
 }
 
-function Lists({ lists }: { lists: readonly FilmListJson[] | null }) {
-  const text = MY_LISTS_COPY
-  return lists === null ? (
-    <Notice tone="alert">{text.unavailable}</Notice>
-  ) : lists.length === 0 ? (
-    <EmptyState icon="list" title={text.empty}>
-      {text.emptyHint}
-    </EmptyState>
-  ) : (
-    <LinkList
-      items={lists.map((list) => ({
-        href: listEditorPath(list.id),
-        label: list.title,
-        hint: [
-          FILM_LIST.films(list.items.length),
-          list.ranked && FILM_LIST.ranked,
-          list.visibility === 'private' && FILM_LIST.private,
-        ]
-          .filter(Boolean)
-          .join(', '),
-      }))}
-    />
+function NewListSheet({
+  person,
+  open,
+  close,
+}: {
+  person: string
+  open: boolean
+  close: () => void
+}) {
+  const field = useRef<HTMLInputElement>(null)
+  const { send, busy, failed } = useMutationSubmit()
+  const create = async (_: string, form: FormData) => {
+    const made = await saveEdit({
+      id: crypto.randomUUID(),
+      person,
+      ...newList(fieldOf(form, 'titulo') ?? ''),
+    })
+    // What the page says without a new Lista (kept on this device, refused)
+    // is behind the sheet.
+    if (!made.listId) close()
+    return made
+  }
+  return (
+    <Sheet
+      open={open}
+      onClose={close}
+      title={NEW_LIST.title}
+      initialFocus={field}
+    >
+      <NewListForm
+        field={field}
+        hint={NEW_LIST.hint}
+        busy={busy !== null}
+        failed={failed}
+        send={(form) => send(form, null, create)}
+      />
+    </Sheet>
   )
 }
 

@@ -83,7 +83,7 @@ Quantas Séries de TV têm uma vez no Histórico (a Nota, o Já vi, um import) o
 _Evitar_: séries nos filmes
 
 **Dia de import** [import day, `HistoryDay`]:
-As vezes do Histórico que um import (Letterboxd, Trakt, um CSV...) trouxe para um mesmo dia em que ela viu: um item só do Feed ("Ana viu 3 filmes em 12 mar 2023"), com a página dele (`/u/<slug>/historico/<fonte>.<dia>`), as Curtidas e os comentários. As vezes sem dia se juntam pelo dia em que entraram (#1747, mapa #1740).
+As vezes do Histórico que um import (Letterboxd, Trakt, um CSV...) trouxe para um mesmo dia em que ela viu, com a página dele (`/u/<slug>/historico/<fonte>.<dia>`), as Curtidas e os comentários. Foi item do Feed até o Bloco do Feed (#2960). As vezes sem dia se juntam pelo dia em que entraram (#1747, mapa #1740).
 _Evitar_: lote, importação
 
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
@@ -112,6 +112,10 @@ _Evitar_: amizade, adicionar
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
 O que chega de quem a Pessoa segue: as vezes do Histórico, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural
+
+**Bloco do Feed** [feed block, `FeedBlock`]:
+O que uma Pessoa viu perto, num item só do Feed: "Ana viu 12 filmes". É tudo que um import trouxe, ou o que ela viu numa semana. Tem página (`/u/<slug>/historico/<id>`), Curtidas e comentários. Uma vez sozinha não é Bloco (#2960).
+_Evitar_: grupo (é o da Sessão), lote
 
 **Já viu** [watched mark, `WatchedMark`]:
 Um filme que uma Pessoa de Perfil público viu, com a Nota dela, na página `/u/<slug>/viu/<tconst>`, onde ele recebe Curtidas e comentários. Some com o Histórico quando ela o esconde do Perfil (`showHistory`, #1743); antes, era a grade do Perfil, que o Histórico substituiu (#1677, mapa #1676).

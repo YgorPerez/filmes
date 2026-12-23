@@ -824,6 +824,16 @@ export function useApp() {
           pageOpening('sessions', 'list'),
         )
       },
+      ask: () => {
+        void open(
+          async () => ({
+            kind: 'ask',
+            access: await sessionAccess(shell),
+            back: shell,
+          }),
+          pageOpening('ask', 'text'),
+        )
+      },
       friends: () => {
         interrupt()
         setScreen({ kind: 'friends', back: shell })
@@ -1030,6 +1040,7 @@ export function useApp() {
     pageRoom: (layout: PageLayout) =>
       pageRoom(pageWidth(width, rail), device.television, layout),
     navigation,
+    askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
     offline,
     open,
     openSearch,

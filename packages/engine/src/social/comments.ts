@@ -23,7 +23,13 @@ import { readPersonBySlug } from '../people/people.ts'
 import { readFilmList } from './lists.ts'
 import { importDayItem } from './history-day.ts'
 import { diaryWatchItems } from './history.ts'
-import { importDayTargetParts, watchedTargetParts } from './target-names.ts'
+import {
+  blockTarget,
+  blockTargetParts,
+  importDayTargetParts,
+  watchedTargetParts,
+} from './target-names.ts'
+import { blockItems } from './watch-blocks.ts'
 import { watchedFilms } from './watched.ts'
 import {
   type SocialItem,
@@ -188,7 +194,7 @@ export const removePublicComment = (
 // come back with the mark.
 
 /** The kinds a Curtida or a Comentário público is about. */
-const REACTABLE_KINDS = ['diary', 'list', 'seen', 'imports'] as const
+const REACTABLE_KINDS = ['diary', 'list', 'seen', 'imports', 'watches'] as const
 
 /** A target's kind and id. */
 interface TargetName {
@@ -252,6 +258,15 @@ const finders: Readonly<
       ? Effect.succeed(null)
       : importDayItem(day.handle, day.id)
   },
+  watches: (id) => {
+    const block = blockTargetParts(`watches:${id}`)
+    return block === null
+      ? Effect.succeed(null)
+      : Effect.map(
+          blockItems(block.handle),
+          (items) => items.get(block.id) ?? null,
+        )
+  },
   comment: (id) =>
     Effect.map(findPublicComment(id), (said) =>
       said === null
@@ -285,6 +300,12 @@ const targetFinder = (
     for (const owner of new Set(owners.values()))
       for (const [target, item] of yield* diaryWatchItems(owner))
         diaries.set(target, item)
+    // A Feed names many blocks of one Pessoa: one read of her Histórico too.
+    const blocks = new Map<string, SocialItem>()
+    const authors = targets.flatMap((t) => blockTargetParts(t)?.handle ?? [])
+    for (const author of new Set(authors))
+      for (const [id, item] of yield* blockItems(author))
+        blocks.set(blockTarget(author, id), item)
     const seen = (
       target: string,
     ): Effect.Effect<SocialItem | null, FindError, Services> => {
@@ -313,9 +334,11 @@ const targetFinder = (
           ? undefined
           : name.kind === 'seen'
             ? () => seen(target)
-            : name.kind === 'diary' && owners.has(name.id)
-              ? () => Effect.succeed(diaries.get(target) ?? null)
-              : finders[name.kind]
+            : blocks.has(target)
+              ? () => Effect.succeed(blocks.get(target) ?? null)
+              : name.kind === 'diary' && owners.has(name.id)
+                ? () => Effect.succeed(diaries.get(target) ?? null)
+                : finders[name.kind]
       if (name === null || find === undefined) return Effect.succeed(null)
       return Effect.map(find(name.id), (item) =>
         item === null ? null : { ...item, target },
@@ -355,7 +378,7 @@ const visibleTarget = (
     if (name === null || !REACTABLE_KINDS.some((kind) => kind === name.kind))
       return yield* engineError(
         'invalid_usage',
-        `alvo inválido: '${target}' (diary:<id>, list:<id>, seen:<pessoa>.<filme> ou imports:<pessoa>.<fonte>.<dia>)`,
+        `alvo inválido: '${target}' (diary:<id>, list:<id>, seen:<pessoa>.<filme>, imports:<pessoa>.<fonte>.<dia> ou watches:<pessoa>.<bloco>)`,
         'invalid_target',
       )
     const item = yield* find(target)

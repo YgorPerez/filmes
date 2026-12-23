@@ -13,6 +13,7 @@ import type {
   SessionEditRefusal,
 } from '#/content/session-request'
 
+import { ASK_FILM, ASK_REFUSALS } from '@filmes/finder/ask-words'
 import {
   sharedVoting,
   missingVotes,
@@ -81,7 +82,6 @@ const NOUN = {
     many: 'filmes',
     the: 'o filme',
     this: 'este filme',
-    these: 'estes filmes',
     none: 'Nenhum filme',
     chosen: 'Filme escolhido',
     list: 'Os filmes do Cartaz',
@@ -91,7 +91,6 @@ const NOUN = {
     many: 'séries',
     the: 'a série',
     this: 'esta série',
-    these: 'estas séries',
     none: 'Nenhuma série',
     chosen: 'Série escolhida',
     list: 'As séries do Cartaz',
@@ -120,9 +119,6 @@ export const BILLBOARD = {
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
   againstLegend: (kind: TitleKind = 'film') =>
     `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
-  /** The Evidência every film of a section shares, said once under its title (#272), folded behind one line (#1589). */
-  shared: 'Fatos de cada um',
-  sharedCount: (n: number) => `Fatos de cada um · ${n}`,
   /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
   elo: {
     director: 'Direção',
@@ -141,9 +137,6 @@ export const BILLBOARD = {
     `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
   /** The lines through no elo, past the first few. */
   more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
-  /** Who has no Fato about any film of the section, said there once. */
-  sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
-    `${names}: sem fato sobre ${NOUN[kind].these}`,
   empty: (kind: TitleKind = 'film') =>
     `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
@@ -158,7 +151,11 @@ export const BILLBOARD = {
   /** After the Falta, when cards came in from outside the request (#1229). */
   shortfallMarked: 'Cada um está marcado como fora do pedido.',
   card: {
-    poster: (title: string) => `Capa de ${title}`,
+    /** The row's one Nota when nobody predicted hers. */
+    rowImdb: (rating: string | null) =>
+      rating === null ? 'sem nota no IMDb' : `${rating} IMDb`,
+    noFact: (kind: TitleKind = 'film') => `Sem fato sobre ${NOUN[kind].this}`,
+    details: 'Ver detalhes',
     bet: 'aposta',
     betHint:
       'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
@@ -322,6 +319,10 @@ export const BILLBOARD = {
       ),
   },
 } as const
+
+/** Year and length of a card's chips, which the genres follow. */
+export const rowFacts = (chips: readonly string[]) =>
+  chips.filter((chip) => /^\d/u.test(chip))
 
 // The words of the chosen film on a closed Cartaz (#264): what each Presente was predicted to give beside how she
 // received it, both in stars (`reaction-line.tsx`).
@@ -870,9 +871,9 @@ export const SESSIONS = {
     },
   },
   form: {
-    title: 'Nova Sessão',
-    label: 'Nova Sessão',
-    attendees: 'Quem vai assistir?',
+    title: ASK_FILM.title,
+    label: ASK_FILM.title,
+    attendees: ASK_FILM.who,
     /** Under the Presentes, before the links to the rating mode of those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
     /** With more than one of them: the names follow, each a link. */
@@ -920,7 +921,7 @@ export const SESSIONS = {
     },
     count: 'Quantos filmes',
     countHint: 'deixe em branco para usar o padrão',
-    words: 'Em uma frase',
+    words: ASK_FILM.words,
     wordsHint: 'opcional. Ler preenche o pedido.',
     wordsPlaceholder: 'algo leve, até 2h',
     read: 'Ler',
@@ -986,18 +987,18 @@ export const SESSIONS = {
       busy: 'Lendo…',
     },
     /** The duration out of the fold (#272), under its own question. */
-    time: 'Quanto tempo vocês têm?',
+    time: ASK_FILM.time,
     duration: 'Duração máxima',
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
     /** Under the other maximum, which takes the time as the chips say it (#1424). */
-    durationTyped: 'ex.: 1h40 ou 100 minutos',
+    durationTyped: ASK_FILM.otherTimeHint,
     /** The chips' "no limit" (#1043). */
     /** The minutes field under the chips, for any other time. */
-    durationOther: 'Outra duração máxima',
+    durationOther: ASK_FILM.otherTimeField,
     /** The chip that opens it (#1157). */
-    durationOtherChip: 'outra',
+    durationOtherChip: ASK_FILM.otherTime,
     since: 'Lançado desde',
     until: 'Lançado até',
     yearHint: 'ano',
@@ -1057,8 +1058,8 @@ export const SESSIONS = {
       'tanto-faz': 'Tanto faz',
     },
     seriesOrderDefault: 'padrão',
-    submit: 'Recomendar',
-    submitting: 'Abrindo…',
+    submit: ASK_FILM.submit,
+    submitting: ASK_FILM.submitting,
     /** The open Session of today the Dono is in (#548), by the others' names and the hour it opened ("20h05"), so she knows
      * which one (#1037). */
     today: (others: readonly string[], at: string | null) => {
@@ -1076,21 +1077,11 @@ export const SESSIONS = {
   },
 
   refusals: {
+    ...ASK_REFUSALS,
     frase: 'Escreva a frase antes de tocar em “Ler”.',
     'frase-longa': `A frase passa de ${REQUEST_READING_MAX_LENGTH} caracteres. Encurte e toque em “Ler” de novo.`,
-    presentes: 'Marque pelo menos um Presente.',
-    de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
-    quantos: 'Escolha de 1 a 50 filmes.',
-    duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
-    'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
-    anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
-    crianca: 'A idade da criança vai de 0 a 17.',
-    nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
-    votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
     parecido:
       '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
-    servicos:
-      'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
     com: '“Com” leva diretores, roteiristas ou atores com filme no Catálogo: escolha cada um na busca.',
     pessoa:
       'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
@@ -1112,7 +1103,7 @@ export const SESSION_EDIT = {
   title: 'Editar o pedido',
   label: 'Editar o pedido da Sessão',
   lead: 'Os filmes que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
-  /** In the head's ⋯ menu of an open Session. */
+  /** Beside what an open Session asked, on its Cartaz (#2957). */
   menu: 'Editar pedido',
   /** Come from the Cartaz's acrescentar with a list filter (#1221). */
   filled: (words: readonly string[]) =>

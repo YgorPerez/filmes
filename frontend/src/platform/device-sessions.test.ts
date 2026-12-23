@@ -148,6 +148,12 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card).not.toHaveProperty('predicted')
     expect(card).not.toHaveProperty('seen')
     expect(card).not.toHaveProperty('lines')
+    // The room's row says what anyone may read: no one's taste (#2957).
+    expect(card).not.toHaveProperty('why')
+    expect(Object.keys(card.reason ?? { text: '' })).toEqual(['text'])
+    expect(card.groupTitle?.reasons.join(' · ')).toContain(
+      card.reason?.text ?? '',
+    )
     expect(card.groupTitle?.reasons).toContain(
       'Passou pelas restrições da Sessão.',
     )
@@ -158,6 +164,7 @@ test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, wit
     expect(card.groupTitle).not.toHaveProperty('you')
     expect(card.groupTitle).not.toHaveProperty('lines')
   }
+  expect(view.cards.some((card) => card.reason)).toBe(true)
   expect(view.invite?.code).toMatch(/^[A-Z2-9]{6}$/)
   expect(view.invite?.url).toContain('/participar?')
   expect(await read({ session, revision: view.revision })).toEqual({
@@ -574,9 +581,13 @@ test('Pedir filme reopens with the same visible request from words or the guide 
   })
   expect(refined.cards).toHaveLength(1)
   expect(refined.request).toContain('leve')
-  expect(
-    (await call('sessao', { attendees, guide: { duracao: ['-1'] } })).status,
-  ).toBe(400)
+  // A refusal about a field is said there (#2956): the app hears its code.
+  const refused = await call('sessao', {
+    attendees,
+    guide: { duracao: ['-1'] },
+  })
+  expect(refused.status).toBe(200)
+  expect(await refused.json()).toEqual({ films: [], refused: 'duracao' })
   expect(
     (await call('sessao', { attendees, guide: { casa: ['outra'] } })).status,
   ).toBe(400)

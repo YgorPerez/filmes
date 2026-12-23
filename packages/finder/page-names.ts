@@ -4,6 +4,7 @@ import type { SocialRoute } from './social-parts'
 export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   profile: 'Perfil',
   list: 'Lista',
+  block: 'Filmes',
   reactions: 'Comentários',
   follows: 'Seguidores',
   import: 'Importar histórico',

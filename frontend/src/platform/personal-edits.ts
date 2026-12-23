@@ -132,10 +132,15 @@ async function create(
   { engine, owner }: Caller,
   key: string,
 ): Promise<Answer> {
-  const done = await runListCreate(engine, owner, edit.list.title, key)
+  const done = await runListCreate(engine, owner, edit.list.title, {
+    // A Lista restored over a deletion is saved whole right after.
+    films:
+      edit.operation === 'create' ? edit.list.items.map((i) => i.film) : [],
+    operationKey: key,
+  })
   return done.exitCode === 0
     ? created(done.output.id)
-    : { to: MY_LISTS + '?erro=pedido' }
+    : { to: MY_LISTS + '?erro=falha' }
 }
 function created(listId: string) {
   return { listId, to: listEditorPath(listId) + '?feito=criada' }

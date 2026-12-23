@@ -18,7 +18,7 @@ import { type PageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { profilesPage } from './profiles-screen'
-import { sessionsPage, sessionPage } from './session-pages'
+import { askPage, sessionsPage, sessionPage } from './session-pages'
 import { titlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
 import { type App } from './use-app'
@@ -61,6 +61,7 @@ const views: Views = {
   accounts: accountsPage,
   administration: administrationPage,
   sessions: sessionsPage,
+  ask: askPage,
   session: sessionPage,
   downloads: downloadsPage,
   unlock: unlockPage,

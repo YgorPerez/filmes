@@ -1871,7 +1871,10 @@ async function submitDeviceRequest(
   const form = deviceRequestFields(body)
   if (!form) return invalid()
   const parsed = parseSessionRequest(form)
-  if ('refused' in parsed) return invalid()
+  // The app opens the field (#2956). A 200: its native side drops the body
+  // of a 400, and an older app fails the same with no `session`.
+  if ('refused' in parsed)
+    return response({ films: [], refused: parsed.refused })
   const { attendees, ...options } = parsed.ok
   if (!options.request)
     return result(await engine.run(tvSession(token, attendees, options)))

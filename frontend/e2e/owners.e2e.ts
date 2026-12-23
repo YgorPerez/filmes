@@ -28,6 +28,7 @@ import {
   phoneSwipe,
   engineRun,
   expect,
+  openFilmRow,
   expectSignedInAs,
   loginAs,
   makeBrunoAdmin,
@@ -35,6 +36,7 @@ import {
   openSessionMenu,
   reactHydrated,
   recommendNew,
+  sentence,
   section,
   sessionLinkOn,
   snap,
@@ -155,11 +157,8 @@ for (const dono of DONOS)
 
     // On the Cartaz she is "Você".
     // In the Já vi sheet (#1409): the Fato popover can name Lara too.
-    await page
-      .getByRole('article')
-      .first()
-      .getByRole('button', { name: 'Já vi' })
-      .click()
+    const film = await openFilmRow(page.getByRole('article').first())
+    await film.getByRole('button', { name: 'Já vi' }).click()
     const first = page.getByRole('group', { name: 'Já vi o filme 1' })
     await expect(first.getByRole('button', { name: 'Você' })).toBeVisible()
     await expect(first.getByRole('button', { name: 'Lara' })).toBeVisible()
@@ -446,8 +445,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
   // Nova Sessão's chips are her list: her Encontro among them.
   await page.goto('/sessoes/nova')
-  // The first step's shortcuts (#1480).
-  const chips = page.getByRole('region', { name: 'Ou vá direto' })
+  await sentence(page)
+  const chips = page.locator('#pedir-frase')
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
 
   await page.goto('/meu-gosto')

@@ -1,10 +1,10 @@
+import { reactionsSubmit } from '#/content/reactions'
 import { AccountAdministration } from '@filmes/finder/administration'
 import {
   followSubmit,
   profileSwitchSubmit,
   showHistorySubmit,
   moderationActionSubmit,
-  reactionsSubmit,
 } from '#/content/lists'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import { buttonClass } from './ds/button-class'

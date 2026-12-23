@@ -71,18 +71,3 @@ export function PredictedStars({
     </span>
   )
 }
-
-/** Whose Nota prevista it is, then the stars: "Ana ★ 4". */
-export function NamedPrediction({
-  who,
-  value,
-}: {
-  who: string
-  value: number
-}) {
-  return (
-    <>
-      {who} <Stars rating={value} predicted who={who} />
-    </>
-  )
-}
