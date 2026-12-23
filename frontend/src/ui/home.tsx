@@ -261,7 +261,7 @@ export function Shelves({
   )
   const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
-    <div className="flex flex-col gap-8 font-ui text-fg">
+    <div className="flex flex-col gap-section font-ui text-fg">
       {rows.map((shelf, n) => (
         <GrowingRow
           key={`${shelf.key}-${shelf.title}`}
@@ -456,7 +456,7 @@ function SeeAllCard({ shelf }: { shelf: ShelfView }) {
  * screen reader. */
 function ShelvesLoading() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-8 font-ui">
+    <div aria-busy="true" className="flex flex-col gap-section font-ui">
       <p role="status" className="sr-only">
         {SHELVES.loading}
       </p>
@@ -516,7 +516,7 @@ function FirstVisit({
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
+    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-section bg-canvas px-gutter pt-6 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
       <Suspense fallback={null}>
         <Guide
           setup={setup}
@@ -768,7 +768,7 @@ export function Home(given: HomeProps) {
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
+    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-section bg-canvas px-gutter pt-6 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
       {tonight ? (
         <TonightSession
           session={tonight.session}

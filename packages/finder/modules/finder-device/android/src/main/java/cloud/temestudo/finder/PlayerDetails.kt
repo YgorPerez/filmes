@@ -7,10 +7,17 @@ import org.json.JSONObject
 
 private val portuguese = Locale.forLanguageTag("pt-BR")
 
+/** A Nota of 1 to 10 in stars, to the nearest half: "8,6" is "4,5". */
+private fun stars(text: String): String {
+    val rating = text.replace(',', '.').toDoubleOrNull() ?: return text
+    val halves = Math.round(rating).coerceIn(1, 10)
+    return "${halves / 2}" + if (halves % 2 == 1L) ",5" else ""
+}
+
 /** Her Nota, else her Nota prevista, as "9" (#2050). */
 internal data class Score(val predicted: Boolean, val text: String) {
-    /** As the pause screen and Detalhes say it: "Sua nota: 9 de 10". */
-    val line get() = (if (predicted) "Nota prevista: " else "Sua nota: ") + "$text de 10"
+    /** As the pause screen and Detalhes say it, in stars (#2939, `stars.ts`): "Sua nota: 4,5 de 5 estrelas". */
+    val line get() = (if (predicted) "Nota prevista: " else "Sua nota: ") + stars(text) + " de 5 estrelas"
 }
 
 /**
@@ -38,7 +45,7 @@ internal data class FilmFacts(
     /** Year and duration: "2015 · 1h38". */
     val facts get() = listOfNotNull(year?.toString(), duration).joinToString(" · ").ifBlank { null }
 
-    /** "Sua nota: 9 de 10 · IMDb 7,9", the Nota first. */
+    /** "Sua nota: 4,5 de 5 estrelas · IMDb 7,9", the Nota first. */
     val ratings get() = listOfNotNull(score?.line, imdbRating?.let { "IMDb " + decimal(it) })
 
     companion object {

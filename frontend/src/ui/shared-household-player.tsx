@@ -20,6 +20,7 @@ import type {
 } from '#/content/shared-household'
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
+import { Stars } from './ds/star-scale'
 import { EpisodeAction, FilmPlayer } from './film-watch'
 import {
   Collapsible,
@@ -62,7 +63,7 @@ function CasaTitle({
         <h2 className="text-title-m">Para {name}</h2>
         {you?.rating != null && (
           <p className="text-body-m">
-            Nota de {name} · {you.rating}/10
+            Nota de {name} · <Stars rating={you.rating} />
           </p>
         )}
         {you?.predicted && (

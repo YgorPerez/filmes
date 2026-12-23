@@ -163,3 +163,58 @@ export const PhoneNoPicture = {
   ...phone,
   render: () => <Inicio television={false} shelf={NO_PICTURE} />,
 }
+
+const LONG_TITLE =
+  'Aquele Querido Mês de Agosto em que Ninguém Voltou para a Casa do Farol'
+
+/** The last card of each row, off screen on the phone, has a long title. */
+const LONG: ShelfData = {
+  ...SHELF,
+  home: {
+    shelves: (SHELF.home?.shelves ?? []).slice(0, 3).map((row) => ({
+      ...row,
+      films: row.films.map((film, i) =>
+        i === row.films.length - 1 ? { ...film, title: LONG_TITLE } : film,
+      ),
+    })),
+  },
+}
+
+/** The long title clamps at two lines and no row grows with it: the gap
+ * between any two rows is the section's (#2938). */
+function keepsTheGap({ canvasElement }: { canvasElement: HTMLElement }) {
+  const leaves = [...canvasElement.querySelectorAll<HTMLElement>('*')].filter(
+    (node) => node.childElementCount === 0,
+  )
+  // A poster with no picture writes the title too; the caption is the last.
+  const caption = leaves
+    .filter((node) => node.textContent === LONG_TITLE)
+    .at(-1)
+  if (!caption || caption.clientHeight > 40)
+    throw new Error('The long title takes more than two lines')
+  const rows = [...canvasElement.querySelectorAll('[role="heading"], h2')]
+    .filter((title) =>
+      ['Para você', 'Para uma noite leve', 'Da sua lista'].includes(
+        title.textContent ?? '',
+      ),
+    )
+    // The row: the title in its margin, then the track under it.
+    .map((title) => title.parentElement!.parentElement!.getBoundingClientRect())
+  const gaps = rows
+    .slice(1)
+    .map((row, i) => Math.round(row.top - rows[i]!.bottom))
+  if (gaps.length !== 2 || gaps.some((gap) => gap !== 32))
+    throw new Error('The gaps between the rows are ' + gaps.join(', '))
+}
+
+export const PhoneLongTitle = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={LONG} />,
+  play: keepsTheGap,
+}
+
+export const TVLongTitle = {
+  ...tv,
+  render: () => <Inicio television shelf={LONG} />,
+  play: keepsTheGap,
+}

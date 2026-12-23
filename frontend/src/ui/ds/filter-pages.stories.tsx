@@ -24,7 +24,6 @@ const meta = {
     onChange: fn(),
     resultCount: 1284,
     onApply: fn(),
-    toggle: true,
   },
   decorators: [light],
 } satisfies Meta<typeof FilterPages>
@@ -48,7 +47,7 @@ export const Facets: Story = {
   },
 }
 
-/** One facet, with Incluir/Excluir and Limpar for its values. */
+/** One facet, with the cycle's rule and Limpar at the foot. */
 export const OneFacet: Story = {
   args: { navigation: openFilters('genre') },
   decorators: [dark],

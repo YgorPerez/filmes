@@ -107,7 +107,7 @@ function CardCaption({
     <>
       <Title
         aria-hidden={Title === 'span'}
-        className="text-title-s font-semibold leading-tight text-fg wrap-anywhere"
+        className="text-title-s font-semibold leading-tight text-fg line-clamp-2 wrap-anywhere"
       >
         {title}
       </Title>
@@ -161,9 +161,9 @@ export function FinderCardSkeleton({ className }: { className?: string }) {
 /** A shelf while it loads: its title's bar and a row of card skeletons. */
 export function ShelfRowSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-3">
+    <div aria-hidden="true" className="flex flex-col gap-group">
       <Skeleton className="h-6 w-2/5" />
-      <div className="-mx-4 flex gap-3 overflow-hidden px-4">
+      <div className="-mx-gutter flex gap-group overflow-hidden px-gutter">
         {[0, 1, 2, 3].map((n) => (
           <FinderCardSkeleton
             key={n}

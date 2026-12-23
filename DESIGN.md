@@ -142,8 +142,13 @@ rounded:
   seat: '12px 12px 5px 5px'
 spacing:
   gutter: '16px'
-  tap: '44px'
-  tab-room: 'calc(88px + env(safe-area-inset-bottom))'
+  gutter-wide: '48px'
+  section: '32px'
+  group: '12px'
+  control: '44px'
+  control-lg: '52px'
+  tab-bar: '57px'
+  tab-room: '{spacing.tab-bar} + {spacing.section} + env(safe-area-inset-bottom)'
 motion:
   ease-house: 'cubic-bezier(0.16, 1, 0.3, 1)'
   state: '120ms'
@@ -159,9 +164,11 @@ components:
     backgroundColor: '{colors.brand}'
     textColor: '{colors.on-brand}'
     rounded: '{rounded.md}'
-    height: '48px'
+    height: '{spacing.control}'
+    heightLarge: '{spacing.control-lg}'
   tab-bar:
-    height: '64px'
+    height: '{spacing.tab-bar}'
+    heightWide: '64px'
     current: '{colors.brand-ink}'
 ---
 
@@ -212,7 +219,7 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 ### Secondary
 
 - **Luz do corredor** (mark; dark-mark): o que o app pensa do filme. O selo "Escolha do app", "novo". Texto em on-mark.
-- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você", "previsto 8,9"), sem estrela, que a faria ler como nota. Nunca em botão nem em link.
+- **Luz como texto** (mark-ink): a nota prevista, com a estrela na mesma luz ("★ 4,5 pra você"): a cor e o "pra você" a separam da nota dela, que tem a estrela em veludo. Nunca em botão nem em link.
 
 ### Neutral
 
@@ -262,7 +269,23 @@ Números em algarismos tabulares. Nenhum texto abaixo de 11,5px.
 
 ## Layout
 
-Celular primeiro, 390×844, margem de 16px. A página reserva embaixo o espaço da barra de abas (`tab-room`) e da área segura. Alvo de toque de 44px ou mais em tudo: chip, aba, botão de ícone, botão do aviso.
+Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância, nos três clientes (`gap-section`, `px-gutter`; em código do app, `theme.spacing.section`; no Kotlin, `finder_space_section`):
+
+| Token         | Valor | Onde                                                                                               |
+| ------------- | ----- | -------------------------------------------------------------------------------------------------- |
+| `gutter`      | 16px  | A margem da página no celular e na coluna do site. Todo bloco começa e termina nela.               |
+| `gutter-wide` | 48px  | A margem da TV e, a partir de 900px, das páginas da Casa que vão de ponta a ponta.                 |
+| `section`     | 32px  | Entre duas seções da página e entre a última delas e a barra de abas.                              |
+| `group`       | 12px  | Dentro de uma seção: do título ao que ele nomeia, e entre os cards de uma fileira.                 |
+| `control`     | 44px  | A altura de um botão ou chip e o menor alvo de toque de tudo: aba, botão de ícone, botão do aviso. |
+| `control-lg`  | 52px  | A ação grande da página, na largura toda (`size="lg"`), e o campo do app.                          |
+
+- **The One Gap Rule.** A distância entre seções vem do `gap-section` do contêiner; a seção não traz margem nem respiro embaixo. O que só dá lugar ao anel de foco ou a um alvo de 44px é compensado com margem negativa e não entra na conta.
+- **The One Clearance Rule.** O fim da página é da casca: `AppShell`, `OutsideShell` e a página sem rede no site (`tab-room` com as abas, `section` sem elas), `pageRoom` e o Início no app. A página não põe `pb-*` própria.
+- Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
+- O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
+
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). As da primeira onda já estão nele: Início, Explorar, Filtros e Você.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -272,7 +295,7 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 ### Named Rules
 
-- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme é a única transição de tom, do fundo da imagem para a sala; a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050), e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052); os dois ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
+- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme é a única transição de tom, do fundo da imagem para a sala; a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050); o destaque do Início escurece a imagem sob o título e os botões, na base do pôster no celular e à esquerda no desktop e na TV (#2937, D4 e D5), e só ali; e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052). Os dois do player ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
 
 ## Shapes
 
@@ -301,7 +324,7 @@ O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita,
 
 ### Chip de três estados (assinatura): `chip.tsx`
 
-A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. Em Explorar, o segundo toque solta e o controle Incluir ou Excluir define a próxima marca. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`TRI_STATE_WORDS`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). A lógica dos estados está em `filter-state.ts`, sem tela.
+A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O filtro que não exclui (o Tipo, os Destaques) só liga e desliga. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`stateWord`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). O passo de cada toque está em `packages/finder/filter-cycle.ts`, um só para o site, o celular e a TV.
 
 ### Folha: `sheet.tsx`
 
@@ -309,7 +332,7 @@ O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI), com o `<dialo
 
 ### Folha de filtros: `filter-sheet.tsx`
 
-Tela cheia no celular, painel à direita a partir de 900px. No topo, Fechar, o título e "Limpar tudo". Cada grupo tem o nome, quantos estão escolhidos e o próprio "Limpar"; um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Em Explorar, a dica passa a ser “Toque de novo para desmarcar”. Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
+Tela cheia no celular, painel à direita a partir de 900px. No topo, Fechar, o título e "Limpar tudo". Cada grupo tem o nome, quantos estão escolhidos e o próprio "Limpar"; um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
 
 ### Faixa de filtros: `filter-sheet.tsx`
 
@@ -343,7 +366,7 @@ Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos 
 
 ### Botões: `button.tsx`
 
-O Button do shadcn (`shadcn/button.tsx`, um `<button>` simples), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink; `neutral` é o mesmo em fg-2, para o que pede cuidado e não é escolha dela), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). Links e telas que ainda não mudaram usam as classes de `button-class.ts` (`buttonClass`, `formButtonClass`). Nenhum botão laranja sobra.
+O Button do shadcn (`shadcn/button.tsx`, um `<button>` simples), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink; `neutral` é o mesmo em fg-2, para o que pede cuidado e não é escolha dela), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md tem a altura `control` e lg, `control-lg` (Layout). Botão de ícone sempre 44×44 e com nome (`IconButton`). Links e telas que ainda não mudaram usam as classes de `button-class.ts` (`buttonClass`, `formButtonClass`). Nenhum botão laranja sobra.
 
 ### Campos e seleção: `field.tsx`
 
@@ -363,7 +386,7 @@ O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o J
 
 ### Pôster e card do filme: `poster.tsx`, `finder-card.tsx`
 
-A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
+A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título em até duas linhas (o resto é cortado, e o leitor de tela ouve o nome inteiro), o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
@@ -397,11 +420,15 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 ### Cabeçalho do filme: `film-header.tsx`
 
-O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado (IMDb, que leva à página do IMDb, e "pra você", esta em mark-ink); as ações.
+O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado: a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", com a estrela e o número em mark-ink; as ações.
 
-### Escala de nota: `ui/rating-scale.tsx`
+### Escala de nota: `star-scale.tsx`
 
-As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida tem a aparência do escolhido (contorno de veludo de 2px sobre o veludo claro, em negrito). Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
+Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o número ao lado ("4,5") e as âncoras "não gostei" e "adorei" embaixo. Cada metade é um alvo de 44px de altura, chamado "4,5 de 5 estrelas": um toque a dá, arrastar pela fileira dá aquela em que o dedo sai, e as setas andam de metade em metade. A nota é escolha dela, então as estrelas cheias são o veludo; as vazias, só o contorno em line-strong. Num formulário, as metades são rádios ou botões de envio. No celular e na TV, `packages/finder/star-scale.tsx`: na TV o foco mostra a metade antes de o OK a dar.
+
+Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
+
+As telas que o #2964, o #2965 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
 
 ### O escolhido: `button-class.ts`
 

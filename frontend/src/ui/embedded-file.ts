@@ -9,12 +9,14 @@ import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 const SWITCH_MS = 15_000
 
 /** Why a switch did not happen; the player says it in Portuguese. `video`
- * is a picture the browser plays only from the file as it is; `conversion`,
+ * is a picture the browser plays only from the file as it is; `converter`,
+ * Real-Debrid's gave nothing of the track (#3004); `conversion`,
  * a Dolby track this device can neither play nor convert; `slow`, a picture
  * it converts slower than it plays (#2878). */
 export type SwitchFailure =
   | 'format'
   | 'connection'
+  | 'converter'
   | 'memory'
   | 'video'
   | 'conversion'

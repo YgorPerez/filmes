@@ -62,7 +62,7 @@ class PlayerControlsTest {
         assertFalse(controls.shown)
         val shown = controls.texts()
         assertEquals(listOf("Você está assistindo", "Maré Baixa", "T1E2 · A Ponte", "2015 · 1h38", "14", "Drama, Romance",
-            "Nota prevista: 8 de 10", "Uma cidade espera a maré voltar.",
+            "Nota prevista: 4 de 5 estrelas", "Uma cidade espera a maré voltar.",
             "dirigido por Helena Prado, como 2 filmes a que deu nota alta", "Direção: Helena Prado",
             "Elenco: Ana Luz, Rui Mar, Bia Sol"), shown)
         assertFalse(shown.contains("0:05"))
@@ -257,7 +257,7 @@ class PlayerControlsTest {
         }
         controls.described("Detalhes").performClick()
         val shown = controls.texts().map { it.replace("\u200B", "") }
-        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance · 14 anos", "Nota prevista: 8 de 10",
+        assertTrue(shown.containsAll(listOf("Maré Baixa", "2015 · 1h38 · Drama · Romance · 14 anos", "Nota prevista: 4 de 5 estrelas",
             "Uma cidade espera a maré voltar.", "Direção", "Helena Prado", "Elenco", "Ana Luz, Rui Mar, Bia Sol, Teo Lua",
             "Em reprodução", "Fonte", "1080p · H.264", "Torrentio", "Mare.2015.1080p.WEB")))
         assertTrue(controls.back())

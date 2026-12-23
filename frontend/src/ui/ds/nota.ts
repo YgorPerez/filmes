@@ -21,7 +21,7 @@ export function ratingFromFive(rating: number): string {
 }
 
 /** How sure a Nota prevista is (#1702), 0 to 1, as a percentage: "80%". */
-export function formatConfidence(confidence: number): string {
+function formatConfidence(confidence: number): string {
   return `${Math.round(confidence * 100)}%`
 }
 

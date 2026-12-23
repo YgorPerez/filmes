@@ -39,12 +39,12 @@ class PlayerDetailsTest {
             "ageRating":"L","directors":[{"name":"Helena Prado"}],"cast":[],"score":{"predicted":true,"text":"8,5"},
             "evidence":"dirigido por Helena Prado","synopsis":null,"imdbRating":null}"""), card)
         assertEquals(Score(true, "8,5"), server.score)
-        assertEquals(listOf("Nota prevista: 8,5 de 10"), server.ratings)
+        assertEquals(listOf("Nota prevista: 4,5 de 5 estrelas"), server.ratings)
         assertEquals("2015 · 1h38", server.facts)
         assertEquals(listOf("Helena Prado"), server.directors)
         assertEquals(null, server.synopsis)
         // Detalhes puts the Nota prevista in the mark's ink.
         val ratings = filmFacts(server, null).single { it.value.startsWith("Nota") }
-        assertEquals(0 until "Nota prevista: 8,5 de 10".length, ratings.mark)
+        assertEquals(0 until "Nota prevista: 4,5 de 5 estrelas".length, ratings.mark)
     }
 }

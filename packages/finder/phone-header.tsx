@@ -14,6 +14,7 @@ import {
 } from './live'
 import { useColors } from './palette'
 import { type Film } from './screens'
+import { theme } from './theme'
 import { Input } from './ui/input'
 import { useViewport } from './viewport-root'
 
@@ -75,7 +76,7 @@ export function PhoneRemote({
   return (
     <View
       style={{
-        paddingHorizontal: 18,
+        paddingHorizontal: theme.spacing.gutter,
         paddingTop: height < 480 ? 8 : 20,
         paddingBottom: 10,
       }}

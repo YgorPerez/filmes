@@ -67,8 +67,9 @@ export const Card: StoryObj<typeof FinderCard> = {
           const title = within(series!)
             .getAllByText(/A viagem extraordinária/)
             .at(-1)!
-          await expect(title.scrollHeight).toBeLessThanOrEqual(
-            title.clientHeight,
+          // Two lines at most, so a row's cards keep one height (#2938).
+          await expect(title.clientHeight).toBeLessThanOrEqual(
+            Math.ceil(parseFloat(getComputedStyle(title).lineHeight) * 2),
           )
         }
         await expect(series!.offsetTop).toBe(movie!.offsetTop)

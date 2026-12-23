@@ -81,7 +81,7 @@ import { useEditSync } from './use-edit-sync'
 import { useKeptPages } from './use-kept-pages'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
-import { catalogLayout, pageWidth } from './viewport'
+import { catalogLayout, pageRoom, pageWidth, type PageLayout } from './viewport'
 import { useViewport } from './viewport-root'
 
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
@@ -278,7 +278,7 @@ export function useApp() {
     television: device.television,
     catalog: page === 'shelf',
   })
-  const { gutter, cardWidth, posterWidth, narrowPadding } = catalogLayout(
+  const { cardWidth, posterWidth } = catalogLayout(
     pageWidth(width, rail),
     device.television,
   )
@@ -991,7 +991,6 @@ export function useApp() {
     downloads,
     forgetTarget,
     goHome,
-    gutter,
     homeResume,
     household,
     interrupt,
@@ -1002,7 +1001,8 @@ export function useApp() {
     library,
     liveSearch,
     marks,
-    narrowPadding,
+    pageRoom: (layout: PageLayout) =>
+      pageRoom(pageWidth(width, rail), device.television, layout),
     navigation,
     offline,
     open,

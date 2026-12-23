@@ -62,16 +62,52 @@ await test('in a group, Ordenar leaves and Já vistos becomes a switch', () => {
   )
 })
 
-await test('Incluir and Excluir put a value on either side, and a press again takes it off', () => {
-  const included = chooseValue(GENRES, {}, 'Drama')
-  assert.deepEqual(included, { genero: 'Drama' })
-  const excluded = chooseValue(GENRES, included, 'Horror', { excluding: true })
+await test('three taps on a value include it, exclude it and take it off', () => {
+  const states = (filters: Record<string, string>) =>
+    facetValues(GENRES, filters).map((v) => v.state)
+  const drama = { genero: 'Drama' }
+  const included = chooseValue(GENRES, drama, 'Horror')
+  assert.deepEqual(included, { genero: 'Drama,Horror' })
+  assert.deepEqual(states(included), ['include', 'include'])
+  const excluded = chooseValue(GENRES, included, 'Horror')
   assert.deepEqual(excluded, { genero: 'Drama', 'sem-genero': 'Horror' })
-  assert.deepEqual(
-    facetValues(GENRES, excluded).map((v) => v.state),
-    ['include', 'exclude'],
-  )
-  assert.deepEqual(chooseValue(GENRES, excluded, 'Horror'), { genero: 'Drama' })
+  assert.deepEqual(states(excluded), ['include', 'exclude'])
+  assert.deepEqual(chooseValue(GENRES, excluded, 'Horror'), drama)
+})
+
+await test('a facet that excludes nothing stays on and off', () => {
+  const on = chooseValue(ORDER, {}, 'nota')
+  assert.deepEqual(on, { ordem: 'nota' })
+  assert.deepEqual(chooseValue(ORDER, on, 'nota'), {})
+})
+
+await test('Tipo starts on Todos, and Todos leads back to it', () => {
+  const kind: Group = {
+    key: 'tipo',
+    title: 'Tipo',
+    options: [
+      { value: 'filme', label: 'Filmes' },
+      { value: 'serie', label: 'Séries' },
+    ],
+  }
+  const states = (filters: Record<string, string>) =>
+    facetValues(kind, filters).map((v) => [v.label, v.state])
+  assert.deepEqual(states({ nota: '7' }), [
+    ['Todos', 'include'],
+    ['Filmes', 'none'],
+    ['Séries', 'none'],
+  ])
+  const films = chooseValue(kind, {}, 'filme')
+  assert.deepEqual(films, { tipo: 'filme' })
+  assert.deepEqual(states(films)[0], ['Todos', 'none'])
+  const all = facetValues(kind, films)[0]
+  assert.ok(all)
+  assert.deepEqual(chooseValue(kind, films, all.value), {})
+  // Todos again keeps what she chose since, whatever the device remembers.
+  const memory = { todos: { genero: 'Drama' } }
+  assert.deepEqual(chooseValue(kind, { nota: '7' }, all.value, { memory }), {
+    nota: '7',
+  })
 })
 
 await test('a value a search found stays listed once it is on', () => {

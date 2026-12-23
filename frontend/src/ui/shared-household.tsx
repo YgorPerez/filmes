@@ -16,7 +16,6 @@ import type {
 import { Avatar } from './ds/avatar'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
@@ -96,11 +95,10 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
     <OutsideShell
       palette={palette}
       wide={home}
+      tabs={!!selected}
       aside={data && <Bar data={data} search={search} />}
     >
-      <div
-        className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}
-      >
+      <div className={frame.page}>
         {stale && (
           <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
         )}
@@ -183,16 +181,16 @@ function Casa({
 
 const FRAME = {
   page: {
-    page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
+    page: 'mx-auto flex w-full max-w-page flex-col gap-section px-gutter pt-8',
     settings: 'contents',
   },
   explore: {
-    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6',
+    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-gutter pt-2 min-[900px]:max-w-wide min-[900px]:pt-6',
     settings: 'contents',
   },
   home: {
     page: 'flex w-full flex-col',
-    settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
+    settings: 'flex flex-col gap-4 px-gutter pb-4 min-[900px]:px-gutter-wide',
   },
 }
 

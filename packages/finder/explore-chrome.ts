@@ -1,3 +1,4 @@
+import { nextTriState, type TriState } from './filter-cycle.ts'
 import { HIGHLIGHTS, LIST_GROUPS } from './filter-fields.ts'
 import {
   GALLERY_RATINGS,
@@ -59,6 +60,9 @@ export type ExploreChoice<S = GallerySearch> = {
   readonly key: string
   readonly label: string
   readonly on: boolean
+  /** A list's value, which `next` takes one step along the cycle (#2941);
+   * `on` only while it is included. */
+  readonly state?: TriState
   readonly next: S
   /** A service's logo before its name. */
   readonly logo?: { name: string; logo: string | null }
@@ -128,11 +132,11 @@ export type ExploreChrome = {
 
 type QuickGroup = 'genres' | 'decades' | 'services'
 
-/** The query with the list value turned on, or off when it is on; an
+/** The query with a Destaque's value turned on, or off when it is on; an
  * excluded value turns into an included one. */
-export function quickToggled(
+function quickToggled(
   search: GallerySearch,
-  group: QuickGroup | 'awards' | 'curatedLists',
+  group: 'awards' | 'curatedLists',
   value: string,
 ): GallerySearch {
   const state = galleryListState(search)
@@ -140,6 +144,21 @@ export function quickToggled(
   return withListState(search, {
     ...state,
     [group]: now === 'include' ? others : { ...others, [value]: 'include' },
+  })
+}
+
+/** The query with the list value one step along the cycle. */
+function cycled(
+  search: GallerySearch,
+  group: QuickGroup,
+  value: string,
+): GallerySearch {
+  const state = galleryListState(search)
+  const { [value]: now = 'none', ...others } = state[group] ?? {}
+  const next = nextTriState(now)
+  return withListState(search, {
+    ...state,
+    [group]: next === 'none' ? others : { ...others, [value]: next },
   })
 }
 
@@ -169,7 +188,8 @@ export function listChoices(
     key: option.value,
     label: option.label,
     on: state[group]?.[option.value] === 'include',
-    next: quickToggled(search, group, option.value),
+    state: state[group]?.[option.value] ?? 'none',
+    next: cycled(search, group, option.value),
   }))
 }
 
@@ -203,16 +223,23 @@ export function serviceChoices(
 ): ExploreChoice[] {
   const all = listChoices(options, search, 'services')
   if (options.serviceRow.length === 0) return all
+  const onNow = new Map(
+    all.flatMap(({ key, on, state }) => [[key, { on, state }] as const]),
+  )
   const row = options.serviceRow.map((service) => ({
     key: String(service.id),
     label: service.name,
-    on: all.find((c) => c.key === String(service.id))?.on ?? false,
-    next: quickToggled(search, 'services', String(service.id)),
+    on: false,
+    state: 'none' as const,
+    next: cycled(search, 'services', String(service.id)),
+    ...onNow.get(String(service.id)),
     logo: { name: service.name, logo: service.logo },
   }))
   // A service on that the row does not show stays in the menu, to go.
   return [
-    ...all.filter((c) => c.on && !row.some((r) => r.key === c.key)),
+    ...all.filter(
+      (c) => c.state !== 'none' && !row.some((r) => r.key === c.key),
+    ),
     ...row,
   ]
 }

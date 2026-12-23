@@ -1,3 +1,4 @@
+import { stateWord } from '@filmes/finder/filter-cycle'
 import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
@@ -182,8 +183,8 @@ function GalleryOfferFilters({
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
 // small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, the toggle triplo right in the row (#1543:
-// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value turned on
-// or off, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
+// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value one step
+// along the cycle, #2941, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
 // velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
 // without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
 // each one.
@@ -335,8 +336,21 @@ function QuickChoices<S>({
               className="size-6"
             />
           )}
-          <span className="flex-1">{choice.label}</span>
+          <span className="flex-1">
+            <span
+              className={cx(
+                choice.state === 'exclude' &&
+                  'text-fg-2 line-through decoration-2',
+              )}
+            >
+              {choice.label}
+            </span>
+            {choice.state && (
+              <span className="sr-only">{stateWord(choice.state)}</span>
+            )}
+          </span>
           {choice.on && <Icon name="check" size={16} />}
+          {choice.state === 'exclude' && <Icon name="exclude" size={16} />}
         </MenuLink>
       ))}
     </>
@@ -580,7 +594,6 @@ const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
 
 /** Explorar's sheet: what the quick chips do not hold, centered. */
 const QUICK_SHEET = {
-  toggle: true,
   title: EXPLORE_WORDS.filters,
   size: 'center',
   upTo: (draft: GallerySearch) =>
@@ -873,7 +886,7 @@ const RatingStrip = lazy(async () => ({
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
-  'sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-4 pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
+  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
 
 // Each editorial shelf toggles its own filter and keeps the others, search and order.
 // On the phone the row scrolls sideways
@@ -1237,7 +1250,10 @@ function Empty({
 function PeopleRow({ people }: { people: GalleryView['people'] }) {
   if (people === undefined || people.length === 0) return null
   return (
-    <nav aria-label={GALLERY.people} className="-mx-4 overflow-x-auto px-4">
+    <nav
+      aria-label={GALLERY.people}
+      className="-mx-gutter overflow-x-auto px-gutter"
+    >
       <ul className="flex gap-2">
         {people.map((person) => (
           <li key={person.id} className="shrink-0">
@@ -1293,7 +1309,7 @@ export function SlowRead({ onRetry }: { onRetry?: () => void }) {
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-3 px-4 pt-2 pb-10 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-group px-gutter pt-2 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>

@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
+import { expect } from './support'
 
 /** The video's subtitle shown, by language. */
 export const shownSubtitle = (video: Locator) =>
@@ -93,4 +94,22 @@ export async function stubAudioTracks(page: Page, episode = false) {
       },
     })
   }, episode)
+}
+
+/** The notice holding `link` touches none of the player's buttons. */
+export async function clearOfControls(page: Page, link: Locator) {
+  const box = (await link.locator('..').boundingBox())!
+  const player = page.getByLabel('Reprodução do filme').locator('..')
+  for (const button of await player.getByRole('button').all()) {
+    const other = await button.boundingBox()
+    const name =
+      (await button.getAttribute('aria-label')) ?? (await button.innerText())
+    if (!other || name === 'Agora não') continue
+    const apart =
+      other.x >= box.x + box.width ||
+      box.x >= other.x + other.width ||
+      other.y >= box.y + box.height ||
+      box.y >= other.y + other.height
+    expect(apart, name).toBe(true)
+  }
 }

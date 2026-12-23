@@ -15,7 +15,8 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text as Words } from './ui/text'
 import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './star-scale'
+import { starsLabel } from './stars'
 import { TextField } from './text-field'
 import { ink, body, alert } from './cinema'
 import {
@@ -595,10 +596,7 @@ function RatingSteps({
         key={viewer.person}
         viewer={viewer}
         scale={(title) => (
-          <View style={{ gap: 8 }}>
-            <Text className={label}>{title} (opcional)</Text>
-            <RatingScale focus choose={advance} />
-          </View>
+          <StarScale title={title + ' (opcional)'} focus choose={advance} />
         )}
         skip={(title) => (
           <Choice onPress={() => advance()}>
@@ -611,7 +609,7 @@ function RatingSteps({
     <>
       {viewers.map(({ person, name }) => (
         <Text key={person} className={label}>
-          {name} · {ratings[person] ?? 'Sem nota'}
+          {name} · {ratings[person] ? starsLabel(ratings[person]) : 'Sem nota'}
         </Text>
       ))}
       {status === 'failed' && (

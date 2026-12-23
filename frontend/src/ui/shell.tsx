@@ -65,7 +65,7 @@ function PushStrip({ status }: { status: PushStatus }) {
     <div className="border-b border-line bg-sunken font-ui text-fg">
       <p
         role="alert"
-        className={`mx-auto flex items-start gap-2 px-4 py-3 text-body-m ${FRAME}`}
+        className={`mx-auto flex items-start gap-2 px-gutter py-3 text-body-m ${FRAME}`}
       >
         <Icon name="alert" size={20} className="mt-px shrink-0" />
         <span>
@@ -134,7 +134,7 @@ export function AppShell({
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
       <div
         data-app-frame=""
-        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
+        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-section group-has-[[data-action-bar]]/shell:pb-0"
       >
         <SkipTarget>{children}</SkipTarget>
       </div>

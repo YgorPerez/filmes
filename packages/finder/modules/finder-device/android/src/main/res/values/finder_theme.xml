@@ -54,4 +54,10 @@
     <dimen name="finder_radius_sm">8dp</dimen>
     <dimen name="finder_radius_md">12dp</dimen>
     <dimen name="finder_radius_lg">20dp</dimen>
+    <dimen name="finder_space_gutter">16dp</dimen>
+    <dimen name="finder_space_gutter_wide">48dp</dimen>
+    <dimen name="finder_space_section">32dp</dimen>
+    <dimen name="finder_space_group">12dp</dimen>
+    <dimen name="finder_space_control">44dp</dimen>
+    <dimen name="finder_space_control_lg">52dp</dimen>
 </resources>
