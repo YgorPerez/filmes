@@ -6,8 +6,6 @@ import {
   householdTechnicalPath,
   namedDevices,
 } from '@filmes/finder/household-page'
-import { tvSubmit } from '#/content/lists'
-import type { HouseholdPage } from '#/platform/households'
 import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, FIELD } from './ds/button-class'
@@ -15,25 +13,19 @@ import { FoldRow } from './ds/fold-row'
 import { InlineIcon } from './ds/icons'
 import { LinkList } from './ds/link-list'
 import { Alert } from './ds/notice'
-import { ValidatedForm } from './post-form'
+import { DeviceForm } from './household-forms'
+import {
+  deviceOf,
+  DEVICE_VIEW,
+  lastUse,
+  type Device,
+  type HouseholdPage,
+} from './household-view'
 
 // The Aparelhos of a Casa's Ajustes técnicos (#3204, spec #3166, D31): each
 // device once, with its name and last use, and a page of its own for
 // disconnecting it and for the approvals by code. Limpar lists the ones not
 // used for 30 days before it disconnects any.
-
-type Device = NonNullable<HouseholdPage['tvs']>[number]
-
-const lastUse = ({ usedOn }: Device) =>
-  usedOn ? WORDS.used(shortDate(usedOn)) : WORDS.unknown
-
-/** The view of a device's page, in `?ajustes=`. */
-const VIEW = 'aparelho-'
-
-/** The device a view of Ajustes técnicos is of; none for one disconnected
- * since. */
-export const deviceOf = ({ tvs }: HouseholdPage, view: string) =>
-  namedDevices(tvs ?? []).find(({ id }) => VIEW + id === view)
 
 /** The list, with the way to connect one more. */
 export function HouseholdDevices({ household }: { household: HouseholdPage }) {
@@ -64,7 +56,7 @@ export function HouseholdDevices({ household }: { household: HouseholdPage }) {
       {devices.length > 0 && (
         <LinkList
           items={devices.map((device) => ({
-            href: householdTechnicalPath(slug, VIEW + device.id),
+            href: householdTechnicalPath(slug, DEVICE_VIEW + device.id),
             label: device.label,
             hint: lastUse(device),
           }))}
@@ -96,9 +88,7 @@ function Clean({
           </li>
         ))}
       </ul>
-      <ValidatedForm
-        action="/tv"
-        submit={tvSubmit}
+      <DeviceForm
         values={{
           casa: household,
           limpar: devices.map(({ id }) => id).join(','),
@@ -109,7 +99,7 @@ function Clean({
             {WORDS.cleanSubmit(devices.length)}
           </Button>
         )}
-      </ValidatedForm>
+      </DeviceForm>
     </FoldRow>
   )
 }
@@ -183,17 +173,13 @@ export function HouseholdDevice({
           button={remoteButton}
         />
       )}
-      <ValidatedForm
-        action="/tv"
-        submit={tvSubmit}
-        values={{ casa: household.household, tv: id }}
-      >
+      <DeviceForm values={{ casa: household.household, tv: id }}>
         {(busy) => (
           <Button type="submit" variant="danger" disabled={busy}>
             {WORDS.disconnect}
           </Button>
         )}
-      </ValidatedForm>
+      </DeviceForm>
       <FoldRow summary={WORDS.approve}>
         {deviceApprovals(household, self, id)}
       </FoldRow>

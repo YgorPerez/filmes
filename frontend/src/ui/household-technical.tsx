@@ -7,22 +7,18 @@ import {
   managersLine,
 } from '@filmes/finder/household-page'
 import { householdPath, type HouseholdRefusal } from '#/content/session-request'
-import type { HouseholdPage } from '#/platform/households'
 import { FoldSection } from './ds/fold-section'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
 import { HouseholdAccessForm } from './household-access'
+import { HouseholdDevice, HouseholdDevices } from './household-devices'
+import { HouseholdService, HouseholdServiceRows } from './household-services'
 import {
   deviceOf,
-  HouseholdDevice,
-  HouseholdDevices,
-} from './household-devices'
-import {
-  HouseholdService,
-  HouseholdServiceRows,
   isService,
   serviceTitle,
-} from './household-services'
+  type HouseholdPage,
+} from './household-view'
 
 // A Casa's Ajustes técnicos (#2988, #3204), views of its page: the list
 // (`?ajustes=tecnicos`) with the Acesso compartilhado, the services and the
@@ -111,15 +107,14 @@ function TechnicalList({
 export function useOldAddress(slug: string, moved: RegExp) {
   const router = useRouter()
   const hash = useLocation({ select: (location) => location.hash })
+  const href = !moved.test(hash)
+    ? null
+    : isService(hash)
+      ? householdTechnicalPath(slug, hash)
+      : `${householdTechnicalPath(slug)}#${hash}`
   useEffect(() => {
-    if (moved.test(hash))
-      void router.navigate({
-        href: isService(hash)
-          ? householdTechnicalPath(slug, hash)
-          : `${householdTechnicalPath(slug)}#${hash}`,
-        replace: true,
-      })
-  }, [router, slug, hash, moved])
+    if (href) void router.navigate({ href, replace: true })
+  }, [router, href])
 }
 
 /** The Acesso compartilhado, folded, with whether it is on (#2135). A link

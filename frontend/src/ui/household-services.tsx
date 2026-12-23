@@ -6,7 +6,6 @@ import {
   HOUSEHOLDS,
   OPEN_SUBTITLES,
   SERVICE_SITES,
-  statusLine,
   type DebridService,
   type ServiceStatuses,
 } from '@filmes/finder/administration'
@@ -16,26 +15,27 @@ import {
   TECHNICAL_SERVICES,
   type TechnicalService,
 } from '@filmes/finder/household-page'
-import {
-  householdActionPath,
-  type HouseholdRefusal,
-} from '#/content/session-request'
-import { householdActionSubmit } from '#/content/lists'
-import type { HouseholdPage } from '#/platform/households'
-import { shortDate } from './dates'
+import type { HouseholdRefusal } from '#/content/session-request'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FoldRow } from './ds/fold-row'
 import { InlineIcon } from './ds/icons'
 import { LinkRow } from './ds/link-list'
 import { Alert } from './ds/notice'
+import { HouseholdForm } from './household-forms'
 import { PickField, RequiredField, SecretField } from './household-field'
 import {
   ServiceStatusBadge,
   useServiceStatus,
 } from './household-service-status'
+import {
+  isUnverified,
+  liveLine,
+  savedLine,
+  serviceTitle,
+  type HouseholdPage,
+} from './household-view'
 import { Submit } from './person-parts'
-import { ValidatedForm } from './post-form'
 import { ServiceSiteLink } from './service-site-link'
 
 // The services of a Casa's Ajustes técnicos (#3204, spec #3166, D31): a line
@@ -50,54 +50,6 @@ type ServiceProps = {
   /** Why the last form of the service was refused. */
   refusal: HouseholdRefusal | undefined
 }
-
-export const isService = (view: string): view is TechnicalService =>
-  (TECHNICAL_SERVICES as readonly string[]).includes(view)
-
-/** What is saved of a service, in a line; null while it is off. */
-function savedLine(
-  { debrid, deepl, openSubtitles }: HouseholdPage,
-  service: TechnicalService,
-) {
-  if (service === 'debrid')
-    return (
-      debrid &&
-      page.debridConfigured(
-        page.debridServices[debrid.service],
-        shortDate(debrid.configuredOn),
-      )
-    )
-  if (service === 'deepl')
-    return deepl && page.deeplConfigured(shortDate(deepl.configuredOn))
-  return (
-    openSubtitles &&
-    OPEN_SUBTITLES.linked(
-      openSubtitles.username,
-      shortDate(openSubtitles.configuredOn),
-    )
-  )
-}
-
-/** How a service answers now, in a line; undefined before it does. */
-function liveLine(statuses: ServiceStatuses, service: TechnicalService) {
-  const { debrid, deepl, opensubtitles } = statuses
-  if (service === 'debrid') return debrid && statusLine(debrid, DEBRID_STATUS)
-  if (service === 'deepl') return deepl && statusLine(deepl, DEEPL_STATUS)
-  return opensubtitles && statusLine(opensubtitles, OPEN_SUBTITLES)
-}
-
-/** The Real-Debrid key waits for its check before it plays. */
-const isUnverified = ({ debrid }: HouseholdPage, service: TechnicalService) =>
-  service === 'debrid' && debrid?.service === 'real-debrid' && !debrid.torrentio
-
-/** A service by its name: the debrid, by the one in use. */
-export const serviceTitle = (
-  { debrid }: HouseholdPage,
-  service: TechnicalService,
-) =>
-  service === 'debrid' && debrid
-    ? page.debridServices[debrid.service]
-    : SERVICE_WORDS[service].title
 
 export function HouseholdServiceRows({
   household,
@@ -168,35 +120,6 @@ function ServiceRow({
       : (liveLine(statuses, service) ?? saved)
   const aside = refused && <span className="text-error">Recusado</span>
   return <LinkRow item={{ href, label, hint, aside }} />
-}
-
-/** A form of the page, with its `acao`: `children` see whether it posts. */
-export function HouseholdForm({
-  values,
-  slug,
-  action,
-  label,
-  className,
-  children,
-}: {
-  values?: Record<string, string | undefined>
-  slug: string
-  action: string
-  label: string
-  className?: string
-  children: (busy: boolean) => ReactNode
-}) {
-  return (
-    <ValidatedForm
-      submit={householdActionSubmit}
-      values={{ ...values, acao: action }}
-      action={householdActionPath(slug)}
-      label={label}
-      className={className}
-    >
-      {(busy) => <>{children(busy)}</>}
-    </ValidatedForm>
-  )
 }
 
 /** A service's page: what it is for, its state, and its forms. */
