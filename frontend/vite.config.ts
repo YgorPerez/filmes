@@ -130,10 +130,10 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Você and Sobre o Finder both read the version and its news.
+                // Você, Ajustes and Sobre o Finder both read the version and its news.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/release-notes\.ts$|\/routes\/_owner\/voce(?:_\.sobre)?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/release-notes\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },

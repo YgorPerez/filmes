@@ -31,6 +31,8 @@ export type BackScreen = {
   back?: unknown
   list?: unknown
   menu?: unknown
+  /** Ajustes, over Você (#2972). */
+  settings?: true
 }
 
 export type BackStep<S> =
@@ -82,6 +84,8 @@ function nextStep<S extends BackScreen>(
     case 'unlock':
       return { step: 'downloads' }
     case 'menu':
+      if (screen.settings)
+        return show({ ...screen, settings: undefined, focus: 'settings' })
       return screen.back
         ? { step: 'shelf', to: screen.back as S }
         : { step: 'return-home' }
@@ -89,9 +93,10 @@ function nextStep<S extends BackScreen>(
       return screen.menu ? show(screen.menu) : { step: 'return-home' }
     case 'import':
     case 'device':
-    case 'social':
     case 'site':
       return show(screen.menu)
+    case 'social':
+      return show(screen.back ?? screen.menu)
     case 'about':
       return show(screen.back)
     case 'pair':

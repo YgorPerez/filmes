@@ -13,7 +13,7 @@ export function socialPage(
   app: App,
   screen: Extract<Screen, { kind: 'social' }>,
 ) {
-  const { setScreen, titleFrom } = app
+  const { setScreen, titleFrom, verifiedPerson } = app
   if (screen.section === 'taste')
     return (
       <TasteScreen
@@ -30,15 +30,14 @@ export function socialPage(
         key={screen.person}
         person={screen.person}
         client={client}
-        back={() => setScreen(screen.menu)}
+        back={() => setScreen(screen.back ?? screen.menu)}
         openTitle={titleFrom(screen)}
       />
     )
-  if (screen.section === 'stats' || screen.section === 'review')
+  if (screen.section === 'stats')
     return (
       <PersonalStatsArea
         key={screen.person}
-        shortcut={screen.section === 'review'}
         tv={{
           person: screen.person,
           read: liveClient.socialStats,
@@ -55,6 +54,12 @@ export function socialPage(
       key={screen.person}
       client={client}
       person={screen.person}
+      friends={
+        // The Amigos tab is only her own Conta's, on a phone.
+        device.television || verifiedPerson !== screen.person
+          ? () => setScreen({ ...screen, section: 'friends', back: screen })
+          : undefined
+      }
       back={() => setScreen(screen.menu)}
       openTitle={titleFrom(screen)}
     />

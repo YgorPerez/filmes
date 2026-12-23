@@ -2,6 +2,7 @@ import { FEED_ITEM } from '@filmes/finder/feed-words'
 import type { ReactionAnswer } from '#/content/person-action'
 import { ratingText } from './ds/nota'
 import { FOLLOWER_VIEW } from './came-from'
+import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 
 /** "1 entrada", "3 entradas". */
 const count = (n: number, one: string, many: string) =>
@@ -143,13 +144,13 @@ export const FOLLOW_LIST = {
   /** Her own lists (#1039): said to her, with the way to find people. */
   own: {
     followers: {
-      title: 'Quem segue você',
+      title: FOLLOW_ROWS.followers,
       empty: 'Ninguém segue você ainda.',
       emptyHint:
         'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
     },
     following: {
-      title: 'Quem você segue',
+      title: FOLLOW_ROWS.following,
       empty: 'Você ainda não segue ninguém.',
       emptyHint:
         'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',

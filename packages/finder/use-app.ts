@@ -77,6 +77,7 @@ import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { useEditSync } from './use-edit-sync'
+import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
@@ -503,7 +504,13 @@ export function useApp() {
       async () => {
         const next = await home()
         return next.kind === 'profiles'
-          ? { kind: 'menu', home: next, back, focus }
+          ? {
+              kind: 'menu',
+              home: next,
+              back,
+              focus,
+              ...(inSettings(focus) && { settings: true }),
+            }
           : next
       },
       { shape: 'list', tab: 'you' },
@@ -572,7 +579,7 @@ export function useApp() {
     const person = from.back?.chooser.person
     if (!person) return
     const menu = { ...from, focus: kind }
-    if (kind === 'preview' || kind === 'friends' || kind === 'taste')
+    if (kind === 'preview' || kind === 'taste')
       return setScreen({ kind: 'social', section: kind, person, menu })
     const shared: Screen = { kind: 'social', section: kind, person, menu }
     if (device.television) return setScreen(shared)

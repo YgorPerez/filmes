@@ -273,7 +273,7 @@ export function PersonalArea({
   accountChanged,
   openTitle,
 }: {
-  initial?: { person: string; kind: 'history' | 'lists' | 'stats' | 'review' }
+  initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
   viewer?: string
   friendsOnly: boolean
   accountChanged: () => void
@@ -492,7 +492,7 @@ function SignedIn({
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
-  initial?: 'history' | 'lists' | 'stats' | 'review'
+  initial?: 'history' | 'lists' | 'stats'
   leave: () => void
   change: (state: State) => void
   signOut: () => void

@@ -23,18 +23,13 @@ type SessionsScreen = {
 }
 
 /** The pages of hers Você opens (#1952). */
-export type Shortcut =
-  | 'friends'
-  | 'history'
-  | 'lists'
-  | 'taste'
-  | 'stats'
-  | 'review'
-  | 'preview'
-/** The avatar menu (#1952); from the shelves it goes back to them. */
+export type Shortcut = 'history' | 'lists' | 'taste' | 'stats' | 'preview'
+/** Você (#1952), and Ajustes under it (#2972); from the shelves it goes
+ * back to them. */
 export type Menu = {
   focus?: MenuRow
   kind: 'menu'
+  settings?: true
   home: ProfilesHome
   back?: ShelfScreen
 }
@@ -46,7 +41,7 @@ export type Screen =
       kind: 'you'
       initial?: {
         person: string
-        kind: 'stats' | 'history' | 'lists' | 'review'
+        kind: 'stats' | 'history' | 'lists'
       }
       back?: Screen
     }
@@ -72,9 +67,11 @@ export type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | {
       kind: 'social'
-      section: SocialSection | 'friends' | 'taste' | 'stats' | 'review'
+      section: SocialSection | 'friends' | 'taste' | 'stats'
       person: string
       menu: Menu
+      /** Her Perfil, which opened Amigos (#2972). */
+      back?: Screen
     }
   | {
       kind: 'administration'

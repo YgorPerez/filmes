@@ -8,6 +8,7 @@ type Shown = {
   id?: string
   person?: string
   section?: string
+  settings?: true
   film?: { id: string; kind?: string }
   search?: {
     query?: string
@@ -28,14 +29,12 @@ const SECTIONS: Readonly<Record<string, string>> = {
   friends: 'amigos',
   taste: 'meu-gosto',
   stats: 'estatisticas',
-  review: 'retrospectiva',
 }
 
 /** One path a page has, whatever it holds. */
 const PATHS: Readonly<Record<string, string>> = {
   sessions: '/sessoes',
   you: '/voce',
-  menu: '/voce',
   friends: '/amigos',
   accounts: '/voce/contas',
   device: '/voce/aparelho',
@@ -71,6 +70,8 @@ export function screenPath(
       if (screen.search)
         return television && !screen.search.filters ? '/buscar' : '/explorar'
       return '/'
+    case 'menu':
+      return screen.settings ? '/voce/ajustes' : '/voce'
     case 'session':
       return '/sessoes/' + screen.id
     case 'library':
