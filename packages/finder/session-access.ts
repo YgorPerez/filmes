@@ -1,5 +1,6 @@
 import type { finderClient, PhonePlayback } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
+import type { TellForm, Told } from './tell.ts'
 import type {
   BillboardChange,
   RequestChange,
@@ -30,31 +31,21 @@ export function afterFilm(
 
 type FinderClient = ReturnType<typeof finderClient>
 
-export type Report = { person: string; level: 'liked' | 'neutral' | 'disliked' }
-type Submission = { film: string; rating: number; reports: Report[] }
-export type SessionResponse = {
-  name: string
-  film: string
-  title: string
-  rating: number | null
-  others: { person: string; name: string }[]
-  reports: Report[]
-}
-
-function responses(send: (body: object) => Promise<unknown>) {
+/** Contar como foi (#2958): what its screen starts with, and what it sends. */
+function telling(send: (body: object) => Promise<unknown>) {
   return {
-    async response(session: string) {
-      const result = (await send({ session })) as SessionResponse
-      if (!result?.film) throw new Error('Missing session film')
-      return result
+    async form(session: string) {
+      const form = (await send({ session, form: true })) as TellForm
+      if (!Array.isArray(form?.people)) throw new Error('No form')
+      return form
     },
-    async tell(session: string, data: Submission) {
-      await send({ session, ...data })
+    async tell(session: string, told: Told) {
+      await send({ session, told })
     },
   }
 }
 
-export type SessionAccess = ReturnType<typeof responses> & {
+export type SessionAccess = ReturnType<typeof telling> & {
   /** She acts as her own Conta. */
   personal: boolean
   /** Recent Sessões, with open ones first. */
@@ -121,7 +112,7 @@ export function casaSessions(
 ): SessionAccess {
   return {
     personal: false,
-    ...responses((body) => client.tell(voter, body)),
+    ...telling((body) => client.tell(voter, body)),
     guide: client.guide,
     lookup: client.options,
     search: client.search,
@@ -153,7 +144,7 @@ export function personalSessions(
 ): SessionAccess {
   return {
     personal: true,
-    ...responses((body) => account.sessionAct('sessao-contar', body)),
+    ...telling((body) => account.sessionAct('sessao-contar', body)),
     guide: client.guide,
     lookup: client.options,
     search: client.search,
