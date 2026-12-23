@@ -35,7 +35,7 @@ export function connectInvite({
   }
   return {
     stop,
-    receive(frame: ConnectFrame) {
+    receive: (frame: ConnectFrame) => {
       switch (frame.type) {
         case 'opened':
           return ask()

@@ -29,7 +29,7 @@ function useFocusAfterRemoval(remotes: readonly RememberedRemote[]) {
       if (node) buttons.current.set(id, node)
       else buttons.current.delete(id)
     },
-    removing(id: string) {
+    removing: (id: string) => {
       const at = remotes.findIndex((each) => each.id === id)
       const next = remotes[at + 1] ?? remotes[at - 1]
       removed.current = { id, next: next?.id }
