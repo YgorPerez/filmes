@@ -424,7 +424,7 @@ test.describe('Android installation', () => {
     const probe = page.waitForResponse((response) =>
       response.url().endsWith('/android/estavel/Finder.apk'),
     )
-    await page.goto('/voce')
+    await page.goto('/voce/sobre')
     expect((await probe).request().method()).toBe('HEAD')
     expect(
       await page.evaluate(() =>
@@ -474,9 +474,12 @@ test.describe('Android installation', () => {
       const probe = page.waitForResponse((response) =>
         response.url().endsWith('/android/estavel/Finder.apk'),
       )
-      await page.goto('/voce')
+      await page.goto('/')
       await probe
       await expect(link).toHaveCount(0)
+      // Sobre o Finder is the way back to it (#2945).
+      await page.goto('/voce/sobre')
+      await expect(link).toBeVisible()
     },
   )
   test(
@@ -492,7 +495,7 @@ test.describe('Android installation', () => {
       await loginAsBruno(page)
       await expect(page.getByText('Baixar o Finder para Android')).toBeVisible()
       await snap(page, info, 'home')
-      await page.goto('/voce')
+      await page.goto('/voce/sobre')
       await expect(page.getByText('Baixar o Finder para Android')).toBeVisible()
       await snap(page, info, 'settings')
       await expect(
@@ -503,26 +506,51 @@ test.describe('Android installation', () => {
   )
 })
 
-test('checks for updates and combines unseen releases once', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  await page.evaluate(() => localStorage.setItem('finder.release', '1'))
-  await page.goto('/voce')
-  const news = page.getByRole('region', { name: 'Novidades do Finder' })
-  await expect(news).toContainText('Páginas salvas')
-  await expect(news).toContainText('Alterações pendentes')
-  await snap(page, info, 'news')
-  await news.getByRole('button', { name: 'Entendi' }).click()
-  await page.reload()
-  await page.getByRole('button', { name: 'Verificar atualizações' }).click()
-  await expect(
-    page.getByText('Você está na versão mais recente.'),
-  ).toBeVisible()
-  await expect(news).toHaveCount(0)
-  await page.getByText('Histórico de versões').click()
-  await snap(page, info, 'history')
-})
+test(
+  'Sobre o Finder says the version is the latest and keeps the news by date',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/voce')
+    // The version is on the row, and nothing else of it is loose on Você.
+    const row = page.getByRole('link', { name: /^Sobre o Finder/ })
+    await expect(row).toHaveText(/^Sobre o Finder\s*Versão \d+$/)
+    await expect(page.getByRole('region', { name: 'Atualização' })).toHaveCount(
+      0,
+    )
+    await expect(page.getByRole('link', { name: 'Termos de uso' })).toHaveCount(
+      0,
+    )
+    await snap(page, info, 'you-current')
+    await reactHydrated(row)
+    await row.click()
+    await expect(page).toHaveURL(/\/voce\/sobre$/)
+    const version = page.getByRole('region', { name: 'Versão' })
+    await expect(version.getByText('Em dia')).toBeVisible()
+    await expect(version.getByText(/^Código para suporte: \w+$/)).toBeVisible()
+    await version.getByRole('button', { name: 'Verificar' }).click()
+    await expect(version.getByText('Em dia')).toBeVisible()
+    await snap(page, info, 'about-current')
+
+    const news = page.getByRole('region', { name: 'Novidades' })
+    const dates = await news
+      .locator('time')
+      .evaluateAll((all) => all.map((time) => time.getAttribute('datetime')!))
+    expect(dates).toEqual([...dates].sort().reverse())
+    const [latest, previous] = [0, 1].map((at) =>
+      news.getByRole('group').nth(at),
+    )
+    await expect(latest!.getByRole('listitem').first()).toBeVisible()
+    await expect(previous!.getByRole('listitem').first()).toBeHidden()
+    await previous!.locator('summary').click()
+    await expect(previous!.getByRole('listitem').first()).toBeVisible()
+
+    await page.context().setOffline(true)
+    await version.getByRole('button', { name: 'Verificar' }).click()
+    await expect(version.getByText('Não foi possível verificar')).toBeVisible()
+    await page.context().setOffline(false)
+  },
+)
 
 test('a waiting worker respects other tabs, forms, playback, casting and saved edits', async ({
   page,
@@ -537,7 +565,20 @@ test('a waiting worker respects other tabs, forms, playback, casting and saved e
     await navigator.serviceWorker.ready
     await navigator.serviceWorker.register('/sw.js?next', { scope: '/' })
   })
-  const apply = page.getByRole('button', { name: 'Atualizar agora' })
+  const notice = page.getByRole('region', { name: 'Atualização' })
+  await expect(notice).toContainText('Atualização pronta')
+  await snap(page, info, 'you-ready')
+  // The page says the same, with the one tap on it too.
+  const sobre = page.getByRole('link', { name: /^Sobre o Finder/ })
+  await sobre.click()
+  await expect(
+    page
+      .getByRole('region', { name: 'Versão' })
+      .getByText('Atualização pronta'),
+  ).toBeVisible()
+  await snap(page, info, 'about-ready')
+  await tab(page, 'Você').click()
+  const apply = notice.getByRole('button', { name: 'Atualizar' })
   await apply.click()
   await expect(page.getByText(/Feche as outras abas/)).toBeVisible()
   await snap(page, info, 'waiting')
@@ -565,9 +606,8 @@ test('a waiting worker respects other tabs, forms, playback, casting and saved e
     page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame()),
     apply.click(),
   ])
-  await expect(
-    page.getByRole('button', { name: 'Verificar atualizações' }),
-  ).toBeVisible()
+  await expect(sobre).toBeVisible()
+  await expect(notice).toHaveCount(0)
 })
 
 test.describe('Apple installation', () => {
@@ -577,7 +617,7 @@ test.describe('Apple installation', () => {
   })
   test('keeps the home screen instructions', async ({ page }) => {
     await loginAsBruno(page)
-    await page.goto('/voce')
+    await page.goto('/voce/sobre')
     await page.getByRole('button', { name: /Instalar o app/ }).click()
     await expect(page.getByText('Toque em Compartilhar')).toBeVisible()
   })
@@ -589,10 +629,9 @@ test('desktop leaves installation to the browser', async ({
 }) => {
   test.skip(isMobile, 'an Android phone gets the Finder app instead')
   await loginAsBruno(page)
-  await page.goto('/voce')
-  await reactHydrated(
-    page.getByRole('button', { name: 'Verificar atualizações' }),
-  )
+  await page.goto('/voce/sobre')
+  await reactHydrated(page.getByRole('button', { name: 'Verificar' }))
+  await expect(page.getByText('Aplicativo', { exact: true })).toHaveCount(0)
   const allowed = await page.evaluate(() =>
     window.dispatchEvent(
       new Event('beforeinstallprompt', { cancelable: true }),

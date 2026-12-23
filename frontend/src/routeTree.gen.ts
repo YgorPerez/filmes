@@ -87,6 +87,7 @@ import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/i
 import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
+import { Route as OwnerVoceSobreRouteImport } from './routes/_owner/voce_.sobre'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
 import { Route as ApiPessoalActionRouteImport } from './routes/api/pessoal/$action'
@@ -526,6 +527,11 @@ const OwnerSessoesNovaRoute = OwnerSessoesNovaRouteImport.update({
   path: '/sessoes/nova',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerVoceSobreRoute = OwnerVoceSobreRouteImport.update({
+  id: '/voce_/sobre',
+  path: '/voce/sobre',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const ApiCasaActionRoute = ApiCasaActionRouteImport.update({
   id: '/api/casa/$action',
   path: '/api/casa/$action',
@@ -831,6 +837,7 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/voce/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
@@ -952,6 +959,7 @@ export interface FileRoutesByTo {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/voce/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
@@ -1076,6 +1084,7 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/_owner/voce_/sobre': typeof OwnerVoceSobreRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
@@ -1200,6 +1209,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
+    | '/voce/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
     | '/api/pessoal/$action'
@@ -1321,6 +1331,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
+    | '/voce/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
     | '/api/pessoal/$action'
@@ -1444,6 +1455,7 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/notas'
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
+    | '/_owner/voce_/sobre'
     | '/api/casa/$action'
     | '/api/legendas/$file'
     | '/api/pessoal/$action'
@@ -2118,6 +2130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesNovaRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/voce_/sobre': {
+      id: '/_owner/voce_/sobre'
+      path: '/voce/sobre'
+      fullPath: '/voce/sobre'
+      preLoaderRoute: typeof OwnerVoceSobreRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/api/casa/$action': {
       id: '/api/casa/$action'
       path: '/api/casa/$action'
@@ -2446,6 +2465,7 @@ interface OwnerRouteChildren {
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
   OwnerPrateleirasNomeRoute: typeof OwnerPrateleirasNomeRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
+  OwnerVoceSobreRoute: typeof OwnerVoceSobreRoute
   OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
   OwnerDiarioIndexRoute: typeof OwnerDiarioIndexRoute
@@ -2494,6 +2514,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
   OwnerPrateleirasNomeRoute: OwnerPrateleirasNomeRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
+  OwnerVoceSobreRoute: OwnerVoceSobreRoute,
   OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
   OwnerDiarioIndexRoute: OwnerDiarioIndexRoute,

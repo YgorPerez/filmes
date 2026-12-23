@@ -7,6 +7,7 @@ const SCREENS = [
   '/',
   '/explorar',
   '/voce',
+  '/voce/sobre',
   '/amigos',
   '/filme/tt9000101',
   '/sessoes',
@@ -55,6 +56,9 @@ test(
       })
       await snap(page, info, `end${path.replaceAll('/', '_')}`)
     }
-    expect(ends).toEqual(Object.fromEntries(SCREENS.map((path) => [path, 32])))
+    // The page's height is whole pixels and its text's is not, so an end can
+    // round one off.
+    const off = Object.entries(ends).filter(([, end]) => Math.abs(end - 32) > 1)
+    expect(off).toEqual([])
   },
 )

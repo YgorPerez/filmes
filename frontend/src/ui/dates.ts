@@ -111,17 +111,6 @@ export const TAB_LANDINGS = {
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
     operations: { label: 'Operações', hint: 'Só para admin' },
-    /** The privacy policy and the terms (#2532, #2533). */
-    privacy: {
-      label: 'Política de privacidade',
-      hint: 'O que guardamos e como pedir a exclusão',
-    },
-    terms: { label: 'Termos de uso', hint: 'As regras do Finder' },
-    /** The sources' credits, here and not under every page (#1537). */
-    credits: {
-      label: 'Créditos das fontes',
-      hint: 'De onde vêm os dados do Finder',
-    },
     pushFailing: 'envio falhando',
     logout: 'Sair',
   },
@@ -129,6 +118,12 @@ export const TAB_LANDINGS = {
 
 /** The way back from a screen under Você to its landing (#994). */
 export const YOU_BACK = { href: '/voce', label: 'Você' } as const
+
+/** The way back from the terms, the privacy policy and the credits (#2945). */
+export const ABOUT_BACK = {
+  href: '/voce/sobre',
+  label: 'Sobre o Finder',
+} as const
 
 /** The way back from a screen under Explorar to its landing (#992). */
 export const BACK_TO_EXPLORE = {

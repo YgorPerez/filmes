@@ -194,6 +194,8 @@ await test('cn keeps a size and a colour of the site scale together', () => {
 })
 
 const SCREENS = [
+  'about-parts.tsx',
+  'about-screen.tsx',
   'access.tsx',
   'cinema.tsx',
   'downloads.tsx',

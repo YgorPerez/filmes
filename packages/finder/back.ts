@@ -92,6 +92,8 @@ function nextStep<S extends BackScreen>(
     case 'social':
     case 'site':
       return show(screen.menu)
+    case 'about':
+      return show(screen.back)
     case 'pair':
       return show({ kind: 'login', from: 'pair' })
     case 'you':

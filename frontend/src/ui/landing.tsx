@@ -9,6 +9,7 @@ export function Landing({
   avatar,
   lead,
   search,
+  notice,
   single = false,
   children,
 }: {
@@ -18,6 +19,8 @@ export function Landing({
   /** Under the title: the e-mail she entered with, on Você. */
   lead?: ReactNode
   search?: ReactNode
+  /** Over the lists, the whole width: Você's update that waits (#2945). */
+  notice?: ReactNode
   /** One column at every width: Amigos' Feed, which reads down (#1456). */
   single?: boolean
   children: ReactNode
@@ -43,6 +46,7 @@ export function Landing({
             )}
           </div>
         </header>
+        {notice}
         <div
           className={
             single

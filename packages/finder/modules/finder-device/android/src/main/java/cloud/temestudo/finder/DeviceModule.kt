@@ -169,33 +169,16 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     @Volatile private var editing = false
     @Volatile private var safeScreen = false
-    private var ready = false
 
     fun editingForm(active: Boolean) { editing = active }
 
-    fun updateScreen(safe: Boolean, mounted: Boolean) {
-        safeScreen = safe
-        if (mounted && !ready) {
-            ready = true
-            reactApplicationContext.currentActivity?.let { activity ->
-                activity.runOnUiThread { showNews(activity) }
-            }
-        }
-    }
+    fun updateScreen(safe: Boolean) { safeScreen = safe }
 
-    fun updates(manual: Boolean) {
-        val activity = reactApplicationContext.currentActivity ?: return
-        activity.runOnUiThread {
-            val safe = {
-                safeScreen && !editing && !remote.connected() && !playback.active() &&
-                    reactApplicationContext.currentActivity === activity &&
-                    reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
-                    worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
-            }
-            if (manual) chooseChannel(activity) { checkUpdates(activity, it, true, safe) }
-            else checkUpdates(activity, updateChannel(activity), false, safe)
-        }
-    }
+    private val updates = AppUpdates(context, {
+        safeScreen && !editing && !remote.connected() && !playback.active() &&
+            reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
+            worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
+    })
 
     private val warmup by lazy {
         TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
@@ -441,6 +424,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 continuation.edit().apply { if (held.isEmpty()) remove("held") else putString("held", held) }.apply()
                 promise.resolve("{}")
             }
+            return
+        }
+        if (action == "atualizacao") {
+            updates.act(JSONObject(requireNotNull(body)), reactApplicationContext.currentActivity, promise)
             return
         }
         if (action == "navegador") {
