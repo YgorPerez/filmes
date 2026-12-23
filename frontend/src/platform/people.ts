@@ -101,7 +101,7 @@ import {
   RATING_SCREEN_SOURCE,
   REWATCH_TEXT,
 } from '@filmes/engine'
-import { audioProfilePathOf } from '#/content/paths'
+import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import { type AudioProfileInput, type AvatarInput } from '#/content/form-fields'
 import { avatarOf } from '@filmes/finder/avatars'
 import type {
@@ -1935,18 +1935,11 @@ export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
 
-/** Saves the complete audio and subtitle profile for the signed-in Dono or a Pessoa she keeps. */
-export const serveAudioProfile = async (request: {
-  http: Request
-  headers: Headers
-  data: AudioProfileInput
-}) => {
-  const { owner, origin } = await identity(request.http)
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const data = request.data
+/** The profile Reprodução's form sends: every field of the page. The theme
+ * is not one of them, and the engine keeps hers. */
+function playbackChoices(data: AudioProfileInput) {
   const {
-    person: target,
+    person: _,
     autoplay,
     autoSkip,
     maxResolution,
@@ -1955,8 +1948,7 @@ export const serveAudioProfile = async (request: {
     subtitleBackground,
     ...choices
   } = data
-  const person = target || poster.person
-  const profile = {
+  return {
     ...choices,
     // The box's opacity is a number; a form without it keeps hers.
     ...(subtitleBackground !== undefined && {
@@ -1969,20 +1961,49 @@ export const serveAudioProfile = async (request: {
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
     subtitleAutosync: subtitleAutosync === 'sim',
   }
+}
+
+/** Where a save of her settings answers: `path` with what came of it. */
+const settingsAnswer = (
+  path: string,
+  done: string,
+  saved: Outcome<unknown>,
+) => {
+  const to = path + (path.includes('?') ? '&' : '?')
+  if (saved.exitCode === 0) return destination(`${to}feito=${done}`)
+  if (saved.output.error.code === 'invalid_usage')
+    return destination(`${to}erro=invalido`)
+  logEngineError(saved)
+  return destination(`${to}erro=${failureOf(saved)}`)
+}
+
+/** Saves what Reprodução sends, or only the theme, which Meu perfil sends
+ * alone (#2961), for the signed-in Dono or a Pessoa she keeps. */
+export const serveAudioProfile = async (request: {
+  http: Request
+  headers: Headers
+  data: AudioProfileInput
+}) => {
+  const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const { person: target, theme } = request.data
+  const person = target || poster.person
+  const other = person === poster.person ? undefined : person
+  const themeAlone =
+    theme !== undefined && request.data.preferredAudioLanguage === undefined
+  const path = themeAlone ? myProfilePathOf(other) : audioProfilePathOf(other)
+  const kept = themeAlone ? await appAudioProfile(poster, person) : null
+  if (themeAlone && !kept)
+    return destination(`${path}${other ? '&' : '?'}erro=falha`)
+  const profile = kept
+    ? { ...kept.profile, theme }
+    : playbackChoices(request.data)
   const saved = await appEngine().run(
-    audioProfileSet({
-      author: ownerAuthor(poster),
-      person,
-      profile,
-    }),
+    audioProfileSet({ author: ownerAuthor(poster), person, profile }),
     { owner: poster.person },
   )
-  const path = audioProfilePathOf(person === poster.person ? undefined : person)
-  if (saved.exitCode === 0) return destination(`${path}?feito=salvo`)
-  if (saved.output.error.code === 'invalid_usage')
-    return destination(`${path}?erro=invalido`)
-  logEngineError(saved)
-  return destination(`${path}?erro=${failureOf(saved)}`)
+  return settingsAnswer(path, 'salvo', saved)
 }
 
 /** Chooses her Avatar, or the one of a Pessoa she keeps (#1951); an id
@@ -1997,18 +2018,15 @@ export const serveAvatarChoice = async (request: {
   if (isResult(poster)) return poster
   const { person: target, avatar: chosen = '' } = request.data
   const person = target || poster.person
-  const path = audioProfilePathOf(person === poster.person ? undefined : person)
+  const path = myProfilePathOf(person === poster.person ? undefined : person)
   const avatar = chosen === '' ? null : (avatarOf(chosen)?.id ?? undefined)
-  if (avatar === undefined) return destination(`${path}?erro=invalido`)
+  if (avatar === undefined)
+    return destination(`${path}${path.includes('?') ? '&' : '?'}erro=invalido`)
   const saved = await appEngine().run(
     avatarSet({ author: ownerAuthor(poster), person, avatar }),
     { owner: poster.person },
   )
-  if (saved.exitCode === 0) return destination(`${path}?feito=avatar`)
-  if (saved.output.error.code === 'invalid_usage')
-    return destination(`${path}?erro=invalido`)
-  logEngineError(saved)
-  return destination(`${path}?erro=${failureOf(saved)}`)
+  return settingsAnswer(path, 'avatar', saved)
 }
 
 // Só o que temos on the forms (#500): the services a Session asks for, as Nova Sessão, the edit form and the Casa's

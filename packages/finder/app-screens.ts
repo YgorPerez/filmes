@@ -10,6 +10,7 @@ import {
 import { type opening, type Opening, type Tab } from './loading'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
+import { type ProfileSection } from './profile-sections'
 import { type MenuRow } from './settings-screens'
 import { type SitePath } from './site-pages'
 import { type Search } from './title-search'
@@ -65,7 +66,14 @@ export type Screen =
       list?: SessionsScreen
       originCard?: string
     }
-  | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
+  /** `section`: what she came to change, Meu perfil or Reprodução (#2961). */
+  | {
+      kind: 'accounts'
+      id: string
+      profiles: Profile[]
+      section?: ProfileSection
+      menu?: Menu
+    }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
   /** Sobre o Finder (#2945), back to Você or to the page before it. */
@@ -86,6 +94,7 @@ export type Screen =
       id: string
       code: string
       personal?: string
+      section?: ProfileSection
       path?: string
       /** Her Você, when she came from it: leaving goes back to it. */
       menu?: Menu

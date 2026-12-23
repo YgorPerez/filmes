@@ -17,6 +17,7 @@ const SCREENS = [
   '/meu-gosto',
   '/casas',
   '/reproducao',
+  '/voce/perfil',
   '/notas',
   '/lancamentos',
   '/estatisticas',

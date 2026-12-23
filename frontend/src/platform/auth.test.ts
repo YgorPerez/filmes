@@ -310,7 +310,7 @@ describe('auth', () => {
       expect(auth.confirmed(current, 'pin:iara')).toBe(false)
       setIdentity({ email: 'bruno@example.org', email_verified: true })
       expect((await confirm())!.headers.get('location')).toBe(
-        '/reproducao?pessoa=iara#pin',
+        '/voce/perfil?pessoa=iara#pin',
       )
       expect(auth.confirmed(current, 'pin:iara')).toBe(true)
       expect(auth.confirmed(current, 'pin:bruno')).toBe(false)
