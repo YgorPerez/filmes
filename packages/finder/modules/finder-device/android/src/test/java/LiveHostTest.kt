@@ -156,7 +156,9 @@ class LiveHostTest {
         host.page("send", """{"type":"invite"}""")
         host.page("send", """{"type":"forget","remote":"p1","more":"no"}""")
         host.page("send", """{"type":"viewing","attendees":["iara"]}""")
-        assertEquals(listOf("""{"type":"invite"}""", """{"type":"forget","remote":"p1"}"""), connections.last().sent.map { it.toString() })
+        // Where the TV is goes out on its own, for the phone that is connected.
+        val asked = connections.last().sent.map { it.toString() }.filterNot { "\"screen\"" in it }
+        assertEquals(listOf("""{"type":"invite"}""", """{"type":"forget","remote":"p1"}"""), asked)
         server("""{"type":"invite","code":"ABCDEFGH","url":"https://elsewhere.example/controle?codigo=ABCDEFGH","expiresIn":300}""")
         assertEquals("opened", told.last().getString("type"))
     }

@@ -27,7 +27,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowAudioManager
+import org.robolectric.shadows.ShadowViewRootImpl
+import org.robolectric.util.ReflectionHelpers
 
 /** What a phone's remote does on the TV's windows (#3036). The keys go in as on a device, down to `ViewRootImpl`. */
 @RunWith(RobolectricTestRunner::class)
@@ -143,6 +146,10 @@ class TvRemoteTest {
         tap("back")
         assertEquals(1, page.backs)
         val dialog = AlertDialog.Builder(page).setTitle("Aviso").show()
+        // On a device the system gives the focus to the window that opened.
+        controller.windowFocusChanged(false)
+        val window = ReflectionHelpers.callInstanceMethod<Any>(dialog.window!!.decorView, "getViewRootImpl")
+        Shadow.extract<ShadowViewRootImpl>(window).callWindowFocusChanged(true)
         later()
         tap("back")
         assertFalse(dialog.isShowing)

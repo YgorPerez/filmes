@@ -233,7 +233,13 @@ test('a remembered phone presses keys, changes the volume and types, with nothin
   const stranger = await connect(baseURL!, false)
   await openTv(tv)
   await scanned(tv, phone)
-  await until(tv, 'remotes')
+  /** What the TV hears next, besides its list of phones. */
+  const heard = async () => {
+    for (;;) {
+      const frame = await tv.next()
+      if (frame.type !== 'remotes') return frame
+    }
+  }
   const screen = {
     type: 'screen',
     at: 'app',
@@ -253,7 +259,7 @@ test('a remembered phone presses keys, changes the volume and types, with nothin
     { type: 'submit' },
   ]) {
     phone.send(sent)
-    expect(await tv.next()).toEqual(sent)
+    expect(await heard()).toEqual(sent)
   }
 })
 
