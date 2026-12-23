@@ -143,7 +143,7 @@ export function Meta({ parts }: { parts: readonly ReactNode[] }) {
   return (
     <span className="text-meta text-ink-2">
       {parts
-        .filter((part) => part !== null && part !== '')
+        .filter((part) => part !== null && part !== false && part !== '')
         .map((part, index) => (
           <Fragment key={index}>
             {index > 0 && ' · '}
