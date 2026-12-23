@@ -119,6 +119,11 @@ test('a failure of the server and the page it broke are one failure', async ({
   await expect(section(page, 'No código')).toContainText(
     /packages\/engine\/src\/.+\.ts:\d+/,
   )
+  // Every line says its file, one of a split server function too.
+  for (const line of await section(page, 'No código')
+    .getByRole('listitem')
+    .allTextContents())
+    expect(line).toMatch(/\.[jt]sx?:\d+/)
   await snap(page, info, 'operacoes-relatorio-servidor')
 })
 

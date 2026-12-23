@@ -3,6 +3,10 @@
 // has its data again, runs what the screen asked for only then, and never
 // sends a post twice: an answer it cannot go by is said in place. The
 // server's side is faked at `fetch`, the page's data at the route's loader.
+import {
+  receiveFailures,
+  type FailureReceiver,
+} from '@filmes/finder/failure-report'
 import { queueActionSubmit } from '#/content/import-actions'
 import {
   createMemoryHistory,
@@ -13,7 +17,7 @@ import {
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { PostAnswers, ValidatedForm } from './post-form'
 import { POST_FAILED } from './ds/notice'
 
@@ -241,4 +245,26 @@ it('lets the field say it under itself, with fieldMessages', async () => {
   expect(screen.getByTestId('sob').textContent).toBe(
     'Falta preencher este campo.',
   )
+})
+
+it('reports a refusal the page did not expect, and none of the expected ones', async () => {
+  const send = vi.fn<FailureReceiver['send']>()
+  onTestFinished(receiveFailures({ leaves: async () => true, send }))
+  for (const status of [401, 409, 423, 429, 403]) {
+    render(
+      <ValidatedForm submit={async () => ({ status })} action="/fila/acao">
+        {(busy) => (
+          <button type="submit" disabled={busy}>
+            Enviar
+          </button>
+        )}
+      </ValidatedForm>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await screen.findByRole('alert')
+    cleanup()
+  }
+  expect(send.mock.calls).toEqual([
+    [{ operation: 'action', code: 'refused_403' }, []],
+  ])
 })

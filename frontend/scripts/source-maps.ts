@@ -97,7 +97,10 @@ export function sourceMapFiles(
           if (file.type !== 'chunk' || !file.map) continue
           const map = file.map as unknown as SourceMapPayload
           const from = dirname(join(dir, fileName))
-          const paths = map.sources.map((source) => resolve(from, source))
+          // Start splits a file's server functions as `file.ts?…`.
+          const paths = map.sources.map((source) =>
+            resolve(from, source.replace(/\?.*$/, '')),
+          )
           const sources = paths.map(sourceName)
           const built: BuiltMap = {
             ...map,

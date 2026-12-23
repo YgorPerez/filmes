@@ -38,7 +38,10 @@ test('a build seals the maps, takes them out of the site, and only the key gives
   }
   const map = {
     version: 3,
-    sources: [SOURCE, join(root, 'node_modules/react/index.js')],
+    sources: [
+      `${SOURCE}?tss-serverfn-split`,
+      join(root, 'node_modules/react/index.js'),
+    ],
     sourcesContent: ['what we wrote'],
     names: [],
     mappings: `AA${vlq(within('sourceName'))}A,UCAA`,
