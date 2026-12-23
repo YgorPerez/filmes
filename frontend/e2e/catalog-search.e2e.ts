@@ -8,6 +8,7 @@ import {
   loginAsBruno,
   reactHydrated,
   recommendNew,
+  toStep,
   section,
   snap,
   test,
@@ -38,7 +39,8 @@ test('Nova Sessão picks a similar film from the catalog', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes/nova?passo=parecido')
+  await page.goto('/sessoes/nova')
+  await toStep(page, 'parecido')
   await (await readyLookup(page)).fill('farol')
   await page
     .getByRole('option', { name: /^O Farol de Areia/u })
@@ -87,18 +89,20 @@ test('Enter in Nova Sessão selects a film without recommending', async ({
   page,
 }) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes/nova?passo=parecido')
+  await page.goto('/sessoes/nova')
+  await toStep(page, 'parecido')
   await (await readyLookup(page)).fill('O Farol de Areia')
   await lookup(page).press('Enter')
   await expect(
     page.getByRole('button', { name: 'Desmarcar O Farol de Areia (2012)' }),
   ).toBeVisible()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?passo=parecido/u)
+  await expect(page).toHaveURL(/\/sessoes\/nova$/u)
 })
 
 test('genre exclusions and tags reach the recommendation', async ({ page }) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes/nova?passo=genero')
+  await page.goto('/sessoes/nova')
+  await toStep(page, 'genero')
   const drama = page.getByRole('button', { name: /^(só )?Drama/u })
   await drama.click()
   await drama.click()
@@ -106,7 +110,8 @@ test('genre exclusions and tags reach the recommendation', async ({ page }) => {
   await expect(
     page.getByText('sem Drama', { exact: false }).first(),
   ).toBeVisible()
-  await page.goto('/sessoes/nova?passo=tags')
+  await page.goto('/sessoes/nova')
+  await toStep(page, 'tags')
   await page.getByRole('button', { name: 'Pôr escritores' }).click()
   await recommendNew(page)
   await expect(

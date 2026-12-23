@@ -461,7 +461,7 @@ function usePrepare(data: FormData | null) {
   const prepared = useRef(0)
   useEffect(() => {
     if (data === null) return
-    first.current ??= data
+    if (first.current === null) first.current = data
     if (first.current === data || prepared.current >= PREPARED_MAX) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
@@ -1663,7 +1663,7 @@ type NewSessionProps = {
 }
 
 /** The group of Mais ajustes the page opens on: the search's, or none. A
- * refusal opens its own (`useRefusedPlace`). */
+ * refusal opens its own (`RefusedPlace`). */
 const openGroupOf = (props: Pick<NewSessionFormProps, 'search'>) =>
   props.search ? 'parecido' : null
 
@@ -2123,10 +2123,11 @@ function useDraftSaver(props: NewSessionFormProps) {
 
 /** A refusal takes her to its field (#2956): Mais ajustes and the group
  * open over it, the alert beside it, and the field takes the focus. */
-function useRefusedPlace(
-  refused: SessionRequestRefusal | undefined,
-  refusals: number,
-) {
+function RefusedPlace({
+  refused,
+}: {
+  refused: SessionRequestRefusal | undefined
+}) {
   useEffect(() => {
     const at = refused && askRefusal(refused)
     if (!at) return
@@ -2139,7 +2140,8 @@ function useRefusedPlace(
       if (up instanceof HTMLDetailsElement) up.open = true
     place?.scrollIntoView({ block: 'center' })
     field?.focus({ preventScroll: true })
-  }, [refused, refusals])
+  }, [refused])
+  return null
 }
 
 function NewSessionForm(props: NewSessionFormProps) {
@@ -2147,7 +2149,6 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice } = state
   const saver = useDraftSaver(props)
-  useRefusedPlace(post.refused, post.refusals)
   usePrepare(heard.data)
   const night =
     heard.data &&
@@ -2164,7 +2165,6 @@ function NewSessionForm(props: NewSessionFormProps) {
       submit={sessionRequestSubmit}
       values={{ nota: note }}
       ref={start}
-
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
       onSubmit={(event) => {
@@ -2208,6 +2208,8 @@ function NewSessionForm(props: NewSessionFormProps) {
         today={today}
         choice={choice}
       />
+      {/* A new one for each refusal: the same one twice moves her twice. */}
+      <RefusedPlace key={post.refusals} refused={post.refused} />
     </MutationForm>
   )
 }
@@ -3536,7 +3538,6 @@ function SessionEditForm({
       submit={sessionEditSubmit}
       values={{ passo: flow.screen, 'presentes-campo': 'sim' }}
       ref={start}
-
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
       className={STEP_FORM}

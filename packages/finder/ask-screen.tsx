@@ -76,7 +76,7 @@ function useAsk({ access, profiles, viewers, open }: AskScreenProps) {
     asking,
     refused,
     hint: askHint(attendees, access.personal),
-    toggle(person: string) {
+    toggle: (person: string) => {
       const here = attendees.includes(person)
       // Hers cannot be the taste that rules once she is out.
       change(
@@ -88,7 +88,7 @@ function useAsk({ access, profiles, viewers, open }: AskScreenProps) {
         here ? attendees.filter((p) => p !== person) : [...attendees, person],
       )
     },
-    ask() {
+    ask: () => {
       if (asking) return
       setAsking(true)
       refuse(undefined)
