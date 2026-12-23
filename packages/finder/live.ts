@@ -37,6 +37,70 @@ export type RemoteFrame =
   | { type: 'waiting'; controller: string }
   | { type: 'idle' | 'closed' }
   | { type: 'list'; ids: string[] }
+// The frames of the remote for all of Finder (#3034), on the same socket
+// `/api/tv/ao-vivo` as the ones above, which stay as they are.
+
+/** A phone the TV remembers. */
+export type RememberedRemote = { id: string; name: string; connected: boolean }
+
+/** Why a "Conectar celular" code did not connect the phone. `household`: the
+ * code is of another Casa, which the answer does not name. */
+export type ClaimRefusal = 'used' | 'expired' | 'household' | 'invalid'
+
+export type RemoteKey =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'ok'
+  | 'back'
+  | 'home'
+
+/** What the remote does to the TV, relayed as sent. A key goes `down` and
+ * `up`, and the TV repeats it in between; it has no nonce, so the last one
+ * wins. A text is the field's whole value: never log it, it can be a PIN. */
+export type RemoteInput =
+  | { type: 'key'; key: RemoteKey; action: 'down' | 'up' }
+  | { type: 'volume'; do: 'up' | 'down' | 'mute' }
+  | { type: 'text'; value: string }
+
+/** Where the TV is, sent on change and relayed to its remotes. The field is
+ * the focused one, never with its value. */
+export type TvScreen = {
+  type: 'screen'
+  at: 'app' | 'player'
+  field?: { secret: boolean; numeric: boolean; label: string }
+  volume?: { fixed: boolean; level: number; max: number; muted: boolean }
+}
+
+/** From the TV: open while Finder is on the screen, with no Presentes. */
+export type TvFrame =
+  | { type: 'open'; household: string }
+  | { type: 'invite' }
+  | { type: 'forget'; remote: string }
+  | TvScreen
+
+/** To the TV. `expiresIn` is in seconds. */
+export type TvReply =
+  | { type: 'opened'; id: string; remotes: RememberedRemote[] }
+  | { type: 'invite'; code: string; url: string; expiresIn: number }
+  | RemoteInput
+
+/** From the phone: `claim` spends a code, `watch` follows the open TVs that
+ * remember it, `control` takes one of them. */
+export type PhoneFrame =
+  | { type: 'claim'; household: string; person: string; code: string }
+  | { type: 'watch'; household: string; person: string }
+  | { type: 'control'; id: string }
+  | RemoteInput
+
+/** To the phone. */
+export type PhoneReply =
+  | { type: 'connected'; tv: string; name: string }
+  | { type: 'refused'; reason: ClaimRefusal }
+  | { type: 'tvs'; tvs: { id: string; name: string }[] }
+  | TvScreen
+
 export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: RemoteFrame | undefined
   let received = 0
