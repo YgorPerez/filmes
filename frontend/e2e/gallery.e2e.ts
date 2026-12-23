@@ -536,8 +536,10 @@ test('the rating mode writes five Notas in one Pronto', async ({
     page.getByRole('status').filter({ hasText: '5 notas salvas.' }),
   ).toBeVisible()
   await expect(
-    page.getByText('Mais 15 notas e a gente começa a acertar'),
+    page.getByText('Mais 15 notas e a gente começa a acertar', { exact: true }),
   ).toBeVisible()
+  // Written, nothing waits: the bar at the foot is gone.
+  await expect(page.getByText('5 notas a gravar')).toHaveCount(0)
 
   await page.goto(`/pessoas/${slug}`)
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
@@ -1425,9 +1427,9 @@ test(
     await openSheet(page)
     const panel = sheet(page)
     await snap(page, info, 'filtros-lancamentos')
-    await panel.getByRole('link', { name: 'Já vi', exact: true }).click()
-    await panel.getByRole('button', { name: /^(Ver|Nenhum)/ }).click()
-    await expect(page).toHaveURL(/destaque=lancamentos&visto=sim$/)
+    await panel.getByRole('link', { name: 'Não vi', exact: true }).click()
+    await panel.getByRole('button', { name: /^Ver \d+/ }).click()
+    await expect(page).toHaveURL(/destaque=lancamentos&visto=nao$/)
     await expect(page.getByRole('button', { name: /^Filtros/ })).toContainText(
       '1',
     )

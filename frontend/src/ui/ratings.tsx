@@ -1,5 +1,5 @@
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
-import { MutationForm } from '#/ui/post-form'
+import { MutationForm, PostAnswers } from '#/ui/post-form'
 import {
   ratingField,
   type RatingRefusal,
@@ -1293,6 +1293,12 @@ function useSharedRatings(person: string, shared: boolean) {
   return ratings
 }
 
+/** `draft` less the marks `gone` has as they are. */
+const without = (draft: PendingDraft, gone: PendingDraft): PendingDraft =>
+  Object.fromEntries(
+    Object.entries(draft).filter(([film, value]) => gone[film] !== value),
+  )
+
 /** The draft and the strip: which film is open, and what each holds. Her
  * own Notas go to the shared draft (`shared`); the rest stays here. Pronto's
  * answer (`settled`) takes the written Notas out of the shared draft. */
@@ -1319,14 +1325,8 @@ function useGalleryRatingDraft(
   const mark = (film: Film, value: number | 'seen' | null) => {
     const next = { ...local }
     if (shared && typeof value === 'number') {
-      saveDraft(
-        person,
-        withRating(
-          loadDraft(person),
-          { ...film, year: film.year ?? null },
-          value,
-        ),
-      )
+      const drafted = { ...film, year: film.year ?? null }
+      saveDraft(person, withRating(loadDraft(person), drafted, value))
       delete next[film.id]
     } else {
       if (shared) saveDraft(person, withoutRating(loadDraft(person), film.id))
@@ -1345,6 +1345,11 @@ function useGalleryRatingDraft(
     if (shared) saveDraft(person, sending(loadDraft(person)))
     onUnsaved(false)
   }
+  // What was written leaves the draft kept here: a mark made since stays.
+  const written = (gone: PendingDraft) => {
+    sent.current = false
+    setLocal((now) => without(now, gone))
+  }
   const draft: PendingDraft = { ...ratings, ...local }
   const unsaved = Object.keys(draft).length > 0
   useBeforeUnload(unsaved, sent)
@@ -1352,7 +1357,7 @@ function useGalleryRatingDraft(
     onUnsaved(unsaved && !sent.current)
   }, [onUnsaved, unsaved])
   const given = Object.values(draft).filter((v) => v !== 'seen').length
-  return { draft, given, open, setOpen, mark, send }
+  return { draft, given, open, setOpen, mark, send, written }
 }
 
 function Grid({
@@ -1514,7 +1519,7 @@ function Foot({
   /** Her Notas against the ruler's minimum, with the draft's apart. */
   progress: string
 }) {
-  const { draft, open, setOpen, mark, send } = state
+  const { draft, open, setOpen, mark, send, written } = state
   const [details, setDetails] = useState<string | null>(null)
   // The bar shows only with something to save, or an open strip (#1558):
   // no dead Pronto over the grid's last row.
@@ -1538,23 +1543,23 @@ function Foot({
         />
       )}
       {drafting && (
-        <RatingPending
-          draft={draft}
-          action={action}
-          onSend={send}
-          saga={sagaPending}
-          progress={progress}
-        />
-      )}
-      {details !== null && (
-        <Suspense fallback={null}>
-          <RatingFilmSheet
-            key={details}
-            id={details}
-            onClose={() => setDetails(null)}
+        <PostAnswers
+          onAnswer={(to) => /[?&]feito=/.test(to) && (() => written(draft))}
+        >
+          <RatingPending
+            draft={draft}
+            action={action}
+            onSend={send}
+            saga={sagaPending}
+            progress={progress}
           />
-        </Suspense>
+        </PostAnswers>
       )}
+      <Suspense fallback={null}>
+        {details !== null && (
+          <RatingFilmSheet id={details} onClose={() => setDetails(null)} />
+        )}
+      </Suspense>
     </div>
   )
 }
