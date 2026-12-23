@@ -3,7 +3,8 @@ import { VlcGuidance } from './vlc-guidance'
 import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
-import { loadingStep } from './player-loading'
+import { cutIdle, type CutPlay } from '@filmes/finder/cut-game'
+import { CUT_RECORD, loadingStep } from './player-loading'
 import { openStorage } from './billboard-marks'
 import {
   lazy,
@@ -2293,6 +2294,11 @@ function reveal(frame: HTMLElement | null) {
   frame?.scrollIntoView({ block: 'nearest' })
 }
 
+/** Acertar o corte of the wait that is on. It lives in FinderPlayer: the
+ * search and the source that answers it draw a loading screen each, and the
+ * game and its hint go on from one to the other (#3181). */
+type Wait = { cut?: CutPlay; setCut: (cut?: CutPlay) => void }
+
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   local,
@@ -2300,20 +2306,29 @@ function Loading({
   details,
   episode,
   player,
+  wait: { cut, setCut },
 }: {
   player: PlayerControls
+  wait: Wait
   episode?: Props['episode']
   local?: boolean
   step: string | null
   details: Props['details']
 }) {
   const status = (!player.selectedSource && player.recovering) || step
+  const loading = Boolean(status)
+  // The wait is over: the next one starts calm again.
+  useEffect(() => {
+    if (!loading) setCut(undefined)
+  }, [loading, setCut])
   if (status)
     return (
       <LoadingScreen
         local={local}
-        title={episode?.code ?? details?.title}
-        backdrop={details?.backdrop ?? details?.poster}
+        title={episodeLine({ details, episode }) ?? details?.title}
+        backdrop={details?.backdrop}
+        cut={cut}
+        onCut={setCut}
         step={status}
       >
         {player.recovering && <RecoveryActions player={player} />}
@@ -2444,7 +2459,7 @@ function RecoveryActions({ player }: { player: PlayerControls }) {
 function preload() {
   return undefined
 }
-function Skin(props: Props & StyledChoice) {
+function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
@@ -2492,6 +2507,7 @@ function Skin(props: Props & StyledChoice) {
               <GoogleCast />
               <Loading
                 player={player}
+                wait={props.wait}
                 episode={props.episode}
                 local={Boolean(source.local)}
                 // A source swapped on its own, or a start over that saves
@@ -2909,6 +2925,10 @@ function Subtitles({
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source, details } = props
   const [manual, select] = useState<StyledSubtitle | null>()
+  const [cut, setCut] = useState<CutPlay | undefined>(() =>
+    cutIdle(performance.now(), CUT_RECORD.read()),
+  )
+  const wait = { cut, setCut }
   if (source) {
     const replacement = props.player.replacement
     return (replacement ? [source, replacement.source] : [source]).map(
@@ -2916,6 +2936,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
         <Skin
           manual={manual}
           select={select}
+          wait={wait}
           key={item.fileId ?? item.next}
           {...props}
           source={item}
@@ -2927,6 +2948,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
     <div ref={reveal} data-theme="dark" className={frameClass}>
       <Loading
         player={props.player}
+        wait={wait}
         episode={props.episode}
         details={details}
         step="Procurando fonte"
