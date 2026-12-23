@@ -7,6 +7,13 @@ function check(ok: boolean, words: string) {
   if (!ok) throw new Error(words)
 }
 
+/** The ⋯ of a card, beside its link or around it. */
+function dotsOf(card: Element) {
+  const beside = card.parentElement!
+  const dots = '[aria-label^="Opções: "]'
+  return beside.querySelector(dots) ?? beside.parentElement!.querySelector(dots)
+}
+
 /** One height for every card, the ⋯ beside the title with a thumb's
  * target, and nothing of it over the poster. */
 export function evenCards(canvas: HTMLElement, cards: string) {
@@ -15,7 +22,7 @@ export function evenCards(canvas: HTMLElement, cards: string) {
   const heights = new Set(all.map((card) => Math.round(box(card).height)))
   check(heights.size === 1, 'The cards are ' + [...heights].join(', '))
   for (const card of all) {
-    const menu = card.parentElement!.querySelector('[aria-label^="Opções: "]')
+    const menu = dotsOf(card)
     check(!!menu, 'A card has no ⋯')
     const { top, height } = box(menu!)
     // The poster is 2:3, inside the card's own padding.

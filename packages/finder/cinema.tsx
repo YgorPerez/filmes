@@ -22,18 +22,9 @@ import {
   findNodeHandle,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
-import { landFocus } from './tv-focus'
 import { useInsets, useViewport } from './viewport-root'
 import { shelfCardWidth } from './viewport'
 import { Separator } from './ui/separator'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu'
-
 import { PosterArt, CinemaRow } from './posters'
 import type { Film } from './screens'
 import type { SessionListed } from './personal'
@@ -53,9 +44,7 @@ import {
 } from './home'
 import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
-import { EXPLORE_WORDS } from './explore-words'
-import { TITLE_PAGE } from './title-page'
-import { seenStamp } from './title-card'
+import { CardMenu } from './card-menu'
 import { Stars } from './star-scale'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
@@ -63,7 +52,6 @@ import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
 import { Hero } from './home-hero'
-import { PlayLabel } from './play-action'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
 // web. The shared text styles are the site's Tailwind classes, which uniwind
@@ -307,30 +295,6 @@ export function Artwork({
   )
 }
 
-/** The "more" of a title card, `bare` beside its title, and of a vote, on a
- * disc: three drawn dots inside the target of the button around them. */
-export function More({ bare = false }: { bare?: boolean }) {
-  const colors = useColors()
-  return (
-    <View
-      className={
-        'flex-row items-center justify-center gap-[3px] rounded-full ' +
-        (bare ? 'size-5' : 'size-8')
-      }
-      // Over a poster: the dark room's, in the light theme too.
-      style={!bare && { backgroundColor: canvas }}
-    >
-      {[0, 1, 2].map((dot) => (
-        <View
-          key={dot}
-          className="size-1 rounded-full"
-          style={{ backgroundColor: bare ? colors.fg2 : color.fg }}
-        />
-      ))}
-    </View>
-  )
-}
-
 /** What she saw of a title, along the bottom edge of its poster: the
  * web's PlaybackBar, a `line` track under the velvet. */
 function ProgressBar({ percent }: { percent: number }) {
@@ -479,167 +443,6 @@ export function TitleCard({
           )}
         </View>
       )}
-    </View>
-  )
-}
-
-/** Já vi and Quero ver in a card's menu, as the site's has them (#2806).
- * Quero ver answers in the open menu; Já vi closes it for the scale. */
-function CardMarkItems({
-  film,
-  row,
-  marks,
-  rate,
-}: {
-  film: Film
-  row: string
-  marks: CardMarks
-  rate: () => void
-}) {
-  const [status, tell] = useState<{ busy?: boolean; notice?: string }>({})
-  const listed = marks.listed(film, row)
-  async function toggle() {
-    if (status.busy) return
-    tell({ busy: true })
-    const notice = await marks
-      .list(film, !listed)
-      .catch(() => TITLE_PAGE.failed)
-    tell({ notice })
-  }
-  return (
-    <>
-      <DropdownMenuItem asChild onPress={rate}>
-        <Button
-          focusable
-          selected={film.seen != null}
-          accessibilityState={{ selected: film.seen != null }}
-        >
-          <Words>
-            {film.seen == null
-              ? EXPLORE_WORDS.seenYes
-              : '✓ ' + seenStamp(film.seen)}
-          </Words>
-        </Button>
-      </DropdownMenuItem>
-      {/* A title with her Nota is not one to put on the list (#1558). */}
-      {(listed || typeof film.seen !== 'number') && (
-        <DropdownMenuItem
-          asChild
-          closeOnPress={false}
-          onPress={() => void toggle()}
-        >
-          <Button
-            focusable
-            selected={listed}
-            accessibilityState={{ selected: listed, busy: status.busy }}
-          >
-            <Words>{(listed ? '✓ ' : '') + TITLE_PAGE.actions.want}</Words>
-          </Button>
-        </DropdownMenuItem>
-      )}
-      {status.notice && (
-        <Words role="alert" className="text-center text-fg-2">
-          {status.notice}
-        </Words>
-      )}
-    </>
-  )
-}
-
-export function CardMenu({
-  film,
-  row,
-  tv,
-  select,
-  resume,
-  marks,
-  inline = false,
-}: {
-  film: Film
-  row: string
-  tv: boolean
-  /** In a row of its own beside a result, not over a card. */
-  inline?: boolean
-  select: () => void
-  resume: () => void
-  /** Já vi and Quero ver; none for a profile that cannot mark. */
-  marks?: CardMarks
-}) {
-  const trigger = useRef<ViewNode>(null)
-  const actions = cardActions(film, row)
-  /** Back on the ⋯ when the menu closes, as the D-pad left it. */
-  function restore() {
-    landFocus(tv, trigger.current)
-  }
-  // The menu is React Native Reusables' DropdownMenu (#2748): the ⋯ opens
-  // and closes it, and an option, a press outside or Back closes it.
-  const button = (
-    <DropdownMenu
-      className={inline ? undefined : 'flex-1 self-end'}
-      onOpenChange={(open) => open || restore()}
-    >
-      <DropdownMenuTrigger asChild>
-        <Pressable
-          ref={trigger}
-          focusable
-          accessibilityRole="button"
-          accessibilityLabel={'Opções: ' + film.title}
-          className={
-            'items-center border-[3px] border-transparent focus:border-fg ' +
-            (inline
-              ? 'min-h-12 min-w-12 justify-center rounded-md'
-              : // The dots stand on the title's line and end where the
-                // poster does; on the TV the ring keeps off the words.
-                'min-h-11 flex-1 rounded-sm pt-[3px] ' +
-                (tv ? 'mr-0.5 w-8' : 'w-11 pl-3'))
-          }
-        >
-          <More bare />
-        </Pressable>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side={tv ? 'center' : 'bottom'}>
-        <DropdownMenuLabel>{film.title}</DropdownMenuLabel>
-        {actions.play && (
-          <DropdownMenuItem asChild onPress={resume}>
-            <Button variant="primary" focusable hasTVPreferredFocus={tv}>
-              <PlayLabel>{actions.play}</PlayLabel>
-            </Button>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild onPress={select}>
-          <Button focusable hasTVPreferredFocus={tv && !actions.play}>
-            <Words>{actions.details}</Words>
-          </Button>
-        </DropdownMenuItem>
-        {marks && (
-          <CardMarkItems
-            film={film}
-            row={row}
-            marks={marks}
-            rate={() => marks.rate(film)}
-          />
-        )}
-        <DropdownMenuItem asChild>
-          <Button variant="quiet" focusable className="items-center">
-            <Words>Fechar</Words>
-          </Button>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-  if (inline) return button
-  // Over the card, a button of its own: the room of the poster, then the ⋯
-  // as tall as the caption and clear of the picture. It ends below the card
-  // (the caller's padding), which is how the D-pad finds it going down.
-  return (
-    <View
-      className="absolute inset-0 pt-1.5"
-      style={{ pointerEvents: 'box-none' }}
-    >
-      <View className="px-1.5" style={{ pointerEvents: 'none' }}>
-        <View className="aspect-[2/3]" />
-      </View>
-      {button}
     </View>
   )
 }
@@ -1044,66 +847,70 @@ export function Catalog({
                       })
 
                     return (
-                      <View key={item.id} className="pb-1">
-                        <Pressable
-                          testID={'poster/' + index + '/' + item.id}
-                          ref={(node) => {
-                            if (
-                              node &&
-                              !onHero &&
-                              row.key === current?.row &&
-                              item.id === current.film.id
-                            )
-                              last.current = node as ViewNode
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={cardLabel(card)}
-                          accessibilityHint={
-                            actions.primary === 'play' && actions.play
-                              ? actions.play
-                              : undefined
-                          }
-                          focusable
-                          hasTVPreferredFocus={landing}
-                          onFocus={(event) => {
-                            last.current = event.currentTarget as ViewNode
-                            // The title she finished left Continuar
-                            // assistindo with its row: the card that took
-                            // the focus may be out of sight (#2709).
-                            if (landing) page.bring(last.current)
-                            show({ id: item.id, row: row.key })
-                            reachHero(false)
-                            expand(false)
-                          }}
-                          onPress={() => {
-                            remember()
-                            if (actions.primary === 'play')
-                              resume(item, row.key)
-                            else select(item, row.key)
-                          }}
-                          className={cn(
-                            'rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
-                            landing && !expanded && 'border-fg',
-                          )}
-                          style={{ width: shelfCardWidth(width, tv) + 12 }}
-                        >
-                          <TitleCard film={card} menu />
-                        </Pressable>
-                        <CardMenu
-                          film={card}
-                          marks={marks}
-                          row={row.key}
-                          tv={tv}
-                          select={() => {
-                            remember()
-                            select(item, row.key)
-                          }}
-                          resume={() => {
-                            remember()
-                            resume(item, row.key)
-                          }}
-                        />
-                      </View>
+                      <CardMenu
+                        key={item.id}
+                        film={card}
+                        marks={marks}
+                        row={row.key}
+                        tv={tv}
+                        select={() => {
+                          remember()
+                          select(item, row.key)
+                        }}
+                        resume={() => {
+                          remember()
+                          resume(item, row.key)
+                        }}
+                      >
+                        {(hold) => (
+                          <Pressable
+                            testID={'poster/' + index + '/' + item.id}
+                            onLongPress={hold.onLongPress}
+                            ref={(node) => {
+                              hold.ref(node as ViewNode | null)
+                              if (
+                                node &&
+                                !onHero &&
+                                row.key === current?.row &&
+                                item.id === current.film.id
+                              )
+                                last.current = node as ViewNode
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={cardLabel(card)}
+                            accessibilityHint={
+                              actions.primary === 'play' && actions.play
+                                ? actions.play
+                                : undefined
+                            }
+                            focusable
+                            hasTVPreferredFocus={landing}
+                            onFocus={(event) => {
+                              last.current = event.currentTarget as ViewNode
+                              // The title she finished left Continuar
+                              // assistindo with its row: the card that took
+                              // the focus may be out of sight (#2709).
+                              if (landing) page.bring(last.current)
+                              show({ id: item.id, row: row.key })
+                              reachHero(false)
+                              expand(false)
+                            }}
+                            onPress={() => {
+                              remember()
+                              if (actions.primary === 'play')
+                                resume(item, row.key)
+                              else select(item, row.key)
+                            }}
+                            className={cn(
+                              'rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
+                              landing && !expanded && 'border-fg',
+                            )}
+                            style={{ width: shelfCardWidth(width, tv) + 12 }}
+                          >
+                            <TitleCard film={card} menu />
+                          </Pressable>
+                        )}
+                      </CardMenu>
                     )
                   })}
                 </CinemaRow>

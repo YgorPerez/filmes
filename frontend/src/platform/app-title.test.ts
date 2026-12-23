@@ -359,6 +359,27 @@ test('Bruno sees the same Estação Norte title and actions on Casa web, persona
   expect(changed).toEqual(await paired())
 })
 
+// The card's sheet on `/perfis` (#2968): Já vi without a Nota, Não vi and its
+// Desfazer, for a film that is hers to mark and no other.
+test('a Casa card marks Já vi, takes it back and restores it for the chosen profile', async () => {
+  const { engine } = await pairedDevice(useFixture())
+  using _app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const film = PEQUENOS_MILAGRES
+  const selection = {
+    chooser: 'iara',
+    page: { films: [{ id: film }] },
+    home: {},
+    shelves: [],
+  }
+  const watched = async (action?: string) =>
+    (await householdTitle(selection, film, action))?.you?.watched
+  expect(await watched()).toBe(false)
+  expect(await watched('ja-vi')).toBe(true)
+  expect(await watched('nao-vi')).toBe(false)
+  expect(await watched('desfazer-nao-vi')).toBe(true)
+  expect(await householdTitle(selection, FICHA_COMPLETA, 'ja-vi')).toBeNull()
+})
+
 test('the paired title follows the chosen profile’s watched episodes', async () => {
   const { api, deviceToken, show, report } = await pairedEpisodes(useFixture())
   const read = async () =>

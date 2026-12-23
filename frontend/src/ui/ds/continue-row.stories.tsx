@@ -124,7 +124,6 @@ export const Nothing: Story = {
 /** The ⋯ of `title`'s card and its choice, which lives in the ⋯'s own menu. */
 const menuOf = (row: HTMLElement, title: string) => {
   const more = within(row).getByLabelText('Opções: ' + title)
-  // The panel opens in a portal on the page's body (Base UI, #2745).
   const menu = () => within(row.ownerDocument.body).getByRole('dialog')
   return {
     more,
@@ -170,8 +169,9 @@ export const KeyboardMenu: Story = {
     await expect(
       within(menu()).getByRole('link', { name: 'Ver detalhes' }),
     ).toHaveAttribute('href', '/serie/tt9050701')
-    remove().focus()
-    await userEvent.keyboard('{Escape}')
+    await userEvent.click(
+      within(menu()).getByRole('button', { name: 'Fechar' }),
+    )
     await waitFor(() => expect(more).toHaveFocus())
     await waitFor(() =>
       expect(within(row.ownerDocument.body).queryByRole('dialog')).toBeNull(),
@@ -192,10 +192,9 @@ export const RemoveFails: Story = {
     await expect(
       await within(canvasElement).findByRole('alert'),
     ).toHaveTextContent('Não foi possível remover. Tente novamente.')
-    await expect(within(row).getAllByRole('link')).toHaveLength(2)
-    // The menu is gone before axe looks: its focus guards leave with it.
     await waitFor(() =>
       expect(within(row.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     )
+    await expect(within(row).getAllByRole('link')).toHaveLength(2)
   },
 }
