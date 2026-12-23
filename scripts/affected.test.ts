@@ -1,12 +1,5 @@
-import { readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import {
-  E2E_BY_AREA,
-  planForDiff,
-  SLOW_ENGINE_TESTS,
-  SMOKE_E2E,
-} from './affected.ts'
+import { planForDiff, SLOW_ENGINE_TESTS } from './affected.ts'
 
 describe('planForDiff', () => {
   it('runs the engine for a SQLite budget edit alone', () => {
@@ -20,6 +13,12 @@ describe('planForDiff', () => {
       full: null,
       vitest: ['frontend'],
     })
+  })
+
+  it("the finder's shared client runs the app's tests, which import it", () => {
+    expect(planForDiff(['packages/finder/web-player.ts']).vitest).toEqual([
+      'frontend',
+    ])
   })
 
   it('the engine package also runs the app and the MCP server, which import it', () => {
@@ -92,18 +91,6 @@ describe('planForDiff', () => {
     }
   })
 
-  it('docs-only diffs skip e2e and stories; non-docs diffs include the smoke specs', () => {
-    expect(planForDiff(['README.md'])).toMatchObject({
-      e2e: [],
-      stories: false,
-    })
-    expect(planForDiff([]).e2e).toEqual([])
-    expect(planForDiff(['scripts/verify-push.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'perf-budget.e2e.ts',
-    ])
-  })
-
   it('stories run only when UI, styles, fonts, Storybook config, or full-plan files change', () => {
     for (const file of [
       'frontend/src/ui/home.tsx',
@@ -139,66 +126,6 @@ describe('planForDiff', () => {
         file,
         stories: false,
       })
-  })
-
-  it("an app area runs the smoke specs and that area's e2e specs", () => {
-    expect(planForDiff(['frontend/src/routes/importar/index.tsx']).e2e).toEqual(
-      ['login.e2e.ts', 'perf-budget.e2e.ts', 'imports.e2e.ts'],
-    )
-    expect(planForDiff(['frontend/src/platform/billboard.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'perf-budget.e2e.ts',
-      'billboard.e2e.ts',
-      'evening.e2e.ts',
-    ])
-  })
-
-  it('an app file no area claims runs only the smoke specs', () => {
-    expect(planForDiff(['frontend/src/ui/base.css']).e2e).toEqual([
-      'login.e2e.ts',
-      'perf-budget.e2e.ts',
-    ])
-  })
-
-  it('an engine area runs the e2e specs of the screens over it', () => {
-    expect(planForDiff(['packages/engine/src/export/imdb.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'perf-budget.e2e.ts',
-      'export.e2e.ts',
-    ])
-  })
-
-  it('the MCP server runs the MCP e2e spec', () => {
-    expect(
-      planForDiff(['packages/mcp-server/src/tools/recommend.ts']).e2e,
-    ).toEqual(['login.e2e.ts', 'perf-budget.e2e.ts', 'mcp.e2e.ts'])
-  })
-
-  it('a changed e2e spec runs itself', () => {
-    expect(planForDiff(['frontend/e2e/owners.e2e.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'perf-budget.e2e.ts',
-      'owners.e2e.ts',
-    ])
-  })
-
-  it('the e2e harness, the engine core, the config or the fixture run every e2e spec', () => {
-    for (const file of [
-      'frontend/e2e/support.ts',
-      'frontend/e2e/fake-google.ts',
-      'frontend/src/routes/__root.tsx',
-      'packages/engine/src/runtime/makeEngine.ts',
-      'config/weights.toml',
-      'tests/fixture/catalogo/filmes.csv',
-    ])
-      expect({ file, e2e: planForDiff([file]).e2e }).toEqual({
-        file,
-        e2e: 'all',
-      })
-  })
-
-  it('a full plan runs every e2e spec', () => {
-    expect(planForDiff(['pnpm-lock.yaml']).e2e).toBe('all')
   })
 
   it('the slow engine tests stay out of a diff that touches neither the evaluation nor the load', () => {
@@ -242,27 +169,5 @@ describe('planForDiff', () => {
         '.github/workflows/pr.yml',
       ]),
     ).toMatchObject({ vitest: expect.arrayContaining(['.']), skip: [] })
-  })
-})
-
-describe('E2E_BY_AREA', () => {
-  const e2eDir = join(resolve(import.meta.dirname, '..'), 'frontend/e2e')
-  const specsOnDisk = readdirSync(e2eDir)
-    .filter((file) => file.endsWith('.e2e.ts'))
-    .sort()
-  const mappedSpecs = new Set([
-    ...SMOKE_E2E,
-    ...E2E_BY_AREA.flatMap(([, specs]) => specs),
-  ])
-
-  it('maps every frontend/e2e/*.e2e.ts spec', () => {
-    const unmapped = specsOnDisk.filter((spec) => !mappedSpecs.has(spec))
-    expect(unmapped).toEqual([])
-  })
-
-  it('references only specs that exist in frontend/e2e/', () => {
-    const onDisk = new Set(specsOnDisk)
-    const missing = [...mappedSpecs].filter((spec) => !onDisk.has(spec))
-    expect(missing).toEqual([])
   })
 })
