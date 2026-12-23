@@ -225,6 +225,44 @@ test('several phones control one TV, on the reports of its player', async ({
   })
 })
 
+test('a remembered phone presses keys, changes the volume and types, with nothing playing', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  const stranger = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone)
+  /** What the TV hears next, besides its list of phones. */
+  const heard = async () => {
+    for (;;) {
+      const frame = await tv.next()
+      if (frame.type !== 'remotes') return frame
+    }
+  }
+  const screen = {
+    type: 'screen',
+    at: 'app',
+    field: { secret: true, numeric: true, label: 'PIN' },
+  }
+  tv.send(screen)
+  expect(await until(phone, 'screen')).toEqual(screen)
+  // A phone of the Casa that read no QR reaches nothing.
+  stranger.send({ type: 'watch', household, person: 'bruno' })
+  await until(stranger, 'tvs')
+  stranger.send({ type: 'key', key: 'home', action: 'down' })
+  for (const sent of [
+    { type: 'key', key: 'left', action: 'down' },
+    { type: 'key', key: 'left', action: 'up' },
+    { type: 'volume', do: 'up' },
+    { type: 'text', value: '0000' },
+    { type: 'submit' },
+  ]) {
+    phone.send(sent)
+    expect(await heard()).toEqual(sent)
+  }
+})
+
 test('removing the phone ends its connection, and only another scan brings it back', async ({
   baseURL,
 }) => {

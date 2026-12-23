@@ -23,6 +23,9 @@ type Shown = {
 /** The filters' two screens over Explorar (#2770): the facets, then one. */
 const FILTERS_PATH = '/explorar/filtros'
 
+/** The remote of the TV, full screen over her shell (#3036). */
+export const REMOTE_PATH = '/controle-remoto'
+
 /** Her pages under Você that the TV and the avatar menu open. */
 const SECTIONS: Readonly<Record<string, string>> = {
   history: 'historico',
@@ -44,6 +47,7 @@ const PATHS: Readonly<Record<string, string>> = {
   import: '/voce/importar',
   site: '/voce/no-site',
   connect: '/voce/conectar-celular',
+  remote: REMOTE_PATH,
   administration: '/voce/administrar',
   downloads: '/downloads',
   login: '/entrar',
@@ -222,7 +226,7 @@ const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
 /** Whether a path's page stands in her shell: Explorar's filters cover it
  * (#2770). */
 export const inShellPath = (path: string) =>
-  !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH)
+  !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH) && path !== REMOTE_PATH
 
 /** How the router reaches the path of the page she sees (#2755): a page she
  * came through is gone back to, kept as she left it (its scroll, Explorar's

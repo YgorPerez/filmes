@@ -17,6 +17,10 @@ export type Playback = {
   audio?: number[]
   subtitles?: number[]
   sources?: number[]
+  /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
+  audioNames?: string[]
+  subtitleNames?: string[]
+  sourceNames?: string[]
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean
@@ -58,11 +62,14 @@ export type RemoteKey =
 
 /** What the remote does to the TV, relayed as sent. A key goes `down` and
  * `up`, and the TV repeats it in between; it has no nonce, so the last one
- * wins. A text is the field's whole value: never log it, it can be a PIN. */
+ * wins. A held key is said `down` again every second, or the TV lets it go.
+ * A text is the field's whole value: never log it, it can be a PIN. */
 export type RemoteInput =
   | { type: 'key'; key: RemoteKey; action: 'down' | 'up' }
   | { type: 'volume'; do: 'up' | 'down' | 'mute' }
   | { type: 'text'; value: string }
+  /** The keyboard's Enter, on the focused field. */
+  | { type: 'submit' }
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */
@@ -70,7 +77,16 @@ export type TvScreen = {
   type: 'screen'
   at: 'app' | 'player'
   field?: { secret: boolean; numeric: boolean; label: string }
-  volume?: { fixed: boolean; level: number; max: number; muted: boolean }
+  volume?: {
+    /** The TV lets no app change it. */
+    fixed: boolean
+    level: number
+    max: number
+    muted: boolean
+    /** The last step left the level where it was: a TV that leaves it to
+     * another device can look the same. */
+    unconfirmed?: boolean
+  }
 }
 
 /** Why the server closed a connection. `revoked`: the device lost its access,
@@ -181,7 +197,8 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
   }
 }
 
-export function playbackButtons(
+/** Play, pause, the 10 seconds each way and the next episode. */
+export function playbackSteps(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
@@ -197,21 +214,6 @@ export function playbackButtons(
     return state.countdown
       ? [action('Cancelar contagem', 'cancel'), next]
       : [next]
-  function choices(
-    type: 'source' | 'audio' | 'subtitles',
-    label: string,
-    values: number[] = [],
-    selected?: number,
-  ) {
-    return values.map((n) =>
-      action(
-        (n ? label + ' ' + n : 'Sem legendas') +
-          (n === selected ? ' · atual' : ''),
-        type,
-        n,
-      ),
-    )
-  }
   return [
     action('Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
     state.playing ? action('Pausar', 'pause') : action('Reproduzir', 'play'),
@@ -220,6 +222,31 @@ export function playbackButtons(
       'seek',
       Math.min(state.duration, state.position + 10000),
     ),
+    ...(state.hasNext ? [next] : []),
+  ]
+}
+
+export function playbackButtons(
+  state: Playback,
+  remote: ReturnType<typeof liveController>,
+) {
+  const steps = playbackSteps(state, remote)
+  if (state.countdown !== undefined) return steps
+  function choices(
+    type: 'source' | 'audio' | 'subtitles',
+    label: string,
+    values: number[] = [],
+    selected?: number,
+  ) {
+    return values.map((n) => ({
+      label:
+        (n ? label + ' ' + n : 'Sem legendas') +
+        (n === selected ? ' · atual' : ''),
+      run: () => remote.command(state, type, n),
+    }))
+  }
+  return [
+    ...steps.slice(0, 3),
     ...choices('source', 'Fonte', state.sources, state.source),
     ...choices('audio', 'Áudio', state.audio, state.selectedAudio),
     ...choices(
@@ -228,7 +255,7 @@ export function playbackButtons(
       state.subtitles?.length ? [0, ...state.subtitles] : [],
       state.selectedSubtitles,
     ),
-    ...(state.hasNext ? [next] : []),
+    ...steps.slice(3),
   ]
 }
 

@@ -1,13 +1,13 @@
 // The phone's header: the brand and the control of a TV.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { network } from './app-device'
-import { claimRemote, tvLink, useTvLink } from './app-remote'
+import { claimRemote, tvLink, usePlaybackRemote, useTvLink } from './app-remote'
 import { PLAYBACK_OFF } from './app-viewing'
 import { Casting } from './casting'
 import { Brand } from './cinema'
-import { playbackStatus, liveController, playbackButtons } from './live'
+import { playbackStatus, playbackButtons } from './live'
 import { type Film } from './screens'
 import { theme } from './theme'
 import { TvPicker } from './tv-picker'
@@ -22,6 +22,7 @@ export function PhoneRemote({
   viewer,
   closed,
   beforeCast,
+  openRemote,
 }: {
   onHome: () => void
   film?: Film
@@ -30,17 +31,16 @@ export function PhoneRemote({
   /** Asks her the Termos de reprodução (#2611) on the phone, when she has
    * not accepted them, before the TV plays as her. */
   beforeCast: (cast: () => void) => void
+  /** The full-screen remote (#3036). */
+  openRemote: () => void
   household: string
   person: string
   viewer: string
 }) {
   const [picking, pick] = useState(false)
-  const link = useTvLink(household, person)
+  const link = useTvLink()
   const { frame, tv, notice } = link
-  const [remote] = useState(() => liveController(tvLink.send))
-  useEffect(() => {
-    if (frame) remote.receive(frame)
-  }, [frame, remote])
+  const remote = usePlaybackRemote(frame)
   function action(title: string, run: () => void, key = title) {
     return (
       <Choice key={key} onPress={run}>
@@ -95,6 +95,7 @@ export function PhoneRemote({
               <Text className={label}>
                 Transmitir como {viewer} · {tv.name}
               </Text>
+              {action('Abrir controle', openRemote)}
               {frame?.type === 'ready' &&
                 (closed ? (
                   <Text className={label}>{PLAYBACK_OFF}</Text>

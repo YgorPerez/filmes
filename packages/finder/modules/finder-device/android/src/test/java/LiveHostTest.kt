@@ -156,7 +156,9 @@ class LiveHostTest {
         host.page("send", """{"type":"invite"}""")
         host.page("send", """{"type":"forget","remote":"p1","more":"no"}""")
         host.page("send", """{"type":"viewing","attendees":["iara"]}""")
-        assertEquals(listOf("""{"type":"invite"}""", """{"type":"forget","remote":"p1"}"""), connections.last().sent.map { it.toString() })
+        // Where the TV is goes out on its own, for the phone that is connected.
+        val asked = connections.last().sent.map { it.toString() }.filterNot { "\"screen\"" in it }
+        assertEquals(listOf("""{"type":"invite"}""", """{"type":"forget","remote":"p1"}"""), asked)
         server("""{"type":"invite","code":"ABCDEFGH","url":"https://elsewhere.example/controle?codigo=ABCDEFGH","expiresIn":300}""")
         assertEquals("opened", told.last().getString("type"))
     }
@@ -169,5 +171,29 @@ class LiveHostTest {
         assertTrue(host.busy())
         now += 5 * 60_000
         assertFalse(host.busy())
+    }
+
+    @Test fun aRemotesKeyNeverReachesThePlayersCommandsAndHoldsAnUpdate() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val player = Player()
+        host.attach(player)
+        server("""{"type":"key","key":"home","action":"down"}""")
+        server("""{"type":"text","value":"1234"}""")
+        assertTrue(player.received.isEmpty())
+        assertTrue(host.busy())
+        assertTrue(connections.last().sent.none { "1234" in it.toString() })
+    }
+
+    @Test fun aReportTooLongForTheServerGoesWithoutTheNames() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        val player = Player()
+        host.attach(player)
+        val names = JSONArray(List(60) { "Português do Brasil, legenda ${it + 1} para surdos" })
+        host.report(player, JSONObject().put("type", "state").put("subtitles", JSONArray(listOf(1))).put("subtitleNames", names))
+        assertFalse(connections.last().sent.last().has("subtitleNames"))
+        host.report(player, JSONObject().put("type", "state").put("subtitleNames", JSONArray(listOf("Português"))))
+        assertTrue(connections.last().sent.last().has("subtitleNames"))
     }
 }

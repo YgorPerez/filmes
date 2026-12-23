@@ -8,6 +8,7 @@ import { beforeEach, expect, test, vi } from 'vite-plus/test'
 const household = 'casa-do-bruno'
 type Saved = { id: string; name: string; person: string }
 let remotes: Saved[]
+let members: string[]
 let down: boolean
 
 vi.mock('nitro/app', () => ({
@@ -17,7 +18,7 @@ vi.mock('nitro/app', () => ({
       const [, id] = new Headers(init.headers as HeadersInit)
         .get('authorization')!
         .split(' ')
-      const profiles = [{ person: 'iara' }, { person: 'bruno' }]
+      const profiles = members.map((person) => ({ person }))
       return Promise.resolve(
         Response.json({ id, target: false, household, profiles }),
       )
@@ -36,7 +37,7 @@ vi.mock('nitro/app', () => ({
         id: 'tv-da-sala',
         household,
         deviceName: 'TV da sala',
-        members: ['iara', 'bruno'],
+        members,
         remotes,
       }),
     )
@@ -65,13 +66,18 @@ let connections = 0
 function connect(token: string) {
   const said: Said[] = []
   const heard: Said[] = []
+  const types: string[] = []
   let closed: number | undefined
   const peer = {
     id: String((connections += 1)),
     request: new Request('http://finder.test/', {
       headers: { authorization: 'Bearer ' + token },
     }),
-    send: (data: string) => void said.push(JSON.parse(data) as Said),
+    send: (data: string) => {
+      const frame = JSON.parse(data) as Said
+      types.push(frame.type)
+      said.push(frame)
+    },
     close: (code: number) => (closed = code),
   }
   live.open(peer)
@@ -88,6 +94,8 @@ function connect(token: string) {
         return frame!
       }),
     closed: () => vi.waitFor(() => (expect(closed).toBeDefined(), closed)),
+    /** The type of every frame so far. */
+    heard: () => types,
     leave: () => live.close(peer),
   }
 }
@@ -106,6 +114,7 @@ const claim = (code: unknown, person = 'iara') => ({
 
 beforeEach(() => {
   remotes = []
+  members = ['iara', 'bruno']
   down = false
 })
 
@@ -156,4 +165,93 @@ test('the phone removed on the TV closes as forgotten, and the other stays', asy
   expect(await bruno!.next('idle')).toEqual({ type: 'idle' })
   tv.leave()
   bruno!.leave()
+})
+
+async function controlled() {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  await phone.next('connected')
+  return { tv, phone }
+}
+
+test('keys, volume and text reach the TV as sent, and nothing else does', async () => {
+  const { tv, phone } = await controlled()
+  phone.say({ type: 'key', key: 'up', action: 'down', extra: 1 })
+  expect(await tv.next('key')).toEqual({
+    type: 'key',
+    key: 'up',
+    action: 'down',
+  })
+  phone.say({ type: 'volume', do: 'mute' })
+  expect(await tv.next('volume')).toEqual({ type: 'volume', do: 'mute' })
+  // None of these is something the remote does.
+  phone.say({ type: 'key', key: 'power', action: 'down' })
+  phone.say({ type: 'volume', do: 'max' })
+  phone.say({ type: 'text', value: 7 })
+  phone.say({ type: 'text', value: '1234' })
+  expect(await tv.next('text')).toEqual({ type: 'text', value: '1234' })
+  phone.say({ type: 'submit' })
+  expect(await tv.next('submit')).toEqual({ type: 'submit' })
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone that left the Casa delivers no key', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  phone.say({ type: 'text', value: '1234' })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  tv.say({ type: 'invite' })
+  // The next thing the TV hears is its own answer.
+  expect((await tv.next('invite')).type).toBe('invite')
+  expect(tv.heard()).not.toContain('text')
+  tv.leave()
+})
+
+test('the phone hears where the TV is, on connecting and on change', async () => {
+  const { tv, phone } = await controlled()
+  const field = { secret: true, numeric: true, label: 'PIN' }
+  const volume = { fixed: false, level: 3, max: 15, muted: false }
+  tv.say({
+    type: 'screen',
+    at: 'app',
+    field: { ...field, value: '12' },
+    volume,
+  })
+  const screen = { type: 'screen', at: 'app', field, volume }
+  expect(await phone.next('screen')).toEqual(screen)
+  phone.say({ type: 'control', id: 'tv-da-sala' })
+  await phone.next('connected')
+  expect(await phone.next('screen')).toEqual(screen)
+  tv.say({ type: 'screen', at: 'elsewhere' })
+  tv.say({ type: 'screen', at: 'player' })
+  expect(await phone.next('screen')).toEqual({ type: 'screen', at: 'player' })
+  tv.leave()
+  phone.leave()
+})
+
+test('the phone hears the names of the audios, the subtitles and the sources', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say({
+    type: 'state',
+    film: 'tt9000102',
+    playing: true,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+    sample: 1,
+    audio: [1, 2],
+    audioNames: ['Inglês', 'Português'],
+    subtitles: [1],
+    subtitleNames: ['Português', 7],
+  })
+  const state = await phone.next('state')
+  expect(state.audioNames).toEqual(['Inglês', 'Português'])
+  expect(state).not.toHaveProperty('subtitleNames')
+  tv.leave()
+  phone.leave()
 })

@@ -1,8 +1,9 @@
 // This phone's connection to the TVs that remember it (#3035), over the
 // native socket.
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
+import { liveController, type RemoteFrame } from './live'
 import { remoteLink } from './remote-link'
 
 const send = (action: string) => (message: object) =>
@@ -23,9 +24,15 @@ export const tvLink = remoteLink(
 /** Spends the code of a TV's QR, however it was read: one scan connects. */
 export const claimRemote = tvLink.claim
 
-/** Follows her TVs while the caller is on the screen. */
-export function useTvLink(household: string, person: string) {
+/** What this phone knows of her TVs and of the one it controls. */
+export const useTvLink = () =>
+  useSyncExternalStore(tvLink.subscribe, tvLink.state)
+
+/** Follows her TVs while she is in, whatever page she is on (#3036): the
+ * remote covers her tabs, and leaving them would let go of the TV. */
+export function useFollowTvs(household?: string, person?: string) {
   useEffect(() => {
+    if (household === undefined || person === undefined) return
     const frames = DeviceEventEmitter.addListener(
       'FinderControl',
       (data: string) =>
@@ -44,5 +51,13 @@ export function useTvLink(household: string, person: string) {
       tvLink.leave()
     }
   }, [household, person])
-  return useSyncExternalStore(tvLink.subscribe, tvLink.state)
+}
+
+/** What the TV plays, with one use for each report it sends. */
+export function usePlaybackRemote(frame?: RemoteFrame) {
+  const [remote] = useState(() => liveController(tvLink.send))
+  useEffect(() => {
+    if (frame) remote.receive(frame)
+  }, [frame, remote])
+  return remote
 }

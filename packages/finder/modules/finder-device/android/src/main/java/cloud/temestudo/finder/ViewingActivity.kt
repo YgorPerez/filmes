@@ -1017,6 +1017,12 @@ open class ViewingActivity : Activity() {
             else -> controls.state().also {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
+                    prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
+                        // Without the number, which the remote says itself.
+                        it.put("sourceNames", org.json.JSONArray(choices.map { next ->
+                            sourceSummary(details, next).orEmpty().removePrefix(sourceNumber(next)).removePrefix(" · ")
+                        }))
+                    }
                     episode?.report(it)
                     titleView?.player?.let { media -> it.put("playing", media.isPlaying) }
                     if (successor != null) it.put("hasNext", true)
