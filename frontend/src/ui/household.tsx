@@ -85,7 +85,6 @@ import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
   Alert as ProgramsAlert,
-  Item,
   Items,
   PlainNotice as ProgramsPlainNotice,
   Submit,
@@ -1989,7 +1988,7 @@ function ProgramForm({
   )
 }
 
-/** "Editar": the name and what the Programa marks, the fields of a Casa's
+/** The name and what the Programa marks, the fields of a Casa's
  * Padrões. `id` leads the form's ids. */
 function Edit({
   id,
@@ -2002,38 +2001,24 @@ function Edit({
 }) {
   const { list } = PROGRAMS
   return (
-    // A plain button that opens the form under it (#1364): drawn as a
-    // field with a chevron, it read as a select.
-    <details>
-      <summary
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'w-fit list-none [&::-webkit-details-marker]:hidden',
-        })}
-      >
-        {list.edit}
-      </summary>
-      <div className="mt-sm rounded-field border border-rule p-xl">
-        <PresetFieldsForm
-          mutation={programsSubmit}
-          values={{ acao: 'editar', anterior: program.name }}
-          id={id}
-          action={PROGRAMS_ACTION}
-          label={list.editLabel(program.name)}
-          defaults={program.fields}
-          choices={choices}
-          submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
-        >
-          <ActionTextField
-            name="nome"
-            label={list.name}
-            hint={PROGRAMS.save.nameHint}
-            defaultValue={program.name}
-            required
-          />
-        </PresetFieldsForm>
-      </div>
-    </details>
+    <PresetFieldsForm
+      mutation={programsSubmit}
+      values={{ acao: 'editar', anterior: program.name }}
+      id={id}
+      action={PROGRAMS_ACTION}
+      label={list.editLabel(program.name)}
+      defaults={program.fields}
+      choices={choices}
+      submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
+    >
+      <ActionTextField
+        name="nome"
+        label={list.name}
+        hint={PROGRAMS.save.nameHint}
+        defaultValue={program.name}
+        required
+      />
+    </PresetFieldsForm>
   )
 }
 
@@ -2104,7 +2089,7 @@ const ownerOf = (program: SessionPreset) => {
 const removable = (program: SessionPreset) =>
   program.own && program.overrides !== true
 
-/** Meu gosto's "Programas": the ones she sees, the app's and hers, each
+/** What Meu gosto's Programas opens: the ones she sees, the app's and hers, each
  * with what it marks, "Editar" and, on hers, "Excluir", and "Restaurar padrões"
  * once she changed one of the app's. `programs` is null when the engine
  * cannot run here: no section then. `answer`: what the last post did
@@ -2120,31 +2105,41 @@ export function ProgramList({
   if (mine === null) return null
   const { programs, changed, choices } = mine
   return (
-    <Panel id="programas" title={list.title} lead={list.lead}>
+    <section
+      id="programas"
+      aria-label={list.title}
+      className="flex flex-col gap-group"
+    >
+      <p className="text-body-m text-fg-2">{list.lead}</p>
       <Answer answer={answer} />
       <Items empty={list.empty}>
         {programs.map((program, index) => (
-          <Item
-            key={program.name}
-            actions={removable(program) && <Remove name={program.name} />}
-          >
-            <span className="font-semibold">{program.name}</span>
-            <Meta
-              parts={[
-                ownerOf(program),
-                presetSummary(program.fields, choices.sliders),
-              ]}
-            />
-            <Edit
-              id={`programa-${index}`}
-              program={program}
-              choices={choices}
-            />
-          </Item>
+          <li key={program.name}>
+            <FoldRow
+              summary={
+                <span className="flex min-w-0 flex-col gap-0.5 py-2">
+                  <span className="text-title-s">{program.name}</span>
+                  <Meta
+                    parts={[
+                      ownerOf(program),
+                      presetSummary(program.fields, choices.sliders),
+                    ]}
+                  />
+                </span>
+              }
+            >
+              <Edit
+                id={`programa-${index}`}
+                program={program}
+                choices={choices}
+              />
+              {removable(program) && <Remove name={program.name} />}
+            </FoldRow>
+          </li>
         ))}
       </Items>
       {changed && <Restore />}
-    </Panel>
+    </section>
   )
 }
 

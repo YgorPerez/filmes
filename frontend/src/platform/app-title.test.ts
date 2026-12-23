@@ -4,7 +4,12 @@ import { appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
 import * as sessionLink from './session-link'
 import { expect, test, vi } from 'vite-plus/test'
-import { childBirthYearSet, markEpisodes, personView } from '@filmes/engine'
+import {
+  childBirthYearSet,
+  markEpisodes,
+  personState,
+  personView,
+} from '@filmes/engine'
 import {
   breakdownLines,
   type TitleActionDone,
@@ -415,7 +420,7 @@ test('Meu gosto reopens changes for the selected profile and restores the episod
     return response.json()
   })
   const read = async (who = person) =>
-    (await phone.taste(who)).find((i) => i.target === show)
+    (await phone.tasteView(who)).items.find((i) => i.target === show)
   expect(await read()).toMatchObject({
     derived: true,
     rating: 8,
@@ -432,17 +437,17 @@ test('Meu gosto reopens changes for the selected profile and restores the episod
     ['unveto', { derived: true }],
   ] as const) {
     for (let attempt = 0; attempt < 2; attempt++)
-      await phone.taste(person, { target: show, action })
+      await phone.tasteView(person, { target: show, action })
     expect(await read()).toMatchObject(expected)
   }
   expect((await read())?.veto).toBeUndefined()
   expect(await read('bruno')).toEqual(other)
   const target = 'silly_comedy'
-  await phone.taste(person, { target, action: 'veto' })
+  await phone.tasteView(person, { target, action: 'veto' })
   const group = async () =>
-    (await phone.taste(person)).find((i) => i.target === target)
+    (await phone.tasteView(person)).items.find((i) => i.target === target)
   expect(await group()).toMatchObject({ vetoOnly: true, veto: 'comédia boba' })
-  await phone.taste(person, { target, action: 'unveto' })
+  await phone.tasteView(person, { target, action: 'unveto' })
   expect((await group())?.veto).toBeUndefined()
 })
 test('Meu gosto moves a Favorito one place up, and keeps the order the Perfil shows (#2984)', async () => {
@@ -454,19 +459,65 @@ test('Meu gosto moves a Favorito one place up, and keeps the order the Perfil sh
   })
   const films = [PEQUENOS_MILAGRES, 'tt9000702', 'tt9000101']
   for (const target of films)
-    await phone.taste('bruno', { target, action: 'favorite' })
+    await phone.tasteView('bruno', { target, action: 'favorite' })
   const order = async () => {
     const view = await engine.run(personView('bruno'), { owner: 'bruno' })
     if (view.exitCode !== 0) throw new Error('no view')
     return view.output.favorites.map((favorite) => favorite.film)
   }
   expect(await order()).toEqual(films)
-  await phone.taste('bruno', { target: 'tt9000101', action: 'raise' })
+  await phone.tasteView('bruno', { target: 'tt9000101', action: 'raise' })
   expect(await order()).toEqual([PEQUENOS_MILAGRES, 'tt9000101', 'tt9000702'])
   // The first one has nowhere to go, and neither has one that is not there.
-  await phone.taste('bruno', { target: PEQUENOS_MILAGRES, action: 'raise' })
-  await phone.taste('bruno', { target: 'tt9000102', action: 'raise' })
+  await phone.tasteView('bruno', { target: PEQUENOS_MILAGRES, action: 'raise' })
+  await phone.tasteView('bruno', { target: 'tt9000102', action: 'raise' })
   expect(await order()).toEqual([PEQUENOS_MILAGRES, 'tt9000101', 'tt9000702'])
+})
+
+test('Meu gosto says what she likes, what she said and whom she agrees with (#2985)', async () => {
+  const fixture = useFixture()
+  const vars = weightsWith(
+    fixture,
+    'min_shared = 10\nfilms = 3',
+    'min_shared = 2\nfilms = 3',
+    [['min_ratings = 20', 'min_ratings = 5']],
+  )
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...vars },
+  })
+  for (const line of [
+    { text: 'vejo tudo com ela', target: 'Q9001902', reaction: 'love' },
+    { text: 'durmo cedo' },
+  ] as const) {
+    const said = await engine.run(personState({ person: 'bruno', ...line }))
+    expect(said.exitCode).toBe(0)
+  }
+  const phone = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    expect(response.status).toBe(200)
+    return response.json()
+  })
+  const view = await phone.tasteView('bruno')
+  expect(view.likes).toEqual({
+    genres: ['Drama'],
+    directors: ['Helena Prado', 'Rui Tavares', 'Otávio Lins'],
+    actors: [],
+    decades: [],
+  })
+  expect(view.compatibility?.map(({ name, shared }) => [name, shared])).toEqual(
+    [
+      ['Iara', 2],
+      ['Quim', 4],
+    ],
+  )
+  expect(view.said).toEqual([
+    { text: '“vejo tudo com ela”', about: 'ama Rita Lobo' },
+    { text: '“durmo cedo”' },
+  ])
+  // A change answers with the titles alone.
+  const change = { target: FICHA_COMPLETA, action: 'favorite' } as const
+  expect(await phone.tasteView('bruno', change)).not.toHaveProperty('likes')
 })
 
 test('Meu gosto requires the selected profile PIN for reads and writes', async () => {

@@ -793,8 +793,7 @@ test('a poster’s stars write a Nota of 8 and stamp the poster', async ({
   await page.reload()
   await expect(page.getByRole('link', { name: label })).toHaveCount(0)
 
-  await page.goto('/meu-gosto')
-  await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
+  await page.goto('/meu-gosto?aba=notas')
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: title,
   })
@@ -840,8 +839,7 @@ test('the Séries list the fixture’s shows, and a poster’s stars write a sho
     timeout: 15_000,
   })
 
-  await page.goto('/meu-gosto')
-  await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
+  await page.goto('/meu-gosto?aba=notas')
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: 'Vila Serena',
   })

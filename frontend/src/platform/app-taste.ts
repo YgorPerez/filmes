@@ -1,3 +1,5 @@
+import type { TasteView } from '@filmes/finder/client'
+import { TASTE_WORDS, type TASTE_GROUPS } from '@filmes/finder/taste-words'
 import {
   personView,
   tvTitles,
@@ -8,6 +10,7 @@ import {
 import { isFilm, tasteView } from './taste-view'
 import { reply, missing } from './app-reply'
 import {
+  compatibilityOf,
   peopleFromEngine,
   type People,
   type Acting,
@@ -153,7 +156,10 @@ export async function appTaste(
   const film = typeof target === 'string' && isFilm(target) ? target : undefined
   const grant = await engine.run(tvTitles(token, person, film ? [film] : []))
   if (grant.exitCode !== 0) return refused(grant)
-  let view = await engine.run(personView(person))
+  // What she likes is worked out only to be shown.
+  let view = await engine.run(
+    personView(person, { tasteAnalysis: target === undefined }),
+  )
   if (view.exitCode !== 0) return refused(view)
   const people = peopleFromEngine(engine)
   const groups = await people.tagGroups()
@@ -172,7 +178,61 @@ export async function appTaste(
     if (view.exitCode !== 0) return refused(view)
   }
   const taste = tasteView(view.output, groups.output)
-  const allowed = await engine.run(tvTitles(token, person, taste.films))
+  const said = view.output.stated.flatMap((s) =>
+    s.target && isFilm(s.target) ? [s.target] : [],
+  )
+  const allowed = await engine.run(
+    tvTitles(token, person, [...new Set([...taste.films, ...said])]),
+  )
   if (allowed.exitCode !== 0) return refused(allowed)
-  return reply(taste.permitted(allowed.output))
+  const items = taste.permitted(allowed.output)
+  // A change needs only what it changed.
+  if (target !== undefined) return reply(items)
+  return reply({
+    ...items,
+    ...(await tasteLook(people, view.output, allowed.output)),
+  })
+}
+
+/** What her page says beside the titles (#2985): what she likes, what she said and whom she agrees with. A Relato stays
+ * on the site: the Casa's TV would read it out to everyone. */
+async function tasteLook(
+  people: People,
+  view: PersonView,
+  allowed: readonly string[],
+): Promise<Omit<TasteView, 'items'>> {
+  const { person } = view
+  const compatibility = await compatibilityOf(people, person, person)
+  const seen = new Set(allowed)
+  const { tasteAnalysis } = view
+  const names = (group: (typeof TASTE_GROUPS)[number]) =>
+    (tasteAnalysis?.[group] ?? []).map(({ label }) =>
+      group === 'decades' ? TASTE_WORDS.likes.decade(label) : label,
+    )
+  return {
+    ...(tasteAnalysis && {
+      likes: {
+        genres: names('genres'),
+        directors: names('directors'),
+        actors: names('actors'),
+        decades: names('decades'),
+      },
+    }),
+    said: view.stated
+      .filter(({ target }) => !target || !isFilm(target) || seen.has(target))
+      .map((s) => ({
+        text: TASTE_WORDS.statement(s.text),
+        ...(s.target && {
+          about: [
+            s.reaction ? TASTE_WORDS.reactions[s.reaction] : TASTE_WORDS.about,
+            TASTE_WORDS.target(s.label ?? s.target),
+          ].join(' '),
+        }),
+      })),
+    ...(compatibility && {
+      compatibility: compatibility.others.map(
+        ({ name, shared, agreement }) => ({ name, shared, agreement }),
+      ),
+    }),
+  }
 }
