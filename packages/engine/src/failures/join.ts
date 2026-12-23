@@ -104,11 +104,15 @@ export const joinFailure = (
     isLater(report.client, version, fixedIn)
   // A report that waited offline may be of an older version than the first.
   const first =
-    version && known.first_version && isLater(report.client, version, known.first_version)
+    version &&
+    known.first_version &&
+    isLater(report.client, version, known.first_version)
       ? known.first_version
       : (version ?? known.first_version)
   const last =
-    version && known.last_version && isLater(report.client, known.last_version, version)
+    version &&
+    known.last_version &&
+    isLater(report.client, known.last_version, version)
       ? known.last_version
       : (version ?? known.last_version)
   db.prepare(

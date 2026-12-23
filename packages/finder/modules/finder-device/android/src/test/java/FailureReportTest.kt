@@ -40,6 +40,8 @@ class FailureReportTest {
             var tracks: Tracks = Tracks.EMPTY
         }
         @Implementation fun addListener(value: Player.Listener) { listener = value }
+        /** Nothing is decoded, so only the test says what was heard. */
+        @Implementation fun prepare() = Unit
         @Implementation fun getCurrentPosition() = position
         @Implementation fun getPlaybackState() = state
         @Implementation fun getPlayWhenReady() = true

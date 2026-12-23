@@ -72,6 +72,7 @@ void test('every other page has a path, the site one when the site has it', () =
     friends: '/amigos',
     accounts: '/voce/contas',
     device: '/voce/aparelho',
+    reports: '/voce/relatorios',
     import: '/voce/importar',
     site: '/voce/no-site',
     administration: '/voce/administrar',

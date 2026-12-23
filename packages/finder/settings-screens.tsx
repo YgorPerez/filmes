@@ -40,6 +40,7 @@ const MENU = {
     device: SETTINGS.device,
     household: SETTINGS.household,
     account: SETTINGS.account,
+    reports: { title: SETTINGS.reports.title },
     site: { title: 'No celular' },
   },
 } as const

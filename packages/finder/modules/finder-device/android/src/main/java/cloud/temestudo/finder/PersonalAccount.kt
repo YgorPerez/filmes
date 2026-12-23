@@ -25,7 +25,6 @@ private val PERSONAL_READS = setOf(
 private val PERSONAL_ACTS = setOf(
     "editar", "importar", "marcar", "autorizar-perfil", "seguir", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
-    "relatorios",
 )
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
