@@ -24,16 +24,22 @@ const LINK = 'https://link.example/d/T0K3N'
 type Body = Record<string, unknown>
 let posted: Body[]
 let asked: number
-/** The address the question went to: who was watching is in it. */
-let askedFor: string
+/** Where each question went, the link test's too: who was watching is in it. */
+let askedFor: Set<string>
 /** What `/api/falhas` answers: to the question, and to a report. */
 let reports: { ask: () => Promise<Response>; keep: () => Promise<Response> }
 let resolver: (body: Body) => Response
+/** What the page gets when it reads a link itself. */
+let link: (url: string) => Promise<Response>
+let read: string[]
 
 beforeEach(() => {
   localStorage.clear()
+  read = []
+  link = () => Promise.reject(new TypeError('Failed to fetch'))
   posted = []
   asked = 0
+  askedFor = new Set()
   reports = {
     ask: async () => Response.json({ automatic: true }),
     keep: async () => new Response(null, { status: 204 }),
@@ -57,7 +63,7 @@ beforeEach(() => {
     if (url.startsWith('/api/falhas')) {
       if (!init) {
         asked++
-        askedFor = url
+        askedFor.add(url)
         return reports.ask()
       }
       posted.push(JSON.parse(init.body as string) as Body)
@@ -65,12 +71,17 @@ beforeEach(() => {
     }
     if (url.endsWith('resolver'))
       return resolver(JSON.parse(init!.body as string) as Body)
+    if (url.startsWith(LINK)) {
+      read.push(url)
+      return link(url)
+    }
     return Response.json({ position: 0, revisions: [1] })
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
   cleanup()
+  Reflect.deleteProperty(navigator, 'serviceWorker')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -88,6 +99,9 @@ function open(props: FilmPlayerProps = film) {
     },
   }
 }
+
+/** The steps of the play; a link's test runs beside them, at no set place. */
+const ordered = (steps: Body[]) => steps.filter((s) => s.step !== 'link_test')
 
 /** Plays, breaks both files, and tells what she saw at each step. */
 async function brokenPlay() {
@@ -125,7 +139,7 @@ it('says the title, the last file, the version and the steps once the play ends,
   expect(steps[1]).toMatchObject({ url: `${LINK}/2` })
   expect(steps[2]!.message).toContain('As tentativas automáticas terminaram')
 
-  expect(askedFor).toBe('/api/falhas?quem=bruno')
+  expect([...askedFor]).toEqual(['/api/falhas?quem=bruno'])
   expect(posted).toHaveLength(1)
   expect(posted[0]).toMatchObject({
     watchers: ['bruno'],
@@ -147,10 +161,13 @@ it('says the title, the last file, the version and the steps once the play ends,
     },
   })
   const { report } = posted[0] as { report: { steps: Body[] } }
-  expect(report.steps.map((s) => s.step)).toEqual([
+  expect(ordered(report.steps).map((s) => s.step)).toEqual([
     'start',
+    'source',
     'media',
+    'recovery',
     'replacement',
+    'source',
     'media',
   ])
   expect(JSON.stringify(posted)).not.toContain('T0K3N')
@@ -236,4 +253,407 @@ it('a play with no source says why, with the status and no file', async () => {
     report: { code: 'no_source', status: 404 },
   })
   expect(posted[0]!.report).not.toHaveProperty('file')
+})
+
+/** The service worker, which says `said` of the file it was given. */
+function cacheSays(said?: string) {
+  const controller = {
+    postMessage: (_: unknown, [port]: MessagePort[]) =>
+      said && port!.postMessage(said),
+  }
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { controller },
+  })
+}
+type Sent = { report: Body & { steps: Body[]; file: Body } }
+
+it('a failed file has its link read once, and the report says what came of it, never the link', async () => {
+  using _ = reporting()
+  cacheSays('answered')
+  link = async (url) =>
+    url.endsWith('/1')
+      ? new Response('x', {
+          status: 206,
+          headers: { 'content-type': 'Video/X-Matroska; charset=x' },
+        })
+      : new Response('gone', { status: 410 })
+  await brokenPlay()
+  await expect.poll(() => posted.length).toBe(1)
+
+  expect(read).toEqual([`${LINK}/1`, `${LINK}/2`])
+  const { report } = posted[0] as Sent
+  expect(report.file.link).toEqual({
+    readable: true,
+    status: 410,
+    type: 'text/plain',
+    ranges: false,
+    cache: 'answered',
+  })
+  expect(report.steps).toContainEqual(
+    expect.objectContaining({
+      step: 'link_test',
+      reason: 'readable',
+      status: 206,
+      format: 'video/x-matroska',
+    }),
+  )
+  expect(JSON.stringify(posted)).not.toContain('T0K3N')
+})
+
+it('the case of #2919: the report names the link the page may not read and the cache that had answered', async () => {
+  using _ = reporting()
+  cacheSays('answered')
+  await brokenPlay()
+  await expect.poll(() => posted.length).toBe(1)
+  expect((posted[0] as Sent).report.file.link).toEqual({
+    readable: false,
+    cache: 'answered',
+  })
+})
+
+it('no link is read while no report may leave: nobody to send it, off, refused to say, or a file of her own', async () => {
+  await brokenPlay()
+  expect(read).toEqual([])
+  cleanup()
+
+  using _ = reporting()
+  for (const ask of [
+    async () => Response.json({ automatic: false }),
+    async () => new Response('<html>', { status: 502 }),
+    () => Promise.reject(new TypeError('offline')),
+    () => new Promise<Response>(() => {}),
+  ]) {
+    localStorage.clear()
+    reports.ask = ask
+    const steps = await brokenPlay()
+    // The next file, and the failure after it, wait for no answer.
+    expect(steps[1]).toMatchObject({ url: `${LINK}/2`, pending: false })
+    expect(steps[2]!.message).toContain('As tentativas automáticas terminaram')
+    expect(read).toEqual([])
+    cleanup()
+  }
+
+  reports.ask = async () => Response.json({ automatic: true })
+  const { player, breaks } = open()
+  await act(async () => player().supply(`${LINK}/own.webm`))
+  await breaks()
+  await settled()
+  expect(read).toEqual([])
+})
+
+it('a link that never answers holds only the report', async () => {
+  using _ = reporting()
+  link = () => new Promise(() => {})
+  const steps = await brokenPlay()
+  expect(steps[1]).toMatchObject({ url: `${LINK}/2`, pending: false })
+  expect(steps[2]!.message).toContain('As tentativas automáticas terminaram')
+  expect(posted).toHaveLength(0)
+})
+
+type Track = { kind: string; language: string; mode: string }
+
+/** The element of the file on the screen, driven by hand. */
+async function screen(
+  player: ReturnType<typeof open>['player'],
+  tracks: Track[] = [],
+) {
+  const video = document.createElement('video')
+  const list = Object.assign(new EventTarget(), tracks, {
+    length: tracks.length,
+  })
+  const state = {
+    currentTime: 0,
+    readyState: 4,
+    seeking: false,
+    duration: 6000,
+    webkitAudioDecodedByteCount: 1000,
+    textTracks: list,
+  }
+  for (const key of Object.keys(state) as (keyof typeof state)[])
+    Object.defineProperty(video, key, {
+      configurable: true,
+      get: () => state[key],
+      set: (value: never) => {
+        state[key] = value
+      },
+    })
+  await act(async () => {
+    player().attach(video)
+  })
+  const tell = (name: string) =>
+    act(async () => void video.dispatchEvent(new Event(name)))
+  return {
+    video,
+    state,
+    tell,
+    /** The clock goes on to `time`. */
+    playTo: async (time: number) => {
+      state.currentTime = time
+      await tell('timeupdate')
+      await act(async () => player().track(video))
+    },
+    seek: async (to: number, landed = to) => {
+      state.currentTime = to
+      await tell('seeking')
+      state.currentTime = landed
+      await tell('seeked')
+    },
+  }
+}
+const codes = () => (posted as Sent[]).map(({ report }) => report.code)
+
+it('a seek that lands elsewhere is reported once, with where it was to land; one that lands is only a step', async () => {
+  using _ = reporting()
+  const { player } = open()
+  await act(() => player().play(0))
+  const { seek } = await screen(player)
+  await seek(600)
+  await seek(900, 901)
+  await settled()
+  expect(asked).toBe(0)
+
+  await seek(1200, 0)
+  await seek(1300, 0)
+  await settled()
+  expect(codes()).toEqual(['seek_elsewhere'])
+  const { steps } = (posted[0] as Sent).report
+  // The seeks before it are one step.
+  expect(steps.filter((s) => s.step === 'seek')).toMatchObject([
+    { reason: 'asked', position: 1200 },
+    { reason: 'elsewhere', position: 0 },
+  ])
+})
+
+it('a file that starts over instead of where she stopped is a seek that landed elsewhere', async () => {
+  using _ = reporting()
+  const { player } = open()
+  vi.stubGlobal(
+    'fetch',
+    (
+      (usual) => async (url: string, init?: RequestInit) =>
+        url.endsWith('posicao')
+          ? Response.json({ position: 834_000, revisions: [1] })
+          : usual(url, init)
+    )(fetch),
+  )
+  await act(() => player().play(0))
+  const { video, seek } = await screen(player)
+  await act(async () => player().loaded(video))
+  // The browser cuts a seek the file does not take to its start.
+  await seek(0)
+  await settled()
+  expect(codes()).toEqual(['seek_elsewhere'])
+})
+
+it('silence and an audio other than the chosen one are reported while the file goes on', async () => {
+  using _ = reporting()
+  const { player } = open()
+  await act(() => player().play(0))
+  const { state, video, playTo } = await screen(player)
+  player().fileStart().plays('en')
+  state.webkitAudioDecodedByteCount = 0
+  Object.defineProperty(video, 'played', {
+    value: { length: 1, start: () => 0, end: () => 3 },
+  })
+  await playTo(1)
+  await playTo(4)
+  await playTo(9)
+  await settled()
+  expect(codes()).toEqual(['media_silent', 'wrong_audio'])
+  expect((posted[1] as Sent).report).toMatchObject({ audio: 'pt-BR' })
+  expect((posted[1] as Sent).report.steps.at(-1)).toMatchObject({
+    step: 'track',
+    reason: 'audio',
+    language: 'en',
+  })
+  expect(player()).toMatchObject({ pending: false, failure: undefined })
+  expect(player().source?.next).toBe(1)
+})
+
+it('a track she turned to by hand is right; one that did not play is reported', async () => {
+  using _ = reporting()
+  const { player } = open()
+  await act(() => player().play(0))
+  const { playTo } = await screen(player)
+  await act(async () => player().audioChosen('en'))
+  await playTo(1)
+  await playTo(4)
+  await settled()
+  expect(asked).toBe(0)
+  await act(async () => player().audioChosen('de', 'conversion'))
+  await settled()
+  expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+    { code: 'wrong_audio', audio: 'de' },
+  ])
+})
+
+it('the next file without the subtitle she chose is reported, once the server said which it has', async () => {
+  using _ = reporting()
+  resolver = ({ failedFiles }) =>
+    Response.json({
+      ...FILES[(failedFiles as string[]).length],
+      url: LINK,
+      sources: [1, 2],
+      sourceDetails: FILES,
+      remaining: 1,
+      subtitles: [],
+    })
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  const chosen = { kind: 'subtitles', language: 'es', mode: 'disabled' }
+  const first = await screen(player, [chosen])
+  chosen.mode = 'showing'
+  await act(
+    async () => void first.video.textTracks.dispatchEvent(new Event('change')),
+  )
+  await act(async () => player().recovered())
+  await playThrough(first)
+  await settled()
+  expect(asked).toBe(0)
+
+  await breaks()
+  await playThrough(await screen(player))
+  await settled()
+  expect((posted as Sent[]).map(({ report }) => report)).toMatchObject([
+    { code: 'wrong_subtitle', subtitle: 'es' },
+  ])
+})
+const playThrough = async ({ playTo }: Awaited<ReturnType<typeof screen>>) => {
+  for (const time of [1, 4, 5]) await playTo(time)
+}
+
+// happy-dom leaves the element's constants out.
+Object.assign(HTMLMediaElement, { HAVE_FUTURE_DATA: 3 })
+
+it('a stall is reported at once, with the link read, and once for the file', async () => {
+  using _ = reporting()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    const { player } = open()
+    await act(() => player().play(0))
+    const { video, state } = await screen(player)
+    video.load = () => {}
+    Object.defineProperties(video, {
+      paused: { value: false },
+      buffered: { value: { length: 0 } },
+    })
+    state.readyState = 2
+    await act(async () => void vi.advanceTimersByTime(16_000))
+    await settled()
+    expect(player().recovering).toContain('mesma fonte')
+    expect(codes()).toEqual(['media_stalled'])
+    expect((posted[0] as Sent).report.file.link).toEqual({ readable: false })
+    await act(async () => player().recovered())
+    // The same file stops again: the next one plays, with no other report.
+    await act(async () => void vi.advanceTimersByTime(16_000))
+    await settled()
+    expect(player().source?.next).toBe(2)
+    expect(codes()).toEqual(['media_stalled'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('the last steps tell the source, the link, the tracks, the seeks and each recovery', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  const subtitle = { kind: 'subtitles', language: 'es', mode: 'disabled' }
+  const { video, tell, seek } = await screen(player, [subtitle])
+  await act(async () => player().loaded(video))
+  await tell('timeupdate')
+  subtitle.mode = 'showing'
+  await act(
+    async () => void video.textTracks.dispatchEvent(new Event('change')),
+  )
+  await act(async () => player().audioChosen('en'))
+  await seek(600)
+  await breaks()
+  await act(async () => player().recovered())
+  await breaks()
+  await settled()
+  const { steps } = (posted[0] as Sent).report
+  expect(steps).toContainEqual(
+    expect.objectContaining({ step: 'link_test', reason: 'unreadable' }),
+  )
+  expect(ordered(steps).map((s) => [s.step, s.reason])).toEqual([
+    ['start', 'success'],
+    ['source', 'automatic'],
+    ['link', 'opened'],
+    ['track', 'subtitle'],
+    ['track', 'audio'],
+    ['seek', 'landed'],
+    ['media', 'error'],
+    ['recovery', 'next_file'],
+    ['replacement', 'success'],
+    ['source', 'replacement'],
+    ['recovery', 'playing'],
+    ['media', 'error'],
+  ])
+})
+
+it('the last steps tell what the converter answered', async () => {
+  using _ = reporting()
+  const usual = fetch
+  let up = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('conversao'))
+      return up
+        ? Response.json({ url: LINK, duration: 40, audio: [] })
+        : Response.json({}, { status: 503 })
+    return usual(url, init)
+  })
+  resolver = () =>
+    Response.json({
+      ...FILES[0],
+      url: LINK,
+      download: 'D0WNL0AD',
+      sources: [1],
+      sourceDetails: FILES,
+      remaining: 0,
+    })
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  await act(async () => void (await player().source!.converted!.ask()))
+  up = true
+  await act(async () => void (await player().source!.converted!.ask()))
+  await act(async () =>
+    player().fileStart().note({
+      step: 'conversion',
+      reason: 'failed',
+      format: 'server',
+      origin: 'connection',
+    }),
+  )
+  await breaks()
+  await settled()
+  const { steps } = (posted[0] as Sent).report
+  expect(steps.filter((s) => s.step === 'conversion')).toMatchObject([
+    { reason: 'unavailable' },
+    { reason: 'available' },
+    { reason: 'failed', format: 'server', origin: 'connection' },
+  ])
+  expect(JSON.stringify(posted)).not.toContain('D0WNL0AD')
+})
+
+it('nothing her own file does becomes a step or a report', async () => {
+  using _ = reporting()
+  const { player, breaks } = open()
+  await act(async () => player().supply('https://media.example/own.webm'))
+  const { seek, playTo } = await screen(player)
+  await seek(1200, 0)
+  await playTo(1)
+  await playTo(4)
+  await settled()
+  expect(asked).toBe(0)
+  // Nor does a later play of the title tell it.
+  await act(() => player().play(0))
+  await breaks()
+  await breaks()
+  await settled()
+  const { steps } = (posted[0] as Sent).report
+  expect(
+    steps.filter((s) => ['seek', 'link'].includes(s.step as string)),
+  ).toEqual([])
 })

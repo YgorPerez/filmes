@@ -115,6 +115,7 @@ import {
   OTHER_LANGUAGE,
 } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
+import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
@@ -616,9 +617,10 @@ function chooseFileTrack(
   audio: AudioOptions,
   video: HTMLVideoElement | null,
   embedded: EmbeddedAudio,
+  heard: PlayerControls['audioChosen'],
 ) {
   if (value.startsWith(EMBEDDED))
-    return embedded.choose(Number(value.slice(EMBEDDED.length)))
+    return embedded.choose(Number(value.slice(EMBEDDED.length)), heard)
   if ((audio?.options.length ?? 0) <= 1) return
   audio?.setValue(value)
   const list = (video as { audioTracks?: EventTarget } | null)?.audioTracks
@@ -668,7 +670,7 @@ function useAudioGroup(
         return void player.chooseSource(other.first.next, other.language)
       player.vlc?.dismiss()
       if (player.pending) player.stopRecovery(false)
-      chooseFileTrack(value, audio, video, embedded)
+      chooseFileTrack(value, audio, video, embedded, player.audioChosen)
     },
   }
 }
@@ -1957,6 +1959,7 @@ function Media({
       ? player.fileStart
       : undefined,
     source.converted,
+    player.note,
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -2023,13 +2026,14 @@ function useCommittedSource(
   torrent: boolean,
   fileStart: FileStart | undefined,
   converted: Source['converted'],
+  note: PlayerControls['note'],
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
       if (!video) return attached
       const unreadable = Boolean(converted)
-      const file = { url, fileId, scope, torrent, unreadable }
+      const file = { url, fileId, scope, torrent, unreadable, note }
       if (!fileStart) {
         if (video.getAttribute('src') === url) return attached
         const stop = afterWorker(file, () => video.setAttribute('src', url))
@@ -2047,7 +2051,7 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart, converted],
+    [attach, url, fileId, scope, torrent, fileStart, converted, note],
   )
 }
 
@@ -2058,22 +2062,22 @@ type WorkerFile = {
   torrent: boolean
   /** A Real-Debrid link: it never lets a page read it (#2879). */
   unreadable: boolean
+  note: PlayerControls['note']
 }
 
 /** Whether the page may read the link, as the service worker's cache needs. */
-async function readable(url: URL, signal: AbortSignal) {
-  try {
-    const { ok, body } = await fetch(url, {
-      headers: { Range: 'bytes=0-0' },
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
-    })
-    void body?.cancel().catch(() => undefined)
-    return ok
-  } catch {
-    return false
-  }
+async function pageReads(
+  { href }: URL,
+  { note }: WorkerFile,
+  signal: AbortSignal,
+) {
+  const { readable, status = 0 } = await readLink(href, signal)
+  const ok = status >= 200 && status < 300
+  if (signal.aborted) return ok
+  const reason = readable ? 'readable' : 'unreadable'
+  note({ step: 'link', reason, status })
+  if (!ok) note({ step: 'cache', reason: 'left_out' })
+  return ok
 }
 
 /** Starts once the service worker knows the file, or at once when it has
@@ -2081,7 +2085,7 @@ async function readable(url: URL, signal: AbortSignal) {
  * browser reads a link the page may not read by itself from its first byte:
  * it refuses the next range of one whose start the worker fetched. */
 function afterWorker(file: WorkerFile, start: () => void) {
-  const { url, fileId, scope, torrent, unreadable } = file
+  const { url, fileId, scope, torrent, unreadable, note } = file
   const worker = navigator.serviceWorker?.controller
   const resolved = new URL(url, location.href)
   const outside = !torrent && resolved.origin !== location.origin
@@ -2090,6 +2094,7 @@ function afterWorker(file: WorkerFile, start: () => void) {
     !fileId ||
     (outside && (unreadable || resolved.protocol !== 'https:'))
   ) {
+    note({ step: 'cache', reason: 'left_out' })
     start()
     return () => undefined
   }
@@ -2099,12 +2104,13 @@ function afterWorker(file: WorkerFile, start: () => void) {
     // Do not let the first range outrun registration. An older worker
     // may not understand the message, so never block playback on it.
     const channel = new MessageChannel()
-    const ready = () => {
+    const ready = (event?: Event) => {
       if (signal.aborted) return
       left.abort()
+      note({ step: 'cache', reason: event ? 'given' : 'silent' })
       start()
     }
-    const deadline = window.setTimeout(ready, 250)
+    const deadline = window.setTimeout(() => ready(), 250)
     signal.addEventListener('abort', () => {
       channel.port1.close()
       window.clearTimeout(deadline)
@@ -2120,7 +2126,7 @@ function afterWorker(file: WorkerFile, start: () => void) {
     }
   }
   if (outside)
-    void readable(resolved, signal).then((ok) => {
+    void pageReads(resolved, file, signal).then((ok) => {
       if (signal.aborted) return
       if (ok) register()
       else start()
@@ -2533,7 +2539,7 @@ function LanguageNotice({
       return (
         <LanguageOffer
           labels={languageBackLabels(language)}
-          accept={() => embedded.choose(track)}
+          accept={() => embedded.choose(track, player.audioChosen)}
           decline={close}
         />
       )

@@ -12,6 +12,10 @@ export type FailureStep = {
   reason?: string
   format?: string
   origin?: string
+  /** The audio or subtitle a `track` step turned to; `off` for none. */
+  language?: string
+  /** In seconds. */
+  position?: number
 }
 
 /** The file that was playing or that she chose. */
@@ -27,11 +31,28 @@ export type FailureFile = {
   subtitles?: string[]
   provider?: string
   route?: 'debrid' | 'torrent'
+  /** What came of reading its link once, after it failed (#2926). */
+  link?: {
+    /** The player may read what the link answers. */
+    readable: boolean
+    status?: number
+    /** Its content type. */
+    type?: string
+    /** A part of the file can be asked for. */
+    ranges?: boolean
+    /** What the client's own video cache did for the player: `answered` its
+     * reads, `idle` with the file and no read, `none` without the file (never
+     * given it, or lost it), `silent` when it does not say. Absent when the
+     * client has none running. */
+    cache?: 'answered' | 'idle' | 'none' | 'silent'
+  }
 }
 
 export type Failure = {
   operation: 'playback'
-  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`. */
+  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`;
+   * or what went wrong with no error: `media_silent`, `seek_elsewhere`,
+   * `wrong_audio`, `wrong_subtitle` (#2926). */
   code: string
   status?: number
   film?: string
@@ -48,10 +69,11 @@ export type Failure = {
 }
 
 /** Who was watching, by slug: only the server says whose report it is. */
-export type FailureReceiver = (
-  failure: Failure,
-  watchers: readonly string[],
-) => void
+export type FailureReceiver = {
+  /** Whether a report about `watchers` may leave on its own. */
+  leaves: (watchers: readonly string[]) => Promise<boolean>
+  send: (failure: Failure, watchers: readonly string[]) => void
+}
 
 let receive: FailureReceiver | undefined
 
@@ -65,10 +87,20 @@ export function receiveFailures(receiver: FailureReceiver) {
 
 /** Says that something failed. It never waits, throws or answers, so what
  * failed goes on the same whether or not a report leaves. */
-export function reportFailure(...said: Parameters<FailureReceiver>) {
+export function reportFailure(...said: Parameters<FailureReceiver['send']>) {
   try {
-    receive?.(...said)
+    receive?.send(...said)
   } catch {
     /* A report that fails is not a failure to report. */
+  }
+}
+
+/** Whether a report may leave, for what is done only for one (#2926): with
+ * nobody to send it, or no answer, it may not. */
+export async function reportsLeave(watchers: readonly string[]) {
+  try {
+    return (await receive?.leaves(watchers)) === true
+  } catch {
+    return false
   }
 }

@@ -11,6 +11,7 @@
     "./kept-links": "./kept-links.ts",
     "./playback-outcome": "./playback-outcome.ts",
     "./failure-report": "./failure-report.ts",
+    "./link-test": "./link-test.ts",
     "./web-failure-report": "./web-failure-report.ts",
     "./episode-marks": "./episode-marks.ts",
     "./filter-query": "./filter-query.ts",
