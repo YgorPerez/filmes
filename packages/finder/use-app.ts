@@ -76,6 +76,8 @@ import { deadline } from './page-cache'
 import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
+import { claimRemote } from './remote-link'
+import { readQr } from './read-qr'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type MenuRow } from './settings-screens'
 import { toast } from './toast'
@@ -139,7 +141,7 @@ async function startAdministration(id: string, personal?: string) {
  * The pages take it whole, as `app`. */
 export function useApp() {
   useEditSync(account, device.television)
-  const invitation = useInvitation()
+  const invitation = useInvitation(device.origin)
   const {
     screen,
     shelfShell,
@@ -911,6 +913,12 @@ export function useApp() {
     switch (place.page) {
       case 'title':
         return openTitle(shell, place.id)
+      case 'control':
+        return claimRemote({
+          code: place.code,
+          household,
+          person: shell.chooser.person,
+        })
       case 'session':
         return void open(
           async () => ({
@@ -931,6 +939,12 @@ export function useApp() {
         return tabActions(shell)[place.page]()
     }
   }
+  /** Ler QR, in Você on the phone (#3038). */
+  const scanQr = () =>
+    void readQr({
+      session: invitation.follow,
+      control: (code) => openPlace({ page: 'control', code }),
+    })
   useEffect(() => {
     if (shownPath && shownPath !== written.current) follow(shownPath)
   })
@@ -1057,6 +1071,7 @@ export function useApp() {
     rememberColumn,
     returnHome,
     saveOffset,
+    scanQr,
     screen,
     segments,
     selected,

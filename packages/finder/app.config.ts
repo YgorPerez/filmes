@@ -24,7 +24,7 @@ const ROUTED = [
   'downloads',
 ]
 /** The site's pages that open in the app (#2756): the routes of ROUTED the
- * site has too, on verified https links. Plain `path` and `pathPrefix`: an
+ * site has too and two of its QRs, on verified https links. Plain `path` and `pathPrefix`: an
  * older Android ignores `pathAdvancedPattern` and would then take the whole
  * site, /entrar included. */
 const SITE_PATHS = [
@@ -37,6 +37,10 @@ const SITE_PATHS = [
   { path: '/buscar' },
   { path: '/voce' },
   { path: '/amigos' },
+  // The QRs the app opens itself (#3038): Conectar celular and the Link da
+  // Sessão. The TV sign-in and the approvals are confirmed on the site.
+  { path: '/controle' },
+  { path: '/participar' },
 ]
 
 /** The certificate of the key the site signs updates with (#2757), which
