@@ -10,7 +10,9 @@ import { Choice, label } from './access'
 import { body } from './cinema'
 import { EpisodeHistory } from './episode-history'
 import type { TvProfile } from './client'
-import { CreateList, ListEditor } from './list-editor'
+import { ListEditor } from './list-editor'
+import { NewListHead } from './new-list'
+import { NO_LISTS } from './list-card'
 import type { finderClient } from './client'
 import { memberSince, profileCounts } from './personal'
 import {
@@ -24,7 +26,7 @@ import {
 } from './social-parts'
 import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
-import { ListPage, ListRows } from './personal-lists'
+import { ListCards, ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import {
@@ -51,9 +53,9 @@ type Reads = Pick<
 }
 
 /** Histórico or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
- * `create` stands under the title of Listas. */
+ * `newList` is the head of Listas. */
 function ProfilePage({
-  create,
+  newList,
   remove,
   section,
   page,
@@ -62,7 +64,8 @@ function ProfilePage({
   friends,
   back,
 }: {
-  create: ReactNode
+  /** The head of Listas, with its +. */
+  newList: ReactNode
   section: SocialSection
   remove: (episode: string) => Promise<void>
   page: TvProfile
@@ -84,12 +87,20 @@ function ProfilePage({
   return (
     <>
       <BackLink label="Você" onPress={back} />
-      {section !== 'preview' && (
+      {section === 'history' && (
         <>
-          <PageTitle>
-            {section === 'history' ? 'Histórico' : 'Listas'}
-          </PageTitle>
+          <PageTitle>Histórico</PageTitle>
           <Text className={body}>{profile.name}</Text>
+        </>
+      )}
+      {section === 'lists' && (
+        <>
+          {newList}
+          <ListCards
+            lists={page.profile.lists}
+            covers={page.profile.listCovers}
+            open={(list) => open(list.id)}
+          />
         </>
       )}
       {section === 'preview' && (
@@ -102,12 +113,12 @@ function ProfilePage({
           <Favorites favorites={page.profile.favorites} />
         </>
       )}
-      {section !== 'history' && (
+      {section === 'preview' && (
         <>
-          {section === 'preview' ? <SectionTitle>Listas</SectionTitle> : create}
+          <SectionTitle>Listas</SectionTitle>
           <ListRows
             lists={page.profile.lists}
-            owner={section === 'preview' ? profile.name : null}
+            owner={profile.name}
             open={(list) => open(list.id)}
           />
         </>
@@ -160,7 +171,6 @@ export function TvSocial({
   const { value, reload } = useRead(readProfile)
   const [updated, setUpdated] = useState<{ person: string; page: TvProfile }>()
   const [opened, setOpened] = useState<string | null>(null)
-  const [link, setLink] = useState('')
   const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
     () =>
@@ -219,12 +229,23 @@ export function TvSocial({
   return (
     <>
       <ProfilePage
-        create={
-          <CreateList
-            actor={value.profile.profile.name}
+        newList={
+          <NewListHead
+            title="Listas"
+            detail={value.profile.profile.name}
+            television
+            empty={value.profile.lists.length === 0 ? NO_LISTS : undefined}
             create={async (title) =>
               setOpened(await client.createList(person, title))
             }
+            more={(close) => (
+              <SharedLink
+                open={(link) => {
+                  close()
+                  setShared(link)
+                }}
+              />
+            )}
           />
         }
         section={section}
@@ -242,21 +263,32 @@ export function TvSocial({
         friends={friends}
         back={back}
       />
-      {section === 'lists' && (
-        <>
-          <SectionTitle>Lista compartilhada</SectionTitle>
-          <Field
-            title="Link da Lista"
-            television
-            value={link}
-            change={setLink}
-            limit={256}
-          />
-          <Choice onPress={() => setShared(link.trim() || null)}>
-            <Text className={label}>Abrir Lista compartilhada</Text>
-          </Choice>
-        </>
-      )}
+    </>
+  )
+}
+
+/** Under the form of a new Lista: the way to one someone sent her. */
+function SharedLink({ open }: { open: (link: string) => void }) {
+  const [link, setLink] = useState<string | null>(null)
+  if (link === null)
+    return (
+      <Choice quiet onPress={() => setLink('')}>
+        <Text className={label}>Abrir Lista compartilhada</Text>
+      </Choice>
+    )
+  return (
+    <>
+      <SectionTitle>Lista compartilhada</SectionTitle>
+      <Field
+        title="Link da Lista"
+        television
+        value={link}
+        change={setLink}
+        limit={256}
+      />
+      <Choice onPress={() => link.trim() && open(link.trim())}>
+        <Text className={label}>Abrir</Text>
+      </Choice>
     </>
   )
 }

@@ -140,7 +140,7 @@ async function create(
   })
   return done.exitCode === 0
     ? created(done.output.id)
-    : { to: MY_LISTS + '?erro=pedido' }
+    : { to: MY_LISTS + '?erro=falha' }
 }
 function created(listId: string) {
   return { listId, to: listEditorPath(listId) + '?feito=criada' }

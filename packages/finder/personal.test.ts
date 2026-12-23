@@ -2,6 +2,7 @@ import { newList, listVersion, type Edit } from './edits.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { backName } from './page-names.ts'
+import { listDetails } from './list-card.ts'
 import {
   appendPage,
   companyText,
@@ -10,7 +11,6 @@ import {
   feedHeadline,
   feedTarget,
   followWords,
-  listDetails,
   listSaveBody,
   listsWords,
   memberSince,

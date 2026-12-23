@@ -50,6 +50,7 @@ function siteOf(mark?: { rating?: number; watched?: boolean }) {
             ...(await say('Não vi.', { rating: undefined, watched: false })),
             undoMs: 10_000,
           },
+    createList: async () => 'a1b2c3d4e5',
     titleAction: (
       _person: string,
       _film: string,

@@ -11,7 +11,7 @@ import { Choice, label, link, primaryLabel } from './access'
 import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
-import { ListRows, ListScreen, NewList } from './personal-lists'
+import { ListScreen, MyLists } from './personal-lists'
 import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { ImportScreen } from './import-screen'
@@ -180,13 +180,10 @@ function RouteScreen({
       return (
         <>
           <BackLink label={from} onPress={back} />
-          <PageTitle>Listas</PageTitle>
-          <NewList nav={nav} actor={state.profile.profile.name} />
-          <ListRows
-            open={(list) =>
-              nav.go({ kind: 'list', id: list.id, owner: list.owner })
-            }
+          <MyLists
+            nav={nav}
             lists={state.profile.lists}
+            covers={state.profile.listCovers}
           />
         </>
       )

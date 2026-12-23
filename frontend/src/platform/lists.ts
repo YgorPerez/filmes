@@ -317,7 +317,10 @@ export const runListCreate = (
   engine: Engine,
   poster: Pick<Owner, 'person'>,
   title: string,
-  { films = [], operationKey }: { films?: string[]; operationKey?: string } = {},
+  {
+    films = [],
+    operationKey,
+  }: { films?: string[]; operationKey?: string } = {},
 ) =>
   engine.run(
     listCreate({

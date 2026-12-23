@@ -1,14 +1,18 @@
 import { editResult, storageFailed } from './edit-feedback'
 import { listVersion, newList } from './edits'
-import { CreateList, ListEditor } from './list-editor'
+import { ListEditor } from './list-editor'
+import { NewListHead } from './new-list'
+import { CARD_POSTERS, firstFilms, listDetails, NO_LISTS } from './list-card'
+import { Button } from './ui/button'
+import { useViewport } from './viewport-root'
 import { useCallback, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, dangerLabel, label } from './access'
-import { body } from './cinema'
+import { Artwork, body } from './cinema'
 import { cn } from './cn'
 import { ask } from './question'
 import { BackLink, ListRow, PageTitle, ReadingRow } from './page-parts'
-import { listDetails, listSaveBody, listsWords } from './personal'
+import { listSaveBody, listsWords } from './personal'
 import {
   Busy,
   Cover,
@@ -56,16 +60,123 @@ export function ListRows({
   )
 }
 
-export function NewList({ nav, actor }: { nav: SocialNav; actor: string }) {
+/** Her Listas as cards (#2986): one a line on the phone, two on the TV. */
+export function ListCards({
+  lists,
+  covers = {},
+  open,
+}: {
+  lists: readonly ListJsonView[]
+  covers?: Readonly<Record<string, string | null>>
+  open: (list: ListJsonView) => void
+}) {
+  const columns = useViewport().width >= 560 ? 2 : 1
+  const rows = Array.from(
+    { length: Math.ceil(lists.length / columns) },
+    (_, row) => lists.slice(row * columns, (row + 1) * columns),
+  )
   return (
-    <CreateList
-      actor={actor}
-      create={async (title) => {
-        const made = await nav.account.edits(nav.me).save(newList(title))
-        if (editResult(made) && made.listId)
-          nav.go({ kind: 'list', id: made.listId, owner: nav.me })
-      }}
-    />
+    <View className="gap-group">
+      {rows.map((row) => (
+        <View key={row[0]!.id} className="flex-row gap-group">
+          {row.map((list) => (
+            <ListCard
+              key={list.id}
+              list={list}
+              covers={covers}
+              open={() => open(list)}
+            />
+          ))}
+          {row.length < columns && <View className="flex-1" />}
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** The posters of its first films side by side, then its name and how many it
+ * has. The place of a film it does not have yet stays empty. */
+function ListCard({
+  list,
+  covers,
+  open,
+}: {
+  list: ListJsonView
+  covers: Readonly<Record<string, string | null>>
+  open: () => void
+}) {
+  const films = firstFilms(list)
+  const details = listDetails(list)
+  return (
+    <Button
+      size="card"
+      focusable
+      accessibilityLabel={`${list.title}, ${details}`}
+      // The ring's 3px go back to the margin, as a row's do.
+      className="m-[-3px] flex-1 justify-start p-0"
+      onPress={open}
+    >
+      <View className="flex-1 overflow-hidden rounded-[9px] border border-line bg-raised">
+        <View className="flex-row gap-px">
+          {Array.from({ length: CARD_POSTERS }, (_, place) => {
+            const film = films[place]
+            return film ? (
+              <View key={place} className="flex-1">
+                <Artwork
+                  square
+                  film={{
+                    id: film.film,
+                    title: film.title,
+                    poster: covers[film.film] ?? null,
+                  }}
+                  lettering
+                />
+              </View>
+            ) : (
+              <View key={place} className="aspect-[2/3] flex-1 bg-sunken" />
+            )
+          })}
+        </View>
+        <View className="gap-0.5 px-3 py-2.5">
+          <Text className="text-title-s text-fg" numberOfLines={2}>
+            {list.title}
+          </Text>
+          <Text className="text-body-m text-fg-2">{details}</Text>
+        </View>
+      </View>
+    </Button>
+  )
+}
+
+export function MyLists({
+  nav,
+  lists,
+  covers,
+}: {
+  nav: SocialNav
+  lists: readonly ListJsonView[]
+  covers?: Readonly<Record<string, string | null>>
+}) {
+  return (
+    <>
+      <NewListHead
+        title="Listas"
+        television={false}
+        empty={lists.length === 0 ? NO_LISTS : undefined}
+        create={async (title) => {
+          const made = await nav.account.edits(nav.me).save(newList(title))
+          if (editResult(made) && made.listId)
+            nav.go({ kind: 'list', id: made.listId, owner: nav.me })
+        }}
+      />
+      <ListCards
+        lists={lists}
+        covers={covers}
+        open={(list) =>
+          nav.go({ kind: 'list', id: list.id, owner: list.owner })
+        }
+      />
+    </>
   )
 }
 

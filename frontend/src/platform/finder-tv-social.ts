@@ -26,12 +26,7 @@ import {
   reply as json,
   viewRefusal,
 } from './app-reply'
-import {
-  historyPage,
-  listCovers,
-  profilePage,
-  publicList,
-} from './lists'
+import { historyPage, listCovers, profilePage, publicList } from './lists'
 
 /** A paired TV's operation: its Casa token and the body it posted. */
 type Play = (
