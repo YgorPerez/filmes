@@ -53,13 +53,20 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await expect(
       anonymous.getByRole('heading', { level: 1, name: dona.name }),
     ).toBeVisible()
+    // The public watch is a poster of the Diário; what she wrote is on its page.
+    await anonymous.getByRole('link', { name: /^O Farol de Areia/ }).click()
+    await expect(anonymous).toHaveURL(/\/u\/[^/]+\/historico\/[^/]+$/)
     await expect(
       anonymous.getByText('O farol no fim, e a areia.'),
     ).toBeVisible()
-    // The public watch, in the Diário section.
+    await anonymous.goBack()
     await expect(
-      anonymous.getByRole('link', { name: /^O Farol de Areia/ }),
-    ).toHaveAttribute('href', /^\/u\/[^/]+\/historico\/[^/]+$/)
+      anonymous.getByRole('heading', { level: 1, name: dona.name }),
+    ).toBeVisible()
+    // One poster, the public one: nothing of what she kept to herself.
+    await expect(
+      anonymous.getByRole('region', { name: 'Diário' }).getByRole('listitem'),
+    ).toHaveCount(1)
     await expect(anonymous.getByText(/dormi no meio/)).toHaveCount(0)
     await expect(anonymous.getByRole('link', { name: 'Entrar' })).toBeVisible()
     await expect(
@@ -111,7 +118,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await page.getByRole('link', { name: 'Ver meu Perfil' }).click()
     await expect(page).toHaveURL(new RegExp(`/u/${dona.slug}$`))
     await expect(page.getByText(/só você vê esta página/)).toBeVisible()
-    await expect(page.getByText(/dormi no meio/)).toBeVisible()
+    await expect(page.getByRole('link', { name: /, só você$/ })).toBeVisible()
     await snap(page, info, 'profile-own-closed')
   } finally {
     await visitor.close()
