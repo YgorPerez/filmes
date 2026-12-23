@@ -113,11 +113,12 @@ function nativeFrame(said: string): StackFrame | undefined {
   }
 }
 
-export function sourceMaps(folders: readonly string[], secret?: string) {
-  // The same failure comes again and again, and a map is slow to read.
-  const known = new Map<string, StackFrame>()
+/** Finds our line in the maps of `folders`. One for each stack: the app's map
+ * is its whole JavaScript, read once for all the lines and then let go. */
+function lineFinder(folders: readonly string[], secret?: string) {
+  const opened = new Map<string, Opened>()
 
-  function read(name: string, opened: Map<string, Opened>) {
+  function read(name: string) {
     const already = opened.get(name)
     if (already) return already
     const file = folders
@@ -134,39 +135,38 @@ export function sourceMaps(folders: readonly string[], secret?: string) {
     }
   }
 
-  function find(
-    file: string,
-    line: number,
-    column: number,
-    opened: Map<string, Opened>,
-  ): StackFrame {
-    const built = read(file, opened)
+  function find(file: string, line: number, column: number): StackFrame {
+    const built = read(file)
     const origin = built?.map.findOrigin(line, column)
     if (!origin || !('fileName' in origin)) return { file, line, column }
     const { fileName, lineNumber, columnNumber } = origin
     // The server is built twice: its map leads to the first build's file.
-    if (isBuilt(fileName))
-      return find(fileName, lineNumber, columnNumber, opened)
+    if (isBuilt(fileName)) return find(fileName, lineNumber, columnNumber)
     const name = built!.functions[fileName]?.findLast(
       ([, from, to]) => from <= lineNumber && lineNumber <= to,
     )?.[0]
     return { file: fileName, line: lineNumber, ...(name && { name }) }
   }
 
+  return find
+}
+
+export function sourceMaps(folders: readonly string[], secret?: string) {
+  // The same failure comes again and again, and a map is slow to read.
+  const known = new Map<string, StackFrame>()
+
   /** The frames of ours that `stack` says, each as `file.js:line:column`, or,
    * from the `app`, as its native side says it. */
   return (stack: unknown, app = false): StackFrame[] => {
     if (!Array.isArray(stack)) return []
-    // The app's map is its whole JavaScript: read once for all the lines.
-    const opened = new Map<string, Opened>()
+    const find = lineFinder(folders, secret)
     return stack.slice(0, 12).flatMap((given: unknown) => {
       const said = String(given)
       const native = app && nativeFrame(said)
       if (native) return [native]
       const [, file, line, column] = FRAME.exec(said) ?? []
       if (!file) return []
-      const frame =
-        known.get(said) ?? find(file, Number(line), Number(column), opened)
+      const frame = known.get(said) ?? find(file, Number(line), Number(column))
       if (known.size > 1000) known.clear()
       // The map of an APK may come after its first report.
       if (frame.column === undefined) known.set(said, frame)
