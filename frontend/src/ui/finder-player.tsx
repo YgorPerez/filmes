@@ -54,6 +54,7 @@ import {
   PlayIcon,
   SeekIcon,
   SpeechIcon,
+  CaptionsOnIcon,
   SpeedIcon,
   SpinnerIcon,
   VolumeHighIcon,
@@ -178,7 +179,13 @@ export type FinderPlayerProps = {
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
-type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
+type PanelKind =
+  | 'episodes'
+  | 'voice'
+  | 'subtitles'
+  | 'details'
+  | 'options'
+  | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
@@ -644,7 +651,7 @@ function useAudioGroup(
   const file = fileAudio(audio, listed, embedded, section, current)
   const alternatives = audioAlternatives(source, player, others)
   return {
-    label: 'Áudio',
+    label: voiceLabel,
     error:
       player.selectedSource && player.failure
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
@@ -730,7 +737,7 @@ function useSubtitleGroup(
     folded: entry.value !== selected && !preferred.has(entry),
   }))
   return {
-    label: 'Legendas',
+    label: subtitlesLabel,
     value: selected,
     choices: choices.length
       ? [{ value: off, label: 'Sem legendas' }, ...choices]
@@ -772,9 +779,11 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
-const [nextLabel, episodesLabel, tracksLabel, optionsLabel] = PLAYER_BAR_ACTIONS
+const [nextLabel, episodesLabel, voiceLabel, subtitlesLabel, optionsLabel] =
+  PLAYER_BAR_ACTIONS
 const PANEL_TITLES = {
-  tracks: tracksLabel,
+  voice: voiceLabel,
+  subtitles: subtitlesLabel,
   details: 'Detalhes',
   speed: optionRowLabel('speed'),
 } as const
@@ -937,12 +946,19 @@ function Panel(props: PanelProps) {
   return (
     <PlayerPanel
       title={PANEL_TITLES[kind]}
-      groups={{ tracks, speed: [speed], details: [] }[kind]}
+      groups={
+        {
+          voice: tracks.slice(0, 1),
+          subtitles: tracks.slice(1),
+          speed: [speed],
+          details: [],
+        }[kind]
+      }
       busy={player.pending && !player.selectedSource}
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     >
-      {kind === 'tracks' && player.vlc && (
+      {kind === 'voice' && player.vlc && (
         <VlcOptions
           options={player.vlc}
           app={player.preferredInApp}
@@ -1073,7 +1089,7 @@ function panelFooter(
   { kind, player, video, source, details, episode }: PanelProps,
   tracks: PanelGroup[],
 ) {
-  if (kind === 'tracks' && player.pending && player.selectedSource)
+  if (kind === 'voice' && player.pending && player.selectedSource)
     return (
       <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-raised px-4 py-3">
         <span role="status">{player.recovering}</span>
@@ -1095,11 +1111,11 @@ function panelFooter(
         </button>
       </div>
     )
-  if (kind === 'tracks') {
+  if (kind === 'subtitles') {
     const subtitles = tracks[1]!
     if (!subtitles.choices.length) return null
     return (
-      <TracksFooter player={player} video={video} chosen={subtitles.value} />
+      <SubtitlesFooter player={player} video={video} chosen={subtitles.value} />
     )
   }
   if (kind === 'details')
@@ -1113,7 +1129,7 @@ function panelFooter(
   return null
 }
 
-/** Áudio and Legendas, each switch told in a notice (#2097). An audio that
+/** Voz and Legenda, each switch told in a notice (#2097). An audio that
  * is another source's is told when that source plays. */
 function told(
   groups: PanelGroup[],
@@ -1183,8 +1199,8 @@ function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
   )
 }
 
-/** The source, audio and subtitle in play, named as Opções › Fonte and Áudio
- * e legendas name them. Without the browser's audio tracks, the audio is what
+/** The source, audio and subtitle in play, named as Opções › Fonte, Voz
+ * and Legenda name them. Without the browser's audio tracks, the audio is what
  * the source says it carries. */
 function playingFacts(
   source: Source,
@@ -1204,11 +1220,11 @@ function playingFacts(
       ],
     },
     {
-      label: 'Áudio',
+      label: voiceLabel,
       value: chosen(audio) ?? playing.audio ?? audioTrackLabel({ position: 1 }),
     },
     {
-      label: 'Legenda',
+      label: subtitlesLabel,
       value: subtitle?.label ?? 'Sem legendas',
       notes: [
         subtitle?.note,
@@ -1218,9 +1234,9 @@ function playingFacts(
   ]
 }
 
-/** Under the audio and subtitles: the automatic sync of the chosen subtitle,
+/** Under the subtitles: the automatic sync of the chosen subtitle,
  * when the server aligned it (#2048), and the delay on top. */
-function TracksFooter({
+function SubtitlesFooter({
   player,
   video,
   chosen,
@@ -1537,7 +1553,7 @@ function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
         <Transport />
         <Volume />
       </div>
-      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:text-center">
+      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:px-2 pointer-fine:@lg:text-center">
         {title}
       </p>
       <div className="flex items-center justify-end gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
@@ -1580,7 +1596,8 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
         </button>
       )}
       {episodes && panelButton('episodes', episodesLabel, <Icon name="list" />)}
-      {panelButton('tracks', tracksLabel, <SpeechIcon />)}
+      {panelButton('voice', voiceLabel, <SpeechIcon />)}
+      {panelButton('subtitles', subtitlesLabel, <CaptionsOnIcon />)}
       {/* With a mouse, as the volume: one click to Velocidade. On a touch
             screen and on a TV it is only in Opções (#2098). */}
       <span className="hidden pointer-fine:@lg:contents">

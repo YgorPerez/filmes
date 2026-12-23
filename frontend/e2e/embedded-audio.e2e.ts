@@ -101,10 +101,10 @@ async function pauseAt(video: Locator, time: number, subtitle: boolean) {
 }
 
 async function audioGroup(page: Page) {
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
   if (!(await panel.isVisible()))
-    await page.getByRole('button', { name: 'Áudio e legendas' }).click()
-  return panel.getByRole('group', { name: 'Áudio' })
+    await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  return panel.getByRole('group', { name: 'Voz', exact: true })
 }
 
 /** Listens to the element from here on: an analyser behind it, its louder

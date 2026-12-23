@@ -455,8 +455,8 @@ async function browserRss(page: Page) {
 /** Picks the German track the browser does not list: the player reads it
  * from the file and plays it through its own buffer. */
 async function chooseGerman(page: Page, video: Locator) {
-  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
   const began = Date.now()
   await panel.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
   await expect(video).toHaveAttribute('src', /^blob:/)
@@ -701,13 +701,13 @@ test('a seek while the connection is down plays the chosen track at her seek onc
     await expectMarks(page, 'ger')
 
     // Longer than the stall watch, its requests held meanwhile: the
-    // player's recovery gives the file its own audio, the Áudio panel says
+    // player's recovery gives the file its own audio, the Voz panel says
     // why, and the file plays on once the connection is back.
     await seekWhileDropped(video, clip, { ms: 20_000, time: 21.5, hold: true })
-    await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+    await page.getByRole('button', { name: 'Voz', exact: true }).click()
     const audio = page
-      .getByRole('dialog', { name: 'Áudio e legendas' })
-      .getByRole('group', { name: 'Áudio' })
+      .getByRole('dialog', { name: 'Voz', exact: true })
+      .getByRole('group', { name: 'Voz', exact: true })
     await expect(audio.getByRole('alert')).toContainText(
       'A faixa escolhida parou de carregar.',
       { timeout: 30_000 },
