@@ -14,15 +14,8 @@ import { dateTime, shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { Screen } from './ds/page-head'
 import { Item, Items, Meta, Section } from './person-parts'
-import {
-  browserOf,
-  Facts,
-  FileFacts,
-  OPERATIONS,
-  Steps,
-  whatFacts,
-  whereFacts,
-} from './report-facts'
+import { Facts, FileFacts, Steps } from './report-facts'
+import { browserOf, OPERATIONS, whatFacts, whereFacts } from './report-values'
 
 // The Falhas on Operações (#2927), one of them, at `/operacoes/falhas/<n>`, and one of its Relatórios (#2924), at `/operacoes/relatorios/<n>`.
 

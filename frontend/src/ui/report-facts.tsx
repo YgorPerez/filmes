@@ -1,24 +1,8 @@
 import type { FailureReport } from '@filmes/engine'
-import type { ReactNode } from 'react'
+import { joined, type Fact } from './report-values'
 
 // What a Relatório de falha says, as names and values: an admin reads it in Operações (`failure-report-screen.tsx`),
 // and whoever sends one sees the same before it leaves (`report-problem.tsx`, #2928).
-
-type Fact = readonly [name: string, value: ReactNode]
-
-export const OPERATIONS = { playback: 'Reprodução', page: 'Página' }
-
-const joined = (parts: readonly (string | number | null | undefined)[]) =>
-  parts.filter((p) => p !== undefined && p !== null && p !== '').join(' ')
-
-export const browserOf = ({ device = {} }: Pick<FailureReport, 'device'>) =>
-  joined([device.browser, device.browserVersion])
-
-/** "1:02:05", from seconds. */
-const clock = (seconds: number) =>
-  [seconds / 3600, (seconds / 60) % 60, seconds % 60]
-    .map((part) => String(Math.floor(part)).padStart(2, '0'))
-    .join(':')
 
 /** Names and values, the ones the report does not say left out. */
 export function Facts({ facts }: { facts: readonly Fact[] }) {
@@ -103,30 +87,3 @@ export function Steps({
     </ol>
   )
 }
-
-/** What was being done, and why it failed. */
-export const whatFacts = (report: FailureReport): readonly Fact[] => [
-  ['O quê', OPERATIONS[report.operation]],
-  ['Página', report.page],
-  ['Código', report.code],
-  ['HTTP', report.status || undefined],
-  [
-    'Posição',
-    report.position === undefined ? undefined : clock(report.position),
-  ],
-  ['Áudio', report.audio],
-  ['Legenda', report.subtitle === 'off' ? 'desligada' : report.subtitle],
-]
-
-/** The version and the browser or device. */
-export const whereFacts = ({
-  version,
-  device = {},
-}: FailureReport): readonly Fact[] => [
-  ['Versão', version],
-  ['Navegador', browserOf({ device })],
-  ['Motor', device.engine],
-  ['Sistema', joined([device.system, device.systemVersion])],
-  ['Aparelho', device.kind],
-  ['Rede', device.network],
-]

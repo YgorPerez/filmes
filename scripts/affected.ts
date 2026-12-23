@@ -107,7 +107,7 @@ const ALL_E2E = [
  * must appear here; `scripts/affected.test.ts` fails if any spec is unmapped. */
 export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [
-    /failure|falhas|report-(?:problem|facts)|outside-shell|playback-trace|web-player|operacoes/,
+    /failure|falhas|report-(?:button|facts|problem|values)|outside-shell|playback-trace|web-player|operacoes/,
     ['failure-reports.e2e.ts'],
   ],
   [/account-delet|excluir-conta/, ['account-delete.e2e.ts']],

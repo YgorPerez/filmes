@@ -69,8 +69,10 @@ test('a play that fails is a failure in Operações, with its report: Conta, tit
 
   await page.goto('/operacoes#falhas')
   const failures = section(page, 'Falhas')
-  const failed = failures.getByRole('listitem').first()
-  await expect(failed).toContainText('media_error_4')
+  const failed = failures
+    .getByRole('listitem')
+    .filter({ hasText: 'media_error_4' })
+    .first()
   await expect(failed).toContainText('Nova')
   await expect(failed).toContainText('1 Conta em 30 dias')
   await expect(failed).not.toContainText('Bruno')
@@ -235,10 +237,9 @@ test('with the switch off, she sends a page’s problem with a text and an image
 test('from the player’s Opções a problem goes with the file and the last steps, and typing does not reach the player @layout', async ({
   page,
 }, info) => {
-  // A Conta of her own: a play leaves the film started for the next test.
-  const name = ownName('Relato')
-  await page.goto('/entrar')
-  await googleLogin(page, `${name.toLowerCase().replace(' ', '.')}@example.org`)
+  await loginAsBruno(page)
+  // The film stays unstarted for the tests after this one.
+  await page.route('**/api/tv/posicao', (route) => route.abort())
   await page.route('**/api/tv/resolver', (route) =>
     route.fulfill({
       json: {
@@ -297,7 +298,7 @@ test('from the player’s Opções a problem goes with the file and the last ste
   )
   await sheet.getByRole('button', { name: 'Enviar' }).click()
   expect((await sent).postDataJSON()).toMatchObject({
-    watchers: [expect.any(String)],
+    watchers: ['bruno'],
     text: 'fim da legenda some k',
     report: {
       operation: 'playback',

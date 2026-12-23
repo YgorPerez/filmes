@@ -1,5 +1,6 @@
 import { Button, FormButton, AppLink, BusyLabel } from './ds/button'
-import { REPORT, ReportProblem } from './outside-shell'
+import { SHELL } from './came-from'
+import { ReportProblem } from './report-button'
 import {
   type ReactNode,
   useEffect,
@@ -930,7 +931,7 @@ export function SiteFooter({
         </p>
         {still ? (
           <AppLink href={CREDITS_PATH + REPORT_SPOT} className={FOOTER_LINK}>
-            {REPORT}
+            {SHELL.report}
           </AppLink>
         ) : (
           <ReportProblem

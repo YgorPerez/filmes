@@ -1,10 +1,11 @@
 import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './ds/cx'
-import { useState, type ReactNode, type ComponentProps } from 'react'
+import { type ReactNode, type ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
 import { Page } from './lost-page'
+import { ReportProblem } from './report-button'
 import { SHELL, goesBack, plainClick } from './came-from'
 import { Link, useRouter } from '@tanstack/react-router'
 
@@ -148,52 +149,6 @@ export function NotFound({
 // page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (AGENTS.md, "Peso do JavaScript").
 
 const TARGET = 'conteudo'
-
-/** "Relatar problema" (#2928): the last thing of every page's frame, and in
- * the player's Opções. Its sheet (`report-problem.tsx`) loads when pressed.
- * Every page loads this one: not compiled, it is half the size, and it draws
- * a button. */
-export function ReportProblem({
-  className = 'mx-auto mt-auto min-h-11 px-4 font-ui text-caption text-fg-2 underline underline-offset-3 hover:text-fg',
-  onPress,
-  children = REPORT,
-  ...who
-}: {
-  className?: string
-  onPress?: () => void
-  children?: ReactNode
-  watchers?: readonly string[]
-  child?: boolean
-}) {
-  'use no memo'
-  const [sheet, setSheet] = useState<ReactNode>()
-  const open = () => {
-    onPress?.()
-    void loadSheet().then(
-      ({ ReportSheet }) =>
-        setSheet(
-          <ReportSheet
-            watchers={[]}
-            {...who}
-            onClose={() => setSheet(undefined)}
-          />,
-        ),
-      // Offline, or a page of before a deploy.
-      () =>
-        setSheet(<span role="alert">Sem conexão. Recarregue a página.</span>),
-    )
-  }
-  return (
-    <>
-      <button type="button" data-report="" className={className} onClick={open}>
-        {children}
-      </button>
-      {sheet}
-    </>
-  )
-}
-const loadSheet = () => import('./report-problem')
-export const REPORT = 'Relatar problema'
 
 /** The link, out of sight until the keyboard reaches it. */
 export function SkipLink() {

@@ -4,13 +4,8 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
-import {
-  NotFound,
-  OutsideShell,
-  ReportProblem,
-  SkipLink,
-  SkipTarget,
-} from './outside-shell'
+import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
+import { ReportProblem } from './report-button'
 import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
 

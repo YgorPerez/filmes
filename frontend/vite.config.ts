@@ -298,7 +298,7 @@ export default defineConfig({
                 // (#2928): read only once something failed or she pressed the button.
                 {
                   name: 'failure-reports',
-                  test: /\/ui\/report-(?:problem|facts)\.tsx$|\/finder\/web-failure-report\.ts$/,
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/web-failure-report\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

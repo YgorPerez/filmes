@@ -13,15 +13,17 @@ import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
 import SheetDialog from './ds/sheet-dialog'
-import { REPORT } from './outside-shell'
-import { Facts, FileFacts, Steps, whatFacts, whereFacts } from './report-facts'
+import { SHELL } from './came-from'
+import type { ReportSheetProps } from './report-button'
+import { Facts, FileFacts, Steps } from './report-facts'
+import { whatFacts, whereFacts } from './report-values'
 
-// The sheet of "Relatar problema" (#2928), which its button (`ReportProblem`, `outside-shell.tsx`) loads when pressed.
+// The sheet of "Relatar problema" (#2928), which its button (`ReportProblem`, `report-button.tsx`) loads when pressed.
 // It shows what goes, as it was at that moment, and sends it only when she says so. The switch of the automatic
 // reports does not hold it. On a Perfil infantil, which only the server knows, it takes no text and no image.
 
 const COPY = {
-  title: REPORT,
+  title: SHELL.report,
   lead: 'Mande o que está acontecendo agora, para a gente repetir e consertar.',
   text: 'O que aconteceu?',
   textHint: 'Se quiser. Não escreva senha nem chave.',
@@ -44,9 +46,15 @@ const COPY = {
 
 /** What is happening now: the play, or the page. The address stays: it may
  * carry a name or a key. */
-function happening(page: string | undefined) {
+function happening(route: string | undefined) {
   const play = playingNow()
   if (play) return play
+  const page =
+    // The link of `/entrar`, which has no script to open this there.
+    location.hash === REPORT_SPOT
+      ? '/entrar'
+      : // An index route ends in a slash: `/filme/$id/`.
+        route?.replace(/(?<=.)\/$/, '')
   const failure = { operation: 'page' as const, code: 'reported', page }
   // Nothing about a file of her own leaves, its title included.
   if (play === null) return [failure, []] as const
@@ -91,16 +99,13 @@ function useOwnKeys(box: RefObject<HTMLDivElement | null>) {
   }, [box])
 }
 
-function useReport(who: readonly string[]) {
+function useReport(
+  who: readonly string[],
+  hers: { text?: string; image?: string },
+) {
   const router = useRouter({ warn: false })
   const [{ watchers, report }] = useState(() => {
-    const [failure, playing] = happening(
-      // The link of `/entrar`, which has no script to open this there.
-      location.hash === REPORT_SPOT
-        ? '/entrar'
-        : // An index route ends in a slash: `/filme/$id/`.
-          router?.state.matches.at(-1)?.routeId.replace(/(?<=.)\/$/, ''),
-    )
+    const [failure, playing] = happening(router?.state.matches.at(-1)?.routeId)
     return {
       watchers: playing.length > 0 ? playing : who,
       report: siteReport(
@@ -116,10 +121,10 @@ function useReport(who: readonly string[]) {
   useEffect(() => {
     takesWords(watchers).then(setWords, () => setWords(false))
   }, [watchers])
-  const send = async (text: string, image: string | undefined) => {
+  const send = async () => {
     setState('sending')
     setProblem(undefined)
-    const said = words ? { text: text.trim() || undefined, image } : {}
+    const said = words ? hers : {}
     const status = await sendByButton({ watchers, report, ...said })
     setState(status === 204 ? 'sent' : 'open')
     if (status !== 204) setProblem(status === 429 ? COPY.busy : COPY.failed)
@@ -131,16 +136,13 @@ export function ReportSheet({
   watchers,
   child = false,
   onClose,
-}: {
-  /** The profiles in use on a Casa's browser. */
-  watchers: readonly string[]
-  /** A child chosen on a Session's link, whom the server cannot tell. */
-  child?: boolean
-  onClose: () => void
-}) {
-  const { report, words, state, problem, send } = useReport(watchers)
+}: ReportSheetProps) {
   const [text, setText] = useState('')
   const [image, setImage] = useState<string>()
+  const { report, words, state, problem, send } = useReport(
+    watchers,
+    child ? {} : { text: text.trim() || undefined, image },
+  )
   const box = useRef<HTMLDivElement>(null)
   useOwnKeys(box)
   const sent = state === 'sent'
@@ -160,9 +162,7 @@ export function ReportSheet({
             <Button
               size="lg"
               disabled={words === undefined || state === 'sending'}
-              onClick={() =>
-                void send(writes ? text : '', writes ? image : undefined)
-              }
+              onClick={() => void send()}
             >
               {state === 'sending' ? COPY.sending : COPY.send}
             </Button>
