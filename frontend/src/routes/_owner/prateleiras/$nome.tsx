@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useListPages } from '#/ui/social-queries'
 import { shelfQuery } from '#/ui/my-taste-queries'
+import { homeSends } from '#/ui/last-shelves'
 import { ShelfScreen, ShelfSkeleton, UnknownShelf } from '#/ui/shelf-page'
 
 // A shelf's own page (#1479): "Ver todos" of a Hoje row, every film the
@@ -25,6 +26,7 @@ export const Route = createFileRoute('/_owner/prateleiras/$nome')({
 
 function ShelfRoute() {
   const { nome } = Route.useParams()
+  const { owner, queryClient } = Route.useRouteContext()
   const list = useListPages(shelfQuery(nome))
   const read = list.pages.flatMap((page) =>
     page === null || page === 'unknown' ? [] : [page],
@@ -40,6 +42,7 @@ function ShelfRoute() {
         next: read.at(-1)?.next ?? null,
       }}
       more={list}
+      sends={homeSends(queryClient, owner.person)}
     />
   )
 }

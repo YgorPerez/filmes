@@ -8,6 +8,7 @@ import {
   type TrailerDevice,
 } from '@filmes/finder/home'
 import { useEffect, useRef, type ReactNode } from 'react'
+import type { CardMarks } from '../card-marks'
 import { FinderHero, HeroActions } from './finder-hero'
 import { FinderCard } from './finder-card'
 import { CardMenu } from './card-menu'
@@ -72,13 +73,59 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
+/** A card of a row, under its sheet. */
+function RowCard({
+  film: given,
+  row,
+  index,
+  priority,
+  href,
+  marks,
+}: {
+  film: HomeFilm
+  row: string
+  index: number
+  priority: boolean
+  marks?: CardMarks
+  href: (id: string) => string
+}) {
+  const film = marks?.film(given) ?? given
+  const play = cardActions(film, row).primary === 'play'
+  const details = href(film.id)
+  const playback = details + '&continuar=sim'
+  return (
+    <CardMenu
+      href={details}
+      playHref={playback}
+      film={film}
+      row={row}
+      marks={marks?.menu(given)}
+    >
+      <a
+        data-reload
+        href={play ? playback : details}
+        data-home-row={index}
+        aria-label={cardLabel(film) + (play ? ', continuar assistindo' : '')}
+        className={cx(
+          'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+          HERO_FOCUS,
+        )}
+      >
+        <FinderCard menu film={film} priority={priority} />
+      </a>
+    </CardMenu>
+  )
+}
+
 function FinderRow({
   row,
   index,
   href,
+  marks,
 }: {
   row: HomeRow<HomeFilm>
   index: number
+  marks?: CardMarks
   href: (id: string) => string
 }) {
   const id = 'finder-row-' + row.key
@@ -91,43 +138,22 @@ function FinderRow({
         {row.title}
       </h2>
       <ol className="flex snap-x snap-mandatory scroll-px-gutter gap-group overflow-x-auto px-gutter -my-2 py-2 [scrollbar-width:none] min-[900px]:scroll-px-gutter-wide min-[900px]:px-gutter-wide">
-        {row.films.map((film, column) => {
-          const play = cardActions(film, row.key).primary === 'play'
-          const details = href(film.id)
-          const playback = details + '&continuar=sim'
-          return (
-            <li
-              key={film.id}
-              className="relative shrink-0 snap-start"
-              style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
-            >
-              <a
-                data-reload
-                href={play ? playback : details}
-                data-home-row={index}
-                aria-label={
-                  cardLabel(film) + (play ? ', continuar assistindo' : '')
-                }
-                className={cx(
-                  'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-                  HERO_FOCUS,
-                )}
-              >
-                <FinderCard
-                  menu
-                  film={film}
-                  priority={index < 2 && column < 6}
-                />
-              </a>
-              <CardMenu
-                href={details}
-                playHref={playback}
-                film={film}
-                row={row.key}
-              />
-            </li>
-          )
-        })}
+        {row.films.map((film, column) => (
+          <li
+            key={film.id}
+            className="shrink-0 snap-start"
+            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
+          >
+            <RowCard
+              film={film}
+              row={row.key}
+              index={index}
+              priority={index < 2 && column < 6}
+              href={href}
+              marks={marks}
+            />
+          </li>
+        ))}
       </ol>
     </section>
   )
@@ -202,6 +228,8 @@ type FinderHomeProps = {
   /** What an empty home says. */
   empty: ReactNode
   trailerDevice?: TrailerDevice
+  /** What the one who chooses says of the cards (#2968). */
+  marks?: CardMarks
 }
 
 /** Where the hero's button goes: it plays at once, or a series she has not
@@ -215,7 +243,7 @@ function HomeLead({
   href,
   empty,
   trailerDevice,
-}: Omit<FinderHomeProps, 'heading'>) {
+}: Omit<FinderHomeProps, 'heading' | 'marks'>) {
   const feature = homeFeature(rows, attendees)
   const first = rows.find((row) => row.key === 'grupo')?.films[0]
   return feature?.kind === 'session' ? (
@@ -255,6 +283,7 @@ export function FinderHome({
   heading,
   empty,
   trailerDevice,
+  marks,
 }: FinderHomeProps) {
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -290,7 +319,13 @@ export function FinderHome({
         </a>
       </div>
       {rows.map((row, index) => (
-        <FinderRow key={row.key} row={row} index={index} href={href} />
+        <FinderRow
+          key={row.key}
+          row={row}
+          index={index}
+          href={href}
+          marks={marks}
+        />
       ))}
     </div>
   )

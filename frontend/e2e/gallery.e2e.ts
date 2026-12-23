@@ -47,8 +47,8 @@ const posters = (page: Page) =>
     .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
     .getByRole('listitem')
 
-/** A poster's ⋯ menu (#2718): Já vi, Quero ver and the Indicação live
- * there, as on Início. Before the page hydrates, the button does nothing. */
+/** A poster's ⋯ sheet (#2968): Já vi, her stars, Minha lista and the
+ * Indicação live there, as on Início. Before the page hydrates, the button does nothing. */
 async function cardMenu(page: Page, poster: Locator) {
   const menu = page
     .getByRole('dialog')
@@ -736,11 +736,11 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)
 })
 
-// The poster's Já vi (#562): a Dono of this test alone (each project has
+// The stars of the poster's sheet (#562, #2968): a Dono of this test alone (each project has
 // its own, as they share the server) rates a film she has not seen 8 from
 // the grid. The poster wears the stamp, Meu gosto lists the Nota, and with
 // "Não vi" on, the film leaves the grid on reload.
-test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
+test('a poster’s stars write a Nota of 8 and stamp the poster', async ({
   page,
 }, info) => {
   const email = `gal-${info.project.name}@example.org`
@@ -752,13 +752,8 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const title = label.replace(/ \(\d{4}\).*$/, '')
-  await (
-    await cardMenu(page, poster)
-  )
-    .getByRole('button', { name: /^Já vi/ })
-    .click()
-  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
-  await page
+  const menu = await cardMenu(page, poster)
+  await menu
     .getByRole('button', { name: '4 de 5 estrelas', exact: true })
     .click()
   // The write is a commit to filmes-dados: slow on a busy machine.
@@ -768,9 +763,8 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
     timeout: 15_000,
   })
   await snap(page, info, 'galeria-ja-vi')
-  const undo = (await cardMenu(page, poster)).getByRole('button', {
-    name: 'Desfazer',
-  })
+  // The sheet is still open, and takes back what she has just said.
+  const undo = menu.getByRole('button', { name: 'Desfazer' })
   await expect(undo).toBeVisible()
   await page.context().setOffline(true)
   await undo.click()
@@ -796,7 +790,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
 // Filmes / Séries (#531): a Dono of this test alone switches to the Séries
 // de TV, which are the fixture's four, and rates Vila Serena 9 from its
 // poster: a Nota of the show, on Meu gosto like a film's.
-test('the Séries list the fixture’s shows, and a poster’s Já vi writes a show Nota', async ({
+test('the Séries list the fixture’s shows, and a poster’s stars write a show Nota', async ({
   page,
 }, info) => {
   const email = `gal-series-${info.project.name}@example.org`
@@ -821,10 +815,6 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   await (
     await cardMenu(page, vila)
   )
-    .getByRole('button', { name: /^Já vi/ })
-    .click()
-  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
-  await page
     .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
     .click()
   // The write is a commit to filmes-dados: slow on a busy machine.
@@ -880,10 +870,10 @@ test('Todos mixes films and séries, each poster opens its own page, and Anime p
   ).toHaveAttribute('href', '/filme/tt9271301')
 })
 
-// "Quero ver" (#566): a Dono of this test alone puts the first film of the
-// grid on her Lista do Finder from the poster's bookmark (#1043); "Na minha
+// "Minha lista" (#566, #2968): a Dono of this test alone puts the first film of the
+// grid on her Lista do Finder from the poster's sheet; "Na minha
 // lista" shows it; taking it off, it leaves that filter.
-test('“Quero ver” puts a film on her list and takes it off', async ({
+test('“Minha lista” puts a film on her list and takes it off', async ({
   page,
 }, info) => {
   const email = `lia-${info.project.name}@example.org`
@@ -895,21 +885,21 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const toggle = (await cardMenu(page, poster)).getByRole('button', {
-    name: 'Quero ver',
+    name: 'Minha lista',
   })
   await toggle.click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
     timeout: 15_000,
   })
-  await snap(page, info, 'galeria-quero-ver')
+  await snap(page, info, 'galeria-minha-lista')
 
   await page.goto('/explorar?lista=sim')
   await expect(posters(page)).toHaveCount(1)
   const listed = posters(page).first()
   await expect(listed.getByRole('link', { name: label })).toBeVisible()
   const off = (await cardMenu(page, listed)).getByRole('button', {
-    name: 'Quero ver',
+    name: 'Minha lista',
   })
   await off.click()
   await expect(off).toHaveAttribute('aria-pressed', 'false', {
@@ -1040,9 +1030,8 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
     await (
       await cardMenu(tab, posters(tab).first())
     )
-      .getByRole('button', { name: /^Já vi/ })
-      .click()
-    await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
+      .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+      .waitFor()
   }
   await context.setOffline(true)
   await Promise.all([

@@ -5,7 +5,11 @@ import {
   type Engine,
   type Outcome,
 } from '@filmes/engine'
-import type { CardPrediction, TitleCard } from '@filmes/finder/title-card'
+import type {
+  CardPrediction,
+  SeenMark,
+  TitleCard,
+} from '@filmes/finder/title-card'
 import { playbackFractions } from './playback-fractions'
 
 // The title card's view model (#2151, ADR 0017): the one place the server
@@ -19,6 +23,9 @@ const NO_PROGRESS: Readonly<Record<string, number>> = {}
 /** The lists a visitor's titles are on: none. */
 const NO_LISTS: Readonly<Record<string, string>> = {}
 
+/** A visitor's Já vi of the titles: none. */
+const NO_MARKS: Readonly<Record<string, SeenMark>> = {}
+
 /** Which list of hers each title is on, in one read (#2841); none when the
  * engine refused, as with her Já vi. */
 async function listsOf(engine: Engine, person: string, films: string[]) {
@@ -26,6 +33,18 @@ async function listsOf(engine: Engine, person: string, films: string[]) {
     owner: person,
   })
   return lists.exitCode === 0 ? lists.output : NO_LISTS
+}
+
+/** Her Já vi of each title; none when the engine refused. */
+async function seenOf(
+  engine: Engine,
+  person: string,
+  films: string[],
+): Promise<Readonly<Record<string, SeenMark>>> {
+  const seen = await engine.run(personSeenOf({ person, films }), {
+    owner: person,
+  })
+  return seen.exitCode === 0 ? seen.output : {}
 }
 
 /** The Catálogo's facts of a card, without the poster. */
@@ -62,16 +81,13 @@ export async function titleCards(
 ): Promise<TitleCard[]> {
   const ids = [...new Set(titles.map((title) => title.id))]
   const owner = person === null ? {} : { owner: person }
-  const [tiles, seen, lists, fractions] = await Promise.all([
+  const [tiles, marks, lists, fractions] = await Promise.all([
     engine.run(filmTileMeta(ids), owner),
-    person === null
-      ? null
-      : engine.run(personSeenOf({ person, films: ids }), owner),
+    person === null ? NO_MARKS : seenOf(engine, person, ids),
     person === null ? NO_LISTS : listsOf(engine, person, ids),
     person === null ? NO_PROGRESS : playbackFractions(engine, person, ids),
   ])
   if (tiles.exitCode !== 0) log?.(tiles)
-  const marks = seen?.exitCode === 0 ? seen.output : {}
   const tileOf = new Map(
     tiles.exitCode === 0 ? tiles.output.map((tile) => [tile.id, tile]) : [],
   )
@@ -120,18 +136,22 @@ export async function withTitleCards<F extends { id: string }>(
   return films.map((film) => ({ ...film, ...cardOf.get(film.id) }))
 }
 
-/** `films` with the list of hers each is on and nothing else of the card:
- * for the rows that keep their own facts, Continuar assistindo and the
- * group's Recomendação (#2841). */
-export async function withLists<F extends { id: string }>(
+/** `films` with her Já vi and the list of hers each is on, and nothing else
+ * of the card: for the rows that keep their own facts, Continuar assistindo
+ * and the group's Recomendação (#2841), whose menu marks them too (#2968). */
+export async function withMarks<F extends { id: string }>(
   engine: Engine,
   person: string,
   films: readonly F[],
-): Promise<(F & Pick<TitleCard, 'watchlist'>)[]> {
+): Promise<(F & Pick<TitleCard, 'watchlist' | 'seen'>)[]> {
   const ids = [...new Set(films.map((film) => film.id))]
-  const lists = ids.length ? await listsOf(engine, person, ids) : NO_LISTS
+  if (!ids.length) return []
+  const [lists, marks] = await Promise.all([
+    listsOf(engine, person, ids),
+    seenOf(engine, person, ids),
+  ])
   return films.map((film) => ({
     ...film,
-    ...present({ watchlist: lists[film.id] }),
+    ...present({ watchlist: lists[film.id], seen: marks[film.id] }),
   }))
 }

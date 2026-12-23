@@ -243,6 +243,14 @@ export const filmSearch = (search: Record<string, unknown>) => ({
 /** How long "Desfazer" holds after a Não vi (#2029), before the removal goes to Trakt. */
 export const UNSEE_UNDO_MS = 10_000
 
+/** What a card's sheet asks on `/perfis` beside the title's own actions
+ * (#2968). */
+export const CASA_MARKS = {
+  seen: 'ja-vi',
+  unsee: 'nao-vi',
+  restore: 'desfazer-nao-vi',
+} as const
+
 /** Where the film page's forms post. */
 export const filmActionPath = (film: string) =>
   `/filme/${encodeURIComponent(film)}/acao`

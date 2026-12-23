@@ -163,14 +163,10 @@ import {
   ratingFilters,
   type RatingModeRefusal,
   type RatingModeSearch,
-  parseSeen,
   type SeenAnswer,
-  type SeenRefusal,
   type SeenRequest,
   type UndoToken,
-  parseWatchlist,
   type WatchlistAnswer,
-  type WatchlistRefusal,
   type WatchlistRequest,
   galleryHref,
   visitorSearch,
@@ -186,7 +182,6 @@ import type {
   RateCommand,
   RateModeCommand,
 } from '#/content/form-fields'
-import type { MarkSeenCommand, ToggleWatchlistCommand } from '#/content/gallery'
 
 // The Chegou page (#1176, map #1173): what arrived on the Serviços of the Dono's Casas (`householdArrivals`), each film with
 // its poster. The engine reads only what the daily check recorded and shows only her own Casas. Server only.
@@ -781,19 +776,11 @@ export const serveRateMode = async (request: RateModeCommand) => {
   return rateModeAction(request, owner, appEngine(), origin)
 }
 
-// The Galeria's one-tap Já vi (#562, map #452): what the strip on a poster says, written to the logged-in Dono's own file
+// A card's Já vi (#562, #2968): what she says of a title from its sheet, written to the logged-in Dono's own file
 // through the `pessoa` actions that exist (a Já visto with or without a Nota, `personSeen`; the Reveria's Declarado,
 // `personState`), and "Desfazer", which takes back the Fatos it has just written (`personRemove`). Server only.
 
 type Mark = Extract<SeenRequest, { kind: 'mark' }>
-
-function catalogSearchRefusalOf(outcome: { output: ErrorOutput }): SeenRefusal {
-  const { code } = outcome.output.error
-  if (code === 'unknown_target') return 'alvo'
-  if (code === 'invalid_usage') return 'pedido'
-  logEngineError(outcome)
-  return failureOf(outcome)
-}
 
 /** The Fato just written, if it is new: "Desfazer" takes only that back. */
 const undoOf = (
@@ -868,53 +855,8 @@ export async function undoGalleryMark(
   return { exitCode: 0, output: { mark: null, undo: [] } }
 }
 
-/** `POST /galeria/ja-vi`: writes what the strip says to the logged-in
- * Dono, who signs the commit, and answers the page's script in JSON. */
-async function markSeenAction(
-  request: MarkSeenCommand,
-  owner: Viewer | null,
-  engine: Engine,
-  origin: string | undefined,
-) {
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const answer = (body: SeenAnswer) => ({ value: body })
-  const asked = parseSeen(request.data)
-  if (asked === null) return answer({ error: 'pedido' })
-  const by = {
-    person: poster.person,
-    author: { name: poster.name, email: poster.email },
-  }
-  const outcome =
-    asked.kind === 'mark'
-      ? await mark(engine, by, asked)
-      : await undoGalleryMark(engine, by, asked.tokens)
-  return answer(
-    outcome.exitCode === 0
-      ? outcome.output
-      : { error: catalogSearchRefusalOf(outcome) },
-  )
-}
-
-/** The Já vi for the app, as the logged-in Dono. */
-export const serveMarkSeen = async (request: MarkSeenCommand) => {
-  const { owner, origin } = await identity(request.http)
-  return markSeenAction(request, owner, appEngine(), origin)
-}
-
-// The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu puts the film on the logged-in Dono's Lista do
+// A card's Minha lista (#566, #2968): the toggle in its sheet puts the film on the logged-in Dono's Lista do
 // filmes (`watchlistAdd`) or takes it off (`watchlistRemove`), and answers the list the film is on now. Server only.
-
-function galleryWatchlistRefusalOf(outcome: {
-  output: ErrorOutput
-}): WatchlistRefusal {
-  const { code, reason } = outcome.output.error
-  if (code === 'unknown_target') return 'alvo'
-  if (reason === 'imported_watchlist') return 'importado'
-  if (code === 'invalid_usage') return 'pedido'
-  logEngineError(outcome)
-  return failureOf(outcome)
-}
 
 /** Writes the toggle, then reads the list the film is on now. */
 export async function toggle(
@@ -939,40 +881,6 @@ export async function toggle(
   )
   if (now.exitCode !== 0) return now
   return { exitCode: 0, output: { watchlist: now.output[film] ?? null } }
-}
-
-/** `POST /galeria/quero-ver`: writes the toggle to the logged-in Dono, who
- * signs the commit, and answers the page's script in JSON. */
-async function toggleWatchlistAction(
-  request: ToggleWatchlistCommand,
-  owner: Viewer | null,
-  engine: Engine,
-  origin: string | undefined,
-) {
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const answer = (body: WatchlistAnswer) => ({ value: body })
-  const asked = parseWatchlist(request.data)
-  if (asked === null) return answer({ error: 'pedido' })
-  const outcome = await toggle(
-    engine,
-    {
-      person: poster.person,
-      author: { name: poster.name, email: poster.email },
-    },
-    asked,
-  )
-  return answer(
-    outcome.exitCode === 0
-      ? outcome.output
-      : { error: galleryWatchlistRefusalOf(outcome) },
-  )
-}
-
-/** The "Quero ver" for the app, as the logged-in Dono. */
-export const serveToggleWatchlist = async (request: ToggleWatchlistCommand) => {
-  const { owner, origin } = await identity(request.http)
-  return toggleWatchlistAction(request, owner, appEngine(), origin)
 }
 
 // The Grade de sementes of Nova Sessão (#499, map #455): the engine's `seedGrid` and `expandSeed`, and the tiles'
