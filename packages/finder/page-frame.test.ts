@@ -50,3 +50,20 @@ await test('a page scrolls to where a part of it is kept, back from under anothe
   })
   assert.deepEqual(scrolls, [{ y: 450, animated: false }])
 })
+
+await test('a page past the start of a part goes back up to it, and one above it stays (#2975)', () => {
+  const scrolls: unknown[] = []
+  const frame = pageFrame()
+  frame.attach({
+    scrollTo: (to: unknown) => scrolls.push(to),
+  } as unknown as Parameters<typeof frame.attach>[0])
+  const at = (y: number) =>
+    frame.scrolled({
+      nativeEvent: { contentOffset: { x: 0, y } },
+    } as Parameters<typeof frame.scrolled>[0])
+  at(300)
+  assert.equal(frame.upTo(500), false)
+  at(900)
+  assert.equal(frame.upTo(500), true)
+  assert.deepEqual(scrolls, [{ y: 500, animated: false }])
+})

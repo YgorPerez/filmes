@@ -146,7 +146,6 @@ describe('pieces', () => {
       render(
         <FilmHeader
           badge={<span>14</span>}
-          actions={<Button>Quero ver</Button>}
           film={{
             title: 'Amélie',
             originalTitle: 'Le Fabuleux Destin',
@@ -154,9 +153,10 @@ describe('pieces', () => {
             imdb: 8.3,
             imdbVotes: '800 mil votos',
             predicted: 7.9,
-            synopsis: 'Paris.',
           }}
-        />,
+        >
+          <Button>Assistir</Button>
+        </FilmHeader>,
       )
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
         'Amélie',

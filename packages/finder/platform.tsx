@@ -46,7 +46,13 @@ export function Title({
   children: string
 }) {
   return (
-    <Heading className="text-display text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide">
+    <Heading
+      // A title of a sentence would fill a phone's first screen.
+      className={
+        (children.length > 48 ? 'text-title-l' : 'text-display') +
+        ' text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide'
+      }
+    >
       {children}
     </Heading>
   )

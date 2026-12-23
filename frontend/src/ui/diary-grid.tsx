@@ -264,7 +264,7 @@ export function LatestEntries({
               >
                 <Card
                   item={item}
-                  sizes="(min-width: 560px) 120px, 33vw"
+                  sizes="(min-width: 560px) 145px, 33vw"
                   day={(day) => latestDay(day, today)}
                 />
               </a>

@@ -628,7 +628,7 @@ test('phone episodes match the recorded season and retain titles without transla
     {
       episode: 'tt9050713',
       title: 'O inverno chega',
-      still: 'https://image.tmdb.org/t/p/w300/winter.jpg',
+      still: 'https://image.tmdb.org/t/p/w780/winter.jpg',
       synopsis: 'A vila enfrenta uma tempestade.',
     },
     { episode: 'tt9050714', title: 'O Farol' },
@@ -637,6 +637,14 @@ test('phone episodes match the recorded season and retain titles without transla
   expect(episodes[1]).not.toHaveProperty('still')
   expect((await list(3)).episodes).toMatchObject([
     { episode: 'tt9050715', title: 'Despedida' },
+  ])
+})
+
+test('a season says how long each episode is', async () => {
+  const f = useFixture()
+  expect((await f.ok(seasonPreviews(VILA, 1))).episodes).toMatchObject([
+    { code: 'T1E1', runtime: 44 },
+    { code: 'T1E2', runtime: 46 },
   ])
 })
 

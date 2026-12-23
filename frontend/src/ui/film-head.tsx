@@ -1,12 +1,14 @@
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
+import type { ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
 import { FactsAgeRating } from './film-details'
 import { FilmHeader } from './ds/film-header'
 import { scoreOf, strongestLine } from '#/content/player-details'
 import { AppLink } from './ds/button'
 import { signInPath, titlePath } from '#/content/paths'
-import { buttonClass } from './ds/button-class'
-import { PLAY_WIDTH, FilmPlayer } from './film-watch'
+import { buttonClass, HEAD_COLUMN } from './ds/button-class'
+import { FilmTrailer } from './film-trailer'
+import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
 
 const factsOf = (page: FilmPage) =>
@@ -46,22 +48,38 @@ const headerFilm = (page: FilmPage) => ({
   predictedConfidence: page.viewer?.predicted?.confidence ?? null,
 })
 
-/** The top of the page: the art, the title, the facts and the two Notas. */
+/** The page's first screen (#2948): the art, the title, the facts and the
+ * two Notas, then Assistir, her marks and her stars. */
 export function FilmHead({
   page,
   heading,
+  top,
+  column,
+  children,
 }: {
   page: FilmPage
   /** The title's: `h1` on the page, `h2` in the sheet. */
   heading: 'h1' | 'h2'
+  /** The page's top row. */
+  top?: ReactNode
+  /** The page's column, where the art runs as wide as the window; a
+   * sheet's art runs past the gutter around it. */
+  column?: string
+  /** What she does with the title. */
+  children?: ReactNode
 }) {
   return (
     <FilmHeader
       as={heading}
-      bleed
+      bleed={column === undefined}
+      column={column}
+      top={top}
+      trailer={column !== undefined && <FilmTrailer page={page} />}
       film={headerFilm(page)}
       badge={<FactsAgeRating details={page.details} />}
-    />
+    >
+      {children}
+    </FilmHeader>
   )
 }
 
@@ -87,27 +105,24 @@ const PLAYBACK_OFF = 'A reprodução não está liberada nas suas Casas.'
 
 type FilmWatchProps = {
   page: FilmPage
-  /** The title's own page (an address to share), where Assistir takes the column's width. */
+  /** The title's own page (an address to share), with its ⋯. */
   paged: boolean
-  /** Mais, where the page's player puts what is not Assistir. */
+  /** The ⋯, or the place under her marks in a sheet, where the player puts
+   * what is not Assistir. */
   extras?: HTMLElement | null
 }
 
 /** Assistir, or why none of her Casas plays the film. */
 export function FilmWatch(props: FilmWatchProps) {
-  const { page, paged } = props
+  const { page } = props
   if (page.kind === 'show') return null
   if (page.viewer?.playbackOff)
     return <p className="text-body-m text-fg-2">{PLAYBACK_OFF}</p>
   if (page.viewer === null)
     return (
-      // In the sheet, Entrar has the velvet where her part would be.
       <AppLink
         href={signInPath(titlePath(page.id, 'film'))}
-        className={buttonClass({
-          variant: paged ? 'primary' : 'secondary',
-          className: PLAY_WIDTH,
-        })}
+        className={buttonClass({ size: 'lg', className: HEAD_COLUMN })}
       >
         <PlayIcon />
         Assistir
@@ -128,7 +143,8 @@ function FilmPlayback({
         <summary
           className={buttonClass({
             variant: 'secondary',
-            className: `list-none ${PLAY_WIDTH}`,
+            size: 'lg',
+            className: `list-none ${HEAD_COLUMN}`,
           })}
         >
           <PlayIcon />
@@ -151,8 +167,9 @@ function FilmPlayback({
   return (
     <FilmPlayer
       key={page.id}
-      fullWidth={paged}
-      extras={paged ? extras : undefined}
+      fullWidth
+      extras={extras}
+      extrasLook={paged ? 'menu' : 'column'}
       resumeNow={
         paged &&
         typeof window !== 'undefined' &&

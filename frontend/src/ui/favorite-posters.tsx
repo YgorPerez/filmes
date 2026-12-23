@@ -23,7 +23,7 @@ export function FavoritePosters({
             <Poster
               src={favorite.poster}
               title={favorite.title}
-              sizes="(min-width: 720px) 166px, 25vw"
+              sizes="(min-width: 900px) 104px, (min-width: 720px) 166px, 25vw"
             />
             <span className="line-clamp-3 text-caption text-pretty">
               {titled(favorite.title, favorite.year)}

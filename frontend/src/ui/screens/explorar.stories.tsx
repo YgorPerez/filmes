@@ -78,8 +78,8 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
   },
 }
 
-/** Filtros opens on Rápidos, the row's quick filters over the draft, and
- * the main facets as chips (#2969): a tap on one shows in both. */
+/** Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and on
+ * the main facets as chips (#2969), each filter in one place (#3131). */
 export const Filters: StoryObj<typeof GalleryScreen> = {
   args: Filtered.args,
   play: async ({ canvasElement }) => {
@@ -94,9 +94,7 @@ export const Filters: StoryObj<typeof GalleryScreen> = {
     const quick = within(
       within(dialog).getByRole('region', { name: 'Rápidos' }),
     )
-    await expect(
-      quick.getAllByRole('button', { name: /^Gênero · 2/ })[0],
-    ).toBeInTheDocument()
+    await expect(quick.getAllByRole('button')).toHaveLength(1)
     await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
       'aria-current',
       'true',
@@ -115,8 +113,8 @@ export const Filters: StoryObj<typeof GalleryScreen> = {
     )
     await waitFor(() =>
       expect(
-        quick.getAllByRole('button', { name: /^Gênero · 3/ })[0],
-      ).toBeInTheDocument(),
+        within(dialog).getByText('2 escolhidos · 1 excluído'),
+      ).toBeVisible(),
     )
   },
 }

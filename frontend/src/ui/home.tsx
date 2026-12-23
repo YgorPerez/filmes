@@ -372,10 +372,10 @@ function GrowingRow({
   )
 }
 
+const PlaybackFractions = createContext<Record<string, number>>({})
+
 /** A film's page, playing at once. */
 const playPath = (id: string) => filmPath(id) + '#continuar'
-
-const PlaybackFractions = createContext<Record<string, number>>({})
 
 /** What she says of the page's titles from their cards and the hero
  * (#2968); none for a visitor. */
@@ -396,14 +396,19 @@ export function MarkedCards({
 export function FilmCard({
   heading = 'h2',
   film,
-  priority,
+  priority = false,
+  sizes,
 }: {
   film: HomeFilm
   heading?: 'h2' | 'h3'
-  priority: boolean
+  priority?: boolean
+  /** Where it is no shelf's: how wide the poster is. */
+  sizes?: string
 }) {
   const marks = useContext(Marks)
   const visitor = useVisitorSignIn()
+  const isShow = film.kind === 'show'
+  const href = titlePath(film.id, isShow ? 'show' : 'film')
   const card = {
     ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
@@ -412,8 +417,10 @@ export function FilmCard({
     <CardMenu
       film={card}
       row="shelf"
-      href={filmPath(film.id)}
-      playHref={visitor === null ? playPath(film.id) : undefined}
+      href={href}
+      playHref={
+        visitor === null ? (isShow ? href : playPath(film.id)) : undefined
+      }
       marks={marks?.menu(film)}
       actions={() =>
         visitor !== null && (
@@ -422,11 +429,17 @@ export function FilmCard({
       }
     >
       <a
-        href={filmPath(film.id)}
+        href={href}
         aria-label={cardLabel(card)}
         className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard menu film={card} priority={priority} heading={heading} />
+        <FinderCard
+          menu
+          film={card}
+          priority={priority}
+          heading={heading}
+          sizes={sizes}
+        />
       </a>
     </CardMenu>
   )

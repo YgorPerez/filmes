@@ -130,8 +130,13 @@ export function scrollSheetTo(target: HTMLElement | null) {
   if (!target || !body) return
   const by =
     target.getBoundingClientRect().top - body.getBoundingClientRect().top
-  body.scrollTop += by - SHEET_BODY_GAP
+  body.scrollTop += by - (clearOf(target) || SHEET_BODY_GAP)
 }
+
+/** The room a section asks over it (`scroll-mt-*`): under the title page's
+ * tabs, which stay at the body's top. */
+const clearOf = (target: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0
 
 /** The body's own top padding (`py-4`), kept above a section scrolled to. */
 const SHEET_BODY_GAP = 16
