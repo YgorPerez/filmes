@@ -1083,10 +1083,10 @@ function wrongValues(
       'services: cada serviço é o id de um provedor do TMDB',
     )
   if (ITEM_FIELDS.includes(field)) {
-    const wrong: unknown = values.find((id) => !QID.test(String(id)))
+    const wrong = values.map(String).find((id) => !QID.test(id))
     return wrong === undefined
       ? undefined
-      : `${field} leva itens do Wikidata (veio '${String(wrong)}')`
+      : `${field} leva itens do Wikidata (veio '${wrong}')`
   }
   return all(
     (value) => typeof value === 'string' && value.trim() !== '',

@@ -157,7 +157,21 @@ describe('catalog browse', () => {
       expect(anime.total).toBe(2)
     })
 
-    test('kinds combine: the union of the included ones minus the excluded ones (#3172)', async () => {
+    test('the count of the filter sheet counts every kind', async () => {
+      const fixture = useFixture()
+
+      const films = await fixture.ok(browseCount({ minVotes: 50000 }))
+      const all = await fixture.ok(
+        browseCount({ kind: 'all', minVotes: 50000 }),
+      )
+
+      expect(films.total).toBe(4)
+      expect(all.total).toBe(5)
+    })
+  })
+
+  describe('kinds that combine (#3172)', () => {
+    test('kinds combine: the union of the included ones minus the excluded ones', async () => {
       const fixture = useFixture()
       const shows = await walk(fixture, { include: { kinds: ['show'] } })
       const withoutAnime = await walk(fixture, {
@@ -187,7 +201,7 @@ describe('catalog browse', () => {
       expect(nothing.total).toBe(0)
     })
 
-    test('one kind joins the included ones, and a kind that does not exist is refused (#3172)', async () => {
+    test('one kind joins the included ones, and a kind that does not exist is refused', async () => {
       const fixture = useFixture()
 
       const films = await fixture.ok(browseCount({}))
@@ -200,18 +214,6 @@ describe('catalog browse', () => {
 
       expect(without.total).toBe(films.total - 1)
       expect(errorOf(wrong).code).toBe('invalid_usage')
-    })
-
-    test('the count of the filter sheet counts every kind', async () => {
-      const fixture = useFixture()
-
-      const films = await fixture.ok(browseCount({ minVotes: 50000 }))
-      const all = await fixture.ok(
-        browseCount({ kind: 'all', minVotes: 50000 }),
-      )
-
-      expect(films.total).toBe(4)
-      expect(all.total).toBe(5)
     })
   })
 
