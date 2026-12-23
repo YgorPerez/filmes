@@ -788,7 +788,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
     v.pause()
     v.currentTime = 18
   })
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   await expect(video).toHaveCSS('object-fit', 'contain')
   await expect(video).toHaveCSS('background-color', 'rgb(0, 0, 0)')
   await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
@@ -807,7 +807,7 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
     'Até 1080p',
   )
@@ -1464,7 +1464,7 @@ test('an unplayable last source offers an external player and becomes eligible o
 
 /** Opções › Fonte, the list of the other sources (#1939, #2043). */
 async function openSources(page: Page) {
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'Opções' })
     .getByRole('button', { name: /^Fonte/ })

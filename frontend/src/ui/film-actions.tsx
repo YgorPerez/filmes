@@ -11,7 +11,7 @@ import { useState, useEffect, type ReactNode } from 'react'
 import { Button, AppLink } from './ds/button'
 import type { FilmPageViewer, FilmPage } from '@filmes/engine'
 import { FILM_RATING_ID, signInPath, titlePath } from '#/content/paths'
-import { buttonClass, HEAD_ACTION } from './ds/button-class'
+import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ownSourceText } from './account-labels'
 import { editScope, hasMenu, onOwnList, seenBy } from './film-marks'
@@ -53,7 +53,7 @@ export function FilmActionStatus({
       ]) ||
     FILM_ACTIONS.notices[notice]
   return (
-    <p
+    <div
       role="status"
       className="flex items-start gap-2 rounded-md bg-sunken px-3.5 py-3 text-body-m text-fg"
     >
@@ -62,7 +62,7 @@ export function FilmActionStatus({
       {notice === 'nao-vi' && action && (
         <UnseeUndo action={action} until={undoUntil} />
       )}
-    </p>
+    </div>
   )
 }
 
@@ -94,7 +94,7 @@ function UnseeUndo({ action, until }: { action: string; until?: number }) {
   )
 }
 
-const PAIR = cx('grid grid-cols-2 gap-2', HEAD_ACTION)
+const PAIR = cx('grid grid-cols-2 gap-2', HEAD_COLUMN)
 const MARK = buttonClass({ variant: 'choice', className: 'w-full' })
 
 type Mark = { viewer: FilmPageViewer; action: string }

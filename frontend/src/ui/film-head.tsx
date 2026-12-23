@@ -6,7 +6,7 @@ import { FilmHeader } from './ds/film-header'
 import { scoreOf, strongestLine } from '#/content/player-details'
 import { AppLink } from './ds/button'
 import { signInPath, titlePath } from '#/content/paths'
-import { buttonClass, HEAD_ACTION } from './ds/button-class'
+import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { FilmTrailer } from './film-trailer'
 import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
@@ -125,7 +125,7 @@ export function FilmWatch(props: FilmWatchProps) {
         className={buttonClass({
           variant: paged ? 'primary' : 'secondary',
           size: 'lg',
-          className: HEAD_ACTION,
+          className: HEAD_COLUMN,
         })}
       >
         <PlayIcon />
@@ -148,7 +148,7 @@ function FilmPlayback({
           className={buttonClass({
             variant: 'secondary',
             size: 'lg',
-            className: `list-none ${HEAD_ACTION}`,
+            className: `list-none ${HEAD_COLUMN}`,
           })}
         >
           <PlayIcon />

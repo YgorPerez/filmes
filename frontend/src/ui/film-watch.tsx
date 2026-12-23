@@ -50,7 +50,7 @@ import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
-import { buttonClass, HEAD_ACTION } from './ds/button-class'
+import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
 import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
@@ -686,7 +686,7 @@ function PlayRow({
           </Button>
         </>
       ) : (
-        <div className={fullWidth ? HEAD_ACTION : 'contents'}>
+        <div className={fullWidth ? HEAD_COLUMN : 'contents'}>
           <Button
             size={fullWidth ? 'lg' : 'md'}
             className={fullWidth ? 'w-full' : undefined}

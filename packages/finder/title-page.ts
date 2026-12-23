@@ -366,6 +366,8 @@ export const TITLE_PAGE = {
   favorites: (total: number) =>
     `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
   actions: {
+    want: 'Quero ver',
+    unwant: 'Tirar da minha lista',
     veto: 'Nunca mais',
     unveto: (text: string) => `Tirar o Veto “${text}”`,
   },
@@ -386,11 +388,10 @@ export function titleShortcuts(page: TitlePage) {
       key === 'watch' || (key === 'why' ? page.you : page.about[key]?.length),
   )
 }
-/** Nunca mais, or Tirar o Veto. */
 export const actionLabel = (action: TitleAction) =>
   action.kind === 'unveto'
     ? TITLE_PAGE.actions.unveto(action.text)
-    : TITLE_PAGE.actions.veto
+    : TITLE_PAGE.actions[action.kind]
 
 /** One key for an action and its undo: pressed, it changes its words and
  * keeps its place and the TV's focus (#2884). */

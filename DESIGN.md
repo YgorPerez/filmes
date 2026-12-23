@@ -285,7 +285,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, a Casa e Meu gosto.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, a Casa, Meu gosto e a página do filme e da série.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -295,7 +295,7 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 ### Named Rules
 
-- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme é a única transição de tom, do fundo da imagem para a sala; a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050); o destaque do Início escurece a imagem sob o título e os botões, na base do pôster no celular e à esquerda no desktop e na TV (#2937, D4 e D5), e só ali; e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052). Os dois do player ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
+- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme se apaga na sala: no celular, antes de o título começar; na página larga e na TV, à esquerda, sob as palavras, e no pé (#2948); a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050); o destaque do Início escurece a imagem sob o título e os botões, na base do pôster no celular e à esquerda no desktop e na TV (#2937, D4 e D5); e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052). Os dois do player ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
 
 ## Shapes
 
@@ -465,7 +465,9 @@ A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um 
 
 ### Cabeçalho do filme: `film-header.tsx`
 
-O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado: a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", com a estrela e o número em mark-ink; as ações.
+A primeira tela da página (#2948). A imagem vai de ponta a ponta atrás do topo. No celular ela se apaga (uma máscara) antes de a capa e o título começarem, então um título de qualquer tamanho se lê no tom da sala. A partir de 58rem ela enche a faixa e se apaga à esquerda e no pé, com a capa de 14rem e as palavras por cima. A capa e o título começam na mesma linha. Ao lado da capa: o título estreito, o original embaixo, os fatos e duas notas, a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", em mark-ink. Depois, embaixo da capa no celular e ao lado dela na página larga: Assistir em `lg`, o veludo da tela; Minha lista e Já vi, dois contornos iguais (`choice`) com ícone e palavra; e as estrelas dela, sempre à vista. `HEAD_COLUMN` dá a largura dos botões. Quando o player abre, ele ocupa a linha inteira embaixo da capa. No app, `title-header.tsx` e `title-actions.tsx`.
+
+O alto tem a volta e, na outra ponta, o ⋯ (`film-more.tsx`), com as ações raras em linhas (`menu` do `button-class.ts`). **Um menu só existe com três ações ou mais**; com menos, elas são contornos embaixo das estrelas (`inMenu` do `title-page.ts`).
 
 ### Escala de nota: `star-scale.tsx`
 
@@ -483,7 +485,7 @@ Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app)
 
 ### Página do filme
 
-Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela pelo `FilmScreen`, a Galeria pelo `GalleryFilmSheet`. Cada parte é um arquivo, que o `film-view.tsx` só põe em ordem: `film-head`, `film-own-part` (com `film-actions` e `film-rating`), `film-about`, `film-reasons`, `film-seasons`, `film-social` e a Ficha técnica em `film-details`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (Assistir, o veludo da tela, de ponta a ponta no celular; para a visitante, ele leva a Entrar; sem fonte, é o contorno que diz por quê); a fileira de ações, a mesma no filme e na série: Quero ver, Vi (que abre a Nota), Compartilhar e Mais, com o arquivo ou link próprio e o Baixar no celular dentro de Mais; os atalhos das seções, com a cara das abas do app, que levam até a seção sem esconder nenhuma; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
+Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela pelo `FilmScreen`, a Galeria pelo `GalleryFilmSheet`. Cada parte é um arquivo, que o `film-view.tsx` só põe em ordem: `film-head`, `film-more` (o ⋯), `film-own-part` (com `film-actions` e `film-rating`), `film-about`, `film-reasons`, `film-seasons`, `film-social` e a Ficha técnica em `film-details`. Na ordem do celular: o cabeçalho, com o que ela mais faz (Assistir leva a visitante a Entrar; sem fonte, é o contorno que diz por quê); o Registrar no diário; os atalhos das seções, com a cara das abas do app, que levam até a seção sem esconder nenhuma; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
 
 ### Esqueletos: `skeleton.tsx`
 

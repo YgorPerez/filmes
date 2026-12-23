@@ -6,7 +6,7 @@ import {
   type ShowProgressView,
 } from '@filmes/finder/title-page'
 import { Button } from './ds/button'
-import { HEAD_ACTION } from './ds/button-class'
+import { HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 
@@ -33,7 +33,7 @@ export function useShowControls(
     seasons,
     selection,
     controls: available.length > 0 && (
-      <div className={cx('flex flex-wrap items-center gap-2', HEAD_ACTION)}>
+      <div className={cx('flex flex-wrap items-center gap-2', HEAD_COLUMN)}>
         {play && (
           // The screen's one velvet until an episode is open: its row
           // then carries the play action (#2719, One Velvet Rule).

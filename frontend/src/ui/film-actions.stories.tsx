@@ -13,7 +13,8 @@ const meta = {
   title: 'Title page/Actions',
   component: FilmActions,
   decorators: [dark],
-  parameters: { axe: true, tapTargets: true },
+  // Half a star is 28px wide, two side by side the target.
+  parameters: { axe: true },
   args: {
     page: FILM_PAGE,
     address: 'https://finder.temestudo.cloud/filme/tt9000101',

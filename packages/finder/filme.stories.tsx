@@ -160,7 +160,8 @@ function button(words: string) {
 /** Her marks and her stars, all in view without scrolling. */
 async function firstScreen(play: Play) {
   await sections(play)
-  const fold = button('Início').getBoundingClientRect().top
+  const tab = await play.canvas.findByText('Início')
+  const fold = tab.getBoundingClientRect().top
   for (const words of ['Assistir', 'Minha lista', 'Já vi', '5 de 5 estrelas'])
     if (button(words).getBoundingClientRect().bottom > fold)
       throw new Error(words + ' is under the fold')

@@ -100,7 +100,7 @@ function seatState({ selected, excluded }: SeatState) {
 
 /** Assistir and her marks under a title (#2948): the phone's whole column,
  * and one width from the tablet up. */
-export const HEAD_ACTION = 'w-full min-[560px]:max-w-88'
+export const HEAD_COLUMN = 'w-full min-[560px]:max-w-88'
 
 /** A page's `lg` action from 900px (#1360): the phone's full width, capped
  * at the content's 320px on a wide page, never a 1000px velvet bar. */
