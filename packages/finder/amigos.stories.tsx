@@ -5,8 +5,9 @@ import { PairedFriends } from './tv-social'
 import { ACCOUNT, BLOCK_ROUTE, TV_CLIENT } from './story-you'
 import { BlockScreen } from './feed-block'
 
-// Amigos on the phone and the TV (#2723): Encontrar pessoas, then what the
-// ones Ana follows watched and the Resenhas. The phone's tab reads it as her
+// Amigos on the phone and the TV (#2723, #2987): what the ones Ana follows
+// watched and the Resenhas, with Encontrar pessoas and whom she follows beside
+// the title. The phone's tab reads it as her
 // Conta; the TV, from the menu, as the profile paired with her Conta.
 
 export default {
@@ -32,6 +33,20 @@ export const Phone = {
       />
     </ScreenFrame>
   ),
+}
+
+type Play = {
+  canvas: { findByLabelText: (text: string) => Promise<HTMLElement> }
+  userEvent: { click: (element: HTMLElement) => Promise<void> }
+}
+
+/** The search opens over the Feed. */
+export const PhoneSearching = {
+  ...Phone,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByLabelText('Buscar pessoas'))
+    await canvas.findByLabelText('Encontrar pessoas')
+  },
 }
 
 export const TV = {

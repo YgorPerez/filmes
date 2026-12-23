@@ -32,6 +32,8 @@ export const PROFILE_WORDS = {
     downShort: 'Descer',
     add: 'Acrescentar um filme',
   },
+  /** Her Listas past the first `LISTS_OPEN`. */
+  allLists: (n: number) => `Ver as ${n.toLocaleString('pt-BR')} Listas`,
   diary: {
     title: 'Diário',
     all: 'Ver tudo',
@@ -51,6 +53,9 @@ export const PROFILE_WORDS = {
 /** How many of the latest of the Diário a Perfil shows: two lines of three posters on a phone, one line where it is
  * wide. */
 export const LATEST = 6
+
+/** How many Listas a Perfil shows before "Ver as 12 Listas". */
+export const LISTS_OPEN = 4
 
 /** The most Favoritos she has, as the engine's `FAVORITES_MAX`. */
 export const FAVORITES_MAX = 4

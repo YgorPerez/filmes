@@ -206,7 +206,7 @@ export async function listsView(
 
 /** The posters a Lista's card shows (#2986): of its first films, by film.
  * Without them the card writes the titles. */
-export async function listCovers(
+async function listCovers(
   engine: Engine,
   lists: readonly Pick<FilmListJson, 'items'>[],
 ): Promise<Record<string, string | null>> {
@@ -856,6 +856,8 @@ async function profileOf(
 export type ProfilePage = {
   profile: PublicProfile
   lists: readonly FilmListJson[]
+  /** The posters of the Listas' cards, by film. */
+  listCovers?: Readonly<Record<string, string | null>>
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
   /** The Avatar she chose (#1951), only in her own view: to anyone else, her initial. */
@@ -895,6 +897,7 @@ export async function profilePage(
   return {
     profile,
     lists: lists.output.lists,
+    listCovers: await listCovers(engine, lists.output.lists),
     favorites,
     ...(avatar !== undefined && { avatar }),
     ...(day.exitCode === 0 && { today: day.output }),
@@ -1207,10 +1210,22 @@ export type FeedCounts = {
   readonly hearted?: boolean
 }
 
+type FeedListItem = Extract<FeedItem, { kind: 'list' }>
+
+/** A Lista with the poster of each film it shows. */
+type FeedListCard = Omit<FeedListItem, 'list'> & {
+  readonly list: Omit<FeedListItem['list'], 'preview'> & {
+    readonly preview: readonly (FeedListItem['list']['preview'][number] & {
+      readonly poster: string | null
+    })[]
+  }
+}
+
 /** An item with the poster of its film, the Catálogo's Portuguese title
  * when it has one, and its counts when they could be read. */
 export type FeedCard = (
-  | Exclude<FeedItem, { kind: 'block' }>
+  | Exclude<FeedItem, { kind: 'block' | 'list' }>
+  | FeedListCard
   | (Omit<Extract<FeedItem, { kind: 'block' }>, 'watches'> & {
       readonly watches: readonly BlockWatchCard[]
     })
@@ -1263,14 +1278,15 @@ async function countsOf(
   )
 }
 
-const filmOf = (item: FeedItem): string | undefined => {
+/** The films an item shows, the one it is about first. */
+const filmsOf = (item: FeedItem): readonly string[] => {
   switch (item.kind) {
     case 'list':
-      return item.list.preview[0]?.film
+      return item.list.preview.map(({ film }) => film)
     case 'block':
-      return item.watches[0]?.film
+      return item.watches.map(({ film }) => film)
     default:
-      return item.watch.film
+      return [item.watch.film]
   }
 }
 
@@ -1315,11 +1331,7 @@ export async function feedPage(
     return null
   }
   const { items } = page.output
-  const films = items.flatMap((item) =>
-    item.kind === 'block'
-      ? item.watches.map((watch) => watch.film)
-      : (filmOf(item) ?? []),
-  )
+  const films = items.flatMap(filmsOf)
   const targets = items.map(targetOf)
   const [cards, counts] = await Promise.all([
     tileMetaById(engine, films),
@@ -1328,14 +1340,24 @@ export async function feedPage(
   return {
     next: page.output.next,
     items: items.map((item): FeedCard => {
-      const film = filmOf(item)
-      const poster = (film && cards.get(film)?.poster) ?? null
+      const posterOf = (film = '') => cards.get(film)?.poster ?? null
+      const poster = posterOf(filmsOf(item)[0])
       const target = targetOf(item)
       const count = counts.get(target)
       const extra = { target, poster, ...(count && { counts: count }) }
       switch (item.kind) {
         case 'list':
-          return { ...item, ...extra }
+          return {
+            ...item,
+            list: {
+              ...item.list,
+              preview: item.list.preview.map((film) => ({
+                ...film,
+                poster: posterOf(film.film),
+              })),
+            },
+            ...extra,
+          }
         case 'block':
           return { ...item, watches: item.watches.map(cardOf(cards)), ...extra }
         default:

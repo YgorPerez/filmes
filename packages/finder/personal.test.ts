@@ -13,11 +13,9 @@ import {
   feedTarget,
   followWords,
   listSaveBody,
-  listsWords,
   moveItem,
   personalClient,
   signedInState,
-  watchDetails,
   writeupDetails,
 } from './personal.ts'
 import type {
@@ -51,21 +49,6 @@ const watch: HistoryWatchView = {
   visibility: 'private',
   poster: null,
 }
-
-await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the site words (#2102)', () => {
-  assert.equal(watchDetails(watch), '20/11/2026 · Reprise · Finder · Só você')
-  assert.equal(
-    watchDetails({
-      ...watch,
-      day: null,
-      rating: null,
-      rewatch: false,
-      visibility: 'public',
-      source: { kind: 'letterboxd' },
-    }),
-    'Não lembro o dia · Letterboxd',
-  )
-})
 
 await test('a Perfil says since when, its numbers and the follow button (#2155, #2984)', () => {
   const { counts, since } = PROFILE_WORDS
@@ -201,10 +184,6 @@ await test('a Lista line says what the site says, and one opens at its owner (#2
       { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5', de: 'bruno' } },
     ],
   ])
-  assert.deepEqual(listsWords('Ana'), {
-    heading: 'Listas de Ana',
-    empty: 'Ana não tem nenhuma Lista que você possa ver.',
-  })
 })
 
 await test('she saves a whole Lista, a film moved, as the site editor does (#2155)', async () => {
@@ -294,6 +273,12 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
   }
   assert.equal(feedHeadline(watched), 'Ana reviu')
   assert.equal(feedTarget(watched), 'seen:ana.tt0000001')
+  assert.equal(feedDetails(watched), 'em 20 nov 2026')
+  const imported = {
+    ...watched,
+    watch: { ...feedWatch, day: null, source: { kind: 'letterboxd' } },
+  }
+  assert.equal(feedDetails(imported), 'sem dia, pelo Letterboxd')
   assert.equal(feedHeadline(block), 'Ana viu 12 filmes')
   assert.equal(feedTarget(block), 'watches:ana.import-letterboxd-2026-11-20')
   assert.equal(feedHeadline(changed), 'Ana mudou uma Lista')
@@ -304,7 +289,7 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
   assert.equal(feedHeadline(session), 'Ana viu')
   assert.equal(
     feedDetails(session),
-    'Numa Sessão em 15/11/2026 · com você, Caio e mais 2 pessoas',
+    'numa Sessão em 15 nov 2026 · com você, Caio e mais 2 pessoas',
   )
   assert.equal(companyText({ named: [], you: false, others: 0 }), null)
   assert.equal(
@@ -369,7 +354,7 @@ await test('a Resenha says who and when (#2111)', () => {
       counts: { hearts: 1, comments: 2 },
       popular: true,
     }),
-    'Ana · Não lembra quando',
+    'Ana · não lembra quando',
   )
 })
 

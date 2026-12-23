@@ -40,7 +40,7 @@ export function SectionHead({
       <SectionTitle>{title}</SectionTitle>
       {onPress && (
         // Its words end where the posters under them do.
-        <View className="-mr-[9px]">
+        <View className="my-[-10px] -mr-[9px]">
           <Choice quiet accessibilityLabel={label} onPress={onPress}>
             <Text className="text-brand-ink">{action}</Text>
           </Choice>
@@ -193,6 +193,9 @@ function Numbers({
   )
 }
 
+const TILE =
+  'min-h-[58px] justify-center rounded-[9px] border border-line bg-raised'
+
 /** "12 seguidores": the number big, the word under it. */
 function Tile({ text, open }: { text: string; open?: () => void }) {
   const space = text.indexOf(' ')
@@ -212,23 +215,20 @@ function Tile({ text, open }: { text: string; open?: () => void }) {
   )
   if (!open)
     return (
-      <View
-        accessible
-        accessibilityLabel={text}
-        className="min-h-[58px] flex-1 justify-center rounded-md border border-line bg-raised"
-      >
-        {words}
+      <View accessible accessibilityLabel={text} className="flex-1">
+        <View className={TILE}>{words}</View>
       </View>
     )
   return (
     <View className="flex-1">
       <Button
+        size="card"
         focusable
         accessibilityLabel={text}
         onPress={open}
-        className="min-h-16 px-0"
+        className="m-[-6px] max-w-none"
       >
-        {words}
+        <View className={TILE}>{words}</View>
       </Button>
     </View>
   )

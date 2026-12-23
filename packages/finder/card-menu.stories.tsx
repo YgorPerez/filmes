@@ -131,6 +131,15 @@ async function button(words: string) {
   throw new Error('No ' + words)
 }
 
+/** What the sheet says it did, which comes after the options are back. */
+async function says(words: string) {
+  for (let i = 0; i < 60; i++) {
+    if (document.body.textContent?.includes(words)) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('The sheet did not say ' + words)
+}
+
 /** The sheet, open: its ⋯ pressed as a person presses it. */
 async function open({ canvas, userEvent }: Play) {
   await userEvent.click(canvas.getByLabelText('Opções: ' + film.title))
@@ -202,8 +211,7 @@ async function listsNew(play: Play) {
   await play.userEvent.type(field, 'Portos')
   await play.userEvent.click(await button('Criar Lista'))
   await button('Ver detalhes')
-  if (!document.body.textContent?.includes('nova Lista “Portos”'))
-    throw new Error('The sheet did not say what it did')
+  await says('nova Lista “Portos”')
 }
 
 export const Phone = { ...phone, render: () => <Card onTv={false} /> }

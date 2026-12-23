@@ -169,8 +169,19 @@ export const SAMPLE_FEED: readonly FeedCard[] = [
       created: true,
       films: 3,
       preview: [
-        { film: 'tt9000601', title: 'Milagres de Domingo', year: 2019 },
-        { film: 'tt9000301', title: 'Cais', year: 2008 },
+        {
+          film: 'tt9000601',
+          title: 'Milagres de Domingo',
+          year: 2019,
+          poster: milagres,
+        },
+        { film: 'tt9000301', title: 'Cais', year: 2008, poster: null },
+        {
+          film: 'tt9000101',
+          title: 'O Farol de Areia',
+          year: 2012,
+          poster: farol,
+        },
       ],
     },
     target: 'list:lista-domingo',

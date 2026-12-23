@@ -5,14 +5,15 @@ import { NewListHead } from './new-list'
 import { CARD_POSTERS, firstFilms, listDetails, NO_LISTS } from './list-card'
 import { Button } from './ui/button'
 import { useViewport } from './viewport-root'
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, dangerLabel, label } from './access'
 import { Artwork, body } from './cinema'
 import { cn } from './cn'
 import { ask } from './question'
-import { BackLink, ListRow, PageTitle, ReadingRow } from './page-parts'
-import { listSaveBody, listsWords } from './personal'
+import { BackLink, PageTitle, ReadingRow, SectionTitle } from './page-parts'
+import { listSaveBody } from './personal'
+import { LISTS_OPEN, PROFILE_WORDS } from './profile-words'
 import {
   Busy,
   Cover,
@@ -29,34 +30,35 @@ import type { ListJsonView, ListView } from './social-views'
 // The Listas on the phone (#2110, #2155), as "Suas Listas" and the Lista page of the site: hers, which she makes,
 // orders, opens to others and deletes here; another's, which she copies and hearts. Who may see what is the engine's.
 
-/** The Listas of a Perfil as rows, on the phone and the TV; each opens the Lista. `owner` names whose they are, null
- * for hers. */
-export function ListRows({
-  open,
+/** The Listas on a Perfil: the first as cards, the rest once asked. */
+export function ProfileLists({
   lists,
-  owner = null,
-  preferred = false,
+  covers,
+  open,
 }: {
-  open: (list: ListJsonView) => void
   lists: readonly ListJsonView[]
-  owner?: string | null
-  /** The TV's focus lands on the first one when the page opens. */
-  preferred?: boolean
+  covers?: Readonly<Record<string, string | null>>
+  open: (list: ListJsonView) => void
 }) {
-  if (lists.length === 0)
-    return <Text className={body}>{listsWords(owner).empty}</Text>
+  const [all, setAll] = useState(false)
   return (
-    <>
-      {lists.map((list, index) => (
-        <ListRow
-          key={list.id}
-          title={list.title}
-          detail={listDetails(list)}
-          preferred={preferred && index === 0}
-          onPress={() => open(list)}
-        />
-      ))}
-    </>
+    <View className="gap-group">
+      <SectionTitle>Listas</SectionTitle>
+      <ListCards
+        lists={all ? lists : lists.slice(0, LISTS_OPEN)}
+        covers={covers}
+        open={open}
+      />
+      {!all && lists.length > LISTS_OPEN && (
+        <View className="items-start">
+          <Choice onPress={() => setAll(true)}>
+            <Text className={label}>
+              {PROFILE_WORDS.allLists(lists.length)}
+            </Text>
+          </Choice>
+        </View>
+      )}
+    </View>
   )
 }
 
@@ -95,7 +97,7 @@ export function ListCards({
 }
 
 /** The posters of its first films side by side, then its name and how many it
- * has. The place of a film it does not have yet stays empty. */
+ * has. The place of a film it does not have yet is bare card. */
 function ListCard({
   list,
   covers,
@@ -133,7 +135,7 @@ function ListCard({
                 />
               </View>
             ) : (
-              <View key={place} className="aspect-[2/3] flex-1 bg-sunken" />
+              <View key={place} className="aspect-[2/3] flex-1" />
             )
           })}
         </View>
@@ -359,6 +361,7 @@ export function ListScreen({
               nav={nav}
               target={`list:${view.list.id}`}
               title={view.list.title}
+              own={owner}
             />
           )}
         </>

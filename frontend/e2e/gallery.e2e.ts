@@ -554,7 +554,9 @@ test('the rating mode writes five Notas in one Pronto', async ({
   await page.goto(`/pessoas/${slug}`)
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   for (const title of titles)
-    await expect(section(page, 'Notas').getByText(title)).toBeVisible()
+    await expect(
+      section(page, 'Notas').getByRole('listitem').filter({ hasText: title }),
+    ).toBeVisible()
 })
 
 /** Four stars on the open strip by keyboard (#2964): an arrow goes from the

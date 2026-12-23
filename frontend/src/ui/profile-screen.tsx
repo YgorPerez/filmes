@@ -1,18 +1,19 @@
 import { useState, type ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import type { FilmListJson, PublicProfile } from '@filmes/engine'
-import { PROFILE_WORDS } from '@filmes/finder/profile-words'
+import { LISTS_OPEN, PROFILE_WORDS } from '@filmes/finder/profile-words'
 import { followerViewPath, myTastePath, publicStatsPath } from '#/content/paths'
 import { HISTORY_PATH, profilePath } from '#/content/person-action'
 import { MY_LISTS } from '#/content/session-request'
 import type { ProfileFavorite } from '#/platform/favorites'
 import { MODERATION, targetSubject } from './account-labels'
 import { Avatar } from './ds/avatar'
-import { AppLink } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { MENU_ROW } from './ds/button-class'
 import { cx } from './ds/cx'
 import { RowMenu } from './ds/fold-row'
 import { LinkList } from './ds/link-list'
+import { ListCard } from './ds/list-card'
 import { Icon } from './ds/icons'
 import { Notice } from './ds/notice'
 import { PAGE_TITLE } from './ds/page-title'
@@ -80,7 +81,7 @@ export function ProfileScreen({
           <Face profile={profile} avatar={avatar} />
           <div className="min-w-0 flex-1">
             <h1 className={cx(PAGE_TITLE, 'wrap-anywhere')}>{profile.name}</h1>
-            <p className="mt-1 text-body-m text-fg-2">
+            <p className="mt-1 text-caption text-fg-2">
               {PROFILE_WORDS.since(profile.memberSince)}
             </p>
           </div>
@@ -345,18 +346,22 @@ export function ProfileMenu({
   )
 }
 
-/** Her Listas in short, a row each; "Suas Listas" on her own Perfil. */
+/** Her Listas, a card each as on their own page; "Suas Listas" on her own Perfil. */
 export function ProfileLists({
   lists,
+  covers,
   href,
   mine,
 }: {
   lists: readonly FilmListJson[]
+  /** The cards' posters, by film. */
+  covers: Readonly<Record<string, string | null>>
   href: (list: FilmListJson) => string
-  /** Her own Perfil: the way to all of hers, the private ones too. */
+  /** Her own Perfil: where she makes and changes them. */
   mine?: string
 }) {
   const { shelf } = FILM_LIST
+  const [all, setAll] = useState(false)
   return (
     <section
       id="listas"
@@ -364,22 +369,21 @@ export function ProfileLists({
       className="flex scroll-mt-4 flex-col gap-group"
     >
       <h2 className="text-title-m">{shelf.title}</h2>
-      <LinkList
-        items={[
-          ...lists.map((list) => ({
-            href: href(list),
-            label: list.title,
-            hint: [
-              FILM_LIST.films(list.items.length),
-              list.ranked && FILM_LIST.ranked,
-              list.visibility === 'private' && FILM_LIST.private,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          })),
-          ...(mine === undefined ? [] : [{ href: mine, label: shelf.mine }]),
-        ]}
-      />
+      <ul className="grid gap-group min-[560px]:grid-cols-2">
+        {lists.slice(0, all ? undefined : LISTS_OPEN).map((list) => (
+          <li key={list.id} className="min-w-0">
+            <ListCard href={href(list)} list={list} covers={covers} />
+          </li>
+        ))}
+      </ul>
+      {!all && lists.length > LISTS_OPEN && (
+        <Button className="self-start" onClick={() => setAll(true)}>
+          {PROFILE_WORDS.allLists(lists.length)}
+        </Button>
+      )}
+      {mine !== undefined && (
+        <LinkList items={[{ href: mine, label: shelf.mine }]} />
+      )}
     </section>
   )
 }
