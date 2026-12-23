@@ -141,9 +141,8 @@ function DrawnMonth({
 /** How far from the screen the end calls the next page: a few lines of posters, so scrolling seldom meets it. */
 const AHEAD = '1600px'
 
-/** Calls `ask` while the element the ref is on is near the screen. `read` changes with each page: an end still near then
- * calls the next one. */
-function useNearEnd(ask: (() => void) | undefined, read: number) {
+/** Calls `ask` when the element the ref is on is near the screen. */
+function useNearEnd(ask: (() => void) | undefined) {
   const [end, setEnd] = useState<Element | null>(null)
   useEffect(() => {
     if (!end || !ask) return
@@ -155,7 +154,7 @@ function useNearEnd(ask: (() => void) | undefined, read: number) {
     )
     observer.observe(end)
     return () => observer.disconnect()
-  }, [end, ask, read])
+  }, [end, ask])
   return setEnd
 }
 
@@ -183,7 +182,7 @@ export function DiaryMonths({
     list.current?.querySelector<HTMLElement>(`#${itemId(item)} > *`)?.focus()
   }, [items])
   const ask = more && diary.more && !more.failed ? more.more : undefined
-  const end = useNearEnd(ask, items.length)
+  const end = useNearEnd(ask)
   return (
     <div ref={list} className="flex flex-col gap-section">
       {diaryMonths(items).map((month) => (
@@ -196,7 +195,8 @@ export function DiaryMonths({
         />
       ))}
       {more && diary.more && (
-        <div ref={end}>
+        // Another end after each page: one still near then calls the next.
+        <div key={items.length} ref={end}>
           <LoadMore
             loading={more.loading}
             failed={more.failed}

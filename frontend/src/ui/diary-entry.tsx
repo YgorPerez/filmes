@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { DIARY, entryOrigin } from '@filmes/finder/diary'
 import { brDay } from '#/content/form-fields'
 import { historySubmit } from '#/content/lists'
@@ -25,11 +25,6 @@ import { StarScale } from './ds/star-scale'
 import { Stars } from './ds/stars'
 import { SpoilerFold } from './feed'
 import { PostAnswers, ValidatedForm } from './post-form'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from './shadcn/collapsible'
 
 // An entry of her Diário (#2983), in the sheet its poster opens: the day, where it came from, her Nota, what she wrote,
 // and what she may do with it. A watch of the app has Editar (its day, Nota, "já tinha visto", "o que achou", spoiler
@@ -124,8 +119,9 @@ function Entry({
   )
 }
 
-/** Her own watch's Editar and Apagar, or why she cannot change it. */
+/** Her own watch's Editar and Apagar, each with its form under the two, or why she cannot change it. */
 function OwnActions({ item }: { item: HistoryCard }) {
+  const [shown, setShown] = useState<'edit' | 'remove'>()
   const origin = entryOrigin(item.source.kind)
   if (!item.editable || origin === null)
     return (
@@ -133,15 +129,39 @@ function OwnActions({ item }: { item: HistoryCard }) {
         {DIARY.readOnly(item.source.kind)}
       </p>
     )
+  const editing = shown === 'edit'
+  const removing = shown === 'remove'
   return (
-    <div className="flex flex-wrap items-start gap-2">
-      {origin === 'sessao' ? (
-        <SessionFold item={item} />
-      ) : (
-        <>
-          <EditFold item={item} origin={origin} />
-          <RemoveFold item={item} origin={origin} />
-        </>
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="quiet"
+          className="-ml-2"
+          aria-expanded={editing}
+          onClick={() => setShown(editing ? undefined : 'edit')}
+        >
+          {DIARY.edit.open}
+        </Button>
+        {origin !== 'sessao' && (
+          <Button
+            type="button"
+            variant="remove"
+            aria-expanded={removing}
+            onClick={() => setShown(removing ? undefined : 'remove')}
+          >
+            {DIARY.remove.open}
+          </Button>
+        )}
+      </div>
+      {editing &&
+        (origin === 'sessao' ? (
+          <SessionForm item={item} />
+        ) : (
+          <EditForm item={item} origin={origin} />
+        ))}
+      {removing && origin !== 'sessao' && (
+        <RemoveForm item={item} origin={origin} />
       )}
     </div>
   )
@@ -224,39 +244,8 @@ function Names({
   )
 }
 
-/** Editar or Apagar: the triggers stay side by side, and the open form
- * takes the whole width under them. */
-function Fold({
-  label,
-  danger = false,
-  children,
-}: {
-  label: string
-  danger?: boolean
-  children: ReactNode
-}) {
-  return (
-    <Collapsible className="contents">
-      <CollapsibleTrigger
-        render={
-          danger ? (
-            <Button variant="remove" />
-          ) : (
-            <Button variant="quiet" className="-ml-2" />
-          )
-        }
-      >
-        {label}
-      </CollapsibleTrigger>
-      <CollapsibleContent className="order-last basis-full">
-        {children}
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
 /** Editar: the watch's form, prefilled. */
-function EditFold({
+function EditForm({
   item,
   origin,
 }: {
@@ -266,43 +255,35 @@ function EditFold({
   const { edit } = DIARY
   const trakt = origin === 'trakt'
   return (
-    <Fold label={edit.open}>
-      <ValidatedForm
-        submit={historySubmit}
-        action={HISTORY_SEND_PATH}
-        label={edit.title(item.title)}
-        className="flex flex-col gap-3"
-      >
-        {(busy) => (
-          <>
-            <Names item={item} origin={origin} action="editar" />
-            <DayFields day={item.day} forgot={!trakt} />
-            <StarScale
-              name="nota"
-              label={edit.rating}
-              defaultValue={
-                item.rating === null ? null : Math.round(item.rating)
-              }
-              none={edit.noRating}
-            />
-            {trakt ? (
-              <p className="text-caption text-fg-2">{edit.traktHint}</p>
-            ) : (
-              <AppFields item={item} />
-            )}
-            <div>
-              <Button type="submit" disabled={busy} variant="secondary">
-                <BusyLabel
-                  busy={busy}
-                  label={edit.save}
-                  pending={edit.saving}
-                />
-              </Button>
-            </div>
-          </>
-        )}
-      </ValidatedForm>
-    </Fold>
+    <ValidatedForm
+      submit={historySubmit}
+      action={HISTORY_SEND_PATH}
+      label={edit.title(item.title)}
+      className="flex flex-col gap-3"
+    >
+      {(busy) => (
+        <>
+          <Names item={item} origin={origin} action="editar" />
+          <DayFields day={item.day} forgot={!trakt} />
+          <StarScale
+            name="nota"
+            label={edit.rating}
+            defaultValue={item.rating === null ? null : Math.round(item.rating)}
+            none={edit.noRating}
+          />
+          {trakt ? (
+            <p className="text-caption text-fg-2">{edit.traktHint}</p>
+          ) : (
+            <AppFields item={item} />
+          )}
+          <div>
+            <Button type="submit" disabled={busy} variant="secondary">
+              <BusyLabel busy={busy} label={edit.save} pending={edit.saving} />
+            </Button>
+          </div>
+        </>
+      )}
+    </ValidatedForm>
   )
 }
 
@@ -364,46 +345,37 @@ function AppFields({ item }: { item: HistoryCard }) {
 }
 
 /** A Sessão's watch: only "só eu" (map #1740), kept in her file, never in the Sessão's. */
-function SessionFold({ item }: { item: HistoryCard }) {
+function SessionForm({ item }: { item: HistoryCard }) {
   const { edit } = DIARY
   return (
-    <Fold label={edit.open}>
-      <ValidatedForm
-        submit={historySubmit}
-        action={HISTORY_SEND_PATH}
-        label={edit.title(item.title)}
-        className="flex flex-col gap-3"
-      >
-        {(busy) => (
-          <>
-            <Names item={item} origin="sessao" action="editar" />
-            <div className="self-start">
-              <Option
-                name="so-eu"
-                defaultChecked={item.visibility === 'private'}
-              >
-                {edit.onlyMe}
-              </Option>
-            </div>
-            <p className="text-caption text-fg-2">{edit.sessionHint}</p>
-            <div>
-              <Button type="submit" disabled={busy} variant="secondary">
-                <BusyLabel
-                  busy={busy}
-                  label={edit.save}
-                  pending={edit.saving}
-                />
-              </Button>
-            </div>
-          </>
-        )}
-      </ValidatedForm>
-    </Fold>
+    <ValidatedForm
+      submit={historySubmit}
+      action={HISTORY_SEND_PATH}
+      label={edit.title(item.title)}
+      className="flex flex-col gap-3"
+    >
+      {(busy) => (
+        <>
+          <Names item={item} origin="sessao" action="editar" />
+          <div className="self-start">
+            <Option name="so-eu" defaultChecked={item.visibility === 'private'}>
+              {edit.onlyMe}
+            </Option>
+          </div>
+          <p className="text-caption text-fg-2">{edit.sessionHint}</p>
+          <div>
+            <Button type="submit" disabled={busy} variant="secondary">
+              <BusyLabel busy={busy} label={edit.save} pending={edit.saving} />
+            </Button>
+          </div>
+        </>
+      )}
+    </ValidatedForm>
   )
 }
 
-/** Apagar: opening the fold is the question, its button the yes. */
-function RemoveFold({
+/** Apagar: opening it is the question, its button the yes. */
+function RemoveForm({
   item,
   origin,
 }: {
@@ -412,31 +384,29 @@ function RemoveFold({
 }) {
   const { remove } = DIARY
   return (
-    <Fold label={remove.open} danger>
-      <ValidatedForm
-        submit={historySubmit}
-        action={HISTORY_SEND_PATH}
-        label={remove.open}
-        className="flex flex-col gap-2"
-      >
-        {(busy) => (
-          <>
-            <Names item={item} origin={origin} action="apagar" />
-            <p className="text-body-m text-fg">
-              {origin === 'trakt' ? remove.confirmTrakt : remove.confirm}
-            </p>
-            <div>
-              <Button type="submit" disabled={busy} variant="danger">
-                <BusyLabel
-                  busy={busy}
-                  label={remove.button}
-                  pending={remove.pending}
-                />
-              </Button>
-            </div>
-          </>
-        )}
-      </ValidatedForm>
-    </Fold>
+    <ValidatedForm
+      submit={historySubmit}
+      action={HISTORY_SEND_PATH}
+      label={remove.open}
+      className="flex flex-col gap-2"
+    >
+      {(busy) => (
+        <>
+          <Names item={item} origin={origin} action="apagar" />
+          <p className="text-body-m text-fg">
+            {origin === 'trakt' ? remove.confirmTrakt : remove.confirm}
+          </p>
+          <div>
+            <Button type="submit" disabled={busy} variant="danger">
+              <BusyLabel
+                busy={busy}
+                label={remove.button}
+                pending={remove.pending}
+              />
+            </Button>
+          </div>
+        </>
+      )}
+    </ValidatedForm>
   )
 }

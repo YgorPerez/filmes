@@ -33,6 +33,7 @@ export function ScreenFrame({
 }) {
   const { width, height } = useViewport()
   const [frame] = useState(pageFrame)
+  const { attach, scrolled } = frame
   const { bottom } = useInsets()
   const items =
     tab &&
@@ -50,8 +51,8 @@ export function ScreenFrame({
   const phone = !!tab && !television
   const page = scrolls ? (
     <ScrollView
-      ref={frame.attach}
-      onScroll={frame.scrolled}
+      ref={attach}
+      onScroll={scrolled}
       // Every frame, as Android tells it.
       scrollEventThrottle={16}
       className="bg-canvas"

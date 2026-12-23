@@ -77,14 +77,15 @@ function Entry(props: EntryProps) {
     setSaid({})
     try {
       const { warning } = await edit({ ...post, origin, id: entry.id })
-      if (warning) return setSaid({ warning: DIARY.warnings[warning] })
-      toast(DIARY.notices[post.action === 'editar' ? 'editado' : 'apagado'])
-      close()
+      if (warning) setSaid({ warning: DIARY.warnings[warning] })
+      else {
+        toast(DIARY.notices[post.action === 'editar' ? 'editado' : 'apagado'])
+        close()
+      }
     } catch (error) {
       setSaid({ failed: refusalText(error) })
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   // The change is made, and only Trakt is left to tell of.
   if (said.warning)

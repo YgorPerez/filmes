@@ -181,7 +181,7 @@ export function DiaryGrid({
   entries: readonly HistoryWatchView[]
   open: Open
   television: boolean
-  /** The end of what she read is near. */
+  /** The end of what she read is near. Another one after each page, so an end still near then calls the next. */
   reachEnd?: () => void
 }) {
   const { width } = useViewport()
@@ -200,7 +200,7 @@ export function DiaryGrid({
   const { box, drawn, ends, placed, measured } = useDrawn(blocks, roomOf)
   useEffect(() => {
     if (ends) reachEnd?.()
-  }, [ends, blocks.length, reachEnd])
+  }, [ends, reachEnd])
   return (
     <View ref={box} onLayout={placed}>
       {blocks.map((block, at) => (

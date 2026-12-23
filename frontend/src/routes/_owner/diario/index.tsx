@@ -11,14 +11,11 @@ import { pendingShape } from '#/ui/page-pending'
 // refusal stays in the entry's sheet. A link of the first Diário with `?filme=<id>`, which registered the film, opens
 // the film's page, where a Nota is a watch with its day (#1743).
 export const Route = createFileRoute('/_owner/diario/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    feito: isHistoryNotice(search.feito) ? search.feito : undefined,
-    filme: filmParam(search.filme),
-  }),
   beforeLoad: ({ search }) => {
-    if (search.filme === undefined) return
+    const film = filmParam((search as Record<string, unknown>).filme)
+    if (film === undefined) return
     throw redirect({
-      href: `/filme/${encodeURIComponent(search.filme)}#${FILM_RATING_ID}`,
+      href: `/filme/${encodeURIComponent(film)}#${FILM_RATING_ID}`,
       statusCode: 301,
     })
   },
@@ -30,7 +27,8 @@ export const Route = createFileRoute('/_owner/diario/')({
 })
 
 function DiaryRoute() {
-  const { feito } = Route.useSearch()
+  // Read here, not in a `validateSearch`: the entry chunk would carry it.
+  const { feito } = Route.useSearch() as { feito?: unknown }
   const { queryClient } = Route.useRouteContext()
   const navigate = Route.useNavigate()
   const query = myHistoryQuery()
@@ -49,17 +47,13 @@ function DiaryRoute() {
   return (
     <DiaryScreen
       diary={diary}
-      notice={feito}
+      notice={isHistoryNotice(feito) ? feito : undefined}
       more={list}
       onPosted={() =>
         void queryClient.invalidateQueries({ queryKey: query.queryKey })
       }
       onNoticeSeen={() =>
-        void navigate({
-          search: { feito: undefined, filme: undefined },
-          replace: true,
-          resetScroll: false,
-        })
+        void navigate({ search: {}, replace: true, resetScroll: false })
       }
     />
   )
