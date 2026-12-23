@@ -11,9 +11,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
-internal const val EDIT_SLOT = 8
-internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
     "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
@@ -61,10 +58,10 @@ internal class PersonalAccount(
     fun edits(input: JSONObject): JSONObject {
         val person = requireNotNull(reader())
         require(person == input.getString("person"))
-        val all = records.read(EDIT_SLOT)?.let(::JSONObject) ?: JSONObject()
+        val all = records.read(DeviceRecord.PERSONAL_EDITS)?.let(::JSONObject) ?: JSONObject()
         input.optJSONArray("rows")?.let { rows ->
             if (rows.length() == 0) all.remove(person) else all.put(person, rows)
-            records.write(EDIT_SLOT, if (all.length() == 0) null else all.toString())
+            records.write(DeviceRecord.PERSONAL_EDITS, if (all.length() == 0) null else all.toString())
         }
         return JSONObject().put("rows", all.optJSONArray(person) ?: JSONArray())
             .put("id", java.util.UUID.randomUUID().toString())
@@ -73,7 +70,7 @@ internal class PersonalAccount(
     // The device code waits in memory only: a restart asks for a new code.
     private var pending: Pair<String, String>? = null
 
-    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
+    private fun saved() = records.read(DeviceRecord.PERSONAL)?.let(::JSONObject)
 
     fun signedIn() = saved() != null
 
@@ -164,7 +161,7 @@ internal class PersonalAccount(
             .put("access", tokens.getString("access_token"))
             .put("refresh", tokens.getString("refresh_token"))
             .put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
-        records.write(PERSONAL_SLOT, record.toString())
+        records.write(DeviceRecord.PERSONAL, record.toString())
     }
 
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
@@ -224,7 +221,7 @@ internal class PersonalAccount(
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) {
-            records.write(PERSONAL_SLOT, null)
+            records.write(DeviceRecord.PERSONAL, null)
             return null
         }
         save(clientId, JSONObject(body))
@@ -238,7 +235,7 @@ internal class PersonalAccount(
         reader = null
         pending = null
         val tokens = saved()
-        records.write(PERSONAL_SLOT, null)
+        records.write(DeviceRecord.PERSONAL, null)
         // Her reports that wait here go with her (#2935).
         WaitingFailures(records).prune()
         if (tokens != null) try {

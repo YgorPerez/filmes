@@ -263,6 +263,22 @@ class WholeTvTest {
         assertTrue(everything.none { it.contains(code, ignoreCase = true) || it.contains(wrong) })
     }
 
+    /** Over the phone's own storage, where the other features keep their data too: the reports that wait, for one. */
+    @Test fun opensOnAPhoneThatKeepsFailureReports() {
+        store.waiting.watching(listOf("bruno"), false)
+        store.waiting.keep(WaitingFailures.Login.HOUSEHOLD, listOf("bruno"), JSONObject().put("code", "playback"))
+        act("list")
+        assertEquals(0, hear("setups").getJSONArray("tvs").length())
+        setUp()
+        act("list")
+        assertEquals(1, hear("setups").getJSONArray("tvs").length())
+        act("open", "tv" to "tv-1")
+        connected()
+        store.waiting.watching(listOf("ana"), false)
+        assertEquals(setOf("tv-1"), store.wholeTvs.read().keys().asSequence().toSet())
+        assertEquals(listOf("playback"), store.waiting.prune().map { it.getJSONObject("report").getString("code") })
+    }
+
     @Test fun startsOverWhenTheTvRefusesTheCode() {
         askCode()
         act("code", "code" to tv.plausible(keys.held.values.single().certificate))

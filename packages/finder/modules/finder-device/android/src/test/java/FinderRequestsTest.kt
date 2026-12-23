@@ -1632,7 +1632,7 @@ class FinderRequestsTest {
     @Test fun aGuestsReportLeavesWithoutTheLoginOfThisDevice() {
         // The phone is paired with a Casa and signed in to a Conta: neither may say who the guest is.
         val records = DeviceRecords(app) { key }
-        records.write(PERSONAL_SLOT, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
+        records.write(DeviceRecord.PERSONAL, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
         val account = PersonalAccount(okhttp3.OkHttpClient(), records)
         assertEquals(listOf(null, null), loginsOf(true, emptyList(), account))
         // Even if a screen named someone.
