@@ -71,6 +71,7 @@ function useWorkerUpdate() {
 }
 
 async function check() {
+  if (!navigator.onLine) return 'failed'
   const reg = await navigator.serviceWorker.register('/sw.js')
   await reg.update()
   // The first worker of this browser installs too, and it is no update.

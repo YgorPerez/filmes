@@ -424,7 +424,7 @@ test.describe('Android installation', () => {
     const probe = page.waitForResponse((response) =>
       response.url().endsWith('/android/estavel/Finder.apk'),
     )
-    await page.goto('/voce')
+    await page.goto('/voce/sobre')
     expect((await probe).request().method()).toBe('HEAD')
     expect(
       await page.evaluate(() =>
