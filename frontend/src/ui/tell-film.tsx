@@ -46,7 +46,7 @@ function FilmTile({
       <Poster
         src={film.poster}
         title={film.title}
-        sizes="(min-width: 600px) 130px, 30vw"
+        sizes="(min-width: 900px) 200px, (min-width: 600px) 130px, 30vw"
         className="w-full"
       />
       <span className="flex flex-col gap-0.5 px-0.5 pb-1">
@@ -168,14 +168,14 @@ function ChosenFilm({ page, pick }: { page: FeedbackPage; pick: FilmPick }) {
     if (pick.touched) again.current?.focus()
   }, [pick.touched])
   return (
-    <div className="flex items-center gap-lg">
+    <div className="flex items-center gap-lg min-[900px]:flex-col min-[900px]:items-start">
       {!nothing && (
         <Poster
           src={film.poster}
           title={film.title}
-          sizes="96px"
+          sizes="(min-width: 900px) 224px, 96px"
           priority
-          className="w-24 shrink-0"
+          className="w-24 shrink-0 min-[900px]:w-full"
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col items-start gap-sm">

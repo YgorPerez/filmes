@@ -155,7 +155,6 @@ import {
 import { PAGE_TITLE } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { TriChip } from './ds/chip'
-import { Segmented } from './ds/segmented'
 import {
   ASK_FILM,
   ASK_GROUPS,
@@ -341,13 +340,11 @@ const KINDS = (Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => ({
  * kind is the Session's, shown as words: a redo cannot change it. */
 function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
   const { form } = SESSIONS
-  const [chosen, setChosen] = useState<KindChoice>(
-    kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE,
-  )
+  const asked: KindChoice = kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
   if (fixed)
     return (
       <p>
-        <span className="font-semibold">{form.kinds[chosen]}</span>
+        <span className="font-semibold">{form.kinds[asked]}</span>
         <span className="text-caption text-fg-2">
           {' · '}
           {SESSION_EDIT.kindFixed}
@@ -355,13 +352,19 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
       </p>
     )
   return (
-    <Segmented
-      label={form.kind}
-      name="tipo"
-      options={KINDS}
-      value={chosen}
-      onChange={setChosen}
-    />
+    <div role="radiogroup" aria-label={form.kind} className="flex gap-sm">
+      {KINDS.map(({ value, label }) => (
+        <Option
+          key={value}
+          type="radio"
+          name="tipo"
+          value={value}
+          defaultChecked={value === asked}
+        >
+          {label}
+        </Option>
+      ))}
+    </div>
   )
 }
 
@@ -1444,7 +1447,7 @@ export function NewSession(props: NewSessionProps) {
   const { casa, owner, shown, films, restoring, initialized, formKey } =
     useNewSessionPage(props)
   return (
-    <SessionFrame back={SESSIONS.today} backTo="/">
+    <SessionFrame wide back={SESSIONS.today} backTo="/">
       <div className="flex flex-col gap-group">
         <div className="flex items-center justify-between gap-md">
           <h1 className={PAGE_TITLE}>{SESSIONS.form.title}</h1>
@@ -1936,14 +1939,21 @@ function NewSessionForm(props: NewSessionFormProps) {
       <RefusedForm alert={alert} refused={post.said} />
       <PostFailed failed={post.failed} />
       {state.filters.fields}
-      <Questions form={props} state={state} />
-      <MoreGroups form={moreFormOf(props, state)} />
-      <SaveProgram
-        refusal={post.refused}
-        saved={props.programSaved}
-        busy={post.busy !== null}
-      />
-      <PassingCount data={heard.data} />
+      <div className={ASK_COLUMNS}>
+        <div className={ASK_COLUMN}>
+          <Questions form={props} state={state} />
+        </div>
+        <div className={ASK_COLUMN}>
+          <RequestShortcuts form={props} state={state} />
+          <MoreGroups form={moreFormOf(props, state)} />
+          <SaveProgram
+            refusal={post.refused}
+            saved={props.programSaved}
+            busy={post.busy !== null}
+          />
+          <PassingCount data={heard.data} />
+        </div>
+      </div>
       <RecommendBar
         night={night}
         busy={post.busy}
@@ -2015,8 +2025,8 @@ function Question({
   )
 }
 
-/** What the screen asks (#2956, map #2937 D28): who, the ways to fill the
- * request at once, the kind, the Clima and the time. */
+/** What the screen asks (#2956, map #2937 D28): who, the kind, the
+ * Clima and the time. */
 function Questions({ form, state }: AskProps) {
   const { options } = form
   const { asked, filters, post } = state
@@ -2034,7 +2044,6 @@ function Questions({ form, state }: AskProps) {
           busy={post.busy}
           filled={form.draft?.filled}
         />
-        <RequestShortcuts form={form} state={state} />
       </Question>
       <Kind kind={asked.kind === 'show' ? 'show' : 'film'} fixed={false} />
       <Question id="pedir-clima" title={ASK_FILM.mood}>
@@ -2469,6 +2478,12 @@ function useTodayChoice(
  * fills `SessionFrame`'s column, so its bar's `mt-auto` reaches the
  * window's foot (#1532). */
 const ASK_FORM = 'flex flex-1 flex-col gap-section'
+
+/** The questions, then what fills or narrows the request; from 900px side
+ * by side, so the time shows without a scroll (#2982). */
+const ASK_COLUMNS =
+  'flex flex-col gap-section min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-12'
+const ASK_COLUMN = 'flex min-w-0 flex-col gap-section'
 
 /** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
  * Recomendar and Editar o pedido's Salvar (#1166). `sticky` pins it on a
@@ -3138,7 +3153,7 @@ export function SessionEditScreen({
 }) {
   const form = typeof page === 'object' && page !== null ? page : null
   return (
-    <SessionFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
+    <SessionFrame wide back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
       <div className="flex flex-col gap-group">
         <h1 className={PAGE_TITLE}>{SESSION_EDIT.title}</h1>
         {form && (
@@ -3392,18 +3407,25 @@ function SessionEditForm({
       <RefusedForm alert={alert} refused={post.said} />
       <PostFailed failed={post.failed} />
       {state.filters.fields}
-      <EditQuestions page={page} state={state} refused={post.said} />
-      <MoreGroups form={editMoreOf(page, state, post.said)} />
-      <SaveProgram
-        refusal={post.refused}
-        saved={programSaved}
-        busy={post.busy !== null}
-      />
-      <PassingCount
-        data={state.data}
-        path={`${path}/contar`}
-        show={page.kind === 'show'}
-      />
+      <div className={ASK_COLUMNS}>
+        <div className={ASK_COLUMN}>
+          <EditQuestions page={page} state={state} refused={post.said} />
+        </div>
+        <div className={ASK_COLUMN}>
+          <EditWords asked={page.fields.request} refused={post.said} />
+          <MoreGroups form={editMoreOf(page, state, post.said)} />
+          <SaveProgram
+            refusal={post.refused}
+            saved={programSaved}
+            busy={post.busy !== null}
+          />
+          <PassingCount
+            data={state.data}
+            path={`${path}/contar`}
+            show={page.kind === 'show'}
+          />
+        </div>
+      </div>
       <SaveBar line={line} busy={post.busy} />
       <RefusedPlace key={post.refusals} refused={post.refused} />
     </MutationForm>
@@ -3413,7 +3435,7 @@ function SessionEditForm({
 const EDIT_VALUES = { 'presentes-campo': 'sim' }
 
 /** The screen's questions, answered: who, the kind (the Session's, read
- * only), the Clima, the time and the words. */
+ * only), the Clima and the time. */
 function EditQuestions({
   page,
   state,
@@ -3453,19 +3475,31 @@ function EditQuestions({
           labelledBy={`${placeId('tempo')}-titulo`}
         />
       </Question>
-      <div
-        id={placeId('frase')}
-        className="flex scroll-mt-2xl flex-col gap-group"
-      >
-        <RefusedHere place="frase" refused={refused} />
-        <ActionTextField
-          name="pedido"
-          label={SESSION_EDIT.words}
-          hint={SESSION_EDIT.wordsHint}
-          defaultValue={asked.request}
-        />
-      </div>
     </>
+  )
+}
+
+/** What she wrote when she asked, to change (#2980). */
+function EditWords({
+  asked,
+  refused,
+}: {
+  asked: string | undefined
+  refused: Refused
+}) {
+  return (
+    <div
+      id={placeId('frase')}
+      className="flex scroll-mt-2xl flex-col gap-group"
+    >
+      <RefusedHere place="frase" refused={refused} />
+      <ActionTextField
+        name="pedido"
+        label={SESSION_EDIT.words}
+        hint={SESSION_EDIT.wordsHint}
+        defaultValue={asked}
+      />
+    </div>
   )
 }
 

@@ -58,8 +58,10 @@ export function RequestSheet(props: SheetProps) {
   const field = groups
     ?.flatMap((group) => group.fields)
     .find(({ key }) => key === selected)
+  // A refusal opened its field from the request: Back returns there (#2982).
+  const refusedHere = !!field && refused?.field === field.key
   const back = () => {
-    if (!field) return close()
+    if (!field || refusedHere) return close()
     leave(field.key)
     select(undefined)
   }
@@ -74,13 +76,11 @@ export function RequestSheet(props: SheetProps) {
         >
           <BackLink
             preferred={!!field || !left}
-            label={field ? ASK_FILM.more : 'Voltar ao pedido'}
+            label={field && !refusedHere ? ASK_FILM.more : 'Voltar ao pedido'}
             onPress={back}
           />
           <PageTitle>{field?.title ?? ASK_FILM.more}</PageTitle>
-          {field && refused?.field === field.key && (
-            <Failed>{refused.says}</Failed>
-          )}
+          {refusedHere && <Failed>{refused?.says}</Failed>}
           {field ? (
             <GuideChoices {...props} group={field} />
           ) : groups ? (

@@ -83,6 +83,8 @@ import {
 } from '#/content/form-fields'
 import { PairwiseAnswers } from './session-frame'
 import { PredictionBreakdownLoader } from './film-declared'
+import { useSearchCovers } from './film-search'
+import { Poster } from './ds/poster'
 import { NOMINATE } from './gallery-query'
 import { openVoting, useVotingKept } from './vote-sides'
 import { FilmTitle } from './ds/film-cover'
@@ -524,7 +526,7 @@ type SessionHeadProps = {
   confirms: boolean
 }
 
-/** Keep the date and menu together, then the Presentes and the optional vote. */
+/** The date with Votar and the ⋯ at its right, then the Presentes. */
 function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
@@ -533,23 +535,29 @@ function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const close = () => setLayer(null)
   return (
     <header className="flex flex-col gap-2xs">
-      <div className="flex items-start justify-between gap-md">
+      <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
         <h1 className={PAGE_TITLE}>
           <SessionDate date={s.date} />
         </h1>
-        <SessionMenu
-          page={page}
-          open={layer === 'menu'}
-          onOpen={() => setLayer('menu')}
-          onClose={close}
-          onCall={() => setLayer('call')}
-          onNominate={() => setLayer('nominate')}
-        />
+        <div className="ml-auto flex items-center gap-sm">
+          {page.voteLink && voting(page) && (
+            <VoteButton
+              session={s.id}
+              href={page.voteLink}
+              outline={confirms}
+            />
+          )}
+          <SessionMenu
+            page={page}
+            open={layer === 'menu'}
+            onOpen={() => setLayer('menu')}
+            onClose={close}
+            onCall={() => setLayer('call')}
+            onNominate={() => setLayer('nominate')}
+          />
+        </div>
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
-      {page.voteLink && voting(page) && (
-        <VoteButton session={s.id} href={page.voteLink} outline={confirms} />
-      )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
           url={page.sessionLink}
@@ -598,7 +606,6 @@ function VoteButton({
       }}
       className={buttonVariants({
         variant: kept || outline ? 'option' : 'primary',
-        className: 'mt-xs self-start',
       })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
@@ -1182,6 +1189,11 @@ function Tape({ page }: TapeProps) {
   const { billboard } = page
   const { card, reactions } = returnedReactions(billboard)
   const { title, filmPage, diary } = returnedFilm(page)
+  // Off the shelf, its poster is asked, as on Contar como foi (#2982).
+  const known = card?.poster
+  const film = s.chosen?.id
+  const covers = useSearchCovers(film && !known ? [film] : [])
+  const poster = known ?? (film && covers[film]) ?? undefined
   const again = `/sessoes/nova?${new URLSearchParams({
     presentes: s.attendees.map((a) => a.person).join(','),
   }).toString()}`
@@ -1194,12 +1206,20 @@ function Tape({ page }: TapeProps) {
         {session.returned}
       </h2>
       {title ? (
-        <FilmTitle
-          as="p"
-          title={title}
-          href={filmPage}
-          titleClassName="text-title-m"
-        />
+        <div className="flex items-center gap-lg">
+          <Poster
+            src={poster}
+            title={title}
+            sizes="72px"
+            className="w-18 shrink-0"
+          />
+          <FilmTitle
+            as="p"
+            title={title}
+            href={filmPage}
+            titleClassName="text-title-m"
+          />
+        </div>
       ) : (
         <p className="text-title-m">{session.returnedNothing}</p>
       )}

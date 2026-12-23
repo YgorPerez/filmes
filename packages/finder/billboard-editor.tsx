@@ -31,6 +31,13 @@ export function FilmMarks({
   view: SessionView
 }) {
   const [selected, select] = useState<string>()
+  const rate = (person: string, n: number) => {
+    const ratings = { ...mark.ratings }
+    // The same half again takes the Nota off.
+    if (ratings[person] === n) delete ratings[person]
+    else ratings[person] = n
+    change({ ...mark, ratings })
+  }
   return (
     <>
       <Toggle
@@ -40,36 +47,32 @@ export function FilmMarks({
         <Text className={label}>{mark.swap ? '✓ Trocar' : 'Trocar'}</Text>
       </Toggle>
       <Text className={body}>Já vi: escolha quem assistiu e dê a nota.</Text>
-      {view.members.map(({ person, name }) => {
-        const value = mark.ratings[person]
-        return (
-          <View key={person} className="gap-2">
-            <Choice
-              selected={person === selected}
-              onPress={() => select(person === selected ? undefined : person)}
-            >
-              <Text className={label}>
-                {name}
-                {value ? ' · ' + starsLabel(value) : ''}
-              </Text>
-            </Choice>
-            {person === selected && (
-              <StarScale
-                title={null}
-                rating={value}
-                focus
-                // The same half again takes the Nota off.
-                choose={(n) => {
-                  const ratings = { ...mark.ratings }
-                  if (value === n) delete ratings[person]
-                  else ratings[person] = n
-                  change({ ...mark, ratings })
-                }}
-              />
-            )}
-          </View>
-        )
-      })}
+      <View className="flex-row flex-wrap gap-2">
+        {view.members.map(({ person, name }) => (
+          <Choice
+            key={person}
+            compact
+            selected={person === selected}
+            onPress={() => select(person === selected ? undefined : person)}
+          >
+            <Text className={label}>
+              {name}
+              {mark.ratings[person]
+                ? ' · ' + starsLabel(mark.ratings[person])
+                : ''}
+            </Text>
+          </Choice>
+        ))}
+      </View>
+      {selected && (
+        <StarScale
+          key={selected}
+          title={null}
+          rating={mark.ratings[selected]}
+          focus
+          choose={(n) => rate(selected, n)}
+        />
+      )}
     </>
   )
 }
@@ -209,7 +212,7 @@ export function BillboardEditor({ view, editor, access, draft, tv }: Props) {
     if (draft.status !== 'sending') show(false)
   }
   return (
-    <>
+    <View className="flex-row flex-wrap gap-3">
       {editor.choices.length > 0 && (
         <Choice onPress={() => show(true)}>
           <Text className={label}>Mudar o clima</Text>
@@ -226,6 +229,6 @@ export function BillboardEditor({ view, editor, access, draft, tv }: Props) {
         />
       )}
       {moods && <MoodSheet editor={editor} draft={draft} close={close} />}
-    </>
+    </View>
   )
 }

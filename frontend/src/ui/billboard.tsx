@@ -114,6 +114,7 @@ import {
 } from './ds/film-header'
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
+import { cx } from './ds/cx'
 import { Poster } from './ds/poster'
 import { BrandBar } from './outside-shell'
 
@@ -2497,13 +2498,17 @@ type CardsProps = {
 
 const NONE: ReadonlySet<string> = new Set()
 
+/** One block, a hairline between films. On the desktop, in two columns (#2982), an odd one out takes the line. */
+const ROWS =
+  'grid gap-px overflow-hidden rounded-md border border-line bg-line *:bg-raised min-[900px]:grid-cols-2 min-[900px]:*:last:odd:col-span-2'
+
 /** The rows, in one list, or in a list per Motivo when there are sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
   const rows = (films: readonly Film[]) => {
     const shared = grouped ? sharedLines(films) : NONE
     return (
-      <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-raised">
+      <div className={ROWS}>
         {films.map((film) => (
           <FilmRow
             key={film.id}
@@ -2524,14 +2529,16 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
   if (billboard.films.length === 0) return null
   if (!grouped) return rows(billboard.films)
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
+  const halves = halfSections(billboard.sections)
   return (
-    <div className="flex flex-col gap-xl">
-      {billboard.sections.map((section) => {
+    <div className="grid grid-cols-1 gap-xl min-[900px]:grid-cols-2">
+      {billboard.sections.map((section, index) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
         return (
           <Section
             key={section.films[0]}
             section={section}
+            half={halves.has(index)}
             link={sectionLink(films)}
           >
             {rows(films)}
@@ -2542,14 +2549,26 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
   )
 }
 
+/** On the desktop, two sections of one film each that follow one another
+ * share a line (#2982): their places. */
+function halfSections(sections: BillboardModel['sections']) {
+  const halves = new Set<number>()
+  const one = (index: number) => sections[index]?.films.length === 1
+  for (let index = 0; index < sections.length; index++)
+    if (one(index) && one(index + 1)) halves.add(index).add(++index)
+  return halves
+}
+
 /** A section by Motivo (DESIGN.md, Linha do Cartaz): one line of title,
  * "Também ..." when the Motivo was above already (#966), and its rows. */
 function Section({
   section,
+  half,
   link,
   children,
 }: {
   section: BillboardModel['sections'][number]
+  half: boolean
   /** The one elo its films' reasons go through, for the short title. */
   link: LineLink | null
   children: ReactNode
@@ -2558,7 +2577,13 @@ function Section({
   const title = BILLBOARD.section.short(section.title, link)
   const bet = section.kind === 'bet'
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-sm">
+    <section
+      aria-labelledby={id}
+      className={cx(
+        'flex min-w-0 flex-col gap-sm',
+        !half && 'min-[900px]:col-span-2',
+      )}
+    >
       <h2
         id={id}
         className={`scroll-mt-24 text-title-s text-balance ${bet ? 'text-mark-ink' : 'text-fg'}`}
