@@ -152,7 +152,8 @@ export const giveConsent = (input: GiveConsentInput) =>
     const row = yield* readAccounts((db) => consentRow(db, input.account))
     if (row === null)
       return yield* engineError('invalid_usage', 'Conta desconhecida.')
-    const refusal = lacking(missingOf(row), input)
+    const missing = missingOf(row)
+    const refusal = lacking(missing, input)
     if (refusal !== null) return yield* refusal
     if (input.visibility !== null)
       yield* chooseVisibility(row.person, input.visibility)
@@ -164,7 +165,9 @@ export const giveConsent = (input: GiveConsentInput) =>
              adult_on = CASE WHEN ?2 THEN coalesce(adult_on, ?1) ELSE adult_on END,
              terms_version = CASE WHEN ?3 THEN ?4 ELSE terms_version END,
              terms_on = CASE WHEN ?3 THEN ?1 ELSE terms_on END,
-             visibility_on = CASE WHEN ?5 THEN ?1 ELSE visibility_on END
+             visibility_on = CASE WHEN ?5 THEN ?1 ELSE visibility_on END,
+             failure_notice_shown_on = CASE WHEN ?7 THEN coalesce(failure_notice_shown_on, ?1) ELSE failure_notice_shown_on END,
+             failure_notice_closed_on = CASE WHEN ?7 THEN coalesce(failure_notice_closed_on, ?1) ELSE failure_notice_closed_on END
            WHERE id = ?6`,
         )
         .run(
@@ -174,6 +177,8 @@ export const giveConsent = (input: GiveConsentInput) =>
           TERMS.version,
           input.visibility === null ? 0 : 1,
           input.account,
+          // The policy she accepts now says it: no strip about it (#2925).
+          missing.includes('terms') ? 1 : 0,
         ),
     )
   })

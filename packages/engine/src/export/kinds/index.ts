@@ -17,7 +17,9 @@ import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, Run } from '../../runtime/Run.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
 import { engineError, type EngineError } from '../../runtime/EngineError.ts'
+import type { SqliteError } from '../../sqlite/Sqlite.ts'
 import { listSessions } from '../../sessions/directory.ts'
+import { reportsOf } from '../../failures/reports.ts'
 import { commentPath, readPublicComments } from '../../social/comments.ts'
 
 // A kind of user data in "Baixar meus dados" (#605): the `DataStore` path prefix its codec writes under, which of
@@ -259,6 +261,23 @@ const documentsOf = (mine: Mine) =>
 const json = (value: unknown) =>
   new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
 
+/** Her Relatórios de falha (#2925), which are not in the `DataStore`. The
+ * restore of #642 does not read them. */
+const FAILURE_REPORTS = {
+  kind: 'failure-reports',
+  about:
+    'failure-reports/: os Relatórios de falha enviados pela sua Conta nos últimos 30 dias, como o servidor os guarda.',
+}
+
+const reportDocuments = (account: string) =>
+  Effect.map(reportsOf(account), (reports) =>
+    reports.map((report): Document => ({
+      path: `${FAILURE_REPORTS.kind}/${report.id}.json`,
+      kind: FAILURE_REPORTS.kind,
+      content: json(report),
+    })),
+  )
+
 const readme = (documents: readonly Document[]) => {
   const present = new Set(documents.map((d) => d.kind))
   const lines = [
@@ -266,7 +285,9 @@ const readme = (documents: readonly Document[]) => {
     '',
     'account.json: a sua Conta (id, e-mail, data de criação) e as Pessoas a que ela tem acesso (self é você; keeper, uma Pessoa de que você cuida).',
     'manifest.json: a lista dos arquivos deste ZIP, com o tipo de cada um; a versão diz o formato.',
-    ...MY_DATA_KINDS.filter((k) => present.has(k.kind)).map((k) => k.about),
+    ...[...MY_DATA_KINDS, FAILURE_REPORTS]
+      .filter((k) => present.has(k.kind))
+      .map((k) => k.about),
     '',
   ]
   return new TextEncoder().encode(lines.join('\n'))
@@ -275,7 +296,7 @@ const readme = (documents: readonly Document[]) => {
 /** The ZIP of everything the Conta `account` can call hers. */
 export const exportMyData = (
   input: MyDataInput,
-): Effect.Effect<MyData, EngineError, EngineServices | Run> =>
+): Effect.Effect<MyData, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const found = yield* findAccount(input.account)
     if (found === null)
@@ -296,7 +317,10 @@ export const exportMyData = (
           .map((c) => commentPath(c.target, c.id)),
       ),
     }
-    const documents = yield* documentsOf(mine)
+    const documents = [
+      ...(yield* documentsOf(mine)),
+      ...(yield* reportDocuments(found.account.id)),
+    ]
     const { id, email, createdOn } = found.account
     const content = zipStored([
       {

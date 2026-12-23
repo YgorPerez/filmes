@@ -109,7 +109,10 @@ export const TAB_LANDINGS = {
     },
     data: { label: 'Dados', hint: 'Baixar e restaurar seus dados' },
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
-    account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
+    account: {
+      label: 'Conta',
+      hint: 'Nome, Perfil público, relatórios de falha, excluir a conta',
+    },
     operations: { label: 'Operações', hint: 'Só para admin' },
     /** The privacy policy and the terms (#2532, #2533). */
     privacy: {

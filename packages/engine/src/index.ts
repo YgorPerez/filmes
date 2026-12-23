@@ -652,6 +652,13 @@ export {
   type KeptReport,
 } from './failures/reports.ts'
 export { type FailureReport } from './failures/fields.ts'
+export {
+  failureReportChoice,
+  failureReportsLeave,
+  setFailureReportChoice,
+  type FailureNotice,
+  type FailureReportChoice,
+} from './failures/choice.ts'
 export * from './households/history.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'

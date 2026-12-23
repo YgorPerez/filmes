@@ -17,6 +17,8 @@ import {
   accountLimits,
   accountLogin,
   accountConsent,
+  failureReportChoice,
+  setFailureReportChoice,
   giveConsent,
   type AccountConsent,
   type GiveConsentInput,
@@ -45,6 +47,7 @@ import {
   appEngine,
 } from './engine'
 import {
+  fromThisSite,
   serverEnv,
   tokenHash as hash,
   type AuthDatabase,
@@ -2410,4 +2413,33 @@ export async function consentGate(request: Request): Promise<Response | null> {
   if (url.pathname === ACCOUNT_DELETION_PAGE)
     return redirect(CONSENT_DELETION_PAGE + url.search)
   return redirect(consentPath(loginBack(url.pathname + url.search)))
+}
+
+/** How her Conta's switch and strip stand; null when the engine could not
+ * say. */
+export async function appFailureReportChoice(owner: Owner) {
+  const read = await appEngine().run(failureReportChoice(owner.person), {
+    owner: owner.person,
+  })
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return null
+}
+
+/** Her strip shown or closed, or her switch turned, from a page of this
+ * site. Fails when it was not saved. */
+export async function serveFailureReportChoice(
+  owner: Owner,
+  request: Request,
+  change: { automatic?: boolean; notice?: 'shown' | 'closed' },
+) {
+  if (!fromThisSite(request, serverEnv().APP_ORIGIN))
+    throw new Error('Forbidden')
+  const saved = await appEngine().run(
+    setFailureReportChoice({ person: owner.person, ...change }),
+    { owner: owner.person },
+  )
+  if (saved.exitCode === 0) return saved.output
+  logEngineError(saved)
+  throw new Error('Not saved')
 }

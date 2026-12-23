@@ -21,6 +21,7 @@ import {
 } from './profile'
 import { GuestTasteInvite } from './guest-link'
 import { Connections } from './connections'
+import { FailureReportSwitch } from './failure-report-choice'
 import { GUEST_IMPORT } from './import-status'
 import { MyDataDownload, RestorePackage } from './my-data'
 import type { MyTasteData } from './my-taste-queries'
@@ -393,6 +394,9 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
         notice={search.moderacao}
         refusal={search['moderacao-erro']}
       />
+      {data.reports !== undefined && (
+        <FailureReportSwitch initial={data.reports} />
+      )}
       <BlockedPeople count={moderation.blocked?.length ?? null} />
       <Connections list={data.connections} />
     </PersonScreen>
