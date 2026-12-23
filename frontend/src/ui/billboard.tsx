@@ -62,13 +62,12 @@ import { InlineIcon, Icon } from './ds/icons'
 import { groupReasons, groupWhy } from '@filmes/finder/session-view'
 import { Sheet } from './ds/sheet'
 import { StarScale } from './ds/star-scale'
-import { Stars } from './ds/stars'
 import { INTEREST, interestText } from './interest'
-import { ReactionLine } from './reaction-line'
+import { NamedPrediction, ReactionLine } from './reaction-line'
 import { NEVER_AGAIN } from './account-labels'
 import { titlePath } from '#/content/paths'
 import { AgeRating, FilmDetails } from './film-details'
-import { ratingOrigin } from './film-declared'
+import { ratingOrigin } from './ficha-words'
 import { FilmTitle, TapeCase } from './ds/film-cover'
 import { createPortal } from 'react-dom'
 import { PAGE_TITLE } from './ds/page-title'
@@ -80,12 +79,9 @@ import {
   SessionFrame,
 } from './session-frame'
 import { TmdbImage } from './ds/tmdb-image'
-import {
-  TrailerPlayer,
-  SessionFilmSheet,
-  BillboardEvidence,
-  Predicted,
-} from './film-view'
+import { TrailerPlayer } from './trailer-player'
+import { SessionFilmSheet } from './session-film-sheet'
+import { BillboardEvidence, Predicted } from './film-evidence'
 import { useHydrated, MutationForm } from './post-form'
 import { usePageBody } from './page-pending'
 import { CardWantedToggle, CardWantedForms } from './guest-link'
@@ -3068,7 +3064,7 @@ function ExampleFilmCard({
             {film.predicted.map((p) => (
               <span key={p.person}>
                 {' · '}
-                {p.person} <Stars rating={p.value} predicted who={p.person} />
+                <NamedPrediction who={p.person} value={p.value} />
               </span>
             ))}
           </p>

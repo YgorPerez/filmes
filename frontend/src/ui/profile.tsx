@@ -71,7 +71,7 @@ import {
 import { MODERATION, targetSubject, REASON_OPTIONS } from './account-labels'
 import { MY_LISTS } from '#/content/session-request'
 import { Panel } from './ds/panel'
-import { FILM_LIST } from './film-declared'
+import { FILM_LIST } from './list-words'
 import { PUBLIC_STATS } from './household-settings'
 import { Choices, TextArea } from './ds/field'
 import { Sheet } from './ds/sheet'

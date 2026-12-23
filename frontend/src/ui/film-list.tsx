@@ -56,9 +56,9 @@ import {
   FILM_LIST,
   LIST_EDITOR,
   MY_LISTS_COPY,
-  FILM_PAGE,
   FILM_SOCIAL,
-} from './film-declared'
+} from './list-words'
+import { FILM_PAGE } from './film-declared'
 import { SessionFilmLookup } from './film-lookup'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { useBack } from './came-from'
@@ -74,7 +74,7 @@ import { field } from '#/content/form-fields'
 import { LinkList } from './ds/fold-row'
 import { YOU_BACK, weekdayDate, shortDate } from './dates'
 import { REACTIONS } from './social-labels'
-import { FilmListRows } from './film-view'
+import { FilmListRows } from './film-social'
 import { Stars } from './ds/stars'
 import { watchedPath, type ReactionAnswer } from '#/content/person-action'
 import type { ReactionsData } from '#/platform/lists'

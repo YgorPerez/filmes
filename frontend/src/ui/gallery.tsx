@@ -1612,7 +1612,7 @@ export function GalleryScreen({
 }
 
 const GalleryFilmSheet = lazy(async () => ({
-  default: (await import('./film-view')).GalleryFilmSheet,
+  default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
 /** The `onClick` of a link to a film's page (#990): where a sheet is set

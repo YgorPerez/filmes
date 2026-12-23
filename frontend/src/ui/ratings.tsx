@@ -1500,7 +1500,7 @@ function AgeAsk({ view }: { view: Page }) {
 
 /** The strip of the open film and the pending count, at the foot. */
 const RatingFilmSheet = lazy(async () => ({
-  default: (await import('./film-view')).GalleryFilmSheet,
+  default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
 function Foot({

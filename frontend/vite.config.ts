@@ -243,10 +243,12 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The Casa film page and the personal ficha share one player.
+                // The title page, one file per part (#2974), and the player it
+                // opens: each reads the other's pieces, so a screen that loads
+                // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
+                  test: /\/ui\/(?:film-(?:about|actions|cast|details|evidence|form|head|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|view|watch)|session-film-sheet|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -268,10 +270,11 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Widely used by editors and detail screens, but not by Home.
+                // Widely used by editors and detail screens, but not by Home. How she
+                // watches is here too: Você and Reprodução read it without the player.
                 {
                   name: 'film-labels',
-                  test: /\/ui\/film-declared\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list)-words|title-back)|finder\/(?:settings|subtitle-appearance|kept-links))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,

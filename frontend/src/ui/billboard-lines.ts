@@ -4,6 +4,7 @@ import type {
   ProgramAnswer,
   ProgramSaveRefusal,
 } from '#/content/gallery-search'
+import { imdbLine } from './ds/nota'
 import { interestText } from './interest'
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
@@ -163,10 +164,7 @@ export const BILLBOARD = {
       'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
     /** A film the Falta let in from outside the request (#1229): "Fora do pedido: de 1951". */
     outsideRequest: (why: string) => `Fora do pedido: ${why}`,
-    imdb: (rating: string | null, votes: string) =>
-      rating === null
-        ? `IMDb · ${votes} votos`
-        : `${rating} IMDb · ${votes} votos`,
+    imdb: imdbLine,
     /** The Nota prevista line under "Por que" (#326): "previsto · Ana 8,3 · Iara 7,1". */
     predicted: 'previsto',
     /** The hint of a name in it, when the version kept how many taste neighbours back it. */
@@ -540,19 +538,6 @@ export const sessionLabel = (s: {
     ...constraints.filter((c) => !isDuration(c)),
   ]
 }
-
-export const SESSION_SHEET = {
-  /** Over each Presente's tab: what the app knows of each one. */
-  people: 'Fatos de cada um',
-  /** The name of one Presente's list of lines, for a screen reader. */
-  why: 'Por que',
-  /** The tabs' name, for a screen reader. */
-  tabs: 'De quem',
-  /** A Presente with no Fato about the film. */
-  noFact: (name: string) => `${name}: sem fato sobre este filme`,
-  /** A Presente's tab with nothing to say: no line, no Nota prevista. */
-  nothing: 'Nada a dizer sobre este filme ainda.',
-} as const
 
 // The Link da Sessão's words: the Dono's share button on the Session's page and the Presente's pages (#180, #275).
 // The Presente has no login and may not know the app: no jargon on her side.
