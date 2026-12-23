@@ -3,17 +3,29 @@ import { dirname, relative, resolve } from 'node:path'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
-import { defineConfig, transformWithOxc, type Plugin } from 'vite-plus'
+import {
+  defineConfig,
+  normalizePath,
+  transformWithOxc,
+  type Plugin,
+} from 'vite-plus'
 import { thirdPartyNotices } from '../scripts/third-party-notices'
 
-const FINDER = resolve(import.meta.dirname, '../../packages/finder')
+// Vite names every module with `/`, on Windows too, and `node:path` answers
+// with `\` there: a path compared with a module's goes through
+// `normalizePath`.
+const FINDER = normalizePath(
+  resolve(import.meta.dirname, '../../packages/finder'),
+)
 
 // The phone's and the TV's screens (`packages/finder`, #2722) render here
 // through react-native-web, styled by uniwind as on the phone (ADR 0016).
 // uniwind is the finder's dependency, not the app's: depending on it here
 // would bring its Metro and React Native peers into the app.
 const fromFinder = createRequire(resolve(FINDER, 'package.json'))
-const UNIWIND = dirname(fromFinder.resolve('uniwind/package.json'))
+const UNIWIND = normalizePath(
+  dirname(fromFinder.resolve('uniwind/package.json')),
+)
 const { uniwind } = fromFinder('uniwind/vite') as {
   uniwind: (config: { cssEntryFile: string; dtsFile?: string }) => Plugin
 }
@@ -21,13 +33,13 @@ const { uniwind } = fromFinder('uniwind/vite') as {
 /** `react-native` for a finder story: the stand-in, which re-exports
  * uniwind's web components (each one turns `className` into the classes
  * react-native-web passes to the DOM) and adds what the web lacks. */
-const REACT_NATIVE = resolve(FINDER, 'story-react-native.tsx')
+const REACT_NATIVE = `${FINDER}/story-react-native.tsx`
 
-const COMPONENTS = resolve(UNIWIND, 'dist/module/components/web/index.js')
+const COMPONENTS = `${UNIWIND}/dist/module/components/web/index.js`
 
 /** `./device` for a finder story: the stand-in, since the Expo module the
  * app reads (#2754) does not exist in the browser. */
-const DEVICE = resolve(FINDER, 'story-device.ts')
+const DEVICE = `${FINDER}/story-device.ts`
 
 /** Where `react-native` goes: uniwind's components wrap react-native-web's,
  * the stand-in takes uniwind's components, and every other module the
@@ -37,12 +49,13 @@ const reactNative: Plugin = {
   enforce: 'pre',
   resolveId(source, importer = '', options) {
     if (source !== 'react-native') return
-    if (importer.startsWith(UNIWIND))
+    const from = normalizePath(importer)
+    if (from.startsWith(UNIWIND))
       return this.resolve('react-native-web', importer, {
         ...options,
         skipSelf: true,
       })
-    return importer === REACT_NATIVE ? COMPONENTS : REACT_NATIVE
+    return from === REACT_NATIVE ? COMPONENTS : REACT_NATIVE
   },
 }
 
@@ -51,7 +64,7 @@ const finderDevice: Plugin = {
   name: 'finder-device',
   enforce: 'pre',
   resolveId(source, importer = '') {
-    return source === './device' && dirname(importer) === FINDER
+    return source === './device' && dirname(normalizePath(importer)) === FINDER
       ? DEVICE
       : undefined
   },
