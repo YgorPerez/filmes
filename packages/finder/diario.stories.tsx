@@ -1,6 +1,13 @@
 import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
-import { framed, phone, tv } from './story-rooms'
+import { diaryFits } from './story-diary-fit'
+import {
+  framed,
+  framedLargeText,
+  framedNarrowLargeText,
+  phone,
+  tv,
+} from './story-rooms'
 import { TvSocial } from './tv-social'
 import { ACCOUNT, ORIGIN, TV_CLIENT } from './story-you'
 
@@ -18,6 +25,7 @@ const press = () => undefined
 
 export const Phone = {
   ...phone,
+  play: () => diaryFits(),
   render: () => (
     <ScreenFrame television={false} tab="you">
       <PersonalArea
@@ -36,6 +44,7 @@ export const Phone = {
 
 export const TV = {
   ...tv,
+  play: () => diaryFits(),
   render: () => (
     <ScreenFrame television tab="you">
       <TvSocial
@@ -50,6 +59,15 @@ export const TV = {
     </ScreenFrame>
   ),
 }
+
+/** The smallest posters with the largest system font (#3180): the Nota, "4,5" too, stays on the poster and the day under
+ * it, on one line each. */
+export const PhoneLargeText = {
+  ...Phone,
+  decorators: [framedNarrowLargeText],
+}
+
+export const TVLargeText = { ...TV, decorators: [framedLargeText] }
 
 type Play = { userEvent: { click: (element: Element) => Promise<void> } }
 

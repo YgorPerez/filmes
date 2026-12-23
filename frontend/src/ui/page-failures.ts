@@ -16,6 +16,8 @@ import {
 // device, and the next page sends it.
 
 const VERSION = import.meta.env.FINDER_VERSION
+/** The page is on its way out: what it says now goes with the next one. */
+let leaving = false
 let sender: () => Promise<
   ReturnType<typeof import('@filmes/finder/web-failure-report').siteFailures>
 >
@@ -33,21 +35,23 @@ export function watchPage(router: AnyRouter) {
     )
   receiveFailures({
     leaves: async (watchers) => (await sender()).leaves(watchers),
-    send: (...said) =>
+    send: (...said) => {
+      const keep = () =>
+        saveWaiting([
+          ...readWaiting(),
+          {
+            ...waitingOf(...said, VERSION, page()),
+            raw: rawOf((said[0] as PageFailure).error),
+          },
+        ])
+      if (leaving) return keep()
       void sender()
-        .then(
-          (reports) => reports.send(...said),
-          () =>
-            saveWaiting([
-              ...readWaiting(),
-              {
-                ...waitingOf(...said, VERSION, page()),
-                raw: rawOf((said[0] as PageFailure).error),
-              },
-            ]),
-        )
-        .catch(() => {}),
+        .then((reports) => reports.send(...said), keep)
+        .catch(() => {})
+    },
   })
+  addEventListener('pagehide', () => (leaving = true))
+  addEventListener('pageshow', () => (leaving = false))
   addEventListener('error', ({ error }) => pageFailed(error))
   addEventListener('unhandledrejection', ({ reason }) => pageFailed(reason))
   addEventListener('online', sendWaitingFailures)

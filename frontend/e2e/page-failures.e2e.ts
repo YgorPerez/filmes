@@ -168,3 +168,49 @@ test('a page that cannot load what sends the failure leaves it for the next one,
   await page.goto('/entrar')
   await expect.poll(waiting).toBeNull()
 })
+
+test('a page that takes over 3 s to open is a failure with its route and time, and a fast one is none', async ({
+  page,
+  context,
+}, info) => {
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.goto('/voce')
+  const diary = page.getByRole('link', { name: /^Diário/ }).first()
+  await reactHydrated(diary)
+
+  // The answer waits until the page's clock has moved on; the service
+  // worker's requests too.
+  const held = Promise.withResolvers<void>()
+  const asked = Promise.withResolvers<void>()
+  await context.route('**/_serverFn/**', async (route) => {
+    asked.resolve()
+    await held.promise
+    await route.continue()
+  })
+  const sent = reportSent(page)
+  await diary.click()
+  await asked.promise
+  await page.clock.fastForward(4200)
+  held.resolve()
+  expect((await sent).status()).toBe(204)
+  await context.unrouteAll({ behavior: 'wait' })
+  const { report } = (await sent).request().postDataJSON() as {
+    report: { route: string; code: string; took: number }
+  }
+  expect(report).toMatchObject({
+    operation: 'page',
+    code: 'slow',
+    route: '/_owner/diario/',
+  })
+  expect(report.took).toBeGreaterThanOrEqual(4200)
+  expect(report.took).toBeLessThan(10_000)
+
+  // The one row of its kind: no other page of this test was slow.
+  await openFailure(page, 'slow')
+  await expect(section(page, 'O que falhou')).toContainText('/_owner/diario/')
+  await snap(page, info, 'operacoes-falha-tela-lenta')
+  await section(page, 'Relatórios').getByRole('link').first().click()
+  await expect(section(page, 'O que falhou')).toContainText(/Demorou\s*\d,\d s/)
+  await snap(page, info, 'operacoes-relatorio-tela-lenta')
+})

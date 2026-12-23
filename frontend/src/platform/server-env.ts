@@ -383,6 +383,13 @@ const migrations: readonly string[] = [
     email TEXT NOT NULL, path TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
   `ALTER TABLE web_sessions ADD COLUMN confirmed_until INTEGER;
    ALTER TABLE web_sessions ADD COLUMN confirmation_scope TEXT;`,
+  // What a session asked and waits for Google again (#3203, `owners.ts`):
+  // one per session, for five minutes; coming back from Google deletes the
+  // row and runs it, and it goes with its session.
+  `CREATE TABLE asked_actions (session_hash TEXT PRIMARY KEY
+      REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
+    id TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL,
+    input TEXT NOT NULL, origin TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
 ]
 
 export const tokenHash = (token: string) =>
