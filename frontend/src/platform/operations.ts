@@ -1281,24 +1281,39 @@ async function bodyOf(request: Request) {
 let frames: ReturnType<typeof sourceMaps> | undefined
 
 /** The build's source maps: the image's, then the ones of the week's builds
- * before it, which the server's start adds to. */
+ * before it, which the server's start adds to, and the app's (#2935). */
 export function readSourceMaps() {
-  const { FILMES_SOURCE_MAPS_KEY: key, FILMES_SOURCE_MAPS: kept } = serverEnv()
+  const {
+    FILMES_SOURCE_MAPS_KEY: key,
+    FILMES_SOURCE_MAPS: kept,
+    FILMES_UPDATES: updates,
+  } = serverEnv()
   const built = join(dirname(process.argv[1] ?? ''), 'source-maps')
   const site = join(built, 'site')
   if (key && kept) keepMaps(site, kept)
   return (frames = sourceMaps(
-    [site, join(built, 'server'), ...(kept ? [kept] : [])],
+    [
+      site,
+      join(built, 'server'),
+      ...(kept ? [kept] : []),
+      ...(updates ? [join(updates, 'maps')] : []),
+    ],
     key,
   ))
 }
 
 /** The stack in our files and lines. The client only says the built ones:
  * what the maps do not know stays so and never tells one Falha from another. */
-const inSource = (stack: unknown) => (frames ?? readSourceMaps())(stack)
-const withSource = (report: object) => ({
+const inSource = (stack: unknown, app?: boolean) =>
+  (frames ?? readSourceMaps())(stack, app)
+const withSource = (
+  report: object & { client?: unknown; stack?: unknown; file?: unknown },
+) => ({
   ...report,
-  stack: inSource((report as { stack?: unknown }).stack),
+  stack: inSource(
+    report.stack,
+    report.client === 'phone' || report.client === 'tv',
+  ),
 })
 
 /** Keeps a failure of the server itself (#2929) and tells the admins. It has

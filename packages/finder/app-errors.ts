@@ -18,16 +18,19 @@ type Runtime = {
   /** Names the JavaScript running, as its source map is on the server. */
   bundle: string
   /** React Native's global `ErrorUtils`. */
-  errors?: { getGlobalHandler(): Handler; setGlobalHandler(next: Handler): void }
+  errors?: {
+    getGlobalHandler: () => Handler
+    setGlobalHandler: (next: Handler) => void
+  }
   /** Hermes: React Native only listens to rejections in development. */
   hermes?: {
-    enablePromiseRejectionTracker?(options: {
+    enablePromiseRejectionTracker?: (options: {
       allRejections: boolean
-      onUnhandled(id: number, error: unknown): void
-    }): void
+      onUnhandled: (id: number, error: unknown) => void
+    }) => void
   }
-  call(action: string, body: string): Promise<unknown>
-  crashed(failure: string): void
+  call: (action: string, body: string) => Promise<unknown>
+  crashed: (failure: string) => void
 }
 
 /** The name of the JavaScript that runs: an update's, or the one the APK of

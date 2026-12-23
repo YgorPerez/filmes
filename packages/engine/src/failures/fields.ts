@@ -131,8 +131,11 @@ const step = shape({
 /** A line of ours, or of a package or a built file with no source map. The
  * edge writes it from the build's own maps, never from what a client says. */
 const frame = shape({
-  file: matching(/^(?=.{1,200}$)(?:[\w@$.~+-]+\/)*[\w$.~-]+\.[cm]?[jt]sx?$/),
-  line: upTo(10_000_000),
+  file: matching(
+    /^(?=.{1,200}$)(?:[\w@$.~+()[\]-]+\/)*[\w$.~+[\]-]+\.(?:[cm]?[jt]sx?|kt|java|so)$/,
+  ),
+  /** Of a library of the app's (`.so`), the byte in it (#2935). */
+  line: upTo(4_000_000_000),
   /** Only of a built file. */
   column: upTo(10_000_000),
   /** The function it is in. */
@@ -144,12 +147,25 @@ const frame = shape({
 const ERRORS =
   /^(?:(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error|react_\d{1,4}|refused(?:_\d{3})?|chunk_missing)$/
 
+/** What closed the app (#2935): the errors of Kotlin and Java, a library of
+ * the app's and an app that stopped answering. */
+const CRASHES =
+  /^(?:native_crash|not_responding|(?:(?:null_pointer|illegal_(?:state|argument)|(?:array_|string_)?index_out_of_bounds|class_(?:cast|not_found)|concurrent_modification|unsupported_operation|number_format|arithmetic|no_such_element|uninitialized_property_access|runtime|security|interrupted|execution|cancellation|rejected_execution|timeout|io|file_not_found|socket|json|sq_?lite\w{0,30}|bad_token|dead_object|dead_system|transaction_too_large|remote|activity_not_found|resources_not_found|not_found|inflate|key_store|codec|playback)_)?exception|(?:out_of_memory|stack_overflow|no_such_(?:method|field)|no_class_def_found|unsatisfied_link|exception_in_initializer|assertion|linkage|verify|abstract_method|not_implemented)_error)$/
+
 const report = shape({
   /** Who sends it; `server` is only the server itself. */
   client: oneOf(['site', 'phone', 'tv', 'server']),
   /** What was being done: a play, a page on screen, an action of hers, or a
-   * request the server was answering. */
-  operation: oneOf(['playback', 'page', 'action', 'request']),
+   * request the server was answering; of the app only (#2935), a Download and
+   * a crash, told on the next opening. */
+  operation: oneOf([
+    'playback',
+    'page',
+    'action',
+    'request',
+    'download',
+    'crash',
+  ]),
   /** Why it failed, as the client's own code. */
   code,
   /** What the error said, as one of the messages every engine has. */
@@ -236,7 +252,12 @@ export type FailureReport = Reported &
 export const failureReportOf = (value: unknown): FailureReport | undefined => {
   const kept = report(value)
   if (!kept?.client || !kept.operation || !kept.code) return undefined
-  if (kept.operation !== 'playback' && !ERRORS.test(kept.code))
+  if (
+    kept.operation !== 'playback' &&
+    kept.operation !== 'download' &&
+    !ERRORS.test(kept.code) &&
+    !(kept.operation === 'crash' && CRASHES.test(kept.code))
+  )
     return { ...kept, code: 'error' } as FailureReport
   return kept as FailureReport
 }

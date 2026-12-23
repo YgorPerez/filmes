@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  bundleName,
-  bundleStack,
-  routeOf,
-  watchErrors,
-} from './app-errors.ts'
+import { bundleName, bundleStack, routeOf, watchErrors } from './app-errors.ts'
 import { receiveFailures } from './failure-report.ts'
 
 /** An error as Hermes gives it, of an update's bundle. */
@@ -25,7 +20,7 @@ function anApp() {
   const order: string[] = []
   let handler: (error: unknown, fatal?: boolean) => void = () =>
     void order.push('react')
-  let rejected = (_: number, _error: unknown) => {}
+  let rejected: (id: number, error: unknown) => void = () => {}
   receiveFailures({
     leaves: () => Promise.resolve(true),
     send: (failure, watchers) => said.push({ failure, watchers }),
@@ -46,7 +41,12 @@ function anApp() {
       crashes.push(JSON.parse(failure))
     },
   })
-  look({ route: '/filme/$id', film: 'tt9000101', watchers: ['ana'], guest: false })
+  look({
+    route: '/filme/$id',
+    film: 'tt9000101',
+    watchers: ['ana'],
+    guest: false,
+  })
   return {
     said,
     crashes,
@@ -79,13 +79,18 @@ void test('one the app survives leaves now, for who is there', () => {
   const app = anApp()
   app.fail(hermesError(), false)
   app.reject(hermesError())
-  const sent = { failure: { ...FAILURE, request: undefined }, watchers: ['ana'] }
+  const sent = {
+    failure: { ...FAILURE, request: undefined },
+    watchers: ['ana'],
+  }
   assert.deepEqual(app.said, [sent, sent])
 })
 
 void test('an answer of the device or of the server is no error of the screens', () => {
   const app = anApp()
-  app.reject(Object.assign(new Error('Device request failed'), { code: 'offline' }))
+  app.reject(
+    Object.assign(new Error('Device request failed'), { code: 'offline' }),
+  )
   app.reject(Object.assign(new Error('gone'), { name: 'AbortError' }))
   assert.deepEqual(app.said, [])
 })

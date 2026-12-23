@@ -14,6 +14,8 @@ Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-report
 
 As linhas de código de um relatório (#2929) vêm dos source maps, que entram na imagem pública cifrados. O secret `FILMES_SOURCE_MAPS_KEY` do GitHub (32 ou mais letras, dígitos, `-` ou `_`, por exemplo `openssl rand -hex 32`) serve ao build e ao deploy, que o grava no `app.env`; sem ele, os relatórios trazem as linhas do arquivo do build. Trocar a chave deixa ilegíveis os maps da semana guardados em `/data/source-maps`. Nunca publique um map nem o anexe a uma execução do CI: o repositório é público.
 
+O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/updates/maps`. O de cada atualização de JavaScript vai com ela, pelo `app-update.yml`, e fica 30 dias. O do JavaScript que vem dentro de um APK sai da máquina que o compilou, logo depois do `assembleRelease` e antes de outra compilação: `node frontend/scripts/app-update.ts apk-map`, com `FILMES_SOURCE_MAPS_KEY` e as `VPS_*` do deploy no ambiente. Sem ele, um erro das telas daquele APK traz só as linhas do bundle. O Kotlin não precisa de map.
+
 ## Votação compartilhada (#2232)
 
 Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.

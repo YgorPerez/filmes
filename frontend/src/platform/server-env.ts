@@ -176,6 +176,9 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   FILMES_SOURCE_MAPS_KEY: optional(env.FILMES_SOURCE_MAPS_KEY),
   /** Where the maps of the last week's builds stay (`keepMaps`). */
   FILMES_SOURCE_MAPS: optional(env.FILMES_SOURCE_MAPS),
+  /** The app's updates (`app-updates.ts`) and, in `maps`, its JavaScript's
+   * source maps (#2935). */
+  FILMES_UPDATES: optional(env.FILMES_UPDATES),
   /** The e2e's stand-in for Google; ignored unless APP_ORIGIN is local. */
   GOOGLE_STUB_ORIGIN: optional(env.GOOGLE_STUB_ORIGIN),
 })

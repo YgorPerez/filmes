@@ -175,12 +175,12 @@ class WaitingFailuresTest {
         assertEquals("range_error", AppCrashes.collect(app).single().getString("code"))
     }
 
-    private fun ended(reason: Int, trace: ByteArray) = shadowOf(app.getSystemService(ActivityManager::class.java))
+    private fun ended(reason: Int, trace: ByteArray, after: Long = 1000) = shadowOf(app.getSystemService(ActivityManager::class.java))
         .addApplicationExitInfo(ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder().setReason(reason)
-            .setTimestamp(System.currentTimeMillis() + 1000).setTraceInputStream(trace.inputStream()).build())
+            .setTimestamp(System.currentTimeMillis() + after).setTraceInputStream(trace.inputStream()).build())
 
     @Test fun whatOnlyTheSystemSawIsToldToo() {
-        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, byteArrayOf())
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, byteArrayOf(), after = -1000)
         assertEquals("before the first opening that asks", emptyList<JSONObject>(), AppCrashes.collect(app))
         ended(ApplicationExitInfo.REASON_ANR, """
             "Signal Catcher" daemon prio=10

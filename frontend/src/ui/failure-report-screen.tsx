@@ -37,6 +37,8 @@ const OPERATIONS = {
   page: 'Página',
   action: 'Ação recusada',
   request: 'Pedido ao servidor',
+  download: 'Download',
+  crash: 'O app fechou',
 }
 
 const CACHES = {

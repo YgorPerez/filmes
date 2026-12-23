@@ -242,7 +242,7 @@ const device: {
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
   /** Writes what is about to close the app (#2935). */
-  crashed(failure: string): void
+  crashed: (failure: string) => void
 } = FinderDevice
 const globals = globalThis as {
   ErrorUtils?: Parameters<typeof watchErrors>[0]['errors']
@@ -256,7 +256,7 @@ const lookAt = watchErrors({
     version.code,
     Updates.isEmbeddedLaunch ? null : Updates.updateId,
   ),
-  call: device.call,
+  call: (action, body) => device.call(action, body),
   crashed: device.crashed,
 })
 let practiced = device.practiced

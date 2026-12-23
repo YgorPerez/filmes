@@ -102,11 +102,12 @@ internal object AppCrashes {
         // Android may put the module before the class: `java.base/java.util…`.
         frames.map { it.substringAfterLast('/') }.filterIndexed { at, frame -> at < 3 || frame.startsWith(OURS) }.distinct().take(12)
 
-    /** React Native's text of an error it met before the screens could write it: `TypeError: …, stack:\nrender@1:2345`. */
+    /** React Native's text of an error it met before the screens could write it: `TypeError: …, stack:\nrender@1:2345`.
+     * Hermes counts the bytes from 0 and a source map from 1. */
     private fun scriptFailure(text: String): JSONObject {
         val name = Regex("^([A-Z][A-Za-z]{2,40})Error\\b").find(text)?.groupValues?.get(1)
         val stack = Regex("@(\\d+):(\\d+)$", RegexOption.MULTILINE).findAll(text).take(12)
-            .mapNotNull { at -> bundle?.let { "$it:${at.groupValues[1]}:${at.groupValues[2]}" } }
+            .mapNotNull { at -> bundle?.let { "$it:${at.groupValues[1]}:${at.groupValues[2].toInt() + 1}" } }
         return JSONObject().put("code", name?.let { it.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase() + "_error" } ?: "error")
             .put("stack", JSONArray(stack.toList()))
     }
