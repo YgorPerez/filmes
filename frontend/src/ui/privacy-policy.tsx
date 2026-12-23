@@ -278,9 +278,9 @@ function Sharing() {
         <li>
           <strong>GitHub</strong> (Estados Unidos): guarda, num repositório
           privado, a cópia de segurança da noite dos dados de usuário. O código
-          do Finder também fica nele, aberto a todos: quando consertamos uma
-          falha, vai para lá só a parte técnica dela, nunca quem você é nem o
-          que assistia.
+          do Finder também fica no GitHub, num repositório aberto a todos:
+          quando consertamos uma falha, vai para lá só a parte técnica dela,
+          nunca quem você é nem o que assistia.
         </li>
         <li>
           <strong>Trakt</strong> (Estados Unidos): se você conectar a sua conta,

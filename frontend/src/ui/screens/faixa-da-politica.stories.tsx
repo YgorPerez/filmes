@@ -21,7 +21,7 @@ export default {
 
 export const Web: StoryObj<typeof AppShell> = {
   play: async ({ canvasElement }) => {
-    const strip = within(canvasElement).getByRole('region', {
+    const strip = await within(canvasElement).findByRole('region', {
       name: 'Mudança na Política de privacidade',
     })
     await expect(

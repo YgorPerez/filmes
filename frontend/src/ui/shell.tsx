@@ -1,7 +1,6 @@
-import { FailureNoticeStrip } from './failure-report-choice'
 import { PendingEdits } from './pending-edits'
 import { AppLink } from './ds/button'
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
@@ -17,6 +16,11 @@ import { useCameFrom } from './came-from'
 // the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
 // push that keeps failing. No footer under the page: the sources' credits are a row of Você (#1537). The screens
 // inside keep their own look until their tickets (#991–#994) move them.
+
+// Once per Conta: every other page goes without it (`perf-budget.e2e.ts`).
+const FailureNoticeStrip = lazy(async () => ({
+  default: (await import('./failure-report-choice')).FailureNoticeStrip,
+}))
 
 /** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
 const FRAME = 'max-w-page min-[900px]:max-w-wide'
@@ -136,7 +140,9 @@ export function AppShell({
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
       {owner.failureNotice && (
-        <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
+        <Suspense fallback={null}>
+          <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
+        </Suspense>
       )}
       <div
         data-app-frame=""
