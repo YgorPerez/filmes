@@ -4,6 +4,11 @@
 
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { shortDate } from './dates.ts'
+import {
+  choicesPage,
+  favoriteSaves,
+  type FavoritesSource,
+} from './favorites.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   reviewOf,
@@ -110,6 +115,15 @@ export function personalClient(request: Request, origin = '') {
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
   ) => request('conta', { op: 'ler', path, ...query(fields) })
+  /** Where her Favoritos are read and saved, as her own Conta (#3197). */
+  const favoritos = favoriteSaves((films) =>
+    request('conta', { op: 'agir', path: 'favoritos', body: { films } }),
+  )
+  const favorites: FavoritesSource = {
+    choices: async ({ query: name, after }) =>
+      choicesPage(await read('favoritos-titulos', { q: name, antes: after })),
+    save: favoritos.save,
+  }
   return {
     onSync(listener: (author: string, sent: number) => void) {
       listeners.add(listener)
@@ -260,6 +274,7 @@ export function personalClient(request: Request, origin = '') {
     },
     /** Her Perfil, or with `of` another's as she sees it; `asFollower` reads hers as her followers do. */
     async profile(this: void, of?: string | null, asFollower = false) {
+      await favoritos.settled()
       return shaped<ProfileView>(
         await read('perfil', { de: of, como: asFollower && 'seguidor' }),
         'profile',
@@ -410,6 +425,7 @@ export function personalClient(request: Request, origin = '') {
       if (!done || !('ok' in done)) throw new Error('Invalid action response')
       return done
     },
+    favorites,
     /** Tonight's Sessão and the last one, for Início (#2944). */
     async homeSessions(this: void) {
       return shownSessions(await read('sessoes', { como: 'inicio' }))

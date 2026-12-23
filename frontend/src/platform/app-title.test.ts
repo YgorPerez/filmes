@@ -478,6 +478,47 @@ test('Meu gosto moves a Favorito one place up, and keeps the order the Perfil sh
   expect(await order()).toEqual([PEQUENOS_MILAGRES, 'tt9000101', 'tt9000702'])
 })
 
+test('the TV offers her highest Notas and saves her Favoritos whole, within the Casa (#3197)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const tv = finderClient(async (action, body) => {
+    const response = await api(action, deviceToken, body)
+    expect(response.status).toBe(200)
+    return response.json()
+  }).favorites('bruno')
+  const page = await tv.choices({})
+  expect(page).toMatchObject({ source: 'ratings', next: null })
+  expect(page.titles.slice(0, 2)).toMatchObject([
+    { film: 'tt9000101', title: 'O Farol de Areia', year: 2012, kind: 'film' },
+    { film: 'tt9000401' },
+  ])
+  expect(page.titles[0]).toHaveProperty('poster')
+  const found = await tv.choices({ query: 'vila serena' })
+  expect(found).toMatchObject({
+    source: 'search',
+    titles: [{ film: 'tt9050701', kind: 'show' }],
+  })
+
+  const saved = async () => {
+    const view = await engine.run(personView('bruno'), { owner: 'bruno' })
+    if (view.exitCode !== 0) throw new Error('no view')
+    return view.output.favorites.map((favorite) => favorite.film)
+  }
+  await tv.save(['tt9050701', 'tt9000401'])
+  expect(await saved()).toEqual(['tt9050701', 'tt9000401'])
+  await tv.save([])
+  expect(await saved()).toEqual([])
+
+  const ask = async (body: object) =>
+    (await api('gosto', deviceToken, body)).status
+  const person = 'bruno'
+  expect(await ask({ person, favorites: 'tt9000401' })).toBe(400)
+  expect(await ask({ person, favorites: ['Q1'] })).toBe(400)
+  expect(await ask({ person, titles: { after: 'x' } })).toBe(400)
+  // Vera is not of this Casa.
+  expect(await ask({ person: 'vera', titles: {} })).not.toBe(200)
+  expect(await ask({ person: 'vera', favorites: [] })).not.toBe(200)
+})
+
 test('Meu gosto says what she likes, what she said and whom she agrees with (#2985)', async () => {
   const fixture = useFixture()
   const vars = weightsWith(

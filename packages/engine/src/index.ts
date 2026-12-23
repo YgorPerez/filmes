@@ -933,6 +933,11 @@ export {
   type FavoritesSetInput,
 } from './people/people.ts'
 export {
+  favoriteChoices,
+  type FavoriteChoices,
+  type FavoriteSource,
+} from './people/favorite-choices.ts'
+export {
   type PlaybackProfileJson,
   type PlaybackProfileInput,
   type PlaybackProfileSetInput,

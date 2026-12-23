@@ -39,7 +39,6 @@ export const personActionInput = input({
   email: 'email',
   keeper: 'cuidador',
   films: 'filmes',
-  add: 'adicionar',
   remove: 'tirar',
   back: 'voltar',
   filmSearch: 'filme_busca',

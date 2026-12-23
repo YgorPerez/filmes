@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
+import type { FavoritesSource } from '@filmes/finder/favorites'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import type { ProfileFavorite } from '#/platform/favorites'
 import { Sheet } from './ds/sheet'
-import { ProfileFavoritesEditor } from './favorites-editor'
+import { FavoritesEditor } from './favorites-editor'
+import { siteFavorites } from './favorites-source'
 import { ProfileFavorites } from './profile-screen'
 import { profileQuery } from './social-queries'
 
@@ -12,9 +14,12 @@ import { profileQuery } from './social-queries'
 export function OwnFavorites({
   handle,
   favorites,
+  source,
 }: {
   handle: string
   favorites: readonly ProfileFavorite[]
+  /** Where they are read and saved; the site itself without it. */
+  source?: FavoritesSource
 }) {
   const client = useQueryClient()
   const router = useRouter()
@@ -39,10 +44,10 @@ export function OwnFavorites({
         description={words.lead}
         size="tall"
       >
-        <ProfileFavoritesEditor
+        <FavoritesEditor
           slug={handle}
           favorites={favorites}
-          reread={reread}
+          source={source ?? siteFavorites(handle, () => void reread())}
         />
       </Sheet>
     </>

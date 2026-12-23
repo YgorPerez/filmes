@@ -1,6 +1,7 @@
 // The social screens' sample data for their Web stories (#2723): Bruno's
 // friends Olga and Caio, their watches, Listas and comments, with the
 // fixture posters. Made up; the shapes are the engine's and the platform's.
+import type { FavoritesSource, FavoriteTitle } from '@filmes/finder/favorites'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
 import type {
@@ -229,8 +230,13 @@ export const SAMPLE_PROFILE: PublicProfile = {
     shows: 6,
   },
   favorites: [
-    { film: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
-    { film: 'tt9000601', title: 'Milagres de Domingo', year: 2019 },
+    { film: 'tt9000101', kind: 'film', title: 'O Farol de Areia', year: 2012 },
+    {
+      film: 'tt9000601',
+      kind: 'film',
+      title: 'Milagres de Domingo',
+      year: 2019,
+    },
   ],
 }
 
@@ -239,6 +245,37 @@ export const FAVORITES: readonly ProfileFavorite[] =
     ...favorite,
     poster: POSTERS[favorite.film] ?? null,
   }))
+
+/** What Bruno picks his Favoritos from (#3197), by `source`: what Caio saw, and a series. */
+export const favoriteSource = (
+  source: 'ratings' | 'votes' = 'ratings',
+): FavoritesSource => {
+  const titles: FavoriteTitle[] = [
+    ...FAVORITES,
+    {
+      film: 'tt9000711',
+      kind: 'show',
+      title: 'Vila Serena',
+      year: 2021,
+      poster: milagres,
+    },
+    ...WEEK_WATCHES.slice(2).map(({ film, title, year, poster }) => ({
+      film,
+      kind: 'film' as const,
+      title,
+      year,
+      poster,
+    })),
+  ]
+  return {
+    choices: async ({ query }) => ({
+      source: query ? 'search' : source,
+      titles: titles.filter(({ title }) => title.includes(query ?? '')),
+      next: null,
+    }),
+    save: async () => undefined,
+  }
+}
 
 /** A Lista of Olga's. */
 export const LIST: FilmListJson = {

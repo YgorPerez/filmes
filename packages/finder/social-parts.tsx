@@ -41,6 +41,8 @@ export type SocialRoute =
   | { kind: 'import'; name: string }
   | { kind: 'stats' }
   | { kind: 'review' }
+  /** Where her own Favoritos change (#3197). */
+  | { kind: 'favorites' }
   | { kind: 'history' | 'lists' }
 
 /** What a screen needs to read, act and open another. */

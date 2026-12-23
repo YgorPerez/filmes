@@ -1100,14 +1100,12 @@ describe('paths', () => {
     })
 
     describe('Favoritos (#660)', () => {
-      it('reads the new order, with a film added at the end', () => {
+      it('reads the whole list in its new order', () => {
         expect(
           parseAction(
             form({
               acao: 'favoritos',
-              filmes: 'tt9000103,tt9000101',
-              adicionar: 'sim',
-              filme: 'tt9000102',
+              filmes: 'tt9000103,tt9000101,tt9000102',
             }),
           ),
         ).toEqual({
@@ -1124,20 +1122,10 @@ describe('paths', () => {
       })
 
       it.each<Record<string, string>>([
-        { filmes: 'tt1,tt2,tt3,tt4', adicionar: 'sim', filme: 'tt5' },
+        { filmes: 'tt1,tt2,tt3,tt4,tt5' },
         { filmes: 'tt1,Q2' },
-        { filmes: 'tt1', adicionar: 'sim' },
       ])('refuses %o', (fields) => {
         expect(parseAction(form({ acao: 'favoritos', ...fields }))).toBeNull()
-      })
-
-      it('marks the film field when the add form has none', () => {
-        expect(
-          formProblem(form({ acao: 'favoritos', adicionar: 'sim' })),
-        ).toEqual({
-          field: 'filme',
-          problem: 'required',
-        })
       })
     })
 
@@ -1149,11 +1137,6 @@ describe('paths', () => {
         [{ acao: 'nascimento', ano: '2016' }, null],
         [{ acao: 'nascimento', tirar: 'sim' }, null],
         [{ acao: 'favoritos' }, null],
-        [
-          { acao: 'favoritos', adicionar: 'sim', filme: 'Q1' },
-          { field: 'filme', problem: 'film' },
-        ],
-        [{ acao: 'favoritos', adicionar: 'sim', filme: 'tt1' }, null],
         [{ acao: 'responder' }, { field: 'texto', problem: 'required' }],
         [{ acao: 'dar-acesso' }, { field: 'email', problem: 'required' }],
         [

@@ -896,6 +896,62 @@ test('Entrada pessoal: from the phone she edits and removes an entry of her Diá
   expect(await gone.json()).toEqual({ error: 'alvo' })
 })
 
+test('Entrada pessoal: from the phone’s own Conta she changes her Favoritos (#3197, #3087)', async () => {
+  const { ask, bearer } = await signedIn(useFixture())
+  const send = async (path: string, init: RequestInit) => {
+    const answer = await ask(path, { ...init, ...bearer('phone') })
+    expect(answer.status).toBe(200)
+    return answer.json()
+  }
+  // What the native side does of each request (`PersonalAccount.kt`).
+  const phone = personalClient((_action, { op, path, query, body }) =>
+    op === 'agir'
+      ? send(String(path), { method: 'POST', body: JSON.stringify(body) })
+      : send(
+          `${String(path)}?${new URLSearchParams(query as Record<string, string>)}`,
+          {},
+        ),
+  )
+  const { choices, save } = phone.favorites
+  expect(await choices({})).toMatchObject({
+    source: 'ratings',
+    titles: [
+      { film: 'tt9000101' },
+      { film: 'tt9000401' },
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+    ],
+  })
+  expect(await choices({ query: 'vila serena' })).toMatchObject({
+    titles: [{ film: 'tt9050701', kind: 'show' }],
+  })
+
+  await save(['tt9050701', 'tt9000101'])
+  expect((await phone.profile()).favorites).toMatchObject([
+    { film: 'tt9050701', kind: 'show' },
+    { film: 'tt9000101', kind: 'film' },
+  ])
+
+  const refused = async (films: unknown) =>
+    (
+      await ask('favoritos', {
+        method: 'POST',
+        ...bearer('phone'),
+        body: JSON.stringify({ films }),
+      })
+    ).status
+  expect(await refused('tt9000101')).toBe(400)
+  expect(await refused(['tt1', 'tt2', 'tt3', 'tt4', 'tt5'])).toBe(400)
+  expect((await phone.profile()).favorites).toHaveLength(2)
+})
+
 test('Entrada pessoal: from the phone she hearts and comments on another Perfil, as on the site (#2155)', async () => {
   const { engine, account, ask, bearer } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)

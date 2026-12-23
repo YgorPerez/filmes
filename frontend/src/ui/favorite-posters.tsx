@@ -5,7 +5,7 @@ import { AppLink } from './ds/button'
 import { Poster } from './ds/poster'
 
 // Her Favoritos as she sees them on Meu gosto (#2834) and everyone on her Perfil (#1174): up to 4 posters in her
-// order, each a link to the film's page, the title under it.
+// order, each a link to the title's page, the title under it.
 
 export function FavoritePosters({
   favorites,
@@ -17,7 +17,7 @@ export function FavoritePosters({
       {favorites.map((favorite) => (
         <li key={favorite.film}>
           <AppLink
-            href={titlePath(favorite.film, 'film')}
+            href={titlePath(favorite.film, favorite.kind)}
             className="flex flex-col gap-1.5 rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
           >
             <Poster

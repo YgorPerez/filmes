@@ -14,6 +14,7 @@ import { AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
 import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
+import { FavoritesScreen } from './favorites-screen'
 import { FriendsSection } from './friends-screens'
 import { ListScreen, MyLists } from './personal-lists'
 import type { PageEvent } from './page-cache'
@@ -151,6 +152,8 @@ function RouteScreen({
           />
         </>
       )
+    case 'favorites':
+      return <OwnFavorites nav={nav} from={from} back={back} />
     case 'history':
       return (
         <>
@@ -182,6 +185,31 @@ function RouteScreen({
   }
 }
 
+/** Her Favoritos, changed as her own Conta (#3087, #3197). */
+function OwnFavorites({
+  nav: { account },
+  from,
+  back,
+}: {
+  nav: SocialNav
+  from: string
+  back: () => void
+}) {
+  const read = useCallback(
+    async () => (await account.profile()).favorites,
+    [account],
+  )
+  return (
+    <FavoritesScreen
+      source={account.favorites}
+      read={read}
+      from={from}
+      back={back}
+      television={false}
+    />
+  )
+}
+
 function YouTab({
   state,
   nav,
@@ -211,6 +239,7 @@ function YouTab({
           title: nav.openTitle,
           diary: () => nav.go({ kind: 'history' }),
           lists: () => nav.go({ kind: 'lists' }),
+          favorites: () => nav.go({ kind: 'favorites' }),
           follows: (side) =>
             nav.go({
               kind: 'follows',

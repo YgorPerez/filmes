@@ -25,6 +25,7 @@ import {
 } from './lists'
 import {
   BLOCK_ID,
+  favoritesSet,
   listClone,
   searchCatalog,
   listDelete,
@@ -48,6 +49,8 @@ import {
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
+import { ownerAuthor } from './people'
+import { favoriteAsk, favoriteTitles } from './favorites'
 import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import {
@@ -307,6 +310,16 @@ export const SOCIAL_READERS = {
       })),
     })
   },
+  /** What she may pick as a Favorito (#3197). */
+  'favoritos-titulos': async (url, engine, caller) => {
+    const ask = favoriteAsk({
+      query: url.searchParams.get('q') ?? undefined,
+      after: url.searchParams.get('antes') ?? undefined,
+    })
+    if (!ask) return invalid()
+    const page = await favoriteTitles(engine, caller.owner.person, ask)
+    return page.exitCode === 0 ? reply(page.output) : refused(page)
+  },
   feed: readFeed,
   bloco: readBlock,
   resenhas: readWriteups,
@@ -384,6 +397,10 @@ const BODIES: {
       : null,
   bloquear: ({ handle }) =>
     isText(handle, 64) && HANDLE.test(handle) ? { handle } : null,
+  favoritos: ({ films }) =>
+    Array.isArray(films) && films.every((film) => isText(film, 32))
+      ? { films }
+      : null,
   diario: diaryBody,
 }
 
@@ -522,6 +539,17 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
     done(await moderationFromEngine(engine).flag(target, reason, text)),
   bloquear: async (engine, _poster, { handle }) =>
     done(await moderationFromEngine(engine).block(handle)),
+  favoritos: async (engine, poster, { films }) =>
+    done(
+      await engine.run(
+        favoritesSet({
+          person: poster.person,
+          author: ownerAuthor(poster),
+          films,
+        }),
+        { owner: poster.person },
+      ),
+    ),
   diario: editDiary,
 }
 

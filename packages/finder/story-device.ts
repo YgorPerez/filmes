@@ -4,8 +4,10 @@ import type { TrailerView as Native } from './device'
 
 // `./device` for a finder story: the browser has no FinderDeviceModule, and
 // the `expo` that device.ts reads it through does not build for the web. No
-// story calls a native operation.
-export const FinderDevice: (typeof NativeModules)[string] = {}
+// story calls a native operation, but Sua Conta clears her ZIP as it closes.
+export const FinderDevice: (typeof NativeModules)[string] = {
+  accountZip: async () => null,
+}
 
 /** The hero's trailer without YouTube: a flat picture that says at once
  * that it plays (#2971). */

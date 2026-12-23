@@ -406,6 +406,8 @@ O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; emba
 
 O mesmo desenho no dela e no de outra Pessoa. Em cima, o Avatar, o nome e desde quando; no de outra, o ⋯ à direita e Seguir embaixo, o único botão velvet. Depois, em seções: os Favoritos, quatro por linha, com "Editar" no título do dela; as contagens, quatro peças iguais com o número em title-m e a palavra em caption, com contorno; as seis últimas do Diário, três por linha no celular e seis onde é largo, com "Ver tudo" no título; as Listas, até 4 cartões, com "Ver tudo" no título do dela e "Ver as 12 Listas" embaixo no de outra; as linhas de menu. Uma seção vazia não aparece; só o convite "Escolher seus Favoritos" ocupa o lugar dela, no próprio Perfil.
 
+O editor dos Favoritos tem em cima os quatro lugares numa linha, os livres com contorno tracejado e o número; embaixo, a busca e uma grade de pôsteres, três por linha no celular, com o título em caption. Pôster e lugar são botões inteiros. O que mudou é dito com Desfazer, e nada aparece em vermelho antes de uma falha.
+
 ### Meu gosto: `taste-sections.tsx`, `taste-screen.tsx` (app)
 
 Seções direto na página, com o título e, à direita, a conta. O que só se lê ou se edita no lugar é linha com fio; o que abre outra página fica num bloco de `LinkRow`. Cada linha tem uma ação. Em Notas, e num Veto de filme no app, a linha começa pelo pôster de 48px e a nota vem em estrelas. As palavras das duas telas vêm de `packages/finder/taste-words.ts`.

@@ -753,7 +753,7 @@ const input = z.object({
     .array(imdbId)
     .optional()
     .describe(
-      'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
+      'favorites: os Favoritos da Pessoa, até 4 títulos (tt...), filmes, séries ou animes, na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
     ),
   clear: z
     .array(z.enum(['target', 'reaction', 'rating', 'text']))
@@ -991,7 +991,7 @@ export const personTool = defineTool({
     'watchlist_add: põe o filme (film) na lista do Finder da Pessoa, a Watchlist que ela tem no Finder, em nome do Dono; ' +
     'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
     'lista do Finder; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
-    'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não ' +
+    'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4 filmes, séries ou animes, na ordem dela), que aparecem na página dela e não ' +
     'mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',
   input,
