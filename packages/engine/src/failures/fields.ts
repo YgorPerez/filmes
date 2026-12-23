@@ -141,17 +141,24 @@ export interface NewestVersions {
 const SITE_VERSION = /^20\d{6}\.\d{6}-[\da-f]{9}$/
 const APP_VERSION = /^[1-9]\d{0,6}$/
 
+/** Whether `version` is later than the newest there is. A local build has no
+ * version to compare with. Both forms are in order as numbers, and another
+ * commit of the newest's second is made up. */
+const isPast = (form: RegExp, version: string, newest = '') =>
+  form.test(newest) &&
+  version !== newest &&
+  Number.parseFloat(version) >= Number.parseFloat(newest)
+
 /** The version a report may say: one in its client's form and that exists.
  * A made-up later one would bring a fixed Falha back. */
 const versionOf = (
-  { client, version: said }: Pick<Reported, 'client' | 'version'>,
+  { client, version }: Pick<Reported, 'client' | 'version'>,
   { site, app }: NewestVersions,
 ) => {
   const isApp = client === 'phone' || client === 'tv'
-  if (said === undefined || !(isApp ? APP_VERSION : SITE_VERSION).test(said))
-    return undefined
-  if (isApp) return app && Number(said) > Number(app) ? undefined : said
-  return site && SITE_VERSION.test(site) && said > site ? undefined : said
+  const form = isApp ? APP_VERSION : SITE_VERSION
+  if (version === undefined || !form.test(version)) return undefined
+  return isPast(form, version, isApp ? app : site) ? undefined : version
 }
 const DAY_MS = 86_400_000
 

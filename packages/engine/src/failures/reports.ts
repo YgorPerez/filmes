@@ -124,6 +124,16 @@ const makeImageRoom = (db: DatabaseSync, most: number) =>
     )
     .run(most)
 
+/** What a report is written with. */
+interface Writing {
+  readonly today: string
+  readonly now: number
+  readonly account: string | null
+  readonly failure: number
+  readonly image: Uint8Array | undefined
+  readonly limits: { readonly kept: number; readonly images_kept: number }
+}
+
 const DAY_MS = 86_400_000
 
 /** How many midnights passed between two instants, on the clock of `today`. */
@@ -135,6 +145,34 @@ const daysSince = (then: number, now: number) => {
       ),
     )
   return Math.round((day(now) - day(then)) / DAY_MS)
+}
+
+/** Writes a report in its Falha, on the day it failed, and gives its
+ * number. */
+const writeReport = (
+  db: DatabaseSync,
+  report: FailureReport,
+  { today, now, account, failure, image, limits }: Writing,
+) => {
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO reports (day, at, account, report, failure)
+       VALUES (date(?, ?), ?, ?, ?, ?)`,
+    )
+    .run(
+      today,
+      `-${daysSince(now - (report.waited ?? 0), now)} days`,
+      new Date(now).toISOString(),
+      account,
+      JSON.stringify(report),
+      failure,
+    )
+  if (image) {
+    db.prepare('INSERT INTO images VALUES (?, ?)').run(lastInsertRowid, image)
+    makeImageRoom(db, limits.images_kept)
+  }
+  makeRoom(db, limits.kept)
+  return Number(lastInsertRowid)
 }
 
 /** What someone adds to a report by "Relatar problema" (#2928). */
@@ -178,7 +216,6 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   const { failure_reports: limits } = yield* accountLimits
   const { today } = yield* Run
   const now = yield* Clock.currentTimeMillis
-  const iso = (time: number) => new Date(time).toISOString()
   const kept = yield* withReports(today, (db) => {
     const joined =
       ofRequest(db, report) ??
@@ -190,28 +227,12 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
     if (joined === null) return null
     if (report.client === 'server' && report.request)
       keepRequest(db, report.request, joined.failure, today, limits.kept)
-    const since = iso(now - REPEAT_MS)
+    const since = new Date(now - REPEAT_MS).toISOString()
     const same = repeated(db, joined.failure, account, report, since)
     if (same !== undefined && !button) return { id: Number(same), ...joined }
-    const { lastInsertRowid } = db
-      .prepare(
-        `INSERT INTO reports (day, at, account, report, failure)
-         VALUES (date(?, ?), ?, ?, ?, ?)`,
-      )
-      .run(
-        today,
-        `-${daysSince(now - (report.waited ?? 0), now)} days`,
-        iso(now),
-        account,
-        JSON.stringify(report),
-        joined.failure,
-      )
-    if (image) {
-      db.prepare('INSERT INTO images VALUES (?, ?)').run(lastInsertRowid, image)
-      makeImageRoom(db, limits.images_kept)
-    }
-    makeRoom(db, limits.kept)
-    return { id: Number(lastInsertRowid), ...joined }
+    const { failure } = joined
+    const writing = { today, now, account, failure, image, limits }
+    return { id: writeReport(db, report, writing), ...joined }
   })
   return (
     kept ??

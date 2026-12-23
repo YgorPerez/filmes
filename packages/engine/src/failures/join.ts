@@ -169,6 +169,50 @@ const mayTell = (db: DatabaseSync, { today, vouched, limits }: Joining) => {
   return Number(n) < limits.nameless_pushes_per_day
 }
 
+interface Joined {
+  readonly failure: number
+  readonly news: FailureNews | null
+}
+
+/** A Falha never seen. Null when it would be the day's one too many. */
+const newFailure = (
+  db: DatabaseSync,
+  said: FailureSignature,
+  { version, times }: { version: string | null; times: number },
+  joining: Joining,
+): Joined | null => {
+  if (!hasRoom(db, said, joining)) return null
+  const { today, vouched } = joining
+  const told = mayTell(db, joining)
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO failures
+         (signature, state, count, first_version, last_version, first_on, last_on, vouched, told_on)
+       VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3, ?5, ?6)`,
+    )
+    .run(
+      JSON.stringify(said),
+      version,
+      today,
+      times,
+      Number(vouched),
+      told ? today : null,
+    )
+  const failure = Number(lastInsertRowid)
+  const news = { ...said, failure, state: 'new', version } as const
+  return { failure, news: told ? { ...news, fixedIn: null } : null }
+}
+
+/** Whether `report` is of a version later than the one that fixed `known`. */
+const hasReturned = (
+  { client, version }: FailureReport,
+  { state, fixed_in: fixedIn }: Known,
+) =>
+  state === 'fixed' &&
+  version !== undefined &&
+  fixedIn !== null &&
+  isLater(client, version, fixedIn)
+
 /** Counts `report` in its Falha, a new one when none is equal. Null when it
  * would be the day's one too many new Falha: with invented reports, a flood
  * would fill the disk and the admins' phones. */
@@ -176,50 +220,24 @@ export const joinFailure = (
   db: DatabaseSync,
   report: FailureReport,
   joining: Joining,
-): { failure: number; news: FailureNews | null } | null => {
+): Joined | null => {
   const { today, vouched } = joining
   const said = signatureOf(report)
-  const signature = JSON.stringify(said)
-  const version = report.version ?? null
+  const { version = null } = report
   const times = Math.max(1, report.times ?? 1)
   const known = db
     .prepare('SELECT * FROM failures WHERE signature = ?')
-    .get(signature) as unknown as Known | undefined
-  if (known === undefined) {
-    if (!hasRoom(db, said, joining)) return null
-    const told = mayTell(db, joining)
-    const failure = Number(
-      db
-        .prepare(
-          `INSERT INTO failures
-             (signature, state, count, first_version, last_version, first_on, last_on, vouched, told_on)
-           VALUES (?1, 'new', ?4, ?2, ?2, ?3, ?3, ?5, ?6)`,
-        )
-        .run(
-          signature,
-          version,
-          today,
-          times,
-          Number(vouched),
-          told ? today : null,
-        ).lastInsertRowid,
-    )
-    const news = { ...said, failure, state: 'new', version } as const
-    return { failure, news: told ? { ...news, fixedIn: null } : null }
-  }
+    .get(JSON.stringify(said)) as unknown as Known | undefined
+  if (known === undefined)
+    return newFailure(db, said, { version, times }, joining)
   const { id, fixed_in: fixedIn } = known
-  const returned =
-    known.state === 'fixed' &&
-    version !== null &&
-    fixedIn !== null &&
-    isLater(report.client, version, fixedIn)
+  const returned = hasReturned(report, known)
   const state = returned ? 'returned' : known.state
   // One that only nameless reports knew, past the day's few, is told by the first that is not.
-  const waits =
-    known.told_on === null &&
-    vouched &&
-    (state === 'new' || state === 'returned')
-  const tell = (returned || waits) && mayTell(db, joining)
+  const untold =
+    known.told_on === null && ['new', 'returned'].includes(state) && vouched
+  const tell = (returned || untold) && mayTell(db, joining)
+  const toldOn = returned ? null : known.told_on
   const { first, last } = versionsOf(report, known)
   db.prepare(
     `UPDATE failures SET state = ?1, count = count + ?2,
@@ -233,7 +251,7 @@ export const joinFailure = (
     last,
     today,
     Number(vouched),
-    tell ? today : returned ? null : known.told_on,
+    tell ? today : toldOn,
     id,
   )
   return {
