@@ -56,7 +56,9 @@ const repeated = (
          AND report ->> 'client' = ? AND report ->> 'film' IS ? AND report ->> 'episodeId' IS ?
        ORDER BY id DESC LIMIT 1`,
     )
-    .get(failure, account, since, client, film ?? null, episodeId ?? null)?.['id']
+    .get(failure, account, since, client, film ?? null, episodeId ?? null)?.[
+    'id'
+  ]
 
 /** The Falha the server already counted for the same request (#2929): the
  * page only says who met it and where. */
@@ -92,7 +94,9 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   const report = failureReportOf(input.report)
   if (report === undefined)
     return yield* engineError('invalid_usage', 'relatório de falha inválido')
-  const account = yield* reporterOf(input.watchers)
+  // The server's own is nobody's, whoever the request was from (#2929).
+  const account =
+    report.client === 'server' ? null : yield* reporterOf(input.watchers)
   const { failure_reports: limits } = yield* accountLimits
   const { today } = yield* Run
   const now = yield* Clock.currentTimeMillis

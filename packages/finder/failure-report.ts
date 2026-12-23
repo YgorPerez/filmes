@@ -131,7 +131,10 @@ export type WaitingFailure = {
 
 /** What a page knows of itself as something fails: its route, with the
  * parameters' names, and who is logged in. */
-export type FailurePage = { route?: string | undefined; who?: string | undefined }
+export type FailurePage = {
+  route?: string | undefined
+  who?: string | undefined
+}
 
 /** A failure ready to wait. Of an `error` only the place goes. */
 export function waitingOf(
@@ -152,6 +155,15 @@ export function waitingOf(
 
 /** Where they wait; `/entrar`, where every sign-out ends, deletes it. */
 export const WAITING = 'finder.failures'
+
+/** Whether any waits; a browser that keeps nothing has none. */
+export function anyWaiting() {
+  try {
+    return WAITING in localStorage
+  } catch {
+    return false
+  }
+}
 
 export const readWaiting = () =>
   JSON.parse(localStorage.getItem(WAITING) ?? '[]') as WaitingFailure[]

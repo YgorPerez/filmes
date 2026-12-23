@@ -58,11 +58,7 @@ test('errors are one Falha by our innermost function, whatever its line, and a f
     version: V2,
     stack: [line('frontend/src/ui/film-list.tsx', 131, 'FilmList')],
   }
-  await f.ok(
-    setFailureState(1, { state: 'fixed', version: V1 }),
-    {},
-    admin,
-  )
+  await f.ok(setFailureState(1, { state: 'fixed', version: V1 }), {}, admin)
   expect((await keep(f, moved)).news).toMatchObject({ state: 'returned' })
   const elsewhere = [line('frontend/src/ui/film-list.tsx', 9, 'Cover')]
   expect((await keep(f, { ...PAGE, stack: elsewhere })).news).toMatchObject({
@@ -82,7 +78,8 @@ test('the page’s report and the server’s of the same request are one Falha, 
     request: REQUEST,
     version: V1,
   }
-  const server = await keep(f, SERVER)
+  // The server runs it inside her request, and it still says nobody.
+  const server = await keep(f, SERVER, as)
   expect(server.news).not.toBeNull()
   const met = await keep(f, page, as)
   expect(met).toMatchObject({ failure: server.failure, news: null })
@@ -131,4 +128,26 @@ test('the Falha of an error has nothing a client can write: its code is of a lis
   expect(only).not.toHaveProperty('at')
   const { reports } = (await f.ok(failure(only!.id), {}, admin))!
   expect(JSON.stringify([only, reports])).not.toContain('bruno')
+})
+
+test('a query that fails is of who asked for it, not of what runs every query', async () => {
+  const f = useFixture()
+  const plumbing = [
+    line('packages/engine/src/sqlite/Sqlite.ts', 380, 'all'),
+    line('packages/engine/src/runtime/Engine.ts', 234, 'run'),
+    line('frontend/src/platform/server-env.ts', 280, 'timedEngineRun'),
+  ]
+  const from = (name: string) => [
+    ...plumbing,
+    line('frontend/src/platform/watches.ts', 12, name),
+  ]
+  const kept = async (stack: object[]) =>
+    (await keep(f, { ...SERVER, request: undefined, stack })).news?.at
+  expect(await kept(from('history'))).toBe(
+    'frontend/src/platform/watches.ts history',
+  )
+  expect(await kept(from('diary'))).toBe(
+    'frontend/src/platform/watches.ts diary',
+  )
+  expect(await kept(plumbing)).toBe('packages/engine/src/sqlite/Sqlite.ts all')
 })

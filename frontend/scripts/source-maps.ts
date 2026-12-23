@@ -32,20 +32,18 @@ function nameOf(node: Node) {
   if (!isNode(named) || named.type !== 'Identifier') return undefined
   const body = node['init'] ?? node['value']
   // `const x = 3` is no function; `const x = useCallback(() => …)` is.
-  if (
-    isNode(body) &&
-    !/^(?:Arrow)?Function|^CallExpression$/.test(body.type)
-  )
+  if (isNode(body) && !/^(?:Arrow)?Function|^CallExpression$/.test(body.type))
     return undefined
   return String(named['name'])
 }
 
 /** The named functions of `code`, the outer ones first. */
-export function functionsOf(file: string, code: string): Named[] {
+function functionsOf(file: string, code: string): Named[] {
   const starts = [0]
   for (let at = code.indexOf('\n'); at >= 0; at = code.indexOf('\n', at + 1))
     starts.push(at + 1)
-  const lineAt = (offset: number) => starts.findLastIndex((s) => s <= offset) + 1
+  const lineAt = (offset: number) =>
+    starts.findLastIndex((s) => s <= offset) + 1
   const found: Named[] = []
   const visit = (value: unknown) => {
     if (Array.isArray(value)) for (const item of value) visit(item)
@@ -99,7 +97,10 @@ export function sourceMapFiles(
           if (file.type !== 'chunk' || !file.map) continue
           const map = file.map as unknown as SourceMapPayload
           const from = dirname(join(dir, fileName))
-          const paths = map.sources.map((source) => resolve(from, source))
+          // Start splits a file's server functions as `file.ts?…`.
+          const paths = map.sources.map((source) =>
+            resolve(from, source.replace(/\?.*$/, '')),
+          )
           const sources = paths.map(sourceName)
           const built: BuiltMap = {
             ...map,
@@ -107,7 +108,8 @@ export function sourceMapFiles(
             sourcesContent: [],
             names: [],
             functions: Object.fromEntries(
-              sources.map((name, i) => [name, ours(paths[i]!, name)] as const)
+              sources
+                .map((name, i) => [name, ours(paths[i]!, name)] as const)
                 .filter(([, named]) => named.length > 0),
             ),
           }

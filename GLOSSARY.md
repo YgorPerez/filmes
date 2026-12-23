@@ -148,7 +148,7 @@ A marca que um admin põe numa Casa, em Operações, para ela receber fontes de 
 _Evitar_: Casa ativa, reprodução habilitada
 
 **Falha** [failure, `Failure`]:
-O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Relatórios com o mesmo cliente, operação, código e motor do navegador são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927).
+O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Um erro numa página ou no servidor também é (#2929). Relatórios com o mesmo cliente, operação, código, motor do navegador e lugar no código são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927).
 
 **Estado da falha** [failure state, `FailureState`]:
 Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927).

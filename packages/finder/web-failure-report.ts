@@ -156,7 +156,8 @@ export const siteFailures = (
     for (;;) {
       const [first] = readWaiting()
       if (!first) return
-      const leaves = first.who === page().who && Date.now() - first.at < MONTH_MS
+      const leaves =
+        first.who === page().who && Date.now() - first.at < MONTH_MS
       if (leaves && !(await sent(first))) return
       // Another may have come meanwhile.
       const rest = readWaiting().filter(({ at }) => at !== first.at)
@@ -173,11 +174,15 @@ export const siteFailures = (
       /* They wait for the next page, or for the connection. */
     }
   }
-  async function keep(...[failure, watchers]: Parameters<FailureReceiver['send']>) {
+  async function keep(
+    ...[failure, watchers]: Parameters<FailureReceiver['send']>
+  ) {
     const waiting = waitingOf(failure, watchers, version, page())
     if (failure.operation !== 'playback')
       // A page of a title is about it.
-      waiting.failure.film = /\/(tt\d{7,10})(?:\/|$)/.exec(location.pathname)?.[1]
+      waiting.failure.film = /\/(tt\d{7,10})(?:\/|$)/.exec(
+        location.pathname,
+      )?.[1]
     if ('error' in failure) {
       const facts = siteError(failure.error)
       if (!facts) return

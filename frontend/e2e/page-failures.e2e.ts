@@ -87,7 +87,9 @@ test('a failure of the server and the page it broke are one failure', async ({
   await reactHydrated(history)
   const db = new DatabaseSync(`${engineRoot()}/filmes.sqlite`)
   const rename = (from: string, to: string) =>
-    db.exec(`PRAGMA legacy_alter_table = ON; ALTER TABLE ${from} RENAME TO ${to}`)
+    db.exec(
+      `PRAGMA legacy_alter_table = ON; ALTER TABLE ${from} RENAME TO ${to}`,
+    )
   rename('filmes', 'filmes_away')
   try {
     const sent = reportSent(page)
@@ -99,6 +101,10 @@ test('a failure of the server and the page it broke are one failure', async ({
   }
 
   await openFailure(page, 'Servidor')
+  // Of the page's own read, not of what runs every query.
+  await expect(section(page, 'O que falhou')).toContainText(
+    /frontend\/src\/platform\/(?!engine|server-env)/,
+  )
   const reports = section(page, 'Relatórios')
   await expect(
     reports.getByRole('listitem').filter({ hasText: 'Bruno' }),
@@ -113,6 +119,11 @@ test('a failure of the server and the page it broke are one failure', async ({
   await expect(section(page, 'No código')).toContainText(
     /packages\/engine\/src\/.+\.ts:\d+/,
   )
+  // Every line says its file, one of a split server function too.
+  for (const line of await section(page, 'No código')
+    .getByRole('listitem')
+    .allTextContents())
+    expect(line).toMatch(/\.[jt]sx?:\d+/)
   await snap(page, info, 'operacoes-relatorio-servidor')
 })
 

@@ -1,10 +1,10 @@
 import type { AnyRouter } from '@tanstack/react-router'
 import {
+  anyWaiting,
   readWaiting,
   receiveFailures,
   reportFailure,
   saveWaiting,
-  WAITING,
   waitingOf,
 } from '@filmes/finder/failure-report'
 
@@ -36,7 +36,10 @@ export function watchPage(router: AnyRouter) {
         .then(
           (reports) => reports.send(...said),
           () =>
-            saveWaiting([...readWaiting(), waitingOf(...said, VERSION, page())]),
+            saveWaiting([
+              ...readWaiting(),
+              waitingOf(...said, VERSION, page()),
+            ]),
         )
         .catch(() => {}),
   })
@@ -50,12 +53,8 @@ export const pageFailed = (error: unknown) =>
 
 /** Sends what waits on this device, if anything does. */
 export function sendWaitingFailures() {
-  try {
-    if (WAITING in localStorage)
-      void sender()
-        .then((reports) => reports.flush())
-        .catch(() => {})
-  } catch {
-    /* A browser that keeps nothing. */
-  }
+  if (anyWaiting())
+    void sender()
+      .then((reports) => reports.flush())
+      .catch(() => {})
 }

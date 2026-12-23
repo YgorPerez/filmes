@@ -1,11 +1,15 @@
 import { authDatabasePath } from './auth-database-path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Engine } from '@filmes/engine'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
 import { observer } from '@filmes/engine/sqlite-observer'
-import { isCancelled } from '@filmes/finder/error-facts'
+import {
+  failedRequestId,
+  serverFailed,
+  withFailureScope,
+} from './server-failures'
 
 // The log of each request on the server, modeled on pesquisa-relacionamentos
 // (`frontend/src/platform/request-log.ts`): one stdout line per request, `GET /sessoes 200 12ms`, which `docker logs`
@@ -72,35 +76,23 @@ type Scope = {
   readonly label: string
   /** What `requestMemo` worked out, by key. */
   readonly memo: Map<string, unknown>
-  /** Aborted once nobody waits for the answer. */
-  readonly signal: AbortSignal | undefined
-  /** The number of the request once it failed (`serverFailed`). */
-  failure: string | null
 }
 
 const scope = new AsyncLocalStorage<Scope>()
 
-const newScope = (
-  label = '',
-  signal?: AbortSignal,
-  failure: string | null = null,
-): Scope => ({
-  account: null,
-  timings: [],
-  label,
-  memo: new Map(),
-  signal,
-  failure,
-})
-
 /** Runs one request in a scope of its own, with no Conta yet. `label` names
- * the request in the slow-call log line. */
+ * the request in the slow-call log line; `signal` aborts once nobody waits
+ * for the answer. */
 export const withRequestScope = <A>(
   run: () => A,
   label = '',
   signal?: AbortSignal,
 ): A =>
-  scope.run(newScope(label, signal), run)
+  withFailureScope(
+    () =>
+      scope.run({ account: null, timings: [], label, memo: new Map() }, run),
+    { signal, reports: label.endsWith(' /api/falhas') },
+  )
 
 /** The request's Conta, found by the login. */
 export function setRequestAccount(account: string): void {
@@ -132,35 +124,6 @@ export function requestMemo<A>(key: string, compute: () => A): A {
   if (!memo) return compute()
   if (!memo.has(key)) memo.set(key, compute())
   return memo.get(key) as A
-}
-
-// A failure of the server (#2929): an error nobody expected, once for each request, on its way to the Relatórios de
-// falha. `operations.ts` keeps it; before that names itself, and in a test, it goes nowhere.
-
-type FailureKeeper = (error: unknown, request: string) => Promise<unknown>
-let keepFailure: FailureKeeper | undefined
-
-export function receiveServerFailures(keeper: FailureKeeper | undefined) {
-  keepFailure = keeper
-}
-
-/** Reports `error`, unless whoever asked gave up or the request already
- * reported one: what follows an error is the same failure. Never waits. */
-export function serverFailed(error: unknown): string {
-  const current = scope.getStore()
-  if (current?.failure) return current.failure
-  const request = randomUUID()
-  if (isCancelled(error) || current?.signal?.aborted) return request
-  if (current) current.failure = request
-  // A report that fails is not a failure to report, neither the one a page
-  // sends nor this one, which runs as a request that already failed.
-  if (current?.label.endsWith(' /api/falhas')) return request
-  void scope
-    .run(newScope('', undefined, request), async () =>
-      keepFailure?.(error, request),
-    )
-    .catch(() => undefined)
-  return request
 }
 
 // Whether a form post came from this site, for the Link da Sessão's
@@ -277,7 +240,7 @@ export function timedEngine(
       return await base.run(effect, {
         ...options,
         onTiming,
-        onInternal: (error) => void serverFailed(error),
+        onInternal: (error) => void serverFailed(error, site),
       })
     } finally {
       const ms = now() - start
@@ -303,7 +266,7 @@ export function serverTimingHeader(
 ): string | undefined {
   // A failed request says its number (#2929): the page reads it there
   // (`useFailedRequests`), whatever the answer says.
-  const failure = scope.getStore()?.failure
+  const failure = failedRequestId()
   const failed = failure ? [`failure;desc="${failure}"`] : []
   if (timings.length === 0) return failed[0]
   const dur = (ms: number) => Math.round(ms * 10) / 10

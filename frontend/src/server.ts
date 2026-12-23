@@ -14,15 +14,14 @@ import {
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
-  receiveServerFailures,
   requestTimings,
-  serverFailed,
   withRequestScope,
   withServerTiming,
   loggedPath,
   serverEnv,
   withRequestLog,
 } from '#/platform/server-env'
+import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
 import { previewForBot } from '#/platform/preview-bot'
 import { handleTraktRequest } from '#/platform/imports'
 import { openPageResponse } from '#/platform/open-page'
@@ -55,8 +54,8 @@ void ready.then(() => appUnseenSends().start())
 receiveServerFailures(keepServerFailure)
 readSourceMaps()
 if (import.meta.env.PROD) {
-  process.on('unhandledRejection', serverFailed)
-  process.on('uncaughtException', serverFailed)
+  process.on('unhandledRejection', (error) => void serverFailed(error))
+  process.on('uncaughtException', (error) => void serverFailed(error))
   const { error: log } = console
   console.error = (...said: unknown[]) => {
     log(...said)
@@ -122,10 +121,7 @@ export default createServerEntry({
       await ready
       return withRequestScope(
         async () =>
-          withServerTiming(
-            await answer(request, ...rest),
-            requestTimings(),
-          ),
+          withServerTiming(await answer(request, ...rest), requestTimings()),
         `${request.method} ${loggedPath(request.url)}`,
         request.signal,
       )

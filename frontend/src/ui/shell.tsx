@@ -26,18 +26,16 @@ const FailureNoticeStrip = lazy(async () => ({
 /** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
 const FRAME = 'max-w-page min-[900px]:max-w-wide'
 
-let hearing = false
 /** Reports each request of this page that the server says failed (#2929), the
- * page's own too: most answers hide it behind what the page shows. */
+ * page's own too: most answers hide it behind what the page shows. One heard
+ * twice is sent once (`web-failure-report.ts`). */
 function useFailedRequests() {
   useEffect(() => {
-    if (hearing || !('PerformanceObserver' in window)) return
-    hearing = true
+    if (!('PerformanceObserver' in window)) return
     const requests = new PerformanceObserver((list) => {
       for (const entry of list.getEntries())
-        for (const { name, description } of (
-          entry as PerformanceResourceTiming
-        ).serverTiming ?? [])
+        for (const { name, description } of (entry as PerformanceResourceTiming)
+          .serverTiming ?? [])
           if (name === 'failure')
             reportFailure({
               operation: 'page',
@@ -47,6 +45,7 @@ function useFailedRequests() {
     })
     for (const type of ['navigation', 'resource'])
       requests.observe({ type, buffered: true })
+    return () => requests.disconnect()
   }, [])
 }
 
