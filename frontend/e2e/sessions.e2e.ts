@@ -125,7 +125,7 @@ const sessionLinkFor = async (page: Page, person: string) => {
   return href.href
 }
 
-/** The open Session `id` in the list, with the way to its Feedback. */
+/** The open Session `id` in the list, by who is in it and its posters. */
 async function findInList(page: Page, info: TestInfo, id: string) {
   await tab(page, 'Sessões').click()
   const row = page
@@ -134,10 +134,8 @@ async function findInList(page: Page, info: TestInfo, id: string) {
     .filter({
       has: page.locator(`a[href="/sessoes/${id}"]`),
     })
-  await expect(row).toContainText('eu e a Iara')
-  await expect(
-    row.getByRole('link', { name: 'Contar como foi' }),
-  ).toHaveAttribute('href', `/sessoes/${id}/contar`)
+  await expect(row.getByRole('heading', { name: 'Você e Iara' })).toBeVisible()
+  await expect(row).toContainText('Hoje · Aberta')
   await snap(page, info, 'sessoes-lista-com-sessao')
 }
 

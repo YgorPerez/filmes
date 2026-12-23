@@ -1,9 +1,10 @@
 import { attendeeSlugs } from './session-selection'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { homeSessions, homeShelf, type HomeShelf } from './home-sessions'
-import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
+import { openFirst, toTell } from '@filmes/finder/session-list'
+import { sessionRows } from './session-rows'
 import { tellFilms } from './session-tell'
 import type { TellFilm } from '@filmes/finder/tell'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -1090,6 +1091,10 @@ const appSessions = (viewer: string | null = null) =>
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 const appSessionList = (viewer: string) => sessionList(appSessions(viewer))
+
+/** One Session for the app, as `viewer` sees it. */
+export const appSession = (id: string, viewer: string) =>
+  sessionPage(id, appSessions(viewer))
 
 /** The form's choices for the app, for the logged-in Dono `viewer`. */
 export const appRequestOptions = (viewer: string) =>
@@ -2279,27 +2284,12 @@ export const appShelfPage = (
   request: { slug: string; cursor: number; size: number },
 ) => shelfPageView(appEngine(), person, request)
 
-/** Rows name the first three recommendations or the film actually watched. */
-export async function appSessionRows(viewer: string) {
+/** What `/sessoes` lists for the logged-in Dono `viewer` (#2981), the ones
+ * not told first; `pendingOnly`, the ones its notice counts. Null when the
+ * engine could not list them. */
+export async function appSessionRows(viewer: string, pendingOnly = false) {
   const sessions = await appSessionList(viewer)
   if (!sessions) return null
-  const visible = sessions.map((s) =>
-    s.open ? s.recommendation.slice(0, 3) : s.chosen ? [s.chosen] : [],
-  )
-  const films = visible.flat().map((f) => f.id)
-  const fractions = await playbackFractions(appEngine(), viewer, films)
-  const ids = new Set(Object.keys(fractions))
-  if (!ids.size) return sessions
-  const covers = await homeShelf(appEngine()).covers([...ids])
-  return sessions.map((session, index) => ({
-    ...session,
-    posters: visible[index]
-      .filter((f) => ids.has(f.id))
-      .map((f) => ({
-        id: f.id,
-        title: f.title ?? '',
-        src: covers[f.id],
-        fraction: fractions[f.id],
-      })),
-  }))
+  const rows = await sessionRows(appEngine(), sessions, viewer)
+  return openFirst(pendingOnly ? toTell(rows) : rows)
 }
