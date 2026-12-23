@@ -356,7 +356,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
     expect(statSync(join(data, 'filmes-dados.key')).mode & 0o777).toBe(0o600)
     expect(vps.read(join(data, 'filmes-dados', '.git', 'HEAD'))).not.toBeNull()
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `APP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_TORRENTIO_URL=https://torrentio.test/options=a%7Cb/\nFILMES_BRAZUCA_URL=https://brazuca.test/\nFILMES_MEDIAFUSION_PUBLIC_URL=https://mediafusion.test/public/\nFILMES_COMET_URL=http://filmes-comet:8000/\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
+      `APP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_FAILURE_REPORTS=on\nFILMES_TORRENTIO_URL=https://torrentio.test/options=a%7Cb/\nFILMES_BRAZUCA_URL=https://brazuca.test/\nFILMES_MEDIAFUSION_PUBLIC_URL=https://mediafusion.test/public/\nFILMES_COMET_URL=http://filmes-comet:8000/\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
     )
     expect(vps.calls()).toContain(`chown -R 1000:1000 ${data}/filmes-dados`)
     expect(statSync(join(data, 'backups')).isDirectory()).toBe(true)
@@ -378,7 +378,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
       'pending\n',
     )
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nAPP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_TORRENTIO_URL=https://torrentio.test/options=a%7Cb/\nFILMES_BRAZUCA_URL=https://brazuca.test/\nFILMES_MEDIAFUSION_PUBLIC_URL=https://mediafusion.test/public/\nFILMES_COMET_URL=http://filmes-comet:8000/\n`,
+      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nAPP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_FAILURE_REPORTS=on\nFILMES_TORRENTIO_URL=https://torrentio.test/options=a%7Cb/\nFILMES_BRAZUCA_URL=https://brazuca.test/\nFILMES_MEDIAFUSION_PUBLIC_URL=https://mediafusion.test/public/\nFILMES_COMET_URL=http://filmes-comet:8000/\n`,
     )
   })
 

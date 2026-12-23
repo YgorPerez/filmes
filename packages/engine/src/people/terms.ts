@@ -11,7 +11,7 @@ export const TERMS = { version: 1, effective: '2026-12-21' } as const
 /** The privacy policy's (#2532, `frontend/src/ui/privacy-policy.tsx`), the
  * same way: a change to what is kept, for how long or with whom is a new
  * version. */
-export const PRIVACY_POLICY = { version: 2, effective: '2026-12-22' } as const
+export const PRIVACY_POLICY = { version: 2, effective: '2026-12-23' } as const
 
 /** The Termos de reprodução (#2611): before the first play in a Casa that
  * plays, her Conta accepts them. A new text is a new version, and every

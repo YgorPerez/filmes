@@ -363,8 +363,8 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
  * da Sessão and push are built from it. */
 const APP_ORIGIN = `https://${APP.host}`
 
-/** The volume, users.sqlite's place in it and the app's address, in
- * `app.env`, with the source maps' key when the deploy brings it (#2929);
+/** The volume, users.sqlite's place in it, the app's address and the
+ * Relatórios de falha, on since #2934, in `app.env`, with the source maps' key when the deploy brings it (#2929);
  * the addon settings and MediaFusion's databases the deploy
  * brings, and the addresses of Comet and our MediaFusion for the app while
  * the VPS has what each needs. */
@@ -377,6 +377,7 @@ function volumeStep(
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
+    FILMES_FAILURE_REPORTS: 'on',
     ...(sourceMaps && { FILMES_SOURCE_MAPS_KEY: sourceMaps }),
   })}
 echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
