@@ -54,7 +54,8 @@ internal object PlayerOptions {
         "float" to "Janela flutuante",
         "cast" to "Transmitir",
         "remote" to "Controles conectados",
-        "settings" to "Você › Reprodução"
+        "settings" to "Você › Reprodução",
+        "report" to "Relatar problema"
     )
     /** The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. */
     val bar = listOf("Próximo episódio", "Episódios", "Voz", "Legenda", "Opções")
@@ -65,7 +66,7 @@ internal object PlayerOptions {
 /**
  * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Aparência da legenda
  * (#2057), then the rows that act at once, Controles conectados on a TV that receives from phones
- * ([remote]), and the way out of the player. Android does not cast. A row this viewing cannot
+ * ([remote]), the way out of the player and Relatar problema. Android does not cast. A row this viewing cannot
  * offer is left out: no [source] nor [quality] for a download, no [float] on a phone without the
  * floating window.
  */
@@ -78,7 +79,8 @@ internal fun optionRows(
     float: (() -> Unit)? = null,
     settings: (() -> Unit)? = null,
     remote: MenuRow? = null,
-    picture: PanelSection? = null
+    picture: PanelSection? = null,
+    report: (() -> Unit)? = null
 ): List<MenuRow> {
     val rows = mapOf(
         "source" to source?.let { MenuRow(PlayerOptions.label("source"), R.drawable.player_list, sourceValue ?: it.chosen(), list = it) },
@@ -88,7 +90,8 @@ internal fun optionRows(
         "appearance" to appearance,
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
         "remote" to remote,
-        "settings" to settings?.let { MenuRow(PlayerOptions.label("settings"), R.drawable.player_profile, act = it) }
+        "settings" to settings?.let { MenuRow(PlayerOptions.label("settings"), R.drawable.player_profile, act = it) },
+        "report" to report?.let { MenuRow(PlayerOptions.label("report"), R.drawable.player_report, act = it) }
     )
     return PlayerOptions.rows.mapNotNull { (key, _) -> rows[key] }
 }

@@ -1,3 +1,4 @@
+import type { AppPlace } from './app-errors.ts'
 import { errorFacts } from './error-facts.ts'
 import type { Failure, FailureReceiver, PageFailure } from './failure-report.ts'
 
@@ -18,11 +19,7 @@ function told(failure: Failure | PageFailure) {
 /** The JS side's one sender. `guest` says whether a Link da Sessão is open:
  * who opened it has no name. */
 export function appFailures(call: Call, guest: () => boolean) {
-  const ask = async (
-    watchers: Watchers,
-    report?: Failure | PageFailure,
-    automatic = false,
-  ) =>
+  const ask = async (watchers: Watchers, report?: Failure | PageFailure) =>
     JSON.parse(
       await call(
         'falha',
@@ -30,23 +27,33 @@ export function appFailures(call: Call, guest: () => boolean) {
           guest: guest(),
           watchers,
           report: report && told(report),
-          automatic,
         }),
       ),
-    ) as { automatic?: unknown; sent?: 'sent' | 'refused' | 'later' }
+    ) as { automatic?: unknown }
   const leaves = async (watchers: Watchers) =>
     (await ask(watchers)).automatic === true
-  /** What she asked to send, whatever her switch says; `later` when it did
-   * not reach the server. */
-  const sendNow = async (failure: Failure | PageFailure, watchers: Watchers) =>
-    (await ask(watchers, failure)).sent ?? 'later'
   return {
     leaves,
-    sendNow,
     // The device asks whether it may, and keeps one that did not arrive.
     send: (failure, watchers) =>
-      void ask(watchers, failure, true).catch(() => undefined),
-  } satisfies FailureReceiver & Record<string, unknown>
+      void ask(watchers, failure).catch(() => undefined),
+  } satisfies FailureReceiver
+}
+
+/** "Relatar problema" (#2931) of the page she is on. The sheet is the
+ * device's own (ReportSheet.kt), the same the player opens, so it can take a
+ * picture of the page under it. `child`: one only the page knows, on a Link
+ * da Sessão. */
+export function reportPage(
+  call: Call,
+  { route, film, watchers, guest }: AppPlace,
+  said: { title?: string; child?: boolean } = {},
+) {
+  const report: Failure = { operation: 'page', code: 'reported', route, film }
+  void call(
+    'relatar',
+    JSON.stringify({ guest, watchers, report, ...said }),
+  ).catch(() => undefined)
 }
 
 /** How the reports of a Conta stand (#2925): sent on their own or not, and

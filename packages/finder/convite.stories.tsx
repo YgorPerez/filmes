@@ -47,6 +47,7 @@ function Convite({
         send={send}
         tv={television}
         posterWidth={television ? 180 : 150}
+        report={() => undefined}
         exit={press}
       />
     </ScreenFrame>

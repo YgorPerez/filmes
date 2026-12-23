@@ -25,7 +25,7 @@ void test('Velocidade is right below Fonte and the rarely used rows come after',
   assert.equal(labels.indexOf('Velocidade'), labels.indexOf('Fonte') + 1)
   assert.ok(labels.indexOf('Janela flutuante') > labels.indexOf('Qualidade'))
   assert.ok(labels.indexOf('Transmitir') > labels.indexOf('Qualidade'))
-  assert.equal(labels.at(-1), 'Você › Reprodução')
+  assert.deepEqual(labels.slice(-2), ['Você › Reprodução', 'Relatar problema'])
   assert.ok(!PLAYER_BAR_ACTIONS.includes('Velocidade' as never))
 })
 

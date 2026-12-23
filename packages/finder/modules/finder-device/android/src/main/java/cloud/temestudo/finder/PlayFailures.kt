@@ -38,6 +38,9 @@ internal class PlayFailures(private val context: Context, private val executor: 
         executor.execute { link.value }
     }
 
+    /** What came of reading the link of [file], if it was read. */
+    fun link(file: String?) = links[file]?.takeIf { it.isInitialized() }?.value
+
     fun tell(viewers: Viewers, failure: JSONObject, file: JSONObject?) {
         val id = file?.getString("id")
         if (!told.add("${failure.getString("code")} $id")) return

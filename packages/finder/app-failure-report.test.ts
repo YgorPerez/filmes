@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { appFailures, failureReports } from './app-failure-report.ts'
+import {
+  appFailures,
+  failureReports,
+  reportPage,
+} from './app-failure-report.ts'
 import {
   receiveFailures,
   reportFailure,
@@ -9,15 +13,13 @@ import {
 
 const FAILURE = { operation: 'playback', code: 'no_source' } as const
 
-/** The native `falha`, which says `automatic` and `sent`. */
-function native(automatic: boolean, sent = 'sent') {
+/** The native `falha`, which says `automatic`. */
+function native(automatic: boolean) {
   const asked: unknown[] = []
   const call = (action: string, body: string) => {
     const input = JSON.parse(body) as { report?: unknown }
     asked.push({ action, ...input })
-    return Promise.resolve(
-      JSON.stringify(input.report ? { sent } : { automatic }),
-    )
+    return Promise.resolve(JSON.stringify(input.report ? {} : { automatic }))
   }
   return { asked, call }
 }
@@ -39,26 +41,44 @@ void test('a failure of a screen goes to the device, which asks for whoever was 
     guest: true,
     watchers: ['ana'],
     report: FAILURE,
-    automatic: true,
   })
 })
 
 void test('an error of a screen says its kind, never its message', async () => {
   const { asked, call } = native(true)
-  const { sendNow } = appFailures(call, () => false)
+  const { send } = appFailures(call, () => false)
   const error = new TypeError('Duna de Ana is not a function')
-  await sendNow({ operation: 'page', error }, [])
+  send({ operation: 'page', error }, [])
+  await settled()
   const [{ report }] = asked as [{ report: Record<string, unknown> }]
   assert.equal(report['code'], 'type_error')
   assert.equal(report['reason'], 'not_a_function')
   assert.doesNotMatch(JSON.stringify(asked), /Duna|Ana/)
 })
 
-void test('what she asks to send does not wait for her switch', async () => {
-  const off = native(false, 'later')
-  const { sendNow } = appFailures(off.call, () => false)
-  assert.equal(await sendNow(FAILURE, []), 'later')
-  assert.equal(off.asked.length, 1)
+void test('what she asks to report opens the sheet about the page, never its address', () => {
+  const { asked, call } = native(false)
+  const place = {
+    route: '/filme/$id',
+    film: 'tt9000101',
+    watchers: ['ana'],
+    guest: false,
+  }
+  reportPage(call, place, { title: 'Farol' })
+  assert.deepEqual(asked, [
+    {
+      action: 'relatar',
+      guest: false,
+      watchers: ['ana'],
+      title: 'Farol',
+      report: {
+        operation: 'page',
+        code: 'reported',
+        route: '/filme/$id',
+        film: 'tt9000101',
+      },
+    },
+  ])
 })
 
 void test('the switch and the strip are the profile’s; none without a Conta', async () => {

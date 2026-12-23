@@ -5,6 +5,7 @@ import { PageSkeleton } from './page-skeleton'
 import { Choice, label, link, primaryLabel } from './access'
 import { body, alert } from './cinema'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
+import { optionRowLabel } from './player-options'
 import { TextField } from './text-field'
 import {
   personalLinkHint,
@@ -46,6 +47,8 @@ type Props = {
   send: (data: object) => Promise<GuestResponse>
   tv: boolean
   posterWidth: number
+  /** Opens the sheet of "Relatar problema" (#2931). */
+  report: (child?: boolean) => void
   exit: () => void
 }
 function useGuest({ send, initial, exit }: Props) {
@@ -171,6 +174,9 @@ export function InvitationScreen(props: Props) {
           )}
           <Choice quiet onPress={close}>
             <Text className={link}>Sair do convite</Text>
+          </Choice>
+          <Choice quiet onPress={() => props.report(view?.child)}>
+            <Text className={link}>{optionRowLabel('report')}</Text>
           </Choice>
         </ScrollView>
       </BarRoom>

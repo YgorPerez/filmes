@@ -12,7 +12,8 @@ export const CONTROLS_IDLE_MS = timing.controlsIdleMs
 
 /** The rows of Opções, in order: what changes the picture first (Fonte opens
  * its own list, so Velocidade is one row below it, never under the sources),
- * then the rarely used ones that act at once, then the way out of the player. */
+ * then the rarely used ones that act at once, then the way out of the player,
+ * and last what is wrong with what is on the screen. */
 export const PLAYER_OPTION_ROWS = [
   { key: 'source', label: 'Fonte' },
   { key: 'speed', label: 'Velocidade' },
@@ -23,6 +24,7 @@ export const PLAYER_OPTION_ROWS = [
   { key: 'cast', label: 'Transmitir' },
   { key: 'remote', label: 'Controles conectados' },
   { key: 'settings', label: 'Você › Reprodução' },
+  { key: 'report', label: 'Relatar problema' },
 ] as const
 
 export type PlayerOptionKey = (typeof PLAYER_OPTION_ROWS)[number]['key']

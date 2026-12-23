@@ -820,6 +820,7 @@ function optionRows(
   quality: PanelGroup,
   picture: PanelGroup,
   appearance: MenuRow,
+  report: MenuRow,
 ): MenuRow[] {
   const rows: Record<Exclude<PlayerOptionKey, 'remote'>, MenuRow> = {
     source,
@@ -843,6 +844,7 @@ function optionRows(
     },
     appearance,
     ...ACTION_ROWS,
+    report,
   }
   // Controles conectados is a TV's that receives from phones: the web has none.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
@@ -893,13 +895,13 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
-/** "Relatar problema" (#2928), last: a report is about what is on the screen,
+/** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
 const reportRow = (
   video: HTMLVideoElement | null,
   show: (sheet: ReactNode) => void,
 ): MenuRow => ({
-  label: 'Relatar problema',
+  label: optionRowLabel('report'),
   render: ({ className, children }) => (
     <ReportProblem
       className={className}
@@ -958,11 +960,12 @@ function Panel(props: PanelProps) {
       qualityGroup(player),
       props.picture,
       appearanceRow(look.appearance, look.change, look.preview),
+      reportRow(video, props.report),
     )
     return (
       <PlayerMenu
         title={optionsLabel}
-        rows={[...rows, reportRow(video, props.report)]}
+        rows={rows}
         busy={player.pending}
         onClose={onClose}
       />

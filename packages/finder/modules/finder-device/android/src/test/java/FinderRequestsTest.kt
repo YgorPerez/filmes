@@ -1462,7 +1462,7 @@ class FinderRequestsTest {
         }.build(), store)
         val bearer = requests.reporter(guest, watchers, "fixture.grant", account)
         requests.failures.leave(bearer, watchers)
-        requests.failures.send(app, bearer, watchers, JSONObject().put("code", "render"))
+        requests.failures.post(bearer, watchers, JSONObject().put("code", "render"))
         return logins
     }
 
