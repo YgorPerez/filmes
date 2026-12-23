@@ -1,6 +1,7 @@
 import {
   browseCatalog,
   type Engine,
+  filmDetails,
   genreInPortuguese,
   type Outcome,
   releases,
@@ -24,8 +25,18 @@ type Row = {
   readonly films: ReadonlyArray<RowFilm>
 }
 
-/** Hoje's rows for a visitor, as `Shelves` draws them (`HomeShelves`). */
-type VisitorShelves = {
+/** The film whose art a visitor's Hoje opens on. */
+export type VisitorHero = {
+  readonly id: string
+  readonly title: string
+  readonly year?: number | null
+  readonly backdrop: string
+}
+
+/** Hoje for a visitor: the art it opens on, null with none, and its rows,
+ * as `Shelves` draws them (`HomeShelves`). */
+export type VisitorHomeData = {
+  readonly hero: VisitorHero | null
   readonly shelves: ReadonlyArray<Row>
 }
 
@@ -126,12 +137,41 @@ async function genreRow(
   }
 }
 
-/** Hoje's rows for a visitor: Nos cinemas, then the genres'. A row with
- * no film, or that the engine refused, is left out. */
+/** How many films of a row may give the page its art, by the row's place:
+ * Nos cinemas' first, then the first of two genres. Each one asked for may
+ * wait on TMDB. */
+const HERO_CANDIDATES = [4, 1, 1]
+
+/** The first film of the rows with a backdrop (#2989); null when none has
+ * one, or the engine refused. */
+async function heroOf(
+  engine: Engine,
+  log: Log,
+  rows: readonly Row[],
+): Promise<VisitorHero | null> {
+  // Nos cinemas may be missing: the genres keep their places after it.
+  const ordered =
+    rows[0]?.key === 'cinema' ? rows : [{ films: [] as RowFilm[] }, ...rows]
+  const films = HERO_CANDIDATES.flatMap(
+    (count, place) => ordered[place]?.films.slice(0, count) ?? [],
+  )
+  if (films.length === 0) return null
+  const fichas = valueOf(log)(
+    await engine.run(filmDetails({ films: films.map((film) => film.id) })),
+  )
+  const at = fichas?.findIndex((ficha) => ficha.backdrop !== null) ?? -1
+  const film = films[at]
+  const backdrop = fichas?.[at]?.backdrop
+  if (!film || !backdrop) return null
+  return { id: film.id, title: film.title, year: film.year, backdrop }
+}
+
+/** Hoje for a visitor: its art, then Nos cinemas and the genres'. A row
+ * with no film, or that the engine refused, is left out. */
 export async function visitorHome(
   engine: Engine,
   log: Log,
-): Promise<VisitorShelves> {
+): Promise<VisitorHomeData> {
   const listed = await Promise.all([
     cinemaRow(engine, log),
     ...VISITOR_GENRES.map((genre) => genreRow(engine, log, genre)),
@@ -144,16 +184,14 @@ export async function visitorHome(
   const cards =
     titles.length === 0 ? [] : await titleCards(engine, null, titles, log)
   const cardOf = new Map(cards.map((card) => [card.id, card]))
-  const rows = listed.map(
-    (row): Row | null =>
-      row && {
-        ...row,
-        films: row.films.flatMap(({ id }) => cardOf.get(id) ?? []),
-      },
-  )
-  return {
-    shelves: rows.filter(
-      (row): row is Row => row !== null && row.films.length > 0,
-    ),
-  }
+  const shelves = listed
+    .map(
+      (row): Row | null =>
+        row && {
+          ...row,
+          films: row.films.flatMap(({ id }) => cardOf.get(id) ?? []),
+        },
+    )
+    .filter((row): row is Row => row !== null && row.films.length > 0)
+  return { hero: await heroOf(engine, log, shelves), shelves }
 }

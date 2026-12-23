@@ -4,6 +4,7 @@ import {
   accountShelves,
   addHouseholdMember,
   browseCatalog,
+  type Engine,
   makeEngine,
   personCreate,
   personRate,
@@ -80,6 +81,63 @@ test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste
   }
 })
 
+/** The engine with a backdrop in the Ficha of the films in `art` alone. */
+function withBackdrops(engine: Engine, art: readonly string[]): Engine {
+  return {
+    ...engine,
+    run: async (effect, options) => {
+      const outcome = await engine.run(effect, options)
+      if (outcome.exitCode !== 0 || !Array.isArray(outcome.output))
+        return outcome
+      const items = outcome.output as ReadonlyArray<{ id: string }>
+      const output = items.map((item) =>
+        'backdrop' in item
+          ? {
+              ...item,
+              backdrop: art.includes(item.id) ? artOf(item.id) : null,
+            }
+          : item,
+      )
+      return { ...outcome, output: output as never }
+    },
+  }
+}
+
+const artOf = (id: string) => `https://image.tmdb.org/t/p/w1280/${id}.jpg`
+
+test('a visitor’s Hoje opens on the first film in cinemas that has art', async () => {
+  const engine = useFixtureEngine()
+  const { shelves } = await visitorHome(engine, logEngineError)
+  const [, second] = shelves[0]!.films
+  const { hero } = await visitorHome(
+    withBackdrops(engine, [second!.id]),
+    logEngineError,
+  )
+  expect(hero).toEqual({
+    id: second!.id,
+    title: second!.title,
+    year: second!.year,
+    backdrop: artOf(second!.id),
+  })
+})
+
+test('with no art in cinemas, it opens on a genre’s first film; with none at all, on no film', async () => {
+  const engine = useFixtureEngine()
+  const { shelves, hero } = await visitorHome(
+    withBackdrops(engine, []),
+    logEngineError,
+  )
+  expect(hero).toBeNull()
+  expect(shelves.length).toBeGreaterThan(0)
+  const lead = shelves.find((row) => row.key === 'genre')!.films[0]!
+  const drawn = await visitorHome(
+    withBackdrops(engine, [lead.id]),
+    logEngineError,
+  )
+  expect(drawn.hero?.id).toBe(lead.id)
+  expect(drawn.shelves).toEqual(shelves)
+})
+
 test('a visitor’s Hoje the engine refused is left without its rows, and read again', async () => {
   const engine = useFixtureEngine()
   const refused = {
@@ -89,7 +147,7 @@ test('a visitor’s Hoje the engine refused is left without its rows, and read a
   const failing = vi.spyOn(engine, 'run').mockResolvedValue(refused as never)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
-  expect(await appVisitorHome()).toEqual({ shelves: [] })
+  expect(await appVisitorHome()).toEqual({ hero: null, shelves: [] })
   failing.mockRestore()
   const { shelves } = await appVisitorHome()
   expect(shelves.length).toBeGreaterThan(0)
