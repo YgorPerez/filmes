@@ -21,7 +21,9 @@ import { ShowEpisodes } from './show-episodes'
 import { SuppliedChoice } from './supplied-choice'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
-import { ActionCell, TitleHeader, TitleSections } from './title-sections'
+import type { RareActions } from './title-actions'
+import { TitleHeader } from './title-header'
+import { TitleSections } from './title-sections'
 import { toast } from './toast'
 import { type App } from './use-app'
 import { ViewingChoices } from './viewing-choices'
@@ -60,7 +62,6 @@ export function titlePage(
       </Choice>
     ),
     network,
-    (content, open) => <ActionCell open={open}>{content}</ActionCell>,
   )
   // A season's stands beside its button, and under it once it opens.
   const sendSeason = phoneDestination(
@@ -87,71 +88,95 @@ export function titlePage(
     ),
     network,
   )
+  const watched = (ratings: Record<string, number>) =>
+    client
+      .watched(film.id, attendees, ratings, film.title)
+      .finally(() => setViewingRevision((r) => r + 1))
+  const films = film.kind !== 'show' && plays
+  const remove = (close: () => void) => () => {
+    close()
+    request('remover', { person: chooser.person, film: film.id }).then(
+      () =>
+        setScreen({
+          ...screen,
+          film: undefined,
+          shelf: {
+            ...shelf,
+            unfinished: shelf.unfinished?.map((p) =>
+              p.id === film.id ? { ...p, dismissed: true } : p,
+            ),
+          },
+        }),
+      () => toast('Não foi possível remover. Tente novamente.'),
+    )
+  }
+  const rare: RareActions = (menu, close) => [
+    films && (
+      <DownloadAction
+        key="baixar"
+        client={client}
+        mode="single"
+        preferred={menu && device.television}
+        title={device.television ? 'Baixar nesta TV' : 'Baixar'}
+        description={film.title + ' · ' + viewers[0].name}
+        save={({ quality, cellular }) =>
+          afterDownload(
+            () =>
+              client.download(
+                { quality, household, id: film.id, title: film.title },
+                viewers,
+                cellular,
+              ),
+            async () => {
+              close()
+              await library(viewers[0].person, viewers[0].name)
+            },
+          )
+        }
+      />
+    ),
+    films && device.television && sendToPhone(film.id),
+    // A series offers it once: the file or the link is hers and is tied to
+    // no Episode.
+    !device.television && plays && <SuppliedChoice key="proprio" menu={menu} />,
+    resume && cardInfo(resume).continuing && (
+      <Choice key="remover" quiet={!menu} onPress={remove(close)}>
+        <Text className={label}>Remover de Continuar assistindo</Text>
+      </Choice>
+    ),
+  ]
+  const wayBack = (
+    <BackLink
+      label={
+        screen.fromSession
+          ? 'Sessão'
+          : screen.from
+            ? 'Voltar'
+            : search
+              ? 'Resultados'
+              : 'Catálogo'
+      }
+      onPress={back}
+    />
+  )
   return (
     <>
-      {!device.television && (
-        <BackLink
-          label={
-            screen.fromSession
-              ? 'Sessão'
-              : screen.from
-                ? 'Voltar'
-                : search
-                  ? 'Resultados'
-                  : 'Catálogo'
-          }
-          onPress={back}
-        />
-      )}
       <TitleSections
         title={film.title}
         group={viewers.length > 1}
-        downloads={
-          film.kind !== 'show' &&
-          plays && (
-            <>
-              <ActionCell>
-                <DownloadAction
-                  client={client}
-                  mode="single"
-                  title={device.television ? 'Baixar nesta TV' : 'Baixar'}
-                  description={film.title + ' · ' + viewers[0].name}
-                  key={film.id}
-                  save={({ quality, cellular }) =>
-                    afterDownload(
-                      () =>
-                        client.download(
-                          {
-                            quality,
-                            household,
-                            id: film.id,
-                            title: film.title,
-                          },
-                          viewers,
-                          cellular,
-                        ),
-                      () => library(viewers[0].person, viewers[0].name),
-                    )
-                  }
-                />
-              </ActionCell>
-              {device.television && sendToPhone(film.id)}
-            </>
-          )
-        }
+        rare={rare}
+        watched={film.kind === 'show' ? undefined : () => watched({})}
         registration={
-          film.kind !== 'show' && (
+          viewers.length > 1 && (
             <Ratings
               key={[film.id, ...attendees].join('/')}
               viewers={viewers}
               frame={(content, open) => (
-                <ActionCell open={open}>{content}</ActionCell>
+                <View className={open ? 'w-full gap-2' : 'min-w-36 flex-1'}>
+                  {content}
+                </View>
               )}
-              save={(ratings) =>
-                client
-                  .watched(film.id, attendees, ratings, film.title)
-                  .finally(() => setViewingRevision((r) => r + 1))
-              }
+              save={watched}
             />
           )
         }
@@ -166,9 +191,15 @@ export function titlePage(
         television={device.television}
         open={(card) => setScreen({ ...screen, film: card })}
       >
-        {(page, actions, tabs) => {
+        {(page, actions, tabs, more) => {
           const header = (play?: ReactNode) => (
             <>
+              {!device.television && (
+                <View className="flex-row items-center justify-between">
+                  {wayBack}
+                  {more}
+                </View>
+              )}
               <TitleHeader
                 film={film}
                 card={withProgress(film, shelf.unfinished ?? [])}
@@ -176,6 +207,8 @@ export function titlePage(
                 posterWidth={posterWidth}
                 television={device.television}
                 play={play}
+                more={more}
+                actions={actions}
               />
               {!plays && <Text className={label}>{PLAYBACK_OFF}</Text>}
               {afterFilm(playback, chooser.person, film.id) && (
@@ -196,11 +229,6 @@ export function titlePage(
                 </View>
               )}
             </>
-          )
-          // A series offers it once, over its episodes: the file or the
-          // link is hers and is tied to no Episode.
-          const supplied = !device.television && plays && (
-            <SuppliedChoice key={film.id} />
           )
           const choices = screen.viewers.length === 1 &&
             viewers.length === 1 &&
@@ -281,16 +309,10 @@ export function titlePage(
                   header={(play) => (
                     <>
                       {header(play)}
-                      {supplied}
                       {choices}
                     </>
                   )}
-                  actions={
-                    <>
-                      {actions}
-                      {tabs}
-                    </>
-                  }
+                  actions={tabs}
                   initialAttendees={attendees}
                   play={(episode, attendees) =>
                     view(film.id, episode, attendees)
@@ -322,8 +344,6 @@ export function titlePage(
                       </Choice>
                     ),
                   )}
-                  {actions}
-                  {supplied}
                   {!device.television && film.synopsis && (
                     <Text numberOfLines={6} className="text-body-l text-fg">
                       {film.synopsis}
@@ -332,32 +352,6 @@ export function titlePage(
                   {choices}
                   {tabs}
                 </>
-              )}
-              {resume && cardInfo(resume).continuing && (
-                <Choice
-                  quiet
-                  onPress={() => {
-                    request('remover', {
-                      person: chooser.person,
-                      film: film.id,
-                    }).then(
-                      () =>
-                        setScreen({
-                          ...screen,
-                          film: undefined,
-                          shelf: {
-                            ...shelf,
-                            unfinished: shelf.unfinished?.map((p) =>
-                              p.id === film.id ? { ...p, dismissed: true } : p,
-                            ),
-                          },
-                        }),
-                      () => toast('Não foi possível remover. Tente novamente.'),
-                    )
-                  }}
-                >
-                  <Text className={label}>Remover de Continuar assistindo</Text>
-                </Choice>
               )}
               {film.kind === 'show' && film.synopsis && (
                 <Text

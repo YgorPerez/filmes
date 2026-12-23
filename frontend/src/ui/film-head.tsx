@@ -7,6 +7,7 @@ import { scoreOf, strongestLine } from '#/content/player-details'
 import { AppLink } from './ds/button'
 import { signInPath, titlePath } from '#/content/paths'
 import { buttonClass, HEAD_ACTION } from './ds/button-class'
+import { FilmTrailer } from './film-trailer'
 import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
 
@@ -73,6 +74,7 @@ export function FilmHead({
       bleed={column === undefined}
       column={column}
       top={top}
+      trailer={column !== undefined && <FilmTrailer page={page} />}
       film={headerFilm(page)}
       badge={<FactsAgeRating details={page.details} />}
     >

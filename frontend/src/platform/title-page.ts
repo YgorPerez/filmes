@@ -1,3 +1,4 @@
+import { onOwnList, seenBy } from '#/ui/film-marks'
 import { createHash } from 'node:crypto'
 import { filmVersion } from '@filmes/finder/edits'
 import {
@@ -285,12 +286,7 @@ async function aboutOf(
   }
 }
 
-/** On her own Lista do Finder: Tirar da lista; one an import brought is
- * not hers to take out. */
-const onOwnList = (viewer: FilmPageViewer) =>
-  viewer.watchlist !== null && /^filmes(?:,|$)/.test(viewer.watchlist.source)
-
-/** What she may do from the page: Quero ver or Tirar da lista, Nunca
+/** What she may do from the page: put it on Minha lista or take it off, Nunca
  * mais or Tirar o Veto. */
 function actionsOf(viewer: FilmPageViewer): TitleAction[] {
   const vetoes = viewer.vetoes.filter((veto) => veto.onFilm)
@@ -319,7 +315,7 @@ function youOf(
   const { predicted } = viewer
   return {
     version: createHash('sha256').update(filmVersion(viewer)).digest('hex'),
-    watched: !!(viewer.rating || viewer.seen),
+    watched: seenBy(viewer),
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
       text: evidenceInStars(line.text),

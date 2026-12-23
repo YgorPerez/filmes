@@ -1,188 +1,46 @@
 // The title page's sections on the phone and the TV (#2153): what the web's
 // `/filme` shows beside its header, read from the same view model
 // (title-page.ts). The play button, the downloads and the episodes stay in
-// title-screen.tsx, the host's own, and it places what this reads: the header's
-// notes, the actions and the tabs. On the TV each row is focusable in D-pad
+// title-screen.tsx, the host's own, and it places what this reads: her marks
+// (title-actions.tsx), under the header (title-header.tsx), and the tabs. On the TV each row is focusable in D-pad
 // order: the actions, Onde assistir, Por quê, the cast, the related films.
 
-import { editResult, storageFailed } from './edit-feedback'
 import type { PersonalClient } from './personal'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Image, Linking, ScrollView, Text, View } from 'react-native'
 import { phoneRead, pageKey, savedOn, type PageEvent } from './page-cache'
-import { Choice, FillsCell, label, link } from './access'
+import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import { ReadingRow, SectionTitle } from './page-parts'
-import { Stars, StarScale } from './star-scale'
-import { predictedCaption } from './stars'
-import { FilmIdentity, type Film } from './screens'
-import { decimalText } from './title-card.ts'
-import { titleFacts } from './title-facts'
+import { Stars } from './star-scale'
+import {
+  RareMenu,
+  RareRow,
+  rareInMenu,
+  TitleMarks,
+  useTitleActions,
+  type ActionClient,
+  type RareActions,
+} from './title-actions'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
-import { useViewport } from './viewport-root'
 import type { TitleCard } from './title-card.ts'
 import {
   TITLE_PAGE,
   titleShortcuts,
-  actionKeys,
-  actionLabel,
   BREAKDOWN,
   breakdownLines,
   offerGroups,
-  type TitleAction,
-  type TitleActionDone,
   type TitlePage,
   type TitleYou,
 } from './title-page.ts'
 
 const text = 'text-body-m text-fg'
-/** An action's words, over two lines when its half is narrow. */
-const cellLabel = label + ' text-center'
 const quiet = 'text-body-m text-fg-2'
 const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
-type TitleClient = {
-  rateTitle(
-    person: string,
-    film: string,
-    rating: number,
-  ): Promise<TitleActionDone>
+type TitleClient = ActionClient & {
   title(person: string, film: string): Promise<TitlePage>
-  titleAction(
-    person: string,
-    film: string,
-    action: TitleAction,
-  ): Promise<TitleActionDone>
-}
-
-/** The top of the title page: the poster beside the title, its facts and
- * its two notes, the IMDb's and, in amber, the app's for whoever chooses, as
- * the web's `FilmHeader`. `play` is the screen's main action: on the TV in
- * the header, beside the poster, on the phone under it, from edge to edge. */
-export function TitleHeader({
-  film,
-  card = film,
-  page,
-  posterWidth,
-  television,
-  play,
-}: {
-  film: Film
-  /** The poster's own card, with how much she saw. */
-  card?: Film
-  page?: TitlePage
-  posterWidth: number
-  television: boolean
-  play?: ReactNode
-}) {
-  return (
-    <>
-      <View className="flex-row gap-4">
-        <View style={{ width: posterWidth }}>
-          <Poster film={card} caption={false} />
-        </View>
-        <FilmIdentity
-          heading="h1"
-          film={{
-            title: film.title,
-            originalTitle:
-              film.originalTitle === film.title ? null : film.originalTitle,
-            facts: [
-              titleFacts({ ...film, imdbRating: null }),
-              film.genres?.join(', '),
-              page?.about.ageRating && TITLE_PAGE.rating(page.about.ageRating),
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          }}
-        >
-          <Scores
-            imdb={film.imdbRating}
-            votes={page?.about.votes}
-            predicted={page?.you?.predicted}
-          />
-          {television && film.kind !== 'show' && film.synopsis && (
-            <Text
-              numberOfLines={4}
-              className="my-2 max-w-[540px] font-regular text-body-l text-fg leading-[24px]"
-            >
-              {film.synopsis}
-            </Text>
-          )}
-          {television && play && <View className="pt-2">{play}</View>}
-        </FilmIdentity>
-      </View>
-      {!television && play}
-    </>
-  )
-}
-
-function Scores({
-  imdb,
-  votes,
-  predicted,
-}: {
-  imdb?: number | null
-  votes?: string
-  predicted?: TitleYou['predicted']
-}) {
-  if (imdb == null && !predicted) return null
-  return (
-    <View className="flex-row flex-wrap gap-x-5 gap-y-1 py-1.5">
-      {imdb != null && (
-        <View accessible className="shrink">
-          <Text className="text-title-m text-fg">{decimalText(imdb)}</Text>
-          <Text className={small}>
-            {['IMDb', votes].filter(Boolean).join(' · ')}
-          </Text>
-        </View>
-      )}
-      {predicted && (
-        <View
-          accessible
-          accessibilityLabel={predicted.caption}
-          className="shrink"
-        >
-          <Stars
-            rating={predicted.value}
-            predicted
-            className="text-title-m"
-            size={18}
-          />
-          <Text className={small}>
-            {predictedCaption(predicted.confidence)}
-          </Text>
-        </View>
-      )}
-    </View>
-  )
-}
-
-/** The page's one-touch actions, equal outlines two to a row; one to a row
- * with the largest letters. */
-export function ActionGrid({ children }: { children: ReactNode }) {
-  return <View className="-mx-1 flex-row flex-wrap gap-y-2">{children}</View>
-}
-
-/** An action's half of the row, or the whole row once it `open`s. */
-export function ActionCell({
-  open = false,
-  children,
-}: {
-  open?: boolean
-  children: ReactNode
-}) {
-  const { fontScale } = useViewport()
-  return (
-    <View
-      className={
-        'gap-2 px-1 ' + (open || fontScale >= 1.4 ? 'w-full' : 'w-1/2')
-      }
-    >
-      <FillsCell value={!open}>{children}</FillsCell>
-    </View>
-  )
 }
 
 /** The page's sections under the header, for the profile `person`;
@@ -190,7 +48,8 @@ export function ActionCell({
 export function TitleSections({
   group,
   title,
-  downloads,
+  rare,
+  watched,
   registration,
   revision = 0,
   account,
@@ -205,19 +64,23 @@ export function TitleSections({
 }: {
   group: boolean
   title: string
-  /** The host's downloads and its Registrar que vi, each in an
-   * `ActionCell`, before the page's own actions. */
-  downloads?: ReactNode
-  registration: ReactNode
+  /** What the host seldom offers: the downloads, her own file or link. */
+  rare: RareActions
+  /** Logs that she saw the film today, in this Casa. */
+  watched?: () => Promise<unknown>
+  /** A Casa of two or more: Registrar que vimos, in place of Já vi. */
+  registration?: ReactNode
   /** Another one reads the page again: a Nota was saved on it. */
   revision?: number
   account: PersonalClient
   /** Everything above the friends: the host's header, with the page once it
-   * is read, the actions, and the tabs (Onde assistir, Por que...). */
+   * is read, her marks (`actions`), the ⋯ (`more`), and what stands under them,
+   * with the tabs (Onde assistir, Por que...). */
   children: (
     page: TitlePage | undefined,
     actions: ReactNode,
     tabs: ReactNode,
+    more: ReactNode,
   ) => ReactNode
   name: string
   person: string
@@ -237,7 +100,6 @@ export function TitleSections({
       )
   }, [account, person, television])
   const [shown, setShown] = useState<{ page: TitlePage; notice?: string }>()
-  const [busy, setBusy] = useState(false)
   const [attempt, retry] = useState(0)
   const [readRevision, setReadRevision] = useState(revision)
   if (readRevision !== revision) {
@@ -275,113 +137,50 @@ export function TitleSections({
   }, [client, person, film, attempt, listen])
   const [section, select] = useState<string>()
   const page = shown?.page
-  async function save(input: import('./edits').FilmInput) {
-    const version = page?.you?.version
-    if (busy || !version) return
-    setBusy(true)
-    return account
-      .edits(person)
-      .save({ film, input: { ...input, title }, version })
-      .then((result) => {
-        if (editResult(result)) {
-          retry((n) => n + 1)
-          return true
-        }
-      })
-      .catch(() => {
-        storageFailed()
-        return false
-      })
-      .finally(() => setBusy(false))
-  }
-  async function run(action: TitleAction | number) {
-    if (personal && page?.you?.version) {
-      if (typeof action === 'number')
-        return save({ action: 'nota', rating: String(action) })
-      if (action.kind === 'want' || action.kind === 'unwant')
-        return save({
-          action: action.kind === 'want' ? 'quero-ver' : 'tirar-da-lista',
-        })
-    }
-    if (busy || !page) return
-    setBusy(true)
-    const request =
-      typeof action === 'number'
-        ? client.rateTitle(person, film, action)
-        : client.titleAction(person, film, action)
-    return request
-      .then(
-        (done) => {
-          setShown(typeof action === 'number' ? { page: done.page } : done)
-          return true
-        },
-        () => {
-          if (typeof action !== 'number')
-            setShown({ page, notice: TITLE_PAGE.failed })
-          return false
-        },
-      )
-      .finally(() => setBusy(false))
-  }
-  const mine = !!personal && !!page?.you?.version
+  const act = useTitleActions({
+    client,
+    account,
+    personal,
+    page,
+    person,
+    film,
+    title,
+    watched,
+    show: setShown,
+    again: () => retry((n) => n + 1),
+  })
   const you = page?.you
-  const rates = !!you && !television && (page.kind === 'show' || mine)
+  const hidden = { rare, you, actions: act }
+  const menu = rareInMenu(rare, you)
   const actions = (
     <View className="gap-3">
-      <ActionGrid>
-        {downloads}
-        {(group || !mine) && registration}
-        {mine && page.kind !== 'show' && (
-          <ActionCell>
-            <Choice
-              onPress={() =>
-                void save({ action: you?.watched ? 'nao-vi' : 'registrar' })
-              }
-            >
-              <Text className={cellLabel}>
-                {you?.watched ? 'Não vi' : 'Já vi'}
-              </Text>
-            </Choice>
-          </ActionCell>
-        )}
-        {rates && <Rating busy={busy} rating={you.rating} save={run} />}
-        {you?.actions.map((action, index) => (
-          <ActionCell key={actionKeys(you.actions)[index]}>
-            <Choice onPress={() => void run(action)}>
-              <Text className={cellLabel}>{actionLabel(action)}</Text>
-            </Choice>
-          </ActionCell>
-        ))}
-      </ActionGrid>
-      {shown?.notice && (
-        <Text accessibilityLiveRegion="polite" className={quiet}>
-          {shown.notice}
-        </Text>
-      )}
-      {you?.rating != null && (
-        <Stars
-          rating={you.rating}
-          lead={
-            (you.derived
-              ? 'Nota calculada pelos episódios'
-              : group
-                ? 'Nota de ' + name
-                : 'Sua nota') + ' ·'
-          }
+      {you && (
+        <TitleMarks
+          you={you}
+          show={page.kind === 'show'}
+          actions={act}
+          name={name}
+          group={group}
+          registration={registration}
+          notice={shown?.notice}
         />
       )}
-      {you?.facts?.map((fact) => (
-        <Text key={fact} className={quiet}>
-          {fact}
-        </Text>
-      ))}
+      {!menu && <RareRow {...hidden} />}
     </View>
+  )
+  const more = menu && (
+    <RareMenu {...hidden} title={title} television={television} />
   )
   // A film opens on Onde assistir, as the web's page; a series keeps them
   // closed, so they do not push its episodes away.
   const tab = section ?? (page?.kind === 'show' ? '' : 'watch')
   const tabs = page && (
     <View className="gap-3">
+      {you?.facts?.map((fact) => (
+        <Text key={fact} className={quiet}>
+          {fact}
+        </Text>
+      ))}
       <Tabs
         value={tab}
         onValueChange={(value) => select(value === tab ? '' : value)}
@@ -407,7 +206,7 @@ export function TitleSections({
   )
   return (
     <>
-      {children(page, actions, tabs)}
+      {children(page, actions, tabs, more)}
       {!page && failedAttempt === attempt && (
         <View className="gap-2">
           <Text className={quiet}>
@@ -457,51 +256,6 @@ export function TitleSections({
         </View>
       )}
     </>
-  )
-}
-
-/** Dar nota, and the scale in the whole row while she gives it. */
-function Rating({
-  busy,
-  rating,
-  save,
-}: {
-  rating?: number
-  busy: boolean
-  save: (rating: number) => Promise<boolean | undefined>
-}) {
-  const [editing, setEditing] = useState(false)
-  const [failed, setFailed] = useState(false)
-  function toggle() {
-    if (busy) return
-    setFailed(false)
-    setEditing(!editing)
-  }
-  return (
-    <ActionCell open={editing}>
-      <Choice onPress={toggle}>
-        <Text className={cellLabel}>
-          {editing ? 'Cancelar' : rating == null ? 'Dar nota' : 'Editar nota'}
-        </Text>
-      </Choice>
-      {editing && (
-        <StarScale
-          title="Sua nota"
-          rating={rating}
-          choose={(value) => {
-            void save(value).then((ok) => {
-              if (ok) setEditing(false)
-              if (ok !== undefined) setFailed(!ok)
-            })
-          }}
-        />
-      )}
-      {editing && failed && (
-        <Text accessibilityLiveRegion="polite" className={quiet}>
-          {TITLE_PAGE.failed}
-        </Text>
-      )}
-    </ActionCell>
   )
 }
 

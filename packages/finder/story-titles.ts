@@ -179,7 +179,8 @@ export const SHOW_PAGE: TitlePage = {
     why: [
       { text: 'Você viu nove episódios em duas semanas', strength: 'forte' },
     ],
-    actions: [{ kind: 'unwant' }],
+    watched: true,
+    actions: [{ kind: 'unwant' }, { kind: 'veto' }],
   },
 }
 

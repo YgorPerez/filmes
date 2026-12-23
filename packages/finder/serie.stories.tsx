@@ -30,7 +30,8 @@ import {
   showAction,
   type ShowProgressView,
 } from './title-page'
-import { TitleHeader, TitleSections } from './title-sections'
+import { TitleHeader } from './title-header'
+import { TitleSections } from './title-sections'
 import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -199,11 +200,12 @@ function Serie({ television }: { television: boolean }) {
   )
   return (
     <ScreenFrame television={television} tab="today" layout="film">
-      {!television && <BackLink label="Catálogo" onPress={press} />}
       <TitleSections
         title={SHOW.title}
         group={false}
-        registration={false}
+        rare={(menu) => [
+          !television && <SuppliedChoice key="proprio" menu={menu} />,
+        ]}
         account={account}
         name={ANA.name}
         listen={listen}
@@ -213,8 +215,14 @@ function Serie({ television }: { television: boolean }) {
         television={television}
         open={press}
       >
-        {(page, actions, tabs) => (
+        {(page, actions, tabs, more) => (
           <>
+            {!television && (
+              <View className="flex-row items-center justify-between">
+                <BackLink label="Catálogo" onPress={press} />
+                {more}
+              </View>
+            )}
             <Episodes
               television={television}
               viewer={page?.viewerProgress}
@@ -226,18 +234,13 @@ function Serie({ television }: { television: boolean }) {
                     posterWidth={posterWidth}
                     television={television}
                     play={play}
+                    more={more}
+                    actions={actions}
                   />
-                  {/* A series offers it once, over its episodes. */}
-                  {!television && <SuppliedChoice />}
                   <ViewingChoices person={ANA.person} request={noChoices} />
                 </>
               )}
-              actions={
-                <>
-                  {actions}
-                  {tabs}
-                </>
-              }
+              actions={tabs}
             />
             <Text
               numberOfLines={television ? 4 : 6}

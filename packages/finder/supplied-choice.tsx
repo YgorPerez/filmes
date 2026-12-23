@@ -26,7 +26,12 @@ const INVALID = 'invalid'
 const LABEL = 'Usar arquivo ou link próprio'
 type Said = { ok: boolean; message: string }
 
-export function SuppliedChoice() {
+export function SuppliedChoice({
+  menu = false,
+}: {
+  /** A choice of the page's ⋯, as its others. */
+  menu?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [said, setSaid] = useState<Said>()
@@ -48,14 +53,14 @@ export function SuppliedChoice() {
   const submit = () => void play(text.trim())
   if (!open)
     return (
-      <Choice quiet expanded={false} onPress={() => setOpen(true)}>
-        <Words className={linkText}>{LABEL}</Words>
+      <Choice quiet={!menu} expanded={false} onPress={() => setOpen(true)}>
+        <Words className={menu ? undefined : linkText}>{LABEL}</Words>
       </Choice>
     )
   return (
-    <View accessibilityLabel={LABEL} className="gap-2">
-      <Choice quiet expanded onPress={() => setOpen(false)}>
-        <Words className={linkText}>{LABEL}</Words>
+    <View accessibilityLabel={LABEL} className="w-full gap-2">
+      <Choice quiet={!menu} expanded onPress={() => setOpen(false)}>
+        <Words className={menu ? undefined : linkText}>{LABEL}</Words>
       </Choice>
       <Text className={body}>
         Um arquivo deste aparelho ou um link https que você pode acessar. Ele

@@ -120,6 +120,8 @@ type FilmHeaderProps = {
   film: FilmHeaderFilm
   /** The way back and the rare actions, over the art. */
   top?: ReactNode
+  /** Over the still, on a wide page. */
+  trailer?: ReactNode
   /** Assistir, her marks and her stars. */
   children?: ReactNode
   /** The age rating's seal, beside the facts. */
@@ -145,12 +147,15 @@ const UNDER_ART =
 /** With no art, a step under the page's top row. */
 const NO_ART = 'pt-3 @min-[58rem]/head:pt-10'
 
+/** Beside the poster; once a player opens in it, a row of its own, from
+ * margin to margin. */
 const REST =
-  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2'
+  'col-span-2 flex min-w-0 flex-col gap-group @min-[58rem]/head:col-span-1 @min-[58rem]/head:col-start-2 @min-[58rem]/head:has-[[data-playing]]:col-span-2 @min-[58rem]/head:has-[[data-playing]]:col-start-1 @min-[58rem]/head:has-[[data-playing]]:row-start-3'
 
 export function FilmHeader({
   film,
   top,
+  trailer,
   children,
   badge,
   as: Heading = 'h1',
@@ -166,6 +171,7 @@ export function FilmHeader({
       )}
     >
       {backdrop !== null && <Backdrop src={backdrop} below={!!top} />}
+      {backdrop !== null && trailer}
       <div className={column}>
         {top}
         <div className={cx(GRID, backdrop === null ? NO_ART : UNDER_ART)}>

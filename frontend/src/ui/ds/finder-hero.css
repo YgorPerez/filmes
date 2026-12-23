@@ -55,4 +55,17 @@
       mask-composite: intersect;
     }
   }
+
+  /* The same over the page's trailer, a frame no mask fades. */
+  .film-shade {
+    background-image:
+      linear-gradient(to top, var(--color-canvas), transparent 45%),
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--color-canvas) 94%, transparent) 20%,
+        color-mix(in srgb, var(--color-canvas) 85%, transparent) 38%,
+        color-mix(in srgb, var(--color-canvas) 65%, transparent) 55%,
+        transparent 90%
+      );
+  }
 }
