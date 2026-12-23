@@ -308,14 +308,14 @@ const Opening = ({ television }: { television: boolean }) => (
 /** The hero comes in the box its skeleton had. */
 function sameBox({ canvasElement }: Room) {
   const box = (node: Element | null | undefined) => {
-    if (!node) throw new Error('No hero')
+    if (!node) throw new Error('No hero or no skeleton')
     const { top, left, width, height } = node.getBoundingClientRect()
     return [top, left, width, height].map(Math.round).join(' ')
   }
-  const hero = buttonOf(canvasElement, 'Assistir').closest(
-    '[class*="bg-sunken"][class*="justify-end"]',
-  )
-  const waiting = canvasElement.querySelector('[aria-busy] > *')
+  const part = (id: string) =>
+    canvasElement.querySelector(`[data-testid="${id}"]`)
+  const hero = part('hero')
+  const waiting = part('hero-skeleton')
   if (box(hero) !== box(waiting))
     throw new Error('The hero moves: ' + box(waiting) + ' to ' + box(hero))
 }

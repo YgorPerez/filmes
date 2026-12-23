@@ -154,10 +154,13 @@ function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
   const toggle = async () => {
     if (busy) return
     setBusy(true)
-    const answer = await list({ ...film, watchlist: now }, now === null)
-    setBusy(false)
-    tell('notice' in answer ? answer.notice : '')
-    if ('watchlist' in answer) say({ on: answer.watchlist, over: from })
+    try {
+      const answer = await list({ ...film, watchlist: now }, now === null)
+      tell('notice' in answer ? answer.notice : '')
+      if ('watchlist' in answer) say({ on: answer.watchlist, over: from })
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <>

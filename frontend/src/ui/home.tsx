@@ -718,10 +718,14 @@ function Recommendation({
   )
 }
 
-function HomeRecommendation(props: RecommendationProps) {
+function HomeRecommendation({
+  shelves,
+  ...props
+}: Omit<RecommendationProps, 'shelves'> & Pick<HomeProps, 'shelves'>) {
+  if (!shelves) return null
   return (
     <Suspense fallback={<FinderHeroSkeleton />}>
-      <Recommendation {...props} />
+      <Recommendation shelves={shelves} {...props} />
     </Suspense>
   )
 }
@@ -767,6 +771,14 @@ function HomeCatalog({
   )
 }
 
+/** The way to the Sessões waiting for their Como foi, once she has Notas. */
+function ToTell({ home, toTell }: Pick<HomeProps, 'home' | 'toTell'>) {
+  const told = home.setup === null || hasNotas(home.setup)
+  return toTell && told && hasSession(home) ? (
+    <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
+  ) : null
+}
+
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
@@ -788,25 +800,22 @@ export function Home(given: HomeProps) {
         setup={setup}
         name={name}
         hero={
-          shelves && (
-            <HomeRecommendation
-              shelves={shelves}
-              unfinished={unfinished}
-              list={list}
-              primary={false}
-            />
-          )
+          <HomeRecommendation
+            shelves={shelves}
+            unfinished={unfinished}
+            list={list}
+            primary={false}
+          />
         }
       >
         <Ask secondary />
         {catalog}
       </FirstVisit>
     )
-  const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
     <main className={PAGE}>
-      {!tonight && shelves && (
+      {!tonight && (
         <HomeRecommendation
           shelves={shelves}
           unfinished={unfinished}
@@ -828,9 +837,7 @@ export function Home(given: HomeProps) {
         {!tonight && <LatestOrNone home={home} />}
         <News />
         <HomeInstallInvite />
-        {toTell && told && hasSession(home) && (
-          <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
-        )}
+        <ToTell home={home} toTell={toTell} />
       </div>
     </main>
   )

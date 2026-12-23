@@ -214,6 +214,7 @@ export function Hero({
   )
   return (
     <View
+      testID="hero"
       className={
         'justify-end overflow-hidden bg-sunken ' +
         (wide ? '' : 'mx-gutter rounded-md border border-line')
@@ -258,6 +259,7 @@ export function HeroSkeleton({
   const { wide, height } = heroBox(useViewport(), tv)
   return (
     <View
+      testID="hero-skeleton"
       className={
         'justify-end overflow-hidden ' + (wide ? '' : 'mx-gutter rounded-md')
       }
