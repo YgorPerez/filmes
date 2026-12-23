@@ -82,7 +82,10 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
     title: { title: 'Maré Baixa' },
     report: { ...REPORT, position: 755 },
   })
-  expect(await f.ok(failureReports, {}, admin)).toEqual([kept])
+  // Only the one read by its number brings its image.
+  const { image, ...listed } = kept!
+  expect(image).toBeNull()
+  expect(await f.ok(failureReports, {}, admin)).toEqual([listed])
   expect(await f.ok(failureReport(id + 1), {}, admin)).toBeNull()
 })
 

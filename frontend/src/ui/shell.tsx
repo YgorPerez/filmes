@@ -4,7 +4,14 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
-import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
+import {
+  OutsideShell,
+  SkipLink,
+  SkipTarget,
+  VisitorNotFound,
+} from './outside-shell'
+import { NotFound } from './not-found'
+import { ReportProblem } from './report-button'
 import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
 import { reportFailure } from '@filmes/finder/failure-report'
@@ -174,6 +181,7 @@ export function AppShell({
         className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
       >
         <SkipTarget>{children}</SkipTarget>
+        <ReportProblem />
       </div>
     </div>
   )
@@ -234,7 +242,7 @@ export function PublicNotFound({ owner }: { owner: ShellOwner | null }) {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (

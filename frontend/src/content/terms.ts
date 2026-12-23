@@ -13,3 +13,7 @@ export const PRIVACY_PATH = '/privacidade'
 
 /** Where data requests and takedown notices go. */
 export const PRIVACY_EMAIL = 'privacidade@temestudo.cloud'
+
+/** `/entrar` runs no script on a direct visit: its "Relatar problema" (#2928)
+ * goes to the credits' page with this, which opens the sheet. */
+export const REPORT_SPOT = '#relatar'

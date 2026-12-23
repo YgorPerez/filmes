@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FailureReport } from './fields.ts'
 
@@ -25,6 +26,9 @@ export interface FailureSignature {
   readonly code: string
   /** The browser's engine. */
   readonly engine?: string | undefined
+  /** Only of a report by "Relatar problema" about nothing that failed
+   * (#2928): a number of its own, so that it joins no other. */
+  readonly button?: string | undefined
   /** Our innermost line in the stack, as its file and function (#2929). */
   readonly at?: string | undefined
 }
@@ -44,11 +48,15 @@ const placeOf = ({ stack = [] }: FailureReport) => {
   return ours && [ours.file, ours.name].filter(Boolean).join(' ')
 }
 
+/** The code of a report by the button when nothing had failed. */
+const REPORTED = 'reported'
+
 const signatureOf = (report: FailureReport): FailureSignature => ({
   client: report.client,
   operation: report.operation,
   code: report.code,
   engine: report.device?.engine,
+  button: report.button && report.code === REPORTED ? randomUUID() : undefined,
   at: placeOf(report),
 })
 
@@ -84,7 +92,8 @@ interface Known {
 
 /** Counts `report` in its Falha, a new one when none is equal. Null when it
  * would be the day's one too many new Falha: with invented codes, a flood
- * would fill the disk and the admins' phones. */
+ * would fill the disk and the admins' phones. The button's are counted
+ * apart: neither flood keeps the other out. */
 export const joinFailure = (
   db: DatabaseSync,
   report: FailureReport,
@@ -100,8 +109,11 @@ export const joinFailure = (
     .get(signature) as unknown as Known | undefined
   if (known === undefined) {
     const { n } = db
-      .prepare('SELECT COUNT(*) AS n FROM failures WHERE first_on = ?')
-      .get(today)!
+      .prepare(
+        `SELECT COUNT(*) AS n FROM failures
+         WHERE first_on = ? AND (signature ->> 'button' IS NULL) = ?`,
+      )
+      .get(today, said.button === undefined ? 1 : 0)!
     if (Number(n) >= newPerDay) return null
     const failure = Number(
       db

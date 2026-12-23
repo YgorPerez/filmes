@@ -2,6 +2,7 @@ import { createECDH, generateKeyPairSync } from 'node:crypto'
 import {
   addHouseholdMember,
   childBirthYearSet,
+  failureReport,
   failureReports,
   failures,
   makeEngine,
@@ -17,6 +18,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { jpeg } from '../../../packages/engine/test/failures/jpeg.ts'
 import { playbackFile } from '../../server/playback-file'
 import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import * as engines from './engine'
@@ -60,9 +62,13 @@ async function site(fixture: Fixture, reports = 'on') {
   if (signed.kind !== 'account') throw new Error('no account')
   const admin = await asAdmin(fixture)
   const here = `192.0.2.${++address}`
-  const send = (body: unknown, headers: Record<string, string> = {}) =>
+  const send = (
+    body: unknown,
+    headers: Record<string, string> = {},
+    query = '',
+  ) =>
     serveFailureReports(
-      new Request(tvOrigin + '/api/falhas', {
+      new Request(tvOrigin + '/api/falhas' + query, {
         method: 'POST',
         headers: { origin: tvOrigin, 'x-forwarded-for': here, ...headers },
         body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -170,7 +176,7 @@ test('off, the server says so and keeps nothing', async () => {
   const { send, logIn, kept } = await site(useFixture(), 'off')
   logIn()
   const asked = await serveFailureReports(new Request(tvOrigin + '/api/falhas'))
-  expect(await asked.json()).toEqual({ automatic: false })
+  expect(await asked.json()).toMatchObject({ automatic: false })
   expect((await send({ watchers: [], report: REPORT })).status).toBe(403)
   expect(await kept()).toEqual([])
 })
@@ -201,6 +207,71 @@ test('the switch off on her Conta stops her login and her profile on a Casa’s 
   expect(await kept()).toEqual([])
   // Nor does it count in a Falha.
   expect(await fixture.ok(failures, {}, admin)).toEqual([])
+})
+
+test('the button sends with the switch off, with her text and image, and a page that keeps failing leaves it room', async () => {
+  const fixture = useFixture()
+  const { send, logIn, admin, kept } = await site(fixture)
+  await fixture.ok(
+    setFailureReportChoice({ person: 'bruno', automatic: false }),
+  )
+  logIn()
+  const image = jpeg().toString('base64')
+  const sent = { report: REPORT, text: 'A legenda some', image }
+  for (let i = 0; i < 30; i++)
+    expect((await send({ report: REPORT })).status).toBe(403)
+  expect((await send({ report: REPORT })).status).toBe(429)
+  const answer = await send(sent, {}, '?botao=1')
+  expect(answer.status).toBe(204)
+  const [report] = await kept()
+  expect(report).toMatchObject({
+    account: 'Bruno',
+    report: { ...REPORT, button: true, text: 'A legenda some' },
+  })
+  const whole = await fixture.ok(failureReport(report!.id), {}, admin)
+  expect(Buffer.from(whole!.image!, 'base64').toString('latin1')).toContain(
+    'pixels',
+  )
+  // Without the button, the same body is the old one: too long.
+  const long = { ...sent, text: 'x'.repeat(40_000) }
+  expect((await send(long, { 'x-forwarded-for': '192.0.2.250' })).status).toBe(
+    400,
+  )
+})
+
+test('the button takes no text or image from a child, nor on a Casa’s browser that has not said who is there', async () => {
+  const fixture = useFixture()
+  const { send, kept, casa } = await site(fixture)
+  const bruno = { owner: 'bruno' }
+  await fixture.ok(
+    addHouseholdMember({ household: tvCasa, person: 'teo' }),
+    {},
+    bruno,
+  )
+  await fixture.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2016 }),
+    {},
+    bruno,
+  )
+  const shared = await casa()
+  const words = async (who: string[], headers: Record<string, string> = {}) => {
+    const query = new URLSearchParams(who.map((w) => ['quem', w]))
+    const asked = await serveFailureReports(
+      new Request(`${tvOrigin}/api/falhas?${query}`, { headers }),
+    )
+    const said = ((await asked.json()) as { words: boolean }).words
+    const body = { watchers: who, report: REPORT, text: 'oi' }
+    expect((await send(body, headers, '?botao=1')).status).toBe(204)
+    expect((await kept())[0]!.report.text).toBe(said ? 'oi' : undefined)
+    return said
+  }
+  expect(await words(['bruno'], shared)).toBe(true)
+  expect(await words(['bruno', 'teo'], shared)).toBe(false)
+  expect(await words([], shared)).toBe(false)
+  expect(await words(['vera'], shared)).toBe(false)
+  // A visitor may write, and a name she gives tells her nothing of anyone.
+  expect(await words([])).toBe(true)
+  expect(await words(['teo'])).toBe(true)
 })
 
 test('a paired device reads and changes the strip and the switch of the profile in use, past her PIN', async () => {
@@ -279,19 +350,33 @@ test('a paired device reports for the profile in use, under her switch, and is n
     status: 204,
     kept: { account: null },
   })
-  expect(await leaves(both, 'bruno')).toEqual([200, { automatic: true }])
+  expect(await leaves(both, 'bruno')).toEqual([
+    200,
+    { automatic: true, words: true },
+  ])
+  // Locked here, she may be a child: no text and no image (#2928).
+  expect(await leaves(device, 'bruno')).toEqual([
+    200,
+    { automatic: true, words: false },
+  ])
   await fixture.ok(
     setFailureReportChoice({ person: 'bruno', automatic: false }),
   )
   // Her switch holds with or without her PIN.
   for (const token of [both, device]) {
-    expect(await leaves(token, 'bruno')).toEqual([200, { automatic: false }])
+    expect(await leaves(token, 'bruno')).toEqual([
+      200,
+      { automatic: false, words: token === both },
+    ])
     expect((await from(token, 'bruno')).status).toBe(403)
   }
   // Signed out, or never paired: refused, never with what unpairs the app.
   for (const token of [`${tvCasa}.${'x'.repeat(43)}`, 'nobody', '']) {
     expect((await from(token, 'bruno')).status).toBe(403)
-    expect(await leaves(token, 'bruno')).toEqual([200, { automatic: false }])
+    expect(await leaves(token, 'bruno')).toEqual([
+      200,
+      { automatic: false, words: false },
+    ])
   }
   expect(await kept()).toHaveLength(3)
 })

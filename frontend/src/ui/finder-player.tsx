@@ -120,6 +120,7 @@ import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
+import { ReportProblem } from './report-button'
 import { ratingText } from './ds/nota'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
@@ -892,6 +893,25 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
+/** "Relatar problema" (#2928), last: a report is about what is on the screen,
+ * so the film stops there while she writes. */
+const reportRow = (
+  video: HTMLVideoElement | null,
+  show: (sheet: ReactNode) => void,
+): MenuRow => ({
+  label: 'Relatar problema',
+  render: ({ className, children }) => (
+    <ReportProblem
+      className={className}
+      onPress={() => video?.pause()}
+      show={show}
+    >
+      {children}
+    </ReportProblem>
+  ),
+  icon: <Icon name="flag" size={20} />,
+})
+
 type PanelProps = Pick<
   Props,
   'source' | 'player' | 'details' | 'episode' | 'advance'
@@ -904,6 +924,9 @@ type PanelProps = Pick<
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
+  /** Draws the sheet of "Relatar problema" outside the panel, which a turned
+   * phone draws again from nothing, her words with it. */
+  report: (sheet: ReactNode) => void
   onClose: () => void
 }
 
@@ -939,7 +962,7 @@ function Panel(props: PanelProps) {
     return (
       <PlayerMenu
         title={optionsLabel}
-        rows={rows}
+        rows={[...rows, reportRow(video, props.report)]}
         busy={player.pending}
         onClose={onClose}
       />
@@ -2312,6 +2335,24 @@ function useEpisodeActions(source: Source, advance: Props['advance']) {
   return { episodes, gapRequest, requestNext }
 }
 
+/** The panel that is open. Closing it gives the focus back to what opened it. */
+function usePanel() {
+  const [panel, setPanel] = useState<PanelKind>()
+  const opener = useRef<HTMLElement | null>(null)
+  return {
+    panel,
+    open: (kind: PanelKind, trigger?: HTMLElement | null) => {
+      opener.current = trigger ?? (document.activeElement as HTMLElement | null)
+      // Its own button closes it too, as a tap outside does.
+      setPanel((current) => (current === kind ? undefined : kind))
+    },
+    close: () => {
+      setPanel(undefined)
+      opener.current?.focus()
+    },
+  }
+}
+
 function PlaybackControls({
   frame,
   ...props
@@ -2327,8 +2368,8 @@ function PlaybackControls({
     source,
     advance,
   )
-  const [panel, setPanel] = useState<PanelKind>()
-  const opener = useRef<HTMLElement | null>(null)
+  const { panel, open, close } = usePanel()
+  const [report, setReport] = useState<ReactNode>()
   return (
     <>
       <Chrome
@@ -2341,12 +2382,7 @@ function PlaybackControls({
         episode={episode}
         next={requestNext}
         episodes={episodes}
-        open={(kind, trigger) => {
-          opener.current =
-            trigger ?? (document.activeElement as HTMLElement | null)
-          // Its own button closes it too, as a tap outside does.
-          setPanel((current) => (current === kind ? undefined : kind))
-        }}
+        open={open}
       />
       <OverPicture
         video={video}
@@ -2359,15 +2395,9 @@ function PlaybackControls({
         )}
       </OverPicture>
       {panel && (
-        <Panel
-          kind={panel}
-          {...props}
-          onClose={() => {
-            setPanel(undefined)
-            opener.current?.focus()
-          }}
-        />
+        <Panel kind={panel} {...props} onClose={close} report={setReport} />
       )}
+      {report}
     </>
   )
 }

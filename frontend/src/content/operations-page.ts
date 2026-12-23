@@ -99,6 +99,10 @@ export const FAILURE_CLIENTS = {
   server: 'Servidor',
 }
 
+/** What a Falha is called: its code, or that someone told of it (#2928). */
+export const failureName = ({ code, button }: Failure) =>
+  button ? 'Problema relatado' : code
+
 /** Where a Falha stands. */
 export const failureState = ({ state, fixedIn }: Failure) =>
   ({

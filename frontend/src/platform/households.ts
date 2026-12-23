@@ -4807,11 +4807,11 @@ function browserProfiles({ access }: SharedSession) {
 }
 
 /** The profiles of the Casa's browser among `people`, for a Relatório de
- * falha (#2924): none unless every one is of this Casa and unlocked here, or
- * for a browser with no Casa. */
+ * falha (#2924): none unless every one is of this Casa and unlocked here, and
+ * null for a browser with no Casa. */
 export async function casaWatchers(request: Request, people: string[]) {
   const entry = sharedSession(request)
-  if (!entry) return []
+  if (!entry) return null
   const roster = await browserProfiles(entry)
   if (roster.exitCode !== 0) return []
   const watchers = selectedProfiles(people, roster.output.profiles)

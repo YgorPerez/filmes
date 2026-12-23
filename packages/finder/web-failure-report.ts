@@ -65,35 +65,46 @@ export function browserOf(agent: string, brave = false) {
   }
 }
 
-async function leaves(watchers: readonly string[]) {
-  // On a Casa's browser, whose switch counts is who was watching.
+/** On a Casa's browser, the answer depends on who is watching. */
+async function ask(watchers: readonly string[]): Promise<unknown> {
   const who = new URLSearchParams(watchers.map((w) => ['quem', w]))
-  const asked = await fetch(`${ADDRESS}?${who}`)
-  const { automatic } = (await asked.json()) as { automatic?: unknown }
+  return (await fetch(`${ADDRESS}?${who}`)).json()
+}
+
+async function leaves(watchers: readonly string[]) {
+  const { automatic } = (await ask(watchers)) as { automatic?: unknown }
   return automatic === true
+}
+
+/** The report of `failure` on this browser, which runs `version` of the
+ * site. */
+export function siteReport(version: string, failure: object) {
+  const context = browserContext()
+  return {
+    ...failure,
+    client: 'site' as const,
+    version,
+    device: {
+      kind: context?.device,
+      network: context?.network,
+      ...browserOf(navigator.userAgent, 'brave' in navigator),
+    },
+  }
 }
 
 /** Sends one; false while it has to wait: no connection, too many from this
  * device, or a server that cannot take it. */
 async function sent({ at, version, watchers, failure, times }: WaitingFailure) {
   if (!(await leaves(watchers))) return true
-  const context = browserContext()
   const { status } = await fetch(ADDRESS, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       watchers,
       report: {
-        ...failure,
-        client: 'site',
-        version,
+        ...siteReport(version, failure),
         times,
         waited: Date.now() - at,
-        device: {
-          kind: context?.device,
-          network: context?.network,
-          ...browserOf(navigator.userAgent, 'brave' in navigator),
-        },
       },
     }),
     // She may leave the page that failed.
@@ -208,4 +219,33 @@ export const siteFailures = (
     flush,
     send: (...said) => void keep(...said),
   } satisfies FailureReceiver & { flush: () => Promise<void> }
+}
+
+/** What the button sends (#2928); `image` is a JPEG in base64. */
+export type ButtonReport = {
+  watchers: readonly string[]
+  report: object
+  text?: string
+  image?: string
+}
+
+/** Whether the button takes a text and an image from who is watching: a
+ * child sends neither. */
+export async function takesWords(watchers: readonly string[]) {
+  const { words } = (await ask(watchers)) as { words?: unknown }
+  return words === true
+}
+
+/** Sends one by the button; the answer's status, or 0 with no answer. */
+export async function sendByButton(report: ButtonReport) {
+  try {
+    const { status } = await fetch(`${ADDRESS}?botao=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(report),
+    })
+    return status
+  } catch {
+    return 0
+  }
 }
