@@ -92,14 +92,22 @@ export function FinderCard({
 }
 
 /** Her Já vi over the poster's foot: her Nota in stars, or a check for a
- * title she saw without one (#2964). */
-function SeenSeal({ mark }: { mark: SeenMark }) {
+ * title she saw without one (#2964). Every length is of its text's size, and
+ * the text stops growing where the poster's width (the `@container` around
+ * it) ends (#3180). */
+export function SeenSeal({ mark }: { mark: SeenMark }) {
   return (
-    <span className="inline-flex h-7 items-center rounded-sm bg-canvas px-2 text-title-s text-fg">
+    <span
+      className="inline-flex h-[1.75em] items-center rounded-sm bg-canvas text-title-s text-fg"
+      style={{
+        fontSize: 'min(var(--text-title-s), 19cqi)',
+        paddingInline: '0.5em',
+      }}
+    >
       {mark === 'seen' ? (
-        <Icon name="check" size={18} />
+        <Icon name="check" className="size-[1.125em]" />
       ) : (
-        <Stars rating={mark} className="[&_svg]:size-5" />
+        <Stars rating={mark} className="[&_svg]:size-[1.25em]" />
       )}
     </span>
   )
