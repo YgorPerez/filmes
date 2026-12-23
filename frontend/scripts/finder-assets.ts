@@ -30,13 +30,19 @@ for (const name of [
   'people',
   'film',
   'friends',
+  'flag',
 ]) {
   const paths =
     name === 'receiver'
       ? '<path d="M3 8V4h18v15h-7 M3 11a8 8 0 0 1 8 8 M3 15a4 4 0 0 1 4 4 M3 19h.1"/>'
       : icons
-          .match(new RegExp('  ' + name + ': [(]\\s*<>([\\s\\S]*?)</>'))
-          ?.at(1)
+          .match(
+            new RegExp(
+              '  ' + name + ': (?:[(]\\s*<>([\\s\\S]*?)</>|(<path [^>]*/>))',
+            ),
+          )
+          ?.slice(1)
+          .find(Boolean)
   if (!paths) throw new Error('Missing icon ' + name)
   raster(
     name,

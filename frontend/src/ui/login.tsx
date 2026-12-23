@@ -20,11 +20,12 @@ import {
 } from '#/content/gallery-search'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
 import { Alert, PlainNotice } from './ds/notice'
-import { PageHead, PageHeader } from './ds/page-head'
+import { PageHead, PageHeader } from './ds/page-header'
 import { Panel } from './ds/panel'
-import type { ScreenBack } from './ds/screen-back-link'
+import type { ScreenBack } from './ds/screen-back'
 import { Input } from './shadcn/input'
 import { BrandBar } from './outside-shell'
+import { ReportProblem } from './report-button'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
 import { ENTRIES, TextColumn } from './legal-page'
@@ -260,7 +261,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
           </div>
         </section>
       </main>
-      <SiteFooter width="card" />
+      <SiteFooter width="card" still />
     </div>
   )
 }
@@ -306,7 +307,12 @@ export function TraktScreen({
     </main>
   )
   if (inApp) return body
-  return <div className="flex min-h-dvh flex-col">{body}</div>
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {body}
+      <ReportProblem />
+    </div>
+  )
 }
 
 /** What the connection holds: sign in, consent and connect, or the

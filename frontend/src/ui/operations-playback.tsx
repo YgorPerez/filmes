@@ -1,10 +1,11 @@
 import {
   PLAYBACK_TOGGLE_PATH,
   playbackToggleSubmit,
-} from '#/content/operations'
-import type { PlaybackHousehold } from '#/platform/operations'
+} from '#/content/session-mutations'
+import type { PlaybackHousehold } from '#/content/operations-page'
 import { shortDate } from './dates'
-import { Item, Items, Section, Submit } from './person-parts'
+import { Submit } from './person-parts'
+import { Item, Items, Section } from './section-parts'
 import { Meta } from './meta-line'
 import { ValidatedForm } from './post-form'
 

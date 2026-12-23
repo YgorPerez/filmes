@@ -14,7 +14,7 @@ import {
   TRAKT_PATH,
 } from '#/content/gallery-search'
 import type { PreviewRow } from '@filmes/engine'
-import { guestImportSubmit, importActionSubmit } from '#/content/operations'
+import { guestImportSubmit, importActionSubmit } from '#/content/import-actions'
 import { useId, useState, type ReactNode } from 'react'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
@@ -23,7 +23,8 @@ import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { Select } from './ds/field'
 import { StatTile } from './ds/stat-tile'
-import { Alert, Section, Submit } from './person-parts'
+import { Alert, Submit } from './person-parts'
+import { Section } from './section-parts'
 import { Button, AppLink } from './ds/button'
 import { BusyLabel } from './ds/button'
 import {

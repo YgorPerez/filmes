@@ -24,7 +24,7 @@ import {
   ownPerson,
   pastTutorial,
   phoneSwipe,
-  reactHydrated,
+  pressVote,
   recommendNew,
   expectTouchTarget,
   snap,
@@ -40,14 +40,6 @@ async function recommendWithSwipe(page: Page, count: string) {
   await recommendNew(page, { swipe: true })
   await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
   await expect(phoneSwipe(page)).toBeVisible()
-}
-
-/** Votar over the Cartaz: before the page hydrates it is a link to her own
- * voting page. */
-async function pressVotar(page: Page) {
-  const votar = page.getByRole('link', { name: 'Votar', exact: true })
-  await reactHydrated(votar)
-  await votar.click()
 }
 
 /** Her answer on the card, once its buttons are on (they are off while
@@ -743,7 +735,7 @@ test('large groups see the real supply and capped goal before starting', async (
     )
     await page.goto('/sessoes/' + session.id)
     await expect(sessionMenuButton(page)).toBeVisible()
-    await pressVotar(page)
+    await pressVote(page)
     await expect(phoneSwipe(page)).toContainText(
       size === 2
         ? '1 filme · aceite se quiser'
@@ -771,7 +763,7 @@ test(
     )
     await page.goto('/sessoes/' + session.id)
     await expect(sessionMenuButton(page)).toBeVisible()
-    await pressVotar(page)
+    await pressVote(page)
     const dialog = phoneSwipe(page)
     await dialog
       .getByRole('button', { name: 'Começar com ' + host.name })
@@ -924,7 +916,7 @@ test('replaying practice during a six-person turn leaves votes, ratings, history
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/sessoes/' + session.id)
   await expect(sessionMenuButton(page)).toBeVisible()
-  await pressVotar(page)
+  await pressVote(page)
   const dialog = phoneSwipe(page)
   await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
   await pastTutorial(page)
@@ -1105,8 +1097,7 @@ test(
       )
       await page.goto('/sessoes/' + session.id)
       await expect(sessionMenuButton(page)).toBeVisible()
-      const enter = page.getByRole('link', { name: 'Votar', exact: true })
-      await enter.click()
+      await pressVote(page)
       const dialog = phoneSwipe(page)
       const choices = dialog.getByRole('button', { name: /^Começar com / })
       await expect(choices).toHaveCount(size)
@@ -1144,7 +1135,7 @@ test(
         await expect(dialog.getByText(/filmes extras/)).toBeInViewport()
         await help.click()
         await back.click()
-        await enter.click()
+        await pressVote(page)
       }
       if (size === 9)
         await dialog.getByRole('button', { name: 'Votar por link' }).click()
@@ -1184,7 +1175,7 @@ for (const own of [true, false])
       )
       await page.goto('/sessoes/' + session.id)
       await expect(sessionMenuButton(page)).toBeVisible()
-      await pressVotar(page)
+      await pressVote(page)
       const dialog = phoneSwipe(page)
       await dialog
         .getByRole('button', { name: 'Começar com ' + voter.name })
@@ -1203,6 +1194,57 @@ for (const own of [true, false])
       if (own) await snap(page, test.info(), 'preserved', dialog)
     },
   )
+
+/** Presses Votar in the first turn of the page's own loop after React
+ * committed it, where a press made while the page hydrates lands. */
+function pressAsVoteCommits() {
+  type Fiber = {
+    type: unknown
+    stateNode: unknown
+    child: Fiber | null
+    sibling: Fiber | null
+  }
+  const committed = () => {
+    const root = Object.entries(document).find(([key]) =>
+      key.startsWith('__reactContainer$'),
+    )?.[1] as { stateNode: { current: Fiber } } | undefined
+    const left = root ? [root.stateNode.current] : []
+    for (let at = left.pop(); at; at = left.pop()) {
+      const node = at.stateNode
+      if (at.type === 'a' && node instanceof HTMLElement)
+        if (node.textContent === 'Votar') return node
+      if (at.sibling) left.push(at.sibling)
+      if (at.child) left.push(at.child)
+    }
+    return null
+  }
+  const turns = new MessageChannel()
+  turns.port1.onmessage = () => {
+    const vote = committed()
+    if (vote) vote.click()
+    else turns.port2.postMessage(null)
+  }
+  turns.port2.postMessage(null)
+}
+
+test('a press on Votar as the page hydrates opens the swipe', async ({
+  page,
+}) => {
+  const host = await ownOwner('Sala')
+  await loginAs(page, host.email)
+  const guest = await ownPerson('Amiga', host.person)
+  const { session } = await engineRun((engine) =>
+    engine.run(
+      recommendSession({ attendees: [host.person, guest.person], count: 5 }),
+      { owner: host.person },
+    ),
+  )
+  await page.addInitScript(pressAsVoteCommits)
+  await page.goto('/sessoes/' + session.id)
+  await expect(
+    phoneSwipe(page).getByRole('button', { name: /^Começar com / }),
+  ).toHaveCount(2)
+})
 
 networkTest(
   'four attendees choose a rewatch after practice, undo and resume',
@@ -1241,7 +1283,7 @@ networkTest(
     )
     await page.goto('/sessoes/' + session.id)
     await expect(sessionMenuButton(page)).toBeVisible()
-    await pressVotar(page)
+    await pressVote(page)
     const dialog = phoneSwipe(page)
     const choose = (name: string) =>
       dialog.getByRole('button', { name, exact: true, disabled: false }).click()

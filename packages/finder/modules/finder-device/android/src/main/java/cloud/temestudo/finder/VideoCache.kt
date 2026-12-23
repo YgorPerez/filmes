@@ -165,7 +165,10 @@ internal object VideoCache {
     }
 
     /** [key] is what a torrent's file is kept under. */
-    class Phone(private val factory: DataSource.Factory, val key: String? = null, val length: () -> Long?) : DataSource.Factory by factory
+    class Phone(private val factory: DataSource.Factory, val key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
+        /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads. */
+        @Volatile var did = "idle"
+    }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
                link: String = url, torrent: Boolean = false, keptUnder: String? = null): Phone {
@@ -186,6 +189,7 @@ internal object VideoCache {
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)
+        lateinit var phone: Phone
         val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()
@@ -195,7 +199,7 @@ internal object VideoCache {
                     active?.addTransferListener(listener)
                 }
                 override fun open(spec: DataSpec): Long {
-                    val video = if (spec.uri.toString() == url || spec.uri.toString() == link) cached?.second else null
+                    val video = if (spec.uri.toString() == url || spec.uri.toString() == link) cached?.second.also { phone.did = if (it == null) "none" else "answered" } else null
                     val source = (video ?: other).createDataSource()
                     active = source
                     listeners.forEach(source::addTransferListener)
@@ -212,13 +216,14 @@ internal object VideoCache {
                 }
             }
         }
-        return Phone(BufferedReads(factory), kept) {
+        phone = Phone(BufferedReads(factory), kept) {
             cached?.first?.let { size ->
                 if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).execute().use {
                     if (it.isSuccessful) it.header("Content-Length")?.toLongOrNull()?.takeIf { n -> n > 0 } else null
                 }
             }
         }
+        return phone
     }
 
     fun factory(context: Context, url: String): DefaultMediaSourceFactory? {

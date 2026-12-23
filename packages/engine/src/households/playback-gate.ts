@@ -22,7 +22,10 @@ const enabledOn = (db: DatabaseSync, household: string) => {
 }
 
 /** The Contas that answer for a Pessoa: her own, else the ones that keep her (a profile with no Conta of its own). */
-const responsibleAccounts = (db: DatabaseSync, person: string): string[] => {
+export const responsibleAccounts = (
+  db: DatabaseSync,
+  person: string,
+): string[] => {
   const own = db.prepare('SELECT id FROM accounts WHERE person = ?').get(person)
   if (own !== undefined) return [String(own['id'])]
   return db
@@ -134,18 +137,15 @@ export const playbackTermsOf = (household: string, people: readonly string[]) =>
         },
   )
 
-/** Her own Pessoa, an admin. */
-const admin = Effect.gen(function* () {
+/** Fails with `not_admin` and `refusal` unless the Conta's own Pessoa is an
+ * admin. */
+export const requireAdmin = Effect.fnUntraced(function* (refusal: string) {
   const access = yield* AccountAccess
   const person = access === null ? null : yield* readPersonBySlug(access.self)
   if (!person?.admin)
-    return yield* engineError(
-      'invalid_usage',
-      'só um admin libera a reprodução',
-      'not_admin',
-    )
-  return person.slug
+    return yield* engineError('invalid_usage', refusal, 'not_admin')
 })
+const admin = requireAdmin('só um admin libera a reprodução')
 
 /** Every Casa and whether it plays, by name, for the admins' Operações. */
 export const playbackHouseholds = Effect.gen(function* () {

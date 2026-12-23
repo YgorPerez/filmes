@@ -1,0 +1,79 @@
+import type { AppPlace } from './app-errors.ts'
+import { errorFacts } from './error-facts.ts'
+import type { Failure, FailureReceiver, PageFailure } from './failure-report.ts'
+
+// The app's screens and their Relatórios de falha (#2930), the site's web-failure-report.ts. The native `falha`
+// (FailureReports.kt) has the login and says what the device is; it always answers, so a report never signs her out.
+
+type Call = (action: string, body: string) => Promise<string>
+type Watchers = readonly string[]
+
+/** What leaves of `failure`: an error says its kind and place, never its
+ * message (#2929). */
+function told(failure: Failure | PageFailure) {
+  if (!('error' in failure)) return failure
+  const { error, ...said } = failure
+  return { ...said, ...errorFacts(error) }
+}
+
+/** The JS side's one sender. `guest` says whether a Link da Sessão is open:
+ * who opened it has no name. */
+export function appFailures(call: Call, guest: () => boolean) {
+  const ask = async (watchers: Watchers, report?: Failure | PageFailure) =>
+    JSON.parse(
+      await call(
+        'falha',
+        JSON.stringify({
+          guest: guest(),
+          watchers,
+          report: report && told(report),
+        }),
+      ),
+    ) as { automatic?: unknown }
+  const leaves = async (watchers: Watchers) =>
+    (await ask(watchers)).automatic === true
+  return {
+    leaves,
+    // The device asks whether it may, and keeps one that did not arrive.
+    send: (failure, watchers) =>
+      void ask(watchers, failure).catch(() => undefined),
+  } satisfies FailureReceiver
+}
+
+/** "Relatar problema" (#2931) of the page she is on. The sheet is the
+ * device's own (ReportSheet.kt), the same the player opens, so it can take a
+ * picture of the page under it. `child`: one only the page knows, on a Link
+ * da Sessão. */
+export function reportPage(
+  call: Call,
+  { route, film, watchers, guest }: AppPlace,
+  said: { title?: string; child?: boolean } = {},
+) {
+  const report: Failure = { operation: 'page', code: 'reported', route, film }
+  void call(
+    'relatar',
+    JSON.stringify({ guest, watchers, report, ...said }),
+  ).catch(() => undefined)
+}
+
+/** How the reports of a Conta stand (#2925): sent on their own or not, and
+ * the strip about the policy she still has to see or to close. */
+export type FailureReports = { automatic: boolean; notice?: 'new' | 'shown' }
+
+/** Reads them for the profile in use, or changes them first; null for a
+ * profile without a Conta, which has no switch. */
+export async function failureReports(
+  request: (action: string, body: Record<string, unknown>) => Promise<unknown>,
+  person: string,
+  change: { automatic?: boolean; notice?: 'shown' | 'closed' } = {},
+) {
+  const { reports } = (await request('relatorios', { person, ...change })) as {
+    reports: { automatic: boolean; notice?: unknown } | null
+  }
+  if (!reports) return null
+  const { automatic, notice } = reports
+  return {
+    automatic,
+    notice: notice === 'new' || notice === 'shown' ? notice : undefined,
+  } satisfies FailureReports
+}

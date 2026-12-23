@@ -23,6 +23,9 @@ export type Invitation = {
   names: { person: string; name: string }[]
   selected?: string
   guest?: boolean
+  /** A child, or someone who may be one: her "Relatar problema" takes no
+   * text (#2931). */
+  child?: boolean
   films: LinkFilm[]
   version: number
   confirmed?: string

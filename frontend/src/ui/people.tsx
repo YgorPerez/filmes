@@ -78,14 +78,12 @@ import {
   Submit,
   ActionTextField,
   ActionForm,
-  Item,
   ActionForms,
-  Items,
   RemoveForm,
   SelectField,
   useRefusedInPlace,
-  Section,
 } from './person-parts'
+import { Item, Items, Section } from './section-parts'
 import { Meta } from './meta-line'
 import { OwnerTag } from './owner-tag'
 import { FavoritesEditor } from './favorites-editor'
@@ -134,7 +132,7 @@ import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { StrengthMark } from './ds/film-header'
 import { FilmCover, FilmTitle } from './ds/film-cover'
-import { importActionSubmit } from '#/content/operations'
+import { importActionSubmit } from '#/content/import-actions'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { useBack } from './came-from'
