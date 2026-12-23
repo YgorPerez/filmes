@@ -285,7 +285,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil e Meu gosto.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, a Casa e Meu gosto.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -352,7 +352,7 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
-### Lista de lugares: `fold-row.tsx`
+### Lista de lugares: `link-list.tsx`
 
 O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
 

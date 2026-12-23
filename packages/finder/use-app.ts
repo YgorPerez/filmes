@@ -29,6 +29,7 @@ import {
   type Menu,
   type Screen,
   type ScreenLoader,
+  type HouseholdScreen,
 } from './app-screens'
 import {
   sessionAccess,
@@ -584,7 +585,7 @@ export function useApp() {
     return () => listener.remove()
   }, [open])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
-  // Casa" administers the Casa here, "Entrar de novo" reads the start again,
+  // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os
   // termos" (#2611) asks the Termos de reprodução of the profiles that
   // played, here, over the title she was on.
@@ -598,19 +599,44 @@ export function useApp() {
               const next = await home()
               if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
                 return next
-              const { code, path } = await network('administrar', {
-                action: 'start',
-              })
-              return { kind: 'administration', id: next.id, code, path }
+              return {
+                kind: 'household',
+                id: next.id,
+                home: await client.household(),
+                menu: { kind: 'menu', home: next, focus: 'household' },
+                technical: true,
+              }
             }),
     )
     return () => listener.remove()
   }, [open, askTerms])
+  /** The Casa's page (#2988), or its Ajustes técnicos, read again. */
+  function openHousehold(menu: Menu, at?: HouseholdScreen) {
+    const { id } = menu.home
+    if (!id) return
+    void open(
+      async () => {
+        const home = await client.household()
+        return { ...at, kind: 'household', id, home, menu }
+      },
+      { shape: 'list', tab: 'you' },
+    )
+  }
+  /** Asks the code of a Dono, for the Casa, or of `personal`, for her
+   * profile. */
   function administer(
     id: string,
-    personal?: string,
-    menu?: Menu,
-    section?: ProfileSection,
+    {
+      personal,
+      menu,
+      section,
+      household,
+    }: {
+      personal?: string
+      menu?: Menu
+      section?: ProfileSection
+      household?: Extract<Screen, { kind: 'administration' }>['household']
+    },
   ) {
     void open(async () => {
       const { code, path } = await network('administrar', {
@@ -625,6 +651,7 @@ export function useApp() {
         code,
         path,
         menu,
+        household,
       }
     })
   }
@@ -653,13 +680,23 @@ export function useApp() {
     if (!id) return
     const own = menu.back?.chooser.person
     if (own && profiles.some((p) => p.person === own))
-      return administer(id, own, menu, section)
+      return administer(id, { personal: own, menu, section })
     setScreen({ kind: 'accounts', id, profiles, section, menu })
   }
-  // Leaving the site's settings returns to Você, not the picker (#2170).
-  function leaveAdministration(row: MenuRow, menu?: Menu) {
-    void network('administrar', { action: 'exit' }).catch(() => {})
-    settings(menu?.back, row)
+  // Leaving the site's settings returns to Você, not the picker (#2170), and
+  // the Casa's to the page she opened them from (#2988).
+  function leaveAdministration({
+    household,
+    menu,
+    personal,
+    section = 'profile',
+  }: Extract<Screen, { kind: 'administration' }>) {
+    const left = network('administrar', { action: 'exit' }).catch(() => {})
+    if (household)
+      return void left.then(() =>
+        openHousehold(household.from.menu, household.from),
+      )
+    settings(menu?.back, personal ? section : 'household')
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
@@ -1054,6 +1091,7 @@ export function useApp() {
     lastShelf,
     launchPhone,
     leaveAdministration,
+    openHousehold,
     library,
     liveSearch,
     marks,

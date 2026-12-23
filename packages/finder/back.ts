@@ -35,6 +35,8 @@ export type BackScreen = {
   menu?: unknown
   /** Ajustes, over Você (#2972). */
   settings?: true
+  /** Ajustes técnicos, over the Casa (#2988). */
+  technical?: true
 }
 
 export type BackStep<S> =
@@ -97,6 +99,16 @@ function nextStep<S extends BackScreen>(
         : { step: 'return-home' }
     case 'accounts':
       return screen.menu ? show(screen.menu) : { step: 'return-home' }
+    case 'household':
+      return show(
+        screen.technical
+          ? {
+              ...screen,
+              technical: undefined,
+              focus: 'Ajustes técnicos',
+            }
+          : screen.menu,
+      )
     case 'device':
     case 'site':
       return show(screen.menu)

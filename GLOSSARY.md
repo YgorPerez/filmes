@@ -263,7 +263,7 @@ _Evitar_: motor (o motor é o `packages/engine`)
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes. O limite de Qualidade [`maxResolution`] é a maior altura que o player pode escolher. Auto (0) mantém o limite do aparelho.
 
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
-O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave na página da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
+O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave nos Ajustes técnicos da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
 _Evitar_: Serviço (é o de streaming), provedor
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:

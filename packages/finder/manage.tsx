@@ -16,7 +16,10 @@ import {
   type DebridService,
   type DeviceStatuses,
 } from './administration'
-import { BackLink, ListRow, PageTitle } from './page-parts'
+import { HouseholdFilms } from './household-films'
+import { HOUSEHOLD_PAGE } from './household-page'
+import type { Search } from './list-editor'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body } from './cinema'
@@ -48,6 +51,12 @@ type Props = {
   id: string
   code: string
   path?: string
+  /** The part of the Casa she tapped (#2988): it opens after the code. */
+  part?: string
+  /** Who can give the code: the Casa's Donos. */
+  managers?: string
+  /** Films for the Coleção and Queremos ver, as her profile searches. */
+  search?: Search
   personal?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
@@ -97,6 +106,9 @@ export function Manage({
   id,
   code,
   path,
+  part,
+  managers,
+  search,
   personal,
   section = 'profile',
   both = false,
@@ -301,7 +313,7 @@ export function Manage({
       <PageTitle>
         {personal
           ? PROFILE_TITLES[shown] + (data ? '' : ' · @' + personal)
-          : (data?.name ?? SETTINGS.household.title)}
+          : (data?.name ?? part ?? SETTINGS.household.title)}
       </PageTitle>
       {message !== '' && (
         <Text accessibilityRole="alert" className={label}>
@@ -343,9 +355,11 @@ export function Manage({
           )}
           {(!personal || television || manual) && (
             <>
+              {managers && <Text className={body}>{managers}</Text>}
               <Text className={body}>
-                Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Finder
-                TV, procure o aparelho {id.slice(-4).toUpperCase()}.
+                Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Ajustes
+                técnicos, abra Aparelhos e procure o aparelho{' '}
+                {id.slice(-4).toUpperCase()}.
               </Text>
               <Text className={body}>
                 Em “
@@ -402,8 +416,7 @@ export function Manage({
         </>
       ) : personal ? null : (
         <Text className={body}>
-          {SETTINGS.household.lead} Acesso temporário de até 5 minutos sem
-          salvar.
+          Acesso temporário de até 5 minutos sem salvar.
         </Text>
       )}
       {!personal && (
@@ -445,6 +458,8 @@ export function Manage({
           <Settings
             data={data}
             id={id}
+            asked={part}
+            search={search}
             television={television}
             save={(cmd) => void change(cmd)}
           />
@@ -456,15 +471,21 @@ export function Manage({
 function Settings({
   data,
   id,
+  asked = '',
+  search,
   television,
   save,
 }: {
   data: AdminPage
   id: string
+  /** The part she came to change: alone, until she asks for the rest. */
+  asked?: string
+  search?: Search
   television: boolean
   save: (cmd: Command) => void
 }) {
-  const [section, setSection] = useState('')
+  const [section, setSection] = useState(asked)
+  const [every, setEvery] = useState(!asked)
   const [name, setName] = useState(data.name)
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -476,9 +497,10 @@ function Settings({
   const [chosen, setChosen] = useState(data.chosen)
   function fold(title: string, children: ReactNode) {
     return (
-      <View className="gap-2.5">
+      <View key={title} className="gap-2.5">
         <ListRow
           title={title}
+          preferred={asked === title}
           expanded={section === title}
           onPress={() => setSection(section === title ? '' : title)}
         />
@@ -488,32 +510,30 @@ function Settings({
   }
   /** A change for the whole Casa, after a question; `danger` takes something
    * away (a member, a device, a key). */
-  function confirm(
+  function confirmed(
     title: string,
     command: Command,
     clear?: () => void,
     danger = false,
   ) {
-    return button(
-      title,
-      () =>
-        ask({
-          title: title + '?',
-          text: 'A mudança vale para toda a Casa · ' + data.name,
-          answers: [
-            {
-              text: 'Confirmar',
-              danger,
-              onPress: () => {
-                clear?.()
-                save(command)
-              },
-            },
-          ],
-        }),
-      false,
-      danger,
-    )
+    ask({
+      title: title + '?',
+      text: 'A mudança vale para toda a Casa · ' + data.name,
+      answers: [
+        {
+          text: 'Confirmar',
+          danger,
+          onPress: () => {
+            clear?.()
+            save(command)
+          },
+        },
+      ],
+    })
+  }
+  function confirm(...change: Parameters<typeof confirmed>) {
+    const [title, , , danger] = change
+    return button(title, () => confirmed(...change), false, danger)
   }
   function field(
     title: string,
@@ -534,223 +554,271 @@ function Settings({
       />
     )
   }
-  return (
-    <>
-      {fold(
-        page.rename,
-        <>
-          {field(page.renameField, name, setName)}
-          {confirm(page.renameSubmit, { action: 'renomear', name })}
-        </>,
-      )}
-      {fold(
-        page.members,
-        <>
-          <Text className={label}>
-            Tirar alguém mantém o perfil e o histórico.
-          </Text>
-          <MemberList
-            members={data.members}
-            row={(member, last) =>
-              last ? (
-                <Text className={label} key={member.person}>
-                  {member.name} · {page.lastOwner}
-                </Text>
-              ) : (
-                <View key={member.person}>
-                  {confirm(
+  const household = [
+    fold(
+      page.rename,
+      <>
+        {field(page.renameField, name, setName)}
+        {confirm(page.renameSubmit, { action: 'renomear', name })}
+      </>,
+    ),
+    fold(
+      page.members,
+      <>
+        <Text className={label}>
+          Tirar alguém mantém o perfil e o histórico.
+        </Text>
+        <MemberList
+          members={data.members}
+          row={(member, last) =>
+            last ? (
+              <Text className={label} key={member.person}>
+                {member.name} · {page.lastOwner}
+              </Text>
+            ) : (
+              <ListRow
+                key={member.person}
+                title={member.name}
+                mark="×"
+                accessibilityLabel={page.removeLabel(member.name)}
+                onPress={() =>
+                  confirmed(
                     page.removeLabel(member.name),
                     { action: 'tirar', person: member.person },
                     undefined,
                     true,
-                  )}
-                </View>
-              )
-            }
-          />
-          {data.others.map((member) => (
-            <View key={member.person}>
-              {confirm(page.add + ' · ' + member.name, {
+                  )
+                }
+              />
+            )
+          }
+        />
+        {data.others.map((member) => (
+          <ListRow
+            key={member.person}
+            title={member.name}
+            mark="+"
+            accessibilityLabel={page.add + ' · ' + member.name}
+            onPress={() =>
+              confirmed(page.add + ' · ' + member.name, {
                 action: 'por',
                 person: member.person,
-              })}
-            </View>
-          ))}
-        </>,
-      )}
-      {fold(
-        'Acesso compartilhado',
-        <>
-          <Text className={label}>
-            Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
-            menos 4 caracteres. Salvar encerra os acessos por senha.
-          </Text>
-          {data.access !== undefined && (
-            <Text className={body}>{page.access(data.access)}</Text>
-          )}
-          <HouseholdSignIn
-            setting
-            field={(item, title) =>
-              item === 'senha'
-                ? field(title, password, setPassword, true)
-                : field(title, identifier, setIdentifier)
-            }
-            submit={(title) =>
-              confirm(title, { action: 'login', identifier, password }, () => {
-                setPassword('')
-                setIdentifier('')
               })
             }
           />
-        </>,
-      )}
-      {fold(
-        'Aparelhos',
-        <DeviceList
-          devices={data.devices.map((id) => ({ id }))}
-          row={(_, suffix, command) => (
-            <View key={command.device}>
-              {confirm(
-                'Desconectar ' +
-                  suffix +
-                  (command.device === id ? ' (este aparelho)' : ''),
-                command,
-                undefined,
-                true,
-              )}
-            </View>
-          )}
-        />,
-      )}
-      {fold(
-        'Serviços',
-        <>
-          {confirm('Salvar serviços', {
-            action: 'servicos',
-            services: chosen.map(String),
-          })}
-          {data.offered.map(({ id, name }) => {
-            const selected = chosen.includes(id)
-            return button((selected ? '✓ ' : '') + name, () =>
-              setChosen(
-                selected ? chosen.filter((v) => v !== id) : [...chosen, id],
+        ))}
+      </>,
+    ),
+    fold(
+      HOUSEHOLD_PAGE.services,
+      <>
+        {confirm('Salvar serviços', {
+          action: 'servicos',
+          services: chosen.map(String),
+        })}
+        {data.offered.map(({ id, name }) => {
+          const selected = chosen.includes(id)
+          return button((selected ? '✓ ' : '') + name, () =>
+            setChosen(
+              selected ? chosen.filter((v) => v !== id) : [...chosen, id],
+            ),
+          )
+        })}
+      </>,
+    ),
+    fold(
+      HOUSEHOLD_PAGE.collection,
+      <HouseholdFilms
+        part="colecao"
+        films={data.collection}
+        search={search}
+        save={save}
+      />,
+    ),
+    fold(
+      HOUSEHOLD_PAGE.wanted,
+      <HouseholdFilms
+        part="lista"
+        films={data.wanted}
+        search={search}
+        save={save}
+      />,
+    ),
+  ]
+  const technical = [
+    fold(
+      HOUSEHOLD_PAGE.access,
+      <>
+        <Text className={label}>
+          Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
+          menos 4 caracteres. Salvar encerra os acessos por senha.
+        </Text>
+        {data.access !== undefined && (
+          <Text className={body}>{page.access(data.access)}</Text>
+        )}
+        <HouseholdSignIn
+          setting
+          field={(item, title) =>
+            item === 'senha'
+              ? field(title, password, setPassword, true)
+              : field(title, identifier, setIdentifier)
+          }
+          submit={(title) =>
+            confirm(title, { action: 'login', identifier, password }, () => {
+              setPassword('')
+              setIdentifier('')
+            })
+          }
+        />
+      </>,
+    ),
+    fold(
+      HOUSEHOLD_PAGE.devices,
+      <DeviceList
+        devices={data.devices.map((id) => ({ id }))}
+        row={(_, suffix, command) => (
+          <View key={command.device}>
+            {confirm(
+              'Desconectar ' +
+                suffix +
+                (command.device === id ? ' (este aparelho)' : ''),
+              command,
+              undefined,
+              true,
+            )}
+          </View>
+        )}
+      />,
+    ),
+    fold(
+      page.debrid,
+      <>
+        {site(SERVICE_SITES.debrid(service as DebridService))}
+        {data.status?.debrid && (
+          <Text className={body}>
+            {statusLine(data.status.debrid, {
+              refused: DEBRID_STATUS.refused,
+              active: (detail) =>
+                DEBRID_STATUS.active({ ...detail, account: 'da Casa' }),
+            })}
+          </Text>
+        )}
+        <DebridFields
+          select={(_, options) =>
+            options.map(([id, title]) =>
+              button((id === service ? '✓ ' : '') + title, () =>
+                setService(id),
               ),
             )
-          })}
-        </>,
-      )}
-      {fold(
-        page.debrid,
-        <>
-          {site(SERVICE_SITES.debrid(service as DebridService))}
-          {data.status?.debrid && (
-            <Text className={body}>
-              {statusLine(data.status.debrid, {
-                refused: DEBRID_STATUS.refused,
-                active: (detail) =>
-                  DEBRID_STATUS.active({ ...detail, account: 'da Casa' }),
-              })}
-            </Text>
-          )}
-          <DebridFields
-            select={(_, options) =>
-              options.map(([id, title]) =>
-                button((id === service ? '✓ ' : '') + title, () =>
-                  setService(id),
-                ),
-              )
-            }
-            secret={(title, limit) => field(title, key, setKey, true, limit)}
-            submit={(title) =>
-              confirm(title, { action: 'debrid', service, key }, () => {
-                setKey('')
-              })
-            }
-          />
-          {data.service &&
-            confirm(
-              page.debridRemove,
-              { action: 'debrid-remover' },
-              undefined,
-              true,
-            )}
-        </>,
-      )}
-      {fold(
-        page.deepl,
-        <>
-          {site(SERVICE_SITES.deepl.signUp)}
-          {site(SERVICE_SITES.deepl.key)}
-          {data.status?.deepl && (
-            <Text className={body}>
-              {statusLine(data.status.deepl, DEEPL_STATUS)}
-            </Text>
-          )}
-          {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
-          {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
-            setDeeplKey('')
-          })}
-          {data.deepl &&
-            confirm(
-              page.deeplRemove,
-              { action: 'deepl-remover' },
-              undefined,
-              true,
-            )}
-        </>,
-      )}
-      {fold(
-        OPEN_SUBTITLES.title,
-        <>
-          <Text className={body}>{OPEN_SUBTITLES.lead}</Text>
-          {site(SERVICE_SITES.openSubtitles)}
-          {data.openSubtitles && (
-            <Text className={body}>Conta do OpenSubtitles ligada.</Text>
-          )}
-          {data.status?.opensubtitles && (
-            <Text className={body}>
-              {statusLine(data.status.opensubtitles, {
-                refused: OPEN_SUBTITLES.refused,
-                active: (detail) =>
-                  OPEN_SUBTITLES.active({ ...detail, username: 'da Casa' }),
-              })}
-            </Text>
-          )}
-          {field(
-            OPEN_SUBTITLES.username,
-            subtitleUser,
-            setSubtitleUser,
-            false,
-            256,
-          )}
-          {field(
-            OPEN_SUBTITLES.password,
-            subtitlePassword,
-            setSubtitlePassword,
+          }
+          secret={(title, limit) => field(title, key, setKey, true, limit)}
+          submit={(title) =>
+            confirm(title, { action: 'debrid', service, key }, () => {
+              setKey('')
+            })
+          }
+        />
+        {data.service &&
+          confirm(
+            page.debridRemove,
+            { action: 'debrid-remover' },
+            undefined,
             true,
-            256,
           )}
-          {confirm(
-            OPEN_SUBTITLES.link,
-            {
-              action: 'opensubtitles',
-              username: subtitleUser,
-              password: subtitlePassword,
-            },
-            () => {
-              setSubtitleUser('')
-              setSubtitlePassword('')
-            },
+      </>,
+    ),
+    fold(
+      page.deepl,
+      <>
+        {site(SERVICE_SITES.deepl.signUp)}
+        {site(SERVICE_SITES.deepl.key)}
+        {data.status?.deepl && (
+          <Text className={body}>
+            {statusLine(data.status.deepl, DEEPL_STATUS)}
+          </Text>
+        )}
+        {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
+        {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
+          setDeeplKey('')
+        })}
+        {data.deepl &&
+          confirm(
+            page.deeplRemove,
+            { action: 'deepl-remover' },
+            undefined,
+            true,
           )}
-          {data.openSubtitles &&
-            confirm(
-              OPEN_SUBTITLES.unlink,
-              { action: 'opensubtitles-remover' },
-              undefined,
-              true,
-            )}
-        </>,
-      )}
+      </>,
+    ),
+    fold(
+      OPEN_SUBTITLES.title,
+      <>
+        <Text className={body}>{OPEN_SUBTITLES.lead}</Text>
+        {site(SERVICE_SITES.openSubtitles)}
+        {data.openSubtitles && (
+          <Text className={body}>Conta do OpenSubtitles ligada.</Text>
+        )}
+        {data.status?.opensubtitles && (
+          <Text className={body}>
+            {statusLine(data.status.opensubtitles, {
+              refused: OPEN_SUBTITLES.refused,
+              active: (detail) =>
+                OPEN_SUBTITLES.active({ ...detail, username: 'da Casa' }),
+            })}
+          </Text>
+        )}
+        {field(
+          OPEN_SUBTITLES.username,
+          subtitleUser,
+          setSubtitleUser,
+          false,
+          256,
+        )}
+        {field(
+          OPEN_SUBTITLES.password,
+          subtitlePassword,
+          setSubtitlePassword,
+          true,
+          256,
+        )}
+        {confirm(
+          OPEN_SUBTITLES.link,
+          {
+            action: 'opensubtitles',
+            username: subtitleUser,
+            password: subtitlePassword,
+          },
+          () => {
+            setSubtitleUser('')
+            setSubtitlePassword('')
+          },
+        )}
+        {data.openSubtitles &&
+          confirm(
+            OPEN_SUBTITLES.unlink,
+            { action: 'opensubtitles-remover' },
+            undefined,
+            true,
+          )}
+      </>,
+    ),
+  ]
+  if (!every)
+    return (
+      <>
+        {[...household, ...technical].find(({ key }) => key === asked)}
+        <ListRow
+          title="Outros ajustes da Casa"
+          expanded={false}
+          onPress={() => setEvery(true)}
+        />
+      </>
+    )
+  return (
+    <>
+      {household}
+      <SectionTitle>{HOUSEHOLD_PAGE.technical}</SectionTitle>
+      {technical}
     </>
   )
 }

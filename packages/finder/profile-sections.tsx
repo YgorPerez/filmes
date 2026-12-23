@@ -129,8 +129,9 @@ function ConfirmAccount({ data, id, code, change }: Props) {
         de @{data.person}
       </Text>
       <Text className={body}>
-        Na página da Casa, em Finder TV, escolha Autorizar minha Conta no
-        aparelho {id.slice(-4).toUpperCase()} e digite o código.
+        Na página da Casa, em Ajustes técnicos, abra Aparelhos, escolha
+        Autorizar minha Conta no aparelho {id.slice(-4).toUpperCase()} e digite
+        o código.
       </Text>
       <Text selectable className={codeStyle}>
         {code}

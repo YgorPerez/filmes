@@ -37,7 +37,7 @@ import type {
   PublicCommentJson,
 } from '@filmes/engine'
 import { shortDate, TAB_LANDINGS, YOU_BACK } from './dates'
-import { LinkRow, LinkList } from './ds/fold-row'
+import { LinkRow, LinkList } from './ds/link-list'
 import {
   type MorePages,
   LoadMoreFoot,

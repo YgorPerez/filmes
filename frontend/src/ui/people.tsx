@@ -104,7 +104,8 @@ import type {
   PersonImports,
   SourceFilms,
 } from '@filmes/engine'
-import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
+import { FoldRow } from './ds/fold-row'
+import { LinkList, LinkRow } from './ds/link-list'
 import {
   Rated,
   CompatibilityPart,
