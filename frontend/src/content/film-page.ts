@@ -48,7 +48,7 @@ export const linkContentNotes =
 const MAX_FILMS = 12
 
 /** The ids of `value` that are IMDb film ids, each once, at most `max`. */
-export const coverIds = (value: unknown, max: number): readonly string[] =>
+const coverIds = (value: unknown, max: number): readonly string[] =>
   Array.isArray(value)
     ? [
         ...new Set(
@@ -190,6 +190,20 @@ export const readNamePage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appNamePage } = await import('#/platform/film-page')
     return appNamePage(data, context.owner)
+  })
+
+/** How many of a name's posters one call asks for. */
+export const MAX_NAME_POSTERS = 40
+
+/** The posters of some titles of a name, for whoever looks (#3179). */
+export const readNamePosters = createServerFn({ method: 'GET' })
+  .validator((data: unknown) => {
+    const { id, films } = (data ?? {}) as { id?: unknown; films?: unknown }
+    return { id: pathSlug(id), films: coverIds(films, MAX_NAME_POSTERS) }
+  })
+  .handler(async ({ data }) => {
+    const { appNameCovers } = await import('#/platform/film-page')
+    return appNameCovers(data.id, data.films)
   })
 
 // The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page and the server, so nothing here imports
