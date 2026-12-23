@@ -69,6 +69,7 @@ export default {
         },
       ],
     },
+    list: async () => ({ watchlist: 'filmes' }),
     shows: null,
     unfinished: [],
     toTell: '/sessoes?contar=1',
@@ -132,7 +133,7 @@ export const LongTitle: Story = {
     await expect(title.clientHeight).toBeLessThanOrEqual(40)
     await expect(title.scrollHeight).toBeGreaterThan(title.clientHeight)
     const sections = [
-      ...canvasElement.querySelectorAll('main section, main > p'),
+      ...canvasElement.querySelectorAll('main section, main > div > p'),
     ].map((section) => section.getBoundingClientRect())
     await expect(
       sections
@@ -184,8 +185,7 @@ export const ToTell: Story = {
   },
 }
 
-/** Where the hero's film has no picture, its words take the row, never an
- * empty box. */
+/** Where the hero's film has no picture, the Finder's F stands in it. */
 export const NoPicture: Story = {
   args: {
     shelves: {

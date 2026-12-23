@@ -378,7 +378,14 @@ Um `radiogroup`, o RadioGroup do shadcn (`shadcn/radio-group.tsx`). Trilho sunke
 
 ### Recomendação em destaque: `finder-hero.tsx`
 
-O começo do Início e da Casa (#2830), igual ao do app: a imagem do filme, "Para você" em mark-ink (é o que o app acha), o título em **display**, os fatos, três linhas da sinopse e Assistir, o veludo da tela. No Início, a imagem vai de ponta a ponta no celular e fica à direita do texto a partir de 900px; sem imagem, ficam só as palavras, nunca uma caixa vazia. Com ela, "Pedir filme" é secundário. Com uma Sessão hoje, ela sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário. Enquanto as Prateleiras não chegam, o esqueleto tem a mesma forma.
+O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero.tsx`): "Para você" em mark-ink (é o que o app acha), o título em **display**, os fatos, Assistir, o veludo da tela, e Minha lista, tudo dentro da imagem. Abaixo de 600px, um pôster 2:3 na margem da página, que nunca passa da barra de abas, com Assistir na largura dele (`control-lg`). A partir de 600px e na TV, a imagem de fundo vai de ponta a ponta, as palavras ficam na coluna da página, na metade esquerda, com a sinopse.
+
+- As palavras ficam sempre sobre a parte lisa do escuro, e a transição começa depois delas: assim leem a 4,5:1 sobre um pôster branco e com qualquer número de linhas. Texto novo entra nesse mesmo bloco.
+- O pôster tem o fio de 1px em volta, que o separa da sala quando ele é preto.
+- O destaque é a sala escura nos dois temas.
+- Falta uma imagem: o pôster e a imagem de fundo se substituem, e sem as duas fica o F do Finder.
+- O esqueleto usa a caixa do destaque (`BOX` no site, `heroBox` no app): mude a altura só ali.
+- Com o destaque, "Pedir filme" é secundário. Com uma Sessão hoje, ele sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
 
 ### Card do Finder e menu de opções
 

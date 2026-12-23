@@ -103,3 +103,17 @@ export function shelfCardWidth(width: number, television: boolean) {
   if (television) return Math.min(width * 0.125, 180)
   return width < 600 ? 116 : 144
 }
+
+/** Início's hero (#2943). On a phone, a 2:3 poster inside the margin, never
+ * past the tab bar; on the TV, half the screen, so the first row stands whole
+ * under it; on a wide phone, a band across it. */
+export function heroBox({ width, height }: Size, television: boolean) {
+  if (television) return { wide: true, height: Math.round(height * 0.5) }
+  if (width >= 600)
+    return { wide: true, height: Math.max(320, Math.round(height * 0.6)) }
+  const poster = (width - 2 * theme.spacing.gutter) * 1.5
+  return {
+    wide: false,
+    height: Math.round(Math.min(poster, Math.max(416, height - 170))),
+  }
+}

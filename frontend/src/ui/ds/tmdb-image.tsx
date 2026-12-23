@@ -43,6 +43,7 @@ export function TmdbImage({
   kind,
   sizes,
   load = 'lazy',
+  wide,
   ...rest
 }: Omit<
   ComponentPropsWithRef<'img'>,
@@ -54,9 +55,11 @@ export function TmdbImage({
    * 180px, 112px"`). */
   sizes?: string
   load?: ImageLoad
+  /** A backdrop that takes its place from 600px, where only it loads. */
+  wide?: string | null
 }) {
   const srcSet = sizes ? tmdbSrcSet(src, kind) : undefined
-  return (
+  const img = (
     <img
       {...rest}
       src={src}
@@ -67,5 +70,16 @@ export function TmdbImage({
       loading={load === 'lazy' ? 'lazy' : 'eager'}
       fetchPriority={load === 'priority' ? 'high' : rest.fetchPriority}
     />
+  )
+  if (!wide) return img
+  return (
+    <picture>
+      <source
+        media="(min-width: 600px)"
+        srcSet={tmdbSrcSet(wide, 'backdrop') ?? wide}
+        sizes="100vw"
+      />
+      {img}
+    </picture>
   )
 }
