@@ -1,6 +1,7 @@
 import type { TasteView } from '@filmes/finder/client'
 import { TASTE_WORDS, type TASTE_GROUPS } from '@filmes/finder/taste-words'
 import {
+  filmCovers,
   personView,
   tvTitles,
   type Engine,
@@ -188,10 +189,26 @@ export async function appTaste(
   const items = taste.permitted(allowed.output)
   // A change needs only what it changed.
   if (target !== undefined) return reply(items)
-  return reply({
-    ...items,
-    ...(await tasteLook(people, view.output, allowed.output)),
-  })
+  const [look, posters] = await Promise.all([
+    tasteLook(people, view.output, allowed.output),
+    tastePosters(engine, items.items),
+  ])
+  return reply({ ...items, posters, ...look })
+}
+
+/** How many of her films come with a poster: a few pages of the list. Past
+ * them a row writes the title on its poster's place, and TMDB is not asked for
+ * hundreds of films at once. */
+const POSTERS = 60
+
+/** The posters of her first films; none when TMDB is out of reach. */
+async function tastePosters(engine: Engine, items: TasteView['items']) {
+  const films = items.map(({ target }) => target).filter(isFilm)
+  if (films.length === 0) return {}
+  const covers = await engine.run(
+    filmCovers({ films: films.slice(0, POSTERS) }),
+  )
+  return covers.exitCode === 0 ? covers.output : {}
 }
 
 /** What her page says beside the titles (#2985): what she likes, what she said and whom she agrees with. A Relato stays

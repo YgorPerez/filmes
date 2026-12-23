@@ -359,6 +359,7 @@ export function profileView(
     profile: first.profile,
     ...(first.asFollower && { asFollower: first.asFollower }),
     lists: first.lists,
+    covers: first.listCovers ?? {},
     favorites: first.favorites,
     avatar: first.avatar,
     today: first.today ?? null,

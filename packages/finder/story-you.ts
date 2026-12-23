@@ -312,7 +312,15 @@ const FEED: FeedView = {
         ranked: true,
         created: true,
         films: 6,
-        preview: [{ film: 'tt9000301', title: 'Cais', year: 2008 }],
+        preview: [
+          { film: 'tt9000301', title: 'Cais', year: 2008, poster: null },
+          {
+            film: 'tt9000601',
+            title: 'Milagres de Domingo',
+            year: 2019,
+            poster: milagres,
+          },
+        ],
       },
       poster: null,
     },
@@ -551,6 +559,7 @@ const TASTE_ITEMS: TasteItem[] = [
 
 const TASTE: TasteView = {
   items: TASTE_ITEMS,
+  posters: { tt9000101: farol, tt9000601: milagres, tt9000301: null },
   likes: {
     genres: ['Drama', 'Crime', 'Comédia', 'Romance'],
     directors: ['Fernando Meirelles', 'Walter Salles', 'Anna Muylaert'],

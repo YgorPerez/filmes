@@ -151,7 +151,10 @@ export type FeedItemView = (
         /** Not changed since the day it was made. */
         readonly created: boolean
         readonly films: number
-        readonly preview: readonly FeedFilmView[]
+        /** Its first films; a page kept from before has no posters. */
+        readonly preview: readonly (FeedFilmView & {
+          readonly poster?: string | null
+        })[]
       }
     }
   | {

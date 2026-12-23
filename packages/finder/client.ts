@@ -235,6 +235,8 @@ export type TasteItem = {
 /** Meu gosto (#2985). A server from before it, or an answer to a change, brings only the items. */
 export type TasteView = {
   items: TasteItem[]
+  /** The posters of the first films, by film. */
+  posters?: Readonly<Record<string, string | null>>
   /** The names she likes most, by kind. */
   likes?: Record<(typeof TASTE_GROUPS)[number], string[]>
   said?: {

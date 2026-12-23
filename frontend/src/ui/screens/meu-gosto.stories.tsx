@@ -1,8 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { myTasteSearch } from '#/content/owner'
+import { SearchCoversProvider } from '../film-search'
 import { MyTastePage } from '../my-taste-page'
-import { FULL_TASTE, TASTE, TASTE_PROGRAMS } from './my-taste.fixture'
+import {
+  FULL_TASTE,
+  ratingPosters,
+  TASTE,
+  TASTE_PROGRAMS,
+} from './my-taste.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/meu-gosto` (#2985): what Bruno likes, his Vetos, what he said and whom he
@@ -44,9 +50,16 @@ export const Full: StoryObj<typeof MyTastePage> = {
   },
 }
 
-/** Her Notas, one by one. */
+/** Her Notas, one by one, each with its poster. */
 export const Notas: StoryObj<typeof MyTastePage> = {
   args: { part: 'notas', data: FULL_TASTE },
+  decorators: [
+    (Story) => (
+      <SearchCoversProvider value={ratingPosters}>
+        <Story />
+      </SearchCoversProvider>
+    ),
+  ],
 }
 
 /** Her Programas. */
