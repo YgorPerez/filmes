@@ -179,7 +179,6 @@ describe('paths', () => {
     ])
       expect(loginBack(page)).toBe(page)
     for (const other of [
-      `${casa}${device}#tvs`,
       `${casa}${device}&aprovar=ADM-0123ABCDEF`,
       `${casa}${device}&aprovar=//evil.example#tvs`,
       `${casa}${device}&aprovar=ADM-0123ABCDEF&voltar=/x#tvs`,

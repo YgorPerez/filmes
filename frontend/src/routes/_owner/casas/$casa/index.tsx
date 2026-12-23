@@ -29,18 +29,15 @@ import { pendingShape } from '#/ui/page-pending'
 // that does not exist (#485).
 export const Route = createFileRoute('/_owner/casas/$casa/')({
   validateSearch: (search: Record<string, unknown>) => ({
+    // The approval's own keys, as they came: `approvalRequest` checks them
+    // outside the entry chunk, where this runs.
+    ...(search as ApprovalSearch),
     ...householdSearch(search),
     ano: searchYear(search.ano) ?? undefined,
     ...householdDefaultsSearch(search),
     ...householdCollectionSearch(search),
     ...householdListSearch(search),
     ...showSearch(search),
-    // `approvalRequest` checks them: this runs in every page's entry chunk.
-    ...({
-      aparelho: search.aparelho,
-      aprovar: search.aprovar,
-      perfil: search.perfil,
-    } as ApprovalSearch),
   }),
   loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
   loader: async ({ params, deps }) => {
@@ -60,9 +57,8 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     if (household === 'unknown') throw notFound()
     return { household, choices, collection, list, stats, shows }
   },
-  // The address of an approval holds its code.
-  headers: ({ match }): Record<string, string> =>
-    match.search.aprovar ? sessionLinkHeaders : {},
+  // The address of an approval holds its code (#3039).
+  headers: () => sessionLinkHeaders,
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
   pendingComponent: pendingShape('person'),
