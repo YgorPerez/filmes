@@ -1,4 +1,4 @@
-import { FOLLOWER_VIEW } from './came-from'
+import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 import { MONTHS, partsOf, shortDate } from '@filmes/finder/dates'
 
 // The dates a page shows, in PT-BR and short (#268): "1 jun 2025", and the
@@ -70,47 +70,18 @@ export const TAB_LANDINGS = {
   },
   friends: {
     title: 'Amigos',
-    /** Under her Perfil in Você (#1976): her follows, the Pessoas and
-     * Bloqueados, which used to crowd Amigos' Feed. */
-    privacy: {
-      label: 'Amigos e privacidade',
-      hint: 'Quem você segue, quem segue você, Pessoas, bloqueados',
-    },
-    feed: 'Feed',
-    following: 'Seguindo',
-    followers: 'Seguidores',
-    /** Her Perfil as a follower sees it (#1683). */
-    asFollower: FOLLOWER_VIEW.link,
+    /** What the ⋯ beside the title opens (#2972): her follows, the Pessoas
+     * and Bloqueados, out of the Feed's way (#1976). */
+    more: 'Mais em Amigos',
+    following: FOLLOW_ROWS.following,
+    followers: FOLLOW_ROWS.followers,
     people: 'Pessoas',
     blocked: 'Bloqueados',
   },
   you: {
     signedInAs: 'Entrou com',
-    taste: 'Seu gosto',
-    /** The one door to her Notas, imports, Vetos and Programas (#1456):
-     * Meu gosto holds Dar notas and Importar. */
-    myTaste: {
-      label: 'Meu gosto',
-      hint: 'Notas, Importar, Vetos, Programas',
-    },
-    record: 'Seu registro',
-    history: {
-      label: 'Histórico',
-      hint: 'Cada filme que você viu, de onde quer que tenha vindo',
-    },
-    lists: { label: 'Listas', hint: 'Suas listas de filmes' },
-    stats: { label: 'Estatísticas', hint: 'Seus números e a Retrospectiva' },
-    profile: { label: 'Seu Perfil', hint: 'O que os outros veem' },
-    households: { label: 'Casas', hint: 'Quem mora junto e o que tem' },
-    settings: 'Conta e aparelhos',
-    playback: {
-      label: 'Reprodução',
-      hint: 'Áudio, legendas, episódios, avatar e PIN',
-    },
-    data: { label: 'Dados', hint: 'Baixar e restaurar seus dados' },
-    notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
-    account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
-    operations: { label: 'Operações', hint: 'Só para admin' },
+    profile: 'Seu Perfil',
+    settings: 'Ajustes',
     pushFailing: 'envio falhando',
     logout: 'Sair',
   },
@@ -118,6 +89,12 @@ export const TAB_LANDINGS = {
 
 /** The way back from a screen under Você to its landing (#994). */
 export const YOU_BACK = { href: '/voce', label: 'Você' } as const
+
+/** The way back from a screen of Ajustes (#2972). */
+export const SETTINGS_BACK = {
+  href: '/voce/ajustes',
+  label: 'Ajustes',
+} as const
 
 /** The way back from the terms, the privacy policy and the credits (#2945). */
 export const ABOUT_BACK = {

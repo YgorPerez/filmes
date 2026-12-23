@@ -285,7 +285,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). As da primeira onda já estão nele: Início, Explorar, Filtros, Você e Sobre o Finder.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). As da primeira onda já estão nele: Início, Explorar, Filtros, Você, Ajustes e Sobre o Finder.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -354,7 +354,7 @@ Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e 
 
 ### Lista de lugares: `fold-row.tsx`
 
-O que mora numa aba, uma linha por tela: o nome, uma linha do que tem lá e a seta. As páginas de Explorar, Amigos e Você são essas listas, e o fim de Hoje também, então toda tela fica a um toque da página da aba. Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
+O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas, Listas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
 
 ### Tela: `page-head.tsx`
 
