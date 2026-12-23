@@ -23,6 +23,7 @@ import type {
   ShelfView,
 } from '#/platform/sessions'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
+import { cx } from './ds/cx'
 import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
@@ -39,7 +40,11 @@ import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
-import { FinderHero, FinderHeroSkeleton } from './ds/finder-hero'
+import {
+  FinderHero,
+  FinderHeroSkeleton,
+  type ListTitle,
+} from './ds/finder-hero'
 import {
   cardLabel,
   homeFeature,
@@ -503,30 +508,46 @@ function HomeStaleSessions({ home }: { home: HomeData }) {
   )
 }
 
+/** The page: the hero runs past the column, from edge to edge on a wide
+ * screen (#2943), and the rest stands in it. */
+const PAGE =
+  'flex w-full min-w-0 flex-col gap-section overflow-x-clip bg-canvas font-ui text-fg'
+const COLUMN =
+  'mx-auto flex w-full max-w-page min-w-0 flex-col gap-section px-gutter min-[900px]:max-w-wide'
+/** The room over a column that opens the page. */
+const TOP = 'pt-6 min-[900px]:pt-10'
+
 /** The setup invitation above the catalog until dismissed. */
 function FirstVisit({
   home,
   setup,
   name,
+  hero,
   children,
 }: {
   home: HomeData
   setup: GuideSetup
   name?: ReactNode
+  hero: ReactNode
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-section bg-canvas px-gutter pt-6 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      <Suspense fallback={null}>
-        <Guide
-          setup={setup}
-          person={home.person}
-          mcpUrl={home.mcpUrl}
-          name={name}
-        />
-      </Suspense>
-      {children}
-      <HomeStaleSessions home={home} />
+    <main className={PAGE}>
+      <div className={cx(COLUMN, TOP)}>
+        <Suspense fallback={null}>
+          <Guide
+            setup={setup}
+            person={home.person}
+            mcpUrl={home.mcpUrl}
+            name={name}
+          />
+        </Suspense>
+      </div>
+      {hero}
+      <div className={COLUMN}>
+        {children}
+        <HomeStaleSessions home={home} />
+      </div>
     </main>
   )
 }
@@ -577,6 +598,8 @@ type HomeProps = {
   lastShelves?: HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
   loadShelf?: ShelfLoader
+  /** Minha lista in the hero (#2943). */
+  list?: ListTitle
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
   /** What the last marking did. */
@@ -667,11 +690,17 @@ type RecommendationProps = Pick<HomeProps, 'unfinished'> & {
   shelves: NonNullable<HomeProps['shelves']>
   /** Assistir is the screen's velvet; off beside the first visit's guide. */
   primary?: boolean
+  list?: ListTitle
 }
 
 /** The large recommendation with Assistir (#2830), drawn as the app's and
  * the Casa's. */
-function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
+function Recommendation({
+  shelves,
+  unfinished,
+  primary,
+  list,
+}: RecommendationProps) {
   const resolved = shelves instanceof Promise ? use(shelves) : shelves
   const feature = featureOf(resolved, unfinished)
   if (!feature) return null
@@ -680,6 +709,7 @@ function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
     <FinderHero
       frame="column"
       reload={false}
+      list={list}
       primary={primary}
       title={title}
       film={film}
@@ -688,10 +718,14 @@ function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
   )
 }
 
-function HomeRecommendation(props: RecommendationProps) {
+function HomeRecommendation({
+  shelves,
+  ...props
+}: Omit<RecommendationProps, 'shelves'> & Pick<HomeProps, 'shelves'>) {
+  if (!shelves) return null
   return (
     <Suspense fallback={<FinderHeroSkeleton />}>
-      <Recommendation {...props} />
+      <Recommendation shelves={shelves} {...props} />
     </Suspense>
   )
 }
@@ -737,6 +771,14 @@ function HomeCatalog({
   )
 }
 
+/** The way to the Sessões waiting for their Como foi, once she has Notas. */
+function ToTell({ home, toTell }: Pick<HomeProps, 'home' | 'toTell'>) {
+  const told = home.setup === null || hasNotas(home.setup)
+  return toTell && told && hasSession(home) ? (
+    <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
+  ) : null
+}
+
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
@@ -746,50 +788,57 @@ export function Home(given: HomeProps) {
   // the page opens on the last ones she saw (#2877).
   const shelvesNow = useDeferredValue(given.shelves, given.lastShelves)
   const props = { ...given, shelves: shelvesNow }
-  const { home, shelves, unfinished, name, toTell } = props
+  const { home, shelves, unfinished, name, toTell, list } = props
   const setup = home.setup
   const recommends = useRecommends(props)
   const catalog = <HomeCatalog {...props} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (
-      <FirstVisit home={home} setup={setup} name={name}>
-        {shelves && (
+      <FirstVisit
+        home={home}
+        setup={setup}
+        name={name}
+        hero={
           <HomeRecommendation
             shelves={shelves}
             unfinished={unfinished}
+            list={list}
             primary={false}
           />
-        )}
+        }
+      >
         <Ask secondary />
         {catalog}
       </FirstVisit>
     )
-  const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-section bg-canvas px-gutter pt-6 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      {tonight ? (
-        <TonightSession
-          session={tonight.session}
-          person={home.person}
-          today={tonight.today}
+    <main className={PAGE}>
+      {!tonight && (
+        <HomeRecommendation
+          shelves={shelves}
+          unfinished={unfinished}
+          list={list}
         />
-      ) : (
-        shelves && (
-          <HomeRecommendation shelves={shelves} unfinished={unfinished} />
-        )
       )}
-      <Ask secondary={tonight !== null || recommends} />
-      {catalog}
-      <HomeStaleSessions home={home} />
-      {/* Tonight's card above already shows it (#1417). */}
-      {!tonight && <LatestOrNone home={home} />}
-      <News />
-      <HomeInstallInvite />
-      {toTell && told && hasSession(home) && (
-        <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
-      )}
+      <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
+        {tonight && (
+          <TonightSession
+            session={tonight.session}
+            person={home.person}
+            today={tonight.today}
+          />
+        )}
+        <Ask secondary={tonight !== null || recommends} />
+        {catalog}
+        <HomeStaleSessions home={home} />
+        {/* Tonight's card above already shows it (#1417). */}
+        {!tonight && <LatestOrNone home={home} />}
+        <News />
+        <HomeInstallInvite />
+        <ToTell home={home} toTell={toTell} />
+      </div>
     </main>
   )
 }

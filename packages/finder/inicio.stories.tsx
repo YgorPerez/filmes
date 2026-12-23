@@ -1,9 +1,14 @@
-import type { ComponentProps } from 'react'
-import { Text } from 'react-native'
+import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
+import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
+import { useState, type ComponentProps } from 'react'
+import type { CardMarks } from './card-marks'
+import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { Catalog } from './cinema'
 import type { ShelfData } from './client'
 import { deviceDestinations } from './navigation'
+import { PageSkeleton } from './page-skeleton'
+import type { Film } from './screens'
 import { ScreenFrame } from './story-screen'
 import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
@@ -38,8 +43,19 @@ function Inicio({
   shelf?: ShelfData
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry' | 'saved'
+  'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'saved'
 >) {
+  const [listed, list] = useState(false)
+  const marks: CardMarks = {
+    film: (film) => film,
+    listed: () => listed,
+    list: async (_film, on) => {
+      list(on)
+      return 'Salvo.'
+    },
+    rate: press,
+    scale: null,
+  }
   const menu = deviceDestinations({
     television,
     person: ANA.person,
@@ -61,6 +77,7 @@ function Inicio({
         saveOffset={press}
         resume={press}
         select={press}
+        marks={marks}
         {...rest}
         shelf={shelf}
         tv={television}
@@ -70,7 +87,36 @@ function Inicio({
   )
 }
 
-export const Phone = { ...phone, render: () => <Inicio television={false} /> }
+type Room = { canvasElement: HTMLElement }
+
+const buttonOf = (canvas: HTMLElement, name: string) => {
+  const found = canvas.querySelector<HTMLElement>(`[aria-label^="${name}: "]`)
+  if (!found) throw new Error('No ' + name)
+  return found
+}
+
+/** The hero's words and both buttons stand over the first row and the tab
+ * bar, and Minha lista answers in place. */
+async function heroWorks({ canvasElement }: Room) {
+  const list = buttonOf(canvasElement, 'Minha lista')
+  for (const button of [buttonOf(canvasElement, 'Assistir'), list])
+    if (button.getBoundingClientRect().bottom > innerHeight - 57)
+      throw new Error('The buttons run under the tab bar')
+  const says = (text: string) => list.textContent === text
+  if (!says('+ Minha lista'))
+    throw new Error('The title is on the list already')
+  list.click()
+  for (let tries = 0; !says('✓ Minha lista'); tries++) {
+    if (tries > 50) throw new Error('Minha lista does not show its state')
+    await new Promise(requestAnimationFrame)
+  }
+}
+
+export const Phone = {
+  ...phone,
+  render: () => <Inicio television={false} />,
+  play: heroWorks,
+}
 
 /** Under the phone's system bars (#2885): the page starts below the status
  * bar, and the tab bar paints under the gesture bar. */
@@ -144,7 +190,8 @@ export const TVFailed = {
   ),
 }
 
-/** No picture of the title came: only the words, never an empty box. */
+/** No picture of the title came: the Finder's F stands in it, never an
+ * empty box. */
 const NO_PICTURE: ShelfData = {
   ...SHELF,
   home: {
@@ -162,6 +209,11 @@ const NO_PICTURE: ShelfData = {
 export const PhoneNoPicture = {
   ...phone,
   render: () => <Inicio television={false} shelf={NO_PICTURE} />,
+}
+
+export const TVNoPicture = {
+  ...tv,
+  render: () => <Inicio television shelf={NO_PICTURE} />,
 }
 
 const LONG_TITLE =
@@ -217,4 +269,84 @@ export const TVLongTitle = {
   ...tv,
   render: () => <Inicio television shelf={LONG} />,
   play: keepsTheGap,
+}
+
+/** The hero alone: the first of Para você changed, and nothing half seen. */
+const heroOf = (change: Partial<Film>): ShelfData => ({
+  ...SHELF,
+  unfinished: [],
+  home: {
+    shelves: (SHELF.home?.shelves ?? []).map((row, i) =>
+      i ? row : { ...row, films: [{ ...row.films[0]!, ...change }] },
+    ),
+  },
+})
+
+/** The hardest ground for the words, under the longest title. */
+const WHITE = heroOf({
+  title: LONG_TITLE,
+  poster: white,
+  backdrop: white,
+})
+const BLACK = heroOf({ poster: black, backdrop: black })
+const POSTER_ONLY = heroOf({ backdrop: undefined })
+
+export const PhoneWhite = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={WHITE} />,
+  play: heroWorks,
+}
+export const PhoneBlack = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={BLACK} />,
+}
+export const TVWhite = {
+  ...tv,
+  render: () => <Inicio television shelf={WHITE} />,
+}
+export const TVBlack = {
+  ...tv,
+  render: () => <Inicio television shelf={BLACK} />,
+}
+export const TVPosterOnly = {
+  ...tv,
+  render: () => <Inicio television shelf={POSTER_ONLY} />,
+}
+
+/** The skeleton over the page it stands for. */
+const Opening = ({ television }: { television: boolean }) => (
+  <>
+    <View className="absolute inset-0">
+      <PageSkeleton shape="home" poster={116} tv={television} />
+    </View>
+    <View className="opacity-0">
+      <Inicio television={television} />
+    </View>
+  </>
+)
+
+/** The hero comes in the box its skeleton had. */
+function sameBox({ canvasElement }: Room) {
+  const box = (node: Element | null | undefined) => {
+    if (!node) throw new Error('No hero or no skeleton')
+    const { top, left, width, height } = node.getBoundingClientRect()
+    return [top, left, width, height].map(Math.round).join(' ')
+  }
+  const part = (id: string) =>
+    canvasElement.querySelector(`[data-testid="${id}"]`)
+  const hero = part('hero')
+  const waiting = part('hero-skeleton')
+  if (box(hero) !== box(waiting))
+    throw new Error('The hero moves: ' + box(waiting) + ' to ' + box(hero))
+}
+
+export const PhoneOpening = {
+  ...phone,
+  render: () => <Opening television={false} />,
+  play: sameBox,
+}
+export const TVOpening = {
+  ...tv,
+  render: () => <Opening television />,
+  play: sameBox,
 }

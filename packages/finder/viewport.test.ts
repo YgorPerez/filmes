@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   catalogLayout,
   pageRoom,
+  heroBox,
   insideBars,
   NO_INSETS,
   pagePadding,
@@ -99,5 +100,22 @@ void test('a page keeps clear of the system bars and the tab bar paints under th
     paddingRight: 0,
     paddingBottom: 0,
     paddingLeft: 0,
+  })
+})
+
+await test("Início's hero is a whole poster on a phone, and never runs under the tab bar", () => {
+  assert.deepEqual(heroBox({ width: 412, height: 851 }, false), {
+    wide: false,
+    height: 570,
+  })
+  // A short phone crops the poster instead.
+  assert.equal(heroBox({ width: 360, height: 616 }, false).height, 446)
+  assert.deepEqual(heroBox({ width: 844, height: 390 }, false), {
+    wide: true,
+    height: 320,
+  })
+  assert.deepEqual(heroBox({ width: 960, height: 540 }, true), {
+    wide: true,
+    height: 270,
   })
 })
