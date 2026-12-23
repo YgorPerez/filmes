@@ -190,7 +190,11 @@ function Radios({
   return (
     <div className={ROW} data-preview={preview ?? undefined} {...handlers}>
       {HALVES.map((rating) => (
-        <label key={rating} className={HALF} {...marks(rating, preview)}>
+        <label
+          key={rating}
+          className={cx(HALF, 'grid *:col-start-1 *:row-start-1')}
+          {...marks(rating, preview)}
+        >
           <input
             type="radio"
             name={name}
@@ -198,7 +202,8 @@ function Radios({
             defaultChecked={chosen === rating}
             required={required}
             aria-label={starsLabel(rating)}
-            className="sr-only"
+            // As big as its half: a screen reader's tap lands on the radio itself.
+            className="size-full cursor-pointer appearance-none opacity-0"
           />
           <Face rating={rating} />
         </label>
