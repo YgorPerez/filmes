@@ -41,6 +41,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
+  '/_owner/voce_/perfil': 'Meu perfil',
   '/_owner/voce_/sobre': 'Sobre o Finder',
   '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',

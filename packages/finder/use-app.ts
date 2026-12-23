@@ -76,6 +76,7 @@ import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { placePath, routeMove, screenPath, type Place } from './routes'
+import { type ProfileSection } from './profile-sections'
 import { type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { useEditSync } from './use-edit-sync'
@@ -561,12 +562,23 @@ export function useApp() {
           const next = await home()
           if (next.kind !== 'profiles' || !next.id) return next
           if (!next.profiles.some((p) => p.person === person))
-            return { kind: 'accounts', id: next.id, profiles: next.profiles }
+            return {
+              kind: 'accounts',
+              id: next.id,
+              profiles: next.profiles,
+              section: 'playback',
+            }
           const { code } = await network('administrar', {
             action: 'start',
             personal: person,
           })
-          return { kind: 'administration', id: next.id, personal: person, code }
+          return {
+            kind: 'administration',
+            id: next.id,
+            personal: person,
+            section: 'playback',
+            code,
+          }
         }),
     )
     return () => listener.remove()
@@ -594,7 +606,12 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [open, askTerms])
-  function administer(id: string, personal?: string, menu?: Menu) {
+  function administer(
+    id: string,
+    personal?: string,
+    menu?: Menu,
+    section?: ProfileSection,
+  ) {
     void open(async () => {
       const { code, path } = await network('administrar', {
         action: 'start',
@@ -604,6 +621,7 @@ export function useApp() {
         kind: 'administration',
         id,
         personal,
+        section,
         code,
         path,
         menu,
@@ -628,13 +646,15 @@ export function useApp() {
       { shape: 'list', tab: 'you' },
     )
   }
-  function profileSettings(menu: Menu) {
+  /** Meu perfil or Reprodução of the one who is watching, or of the one she
+   * picks (#2961). */
+  function profileSettings(menu: Menu, section: ProfileSection) {
     const { id, profiles } = menu.home
     if (!id) return
     const own = menu.back?.chooser.person
     if (own && profiles.some((p) => p.person === own))
-      return administer(id, own, menu)
-    setScreen({ kind: 'accounts', id, profiles, menu })
+      return administer(id, own, menu, section)
+    setScreen({ kind: 'accounts', id, profiles, section, menu })
   }
   // Leaving the site's settings returns to Você, not the picker (#2170).
   function leaveAdministration(row: MenuRow, menu?: Menu) {

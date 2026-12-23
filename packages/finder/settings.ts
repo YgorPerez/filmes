@@ -48,6 +48,20 @@ export type PlaybackPreferences = {
   subtitlePosition: string
 }
 
+/** Meu perfil on the site (#2961): her Avatar, her PIN and the theme, or
+ * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
+ * which every page loads. */
+export const MY_PROFILE_PATH = '/voce/perfil'
+export const myProfilePathOf = (person?: string) =>
+  MY_PROFILE_PATH + personQuery(person)
+
+/** Reprodução on the site, hers or that of a Pessoa she keeps. */
+export const audioProfilePathOf = (person?: string) =>
+  '/reproducao' + personQuery(person)
+
+const personQuery = (person?: string) =>
+  person === undefined ? '' : `?pessoa=${encodeURIComponent(person)}`
+
 type Options = readonly (readonly [string, string])[]
 
 /** The engine's `AUDIO_LANGUAGES`, named in Portuguese. */

@@ -5,9 +5,8 @@ import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { PROFILES } from './story-you'
 
-// Perfil (the Casa's profiles) on the phone and the TV (#2723): who to
-// change audio, legendas, PIN and Visibilidade of, when the one on the
-// screen is not hers. The same page `manage-screens.tsx` draws for `accounts`.
+// Gerenciar perfis (the Casa's profiles) on the phone and the TV (#2723),
+// from Quem vai assistir?: whose Avatar, PIN and Reprodução to change. The same page `manage-screens.tsx` draws for `accounts`.
 
 export default {
   title: 'Screens/Contas',
@@ -21,10 +20,9 @@ function Contas({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television} tab="you">
       <BackLink label="Você" onPress={press} />
-      <PageTitle>Perfil</PageTitle>
+      <PageTitle>Gerenciar perfis</PageTitle>
       <Text className={body}>
-        Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
-        histórico. Só você pode autorizar essas mudanças.
+        Escolha seu perfil. Só você pode autorizar as mudanças nele.
       </Text>
       <View className="gap-2">
         {PROFILES.map(({ person, name }, index) => (

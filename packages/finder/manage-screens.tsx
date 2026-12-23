@@ -5,6 +5,7 @@ import { type Screen } from './app-screens'
 import { body } from './cinema'
 import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
+import { PROFILE_TITLES } from './profile-sections'
 import { type App } from './use-app'
 
 /** Whose profile to change. */
@@ -20,10 +21,11 @@ export function accountsPage(
         preferred={!screen.profiles.length}
         onPress={back}
       />
-      <PageTitle>Reprodução</PageTitle>
+      <PageTitle>
+        {screen.section ? PROFILE_TITLES[screen.section] : 'Gerenciar perfis'}
+      </PageTitle>
       <Text className={body}>
-        Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
-        histórico. Só você pode autorizar essas mudanças.
+        Escolha seu perfil. Só você pode autorizar as mudanças nele.
       </Text>
       <View className="gap-2">
         {screen.profiles.map(({ person, name }, index) => (
@@ -32,7 +34,9 @@ export function accountsPage(
             title={name}
             detail={'@' + person}
             preferred={index === 0}
-            onPress={() => administer(screen.id, person, screen.menu)}
+            onPress={() =>
+              administer(screen.id, person, screen.menu, screen.section)
+            }
           />
         ))}
       </View>
@@ -52,6 +56,9 @@ export function administrationPage(
       id={screen.id}
       code={screen.code}
       personal={screen.personal}
+      section={screen.section}
+      // The picker leads to one page of hers, and a TV asks for a code each time.
+      both={!screen.menu || device.television}
       path={screen.path}
       television={device.television}
       origin={device.origin}
@@ -62,7 +69,7 @@ export function administrationPage(
       serviceStatus={client.serviceStatus}
       exit={() =>
         leaveAdministration(
-          screen.personal ? 'playback' : 'household',
+          screen.personal ? (screen.section ?? 'profile') : 'household',
           screen.menu,
         )
       }
