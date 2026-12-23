@@ -37,7 +37,7 @@ import { type MorePages, LoadMoreFoot, PagedList, SpoilerFold } from './feed'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { historySubmit } from '#/content/lists'
-import { RatingScale } from './rating-scale'
+import { StarScale, Stars } from './ds/star-scale'
 
 // The Histórico (#1743, map #1740), in place of the Diário: every time she watched a film, newest first by the day, from
 // every source (`history`). Each watch is the poster, the title (to the film's page), the day (or that she does not
@@ -277,12 +277,7 @@ function Meta({ item }: { item: HistoryCard }) {
       </span>
       <span>{WATCH_HISTORY.source(item.source.kind)}</span>
       {item.rating !== null && (
-        <span
-          aria-label={WATCH_HISTORY.ratingLabel(item.rating)}
-          className="font-semibold text-fg"
-        >
-          {WATCH_HISTORY.rating(item.rating)}
-        </span>
+        <Stars rating={item.rating} className="font-semibold text-fg" />
       )}
       {item.rewatch && <span>{WATCH_HISTORY.rewatch}</span>}
       {item.visibility === 'private' && (
@@ -405,7 +400,7 @@ function EditFold({
           <>
             <Names item={item} origin={origin} action="editar" />
             <DayFields day={item.day} forgot={!trakt} />
-            <RatingScale
+            <StarScale
               name="nota"
               label={edit.rating}
               defaultValue={

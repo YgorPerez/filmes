@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
 } from 'react'
+import { EvidenceText } from './ds/film-header'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
@@ -244,7 +245,11 @@ function CardText({
       )}
       {/* Her reason is the card's Evidência: read as body text, in the
           normal width, never a condensed caption (#1298). */}
-      {reason && <p className="line-clamp-2 text-body-m text-fg">{reason}</p>}
+      {reason && (
+        <p className="line-clamp-2 text-body-m text-fg">
+          <EvidenceText text={reason} />
+        </p>
+      )}
     </div>
   )
 }

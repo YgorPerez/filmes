@@ -14,12 +14,6 @@ export function ratingText(n: number | string): string {
   return `${typeof n === 'number' ? n.toLocaleString('pt-BR') : n} de 10`
 }
 
-/** A Nota or a mean the engine keeps from 0,5 to 5, on the scale of 1 to
- * 10 with one decimal at most: 4.25 is "8,5 de 10". */
-export function ratingFromFive(rating: number): string {
-  return ratingText(Math.round(rating * 20) / 10)
-}
-
 /** How sure a Nota prevista is (#1702), 0 to 1, as a percentage: "80%". */
 function formatConfidence(confidence: number): string {
   return `${Math.round(confidence * 100)}%`

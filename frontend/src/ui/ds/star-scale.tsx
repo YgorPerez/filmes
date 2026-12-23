@@ -11,6 +11,8 @@ import {
 import {
   HALVES,
   halfAt,
+  meanStars,
+  meanStarsLabel,
   nearestHalf,
   predictedLabel,
   STAR_SCALE,
@@ -190,7 +192,11 @@ function Radios({
   return (
     <div className={ROW} data-preview={preview ?? undefined} {...handlers}>
       {HALVES.map((rating) => (
-        <label key={rating} className={HALF} {...marks(rating, preview)}>
+        <label
+          key={rating}
+          className={cx(HALF, 'grid *:col-start-1 *:row-start-1')}
+          {...marks(rating, preview)}
+        >
           <input
             type="radio"
             name={name}
@@ -198,7 +204,8 @@ function Radios({
             defaultChecked={chosen === rating}
             required={required}
             aria-label={starsLabel(rating)}
-            className="sr-only"
+            // As big as its half: a screen reader's tap lands on the radio itself.
+            className="size-full cursor-pointer appearance-none opacity-0"
           />
           <Face rating={rating} />
         </label>
@@ -329,10 +336,13 @@ export function Stars({
   predicted = false,
   confidence,
   forYou = false,
+  mean = false,
   className,
 }: {
   /** 1 to 10, as stored or predicted. */
   rating: number
+  /** A mean of Notas, which keeps its decimal: "3,8". */
+  mean?: boolean
   predicted?: boolean
   /** How sure a Nota prevista is, 0 to 1, to the screen reader. */
   confidence?: number | null
@@ -352,14 +362,17 @@ export function Stars({
         filled
         className={cx('size-[1.05em] shrink-0', !predicted && 'text-brand-ink')}
       />
-      <span aria-hidden="true">
-        {starsText(rating)}
+      {/* On the baseline of the line it is written in. */}
+      <span aria-hidden="true" className="self-baseline">
+        {mean ? meanStars(rating) : starsText(rating)}
         {forYou && ` ${STAR_SCALE.forYou}`}
       </span>
       <span className="sr-only">
         {predicted
           ? predictedLabel({ value: rating, confidence })
-          : starsLabel(rating)}
+          : mean
+            ? meanStarsLabel(rating)
+            : starsLabel(rating)}
       </span>
     </span>
   )

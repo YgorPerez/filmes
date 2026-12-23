@@ -2965,7 +2965,7 @@ test('offline playback appears once in another device’s history and resumes on
     .getByRole('list', { name: 'Histórico' })
     .getByRole('listitem')
     .filter({ hasText: 'Cidade de Vidro' })
-    .filter({ hasText: '9 de 10' })
+    .filter({ hasText: '4,5 de 5 estrelas' })
   await expect(row).toHaveCount(1)
   const { seen } = await engineRun((engine) => engine.run(personView(person)))
   expect(

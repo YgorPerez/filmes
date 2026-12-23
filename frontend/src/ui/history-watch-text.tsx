@@ -2,10 +2,11 @@ import type { HistoryItem } from '@filmes/engine'
 import { shortDate } from './dates'
 import { PROFILE } from './social-labels'
 import { SpoilerFold } from './feed'
+import { Stars } from './ds/star-scale'
 
 // What a watch of her Histórico says on its page (#594, #602, #1744; on the design system in #993): the day she watched it
 // (or that she does not remember), her Nota, whether she saw it again, then what she thought, a paragraph per blank line,
-// folded when it has a Spoiler. Her Nota is hers, not the app's: plain text, never the aisle light's amber.
+// folded when it has a Spoiler. Her Nota is hers, not the app's: her stars, never the aisle light's amber.
 
 export function WatchMeta({ watch }: { watch: HistoryItem }) {
   const { watch: words } = PROFILE
@@ -13,12 +14,7 @@ export function WatchMeta({ watch }: { watch: HistoryItem }) {
     <p className="flex flex-wrap gap-x-3 font-ui text-caption text-fg-2 tabular-nums">
       <span>{watch.day === null ? words.forgotten : shortDate(watch.day)}</span>
       {watch.rating !== null && (
-        <span
-          aria-label={words.ratingLabel(watch.rating)}
-          className="font-semibold text-fg"
-        >
-          {words.rating(watch.rating)}
-        </span>
+        <Stars rating={watch.rating} className="font-semibold text-fg" />
       )}
       {watch.rewatch && <span>{words.rewatched}</span>}
       {/* Only she reads a private entry, on her own Perfil too: it says so

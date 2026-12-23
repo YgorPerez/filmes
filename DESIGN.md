@@ -435,7 +435,7 @@ Cinco estrelas com metades (`StarScale`, #2939), a do ícone `star`, com o núme
 
 Uma nota escrita é a estrela cheia e o número (`Stars`), no tamanho do texto em volta; o leitor de tela ouve "4,5 de 5 estrelas". As palavras e as contas são de `packages/finder/stars.ts`, uma para os três clientes, e recebem a nota de 1 a 10 que se guarda. A nota do IMDb não usa a estrela.
 
-As telas que o #2964, o #2965 e o #2966 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
+As telas que o #2964 e o #2965 ainda não mudaram seguem na escala de dez células, `ui/rating-scale.tsx`.
 
 ### O escolhido: `button-class.ts`
 

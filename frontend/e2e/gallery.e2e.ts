@@ -765,7 +765,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: title,
   })
-  await expect(row.getByText('nota 8 de 10')).toBeVisible()
+  await expect(row.getByText('4 de 5 estrelas', { exact: true })).toBeVisible()
 })
 
 // Filmes / Séries (#531): a Dono of this test alone switches to the Séries
@@ -812,7 +812,9 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: 'Vila Serena',
   })
-  await expect(row.getByText('nota 9')).toBeVisible()
+  await expect(
+    row.getByText('4,5 de 5 estrelas', { exact: true }),
+  ).toBeVisible()
 })
 
 // Todos, Filmes, Séries and Anime (#2713): Todos is the default and mixes
@@ -1025,7 +1027,7 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   await other.close()
   await context.setOffline(false)
   await expect(retry).toHaveCount(0)
-  await expect(pending).toContainText(/No servidor · Nota [68]/)
+  await expect(pending).toContainText(/No servidor · [34] de 5 estrelas/)
   await snap(page, info, 'galeria-conflito')
   await pending.getByText('Manter a do servidor').click()
   await expect(pending).toHaveCount(0)

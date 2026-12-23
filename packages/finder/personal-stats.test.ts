@@ -93,7 +93,7 @@ await test('the stats say her films, hours, directors and countries as the site 
   )
   assert.equal(
     ratingsLead(stats),
-    '9 Notas de filmes, média 7,5 de 10. As Notas de 2 séries ficam fora desta conta.',
+    '9 Notas de filmes, média 3,7 de 5 estrelas. As Notas de 2 séries ficam fora desta conta.',
   )
   assert.equal(
     ratingsLead({
@@ -130,7 +130,10 @@ await test("the calendar tells the streak, busy days, Reprises and a year's rele
 })
 
 await test('rankings, decades and Séries de TV in one line each', () => {
-  assert.equal(rankDetails({ films: 4, mean: 8.25 }), '4 filmes · média 8,3')
+  assert.equal(
+    rankDetails({ films: 4, mean: 8.25 }),
+    '4 filmes · média 4,1 de 5 estrelas',
+  )
   assert.equal(rankDetails({ films: 1, mean: null }), '1 filme')
   assert.equal(
     showsLine(stats),

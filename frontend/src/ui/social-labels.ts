@@ -192,8 +192,6 @@ export const FEED = {
   with: FEED_ITEM.with,
   newList: (name: string) => FEED_ITEM.list(name, true),
   changedList: (name: string) => FEED_ITEM.list(name, false),
-  rating: ratingText,
-  ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   spoiler: SPOILER.show,
   films: FEED_ITEM.films,
   ranked: FEED_ITEM.ranked,
@@ -269,8 +267,6 @@ export const PROFILE = {
   /** A watch on its page (#602, #1743). */
   watch: {
     forgotten: 'não lembra quando',
-    rating: ratingText,
-    ratingLabel: (n: number) => `nota ${ratingText(n)}`,
     rewatched: 'revisto',
     /** Her "só eu" watch, on her own page (#1044). */
     onlyYou: 'só você',
@@ -315,9 +311,6 @@ export const WATCHED = {
     on: (date: string) => `numa Sessão em ${date}`,
     see: 'Curtir e comentar',
   },
-  /** A film's facts under its poster: her Nota, or the year. */
-  rating: ratingText,
-  ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   /** The badge of a mark someone reacted to. */
   reactions: (hearts: number, comments: number) =>
     [
@@ -415,8 +408,6 @@ export const WATCH_HISTORY = {
     const name = IMPORTS[kind]
     return name === undefined ? 'de um import' : `pelo ${name}`
   },
-  rating: ratingText,
-  ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   rewatch: 'revisto',
   onlyYou: 'só você',
   hidden: 'oculto',

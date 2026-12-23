@@ -105,7 +105,9 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
     page.getByRole('heading', { name: 'O Farol de Areia' }),
   ).toBeVisible()
   await expect(page.getByText(WRITEUP)).toBeVisible()
-  await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
+  await expect(
+    page.getByText('4,5 de 5 estrelas', { exact: true }),
+  ).toBeVisible()
   // The day she watched, not the day she wrote it (#1108).
   await expect(page.getByText('em 17 nov 2026')).toBeVisible()
   await snap(page, info, 'feed')

@@ -107,12 +107,12 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
   await target(form, /^Filme/, 'casa cheia', /^Casa Cheia/)
   await form
-    .getByRole('group', { name: 'Nota de 1 a 10' })
-    .getByRole('radio', { name: 'Nota 8', exact: true })
+    .getByRole('group', { name: 'Nota em estrelas' })
+    .getByRole('radio', { name: '4 de 5 estrelas', exact: true })
     .check()
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Já vistos')).toContainText('Casa Cheia')
-  await expect(section(page, 'Já vistos')).toContainText('nota 8')
+  await expect(section(page, 'Já vistos')).toContainText('4 de 5 estrelas')
   await snap(page, info, 'pessoa-com-gosto')
 }
 
@@ -123,10 +123,12 @@ async function editSeen(page: Page, info: TestInfo) {
   const form = seen.getByRole('form', { name: 'Editar Casa Cheia' })
   await expect(form).toContainText('Editando o Já visto')
   await snap(page, info, 'pessoa-editando')
-  await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
+  await form
+    .getByRole('radio', { name: '4,5 de 5 estrelas', exact: true })
+    .check()
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(seen.getByRole('status')).toHaveText('Editado')
-  await expect(seen).toContainText('nota 9')
+  await expect(seen).toContainText('4,5 de 5 estrelas')
   await expect(seen).toContainText('editado')
 }
 

@@ -7,6 +7,7 @@ import { MutationForm } from '#/ui/post-form'
 import {
   createContext,
   useContext,
+  Fragment,
   useEffect,
   useEffectEvent,
   useId,
@@ -138,10 +139,17 @@ export function Item({
 }
 
 /** The line under an item: its parts joined by a middle dot. */
-export function Meta({ parts }: { parts: readonly (string | null)[] }) {
+export function Meta({ parts }: { parts: readonly ReactNode[] }) {
   return (
     <span className="text-meta text-ink-2">
-      {parts.filter((part) => part !== null && part !== '').join(' · ')}
+      {parts
+        .filter((part) => part !== null && part !== '')
+        .map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && ' · '}
+            {part}
+          </Fragment>
+        ))}
     </span>
   )
 }

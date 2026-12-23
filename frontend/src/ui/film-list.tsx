@@ -75,7 +75,7 @@ import { LinkList } from './ds/fold-row'
 import { YOU_BACK, weekdayDate, shortDate } from './dates'
 import { REACTIONS } from './social-labels'
 import { FilmListRows } from './film-view'
-import { ratingText } from './ds/nota'
+import { Stars } from './ds/star-scale'
 import { watchedPath, type ReactionAnswer } from '#/content/person-action'
 import type { ReactionsData } from '#/platform/lists'
 import { FlagDialog, ModerationDialog, Reactions } from './profile'
@@ -1082,7 +1082,7 @@ const WATCHED_PAGE = {
   lead: (name: string, kind: 'film' | 'show') =>
     `${name} viu ${kind === 'show' ? 'esta série' : 'este filme'}.`,
   marks: 'O que marcou',
-  rating: (n: number) => `Nota ${ratingText(n)}`,
+  rating: 'Nota',
   night: (day: string) => `Numa Sessão em ${weekdayDate(day)}`,
   /** Neither a Nota nor a Sessão: a Já visto alone. */
   seen: 'Viu, sem nota',
@@ -1153,16 +1153,19 @@ export function WatchedScreen({
 
 /** Her Nota and each Sessão night; a bare Já visto says so. */
 function Marks({ mark }: { mark: WatchedMarkPage }) {
-  const lines = [
-    ...(mark.rating === null ? [] : [WATCHED_PAGE.rating(mark.rating)]),
-    ...mark.nights.map(WATCHED_PAGE.night),
-  ]
+  const nights = mark.nights.map(WATCHED_PAGE.night)
+  const bare = mark.rating === null && nights.length === 0
   return (
     <ul
       aria-label={WATCHED_PAGE.marks}
       className="flex flex-col gap-1 font-ui text-body-m text-fg tabular-nums"
     >
-      {(lines.length === 0 ? [WATCHED_PAGE.seen] : lines).map((line) => (
+      {mark.rating !== null && (
+        <li className="flex items-center gap-1">
+          {WATCHED_PAGE.rating} <Stars rating={mark.rating} />
+        </li>
+      )}
+      {(bare ? [WATCHED_PAGE.seen] : nights).map((line) => (
         <li key={line}>{line}</li>
       ))}
     </ul>
@@ -1477,7 +1480,7 @@ function BlankTape({ title }: { title: string }) {
 }
 
 /** The Nota each file gave the film (#932), who first (#1421): "Você
- * deu 6 · da planilha", "Você" for the viewer and the others by name, and
+ * deu 3 estrelas · da planilha", "Você" for the viewer and the others by name, and
  * a CSV's file name after it, quieter. */
 function Ratings({
   item,

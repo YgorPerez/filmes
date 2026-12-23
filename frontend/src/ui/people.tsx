@@ -113,7 +113,7 @@ import type {
 } from '@filmes/engine'
 import { FoldRow, LinkList, LinkRow } from './ds/fold-row'
 import { FavoritePosters } from './favorite-posters'
-import { ratingFromFive } from './ds/nota'
+import { meanStarsLabel } from '@filmes/finder/stars'
 import { TargetField, type Target } from './film-lookup'
 import { useHydrated } from '@tanstack/react-router'
 import type { PushSettingsView } from '#/platform/push'
@@ -122,7 +122,7 @@ import { ShowProgress } from './stale-sessions'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
 import { TAB_LANDINGS, YOU_BACK, shortDate, weekdayDate } from './dates'
-import { RatingScale } from './rating-scale'
+import { StarScale, Stars } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { StrengthMark } from './ds/film-header'
@@ -819,9 +819,6 @@ const KEEPERS = {
   busy: 'Tirando…',
 } as const
 
-/** A Nota or a mean of 0,5 to 5, on the scale of 1 to 10, with one
- * decimal at most: "8,5". */
-
 const films = (n: number) =>
   n === 1 ? '1 filme' : `${n.toLocaleString('pt-BR')} filmes`
 
@@ -831,7 +828,7 @@ const TASTE_ANALYSIS = {
   /** What the slip holds and the median it measures from. */
   lead: (own: boolean, name: string, median: number, ratings: number) => {
     const who = own ? 'você dá' : `${name} dá`
-    return `Gêneros, diretores, atores e décadas a que ${who} nota acima da própria mediana (${ratingFromFive(median)}), nas ${ratings.toLocaleString('pt-BR')} Notas.`
+    return `Gêneros, diretores, atores e décadas a que ${who} nota acima da própria mediana (${meanStarsLabel(median * 2)}), nas ${ratings.toLocaleString('pt-BR')} Notas.`
   },
   empty:
     'Nenhum gênero, diretor, ator ou década passa da mediana em dois filmes ou mais.',
@@ -844,12 +841,11 @@ const TASTE_ANALYSIS = {
   decade: (year: string) => `Anos ${year}`,
   /** The fold of the items past the first five (#1364). */
   seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
-  /** An item's fold: "Drama · média 9 em 3 filmes". */
+  /** An item's fold: "Drama · média 4,5 de 5 estrelas em 3 filmes". */
   item: (label: string, mean: number, count: number) =>
-    `${label} · média ${ratingFromFive(mean)} em ${films(count)}`,
+    `${label} · média ${meanStarsLabel(mean * 2)} em ${films(count)}`,
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
-  rating: (rating: number) => `nota ${ratingFromFive(rating)}`,
   /** Under the list, the films an item has beyond the ones shown. */
   more: (n: number) => `e mais ${films(n)}`,
 }
@@ -1185,7 +1181,7 @@ function TasteFold({
         {item.films.map((film) => (
           <Item key={film.filmId}>
             <span>{copy.film(film.title ?? film.filmId, film.year)}</span>
-            <Meta parts={[copy.rating(film.rating)]} />
+            <Stars rating={film.rating * 2} className="text-meta text-ink-2" />
           </Item>
         ))}
       </ul>
@@ -2154,11 +2150,11 @@ function NotesList({
               <FilmTitle title={title} />
               <Meta
                 parts={[
-                  PERSON.ratingText(r.rating),
+                  <Stars key="nota" rating={r.rating * 2} />,
                   shortDate(r.date),
                   (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
                     ? 'Nota calculada pelos episódios'
-                    : PERSON.ratingSource(r.rating, r.source, page.name),
+                    : PERSON.ratingSource(r.source, page.name),
                 ]}
               />
             </Item>
@@ -2828,11 +2824,13 @@ function Seen({ slug, page }: Part) {
             </AppLink>
             <Meta
               parts={[
-                s.rating === null ? null : PERSON.ratingText(s.rating),
+                s.rating === null ? null : (
+                  <Stars key="nota" rating={s.rating * 2} />
+                ),
                 ...dates(s),
                 s.rating === null
                   ? PERSON.sourceText(s.source)
-                  : PERSON.ratingSource(s.rating, s.source),
+                  : PERSON.ratingSource(s.source),
               ]}
             />
           </EditableItem>
@@ -2847,7 +2845,7 @@ function Seen({ slug, page }: Part) {
             problem={refused}
           >
             <TargetField name="filme" label={PERSON.film} scope="films" />
-            <RatingScale
+            <StarScale
               name="nota"
               formValue={(n) => `${n}/10`}
               none={PERSON.noRating}
@@ -3406,7 +3404,7 @@ function SeenFields({ s }: { s: SeenItem }) {
         <span>{s.title}</span>
         <span className="text-meta text-ink-2">{PERSON.edit.filmFixed}</span>
       </p>
-      <RatingScale
+      <StarScale
         name="nota"
         formValue={(n) => `${n}/10`}
         defaultValue={s.rating === null ? null : Math.round(s.rating * 2)}

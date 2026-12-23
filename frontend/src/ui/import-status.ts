@@ -9,6 +9,7 @@ import type {
 import type { SourceFilms } from '@filmes/engine'
 import { shortDate } from './dates'
 import type { GuestImportRefusal, JoinCodeRefusal } from '#/content/paths'
+import { starsAmount } from '@filmes/finder/stars'
 import { ratingText } from './ds/nota'
 import { openStorage } from './billboard-marks'
 
@@ -553,10 +554,10 @@ export const QUEUE = {
         ? 'Conta no seu gosto quando você resolver.'
         : `Conta no seu gosto e no de ${names(people)} quando você resolver.`
       : `Conta no gosto de ${names(people)} quando você resolver.`,
-  /** The Nota the file gave, who first (#1421): "Você deu 6 · da
-   * planilha", "Quim deu 7 · do Letterboxd", "· da Netflix". */
+  /** The Nota the file gave, who first (#1421): "Você deu 3 estrelas · da
+   * planilha", "Quim deu 3,5 estrelas · do Letterboxd", "· da Netflix". */
   rating: (rating: number, source: string, who: string) =>
-    `${who} deu ${rating} · ${source.startsWith(CSV) ? 'da planilha' : source === 'Netflix' ? 'da Netflix' : `do ${source}`}`,
+    `${who} deu ${starsAmount(rating)} · ${source.startsWith(CSV) ? 'da planilha' : source === 'Netflix' ? 'da Netflix' : `do ${source}`}`,
   /** The file a CSV's Nota came from, after the line, if any. */
   ratingFile: (source: string) =>
     source.startsWith(CSV) ? source.slice(CSV.length) : null,

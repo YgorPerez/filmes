@@ -82,6 +82,7 @@ function FeedCard({ item, nav }: { item: FeedItemView; nav: SocialNav }) {
         <PersonLine nav={nav} person={item.person} words={feedHeadline(item)} />
       }
       title={itemTitle(item)}
+      rating={watch?.rating}
       details={[feedDetails(item), counted].filter(Boolean).join(' · ')}
       text={
         watch?.text ?? (item.kind === 'list' ? item.list.description : null)
@@ -134,6 +135,7 @@ function WriteupCard({
         ) : undefined
       }
       title={titled(watch)}
+      rating={watch.rating}
       details={writeupDetails(writeup)}
       text={watch.text}
       spoiler={watch.spoiler}

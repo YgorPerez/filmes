@@ -1,3 +1,4 @@
+import { Stars } from './ds/star-scale'
 import type { HistoryDay, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import {
@@ -78,12 +79,10 @@ export function HistoryDayScreen({
                 </span>
               )}
               {watch.rating !== null && (
-                <span
-                  aria-label={FEED.ratingLabel(watch.rating)}
-                  className="text-caption text-fg-2 tabular-nums"
-                >
-                  {FEED.rating(watch.rating)}
-                </span>
+                <Stars
+                  rating={watch.rating}
+                  className="text-caption text-fg-2"
+                />
               )}
             </li>
           ))}
