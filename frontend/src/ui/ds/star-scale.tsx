@@ -303,6 +303,25 @@ function Ends({ centred }: { centred?: boolean }) {
   )
 }
 
+/** The choice of no Nota, on the same field as the stars. */
+function None({
+  name,
+  checked,
+  children,
+}: {
+  name: string
+  checked: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className="flex pt-1">
+      <Option type="radio" name={name} value="" defaultChecked={checked}>
+        {children}
+      </Option>
+    </div>
+  )
+}
+
 export function StarScale(props: StarScaleProps) {
   const id = useId()
   const {
@@ -350,16 +369,9 @@ export function StarScale(props: StarScaleProps) {
       />
       {ends && <Ends centred={centred} />}
       {props.none !== undefined && (
-        <div className="flex pt-1">
-          <Option
-            type="radio"
-            name={props.name}
-            value=""
-            defaultChecked={props.defaultValue == null}
-          >
-            {props.none}
-          </Option>
-        </div>
+        <None name={props.name} checked={props.defaultValue == null}>
+          {props.none}
+        </None>
       )}
     </fieldset>
   )

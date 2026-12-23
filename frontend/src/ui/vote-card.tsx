@@ -185,6 +185,25 @@ type CardTextProps = {
   reason: string | null
 }
 
+/** The ClassInd badge (#573) and the public facts; her own Nota prevista
+ * has its line under them: the facts line stays short and never wraps into
+ * a dot (rounds 2 to 5 of #420). Each fact stays whole. */
+function CardFacts({ film }: Pick<CardTextProps, 'film'>) {
+  return (
+    <div className="flex items-center gap-sm">
+      {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
+      <p className="text-caption text-fg tabular-nums">
+        {cardFacts(film).map((fact, i) => (
+          <Fragment key={fact}>
+            {i > 0 && ' · '}
+            <span className="whitespace-nowrap">{fact}</span>
+          </Fragment>
+        ))}
+      </p>
+    </div>
+  )
+}
+
 /** The card's words over the poster's foot: NOVO, the title, the original
  * title, the ClassInd badge, the public facts, her own Nota prevista, and
  * what the film is about and why it is here: the synopsis's first
@@ -217,21 +236,7 @@ function CardText({
         titleClassName="line-clamp-3 min-w-0 text-display font-stretch-condensed text-balance outline-none"
         originalClassName="truncate text-fg-2"
       />
-      {/* The ClassInd badge (#573) and the public facts, then her own
-          Nota prevista on its line: the facts line stays short and never
-          wraps into a dot (rounds 2 to 5 of #420). Each fact stays
-          whole. */}
-      <div className="flex items-center gap-sm">
-        {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
-        <p className="text-caption text-fg tabular-nums">
-          {cardFacts(film).map((fact, i) => (
-            <Fragment key={fact}>
-              {i > 0 && ' · '}
-              <span className="whitespace-nowrap">{fact}</span>
-            </Fragment>
-          ))}
-        </p>
-      </div>
+      <CardFacts film={film} />
       {prediction !== null && (
         <p className="text-caption">
           <Stars rating={prediction} predicted forYou />

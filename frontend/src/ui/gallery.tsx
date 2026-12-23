@@ -368,15 +368,7 @@ const listOf = (
   group: 'genres' | 'decades',
 ) => withAny(search, group, listChoices(options, search, group))
 
-function GalleryQuickFilters({
-  options,
-  search,
-  go,
-  hrefOf,
-  marks = true,
-  openFacet,
-  everyFacet = false,
-}: {
+type QuickFiltersProps = {
   options: GalleryView['options']
   search: GallerySearch
   /** Goes to the Galeria of `next` without loading the page again. */
@@ -389,7 +381,17 @@ function GalleryQuickFilters({
   /** Every list chip opens its screen there, not Gênero's alone: Filtros'
    * Rápidos (#2969). */
   everyFacet?: boolean
-}) {
+}
+
+function GalleryQuickFilters({
+  options,
+  search,
+  go,
+  hrefOf,
+  marks = true,
+  openFacet,
+  everyFacet = false,
+}: QuickFiltersProps) {
   const place = { go, hrefOf }
   const screenOf = (facet: string) =>
     everyFacet ? () => openFacet(facet) : undefined

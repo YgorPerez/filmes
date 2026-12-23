@@ -278,6 +278,19 @@ function HeroWords({ title, film }: { title: string; film: HomeFilm }) {
   )
 }
 
+type FinderHeroProps = {
+  /** The row it leads: Para você, or the group's. */
+  title: string
+  film: HomeFilm
+  href: string
+  frame?: Frame
+  list?: ListTitle
+  primary?: boolean
+  reload?: boolean
+  /** For a story: the device as given, never the browser's. */
+  trailerDevice?: TrailerDevice
+}
+
 /** The large recommendation: the film's picture with its words, Assistir and
  * Minha lista inside it. */
 export function FinderHero({
@@ -289,18 +302,7 @@ export function FinderHero({
   primary,
   reload,
   trailerDevice,
-}: {
-  /** The row it leads: Para você, or the group's. */
-  title: string
-  film: HomeFilm
-  href: string
-  frame?: Frame
-  list?: ListTitle
-  primary?: boolean
-  reload?: boolean
-  /** For a story: the device as given, never the browser's. */
-  trailerDevice?: TrailerDevice
-}) {
+}: FinderHeroProps) {
   const start = useTrailerStart(film, trailerDevice)
   const [asked, ask] = useState(false)
   return (
