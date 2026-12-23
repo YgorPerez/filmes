@@ -196,7 +196,7 @@ export default defineConfig({
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?|\/routes\/trakt\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -239,10 +239,10 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The sign-up step and the deletion page it links to (#2925).
+                // The sign-up step, the deletion page it links to (#2925) and the Google confirmation that page leads to (#3203).
                 {
                   name: 'consent-pages',
-                  test: /\/(?:routes\/aceite\/(?:index|excluir-conta)\.tsx\?|ui\/consent-step\.tsx$|content\/consent\.ts$)/,
+                  test: /\/(?:routes\/(?:aceite\/(?:index|excluir-conta)|confirmar)\.tsx\?|ui\/(?:consent-step|google-wait)\.tsx$|content\/(?:consent|google-wait)\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -354,7 +354,7 @@ export default defineConfig({
                 // (#2928): read only once something failed or she pressed the button.
                 {
                   name: 'failure-reports',
-                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/web-failure-report\.ts$/,
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/(?:web-failure-report|error-facts)\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
