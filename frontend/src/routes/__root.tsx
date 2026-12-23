@@ -36,12 +36,17 @@ const AppShell = lazy(async () => ({
 
 /** Sends the Relatórios de falha (#2924). It loads only once something
  * failed: it shares a chunk with the player, which no other page needs. */
-const sendFailure: FailureReceiver = (failure, watchers) => {
-  void import('@filmes/finder/web-failure-report').then(
-    (reports) =>
-      reports.siteFailures(import.meta.env.FINDER_VERSION)(failure, watchers),
-    () => undefined,
+const siteReports = async () =>
+  (await import('@filmes/finder/web-failure-report')).siteFailures(
+    import.meta.env.FINDER_VERSION,
   )
+const failures: FailureReceiver = {
+  leaves: async (watchers) => (await siteReports()).leaves(watchers),
+  send: (...said) =>
+    void siteReports().then(
+      (reports) => reports.send(...said),
+      () => undefined,
+    ),
 }
 
 /** What every route reads from the router's context. */
@@ -134,7 +139,7 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
-  useEffect(() => receiveFailures(sendFailure), [])
+  useEffect(() => receiveFailures(failures), [])
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html

@@ -1,4 +1,4 @@
-import type { Failure } from './failure-report.ts'
+import type { FailureReceiver } from './failure-report.ts'
 import { browserContext } from './playback-outcome.ts'
 
 // The site's Relatórios de falha on their way out (#2924). The server is asked first whether one may leave, only
@@ -56,12 +56,16 @@ export function browserOf(agent: string, brave = false) {
   }
 }
 
-async function send(report: { watchers: readonly string[]; report: object }) {
+async function leaves(watchers: readonly string[]) {
   // On a Casa's browser, whose switch counts is who was watching.
-  const who = new URLSearchParams(report.watchers.map((w) => ['quem', w]))
+  const who = new URLSearchParams(watchers.map((w) => ['quem', w]))
   const asked = await fetch(`${ADDRESS}?${who}`)
   const { automatic } = (await asked.json()) as { automatic?: unknown }
-  if (automatic !== true) return
+  return automatic === true
+}
+
+async function send(report: { watchers: readonly string[]; report: object }) {
+  if (!(await leaves(report.watchers))) return
   await fetch(ADDRESS, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -73,8 +77,9 @@ async function send(report: { watchers: readonly string[]; report: object }) {
 
 /** Sends the failures of this page, which runs `version` of the site. One
  * that does not arrive is lost in silence. */
-export const siteFailures =
-  (version: string) => (failure: Failure, watchers: readonly string[]) => {
+export const siteFailures = (version: string): FailureReceiver => ({
+  leaves,
+  send: (failure, watchers) => {
     const context = browserContext()
     void send({
       watchers,
@@ -89,4 +94,5 @@ export const siteFailures =
         },
       },
     }).catch(() => undefined)
-  }
+  },
+})
