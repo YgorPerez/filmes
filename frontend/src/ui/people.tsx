@@ -94,7 +94,6 @@ import { Breakable } from './ds/avatar'
 import { RowArrow } from './ds/row-arrow'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
-import { Poster } from './ds/poster'
 import { VirtualGrid } from './ds/virtual-grid'
 import { useSearchCovers } from './film-search'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -136,7 +135,7 @@ import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { StrengthMark } from './ds/film-header'
-import { FilmTitle } from './ds/film-cover'
+import { FilmCover, FilmTitle } from './ds/film-cover'
 import { importActionSubmit } from '#/content/operations'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
@@ -1658,11 +1657,12 @@ function NoteRow({
   const title = item?.title ?? r.title ?? r.filmId
   return (
     <>
-      <Poster
-        src={poster}
+      <FilmCover
+        small
+        poster={poster ?? null}
         title={title}
         sizes="48px"
-        className="w-12 shrink-0 rounded-sm"
+        className="w-12 shrink-0"
       />
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-sm">
         {/* Both actions together go under the words on a phone. */}

@@ -206,7 +206,7 @@ export async function listsView(
 
 /** The posters a Lista's card shows (#2986): of its first films, by film.
  * Without them the card writes the titles. */
-export async function listCovers(
+async function listCovers(
   engine: Engine,
   lists: readonly Pick<FilmListJson, 'items'>[],
 ): Promise<Record<string, string | null>> {
