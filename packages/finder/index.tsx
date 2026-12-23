@@ -131,7 +131,7 @@ function Finder({ children }: { children: ReactNode }) {
         <InvitationScreen
           key={invitation.start}
           initial={invitation.start}
-          origin={device.origin}
+          browse={(path) => device.call('navegador', JSON.stringify({ path }))}
           send={(data) =>
             device
               .call('convite', JSON.stringify(data))

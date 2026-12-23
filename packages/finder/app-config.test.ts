@@ -18,6 +18,7 @@ import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
 import { LINK_HOST } from './app-links.ts'
+import { readInvitation } from './invitation.ts'
 import { linkPlace } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
@@ -315,6 +316,25 @@ await test("a link to the site's film, série, name, Sessão and Explorar opens 
     assert.ok(verified(link), link)
     assert.ok(linkPlace(link), link)
   }
+})
+
+await test('the QRs the app opens are verified links, and the ones the site confirms are not (#3038)', () => {
+  const site = 'https://finder.temestudo.cloud'
+  const session = '/participar?sessao=noite&chave=' + 'a'.repeat(43)
+  assert.ok(verified(site + session))
+  assert.equal(readInvitation(site + session, site), session)
+  assert.ok(verified(site + '/controle?codigo=JKLMNPQR'))
+  assert.deepEqual(linkPlace(site + '/controle?codigo=JKLMNPQR'), {
+    page: 'control',
+    code: 'JKLMNPQR',
+  })
+  for (const path of [
+    '/tv?codigo=ABCDEFGH',
+    '/casas/casa-moreira?aparelho=3f2a9c0d1e4b5a68&aprovar=ADM-0123ABCDEF#tvs',
+    // The guest's steps on the site stay in the browser she is in.
+    '/participar/votar?sessao=noite&chave=' + 'a'.repeat(43),
+  ])
+    assert.ok(!verified(site + path), path)
 })
 
 await test("the site keeps the pages the app has no route for, and its old name's redirect", () => {

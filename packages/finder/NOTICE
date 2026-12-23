@@ -19,6 +19,11 @@ the audio the device cannot decode (AC3, E-AC3, DTS, TrueHD).
 Copyright The Jellyfin Project, The Android Open Source Project and the FFmpeg
 developers. Source: https://github.com/jellyfin/jellyfin-androidx-media
 
+Google code scanner, play-services-code-scanner 16.1.0, with the ML Kit and
+Google Play services client libraries it brings. Not free software: they come
+under the ML Kit Terms of Service and the Android Software Development Kit
+License. https://developers.google.com/ml-kit/terms
+
 React, React Native TV and Hermes (MIT)
 MIT License
 

@@ -7,6 +7,8 @@ export const YOU_ROWS = [
   { id: 'lists', label: 'Listas' },
   { id: 'stats', label: 'Estatísticas' },
   { id: 'household', label: 'Casa' },
+  /** The phone's: the site and the TV read no QR (#3038). */
+  { id: 'scan', label: 'Ler QR' },
   /** The app's: the site keeps nothing on the device. */
   { id: 'downloads', label: 'Downloads' },
   { id: 'settings', label: 'Ajustes' },
