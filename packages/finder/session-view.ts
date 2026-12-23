@@ -266,6 +266,9 @@ export type SessionView = {
   kind?: 'show'
   /** No Feedback yet. */
   open: boolean
+  /** Only Como foi told it, a Presente at a time: Contar como foi is still
+   * to come. */
+  partial?: true
   members: SessionMember[]
   /** The request as the Cartaz's label says it: "Iara e Teo · até 1h40 ·
    * leve". */
@@ -356,16 +359,6 @@ export const inviteWords = (invite: SessionInvite, qr: boolean) => {
     ? 'Leia o QR com o celular ou ' + where
     : where[0]!.toUpperCase() + where.slice(1)
 }
-
-/** What tells one open Sessão from another in the list: who is in it, and
- * the film once Hoje é este is confirmed. */
-export const sessionLine = ({
-  people = [],
-  filmTitle,
-}: {
-  people?: readonly string[]
-  filmTitle?: string
-}) => [joinNames(people), filmTitle].filter(Boolean).join(' · ')
 
 /** Whether the film's night is over, so telling how it went comes before
  * opening the film: the Sessão was told, or is from a day before `today`
@@ -618,6 +611,8 @@ export type RequestChange = {
   session: string
   version: number
   guide: Record<string, string[]>
+  /** `guide` is the whole request: what it leaves out is taken off (#2980). */
+  whole?: true
   request?: string
   preset?: string
 }

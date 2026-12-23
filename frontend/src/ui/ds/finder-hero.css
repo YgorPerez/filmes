@@ -15,4 +15,17 @@
       transparent 100%
     );
   }
+
+  /* A picture beside the words (`HeroArt aside`): its left edge melts into
+   * the room, and at most a fifth of it shows under them. */
+  @media (width >= 600px) {
+    .hero-aside {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        rgb(0 0 0 / 0.2) 20%,
+        #000 75%
+      );
+    }
+  }
 }

@@ -87,7 +87,6 @@ import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
   Meta,
-  OwnerTag,
   Alert as ProgramsAlert,
   Item,
   Items,
@@ -95,6 +94,7 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
+import { OwnerTag } from './owner-tag'
 import type { HouseholdListSection, HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'

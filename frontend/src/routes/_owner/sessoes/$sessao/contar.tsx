@@ -6,9 +6,9 @@ import {
 import {
   readFeedbackCorrection,
   readFeedbackPage,
+  readToldSession,
   withCorrection,
 } from '#/content/sessions'
-import { readSessions, toldSession } from '#/content/sessions'
 import { FeedbackScreen } from '#/ui/operations'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/contar')({
@@ -47,7 +47,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/contar')({
     // No open Session by that id: a told one says what they saw (#272).
     const told =
       form.page === 'unknown'
-        ? toldSession(await readSessions({ data: false }), params.sessao)
+        ? await readToldSession({ data: params.sessao })
         : undefined
     return { ...form, told }
   },

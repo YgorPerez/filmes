@@ -120,8 +120,6 @@ function ProfileRoute() {
         <FollowerProfile page={page} />
       </PublicShell>
     )
-  const { profile } = page
-  const own = viewer === profile.handle
   const posted = () => {
     void queryClient.invalidateQueries({ queryKey: query.queryKey })
     return false
@@ -129,45 +127,57 @@ function ProfileRoute() {
   return (
     <PublicShell owner={owner} handle={handle}>
       <PostAnswers onAnswer={posted}>
-        <ProfileScreen
-          profile={profile}
-          avatar={page.avatar}
-          own={own}
-          back={back}
-          latest={
-            <Latest
-              handle={profile.handle}
-              today={page.today}
-              own={own}
-              off={own && profile.showHistory === false}
-            />
-          }
-          favorites={
-            own ? (
-              <OwnFavorites
-                handle={profile.handle}
-                favorites={page.favorites}
-              />
-            ) : (
-              <ProfileFavorites favorites={page.favorites} />
-            )
-          }
-          lists={ownedLists(page, viewer)}
-          follow={
-            owner &&
-            !own && <ProfileFollow name={owner.name} profile={profile} />
-          }
-          notice={
-            <ProfileNotices
-              search={search}
-              hidden={profile.hidden}
-              forAdmin={!own}
-            />
-          }
-          menu={owner && !own && <ProfileMenu profile={profile} />}
-        />
+        <OpenProfile page={page} back={back} />
       </PostAnswers>
     </PublicShell>
+  )
+}
+
+/** The Perfil as its Dona or whoever visits sees it, with what each may do. */
+function OpenProfile({
+  page,
+  back,
+}: {
+  page: ProfileView
+  back: ReturnType<typeof useProfileBack>
+}) {
+  const { owner } = Route.useRouteContext()
+  const search = Route.useSearch()
+  const { profile } = page
+  const own = owner?.person === profile.handle
+  const other = own ? undefined : owner
+  return (
+    <ProfileScreen
+      profile={profile}
+      avatar={page.avatar}
+      own={own}
+      back={back}
+      latest={
+        <Latest
+          handle={profile.handle}
+          today={page.today}
+          own={own}
+          off={own && profile.showHistory === false}
+        />
+      }
+      favorites={
+        own ? (
+          <OwnFavorites handle={profile.handle} favorites={page.favorites} />
+        ) : (
+          <ProfileFavorites favorites={page.favorites} />
+        )
+      }
+      lists={ownedLists(page, owner?.person)}
+      follow={other && <ProfileFollow name={other.name} profile={profile} />}
+      notice={
+        <ProfileNotices
+          search={search}
+          hidden={profile.hidden}
+          forAdmin={!own}
+        />
+      }
+      menu={other && <ProfileMenu profile={profile} />}
+    />
   )
 }
 

@@ -74,7 +74,6 @@ import {
   COMPATIBILITY,
 } from './account-labels'
 import {
-  OwnerTag,
   Alert,
   Disclosure,
   Meta,
@@ -91,6 +90,7 @@ import {
   useRefusedInPlace,
   Section,
 } from './person-parts'
+import { OwnerTag } from './owner-tag'
 import { FavoritesEditor } from './favorites-editor'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import { RowArrow, Breakable } from './ds/avatar'

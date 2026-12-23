@@ -46,7 +46,6 @@ import {
   ProfileSearch,
 } from './feed'
 import { SkeletonText } from './ds/skeleton'
-import type { ScreenBack } from './ds/screen-back-link'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
@@ -1132,7 +1131,7 @@ const FRIENDS_BACK = { href: '/amigos', label: TAB_LANDINGS.friends.title }
 export function useProfileBack(
   handle: string,
   viewer: string | null | undefined,
-): ScreenBack | undefined {
+) {
   const back = useBack(viewer === handle ? YOU_BACK : FRIENDS_BACK)
   return viewer ? back : undefined
 }

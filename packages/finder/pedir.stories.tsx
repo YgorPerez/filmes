@@ -1,4 +1,5 @@
 import { AskScreen } from './ask-screen'
+import { find, press, type Play } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { storySessions } from './story-sessions'
@@ -45,24 +46,6 @@ function Pedir({
     </ScreenFrame>
   )
 }
-
-type Play = { userEvent: { click: (element: Element) => Promise<void> } }
-
-/** The first of `selector` that says `words`, once it is there: Mais ajustes
- * is a Modal, drawn outside the canvas. */
-async function find(selector: string, words: string) {
-  for (let i = 0; i < 60; i++) {
-    const found = [...document.querySelectorAll(selector)].find(
-      (node) => (node.getAttribute('aria-label') ?? node.textContent) === words,
-    )
-    if (found) return found
-    await new Promise(requestAnimationFrame)
-  }
-  throw new Error('No ' + words)
-}
-
-const press = (userEvent: Play['userEvent']) => async (words: string) =>
-  userEvent.click(await find('[role=button]', words))
 
 /** Someone else, a Clima and a time, with no page change before Recomendar
  * (#2956). */

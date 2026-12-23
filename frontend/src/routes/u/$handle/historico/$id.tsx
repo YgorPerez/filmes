@@ -45,10 +45,12 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
   loader: async ({ params, context, deps, location }) => {
     if (params.id === WHOLE) {
       const own = context.owner?.person === params.handle
-      const asFollower = own && followerIn(location.search)
-      if (own && !asFollower) throw redirect({ href: HISTORY_PATH })
-      if (!(await loadProfile(context.queryClient, params.handle, asFollower)))
-        throw notFound()
+      await loadWhole(
+        context.queryClient,
+        params.handle,
+        own,
+        own && followerIn(location.search),
+      )
       return { page: null, reactions: null, meta: [] }
     }
     const page = await readHistoryWatchPage({
@@ -75,6 +77,17 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
   pendingComponent: EntryPending,
   component: EntryRoute,
 })
+
+/** The Perfil under its whole Diário; her own, unless read as a follower, is on `/diario`. */
+async function loadWhole(
+  queryClient: Parameters<typeof loadProfile>[0],
+  handle: string,
+  own: boolean,
+  asFollower: boolean,
+) {
+  if (own && !asFollower) throw redirect({ href: HISTORY_PATH })
+  if (!(await loadProfile(queryClient, handle, asFollower))) throw notFound()
+}
 
 /** The pt-BR 404, in the frame of whoever looks. */
 function EntryNotFound() {

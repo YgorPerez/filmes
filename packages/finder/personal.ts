@@ -13,6 +13,7 @@ import {
 import { NO_LISTS } from './list-card.ts'
 import { plural } from './personal-words.ts'
 import { shownSessions } from './home-sessions.ts'
+import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
@@ -44,10 +45,8 @@ export type SessionListed = {
   active?: string[]
   told?: boolean
   film?: string
-  /** Who is in an open Sessão, by name (#2822). */
-  people?: string[]
-  /** An open Sessão's film, once Hoje é este is confirmed. */
-  filmTitle?: string
+  /** How the list draws it (#2981). */
+  row: SessionRow
 }
 
 type SessionAction =

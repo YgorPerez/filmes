@@ -260,7 +260,8 @@ import { appTitle, appTitleAction, askedOf, writeSeen } from './app-title'
 import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
-import { editBillboard, deviceCriteria } from './billboard-actions'
+import { editBillboard } from './billboard-actions'
+import { deviceCriteria } from './device-request'
 import type { SessionPerson } from './session-item'
 import {
   deviceSessionRead,

@@ -375,18 +375,11 @@ describe('setup-guide', () => {
       covers: async (films: readonly string[]) =>
         Object.fromEntries(films.map((id) => [id, `/${id}.jpg`])),
       reactions: async () => [
-        {
-          person: 'teo',
-          predicted: null,
-          rating: '8,5',
-          reaction: null,
-          comment: null,
-        },
+        { person: 'teo', rating: 8, report: null, comment: null },
         {
           person: 'bruno',
-          predicted: '7,1',
           rating: null,
-          reaction: 'liked' as const,
+          report: 'liked' as const,
           comment: null,
         },
       ],
@@ -427,7 +420,7 @@ describe('setup-guide', () => {
         film: { title: 'O Farol de Areia', poster: '/tt1.jpg' },
         people: [
           { person: 'bruno', name: 'Você', level: 'liked' },
-          { person: 'teo', name: 'teo', rating: 8.5 },
+          { person: 'teo', name: 'teo', rating: 8 },
         ],
       })
     })
