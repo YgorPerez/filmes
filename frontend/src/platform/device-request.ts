@@ -240,7 +240,7 @@ export async function adjustRequest(
     engine,
     model,
     body,
-    whole ? current.request ?? undefined : undefined,
+    whole ? (current.request ?? undefined) : undefined,
   )
   if (!changes) return invalid()
   // A 200: the app's native side drops the body of a 400 (#2956).

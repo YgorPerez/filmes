@@ -24,6 +24,7 @@ import {
   recommendSession,
   recordFeedback,
   sessionRedoRequest,
+  sessionRequestEditDraft,
 } from '@filmes/engine'
 import {
   type Browser,
@@ -67,8 +68,8 @@ test.beforeAll(() => roomForOpenSessions(200))
 /** Opens a new Session from the form (`recommendNew`). */
 const ask = recommendNew
 
-/** The Clima's place: Pedir filme's question, or the edit's step. */
-const CLIMA = ':is(#pedir-clima, #passo-clima)'
+/** The Clima's place on Pedir filme and Editar o pedido. */
+const CLIMA = '#pedir-clima'
 
 /** A Clima that puxa (#1480): the chip has three states
  * (#1580), and its puxa is the form's hidden `climas` box. */
@@ -2373,27 +2374,109 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
   (await openAsBruno(request)).session.id
 
-/** The edit form, reached from the Session page's ⋯ menu ("Editar
- * pedido", #548, #1509), filled with what Session `id` asked: Pedir
- * filme's first step (#1504), then its summary (#1481). */
+/** The edit form of Session `id`, by its address, on the page and answering. */
 async function editForm(page: Page, id: string) {
-  await page.goto(`/sessoes/${id}`)
-  await openSessionMenu(page)
-  await page.getByRole('link', { name: 'Editar pedido' }).click()
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
-  await expect(
-    page.getByRole('heading', { name: 'Quem vai assistir?' }),
-  ).toBeVisible()
-  await toStep(page, 'resumo')
+  await page.goto(`/sessoes/${id}/pedido`)
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
-  await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
-    'algo bom',
-  )
-  await expect(
-    form.getByRole('button', { name: /^Tempo: até 2h30\. Mudar$/u }),
-  ).toBeVisible()
+  await reactHydrated(form)
   return form
 }
+
+/** The Session redone by an edit. */
+const redone = (id: string) =>
+  new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?(&desde=\\d+)?$`)
+
+/** What the current version of Session `id` asks, but the size, which is
+ * how many films came. */
+async function requestAsked(id: string) {
+  const { count: _count, ...asked } = await engineRun((engine) =>
+    engine.run(sessionRequestEditDraft(id)),
+  )
+  return asked
+}
+
+test('Editar o pedido saved with no change keeps every value (#2980)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const id = await openIdAsBruno({
+    attendees: ['bruno', 'iara'],
+    count: 3,
+    request: 'algo bom',
+    moods: ['leve'],
+    onlyMoods: ['leve'],
+    noMoods: ['tenso'],
+    similar: ['tt9000101'],
+    withPeople: ['Q9000001'],
+    maxDuration: 155,
+    minDuration: 30,
+    child: 12,
+    since: 1950,
+    until: 2025,
+    triggers: ['morte de animal'],
+    unseen: false,
+    noSlow: true,
+    noSad: true,
+    minRating: 7,
+    minVotes: 1500,
+    seriesOrder: 'all',
+    onlyOurs: { services: [8, 119] },
+    panel: { era: 2, popularity: 4 },
+    filters: {
+      include: { genres: ['Comedy'], services: [8] },
+      exclude: { genres: ['Horror'], decades: [1960] },
+      offerTypes: ['subscription', 'rent'],
+      maxAgeRating: '14',
+    },
+  })
+  const before = await requestAsked(id)
+  expect(before).toMatchObject({
+    minRating: 7,
+    onlyOurs: { services: [8, 119] },
+  })
+  await loginAsBruno(page)
+  const form = await editForm(page, id)
+  await expect(form.getByText('Nada mudou ainda.')).toBeVisible()
+  await snap(page, info, 'sessao-editar-pedido-cheio')
+  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
+  await expect(page).toHaveURL(redone(id))
+  expect(await requestAsked(id)).toEqual(before)
+})
+
+test('on Editar o pedido another time is one tap and Salvar, and a refusal opens on its field (#2980)', async ({
+  page,
+}, info) => {
+  const id = await openIdAsBruno({
+    attendees: ['bruno', info.project.name === 'desktop' ? 'iara' : 'quim'],
+    count: 3,
+    maxDuration: 150,
+  })
+  const before = await requestAsked(id)
+  await loginAsBruno(page)
+  const form = await editForm(page, id)
+  const save = form.getByRole('button', { name: 'Salvar e refazer' })
+  const era = await toStep(page, 'genero')
+  await era.getByText('Ano exato', { exact: true }).click()
+  const since = era.getByLabel('Lançado desde', { exact: false })
+  const until = era.getByLabel('Lançado até', { exact: false })
+  await since.fill('1999')
+  await until.fill('1990')
+  await page.locator('#mais-ajustes > summary').click()
+  await expect(era).toBeHidden()
+  await save.click()
+  await expect(era.getByRole('alert')).toContainText('anos de quatro dígitos')
+  await expect(since).toBeFocused()
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
+  await snap(page, info, 'sessao-editar-pedido-recusa')
+  await since.fill('')
+  await until.fill('')
+
+  await form.getByRole('button', { name: '2h', exact: true }).click()
+  await expect(form.getByText('Entra: até 2h. Sai: até 2h30.')).toBeVisible()
+  await save.click()
+  await expect(page).toHaveURL(redone(id))
+  expect(await requestAsked(id)).toEqual({ ...before, maxDuration: 120 })
+})
 
 test('Editar o pedido counts the films that pass, fewer with a genre (#1640)', async ({
   page,
@@ -2401,10 +2484,7 @@ test('Editar o pedido counts the films that pass, fewer with a genre (#1640)', a
   test.skip(info.project.name !== 'desktop', 'one Session per project')
   const id = await openIdAsBruno({ attendees: ['bruno'], count: 3 })
   await loginAsBruno(page)
-  await page.goto(`/sessoes/${id}/pedido`)
-  await expect(
-    page.getByRole('heading', { name: 'Quem vai assistir?' }),
-  ).toBeVisible()
+  await editForm(page, id)
   const genero = await toStep(page, 'genero')
   const line = page.getByText(/^(\d[\d.]* filmes? passam?|Nenhum filme passa)/)
   const counted = async () => {
@@ -2428,21 +2508,13 @@ test('the Dono edits the request from the Session page and the Session is redone
   const id = await openIdAsBruno({ ...asked, request: 'algo bom' })
   await loginAsBruno(page)
   const form = await editForm(page, id)
-  await form.getByRole('textbox', { name: /^O pedido/u }).fill('algo curto')
+  const words = form.getByRole('textbox', { name: /^O pedido/u })
+  await expect(words).toHaveValue('algo bom')
+  await words.fill('algo curto')
   // 2h30 is a chip of the Tempo: "outra" opens the minutes (#1157).
   await maxDuration(page, '120')
-  // The kind is the Session's, on its step without a choice (#933).
-  await expect(
-    (await toStep(page, 'tipo')).getByText('para trocar, abra outra Sessão'),
-  ).toBeVisible()
-  await toStep(page, 'resumo')
-  // "Ano exato" is the Gênero e época step's (#1506, #1531); the Resumo
-  // folds the steps left untouched (#1593).
-  await expect(form.locator('details > summary')).toHaveText([
-    'Ano exato',
-    'Salvar como Programa',
-    /^Mais \d+ sem escolha$/u,
-  ])
+  // The kind is the Session's, without a choice (#933).
+  await expect(form.getByText('para trocar, abra outra Sessão')).toBeVisible()
   await snap(page, info, 'sessao-editar-pedido')
   await (
     await toStep(page, 'painel')
@@ -2450,7 +2522,6 @@ test('the Dono edits the request from the Session page and the Session is redone
     .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
     .fill('4')
   await snap(page, info, 'sessao-editar-pedido-painel')
-  // Nada lento is the Limites step's (#1481), with Salvar in its bar.
   await (
     await toStep(page, 'limites')
   )
@@ -2458,9 +2529,7 @@ test('the Dono edits the request from the Session page and the Session is redone
     .check()
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
-  await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?(&desde=\\d+)?$`),
-  )
+  await expect(page).toHaveURL(redone(id))
   await snap(page, info, 'sessao-editada')
   expect(await sessionFile(id)).toMatchObject({
     version: 2,
@@ -2564,8 +2633,6 @@ test('a new Session offers to continue today’s open one, which gets a new vers
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
-  // The edit opens on step 1 (#1504); the words are on its summary.
-  await toStep(page, 'resumo')
   await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
     'algo leve',
   )
@@ -2574,9 +2641,7 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   ).toBeChecked()
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
-  await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?(&desde=\\d+)?$`),
-  )
+  await expect(page).toHaveURL(redone(id))
   expect(await sessionFile(id)).toMatchObject({
     version: (before?.version ?? 0) + 1,
     request: 'algo leve',

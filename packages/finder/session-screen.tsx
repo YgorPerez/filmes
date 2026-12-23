@@ -616,6 +616,7 @@ function SessionBody({
           editor={view.editor}
           view={view}
           access={access}
+          tv={tv}
           again={again}
           details={(card) => (
             <CartazTitle

@@ -84,7 +84,6 @@ import {
   type ChildPerson,
   type YoungestChild,
   youngestPresent,
-  REQUEST_CHOICES,
   GROUP_PICK,
   withListsOf,
 } from './request-summary'
@@ -349,7 +348,7 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
         <span className="font-semibold">{form.kinds[chosen]}</span>
         <span className="text-caption text-fg-2">
           {' · '}
-          {REQUEST_CHOICES.kindFixed}
+          {SESSION_EDIT.kindFixed}
         </span>
       </p>
     )

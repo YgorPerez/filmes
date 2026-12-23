@@ -595,9 +595,7 @@ async function saveProgramAndBack(
     owner,
     programs,
   )
-  return refused === null
-    ? back('programa=salvo')
-    : back(`erro=${refused}`)
+  return refused === null ? back('programa=salvo') : back(`erro=${refused}`)
 }
 
 /** What the sentence `text` asks, as the form's fields: the Casa it

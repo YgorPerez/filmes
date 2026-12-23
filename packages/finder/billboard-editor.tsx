@@ -2,10 +2,7 @@ import { Checkbox } from './ui/checkbox'
 import { Toggle } from './ui/toggle'
 import { useRef, useState, type ReactNode } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Field } from './social-parts'
-import { ASK_FILM } from './ask-words'
-import { Guide } from './request-sheet'
-import { guideFields, type Picks } from './request-guide'
+import { RequestEditor } from './edit-request'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
 import type { SessionAccess } from './session-access'
@@ -23,6 +20,7 @@ type Props = {
   view: SessionView
   editor: NonNullable<SessionView['editor']>
   access: SessionAccess
+  tv: boolean
   again: () => Promise<void>
   details: (card: SessionCard) => ReactNode
 }
@@ -177,34 +175,6 @@ function Draft({
   )
 }
 
-function useRequestDraft() {
-  const [picks, pick] = useState<Picks>({})
-  const [words, write] = useState('')
-  const [preset, choose] = useState<string>()
-  const [adjusting, adjust] = useState(false)
-  const guide = guideFields(picks)
-  const changed = !!(Object.keys(guide).length || words.trim() || preset)
-  const reset = () => {
-    pick({})
-    write('')
-    choose(undefined)
-    adjust(false)
-  }
-  return {
-    picks,
-    pick,
-    words,
-    write,
-    preset,
-    choose,
-    adjusting,
-    adjust,
-    guide,
-    changed,
-    reset,
-  }
-}
-
 function hasMarks(pending: BillboardChange, editor: Props['editor']) {
   return (
     !!pending.bringBack?.length ||
@@ -218,7 +188,6 @@ function hasMarks(pending: BillboardChange, editor: Props['editor']) {
 }
 
 function useDraft({ view, editor, access, again }: Props) {
-  const request = useRequestDraft()
   const [visible, show] = useState(false)
   const [draft, change] = useState<BillboardChange>()
   const [status, set] = useState<'sending' | 'failed' | 'saved' | 'refresh'>()
@@ -229,28 +198,20 @@ function useDraft({ view, editor, access, again }: Props) {
     marks: {},
     moods: editor.moods,
   }
-  const dirty = request.changed || hasMarks(pending, editor)
+  const dirty = hasMarks(pending, editor)
+  const saved = async () => {
+    set('saved')
+    await again().catch(() => set('refresh'))
+  }
   const send = async () => {
     if (busy.current) return
     busy.current = true
     set('sending')
     try {
-      await access.edit(
-        request.adjusting
-          ? {
-              session: view.id,
-              version: editor.version,
-              guide: request.guide,
-              request: request.words,
-              preset: request.preset,
-            }
-          : pending,
-      )
-      request.reset()
+      await access.edit(pending)
       change(undefined)
       show(false)
-      set('saved')
-      await again().catch(() => set('refresh'))
+      await saved()
     } catch {
       set('failed')
     }
@@ -260,7 +221,7 @@ function useDraft({ view, editor, access, again }: Props) {
     if (!busy.current) show(false)
   }
   return {
-    request,
+    saved,
     visible,
     show,
     dirty,
@@ -275,92 +236,20 @@ function useDraft({ view, editor, access, again }: Props) {
 
 type State = ReturnType<typeof useDraft>
 
-function RequestForm({
-  view,
-  editor,
-  access,
-  request,
-}: Pick<Props, 'view' | 'editor' | 'access'> & { request: State['request'] }) {
-  const [open, show] = useState(false)
-  return (
-    <>
-      <Text className={heading}>Editar pedido</Text>
-      <Text className={body}>{view.request}</Text>
-      <Text className={body}>
-        Os critérios que você não mudar continuam valendo.
-      </Text>
-      <Field
-        title="O que vocês querem ver?"
-        value={request.words}
-        change={request.write}
-        limit={400}
-      />
-      {editor.presets?.map((p) => (
-        <Toggle
-          key={p}
-          pressed={p === request.preset}
-          onPressedChange={() =>
-            request.choose(p === request.preset ? undefined : p)
-          }
-        >
-          <Text className={label}>{p}</Text>
-        </Toggle>
-      ))}
-      {Object.entries(request.picks).map(
-        ([key, items]) =>
-          items.length > 0 && (
-            <Text key={key} className={body}>
-              {items.map((i) => i.summary ?? i.label).join(' · ')}
-            </Text>
-          ),
-      )}
-      <Choice onPress={() => show(true)}>
-        <Text className={label}>{ASK_FILM.more}</Text>
-      </Choice>
-      {open && (
-        <Guide
-          editing
-          access={access}
-          chosen={editor.person}
-          people={[]}
-          picks={request.picks}
-          change={request.pick}
-          close={() => show(false)}
-        />
-      )}
-    </>
-  )
-}
-
-function EditForm({
-  view,
-  editor,
-  details,
-  access,
-  state,
-}: Props & { state: State }) {
+function EditForm({ view, editor, details, state }: Props & { state: State }) {
   const { dirty, status, set, pending, change, send, close } = state
   return (
     <>
       <Choice preferred onPress={close}>
         <Text className={label}>Voltar ao Cartaz</Text>
       </Choice>
-      {state.request.adjusting ? (
-        <RequestForm
-          view={view}
-          editor={editor}
-          access={access}
-          request={state.request}
-        />
-      ) : (
-        <Draft
-          view={view}
-          editor={editor}
-          draft={pending}
-          change={change}
-          details={details}
-        />
-      )}
+      <Draft
+        view={view}
+        editor={editor}
+        draft={pending}
+        change={change}
+        details={details}
+      />
       {status === 'failed' && (
         <Text accessibilityRole="alert" className={alert}>
           Não deu para enviar. Suas alterações continuam aqui.
@@ -377,7 +266,6 @@ function EditForm({
         quiet
         onPress={() => {
           change(undefined)
-          state.request.reset()
           set(undefined)
           close()
         }}
@@ -394,26 +282,13 @@ export function BillboardEditor(props: Props) {
   const { again } = props
   return (
     <>
-      <Choice
-        onPress={() => {
-          if (!dirty) state.request.adjust(false)
-          show(true)
-        }}
-      >
+      <Choice onPress={() => show(true)}>
         <Text className={label}>
           {dirty ? 'Continuar edição' : 'Editar o Cartaz'}
         </Text>
       </Choice>
-      {!dirty && (
-        <Choice
-          onPress={() => {
-            state.request.adjust(true)
-            show(true)
-          }}
-        >
-          <Text className={label}>Editar pedido</Text>
-        </Choice>
-      )}
+      {/* A redo ends the marks, so it waits for them. */}
+      {!dirty && <RequestEditor {...props} saved={state.saved} />}
       {status === 'saved' && <Text className={body}>Alterações salvas.</Text>}
       {status === 'refresh' && (
         <Choice

@@ -559,8 +559,9 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
   await openSheet(page, 3)
   await closeSheet(page)
   const edit = async () => {
-    await openSessionMenu(page)
-    await page.getByRole('link', { name: 'Editar pedido' }).click()
+    const link = page.getByRole('link', { name: 'Editar pedido' })
+    if (!(await link.isVisible())) await openSessionMenu(page)
+    await link.click()
     await expect(page).toHaveURL(path + '/pedido')
   }
   await edit()
@@ -572,8 +573,7 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(/feito=regerada/)
   await edit()
-  await toStep(page, 'resumo')
-  const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  const form = await toStep(page, 'resumo')
   await form.getByRole('textbox', { name: /^O pedido/u }).fill('algo leve')
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
   await expect(page).toHaveURL(/feito=regerada/)

@@ -16,11 +16,7 @@ import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
-import {
-  movedSteps,
-  ONLY_OURS,
-  listSizeOf,
-} from './request-summary'
+import { movedSteps, ONLY_OURS, listSizeOf } from './request-summary'
 import { Button, BusyLabel, AppLink } from './ds/button'
 import {
   sessionCountSubmit,
@@ -398,8 +394,7 @@ const IGNORED = 'pedido'
 function countBodyOf(data: FormData): string {
   const body = new URLSearchParams()
   for (const [name, value] of data)
-    if (typeof value === 'string' && name !== IGNORED)
-      body.append(name, value)
+    if (typeof value === 'string' && name !== IGNORED) body.append(name, value)
   return body.toString()
 }
 

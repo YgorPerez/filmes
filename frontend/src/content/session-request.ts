@@ -966,8 +966,7 @@ function textFields(
     'nota-minima': asked.minRating,
     'votos-minimos': asked.minVotes,
     quantos: asked.count === DEFAULT_SIZE ? undefined : asked.count,
-    serie:
-      asked.seriesOrder && keyOf(SERIES_ORDER_CHOICES, asked.seriesOrder),
+    serie: asked.seriesOrder && keyOf(SERIES_ORDER_CHOICES, asked.seriesOrder),
     'maior-nota': yes(filters?.topRated),
     classificacao: filters?.maxAgeRating,
     ...Object.fromEntries(
@@ -985,8 +984,7 @@ export function requestGuideOf(asked: SessionRequestEditForm): Filters {
   const put = (name: string, value: string | number) =>
     (fields[name] ??= []).push(String(value))
   for (const [name, value] of Object.entries(textFields(asked)))
-    if (value !== undefined && value !== false && value !== '')
-      put(name, value)
+    if (value !== undefined && value !== false && value !== '') put(name, value)
   for (const mood of asked.moods) put('climas', mood)
   for (const film of asked.similar ?? []) put('parecido', film)
   for (const service of asked.onlyOurs?.services ?? []) put('servico', service)

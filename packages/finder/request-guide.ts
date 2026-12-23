@@ -243,13 +243,11 @@ export function askGroups(
   const held = (keys: readonly string[]) =>
     keys.flatMap((key) => all.get(key) ?? [])
   const rulers = [...all.keys()].filter((key) => key.startsWith('painel-'))
-  return [
-    ...ASK_GROUPS.map((key) => ({
-      key,
-      title: ASK_FILM.groups[key],
-      fields: held(key === 'painel' ? rulers : PLACES[key]),
-    })),
-  ]
+  return ASK_GROUPS.map((key) => ({
+    key,
+    title: ASK_FILM.groups[key],
+    fields: held(key === 'painel' ? rulers : PLACES[key]),
+  }))
 }
 
 /** What a field holds: "Comédia · sem Terror"; null with nothing set. */

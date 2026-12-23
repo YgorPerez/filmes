@@ -1092,11 +1092,6 @@ type Film = SessionLinkView['films'][number]
 export const hasVoted = (films: readonly Pick<Film, 'mine'>[]) =>
   films.some((f) => f.mine !== null)
 
-export const REQUEST_CHOICES = {
-  /** After the kind in Editar o pedido: a redo keeps it (#512). */
-  kindFixed: 'para trocar, abra outra Sessão',
-} as const
-
 type StoredControl = {
   name: string
   value: string
