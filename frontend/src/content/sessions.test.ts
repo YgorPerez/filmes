@@ -67,7 +67,8 @@ import {
   watchPagePath,
 } from './person-action'
 import { listEdit, editOf } from './lists'
-import { moderationActionInput, reactionsInput } from '#/content/lists'
+import { moderationActionInput } from '#/content/lists'
+import { reactionsInput } from '#/content/reactions'
 import { FLAG_REASONS as ENGINE_REASONS } from '@filmes/engine'
 
 describe('sessions', () => {

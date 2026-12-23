@@ -1,3 +1,4 @@
+import type { ReactionsCommand } from '#/content/reactions'
 import {
   type HistorySeries,
   FLAG_REASON_LABELS,
@@ -104,7 +105,6 @@ import type {
   ProfileSwitchCommand,
   ShowHistoryCommand,
   HistoryCommand,
-  ReactionsCommand,
   HouseholdListCommand,
   LinkListCommand,
   HouseholdShowsCommand,

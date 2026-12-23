@@ -18,9 +18,9 @@ import {
   isReactionAnswer,
   REACTIONS_SEND_PATH,
 } from '#/content/person-action'
+import { reactionsSubmit } from '#/content/reactions'
 import { blockRow, FEED_ITEM } from '@filmes/finder/feed-words'
 import { starsLabel } from '@filmes/finder/stars'
-import type { Submit } from './mutation-submit'
 import { PostAnswers, ValidatedForm } from './post-form'
 import type {
   BlockWatchCard,
@@ -35,6 +35,7 @@ import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Icon } from './ds/icons'
 import {
+  blockWhen,
   FEED,
   REACTIONS,
   FEED_WORDS,
@@ -628,21 +629,6 @@ export function WatchTile({
   )
 }
 
-/** When she saw a block's films, and the import they came from. */
-export const blockWhen = ({
-  from,
-  to,
-  source,
-}: {
-  from: string | null
-  to: string | null
-  source: string | null
-}) => FEED_ITEM.when(from && shortDate(from), to && shortDate(to), source)
-
-/** The post of a heart, read at the first one: the rest of its file is for other screens. */
-const heartSubmit: Submit = async (address, form) =>
-  (await import('#/content/lists')).reactionsSubmit(address, form)
-
 const ANSWER =
   'inline-flex min-h-touch min-w-touch cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
 
@@ -692,7 +678,7 @@ function Answers({
           }}
         >
           <ValidatedForm
-            submit={heartSubmit}
+            submit={reactionsSubmit}
             values={{
               acao: hearted ? 'descurtir' : 'curtir',
               alvo: target,

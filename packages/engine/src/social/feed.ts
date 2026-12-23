@@ -1,5 +1,4 @@
 import { Effect } from 'effect'
-import { displayTitleSql } from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
@@ -21,6 +20,7 @@ import {
   type HistorySource,
   type HistorySourceKind,
 } from './history.ts'
+import { filmsOfLists } from './lists.ts'
 import { BLOCK_ID, blockTarget } from './target-names.ts'
 import {
   blockIds,
@@ -200,23 +200,9 @@ const feedFilmOf = (row: Record<string, unknown>): FeedFilm => ({
  * each by a stable id. */
 const keyOf = (at: string, kind: 'w' | 'l', id: string) => `${at} ${kind} ${id}`
 
-const listItems = (db: Connection, people: string) =>
-  Effect.map(
-    db.all(
-      `SELECT i.list, i.film, ${displayTitleSql('f')} AS title, f.ano AS year
-         FROM film_list_items i
-         JOIN film_lists l ON l.id = i.list
-         LEFT JOIN filmes f ON f.id = i.film
-        WHERE l.owner IN (SELECT value FROM json_each(?))
-        ORDER BY i.list, i.position`,
-      people,
-    ),
-    (rows) => Map.groupBy(rows, (row) => String(row['list'])),
-  )
-
 const listRows = (rule: Visibility, db: Connection, people: string) =>
   Effect.gen(function* () {
-    const items = yield* listItems(db, people)
+    const items = yield* filmsOfLists(db, people)
     const lists = yield* db.all(
       `SELECT id, owner, title, description, ranked, visibility, created_on, edited_on
          FROM film_lists WHERE owner IN (SELECT value FROM json_each(?))`,

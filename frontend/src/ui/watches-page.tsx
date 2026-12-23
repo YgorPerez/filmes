@@ -11,9 +11,9 @@ import { shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
-import { PROFILE, REACTIONS } from './social-labels'
+import { blockWhen, PROFILE, REACTIONS } from './social-labels'
 import { Reactions } from './profile'
-import { blockWhen, Company, SocialPage, WatchTile } from './feed'
+import { Company, SocialPage, WatchTile } from './feed'
 
 // `/u/<handle>/historico/<id>` for many watches: a block of the Feed (#2960), what one Pessoa saw close together, or one
 // import day of her Histórico, `<kind>.<day>` (#1747, map #1740), whose links from before still open. Each film is its

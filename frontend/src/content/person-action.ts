@@ -10,7 +10,8 @@ import { MY_TASTE, personPath, titlePath } from './paths'
 import type { PersonActionInput, PersonCreateInput } from './people-mutations'
 import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
 import type { HistoryInput } from './lists'
-import type { ReactionsInput, ModerationActionInput } from '#/content/lists'
+import type { ModerationActionInput } from '#/content/lists'
+import type { ReactionsInput } from '#/content/reactions'
 
 // What the film page's forms ask (`POST /filme/<id>/acao`, #473) and what the page hears back in its query:
 // `?feito=<notice>` or `?erro=<refusal>`. Shared by the page and the server (`platform/film-actions.ts`), so nothing here

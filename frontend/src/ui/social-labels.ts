@@ -1,4 +1,5 @@
 import { FEED_ITEM } from '@filmes/finder/feed-words'
+import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/person-action'
 import { FOLLOWER_VIEW } from './came-from'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
@@ -298,3 +299,14 @@ export const SHOW_HISTORY = {
 } as const
 
 // Remover de Continuar assistindo (#2030): what the removal says, on the home's cards and the film page.
+
+/** When she saw a block's films, and the import they came from. */
+export const blockWhen = ({
+  from,
+  to,
+  source,
+}: {
+  from: string | null
+  to: string | null
+  source: string | null
+}) => FEED_ITEM.when(from && shortDate(from), to && shortDate(to), source)
