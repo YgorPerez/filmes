@@ -66,8 +66,13 @@ export const liveClient = finderClient((action, body) =>
 export const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 export const liveAccount = personalClient(network)
-/** Her open Sessões, kept for Início's Sessão de hoje (#2711). */
-export const keptSessions = keptAnswer(liveAccount.sessions)
+/** Início's Sessões, tonight's and the last one (#2944), kept so that the
+ * page does not move when the new answer comes (#2711): as her own Conta, or
+ * the Casa's for the profile chosen here. */
+const ownSessions = keptAnswer(liveAccount.homeSessions)
+const casaSessions = keptAnswer((person) => client.homeSessions(person))
+export const homeSessions = (person: string, own: boolean) =>
+  (own ? ownSessions : casaSessions)(person)
 /** The TV's QR of a page of the site (#2173), drawn natively. */
 export const siteQr = async (path: SitePath) =>
   (await network('site-qr', { path })) as { url: string; qr: string }

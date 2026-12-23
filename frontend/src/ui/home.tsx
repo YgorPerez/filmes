@@ -1,3 +1,4 @@
+import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { AppLink } from './ds/button'
 
 import {
@@ -14,7 +15,6 @@ import {
 } from 'react'
 import { SHELVES_NOW_PATH, sessionPath } from '#/content/paths'
 import type {
-  LatestSession,
   HomeData,
   HomeShelves,
   ShelfFilm,
@@ -23,7 +23,7 @@ import type {
 } from '#/platform/sessions'
 import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
-import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
+import { HOME, SHELVES, isFirstVisit } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
 
@@ -43,7 +43,6 @@ import {
 } from './ds/finder-card'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
-import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
 import { FinderHero, FinderHeroSkeleton } from './ds/finder-hero'
 import {
@@ -65,53 +64,48 @@ const ContinueRow = import.meta.env.SSR
       default: (await import('./ds/continue-row')).ContinueRow,
     }))
 
-const StaleSessions = import.meta.env.SSR
-  ? (await import('./stale-sessions')).StaleSessions
-  : lazy(async () => ({
-      default: (await import('./stale-sessions')).StaleSessions,
-    }))
-
 const ShowProgress = import.meta.env.SSR
   ? (await import('./stale-sessions')).ShowProgress
   : lazy(async () => ({
       default: (await import('./stale-sessions')).ShowProgress,
     }))
 
-const Latest = import.meta.env.SSR
-  ? (await import('./home-latest')).Latest
-  : lazy(async () => ({ default: (await import('./home-latest')).Latest }))
+const LastSession = import.meta.env.SSR
+  ? (await import('./last-session')).LastSession
+  : lazy(async () => ({
+      default: (await import('./last-session')).LastSession,
+    }))
 
 const Guide = import.meta.env.SSR
   ? (await import('./home-guide')).Guide
   : lazy(async () => ({ default: (await import('./home-guide')).Guide }))
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the recommendation with Assistir, the screen's one velvet
-// button (#2830); the question and "Pedir filme"; the latest Sessão as a short list of its films, or once counted, a card with what they saw and how it went
-// (#1459); and the setup guide while a step is pending. The guide is never in the way of asking for a film.
+// button (#2830); the question and "Pedir filme" on one line; her titles in progress, the
+// shelves and the last Sessão, one card at the end (#2944); and the setup guide while a step is pending. The guide is never in the way of asking for a film.
 
 // --- the request ---------------------------------------------------------------
 
-/** The page's title, what a request gives back, and "Pedir filme", full
- * width under the thumb, the one way in: the Dica's link went with the step-by-step flow (#1480). The velvet is
+/** The question and "Pedir filme" on one line (#2944). The velvet is
  * Assistir's in the recommendation above (#2830), the way back's with tonight's Sessão (#1417) and the guide's Dar
  * notas on the first visit (#1109, #2731): there this one is an outline, and velvet only with none of them. */
 function Ask({ secondary }: { secondary: boolean }) {
-  const { ask } = HOME
   return (
-    <section aria-labelledby="pedir" className="flex flex-col gap-4">
+    <section
+      aria-labelledby="pedir"
+      className="flex items-center justify-between gap-4"
+    >
       <h1
         id="pedir"
-        className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide"
+        className="min-w-0 text-title-m text-balance min-[900px]:text-title-l"
       >
-        {ask.title}
+        {HOME.ask}
       </h1>
-      <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
       <AppLink
         href={NEW_SESSION}
         className={buttonClass({
           variant: secondary ? 'secondary' : 'primary',
-          size: 'lg',
-          className: PAGE_ACTION,
+          className: 'shrink-0',
         })}
       >
         <DsIcon name="plus" size={20} />
@@ -123,28 +117,7 @@ function Ask({ secondary }: { secondary: boolean }) {
 
 const NEW_SESSION = '/sessoes/nova'
 
-/** Before the first Sessão: where it will show. */
-function NoSession() {
-  return (
-    <p className="rounded-md border border-line-strong px-4 py-6 text-center text-body-m text-fg-2">
-      {HOME.latest.none}
-    </p>
-  )
-}
-
-/** Who was there, the Dono first and as "Você". */
-const attendeesOf = (s: LatestSession, person: string) => {
-  const others = s.attendees.filter((a) => a.person !== person)
-  const names = others.map((a) => a.name)
-  return others.length < s.attendees.length
-    ? [HOME.latest.you, ...names]
-    : names
-}
-
 // --- tonight's Sessão -----------------------------------------------------------
-
-/** How many of tonight's titles the card names. */
-const TONIGHT_TITLES = 3
 
 /** Tonight's open Sessão she is in (#1417), first on the page: the day,
  * who is in it, its first titles and the way back, the screen's one
@@ -152,15 +125,12 @@ const TONIGHT_TITLES = 3
  * to a second request. */
 function TonightSession({
   session: s,
-  person,
   today,
 }: {
-  session: LatestSession
-  person: string
-  today: string
+  session: NonNullable<HomeSessions['tonight']>
+  today: string | null
 }) {
-  const { latest } = HOME
-  const titles = s.recommendation.slice(0, TONIGHT_TITLES)
+  const { tonight } = HOME
   return (
     <section
       aria-labelledby="sessao-de-hoje"
@@ -168,23 +138,23 @@ function TonightSession({
     >
       <div className="flex flex-col">
         <h2 id="sessao-de-hoje" className="text-title-m">
-          {latest.tonight}
+          {tonight.title}
         </h2>
         <span className="text-caption text-fg-2">
-          {latest.when(s.date, today, attendeesOf(s, person))}
+          {tonight.when(s.date, today, s.people)}
         </span>
       </div>
-      {titles.length > 0 && (
+      {s.films.length > 0 && (
         <ol
-          aria-label={latest.films}
+          aria-label={tonight.films}
           className="flex flex-col gap-1 text-body-m"
         >
-          {titles.map((film, i) => (
-            <li key={film.id} className="flex min-w-0 gap-2">
+          {s.films.map((title, i) => (
+            <li key={title} className="flex min-w-0 gap-2">
               <span className="w-4 shrink-0 text-fg-2 tabular-nums">
                 {i + 1}
               </span>
-              <span className="min-w-0 truncate">{film.title}</span>
+              <span className="min-w-0 truncate">{title}</span>
             </li>
           ))}
         </ol>
@@ -193,7 +163,7 @@ function TonightSession({
         href={sessionPath(s.id)}
         className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
       >
-        {latest.back}
+        {tonight.back}
       </AppLink>
     </section>
   )
@@ -492,11 +462,9 @@ function ShelvesLoading() {
   )
 }
 
-// The home, Hoje's landing, in the Sala de cinema (DESIGN.md, #991): the question and "Pedir filme", her Prateleiras
-// under it (#654), the latest Sessão she was in with its pending Feedback (or, with none, where it will show) and her
-// shows in progress (Continuar assistindo, #520). Before all, "Como foi?" for each open Sessão from before today
-// (#546); then, when she is in tonight's open Sessão, its card with the way back, above the question, and no latest
-// Sessão further down (#1417).
+// The home, Hoje's landing, in the order the site, the phone and the TV share (#2944): tonight's Sessão with the way
+// back when she is in one (#1417), else the recommendation; "Pedir filme"; her titles in progress (#520); her
+// Prateleiras (#654); and the last Sessão with what it still asks.
 
 type ShelvesProps = {
   shelves: Promise<HomeShelves> | HomeShelves
@@ -516,15 +484,6 @@ function HomeShelvesRows(props: ShelvesProps) {
   return (
     <Suspense fallback={<ShelvesLoading />}>
       <LoadedShelves {...props} />
-    </Suspense>
-  )
-}
-
-function HomeStaleSessions({ home }: { home: HomeData }) {
-  if (home.stale.length === 0) return null
-  return (
-    <Suspense fallback={null}>
-      <StaleSessions sessions={home.stale} today={home.today} back="/" />
     </Suspense>
   )
 }
@@ -565,45 +524,8 @@ function FirstVisit({
         </Suspense>
       </div>
       {hero}
-      <div className={COLUMN}>
-        {children}
-        <HomeStaleSessions home={home} />
-      </div>
+      <div className={COLUMN}>{children}</div>
     </main>
-  )
-}
-
-/** Tonight's open Sessão when she is among its Presentes (#1417). */
-const tonightOf = ({ latest: s, person, today }: HomeData) =>
-  s !== null &&
-  s.open &&
-  today !== null &&
-  s.date === today &&
-  s.attendees.some((a) => a.person === person)
-    ? { session: s, today }
-    : null
-
-/** She has a Sessão, or one still to tell: past the empty box, which never
- * shows with the "Para contar" row. */
-const hasSession = ({ latest, stale }: HomeData) =>
-  latest !== null || stale.length > 0
-
-/** Her last Sessão; with none, where it will show. */
-function LatestOrNone({ home }: { home: HomeData }) {
-  const latest = home.latest
-  if (!latest) return hasSession(home) ? null : <NoSession />
-  return (
-    <Suspense fallback={null}>
-      <Latest
-        who={attendeesOf(latest, home.person)}
-        session={latest}
-        person={home.person}
-        today={home.today}
-        covers={home.covers}
-        asked={home.stale.some((s) => s.id === latest.id)}
-        reactions={home.reactions}
-      />
-    </Suspense>
   )
 }
 
@@ -627,9 +549,6 @@ type HomeProps = {
   showDone?: ShowDone
   /** The guide's question of her name (#926), on the first visit. */
   name?: ReactNode
-  /** The Sessões waiting for their Como foi; without it, no "Mais em
-   * Hoje" at the end. */
-  toTell?: string
 }
 
 /** The home's list of her shows under the Finder's row of the Continuar
@@ -683,11 +602,6 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
       />
     </Suspense>
   )
-}
-
-const PENDING_FEEDBACK = {
-  label: 'Para contar',
-  hint: 'Sessões que esperam o Como foi',
 }
 
 /** The title the page opens with, as in the app: the first of Para você,
@@ -780,14 +694,6 @@ function HomeCatalog({
   )
 }
 
-/** The way to the Sessões waiting for their Como foi, once she has Notas. */
-function ToTell({ home, toTell }: Pick<HomeProps, 'home' | 'toTell'>) {
-  const told = home.setup === null || hasNotas(home.setup)
-  return toTell && told && hasSession(home) ? (
-    <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
-  ) : null
-}
-
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
@@ -809,7 +715,8 @@ function HomePage(given: Omit<HomeProps, 'sends'>) {
   const setup = home.setup
   const catalog = <HomeCatalog {...props} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
-  if (setup !== null && home.latest === null && isFirstVisit(setup))
+  const { tonight, last } = home.sessions
+  if (setup !== null && !tonight && !last && isFirstVisit(setup))
     return (
       <FirstVisit
         home={home}
@@ -835,28 +742,21 @@ function OpenHome({
   children,
   ...props
 }: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
-  const { home, shelves, unfinished, toTell } = props
+  const { home, shelves, unfinished } = props
   const recommends = useRecommends(props)
-  const tonight = tonightOf(home)
+  const { tonight, today } = home.sessions
   return (
     <main className={PAGE}>
       {!tonight && (
         <HomeRecommendation shelves={shelves} unfinished={unfinished} />
       )}
       <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
-        {tonight && (
-          <TonightSession
-            session={tonight.session}
-            person={home.person}
-            today={tonight.today}
-          />
-        )}
+        {tonight && <TonightSession session={tonight} today={today} />}
         <Ask secondary={tonight !== null || recommends} />
         {children}
-        <HomeStaleSessions home={home} />
-        {/* Tonight's card above already shows it (#1417). */}
-        {!tonight && <LatestOrNone home={home} />}
-        <ToTell home={home} toTell={toTell} />
+        <Suspense fallback={null}>
+          <LastSession sessions={home.sessions} />
+        </Suspense>
       </div>
     </main>
   )

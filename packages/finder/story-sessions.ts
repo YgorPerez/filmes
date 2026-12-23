@@ -54,6 +54,7 @@ export function storySessions({
     }),
     lookup: async () => [],
     search: async () => [],
+    again: async () => 'sessao-nova',
     ask: async () => 'sessao-nova',
   }
 }

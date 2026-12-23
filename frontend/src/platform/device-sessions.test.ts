@@ -7,6 +7,7 @@ import {
   recommendSession,
   watchlistAdd,
 } from '@filmes/engine'
+import type { HomeSessions } from '@filmes/finder/home-sessions'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
   useFixture,
@@ -611,4 +612,31 @@ test("a group's row says the chooser's list, and only for one of the group (#284
   expect(await lists({ chooser: 'iara' })).toContain('filmes')
   for (const extra of [{}, { chooser: 'bruno' }, { chooser: 'teo' }])
     expect(await lists(extra)).toEqual(new Set([undefined]))
+})
+
+test("Início on the TV: the Casa's last Sessão and Refazer, and none of outside the Casa (#2944)", async () => {
+  const { call, engine } = await casaSessions(useFixture())
+  const home = async (person: string) =>
+    (await (await call('sessoes', { home: person })).json()) as HomeSessions
+  const opened = await call('sessao', {
+    attendees: ['bruno', 'iara'],
+    guide: { duracao: ['120'] },
+  })
+  const { session } = (await opened.json()) as { session: string }
+  const elsewhere = await engine.run(
+    recommendSession({ attendees: ['bruno', 'teo'] }),
+    { owner: 'bruno' },
+  )
+  if (elsewhere.exitCode !== 0) throw new Error('ask')
+  expect(await home('bruno')).toMatchObject({
+    tonight: { id: session, people: ['Bruno', 'Iara'] },
+    last: null,
+    waiting: 0,
+  })
+  const again = await call('sessao', { repeat: session })
+  expect(again.status).toBe(200)
+  expect(await again.json()).toMatchObject({ session: expect.any(String) })
+  expect(
+    (await call('sessao', { repeat: elsewhere.output.session.id })).status,
+  ).toBe(400)
 })

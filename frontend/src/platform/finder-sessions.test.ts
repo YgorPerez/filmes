@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { history, makeEngine, recommendSession } from '@filmes/engine'
+import {
+  history,
+  makeEngine,
+  readSession,
+  recommendSession,
+  yamlToJson,
+} from '@filmes/engine'
+import type { HomeSessions } from '@filmes/finder/home-sessions'
 import type { SessionView } from '@filmes/finder/session-view'
 import {
   useFixture,
@@ -310,4 +317,39 @@ test('Cartaz retries an interrupted edit, keeps positions and records only the n
   const reopened = await read(session)
   expect(reopened.request).toContain('leve')
   expect(reopened.request).toContain('2h')
+})
+
+test('Início on the phone: tonight, the last Sessão and Refazer, as herself (#2944)', async () => {
+  const fixture = useFixture()
+  const { engine, get, post } = await brunoPhone(fixture)
+  const home = async () =>
+    (await (await get('sessoes?como=inicio')).json()) as HomeSessions
+  expect(await home()).toMatchObject({ tonight: null, last: null, waiting: 0 })
+  const earlier = makeEngine({ ...fixture.vars, FILMES_HOJE: '2026-11-18' })
+  onTestFinished(earlier.dispose)
+  const asked = await earlier.run(
+    recommendSession({ attendees: ['bruno', 'iara'], moods: ['leve'] }),
+    { owner: 'bruno' },
+  )
+  if (asked.exitCode !== 0) throw new Error('ask')
+  const old = asked.output.session.id
+  expect((await home()).last).toMatchObject({
+    id: old,
+    state: 'to-tell',
+    people: [{ name: 'Você' }, { name: 'Iara' }],
+  })
+  const again = await post('sessao-pedir', { repeat: old })
+  expect(again.status).toBe(200)
+  const { id } = (await again.json()) as { id: string }
+  const opened = await engine.run(readSession(id))
+  if (opened.exitCode !== 0) throw new Error('read')
+  expect(id).not.toBe(old)
+  expect(yamlToJson(opened.output.frontmatter)).toMatchObject({
+    attendees: ['bruno', 'iara'],
+    context: { moods: ['leve'] },
+  })
+  expect(await home()).toMatchObject({ tonight: { id }, last: { id: old } })
+  expect((await post('sessao-pedir', { repeat: 'nada-assim' })).status).toBe(
+    404,
+  )
 })

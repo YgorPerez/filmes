@@ -568,9 +568,8 @@ export function StepCount({
   )
 }
 
-// Como foi? on step 1 of Pedir filme (#1655): one thin line, not the cards, which Hoje shows (`stale-sessions.tsx`)
-// and which pushed Quem down. One Sessão asks how it went and leads to its Feedback; more lead to the Sessões left to
-// tell.
+// Como foi? on step 1 of Pedir filme (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
+// more lead to the Sessões left to tell.
 
 const LINK =
   'font-semibold text-brand-ink underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'

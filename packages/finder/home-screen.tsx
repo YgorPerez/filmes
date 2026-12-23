@@ -2,7 +2,7 @@
 import { Text } from 'react-native'
 import { label } from './access'
 import { button } from './app-buttons'
-import { client, device, network, receiver, keptSessions } from './app-device'
+import { client, device, network, receiver, homeSessions } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess, shelfFor } from './app-shelves'
 import { shelfPlay } from './app-viewing'
@@ -54,6 +54,17 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const kept = shelves.filter(
     (item) => item.key === shelfKey || item.key === groupKey,
   )
+  const openSession = (id: string) => {
+    void open(
+      async () => ({
+        kind: 'session',
+        id,
+        access: await sessionAccess(screen),
+        back: screen,
+      }),
+      pageOpening('session', 'list'),
+    )
+  }
   return (
     <>
       {!device.television && screen.viewers.length === 1 && (
@@ -106,25 +117,20 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
             )}
           </>
         }
-        personalSessions={
-          verifiedPerson === screen.chooser.person &&
+        sessions={
           screen.viewers.length === 1
-            ? keptSessions(screen.chooser.person)
+            ? homeSessions(
+                screen.chooser.person,
+                verifiedPerson === screen.chooser.person,
+              )
             : undefined
         }
         chooser={screen.chooser.name}
         attendees={screen.viewers.map((v) => v.name)}
-        openSession={(id) => {
-          void open(
-            async () => ({
-              kind: 'session',
-              id,
-              access: await sessionAccess(screen),
-              back: screen,
-            }),
-            pageOpening('session', 'list'),
-          )
-        }}
+        openSession={openSession}
+        repeatSession={async (id) =>
+          openSession(await (await sessionAccess(screen)).again(id))
+        }
         dismissInvitation={
           shelf.home?.invite && !skipped.includes(screen.chooser.person)
             ? () => skip((current) => [...current, screen.chooser.person])

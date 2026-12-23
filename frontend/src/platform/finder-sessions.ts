@@ -21,6 +21,8 @@ import { personSessionView, voteAsked, voted } from './device-sessions'
 import { editBillboard } from './billboard-actions'
 import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
+import { homeSessions, homeShelf } from './home-sessions'
+import { personSessions, repeatFor } from './sessions'
 import { sessionResponse } from './session-response'
 import { voteNow } from './session-votes'
 
@@ -42,9 +44,23 @@ const answer = <A>(outcome: Outcome<A>) =>
 /** How many recent Sessões the phone lists: the latest she sees. */
 const LISTED = 10
 
+/** `GET sessoes?como=inicio`: tonight's Sessão and the last one, as Início
+ * shows them on the site too (#2944). */
+async function readHomeSessions(engine: Engine, person: string) {
+  const listed = await personSessions(engine, person).list()
+  if (listed.exitCode !== 0) return refused(listed)
+  const shelf = homeShelf(engine)
+  const today = await shelf.today()
+  return reply(
+    await homeSessions(person, listed.output, shelf, { today, self: person }),
+  )
+}
+
 /** `GET sessoes`: the open Sessões she sees, the latest first, each with its
  * Presentes and its confirmed film (#2822). */
-async function readSessions(_url: URL, engine: Engine, caller: SocialCaller) {
+async function readSessions(url: URL, engine: Engine, caller: SocialCaller) {
+  if (url.searchParams.get('como') === 'inicio')
+    return readHomeSessions(engine, caller.owner.person)
   const listed = await engine.run(listNamedSessions)
   if (listed.exitCode !== 0) return refused(listed)
   const current = await engine.run(openSessionOfToday)
@@ -128,8 +144,16 @@ const tonight: SessionAct = async ({ session, film }, engine) => {
   return answer(await engine.run(confirmTonight({ session, film })))
 }
 
-/** `sessao-pedir`: Pedir filme, the Presentes and her words. */
+/** `sessao-pedir`: Pedir filme, the Presentes and her words; or, with
+ * `repeat`, the group and the request of that Sessão again (#2944). */
 const ask: SessionAct = async (body, engine, poster) => {
+  if (body.repeat !== undefined) {
+    if (!isText(body.repeat, 80) || !SESSION.test(body.repeat)) return invalid()
+    const again = await repeatFor(engine, poster.person, body.repeat)
+    return again.exitCode === 0
+      ? reply({ ok: true, id: again.output.session.id })
+      : refused(again)
+  }
   const asked = deviceRequestFields(body)
   if (!asked) return invalid()
   const opened = await openAsked(engine, poster.person, asked)
