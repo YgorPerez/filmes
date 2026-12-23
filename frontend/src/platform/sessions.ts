@@ -4,6 +4,8 @@ import { homeSessions, homeShelf, type HomeShelf } from './home-sessions'
 import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
+import { tellFilms } from './session-tell'
+import type { TellFilm } from '@filmes/finder/tell'
 import type { TitleCard } from '@filmes/finder/title-card'
 import { homeHero, homeRows as clientRows } from '@filmes/finder/home'
 import type {
@@ -1286,6 +1288,9 @@ export type FeedbackSatisfaction = PersonSatisfactionNow & { name: string }
 /** What a Sessão's Feedback form shows. */
 export type FeedbackPage = FeedbackSession & {
   satisfaction: FeedbackSatisfaction[]
+  /** The posters of the films on the shelf, of the ones that left it and
+   * of the film told (#2958), by IMDb id. */
+  covers?: Readonly<Record<string, TellFilm>>
   /** In a Sessão of séries, the episodes of each show on the shelf and the
    * one the night starts at (#523). */
   shows?: Readonly<Record<string, ShowEpisodes>>
@@ -1649,9 +1654,17 @@ export async function appFeedbackPage(
   if (page === null || page === 'unknown') return page
   return {
     ...page,
+    covers: await coversOf(page),
     quickLinks: await quickLinks(id, page, appQuickReactionLink),
   }
 }
+
+/** The posters of what the form offers, and of `told`. */
+const coversOf = (page: FeedbackSession, told: string | null = null) =>
+  tellFilms(appEngine(), [
+    ...[...page.recommendation, ...page.earlier].map((film) => film.id),
+    ...(told === null ? [] : [told]),
+  ])
 
 /** The Como foi link of each Presente but the Dono who looks, and only
  * those `wanted` lets through; none without the site's origin. */
@@ -1701,6 +1714,7 @@ export async function appFeedbackCorrection(
     ...correction,
     page: {
       ...correction.page,
+      covers: await coversOf(correction.page, correction.film),
       quickLinks: await quickLinks(
         id,
         correction.page,

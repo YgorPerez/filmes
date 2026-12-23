@@ -9,6 +9,7 @@ import {
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import type { SessionView } from '@filmes/finder/session-view'
+import type { TellForm } from '@filmes/finder/tell'
 import {
   useFixture,
   type Fixture,
@@ -74,6 +75,53 @@ test('the paired phone needs the second profile PIN for session reads and feedba
       await api('sessao-contar', unlocked, { session, person: 'bruno' })
     ).json(),
   ).toMatchObject({ rating: null })
+})
+
+test('the Casa tells how a Sessão went for everyone, only with every PIN open (#2958)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  sessionAuth()
+  const unlocked = await complete('0456')
+  const opened = await api('sessao', unlocked, { attendees: ['bruno', 'iara'] })
+  const { session, films } = (await opened.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  const body = { session, person: 'iara' }
+  const read = async () =>
+    (await (
+      await api('sessao-contar', unlocked, { ...body, form: true })
+    ).json()) as TellForm
+  const told = {
+    film: films[1]!.id,
+    answers: [
+      { person: 'bruno', rating: 6 },
+      { person: 'iara', rating: 9 },
+    ],
+  }
+  expect(
+    (await api('sessao-contar', partial, { ...body, form: true })).ok,
+  ).toBe(false)
+  expect((await api('sessao-contar', partial, { ...body, told })).ok).toBe(
+    false,
+  )
+  // Nobody is "Você" on the room's screen, and no signed link goes to it.
+  const open = await read()
+  expect(open.people).toEqual([
+    { person: 'bruno', name: 'Bruno' },
+    { person: 'iara', name: 'Iara' },
+  ])
+  expect(open).not.toHaveProperty('links')
+  expect((await api('sessao-contar', unlocked, { ...body, told })).status).toBe(
+    200,
+  )
+  expect(await read()).toMatchObject({
+    told: true,
+    film: { id: films[1]!.id },
+    people: [
+      { person: 'bruno', rating: 6 },
+      { person: 'iara', rating: 9 },
+    ],
+  })
 })
 
 test('Finder TV: lists its Casa’s open Sessões and reads one as the Casa, with no Evidence', async () => {

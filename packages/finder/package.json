@@ -39,6 +39,7 @@
     "./use-trailer": "./use-trailer.ts",
     "./title-card": "./title-card.ts",
     "./session-view": "./session-view.ts",
+    "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
     "./navigation": "./navigation.ts",
     "./home-link": "./home-link.ts",
