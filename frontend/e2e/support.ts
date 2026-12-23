@@ -33,7 +33,7 @@ const BUSY_TIMEOUT_MS = 5000
 
 /** The server's users.sqlite, which it writes to while the test does (#2661):
  * without the timeout, the test's write fails with `database is locked`. */
-const openUsersDb = () =>
+export const openUsersDb = () =>
   new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'), {
     timeout: BUSY_TIMEOUT_MS,
   })

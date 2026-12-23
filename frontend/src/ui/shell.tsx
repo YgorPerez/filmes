@@ -1,6 +1,6 @@
 import { PendingEdits } from './pending-edits'
 import { AppLink } from './ds/button'
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
@@ -16,6 +16,11 @@ import { useCameFrom } from './came-from'
 // the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
 // push that keeps failing. No footer under the page: the sources' credits are a row of Você (#1537). The screens
 // inside keep their own look until their tickets (#991–#994) move them.
+
+// Once per Conta: every other page goes without it (`perf-budget.e2e.ts`).
+const FailureNoticeStrip = lazy(async () => ({
+  default: (await import('./failure-report-choice')).FailureNoticeStrip,
+}))
 
 /** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
 const FRAME = 'max-w-page min-[900px]:max-w-wide'
@@ -89,6 +94,8 @@ export type ShellOwner = {
   person: string
   admin: boolean
   email: string
+  /** The strip about the Relatórios de falha she still has (#2925). */
+  failureNotice?: 'new' | 'shown' | undefined
 }
 
 /** The tab the bar marks: a landing's own; any other page keeps the tab
@@ -132,6 +139,11 @@ export function AppShell({
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
+      {owner.failureNotice && (
+        <Suspense fallback={null}>
+          <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
+        </Suspense>
+      )}
       <div
         data-app-frame=""
         className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"

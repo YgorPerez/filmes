@@ -265,6 +265,14 @@ const USERS_MIGRATIONS: readonly string[] = [
   ALTER TABLE accounts ADD COLUMN playback_terms_version INTEGER;
   ALTER TABLE accounts ADD COLUMN playback_terms_on TEXT;
   `,
+  // The Relatórios de falha (#2925): the day the strip about them was on
+  // the Conta's screen, the day she closed it, and the day she turned the
+  // automatic ones off. A Conta of before them has none, and sees the strip.
+  `
+  ALTER TABLE accounts ADD COLUMN failure_notice_shown_on TEXT;
+  ALTER TABLE accounts ADD COLUMN failure_notice_closed_on TEXT;
+  ALTER TABLE accounts ADD COLUMN failure_reports_off_on TEXT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

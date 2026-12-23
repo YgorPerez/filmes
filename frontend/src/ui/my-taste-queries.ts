@@ -9,6 +9,7 @@ import {
 } from '#/content/operations'
 import { readMyModeration, readProfileSwitch } from '#/content/owner'
 import { readConnections } from '#/content/connections'
+import { readFailureReportChoice } from '#/content/failure-reports'
 import {
   readMyStart,
   readPersonPage,
@@ -62,8 +63,8 @@ const myModerationQuery = () =>
 /** What a part of Meu gosto loads besides her page and her Moderação:
  * Gosto, her glance, Notas, taste and Programas; Dados e apps (#1419, its
  * own page), the connector's leftovers and the restore; Conta
- * (its own page), her Perfil's switch, her browsers' Avisos and her
- * connected phones and apps (#2112). O que
+ * (its own page), her Perfil's switch, her browsers' Avisos, her
+ * Relatórios de falha (#2925) and her connected phones and apps (#2112). O que
  * você disse reads only her page (#1300). */
 async function loadMyTastePart(
   part: MyTastePart,
@@ -104,12 +105,13 @@ async function loadMyTastePart(
     case 'disse':
       return NONE
     case 'conta': {
-      const [profile, push, connections] = await Promise.all([
+      const [profile, push, connections, reports] = await Promise.all([
         readProfileSwitch(),
         readPushSettings(),
         readConnections(),
+        readFailureReportChoice(),
       ])
-      return { ...NONE, profile, push, connections }
+      return { ...NONE, profile, push, connections, reports }
     }
   }
 }
@@ -124,6 +126,7 @@ const NONE = {
   restore: null,
   push: undefined,
   connections: null,
+  reports: undefined,
 } as const
 
 /** Her page and Moderação, and what the part loads. A switch of tab

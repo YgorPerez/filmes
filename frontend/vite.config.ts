@@ -188,6 +188,13 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The sign-up step and the deletion page it links to (#2925).
+                {
+                  name: 'consent-pages',
+                  test: /\/(?:routes\/aceite\/(?:index|excluir-conta)\.tsx\?|ui\/consent-step\.tsx$|content\/consent\.ts$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 {
                   // Keep the steps reached through a guest link together.
                   name: 'guest-pages',

@@ -24,6 +24,8 @@ const LINK = 'https://link.example/d/T0K3N'
 type Body = Record<string, unknown>
 let posted: Body[]
 let asked: number
+/** Where each question went, the link test's too: who was watching is in it. */
+let askedFor: Set<string>
 /** What `/api/falhas` answers: to the question, and to a report. */
 let reports: { ask: () => Promise<Response>; keep: () => Promise<Response> }
 let resolver: (body: Body) => Response
@@ -37,6 +39,7 @@ beforeEach(() => {
   link = () => Promise.reject(new TypeError('Failed to fetch'))
   posted = []
   asked = 0
+  askedFor = new Set()
   reports = {
     ask: async () => Response.json({ automatic: true }),
     keep: async () => new Response(null, { status: 204 }),
@@ -57,9 +60,10 @@ beforeEach(() => {
       : Response.json({ error: 'no_source' }, { status: 404 })
   }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url === '/api/falhas') {
+    if (url.startsWith('/api/falhas')) {
       if (!init) {
         asked++
+        askedFor.add(url)
         return reports.ask()
       }
       posted.push(JSON.parse(init.body as string) as Body)
@@ -135,6 +139,7 @@ it('says the title, the last file, the version and the steps once the play ends,
   expect(steps[1]).toMatchObject({ url: `${LINK}/2` })
   expect(steps[2]!.message).toContain('As tentativas automáticas terminaram')
 
+  expect([...askedFor]).toEqual(['/api/falhas?quem=bruno'])
   expect(posted).toHaveLength(1)
   expect(posted[0]).toMatchObject({
     watchers: ['bruno'],

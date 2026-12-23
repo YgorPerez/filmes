@@ -4,8 +4,11 @@
 import { GOOGLE_PORT } from './servers'
 import {
   expect,
+  googleLogin,
   loginAsBruno,
   makeBrunoAdmin,
+  openUsersDb,
+  ownName,
   reactHydrated,
   section,
   snap,
@@ -173,4 +176,64 @@ test('the case of #2919: a link the page may not read, whose start the service w
   await expect(steps).toContainText('given')
   await expect(page.locator('body')).not.toContainText('media.example')
   await snap(page, info, 'operacoes-falha-link')
+})
+
+test('a Conta of before sees the strip once, goes from it to the switch, and off sends nothing @layout', async ({
+  page,
+}, info) => {
+  // A Conta of her own: the two projects share this file's server.
+  const email = `${ownName('Faixa').toLowerCase().replace(' ', '.')}@example.org`
+  await page.goto('/entrar')
+  await googleLogin(page, email)
+  const db = openUsersDb()
+  try {
+    db.prepare(
+      `UPDATE accounts SET failure_notice_shown_on = NULL,
+         failure_notice_closed_on = NULL WHERE email = ?`,
+    ).run(email)
+  } finally {
+    db.close()
+  }
+  const strip = page.getByRole('region', {
+    name: 'Mudança na Política de privacidade',
+  })
+  const saved = () =>
+    page.waitForResponse(
+      (response) =>
+        response.url().includes('/_serverFn/') &&
+        response.request().method() === 'POST',
+    )
+  /** Whether the server would take a report of hers now. */
+  const automatic = () =>
+    page.evaluate(async () => {
+      const asked = await fetch('/api/falhas')
+      return ((await asked.json()) as { automatic: boolean }).automatic
+    })
+  expect(await automatic()).toBe(false)
+  const shown = saved()
+  await page.goto('/voce')
+  await expect(strip).toBeVisible()
+  await shown
+  expect(await automatic()).toBe(true)
+  await snap(page, info, 'faixa-da-politica')
+  // Seen is not closed: it is there until she says so.
+  await page.reload()
+  const toSwitch = strip.getByRole('link', { name: 'Ver ou desligar' })
+  await reactHydrated(toSwitch)
+  const closed = saved()
+  await toSwitch.click()
+  await closed
+  await expect(page).toHaveURL(/\/meu-gosto\/conta#relatorios$/)
+  await expect(strip).toBeHidden()
+
+  const reports = section(page, 'Relatórios de falha')
+  const toggle = reports.getByRole('switch')
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(reports).toContainText('Desligado em todos os seus aparelhos')
+  await snap(page, info, 'conta-relatorios', reports)
+  await page.reload()
+  await expect(toggle).not.toBeChecked()
+  await expect(strip).toBeHidden()
+  expect(await automatic()).toBe(false)
 })

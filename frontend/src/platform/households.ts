@@ -146,6 +146,8 @@ import {
   playbackCredential,
   playCredential,
   acceptPlaybackTerms,
+  setFailureReportChoice,
+  failureReportChoice,
   playbackGate,
   castTitles,
   filmTileMeta,
@@ -3669,11 +3671,51 @@ async function acceptTerms(
   )
 }
 
+/** `POST relatorios` (#2925): whether the failures of `person`'s Conta are
+ * reported on their own, and the strip about it she still has. With
+ * `automatic` or `notice` in the body it changes them first. `reports` is
+ * null for a profile without a Conta. The caller checked who she is. */
+export async function failureReportSettings(
+  engine: Engine,
+  person: string,
+  { automatic, notice }: Record<string, unknown>,
+) {
+  if (automatic !== undefined && typeof automatic !== 'boolean')
+    return invalid()
+  if (notice !== undefined && notice !== 'shown' && notice !== 'closed')
+    return invalid()
+  const stands = await engine.run(
+    automatic === undefined && notice === undefined
+      ? failureReportChoice(person)
+      : setFailureReportChoice({ person, automatic, notice }),
+  )
+  return stands.exitCode === 0
+    ? response({ reports: stands.output })
+    : result(stands)
+}
+
+/** The same on a paired device, for the profile in use: one of its Casa's,
+ * with the PIN given when it has one. */
+async function deviceReports(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0) return result(roster)
+  const profile = roster.output.profiles.find((p) => p.person === body.person)
+  if (!profile) return invalid()
+  return profile.locked
+    ? response({ error: 'profile_locked' }, 403)
+    : failureReportSettings(engine, profile.person, body)
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
   'termos-reproducao': acceptTerms,
+  relatorios: deviceReports,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   baixar: pairedDownload,
   transmitir: casting,
