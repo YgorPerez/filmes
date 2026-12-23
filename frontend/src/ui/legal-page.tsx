@@ -56,7 +56,7 @@ export function TextColumn({
 }) {
   return (
     <main
-      className={`mx-auto flex w-full max-w-page flex-col px-4 pb-10 min-[900px]:pt-6 ${back ? 'pt-2' : 'pt-6'} ${className}`}
+      className={`mx-auto flex w-full max-w-page flex-col px-gutter min-[900px]:pt-6 ${back ? 'pt-2' : 'pt-6'} ${className}`}
     >
       <PageHeader title={title} lead={lead} back={back} />
       {children}

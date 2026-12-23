@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   catalogLayout,
+  pageRoom,
   insideBars,
   NO_INSETS,
   pagePadding,
@@ -21,9 +22,9 @@ void test('after the landscape player closes, the page follows the measured port
   assert.deepEqual(size, { ...portrait, scale: 2.625, fontScale: 1 })
   const page = catalogLayout(size.width, false)
   assert.equal(page.columns, 2)
-  assert.equal(page.cardWidth, 179)
+  assert.equal(page.cardWidth, 183)
   assert.equal(Math.round(page.posterWidth), 115)
-  assert.equal(page.narrowPadding(560), 20)
+  assert.equal(page.narrowPadding(560), 16)
 })
 
 void test('rotating portrait, landscape and back gives the same portrait layout', () => {
@@ -47,6 +48,15 @@ void test('the TV keeps five columns and its wider gutter', () => {
   assert.equal(tv.columns, 5)
   assert.equal(tv.gutter, 48)
   assert.equal(tv.narrowPadding(680), 300)
+})
+
+void test('every page of the phone has one margin and ends one section gap above the tabs', () => {
+  for (const layout of ['compact', 'film', 'wide'] as const) {
+    const room = pageRoom(412, false, layout)
+    assert.equal(room.paddingHorizontal, 16)
+    assert.equal(room.paddingBottom, 32)
+  }
+  assert.equal(pageRoom(960, true, 'wide').paddingHorizontal, 48)
 })
 
 void test('a TV page beside the rail lays out in the width it has', () => {

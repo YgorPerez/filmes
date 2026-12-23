@@ -80,7 +80,7 @@ const show = (app: App, screen: Screen, frame: PageFrame) =>
 /** A page in its frame (#2755), drawn by the route that keeps it: it
  * scrolls on its own, as Início and the TV's Buscar scroll their rows. */
 export function framed(app: App, screen: Screen, frame: PageFrame) {
-  const { gutter, narrowPadding, phone, goHome } = app
+  const { pageRoom, phone, goHome } = app
   const page = pageOf(screen)
   const layout = layoutOf(screen)
   const compact = !['shelf', 'search', 'film'].includes(layout)
@@ -103,18 +103,13 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
       fadingEdgeLength={focusRoom}
       className="bg-canvas"
       contentContainerStyle={{
-        paddingHorizontal: compact
-          ? narrowPadding(device.television ? 680 : 560)
-          : layout === 'film'
-            ? narrowPadding(device.television ? 940 : 680)
-            : gutter,
+        ...pageRoom(compact ? 'compact' : layout === 'film' ? 'film' : 'wide'),
         flexGrow: 1,
         // Only the pages before her shell stand in the middle; the others
         // start at the top, so their titles never jump between them.
         justifyContent: ['login', 'pair'].includes(layout)
           ? 'center'
           : 'flex-start',
-        paddingVertical: device.television ? 30 : 24,
         gap: 18,
       }}
     >

@@ -23,7 +23,7 @@ const FRAMES = {
     section: 'md:justify-center',
     still: 'md:min-h-[min(66svh,700px)]',
     art: 'md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:w-[62%] md:rounded-bl-card',
-    text: 'px-4 pt-5 pb-2 sm:px-8 md:w-[38%] md:min-w-80 md:py-12 lg:pl-12',
+    text: 'px-gutter pt-5 md:w-[38%] md:min-w-80 md:py-12 min-[900px]:pl-gutter-wide',
     title: 'lg:text-display-wide',
     sizes: '(min-width: 768px) 62vw, 100vw',
   },
@@ -32,10 +32,10 @@ const FRAMES = {
   // page's title does, and the picture is 16:9 beside it.
   column: {
     section:
-      '-mx-4 first:-mt-6 min-[900px]:mx-0 min-[900px]:justify-center min-[900px]:first:mt-0',
+      '-mx-gutter first:-mt-6 min-[900px]:mx-0 min-[900px]:justify-center min-[900px]:first:mt-0',
     still: 'min-[900px]:min-h-90',
     art: 'min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:aspect-auto min-[900px]:w-[62%] min-[900px]:rounded-md',
-    text: 'px-4 pt-5 min-[900px]:pt-0 min-[900px]:w-[38%] min-[900px]:pr-6 min-[900px]:pl-0',
+    text: 'px-gutter pt-5 min-[900px]:pt-0 min-[900px]:w-[38%] min-[900px]:pr-6 min-[900px]:pl-0',
     title: 'min-[900px]:text-display-wide',
     sizes: '(min-width: 900px) 645px, 100vw',
   },

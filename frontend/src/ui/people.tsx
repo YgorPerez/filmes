@@ -1356,7 +1356,7 @@ export function PersonScreen({
     // Meu gosto is one column at every width (#926): two columns of
     // fichas of different heights never ended together.
     <main
-      className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-4 pt-2 pb-10 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
+      className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
     >
       {banner}
       {shown === null ? (

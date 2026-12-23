@@ -859,7 +859,7 @@ export function ImportsFrame({
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6">
+    <main className="mx-auto flex max-w-page flex-col gap-6 px-gutter pt-2 min-[900px]:pt-6">
       {/* 4px over the title, not the column's 24. */}
       <div className="-mb-5 flex">
         <ScreenBackLink back={{ href: backTo, label: back }} />

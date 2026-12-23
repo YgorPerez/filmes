@@ -41,7 +41,7 @@ export function ExploreHeader({
       <div className="flex min-h-11 items-center gap-2">{search}</div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them. */}
-      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+      <div className="sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter">
         <ChipRow>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>
@@ -76,7 +76,7 @@ function ChipRow({ children }: { children: ReactNode }) {
         data-chip-row=""
         data-more={edges ?? undefined}
         style={menu ? undefined : fadeOf(edges)}
-        className="flex items-start gap-2 overflow-x-auto py-2 [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 max-[559px]:[&>*]:shrink-0 min-[560px]:flex-wrap min-[560px]:overflow-visible"
+        className="flex items-start gap-2 overflow-x-auto py-2 [scrollbar-width:none] max-[559px]:-mx-gutter max-[559px]:px-gutter max-[559px]:[&>*]:shrink-0 min-[560px]:flex-wrap min-[560px]:overflow-visible"
       >
         {children}
       </div>

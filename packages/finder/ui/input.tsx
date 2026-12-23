@@ -16,7 +16,7 @@ function Input({
   return (
     <TextInput
       className={cn(
-        'min-h-[52px] self-stretch rounded-md border border-input bg-muted p-3 text-title-s text-foreground focus:border-ring',
+        'min-h-control-lg self-stretch rounded-md border border-input bg-muted p-3 text-title-s text-foreground focus:border-ring',
         props.editable === false && 'opacity-50',
         className,
       )}

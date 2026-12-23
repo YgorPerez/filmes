@@ -161,5 +161,13 @@ export const tokens = {
     "sm": 8,
     "md": 12,
     "lg": 20
+  },
+  "spacing": {
+    "gutter": 16,
+    "gutter-wide": 48,
+    "section": 32,
+    "group": 12,
+    "control": 44,
+    "control-lg": 52
   }
 } as const
