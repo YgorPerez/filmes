@@ -21,7 +21,8 @@ import {
   MY_DATA_PAGE,
   MY_TASTE,
 } from '#/content/paths'
-import { SETTINGS_BACK, TAB_LANDINGS, YOU_BACK } from './dates'
+import { SETTINGS_BACK, YOU_BACK } from './dates'
+import { TAB_LANDINGS } from './tab-landings'
 import { Icon } from './ds/icons'
 import { LinkList, type LinkListItem } from './ds/link-list'
 import { PageHeader } from './ds/page-head'

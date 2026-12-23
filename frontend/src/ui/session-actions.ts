@@ -5,7 +5,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from './ds/button-class'
-import { relativeDay } from '@filmes/finder/dates'
+import { relativeDay } from '@filmes/finder/relative-day'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
 

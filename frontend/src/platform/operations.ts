@@ -77,7 +77,7 @@ import type { OperationsRefusal } from '#/content/operations'
 import type {
   SessionRequestForm,
   SessionRequestEditForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import type { PageReading } from './sessions'
 import type { ProgramsInput, ProgramsCommand } from '#/content/form-fields'
 import {

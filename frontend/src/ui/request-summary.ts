@@ -1,6 +1,7 @@
 import { DEFAULT_SIZE, sessionListState } from '#/content/request-fields'
 import { LIST_FILTERS } from './gallery-query'
 import type { KeyboardEvent } from 'react'
+import { type FeedbackRefusal } from '#/content/session-request'
 import {
   DEFAULT_SESSION_OFFERS,
   PRESENT_CHILD,
@@ -8,8 +9,7 @@ import {
   UNSEEN_SHOWN,
   type SessionOffer,
   type SessionRequestForm,
-  type FeedbackRefusal,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import {
   SESSION_PARAMS,
   fieldsOf,

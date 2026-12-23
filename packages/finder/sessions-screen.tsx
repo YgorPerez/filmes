@@ -65,7 +65,7 @@ export function SessionsScreen({
     >
       <BackLink preferred={false} label="Início" onPress={back} />
       <PageTitle>{SESSION_LIST.title}</PageTitle>
-      <Button focusable hasTVPreferredFocus onPress={ask}>
+      <Button variant="primary" focusable hasTVPreferredFocus onPress={ask}>
         <Words>+ Pedir filme</Words>
       </Button>
       {notice && <ListRow title={notice} onPress={() => tell(true)} />}

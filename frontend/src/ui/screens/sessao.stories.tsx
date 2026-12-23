@@ -63,6 +63,29 @@ export const Long: StoryObj<typeof SessionScreen> = {
   },
 }
 
+/** While she still has Votos to give, Votar has a row of its own (#2428). */
+export const Voting: StoryObj<typeof SessionScreen> = {
+  args: {
+    page: {
+      ...open,
+      billboard: MODEL,
+      voteLink: '/participar/votar?sessao=s-1',
+    },
+  },
+}
+
+/** A film's row, open among its neighbours. */
+export const RowOpen: StoryObj<typeof SessionScreen> = {
+  args: Long.args,
+  play: async ({ canvas, userEvent }) => {
+    const row = within(canvas.getAllByRole('article')[0]!)
+    const [title] = row.getAllByRole('button')
+    await userEvent.click(title!)
+    await expect(title).toHaveAttribute('aria-expanded', 'true')
+    await expect(row.getByText('Ver detalhes')).toBeVisible()
+  },
+}
+
 /** One tap opens each Presente's reasons, with Trocar and Já vi. */
 export const Opened: StoryObj<typeof SessionScreen> = {
   args: { page: { ...open, billboard: LONG_MODEL } },

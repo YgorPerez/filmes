@@ -13,6 +13,17 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-24',
+    title: 'Pedir filme e as Sessões redesenhados',
+    notes: [
+      'Pedir filme cabe numa tela: quem vai ver, o clima e o tempo. Editar o pedido usa a mesma.',
+      'No Cartaz, cada filme é uma linha com um motivo. Abra a linha para ver o resto.',
+      'Sessões e Contar como foi mostram os pôsteres.',
+      'O Diário separa por mês o que você viu, e o número de filmes vistos é o mesmo em toda tela.',
+      'No site e no celular, Amigos junta num bloco o que cada pessoa viu.',
+    ],
+  },
+  {
     date: '2026-12-23',
     title: 'Início e Explorar redesenhados',
     notes: [

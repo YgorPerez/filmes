@@ -49,7 +49,7 @@ import {
   CarouselPrevious,
 } from './shadcn/carousel'
 import { controlValues } from './session-actions'
-import { panelDefaultField, panelField } from '#/content/session-request'
+import { panelDefaultField, panelField } from '#/content/request-form'
 import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'

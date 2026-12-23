@@ -13,7 +13,7 @@ import {
   panelField,
   type SessionRequestEditForm,
   type SessionRequestForm,
-} from './session-request'
+} from './request-form'
 
 type ListsAsked = Pick<
   Partial<SessionRequestForm>,

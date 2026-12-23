@@ -38,13 +38,8 @@ import {
   requireOwner,
 } from './owner'
 import { childLimitOf, plainWarnings, input } from './form-fields'
-import {
-  countRequestOf,
-  dropped,
-  listDone,
-  listRefusal,
-  reorderFilms,
-} from './session-request'
+import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
+import { countRequestOf } from './request-form'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,

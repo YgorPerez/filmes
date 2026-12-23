@@ -42,8 +42,6 @@ import {
   type SharedAction,
   inviteWords,
   tellFirst,
-  missingOf,
-  missingVotes,
   tonightCaption,
   type SessionCard,
   type SessionInvite,
@@ -529,7 +527,6 @@ function SessionBody({
         start={(person) => void act(person, 'start')}
       />
     )
-  const missing = missingVotes(missingOf(view.members, null))
   // While she has Votos to give, Votar is the velvet button (#2709).
   const resume = billboard && view.shared && view.canVote
   const chosen =
@@ -572,10 +569,7 @@ function SessionBody({
   )
   return (
     <>
-      <PageTitle>
-        {view.kind === 'show' ? 'Sessão de séries' : 'Sessão de hoje'}
-      </PageTitle>
-      <Text className={body}>{view.request}</Text>
+      <Head view={view} invite={tv ? view.invite : undefined} />
       {view.shortfall && (
         <Text accessibilityRole="alert" className={alert}>
           {view.shortfall}
@@ -590,8 +584,6 @@ function SessionBody({
         />
       )}
       {telling ? [tell, film] : [film, tell]}
-      <Members view={view} />
-      {missing !== '' && <Text className={body}>{missing}</Text>}
       {resume && (
         <Choice preferred primary onPress={() => setBillboard(false)}>
           <Text className={primaryLabel}>{sharedVoting.resume}</Text>
@@ -602,9 +594,6 @@ function SessionBody({
           <Text className={primaryLabel}>Votar</Text>
         </Choice>
       )}
-      {/* The TV is where the others read the QR; on the phone the films come
-       * first. */}
-      {tv && view.invite && <Invite invite={view.invite} tv />}
       <Cartaz
         view={view}
         tv={tv}
@@ -624,7 +613,7 @@ function SessionBody({
             : undefined
         }
       />
-      {!tv && view.invite && <Invite invite={view.invite} tv={false} />}
+      {!tv && view.invite && <Invite invite={view.invite} />}
     </>
   )
 }
@@ -832,7 +821,7 @@ function Tonight({
 /** The Presentes, each with whether she sent her Votos. */
 function Members({ view }: { view: SessionView }) {
   return (
-    <View className="flex-row flex-wrap gap-3">
+    <View className="flex-row flex-wrap gap-x-3">
       {view.members.map((member) => (
         <Text key={member.person} className={body}>
           {member.name} · {member.voted ? 'votou' : 'falta votar'}
@@ -842,28 +831,51 @@ function Members({ view }: { view: SessionView }) {
   )
 }
 
-/** Chamar (#1533): the TV shows the QR and the Código; the phone, the Código
- * and the link to share. */
-function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
-  const qr = tv && invite.qr
+/** The night: what was asked and who is here. The TV is where the others read
+ * the QR (#1533), beside it, so the films still start on the first screen
+ * (#2982). */
+function Head({
+  view,
+  invite,
+}: {
+  view: SessionView
+  invite: DeviceInvite | undefined
+}) {
   return (
-    <View className={tv ? 'flex-row gap-4' : 'gap-4'}>
-      {qr && (
+    <View className="flex-row items-start gap-8">
+      <View className="flex-1 gap-2">
+        <PageTitle>
+          {view.kind === 'show' ? 'Sessão de séries' : 'Sessão de hoje'}
+        </PageTitle>
+        <Text className={body}>{view.request}</Text>
+        <Members view={view} />
+        {invite && (
+          <View className="mt-2 gap-1">
+            <Text className="text-display text-fg">{invite.code}</Text>
+            <Text className={body}>{inviteWords(invite, !!invite.qr)}</Text>
+          </View>
+        )}
+      </View>
+      {invite?.qr && (
         <Image
-          source={{ uri: qr }}
+          source={{ uri: invite.qr }}
           accessibilityLabel={'QR para entrar na Sessão: ' + invite.url}
           className="w-50 h-50"
         />
       )}
-      <View className={tv ? 'flex-1 gap-2' : 'gap-2'}>
-        <Text className="text-display text-fg">{invite.code}</Text>
-        <Text className={body}>{inviteWords(invite, !!qr)}</Text>
-        {!tv && (
-          <Choice onPress={() => void Share.share({ message: invite.url })}>
-            <Text className={label}>Compartilhar o link</Text>
-          </Choice>
-        )}
-      </View>
+    </View>
+  )
+}
+
+/** Chamar on the phone, after the films: the Código and the link to share. */
+function Invite({ invite }: { invite: DeviceInvite }) {
+  return (
+    <View className="gap-2">
+      <Text className="text-display text-fg">{invite.code}</Text>
+      <Text className={body}>{inviteWords(invite, false)}</Text>
+      <Choice onPress={() => void Share.share({ message: invite.url })}>
+        <Text className={label}>Compartilhar o link</Text>
+      </Choice>
     </View>
   )
 }

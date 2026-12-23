@@ -14,7 +14,7 @@ import {
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
-import { deviceRequestFields } from '#/content/session-request'
+import { deviceRequestFields } from '#/content/request-form'
 import { sessionPeople } from './households'
 import { invalid, reply } from './app-reply'
 import {

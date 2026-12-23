@@ -246,12 +246,14 @@ import {
   type HouseholdNotice,
   type HouseholdRefusal,
   type NewHouseholdForm,
+} from '#/content/session-request'
+import {
   parseRestrictions,
   deviceRequestFields,
   parseSessionRequest,
   type SessionRequestEditForm,
   type SessionRequestForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import { homeRows, type ShelfRow } from './shelf-context'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
