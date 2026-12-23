@@ -652,8 +652,6 @@ export type RatingModeView =
       readonly self: boolean
       readonly rated: number
       readonly needed: number
-      /** She has an import (#1538). */
-      readonly imported: boolean
       /** She is no Dono and has no birth year: the page asks it, so the grid can start at her age (#1222). */
       readonly askAge?: boolean
       /** The page of the Galeria asked for; null when the engine cannot run here. */
@@ -711,7 +709,6 @@ async function ratingModePage(
     self: progress.person === viewer.person,
     rated: progress.rated,
     needed: progress.needed,
-    imported: progress.imported,
     askAge: !progress.owner && progress.birthYear === null,
     gallery: await galleryPage(engine, viewer.person, ratingFilters(search), {
       subject: progress.person,

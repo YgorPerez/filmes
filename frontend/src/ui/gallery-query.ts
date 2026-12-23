@@ -343,10 +343,6 @@ export const GALLERY_RATING = {
   title: 'Dar notas',
   /** The shelf that opens the Sagas picker (#1508). */
   sagas: 'Sagas',
-  /** The grid's lead, whatever the filters and the order (#1558). */
-  lead: 'Escolha uma capa e dê a nota.',
-  /** The Sagas shelf's lead (#1558). */
-  sagasLead: 'Escolha uma saga e marque o que você viu.',
   /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
   keys: 'No teclado, as teclas 1 a 5 dão as estrelas, e as setas andam de meia em meia.',
   /** Whose taste, for another Pessoa; her own page is just "Dar notas"

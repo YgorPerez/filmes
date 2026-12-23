@@ -72,6 +72,8 @@ export type FilterScreenProps = {
   /** A filter the count leaves out is on: the most it can be. */
   upTo?: boolean
   context: ValueContext
+  /** The one order of the list, where she cannot choose it (#2970). */
+  order?: string
   /** The size of Explorar's posters on this device, under the order. */
   posters?: {
     room: PosterRoom
@@ -398,16 +400,20 @@ function DisplayPage({
   group,
   draft,
   television,
+  order,
   posters,
   change,
 }: FilterScreenProps & { group: Group }) {
+  const own = order && [{ value: '', label: order, state: 'include' as const }]
   return (
     <>
       <View className="gap-2">
         <SectionHead title={group.title} />
         <ValueChips
-          values={facetValues(group, draft.filters)}
-          press={(value) => change(chooseValue(group, draft.filters, value))}
+          values={own || facetValues(group, draft.filters)}
+          press={(value) =>
+            own || change(chooseValue(group, draft.filters, value))
+          }
           first={television}
         />
       </View>

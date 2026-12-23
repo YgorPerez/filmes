@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -134,6 +134,7 @@ function Casa({
   const router = useRouter()
   const { pessoa, explorar, filme, continuar } = search
   const { selected } = data
+  const [rating, setRating] = useState(false)
   useRememberViewers(data.household, selected)
   return (
     <>
@@ -143,7 +144,9 @@ function Casa({
           data-theme="dark"
           className={`flex flex-col bg-canvas text-fg scheme-dark ${filme ? 'gap-6' : 'gap-4'}`}
         >
-          <GridRating value={{ chooser: activeViewer(selected), ask }}>
+          <GridRating
+            value={{ chooser: activeViewer(selected), ask, rating, setRating }}
+          >
             <Browser
               selected={selected}
               query={explorar}
@@ -164,20 +167,25 @@ function Casa({
             />
           </GridRating>
         </div>
-      ) : data.locked ? (
-        <Unlock
-          person={data.locked.person}
-          name={data.locked.name}
-          search={search}
-        />
       ) : (
-        <Picker
-          household={data.household}
-          profiles={data.profiles}
-          erro={search.erro}
-        />
+        <Entry data={data} search={search} />
       )}
     </>
+  )
+}
+
+/** "Quem está assistindo?", or the PIN of who was picked. */
+function Entry({
+  data: { household, locked, profiles },
+  search,
+}: {
+  data: View
+  search: SharedHouseholdSearch
+}) {
+  return locked ? (
+    <Unlock person={locked.person} name={locked.name} search={search} />
+  ) : (
+    <Picker household={household} profiles={profiles} erro={search.erro} />
   )
 }
 
