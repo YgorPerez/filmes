@@ -86,12 +86,14 @@ function useRelease(keys: TvRemoteViewProps['keys']) {
       if (key) keys.up(key)
     }
     window.addEventListener('keyup', keyUp)
-    for (const end of ['pointerup', 'pointercancel', 'blur'])
-      window.addEventListener(end, release)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+    window.addEventListener('blur', release)
     return () => {
       window.removeEventListener('keyup', keyUp)
-      for (const end of ['pointerup', 'pointercancel', 'blur'])
-        window.removeEventListener(end, release)
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+      window.removeEventListener('blur', release)
       release()
     }
   }, [keys])

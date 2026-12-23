@@ -64,7 +64,7 @@ type Phone = {
   /** What the TVs remember: its device id, or the browser's. */
   id: string
   /** The last list of TVs it was told. */
-  told?: string
+  told?: readonly { id: string; name: string }[]
 }
 type Controller = {
   peer: Peer
@@ -101,9 +101,19 @@ function leave(peer: Peer) {
   phones.delete(peer.id)
   leaveController(peer)
 }
-/** The phones of a TV that closed stay connected, and hear that it left. */
+/** The phones of a TV that closed stay connected, and hear that it left. The
+ * ones in control hear it now: the TV may be back before `tellPhones` looks,
+ * and an unchanged list would leave them a remote of nothing. */
 function leaveTv(tv: Viewing) {
-  for (const id of tv.controllers.keys()) controls.delete(id)
+  for (const id of tv.controllers.keys()) {
+    controls.delete(id)
+    const phone = phones.get(id)
+    if (phone?.told)
+      sayTvs(
+        phone,
+        phone.told.filter((t) => t.id !== tv.id),
+      )
+  }
   tv.controllers.clear()
   tellPhones(tv.household)
 }
@@ -643,10 +653,13 @@ function tellPhones(household: string) {
 }
 /** Tells the phone its TVs, when they changed or it `asked`. */
 async function tellTvs(phone: Phone, asked = false) {
-  if (!asked && JSON.stringify(phoneTvs(phone)) === phone.told) return
+  if (!asked && JSON.stringify(phoneTvs(phone)) === JSON.stringify(phone.told))
+    return
   if (!(await checkPhone(phone))) return
-  const tvs = phoneTvs(phone)
-  phone.told = JSON.stringify(tvs)
+  sayTvs(phone, phoneTvs(phone))
+}
+function sayTvs(phone: Phone, tvs: NonNullable<Phone['told']>) {
+  phone.told = tvs
   send(phone.peer, { type: 'tvs', tvs })
 }
 async function checkPhone(phone: Phone) {

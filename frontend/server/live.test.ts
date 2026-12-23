@@ -162,6 +162,28 @@ test('a code whose connection could not be saved still works', async () => {
   back.leave()
 })
 
+test('a TV that comes back before its old connection fell is taken again', async () => {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  await phone.next('connected')
+  await phone.next('tvs')
+  await tv.next('remotes')
+  const back = await openTv()
+  // Without the list that lost it, the phone would keep a remote of nothing.
+  expect(await phone.next('tvs')).toMatchObject({ tvs: [] })
+  expect(await phone.next('tvs')).toMatchObject({ tvs: [{ id: 'tv-da-sala' }] })
+  phone.say({ type: 'control', id: 'tv-da-sala' })
+  await phone.next('connected')
+  expect(await back.next('remotes')).toMatchObject({
+    remotes: [{ connected: true }],
+  })
+  back.leave()
+  tv.leave()
+})
+
 test('the phone removed on the TV closes as forgotten, and the other stays', async () => {
   const tv = await openTv()
   const phones = []

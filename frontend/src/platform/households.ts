@@ -4398,15 +4398,20 @@ async function remotes(engine: Engine, token: string, body: unknown) {
 /** What the TV remembers, without the browsers that signed out of the site: a
  * phone's grant leaves the Casa with it, and a login is not there. */
 async function forgetSignedOut(engine: Engine, token: string) {
-  let saved = await engine.run(tvRemotes(token))
+  const saved = await engine.run(tvRemotes(token))
   if (saved.exitCode !== 0) return saved
   const browsers = saved.output.remotes.filter(({ id }) => isBrowserRemote(id))
   if (browsers.length === 0) return saved
   const auth = authFromEnvironment()
-  for (const { id } of browsers)
-    if (!auth.hasBrowserRemote(id))
-      saved = await engine.run(forgetRemote(token, id))
-  return saved
+  const gone = browsers.filter(({ id }) => !auth.hasBrowserRemote(id))
+  if (gone.length === 0) return saved
+  const forgotten = await Promise.all(
+    gone.map(({ id }) => engine.run(forgetRemote(token, id))),
+  )
+  return (
+    forgotten.find(({ exitCode }) => exitCode !== 0) ??
+    (await engine.run(tvRemotes(token)))
+  )
 }
 
 /** The device actions that need nothing but the bearer, the Casa's profiles or its place. */

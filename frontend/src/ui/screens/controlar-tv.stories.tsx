@@ -5,7 +5,7 @@ import {
 } from '@filmes/finder/live'
 import { remoteKeys } from '@filmes/finder/remote-control'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
+import { expect, fireEvent, fn } from 'storybook/test'
 import { TvRemoteView } from '../tv-remote-view'
 import { onScreen } from './screen.fixture'
 
@@ -95,7 +95,10 @@ export const Keyboard: Story = {
     ])
     sent.mockClear()
     // A held key is one press, and the TV repeats it.
-    await userEvent.keyboard('{ArrowDown>5/}')
+    await fireEvent.keyDown(pad, { key: 'ArrowDown' })
+    await fireEvent.keyDown(pad, { key: 'ArrowDown', repeat: true })
+    await fireEvent.keyDown(pad, { key: 'ArrowDown', repeat: true })
+    await fireEvent.keyUp(pad, { key: 'ArrowDown' })
     await expect(sent.mock.calls).toEqual([
       key('down', 'down'),
       key('down', 'up'),

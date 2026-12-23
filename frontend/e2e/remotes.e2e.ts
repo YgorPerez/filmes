@@ -507,21 +507,18 @@ test('a browser is removed on the TV, and signing out of the site forgets it', a
   const tv = await connect(baseURL!, true)
   await openTv(tv)
   const { panel, pad } = await controlledFromSite(tv, page)
-  const only = async () => {
-    const { remotes } = await until(tv, 'remotes')
-    return remotes as { id: string; name: string; connected: boolean }[]
-  }
-  await expect
-    .poll(only)
-    .toMatchObject([{ name: 'Navegador de Bruno', connected: true }])
-  tv.send({ type: 'invite' })
-  await until(tv, 'invite')
+  const controls = (peer: LiveDevice) =>
+    expect
+      .poll(async () => (await until(peer, 'remotes')).remotes)
+      .toMatchObject([{ name: 'Navegador de Bruno', connected: true }])
+  await controls(tv)
   const reopened = await again(tv)
   const { remotes } = (await openTv(reopened)) as unknown as {
     remotes: { id: string }[]
   }
   // The TV that came back is taken again by itself.
-  await expect(pad).toBeVisible({ timeout: 10_000 })
+  await controls(reopened)
+  await expect(pad).toBeFocused()
   reopened.send({ type: 'forget', remote: remotes[0]!.id })
   await expect(panel.getByRole('alert')).toContainText('removeu')
 
