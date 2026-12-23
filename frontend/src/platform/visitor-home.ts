@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   browseCatalog,
   type Engine,
@@ -7,6 +8,7 @@ import {
   releases,
 } from '@filmes/engine'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { spoiledOnFailure, visitorCache } from './open-page'
 import { titleCards, type CardSource } from './title-cards'
 import { galleryHref } from '#/content/gallery-search'
 import { releasesHref, ROW_PAGE } from '#/content/paths'
@@ -138,9 +140,14 @@ async function genreRow(
 }
 
 /** How many films of a row may give the page its art, by the row's place:
- * Nos cinemas' first, then the first of two genres. Each one asked for may
- * wait on TMDB. */
+ * Nos cinemas' first, then the first of two genres. */
 const HERO_CANDIDATES = [4, 1, 1]
+
+/** What the art needs of each film's Ficha. */
+type Fichas = ReadonlyArray<{ readonly backdrop: string | null }> | null
+
+/** Reads the Fichas of the films in `key`, or gives up with null. */
+type ReadArt = (key: string, read: () => Promise<Fichas>) => Promise<Fichas>
 
 /** The first film of the rows with a backdrop (#2989); null when none has
  * one, or the engine refused. */
@@ -148,6 +155,7 @@ async function heroOf(
   engine: Engine,
   log: Log,
   rows: readonly Row[],
+  readArt: ReadArt,
 ): Promise<VisitorHero | null> {
   // Nos cinemas may be missing: the genres keep their places after it.
   const ordered =
@@ -156,8 +164,9 @@ async function heroOf(
     (count, place) => ordered[place]?.films.slice(0, count) ?? [],
   )
   if (films.length === 0) return null
-  const fichas = valueOf(log)(
-    await engine.run(filmDetails({ films: films.map((film) => film.id) })),
+  const ids = films.map((film) => film.id)
+  const fichas = await readArt(ids.join(), async () =>
+    valueOf(log)(await engine.run(filmDetails({ films: ids }))),
   )
   const at = fichas?.findIndex((ficha) => ficha.backdrop !== null) ?? -1
   const film = films[at]
@@ -171,6 +180,7 @@ async function heroOf(
 export async function visitorHome(
   engine: Engine,
   log: Log,
+  readArt: ReadArt = (_, read) => read(),
 ): Promise<VisitorHomeData> {
   const listed = await Promise.all([
     cinemaRow(engine, log),
@@ -193,5 +203,33 @@ export async function visitorHome(
         },
     )
     .filter((row): row is Row => row !== null && row.films.length > 0)
-  return { hero: await heroOf(engine, log, shelves), shelves }
+  return { hero: await heroOf(engine, log, shelves, readArt), shelves }
+}
+
+/** How long the page waits for its art. A Ficha the cache lacks asks TMDB,
+ * which may take 10 s a try. */
+const ART_WAIT_MS = 300
+
+/** Hoje for visitors as the app serves it: kept 10 minutes. Art that is late
+ * (`late` settles first) leaves the page with none, and that page is not
+ * kept. Its one read goes on, shared by every load until it ends. */
+export function visitorHomeReader(
+  engineOf: () => Engine,
+  log: Log,
+  late: () => Promise<unknown> = () => sleep(ART_WAIT_MS),
+): () => Promise<VisitorHomeData> {
+  const homes = visitorCache<VisitorHomeData>()
+  const arts = visitorCache<Fichas>()
+  return () =>
+    homes.read('home', (spoil) =>
+      visitorHome(spoiledOnFailure(engineOf(), spoil), log, (key, read) =>
+        Promise.race([
+          arts.read(key, read),
+          late().then(() => {
+            spoil()
+            return null
+          }),
+        ]),
+      ),
+    )
 }

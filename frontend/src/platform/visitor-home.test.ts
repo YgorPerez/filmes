@@ -17,7 +17,7 @@ import { pairedDevice, tvCasa, withRecordings } from '../../test/finder'
 import { appHomeShelves, appShelfPage } from './sessions'
 import { logEngineError } from './engine'
 import { appVisitorHome } from './operations'
-import { visitorHome } from './visitor-home'
+import { visitorHome, visitorHomeReader } from './visitor-home'
 
 // Hoje for a visitor (#2063): Nos cinemas and the Catálogo's most voted films by genre, nothing of a Pessoa; a Dono's
 // Prateleiras as before. Through the engine over the fixture, as the app reads it.
@@ -136,6 +136,43 @@ test('with no art in cinemas, it opens on a genre’s first film; with none at a
   )
   expect(drawn.hero?.id).toBe(lead.id)
   expect(drawn.shelves).toEqual(shelves)
+})
+
+test('art that TMDB holds leaves the page without it, and the next load has it', async () => {
+  const engine = useFixtureEngine()
+  const { shelves } = await visitorHome(engine, logEngineError)
+  const lead = shelves[0]!.films[0]!
+  const drawn = withBackdrops(engine, [lead.id])
+  const tmdb = Promise.withResolvers<void>()
+  let asked = 0
+  const slow: Engine = {
+    ...drawn,
+    run: async (effect, options) => {
+      const outcome = await drawn.run(effect, options)
+      const [first] = [outcome.output].flat() as object[]
+      const isFichas = first !== undefined && 'backdrop' in first
+      if (isFichas) {
+        asked += 1
+        await tmdb.promise
+      }
+      return outcome
+    },
+  }
+  let late: Promise<void> = Promise.resolve()
+  const read = visitorHomeReader(
+    () => slow,
+    logEngineError,
+    () => late,
+  )
+  expect(await read()).toEqual({ hero: null, shelves })
+  expect(await read()).toEqual({ hero: null, shelves })
+  // One read of the Fichas for both loads.
+  expect(asked).toBe(1)
+
+  tmdb.resolve()
+  late = new Promise(() => {})
+  expect((await read()).hero?.id).toBe(lead.id)
+  expect(asked).toBe(1)
 })
 
 test('a visitor’s Hoje the engine refused is left without its rows, and read again', async () => {
