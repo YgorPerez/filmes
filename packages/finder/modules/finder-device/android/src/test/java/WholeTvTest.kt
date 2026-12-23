@@ -48,6 +48,8 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
     /** Everything but the opening of each connection. */
     val received = LinkedBlockingQueue<String>()
     val connections = LinkedBlockingQueue<Connection>()
+    /** What ended each connection on the TV's side, for the message of a test that fails. */
+    val ends = CopyOnWriteArrayList<String>()
     private val open = CopyOnWriteArrayList<SSLSocket>()
     private val password = "tv".toCharArray()
 
@@ -87,7 +89,7 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
             while (!server.isClosed) {
                 val socket = runCatching { server.accept() as SSLSocket }.getOrNull() ?: break
                 open += socket
-                thread(isDaemon = true) { runCatching { socket.use(serve) } }
+                thread(isDaemon = true) { runCatching { socket.use(serve) }.onFailure { ends += it.stackTraceToString() } }
             }
         }
         return server
@@ -195,7 +197,7 @@ class WholeTvTest {
     /** The next frame of [type] that says [value] in [field]. */
     private fun hear(type: String, field: String? = null, value: Any? = null): JSONObject {
         while (true) {
-            val frame = requireNotNull(told.poll(20, TimeUnit.SECONDS)) { "Never heard $type $value, after $everything" }
+            val frame = requireNotNull(told.poll(20, TimeUnit.SECONDS)) { "Never heard $type $value, after $everything; the TV: ${tv.ends}" }
             if (frame.getString("type") == type && (field == null || frame.get(field) == value)) return frame
         }
     }
@@ -220,6 +222,18 @@ class WholeTvTest {
         connection.send(state)
         hear("state", "state", "ready")
         return connection
+    }
+
+    /** The setup alone, whose failures [WholeTv] only tells as a TV that is away. */
+    @Test fun provesTheCodeWasReadOnTheTv() {
+        val phone = FakeTv.certificate("phone")
+        WholeTvPairing(TvIdentity(phone.keyPair.private, phone.certificate), InetSocketAddress("127.0.0.1", tv.ports.setup)).use {
+            it.start("Finder")
+            val code = tv.code.next()
+            assertFalse(it.finish("not hex"))
+            assertTrue(it.finish(code))
+            assertEquals(tv.own.certificate.pin(), it.pin)
+        }
     }
 
     @Test fun setsTheTvUpOnceWithTheCodeOnItsScreen() {
