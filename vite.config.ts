@@ -212,10 +212,12 @@ export default defineConfig({
         // backdrop into the room (#990, The No Shadow Rule); a scrolling
         // segmented track (and the Cartaz's Já vi row) masks the edge that
         // hides more (#1098), a fade of its content, not a tone; still no
-        // shadow. The player's gradients are in finder-player.css.
+        // shadow. Início's hero darkens its picture under the words (#2943).
+        // The player's gradients are in finder-player.css.
         files: [
           'frontend/src/ui/vote-card.tsx',
           'frontend/src/ui/ds/film-header.tsx',
+          'frontend/src/ui/ds/finder-hero.tsx',
           'frontend/src/ui/ds/hidden-edges.ts',
         ],
         rules: { 'cohesion/no-shadow': ['error', { gradient: true }] },

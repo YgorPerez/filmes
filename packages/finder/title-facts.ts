@@ -49,3 +49,7 @@ export function heroAction(film: CardProgress & { kind?: string | null }) {
   // not started opens its page, where she picks the episode.
   return { label, resume, playsAtOnce: resume || film.kind !== 'show' }
 }
+
+/** The hero's button that keeps the title for later (#2943), pressed while
+ * it is on a list of hers. */
+export const HERO_LIST = 'Minha lista'

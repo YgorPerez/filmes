@@ -1,4 +1,4 @@
-import { heroAction, titleFacts } from '@filmes/finder/title-facts'
+import { heroAction, HERO_LIST, titleFacts } from '@filmes/finder/title-facts'
 import {
   trailerAutoplay,
   trailerEmbed,
@@ -6,42 +6,49 @@ import {
 } from '@filmes/finder/home'
 import { useState, useSyncExternalStore } from 'react'
 import { Button, AppLink } from './button'
-import { buttonClass } from './button-class'
+import { buttonClass, HERO_FOCUS } from './button-class'
 import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
-import { PlayIcon } from './icons'
+import { Icon, PlayIcon } from './icons'
+import { MARK_MIDDLE, MARK_STEM, MARK_TOP } from './logo'
 import { ShadcnSkeleton } from '../shadcn/skeleton'
-import { TmdbImage, type ImageLoad } from './tmdb-image'
+import { TmdbImage } from './tmdb-image'
 
-// The recommendation a home opens with: the first of Para você, large, with Assistir (#1953). `page` is the Casa's,
-// from edge to edge, with the trailer; `column` is Início's (#2830), in the site's column, a file of its own so
-// Início's chunk leaves the Casa's home out.
+// The recommendation a home opens with: the first of Para você, large, with Assistir (#1953). On a phone, a tall poster
+// with the words and the buttons inside it, over its darkened base; from 600px, the backdrop from edge to edge with the
+// words over its darkened left (#2943, map #2937, D4 and D5). `page` is the Casa's, with the trailer and the Casa's wide
+// margin; `column` is Início's, its words on the page's column. A file of its own so Início's chunk leaves the Casa's
+// home out.
 
-/** Each frame's classes: where the picture goes beside the words. */
+/** Where the words stand from side to side, on a wide screen. */
 const FRAMES = {
-  page: {
-    section: 'md:justify-center',
-    still: 'md:min-h-[min(66svh,700px)]',
-    art: 'md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:w-[62%] md:rounded-bl-card',
-    text: 'px-gutter pt-5 md:w-[38%] md:min-w-80 md:py-12 min-[900px]:pl-gutter-wide',
-    title: 'lg:text-display-wide',
-    sizes: '(min-width: 768px) 62vw, 100vw',
-  },
-  // From edge to edge on the phone, right under the bar when it is the
-  // page's first piece, as in the app; from 900px the text starts where the
-  // page's title does, and the picture is 16:9 beside it.
-  column: {
-    section:
-      '-mx-gutter first:-mt-6 min-[900px]:mx-0 min-[900px]:justify-center min-[900px]:first:mt-0',
-    still: 'min-[900px]:min-h-90',
-    art: 'min-[900px]:absolute min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:aspect-auto min-[900px]:w-[62%] min-[900px]:rounded-md',
-    text: 'px-gutter pt-5 min-[900px]:pt-0 min-[900px]:w-[38%] min-[900px]:pr-6 min-[900px]:pl-0',
-    title: 'min-[900px]:text-display-wide',
-    sizes: '(min-width: 900px) 645px, 100vw',
-  },
+  page: 'min-[600px]:px-gutter min-[900px]:px-gutter-wide',
+  column: 'min-[600px]:mx-auto min-[600px]:max-w-page min-[900px]:max-w-wide',
 } as const
 
 type Frame = keyof typeof FRAMES
+
+/** The hero's box, the skeleton's too: 2:3 inside the page's margin and
+ * never past the tab bar, then a band as wide as the window. The dark room
+ * in both themes: its words stand on darkened art. A poster that opens the
+ * page keeps the margin over it too. */
+const BOX =
+  'max-[599px]:first:mt-gutter max-[599px]:[h1+&]:mt-gutter relative isolate mx-gutter flex aspect-[2/3] max-h-[max(26rem,calc(100svh-7rem))] flex-col justify-end overflow-clip rounded-md border border-line bg-sunken text-fg min-[600px]:mx-0 min-[600px]:aspect-auto min-[600px]:max-h-none min-[600px]:min-h-[clamp(30rem,66svh,44rem)] min-[600px]:justify-center min-[600px]:rounded-none min-[600px]:border-0'
+
+/** The words' room: on a phone, all of it on the dark, so they read over a
+ * white poster however many lines they take. */
+const WORDS =
+  'flex flex-col px-gutter pb-gutter min-[600px]:w-full min-[600px]:bg-transparent min-[600px]:py-10'
+/** How dark it is on a phone, and the way up to it. A picture that ends
+ * over the words leaves nothing under them. */
+const DARK = {
+  over: 'bg-canvas/96',
+  overFade: 'from-canvas/96',
+  whole: 'bg-canvas',
+  wholeFade: 'from-canvas',
+}
+const LINES =
+  'flex flex-col gap-2 min-[600px]:w-[calc(50%-1rem)] min-[600px]:max-w-108'
 
 /** The device, read after hydration: the server renders no trailer. */
 function readDevice(): TrailerDevice {
@@ -64,58 +71,55 @@ function useDevice(fixed?: TrailerDevice) {
   return fixed ?? read
 }
 
-/** A TMDB image, or the sunken ground when there is none or it does not
- * load (the fixture has none). The ground stays bare: the caption or the
- * heading beside it already names the title (#2101). */
-function Still({
-  src,
-  kind,
-  sizes,
-  load,
-}: {
-  src?: string | null
-  kind: 'poster' | 'backdrop'
-  sizes: string
-  load: ImageLoad
-}) {
-  const [failed, fail] = useState(false)
-  if (!src || failed) return null
+/** Where the picture goes. With both, the poster fills the phone's and the
+ * backdrop the wide one. A backdrop alone stays whole enough over the words
+ * on a phone; a poster alone stands whole at the right of a wide one. */
+const pictureClass = (film: HomeFilm) =>
+  cx(
+    'absolute inset-x-0 top-0 w-full object-cover',
+    film.poster ? 'h-full' : 'h-[62%]',
+    film.backdrop
+      ? 'min-[600px]:h-full min-[600px]:object-[50%_25%]'
+      : 'min-[600px]:inset-x-auto min-[600px]:z-1 min-[600px]:top-8 min-[600px]:right-[9%] min-[600px]:aspect-[2/3] min-[600px]:h-[calc(100%-4rem)] min-[600px]:w-auto min-[600px]:rounded-md',
+  )
+
+/** No picture, or one that did not load: the Finder's F, large and faint,
+ * where the picture would be. */
+function NoPicture() {
   return (
-    <TmdbImage
-      src={src}
-      kind={kind}
-      sizes={sizes}
-      alt=""
-      load={load}
-      onError={() => fail(true)}
-      // An image that failed before hydration never calls onError.
-      ref={(img) => {
-        if (img?.complete && img.naturalWidth === 0) fail(true)
-      }}
-      className="size-full object-cover"
-    />
+    <svg
+      viewBox="2.5 .5 13 15"
+      className="absolute top-[7%] left-1/2 h-[46%] -translate-x-1/2 opacity-45 min-[600px]:top-[12%] min-[600px]:right-[12%] min-[600px]:left-auto min-[600px]:h-[76%] min-[600px]:translate-x-0"
+    >
+      <path className="fill-logo-front" d={MARK_STEM} />
+      <path className="fill-logo-fold" d={MARK_TOP + MARK_MIDDLE} />
+    </svg>
   )
 }
 
-const ART = 'relative aspect-video w-full overflow-hidden bg-sunken'
-
-function HeroArt({
-  film,
-  embed,
-  frame,
-}: {
-  film: HomeFilm
-  embed: string | null
-  frame: Frame
-}) {
+function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
+  const [failed, fail] = useState(false)
+  const src = film.poster ?? film.backdrop
   return (
-    <div aria-hidden="true" className={cx(ART, FRAMES[frame].art)}>
-      <Still
-        src={film.backdrop ?? film.poster}
-        kind={film.backdrop ? 'backdrop' : 'poster'}
-        sizes={FRAMES[frame].sizes}
-        load="priority"
-      />
+    <div aria-hidden="true" className="absolute inset-0 -z-1">
+      {!src || failed ? (
+        <NoPicture />
+      ) : (
+        <TmdbImage
+          src={src}
+          kind={film.poster ? 'poster' : 'backdrop'}
+          sizes="(min-width: 600px) 40vw, 92vw"
+          wide={film.backdrop}
+          alt=""
+          load="priority"
+          onError={() => fail(true)}
+          // An image that failed before hydration never calls onError.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth === 0) fail(true)
+          }}
+          className={pictureClass(film)}
+        />
+      )}
       {embed && (
         <iframe
           title={'Trailer de ' + film.title}
@@ -126,9 +130,62 @@ function HeroArt({
           className="pointer-events-none absolute top-1/2 left-1/2 aspect-video h-full min-h-full w-auto min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
         />
       )}
+      {/* The words end before the dark does. */}
+      <div className="absolute inset-0 hidden bg-linear-to-r from-canvas/90 from-50% via-canvas/55 via-68% to-transparent min-[600px]:block" />
     </div>
   )
 }
+
+/** Puts the hero's title on her list or takes it off: the list it is on
+ * now, or why nothing changed. */
+export type ListTitle = (
+  film: HomeFilm,
+  on: boolean,
+) => Promise<{ watchlist: string | null } | { notice: string }>
+
+/** Minha lista: pressed while the title is on a list of hers, it answers in
+ * place. A newer card says its own. */
+function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
+  const from = film.watchlist ?? null
+  const [said, say] = useState<{ on: string | null; over: string | null }>()
+  const [busy, setBusy] = useState(false)
+  const [notice, tell] = useState('')
+  const now = said?.over === from ? said.on : from
+  const toggle = async () => {
+    if (busy) return
+    setBusy(true)
+    const answer = await list({ ...film, watchlist: now }, now === null)
+    setBusy(false)
+    tell('notice' in answer ? answer.notice : '')
+    if ('watchlist' in answer) say({ on: answer.watchlist, over: from })
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        aria-pressed={now !== null}
+        aria-busy={busy}
+        data-home-row={-1}
+        onClick={() => void toggle()}
+        variant="choice"
+        size="hero"
+        className="grow min-[600px]:min-h-control-lg min-[600px]:grow-0"
+      >
+        <Icon name={now === null ? 'bookmark' : 'check'} size={20} />
+        {HERO_LIST}
+      </Button>
+      <p
+        role="status"
+        className="order-last w-full text-body-m text-fg empty:hidden"
+      >
+        {notice}
+      </p>
+    </>
+  )
+}
+
+/** Assistir is the poster's width on a phone; the others share a line. */
+const FIRST = cx(HERO_FOCUS, 'min-[600px]:w-auto min-[600px]:min-w-44')
 
 /** Assistir, or Continuar de … where she stopped; both play at once as
  * the Continuar assistindo card does (#2101, #2103); and Ver trailer where a
@@ -137,6 +194,7 @@ export function HeroActions({
   film,
   href,
   ask,
+  list,
   primary = true,
   reload = true,
 }: {
@@ -145,25 +203,29 @@ export function HeroActions({
   href: string
   /** Starts the trailer; none, no button. */
   ask?: () => void
+  /** Minha lista; none, no button. */
+  list?: ListTitle
   /** The screen's velvet; off where another button has it. */
   primary?: boolean
   /** Assistir loads the document again, as the Casa's pages need. */
   reload?: boolean
 }) {
   return (
-    <div className="flex flex-wrap gap-3 pt-2">
+    <div className="flex flex-wrap gap-2.5 pt-2 min-[600px]:gap-3">
       <AppLink
         data-reload={reload || undefined}
         href={href}
         data-home-row={-1}
         className={buttonClass({
           variant: primary ? 'primary' : 'secondary',
-          size: 'hero',
+          size: 'lg',
+          className: FIRST,
         })}
       >
         <PlayIcon />
         {heroAction(film).label}
       </AppLink>
+      {list && <ListToggle key={film.id} film={film} list={list} />}
       {ask && (
         <Button
           type="button"
@@ -171,6 +233,7 @@ export function HeroActions({
           onClick={ask}
           variant="secondary"
           size="hero"
+          className="grow min-[600px]:min-h-control-lg min-[600px]:grow-0"
         >
           Ver trailer
         </Button>
@@ -181,16 +244,7 @@ export function HeroActions({
 
 /** What the hero says of its film. "Para você" is the app's opinion, so it
  * takes the aisle light, never the velvet (The Two Lights Rule). */
-function HeroWords({
-  title,
-  film,
-  look,
-}: {
-  title: string
-  film: HomeFilm
-  /** The title's size on a wide screen. */
-  look: string
-}) {
+function HeroWords({ title, film }: { title: string; film: HomeFilm }) {
   const line = titleFacts(film)
   return (
     <>
@@ -198,15 +252,16 @@ function HeroWords({
       <h2
         id="finder-hero-title"
         className={cx(
-          'text-display text-balance text-fg font-stretch-condensed',
-          look,
+          'line-clamp-4 text-display text-balance text-fg font-stretch-condensed',
+          // A long one stays at the phone's size, four lines at most.
+          film.title.length <= 40 && 'min-[900px]:text-display-wide',
         )}
       >
         {film.title}
       </h2>
-      {line && <p className="text-body-m text-fg-2">{line}</p>}
+      {line && <p className="text-body-m text-fg">{line}</p>}
       {film.synopsis && (
-        <p className="line-clamp-3 max-w-[60ch] text-body-l text-fg">
+        <p className="line-clamp-3 text-body-l text-fg max-[599px]:hidden">
           {film.synopsis}
         </p>
       )}
@@ -214,12 +269,14 @@ function HeroWords({
   )
 }
 
-/** The large recommendation: the film's picture, its words and Assistir. */
+/** The large recommendation: the film's picture with its words, Assistir and
+ * Minha lista inside it. */
 export function FinderHero({
   title,
   film,
   href,
   frame = 'page',
+  list,
   primary,
   reload,
   trailerDevice,
@@ -229,6 +286,7 @@ export function FinderHero({
   film: HomeFilm
   href: string
   frame?: Frame
+  list?: ListTitle
   primary?: boolean
   reload?: boolean
   /** For a story: the device as given, never the browser's. */
@@ -239,30 +297,38 @@ export function FinderHero({
   const embed = trailerEmbed(film.trailer)
   const autoplay = device !== null && trailerAutoplay(film.trailer, device)
   const playing = embed && (asked || autoplay) ? embed : null
-  const look = FRAMES[frame]
-  // Início never opens on an empty box; the Casa's keeps its ground (#2101).
-  const art = frame === 'page' || !!(film.backdrop ?? film.poster)
   return (
     <section
       aria-labelledby="finder-hero-title"
-      className={cx('relative flex flex-col', look.section, art && look.still)}
+      data-theme="dark"
+      className={BOX}
     >
-      {art && <HeroArt film={film} embed={playing} frame={frame} />}
+      <HeroArt key={film.id} film={film} embed={playing} />
+      <div
+        aria-hidden="true"
+        className={cx(
+          'h-24 shrink-0 bg-linear-to-t to-transparent min-[600px]:hidden',
+          film.poster ? DARK.overFade : DARK.wholeFade,
+        )}
+      />
       <div
         className={cx(
-          'relative flex flex-col gap-3',
-          look.text,
-          !art && 'min-[900px]:w-full',
+          film.poster ? DARK.over : DARK.whole,
+          WORDS,
+          FRAMES[frame],
         )}
       >
-        <HeroWords title={title} film={film} look={look.title} />
-        <HeroActions
-          film={film}
-          href={href}
-          primary={primary}
-          reload={reload}
-          ask={embed && !playing ? () => ask(true) : undefined}
-        />
+        <div className={LINES}>
+          <HeroWords title={title} film={film} />
+          <HeroActions
+            film={film}
+            href={href}
+            list={list}
+            primary={primary}
+            reload={reload}
+            ask={embed && !playing ? () => ask(true) : undefined}
+          />
+        </div>
       </div>
     </section>
   )
@@ -271,22 +337,29 @@ export function FinderHero({
 /** Início's hero while its film is chosen: the same box, so the page under
  * it does not move. */
 export function FinderHeroSkeleton() {
-  const { section, still, art, text } = FRAMES.column
   return (
     <div
       aria-hidden="true"
       data-hero-skeleton=""
-      className={cx('relative flex flex-col', section, still)}
+      data-theme="dark"
+      className={BOX}
     >
-      <div className={cx(ART, art)}>
-        <ShadcnSkeleton className="size-full" />
-      </div>
-      <div className={cx('relative flex flex-col gap-3', text)}>
-        <ShadcnSkeleton className="h-3 w-1/4" />
-        <ShadcnSkeleton className="h-9 w-3/4 min-[900px]:h-12" />
-        <ShadcnSkeleton className="h-5 w-1/2" />
-        <ShadcnSkeleton className="h-19 w-full" />
-        <ShadcnSkeleton shape="md" className="mt-2 h-11 w-32" />
+      <ShadcnSkeleton className="absolute inset-0 -z-1" />
+      <div className={cx(DARK.over, WORDS, 'pt-gutter', FRAMES.column)}>
+        <div className={LINES}>
+          <ShadcnSkeleton className="h-3 w-1/4" />
+          <ShadcnSkeleton className="h-9 w-3/4 min-[900px]:h-12" />
+          <ShadcnSkeleton className="h-5 w-1/2" />
+          <ShadcnSkeleton className="h-19 w-full max-[599px]:hidden" />
+          <ShadcnSkeleton
+            shape="md"
+            className="mt-2 h-control-lg w-full min-[600px]:w-44"
+          />
+          <ShadcnSkeleton
+            shape="md"
+            className="h-control w-full min-[600px]:hidden"
+          />
+        </div>
       </div>
     </div>
   )

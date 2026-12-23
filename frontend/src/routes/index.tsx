@@ -14,7 +14,7 @@ import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
-import { keptShelves, useLastShelves } from '#/ui/last-shelves'
+import { keptShelves, listFromHome, useLastShelves } from '#/ui/last-shelves'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
@@ -126,6 +126,7 @@ function HomePage() {
       home={home}
       shelves={shelves}
       lastShelves={lastShelves}
+      list={listFromHome(queryClient, owner.person)}
       loadShelf={loadShelf}
       shows={shows}
       unfinished={unfinished}
