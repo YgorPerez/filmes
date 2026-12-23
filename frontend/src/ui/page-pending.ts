@@ -1,7 +1,7 @@
 import { createElement, useSyncExternalStore, useEffect } from 'react'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
-import { weekdayDate } from './dates'
+import { weekdayDate } from './weekday-date'
 import { openStorage } from './open-storage'
 
 /** `pendingComponent` of a route that looks like `shape`. */

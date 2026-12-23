@@ -162,7 +162,7 @@ O botão que manda um Relatório de falha quando a pessoa quer, com um texto e u
 _Evitar_: Relato, feedback, suporte
 
 **Faixa da Política** [failure notice, `FailureNotice`]:
-A faixa que conta, uma vez, a uma Conta de antes da versão 2 da Política de privacidade que o Finder passou a mandar Relatórios de falha. Nenhum relatório automático sai pela Conta antes de a faixa aparecer na tela dela; fechar a faixa não é aceite (#2925).
+A faixa que conta, uma vez, a uma Conta de antes da versão 3 da Política de privacidade que o Finder passou a mandar Relatórios de falha. Nenhum relatório automático sai pela Conta antes de a faixa aparecer na tela dela; fechar a faixa não é aceite (#2925).
 _Evitar_: aviso (é o push), aceite
 
 **Últimos passos** [failure steps, `FailureStep`]:

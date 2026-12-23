@@ -452,7 +452,11 @@ function Changes() {
         uma versão nova, com número e data no alto desta página.
       </p>
       <p>
-        <strong>Versão 2:</strong> o Finder passou a guardar relatórios de
+        <strong>Versão 2:</strong> no computador e na TV, o Início passou a
+        tocar sozinho o trailer do filme em destaque, com o player do YouTube.
+      </p>
+      <p>
+        <strong>Versão 3:</strong> o Finder passou a guardar relatórios de
         falha. Quem já tinha conta vê um aviso na visita seguinte, e nenhum
         relatório automático sai antes dele.
       </p>
