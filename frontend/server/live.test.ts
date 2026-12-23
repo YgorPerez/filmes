@@ -56,9 +56,9 @@ type Hooks = {
   close: (peer: Peer) => void
 }
 const { default: handler } = await import('./live')
-const { crossws: live } = (await handler.fetch(
-  new Request('http://finder.test/api/tv/ao-vivo'),
-)) as Response & { crossws: Hooks }
+const { crossws: live } = (await handler({} as never)) as unknown as {
+  crossws: Hooks
+}
 
 let connections = 0
 /** A device's connection; `token` is also its device id. */
