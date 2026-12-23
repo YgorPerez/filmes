@@ -217,9 +217,6 @@ export const PROFILE = {
   /** A watch on its page (#602, #1743). */
   watch: {
     forgotten: 'não lembra quando',
-    rewatched: 'revisto',
-    /** Her "só eu" watch, on her own page (#1044). */
-    onlyYou: 'só você',
     spoiler: SPOILER.show,
     reactions: (hearts: number, comments: number) =>
       `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
