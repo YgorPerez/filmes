@@ -241,6 +241,26 @@ function useWindowRows(options: RowOptions) {
   return { rows, startOf, measure: store.virtualizer.measureElement }
 }
 
+/** Another number of columns puts her item in another row (#2942): goes to
+ * where that row is expected, then holds it as the rows over it are drawn. */
+function useHeldRow(
+  list: RefObject<HTMLElement | null>,
+  count: number,
+  startOf: (row: number) => number | undefined,
+) {
+  useLayoutEffect(() => {
+    const place = takePlace(list.current)
+    if (!place) return
+    const row = Math.floor(place.index / count)
+    const start = startOf(row)
+    if (start !== undefined) window.scrollTo(0, start - place.top)
+    holdPlace(
+      () => list.current?.querySelector(`[data-index="${row}"]`),
+      place.top,
+    )
+  }, [list, count, startOf])
+}
+
 export function VirtualGrid<T>({
   items,
   keyOf,
@@ -295,19 +315,7 @@ export function VirtualGrid<T>({
     columns: count,
     enabled: hydrated,
   })
-  // Another number of columns puts her item in another row (#2942): go to
-  // where that row is expected, then hold it as the rows over it are drawn.
-  useLayoutEffect(() => {
-    const place = takePlace(list.current)
-    if (!place) return
-    const row = Math.floor(place.index / count)
-    const start = startOf(row)
-    if (start !== undefined) window.scrollTo(0, start - place.top)
-    holdPlace(
-      () => list.current?.querySelector(`[data-index="${row}"]`),
-      place.top,
-    )
-  }, [count, startOf])
+  useHeldRow(list, count, startOf)
   const drawn = hydrated ? virtual.drawn : []
   const seen = hydrated ? virtual.seen : -1
   useEffect(() => {

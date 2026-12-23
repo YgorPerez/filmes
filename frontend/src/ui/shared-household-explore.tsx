@@ -514,6 +514,14 @@ function casaChips(
   )
 }
 
+function CasaDisplay({
+  sort,
+  ...served
+}: Partial<Pick<ExploreChrome, 'sort'>> &
+  ReturnType<typeof useCasaSearch>['served']) {
+  return sort ? <DisplayButton choices={sort.choices} {...served} /> : null
+}
+
 export function CasaExploreHead(props: ExploreHeadProps) {
   const { person, filters, page, open } = props
   const { groups, chrome } = page
@@ -535,9 +543,7 @@ export function CasaExploreHead(props: ExploreHeadProps) {
               {!filters.destaque && (
                 <FiltersButton on={on} onOpen={() => openSheet()} />
               )}
-              {chrome?.sort && (
-                <DisplayButton choices={chrome.sort.choices} {...casa.served} />
-              )}
+              <CasaDisplay sort={chrome?.sort} {...casa.served} />
             </>
           }
           row={headerRow(props, casa, band, openSheet)}

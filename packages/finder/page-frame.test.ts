@@ -28,8 +28,9 @@ await test('a page never scrolls above its top', () => {
 await test('a page scrolls to where a part of it is kept, back from under another page too (#2942)', () => {
   const scrolls: unknown[] = []
   const at = (y: number) => ({
-    measureInWindow: (say: (x: number, y: number, w: number, h: number) => void) =>
-      say(0, y, 0, 0),
+    measureInWindow: (
+      say: (x: number, y: number, w: number, h: number) => void,
+    ) => say(0, y, 0, 0),
   })
   const node = {
     getNativeScrollRef: () => at(100),

@@ -255,20 +255,18 @@ export function FiltersButton({
   )
 }
 
-/** Ordenar, beside Filtros (#2942): two arrows on the phone, the order on
- * beside them from 560px, on the velvet's tint when it is not the first. It
- * opens "Ordenar e exibir", the order and then the size of the posters. An
- * order closes it; a size leaves it open, to try another. */
-export function DisplayButton<S>({
-  choices,
-  hrefOf,
-  go,
-}: {
+type OrdersProps<S> = {
   /** The orders, the default one first. */
   choices: readonly ExploreChoice<S>[]
   hrefOf: (next: S) => string
   go?: (next: S) => void
-}) {
+}
+
+/** Ordenar, beside Filtros (#2942): two arrows on the phone, the order on
+ * beside them from 560px, on the velvet's tint when it is not the first. It
+ * opens "Ordenar e exibir", the order and then the size of the posters. An
+ * order closes it; a size leaves it open, to try another. */
+export function DisplayButton<S>({ choices, hrefOf, go }: OrdersProps<S>) {
   const now = choices.find((choice) => choice.on) ?? choices[0]
   if (!now) return null
   return (
@@ -294,37 +292,46 @@ export function DisplayButton<S>({
     >
       {(close) => (
         <>
-          <nav aria-label={EXPLORE_WORDS.sort} className="flex flex-col">
-            <p aria-hidden="true" className={MENU_LABEL}>
-              {EXPLORE_WORDS.sort}
-            </p>
-            {choices.map((choice) => (
-              <AppLink
-                key={choice.key}
-                href={hrefOf(choice.next)}
-                aria-current={choice.on ? 'true' : undefined}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey) return
-                  if (go) {
-                    event.preventDefault()
-                    go(choice.next)
-                  }
-                  close()
-                }}
-                className={cx(
-                  MENU_ROW,
-                  choice.on && 'font-bold text-brand-ink',
-                )}
-              >
-                <span className="flex-1">{choice.label}</span>
-                {choice.on && <Icon name="check" size={16} />}
-              </AppLink>
-            ))}
-          </nav>
+          <Orders choices={choices} hrefOf={hrefOf} go={go} close={close} />
           <PosterSizes />
         </>
       )}
     </Popover>
+  )
+}
+
+/** The orders of the menu, each a link to the list in that order. */
+function Orders<S>({
+  choices,
+  hrefOf,
+  go,
+  close,
+}: OrdersProps<S> & { close: () => void }) {
+  return (
+    <nav aria-label={EXPLORE_WORDS.sort} className="flex flex-col">
+      <p aria-hidden="true" className={MENU_LABEL}>
+        {EXPLORE_WORDS.sort}
+      </p>
+      {choices.map((choice) => (
+        <AppLink
+          key={choice.key}
+          href={hrefOf(choice.next)}
+          aria-current={choice.on ? 'true' : undefined}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return
+            if (go) {
+              event.preventDefault()
+              go(choice.next)
+            }
+            close()
+          }}
+          className={cx(MENU_ROW, choice.on && 'font-bold text-brand-ink')}
+        >
+          <span className="flex-1">{choice.label}</span>
+          {choice.on && <Icon name="check" size={16} />}
+        </AppLink>
+      ))}
+    </nav>
   )
 }
 
