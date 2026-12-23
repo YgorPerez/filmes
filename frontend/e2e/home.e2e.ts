@@ -284,6 +284,31 @@ async function inView(row: Locator, card: Locator): Promise<boolean> {
   return box.x >= view.x - 1 && box.x + box.width <= view.x + view.width + 1
 }
 
+// The worker would answer the scripts the test holds.
+const heldTest = test.extend({ serviceWorkers: 'block' })
+
+heldTest(
+  'Ver todos stays in place as the page hydrates',
+  async ({ page }, info) => {
+    heldTest.skip(info.project.name === 'mobile', 'a finger has no arrows')
+    await homeWithShelves(page)
+    const scripts = Promise.withResolvers<void>()
+    await page.route('**/assets/*.js', async (route) => {
+      await scripts.promise
+      await route.continue()
+    })
+    await page.goto('/', { waitUntil: 'commit' })
+    const row = page.getByRole('region', { name: 'Para você', exact: true })
+    const all = row.getByRole('link', { name: 'Ver todos de Para você' })
+    await expect(all).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const before = (await all.boundingBox())!
+    scripts.resolve()
+    await expect(row.getByRole('button', { name: 'Próximos' })).toBeEnabled()
+    expect((await all.boundingBox())!.x).toBeCloseTo(before.x, 0)
+  },
+)
+
 test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   // Each shelf keeps more than its row (#1479): "Ver todos" beside the
   // arrows opens every film of it, in her taste order.
