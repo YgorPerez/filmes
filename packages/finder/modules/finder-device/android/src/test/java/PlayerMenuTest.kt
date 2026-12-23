@@ -4,11 +4,13 @@ import cloud.temestudo.finder.device.R
 
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.core.view.allViews
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,10 +55,10 @@ class PlayerMenuTest {
     @Test fun opcoesListsItsRowsInTheWebOrderWithTheirValues() {
         val rows = optionRows(source = source, sourceValue = "1080p · H.264", speed = speedSection(1.5f) {},
             quality = qualitySection(1080) {}, appearance = appearanceRow(SubtitleAppearance(), false, {}) {},
-            float = {}, settings = {})
-        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Aparência da legenda", "Janela flutuante", "Você › Reprodução"),
+            float = {}, settings = {}, download = MenuRow("Baixar", R.drawable.player_download, "Na fila"))
+        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Aparência da legenda", "Baixar", "Janela flutuante", "Você › Reprodução"),
             rows.map { it.label })
-        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Padrão", null, null), rows.map { it.value })
+        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Padrão", "Na fila", null, null), rows.map { it.value })
     }
 
     @Test fun controlesConectadosSaysHowManyWithItsOwnIconAndKeepsTheCodeInside() {
@@ -106,6 +108,34 @@ class PlayerMenuTest {
         assertEquals(listOf("Normal"), rows.map { it.value })
     }
 
+    @Test fun aRowThatChangesByItselfKeepsItsPlaceAndTheRest() {
+        // A download's progress moves while she reads Opções: nothing under her finger is rebuilt.
+        var progress: String? = null
+        var taps = 0
+        val panel = PlayerPanel(org.robolectric.RuntimeEnvironment.getApplication()) {}
+        fun named(label: String) = panel.allViews.single { it.tag == "menu:$label" }
+        panel.openMenu("Opções") {
+            optionRows(speed = speedSection(1f) {}, settings = {},
+                download = MenuRow("Baixar", R.drawable.player_download, progress, act = if (progress == null) ({ taps++ }) else null))
+        }
+        val speed = named("Velocidade")
+        assertTrue(named("Baixar").isClickable)
+        progress = "≈1%"
+        panel.renew("Baixar")
+        val running = named("Baixar")
+        assertEquals("Baixar, ≈1%", running.contentDescription)
+        progress = "≈2%"
+        panel.renew("Baixar")
+        assertEquals("Baixar, ≈2%", running.contentDescription)
+        assertSame(running, named("Baixar"))
+        assertSame(speed, named("Velocidade"))
+        assertEquals(listOf("menu:Velocidade", "menu:Baixar", "menu:Você › Reprodução"),
+            panel.allViews.mapNotNull { it.tag as? String }.filter { it.startsWith("menu:") }.toList())
+        running.performClick()
+        assertTrue(panel.isOpen)
+        assertEquals(0, taps)
+    }
+
     @Test fun velocidadeOffersTheWebsSpeedsAndChoosingOneSetsIt() {
         var chosen: Float? = null
         val speed = speedSection(1f) { chosen = it }
@@ -136,7 +166,8 @@ class PlayerMenuTest {
     @Test fun everyRowOfOpcoesHasItsOwnIcon() {
         val rows = optionRows(source = source, speed = speedSection(1f) {}, quality = qualitySection(0) {},
             appearance = appearanceRow(SubtitleAppearance(), false, {}) {}, float = {}, settings = {},
-            remote = remoteRow("4821", emptyList()) {}, picture = PanelSection("picture", "Imagem"))
+            remote = remoteRow("4821", emptyList()) {}, picture = PanelSection("picture", "Imagem"),
+            download = MenuRow("Baixar", R.drawable.player_download))
         assertTrue(rows.any { it.label == "Imagem" })
         assertEquals(rows.map { it.label }, rows.distinctBy { it.icon }.map { it.label })
         assertNotEquals(R.drawable.player_tracks, rows.single { it.label == "Aparência da legenda" }.icon)

@@ -851,7 +851,7 @@ open class ViewingActivity : Activity() {
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
             receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
-            picture = titleView?.let { picture().section(it) })
+            picture = titleView?.let { picture().section(it) }, download = playerDownload?.row())
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
