@@ -67,8 +67,20 @@ A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um i
 _Evitar_: permissão, privacidade
 
 **Histórico** [history; uma vez no Histórico [history item, `HistoryItem`]]:
-Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Histórico no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/historico`, e o Perfil o mostra na seção dele. Cada vez tem a página dela, `/u/<slug>/historico/<id>`, com Curtidas e comentários (#1747).
+Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. O Declarado, o Relato e a Nota da Pergunta par a par não são vezes. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Histórico no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/historico`, e o Perfil o mostra na seção dele. Cada vez tem a página dela, `/u/<slug>/historico/<id>`, com Curtidas e comentários (#1747).
 _Evitar_: diário (o que ele substitui), log, timeline
+
+**Filmes vistos** [films, `SeenCounts.films`]:
+Quantos filmes têm ao menos uma vez no Histórico, cada um contado uma vez, com ou sem dia. É a contagem de Meu gosto, do Histórico, do Perfil, das Estatísticas e do MCP (#2959, mapa #2937). O Já visto é mais largo: o filme que ela só declarou amar, ou escolheu num par a par, é Já visto para a Recomendação e não é Filme visto. A Série de TV fica em Séries vistas.
+_Evitar_: Já vistos (na contagem), títulos vistos
+
+**Vezes** [viewings, `SeenCounts.viewings`]:
+Quantas vezes ela viu os Filmes vistos: as vezes de filme do Histórico, uma por filme e dia, mais uma para cada filme sem nenhum dia. A vez de uma Série de TV não entra (#2959, mapa #2937).
+_Evitar_: visualizações, sessões
+
+**Séries vistas** [shows, `SeenCounts.shows`]:
+Quantas Séries de TV têm uma vez no Histórico (a Nota, o Já vi, um import) ou um Episódio visto, cada uma contada uma vez. Ficam sempre à parte de Filmes vistos e Vezes (#2959, mapa #2937).
+_Evitar_: séries nos filmes
 
 **Dia de import** [import day, `HistoryDay`]:
 As vezes do Histórico que um import (Letterboxd, Trakt, um CSV...) trouxe para um mesmo dia em que ela viu: um item só do Feed ("Ana viu 3 filmes em 12 mar 2023"), com a página dele (`/u/<slug>/historico/<fonte>.<dia>`), as Curtidas e os comentários. As vezes sem dia se juntam pelo dia em que entraram (#1747, mapa #1740).
@@ -637,11 +649,11 @@ O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Pr
 _Evitar_: rever, revisto
 
 **Assistida** [viewing, `viewing`, a view `assistidas`]:
-O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: contam nos totais de sempre, mas nunca caem num ano nem no calendário. Uma por Pessoa, filme e dia (#609, mapa #586).
+O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: nunca caem num ano nem no calendário (o que conta nos totais de sempre: Filmes vistos). Uma por Pessoa, filme e dia (#609, mapa #586).
 _Evitar_: sessão, visualização, assistido
 
 **Reprise** [repeat, `repeat`]:
-A Assistida de um filme que a Pessoa já tinha visto: com o Rewatch do diário ou do RSS do Letterboxd, o `rewatch` do TV Time ou uma Assistida anterior do mesmo filme. Conta como mais uma Assistida no ano e soma a duração às horas (#609, mapa #586).
+A Assistida de um filme que a Pessoa já tinha visto: com o Rewatch do diário ou do RSS do Letterboxd, o `rewatch` do TV Time ou uma Assistida anterior do mesmo filme. Conta como uma Assistida no ano. As horas somam cada vez do Histórico; a marca de Rewatch, sem outra vez no Histórico, não soma de novo (#609, #2959).
 _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
@@ -833,7 +845,7 @@ _Evitar_: chute, inferência
 ## Estatísticas
 
 **Estatísticas** [stats, `stats`]:
-As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Já vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
+As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Filmes vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
 _Evitar_: análise, métricas, relatório
 
 **Retrospectiva** [year in review, `yearInReview`]:
