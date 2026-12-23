@@ -13,9 +13,8 @@ import {
   type ExploreChrome,
   type ExploreRowPart,
   type HighlightTarget,
-  type QuickChipId,
 } from './explore-chrome'
-import { GALLERY_PARAMS } from './filter-fields'
+import { QUICK_FACETS } from './filter-facets'
 import { filtersOn, gallerySearch, type GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
 import { Button } from './ui/button'
@@ -43,19 +42,8 @@ export function filtersOf(next: GallerySearch, current: Filters): Filters {
   return current.grupo ? { ...fields, grupo: current.grupo } : fields
 }
 
-/** The facet each chip of the row opens (#2770): its key among the
- * filters' groups (`discoveryGroups`). */
-const FACET_OF: Readonly<Record<QuickChipId | 'sort', string>> = {
-  genres: GALLERY_PARAMS.genres.include,
-  decades: GALLERY_PARAMS.decades.include,
-  services: GALLERY_PARAMS.services.include,
-  rating: 'nota',
-  seen: 'visto',
-  sort: 'ordem',
-}
-
 /** A chip of the row, in the seat shape. */
-function Seat({
+export function Seat({
   children,
   label,
   selected,
@@ -165,7 +153,9 @@ export function ExploreChips({
           : undefined
       }
       selected={chip.on}
-      onPress={() => facet(FACET_OF[chip.id])}
+      onPress={() =>
+        facet(chip.id === 'sort' ? 'ordem' : QUICK_FACETS[chip.id])
+      }
       label={chip.text}
     >
       {chip.text} ›

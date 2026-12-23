@@ -74,9 +74,9 @@ export function runtimeText(minutes: number) {
   return hours + 'h' + (rest ? String(rest).padStart(2, '0') : '')
 }
 
-/** What a title card says: the year, the Nota prevista, 1 to 10 for `Stars`
- * to draw (#2964), and the IMDb rating (#2170), how much of it she saw (0
- * to 100) and whether it belongs in Continuar assistindo, between 3% and
+/** What a title card says: the Nota prevista, 1 to 10 for `Stars` to draw
+ * (#2964), and the IMDb rating (#2170), of which a poster's caption shows
+ * the first there is (#2940), how much of it she saw (0 to 100) and whether it belongs in Continuar assistindo, between 3% and
  * 95% for a film (past 95% are the credits) and any episode to watch. */
 export function cardInfo(film: CardProgress) {
   const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
@@ -89,10 +89,7 @@ export function cardInfo(film: CardProgress) {
     : film.runtimeMinutes
       ? runtimeText(film.runtimeMinutes)
       : ''
-  const when = [film.year, length].filter(Boolean).join(' · ')
   const prediction = film.predicted?.value
-  const confidence =
-    film.predicted && Math.round(film.predicted.confidence * 100) + '%'
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
   const continuing =
     !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
@@ -100,9 +97,7 @@ export function cardInfo(film: CardProgress) {
     percent,
     continuing,
     length,
-    when,
     prediction,
-    confidence,
     imdb,
   }
 }

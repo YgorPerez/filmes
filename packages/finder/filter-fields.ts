@@ -15,6 +15,10 @@ export const LIST_GROUPS = [
   'studios',
 ] as const
 
+/** The facets whose chips are open on Filtros' first screen (#2969); the
+ * others go under Mais filtros. */
+export const MAIN_GROUPS = ['genres', 'moods', 'decades', 'services'] as const
+
 /** The groups of Origem e prêmios. */
 export const ORIGIN_GROUPS = [
   'countries',

@@ -1260,6 +1260,59 @@ test(
   },
 )
 
+// #2969: Filtros opens on Rápidos, the row's quick filters over the draft, and
+// on the main facets' chips. One state: what a tap turns on there shows in the
+// row after Ver N títulos, and the row's shows in Rápidos.
+test(
+  'Rápidos and the row say the same, and two genres and a decade take three taps',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?ordem=ano')
+    const filters = sheet(page, 'Filtros')
+    const quick = filters.getByRole('region', { name: 'Rápidos' })
+    const row = page.locator('[data-chip-row]')
+    const chip = (where: typeof row, name: string) =>
+      where.getByRole('button', { name, exact: true })
+    const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
+    await openSheet(page)
+    await snap(page, info, 'filtros-rapidos')
+    for (const value of ['Drama', 'Comédia', 'anos 2010'])
+      await filters.getByRole('button', { name: value, exact: true }).click()
+    await expect(chip(quick, 'Gênero · 2')).toBeVisible()
+    // Já vi and a menu change the draft too, and Filtros stays open.
+    await quick.getByRole('link', { name: 'Não vi' }).click()
+    await quick.getByRole('button', { name: 'Nota mínima' }).click()
+    await page.getByRole('menuitem', { name: '6 ou mais', exact: true }).click()
+    await expect(chip(quick, 'Nota 6+')).toBeVisible()
+    await apply.click()
+    await expect(filters).toBeHidden()
+    await expect(page).toHaveURL(
+      /genero=Drama%2CComedy&decada=2010&ordem=ano&visto=nao&nota=6$/,
+    )
+    await expect(chip(row, 'Gênero · 2')).toBeVisible()
+    await expect(chip(row, 'Década: anos 2010')).toBeVisible()
+    await expect(chip(row, 'Nota 6+')).toBeVisible()
+
+    // The other way round: the row's choice, then Limpar.
+    await page.goto('/explorar?sem-genero=Drama&visto=nao&ordem=ano')
+    await expect(chip(row, 'Gênero: sem Drama')).toBeVisible()
+    await openSheet(page)
+    await expect(chip(quick, 'Gênero: sem Drama')).toBeVisible()
+    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await filters.getByRole('button', { name: /^Limpar( tudo)?$/ }).click()
+    await expect(chip(quick, 'Gênero')).toBeVisible()
+    await apply.click()
+    await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
+    // Neither the menu nor the screens left an entry behind.
+    await page.goBack()
+    await expect(page).toHaveURL(/sem-genero=Drama&visto=nao&ordem=ano$/)
+  },
+)
+
 // Spec #2709 D7 (#2717): on the phone the filters are two full screens,
 // the facets with what each has on and one facet with its values; Voltar
 // goes up one level and the foot's Ver N títulos applies the draft. The

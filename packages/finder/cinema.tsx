@@ -57,6 +57,7 @@ import { EXPLORE_WORDS } from './explore-words'
 import { TITLE_PAGE } from './title-page'
 import { seenStamp } from './title-card'
 import { Stars } from './star-scale'
+import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
@@ -306,20 +307,24 @@ export function Artwork({
   )
 }
 
-/** The "more" of a title card: three drawn dots on a disc,
- * inside the 48pt target of the button around it. */
-export function More() {
+/** The "more" of a title card, `bare` beside its title, and of a vote, on a
+ * disc: three drawn dots inside the target of the button around them. */
+export function More({ bare = false }: { bare?: boolean }) {
+  const colors = useColors()
   return (
     <View
-      className="size-8 flex-row items-center justify-center gap-[3px] rounded-full"
+      className={
+        'flex-row items-center justify-center gap-[3px] rounded-full ' +
+        (bare ? 'size-5' : 'size-8')
+      }
       // Over a poster: the dark room's, in the light theme too.
-      style={{ backgroundColor: canvas }}
+      style={!bare && { backgroundColor: canvas }}
     >
       {[0, 1, 2].map((dot) => (
         <View
           key={dot}
           className="size-1 rounded-full"
-          style={{ backgroundColor: color.fg }}
+          style={{ backgroundColor: bare ? colors.fg2 : color.fg }}
         />
       ))}
     </View>
@@ -343,77 +348,78 @@ function ProgressBar({ percent }: { percent: number }) {
  * original title under the title. */
 type ReleaseCaption = { date: string; originalTitle?: string | null }
 
-/** The facts under a card's title, as the web's FinderCard sets them
- * (#2771): the year and length, the Nota prevista in amber stars with
- * its confidence, the IMDb rating. A larger font drops them in the order the
- * web's narrower card does. */
+/** The second line of a card's caption, as the web's FinderCard sets it
+ * (#2771, #2940): the year and one score, the Nota prevista in amber stars or,
+ * with none, the IMDb rating. The line is there with nothing to say, so a
+ * shelf keeps one height, and what does not fit it drops off whole, "pra
+ * você" first; a large font drops the year. */
 function CardFacts({
   film,
   release,
-  fontScale,
 }: {
   film: Film
   release?: ReleaseCaption
-  fontScale: number
 }) {
-  const { when, prediction, confidence, imdb } = cardInfo(film)
-  const sure = fontScale < 1.2
-  const first = release ? release.date : fontScale < 1.2 && when
-  const shown = (prediction !== undefined || first || imdb) && (
-    <View className="flex-row flex-wrap gap-x-1.5">
-      {!!first && <Text className={facts}>{first}</Text>}
-      {prediction !== undefined && (
-        // One line: the confidence shows only where it fits beside the Nota.
-        <View
-          className={
-            'shrink flex-row flex-wrap items-center gap-x-1 ' +
-            (sure ? 'overflow-hidden' : '')
-          }
-          style={sure && { maxHeight: 17 * fontScale }}
-        >
+  const { fontScale } = useWindowDimensions()
+  const { prediction, imdb } = cardInfo(film)
+  const when = release ? release.date : fontScale < 1.3 && film.year
+  const half = prediction !== undefined && nearestHalf(prediction) % 2 === 1
+  return (
+    <View
+      className="flex-row flex-wrap gap-x-2 overflow-hidden"
+      style={{ height: LINE * fontScale }}
+    >
+      {!!when && <Text className={facts}>{when}</Text>}
+      {prediction !== undefined ? (
+        <>
           <Stars
             rating={prediction}
             predicted
-            forYou
-            className="text-caption leading-[17px] font-strong tabular-nums"
+            className={`${factsType} font-strong`}
             size={13}
           />
-          {sure && (
-            <Text className={`${facts} font-strong text-mark-ink`}>
-              · {confidence}
-            </Text>
-          )}
-        </View>
-      )}
-      {!!imdb && (prediction === undefined || fontScale < 1.75) && (
-        <Text className={facts}>{imdb}</Text>
+          <Text
+            className={`-ml-1 ${factsType} font-strong text-mark-ink`}
+            // A whole star counts the ",5" it lacks, so the cards of a shelf
+            // all have these words or none has.
+            style={{ marginRight: half ? 0 : 10 * fontScale }}
+          >
+            {STAR_SCALE.forYou}
+          </Text>
+        </>
+      ) : (
+        !!imdb && <Text className={facts}>{imdb}</Text>
       )}
     </View>
   )
-  return shown || null
 }
 
-const facts = 'text-caption leading-[17px] text-fg-2 tabular-nums'
+/** The line's height at the phone's own font size. */
+const LINE = 17
+const factsType = 'text-caption leading-[17px] tabular-nums'
+const facts = factsType + ' text-fg-2'
 
 /** The Finder's one title card (#1973), as the web's FinderCard draws it
  * (#2718, #2771): the poster with the md radius, a thin bar along its
  * bottom edge for what she saw, the episode tag of a series and her Já vi
  * (#2151) in its lower corner, an optional seal in the upper one, then the
- * title and the facts. */
+ * caption (#2940). */
 export function TitleCard({
   film,
   caption = true,
+  menu = false,
   release,
   seal,
 }: {
   film: Film
   caption?: boolean
+  /** A `CardMenu` stands beside the title: leaves it the room. */
+  menu?: boolean
   release?: ReleaseCaption
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
   seal?: string
 }) {
-  const { fontScale } = useWindowDimensions()
   const { percent } = cardInfo(film)
   return (
     <View className="gap-1.5">
@@ -458,17 +464,20 @@ export function TitleCard({
         </View>
       </Artwork>
       {caption && (
-        <>
-          <Text numberOfLines={2} className="text-title-s text-fg">
+        <View className="gap-0.5">
+          <Text
+            numberOfLines={1}
+            className={'text-title-s text-fg ' + (menu ? 'pr-6' : '')}
+          >
             {film.title}
           </Text>
+          <CardFacts film={film} release={release} />
           {!!release?.originalTitle && (
-            <Text numberOfLines={2} className="text-caption text-fg-2">
+            <Text numberOfLines={1} className="text-caption text-fg-2">
               {release.originalTitle}
             </Text>
           )}
-          <CardFacts film={film} release={release} fontScale={fontScale} />
-        </>
+        </View>
       )}
     </View>
   )
@@ -544,10 +553,13 @@ export function CardMenu({
   select,
   resume,
   marks,
+  inline = false,
 }: {
   film: Film
   row: string
   tv: boolean
+  /** In a row of its own beside a result, not over a card. */
+  inline?: boolean
   select: () => void
   resume: () => void
   /** Já vi and Quero ver; none for a profile that cannot mark. */
@@ -561,9 +573,9 @@ export function CardMenu({
   }
   // The menu is React Native Reusables' DropdownMenu (#2748): the ⋯ opens
   // and closes it, and an option, a press outside or Back closes it.
-  return (
+  const button = (
     <DropdownMenu
-      className={tv ? undefined : 'absolute right-1 top-1'}
+      className={inline ? undefined : 'flex-1 self-end'}
       onOpenChange={(open) => open || restore()}
     >
       <DropdownMenuTrigger asChild>
@@ -573,12 +585,16 @@ export function CardMenu({
           accessibilityRole="button"
           accessibilityLabel={'Opções: ' + film.title}
           className={
-            tv
-              ? 'min-h-12 min-w-12 items-center justify-center rounded-md border-[3px] border-transparent focus:border-fg'
-              : 'size-12 items-center justify-center rounded-full border-[3px] border-transparent focus:border-fg'
+            'items-center border-[3px] border-transparent focus:border-fg ' +
+            (inline
+              ? 'min-h-12 min-w-12 justify-center rounded-md'
+              : // The dots stand on the title's line and end where the
+                // poster does; on the TV the ring keeps off the words.
+                'min-h-11 flex-1 rounded-sm pt-[3px] ' +
+                (tv ? 'mr-0.5 w-8' : 'w-11 pl-3'))
           }
         >
-          <More />
+          <More bare />
         </Pressable>
       </DropdownMenuTrigger>
       <DropdownMenuContent side={tv ? 'center' : 'bottom'}>
@@ -610,6 +626,21 @@ export function CardMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+  if (inline) return button
+  // Over the card, a button of its own: the room of the poster, then the ⋯
+  // as tall as the caption and clear of the picture. It ends below the card
+  // (the caller's padding), which is how the D-pad finds it going down.
+  return (
+    <View
+      className="absolute inset-0 pt-1.5"
+      style={{ pointerEvents: 'box-none' }}
+    >
+      <View className="px-1.5" style={{ pointerEvents: 'none' }}>
+        <View className="aspect-[2/3]" />
+      </View>
+      {button}
+    </View>
   )
 }
 
@@ -973,7 +1004,7 @@ export function Catalog({
                       // A card's ring and room take 6 of the phone's 16.
                       contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
                       // Nor is it the shelf's room under the cards.
-                      className={tv ? undefined : '-mb-1.5'}
+                      className={tv ? '-mb-1' : '-mb-2.5'}
                     >
                       {cards}
                     </ScrollView>
@@ -1000,7 +1031,7 @@ export function Catalog({
                       })
 
                     return (
-                      <View key={item.id}>
+                      <View key={item.id} className="pb-1">
                         <Pressable
                           testID={'poster/' + index + '/' + item.id}
                           ref={(node) => {
@@ -1037,16 +1068,13 @@ export function Catalog({
                               resume(item, row.key)
                             else select(item, row.key)
                           }}
-                          // Every card of the TV's row is as tall as the
-                          // tallest, so each ⋯ under it is at one height.
                           className={cn(
-                            'gap-[5px] rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
-                            tv && 'grow',
+                            'rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
                             landing && !expanded && 'border-fg',
                           )}
                           style={{ width: shelfCardWidth(width, tv) + 12 }}
                         >
-                          <TitleCard film={card} />
+                          <TitleCard film={card} menu />
                         </Pressable>
                         <CardMenu
                           film={card}

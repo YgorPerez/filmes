@@ -1,16 +1,17 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
   back,
   CLOSED_FILTERS,
   facetSummary,
   openFacet,
+  OPEN_VALUES,
+  type FacetSummary,
   type FilterNavigation,
 } from '@filmes/finder/filter-navigation'
 import { Dialog, DialogContent, DialogTitle } from '../shadcn/dialog'
 import { Button, IconButton } from './button'
 import { TextField } from './field'
 import {
-  GROUP_PREVIEW,
   GroupSearch,
   useFound,
   ValueChip,
@@ -21,24 +22,24 @@ import {
   activeCount,
   FILTER_SHEET,
   clearGroup,
-  EMPTY_FILTERS,
   stateOf,
   tapValue,
   type FilterState,
 } from './filter-state'
+import { FilterSections, type FirstScreenProps } from './filter-sections'
 import { Icon } from './icons'
 import { Notice } from './notice'
 import { Skeleton } from './skeleton'
 
-// The filters on a phone (spec #2709 D7, #2717): two full screens over the page, on shadcn's Dialog. The first lists
-// the facets, each with a line of what it has on, then the screen's other controls (a minimum, a year); a tap on a
-// facet opens its own screen, with every value as a chip, a field that narrows a long list or finds what a large one
+// The filters on a phone (spec #2709 D7, #2717): two full screens over the page, on shadcn's Dialog. The first (#2969,
+// `filter-sections.tsx`) has Rápidos, the main facets open as chips and, under Mais filtros, a row per facet left with
+// a line of what it has on, then the screen's other controls (a minimum, a year); a tap on a row opens its own screen, with every value as a chip, a field that narrows a long list or finds what a large one
 // does not list (people, tags); each tap is a step of the cycle (#2941: include, exclude, off). Voltar and Esc go up one level, Fechar closes. The foot has the
-// one primary, Ver N títulos, live as she taps, the cycle's rule over a facet's, and a quiet Limpar for what the screen shows: every facet on the
+// one primary, Ver N títulos, live as she taps, the cycle's rule over it, and a quiet Limpar for what the screen shows: every facet on the
 // first, the facet on the second. Which level shows is `navigation`, the shared state of `@filmes/finder`; from 900px
 // the centered sheet (`filter-sheet.tsx`) stays.
 
-type FilterPagesProps = {
+type FilterPagesProps = FirstScreenProps & {
   navigation: FilterNavigation
   onNavigate: (next: FilterNavigation) => void
   groups: readonly FilterGroup[]
@@ -48,6 +49,8 @@ type FilterPagesProps = {
   resultCount: number | null
   noun?: { one: string; many: string; none?: string }
   onApply: () => void
+  /** Limpar on the first screen; none, nothing is on. */
+  onClear?: () => void
   onFound?: (group: string, option: FilterOption) => void
   /** The other controls, under the facets. */
   extra?: ReactNode
@@ -103,8 +106,11 @@ function PagesBody({
   onChange,
   onFound,
   extra,
+  quick,
+  more,
   facet,
 }: LevelProps) {
+  const open = (id: string) => onNavigate(openFacet(navigation, id))
   return (
     <div
       // A new screen starts at its top.
@@ -119,16 +125,21 @@ function PagesBody({
           onFound={onFound}
         />
       ) : (
-        <>
+        <FilterSections
+          groups={groups}
+          filters={filters}
+          onChange={onChange}
+          quick={quick}
+          more={more}
+          onAll={open}
+        >
           <Facets
-            groups={groups}
+            groups={groups.filter((group) => !group.main)}
             filters={filters}
-            onOpen={(id) => onNavigate(openFacet(navigation, id))}
+            onOpen={open}
           />
-          {extra && (
-            <div className="mt-section flex flex-col gap-4">{extra}</div>
-          )}
-        </>
+          {extra && <div className="mt-4 flex flex-col gap-4">{extra}</div>}
+        </FilterSections>
       )}
     </div>
   )
@@ -142,6 +153,7 @@ function PagesFoot({
   resultCount,
   noun = { one: 'filme', many: 'filmes' },
   onApply,
+  onClear,
   upTo: hidden = false,
   facet,
 }: LevelProps) {
@@ -150,22 +162,21 @@ function PagesFoot({
     groups.some(
       (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
     )
-  const on = activeCount(filters, facet?.id)
+  const clear = !facet
+    ? onClear
+    : activeCount(filters, facet.id) > 0
+      ? () => onChange(clearGroup(filters, facet.id))
+      : undefined
   return (
     <footer className="flex shrink-0 flex-col gap-2 border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot">
-      {facet && !facet.includeOnly && (
+      {!facet?.includeOnly && (
         <p className="text-center text-caption text-fg-2">
           {FILTER_SHEET.hint}
         </p>
       )}
       <div className="flex items-center gap-2">
-        {on > 0 && (
-          <Button
-            variant="quiet"
-            onClick={() =>
-              onChange(facet ? clearGroup(filters, facet.id) : EMPTY_FILTERS)
-            }
-          >
+        {clear && (
+          <Button variant="quiet" onClick={clear}>
             {FILTER_SHEET.clearGroup}
           </Button>
         )}
@@ -189,7 +200,7 @@ function Facets({
   onOpen: (id: string) => void
 }) {
   return (
-    <ul className="-mt-2 flex flex-col divide-y divide-line">
+    <ul className="flex flex-col divide-y divide-line">
       {groups.map((group) => {
         const summary = facetSummary(group.options, filters[group.id] ?? {})
         return (
@@ -201,11 +212,7 @@ function Facets({
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-control-m">{group.title}</span>
-                {summary && (
-                  <span className="truncate text-caption text-brand-ink">
-                    {summary}
-                  </span>
-                )}
+                {summary && <Picks {...summary} />}
               </span>
               <Icon
                 name="chevronRight"
@@ -217,6 +224,25 @@ function Facets({
         )
       })}
     </ul>
+  )
+}
+
+/** What is picked in a facet, the excluded struck through; a screen reader
+ * hears "sem" before each of those. */
+function Picks({ picks, rest, text }: FacetSummary) {
+  return (
+    <span className="truncate text-caption text-brand-ink">
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">
+        {picks.map(({ label, excluded }, i) => (
+          <Fragment key={label}>
+            {i > 0 && ', '}
+            {excluded ? <s className="text-fg-2">{label}</s> : label}
+          </Fragment>
+        ))}
+        {rest > 0 && ` +${rest}`}
+      </span>
+    </span>
   )
 }
 
@@ -287,7 +313,7 @@ function NarrowField({
   value: string
   onChange: (value: string) => void
 }) {
-  if (group.search !== undefined || group.options.length <= GROUP_PREVIEW)
+  if (group.search !== undefined || group.options.length <= OPEN_VALUES)
     return null
   const label = FILTER_PAGES.narrow(group.title)
   return (

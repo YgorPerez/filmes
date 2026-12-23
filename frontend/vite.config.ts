@@ -137,6 +137,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The phone's filters and the desktop's sheet share their first
+                // screen, and load when Filtros first opens.
+                {
+                  name: 'filter-panels',
+                  test: /\/ui\/ds\/filter-(?:pages|sections|sheet-panel)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {

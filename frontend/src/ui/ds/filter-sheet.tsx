@@ -1,3 +1,4 @@
+import { OPEN_VALUES, openValues } from '@filmes/finder/filter-navigation'
 import { useEffect, useState } from 'react'
 import { Button } from './button'
 import { TextField } from './field'
@@ -43,6 +44,9 @@ export type FilterGroup = {
   /** The count leaves the group out (the streaming services, asked film
    * by film): with a value on, the button says "até". */
   uncounted?: boolean
+  /** Open as chips on the first screen (#2969); with one of them there, the
+   * others go under Mais filtros. */
+  main?: boolean
   /** A tap only marks and unmarks: no "excluded" state, where leaving a
    * value out means nothing (the services under Só o que temos, #1645). */
   includeOnly?: boolean
@@ -90,11 +94,9 @@ export function useFound(
   return { text, setText, found: shown.filter((o) => !known.has(o.value)) }
 }
 
-/** How many chips a long group shows before "Ver todos". */
-export const GROUP_PREVIEW = 12
-
 /** How a group stands where it is drawn: `group`, one of the Filtros
- * sheet's, an `h3` under the sheet's title; `sub`, a group inside a
+ * sheet's, an `h3` under the sheet's title; `main`, one open on Filtros' first screen, spaced by it
+ * (#2969); `sub`, a group inside a
  * section of Nova Sessão's Ajustar (#1157), an `h4` under the section's
  * `h3`; `section`, a group that is a section of Ajustar by itself (who
  * made the film), with a section's title and room (#1158). */
@@ -106,11 +108,23 @@ const sideCount = (
 ) => Object.values(filters[group] ?? {}).filter((on) => on === side).length
 
 const RANKS = {
-  group: { heading: 'h3', title: 'text-title-s', box: 'py-4 first:pt-0' },
-  sub: { heading: 'h4', title: 'text-title-s', box: 'py-4 first:pt-0' },
+  group: {
+    heading: 'h3',
+    title: 'text-title-s',
+    head: 'mb-3',
+    box: 'py-4 first:pt-0',
+  },
+  main: { heading: 'h3', title: 'text-title-s', head: '-mt-3', box: '' },
+  sub: {
+    heading: 'h4',
+    title: 'text-title-s',
+    head: 'mb-3',
+    box: 'py-4 first:pt-0',
+  },
   section: {
     heading: 'h3',
     title: 'scroll-mt-16 text-title-m',
+    head: 'mb-3',
     box: 'py-8 first:pt-0 last:pb-0',
   },
 } as const
@@ -130,10 +144,10 @@ function GroupHead({
   id,
   rank,
 }: GroupProps & { id: string; rank: keyof typeof RANKS }) {
-  const { heading: Heading, title } = RANKS[rank]
+  const { heading: Heading, title, head } = RANKS[rank]
   const on = activeCount(filters, group.id)
   return (
-    <div className="mb-3 flex min-h-11 items-center gap-2">
+    <div className={cx('flex min-h-11 items-center gap-2', head)}>
       <Heading id={id} className={title}>
         {group.title}
       </Heading>
@@ -222,26 +236,63 @@ export function ValueChip({
   )
 }
 
-/** The values a group shows: all of them, or, folded, the first ones and
- * any that is on, which stays in view. */
-const shownOf = (group: FilterGroup, filters: FilterState, all: boolean) =>
-  all
-    ? group.options
-    : group.options.filter(
-        (o, i) =>
-          i < GROUP_PREVIEW || stateOf(filters, group.id, o.value) !== 'none',
-      )
+/** Ver todos os N under a long group: opens the rest in place, or, with
+ * `onAll`, the group's own screen. */
+function AllButton({
+  group,
+  open,
+  className,
+  onToggle,
+  onAll,
+}: {
+  group: FilterGroup
+  open: boolean
+  className: string
+  onToggle: () => void
+  onAll?: () => void
+}) {
+  return (
+    <Button
+      variant="quiet"
+      className={className}
+      aria-expanded={onAll ? undefined : open}
+      onClick={onAll ?? onToggle}
+    >
+      {open
+        ? FILTER_SHEET.showFewer
+        : FILTER_SHEET.showAll(group.options.length)}
+      {onAll && (
+        <>
+          <span className="sr-only">, {group.title}</span>
+          <Icon name="chevronRight" size={16} />
+        </>
+      )}
+    </Button>
+  )
+}
 
 /** One group of the sheet: its title, its chips and its search. On its own
  * in Nova Sessão's Ajustar sheet (#1157). */
 export function FilterGroupSection({
   rank = 'group',
+  onAll,
   ...props
-}: GroupProps & { rank?: keyof typeof RANKS }) {
+}: GroupProps & {
+  rank?: keyof typeof RANKS
+  /** Ver todos opens the group's own screen (the phone's), in place of
+   * opening the rest here. */
+  onAll?: () => void
+}) {
   const { group, filters, onChange } = props
   const [all, setAll] = useState(false)
   const search = useFound(group.search, group.options)
-  const long = group.options.length > GROUP_PREVIEW
+  const long = group.options.length > OPEN_VALUES
+  const shown = all
+    ? group.options
+    : openValues(
+        group.options,
+        (o) => stateOf(filters, group.id, o.value) !== 'none',
+      )
   const heading = `filtro-${group.id}`
   return (
     <section aria-labelledby={heading} className={RANKS[rank].box}>
@@ -250,7 +301,7 @@ export function FilterGroupSection({
         <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {shownOf(group, filters, all || !long).map((option) => (
+        {shown.map((option) => (
           <ValueChip
             key={option.value}
             group={group}
@@ -263,17 +314,14 @@ export function FilterGroupSection({
       {group.note && <Notice className="mt-3">{group.note}</Notice>}
       <GroupSearch {...props} search={search} />
       {long && (
-        <Button
-          variant="quiet"
+        <AllButton
+          group={group}
+          open={all}
           // On its own row: the words line up with the options (#1462).
-          className="mt-2 -ml-2"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-        >
-          {all
-            ? FILTER_SHEET.showFewer
-            : FILTER_SHEET.showAll(group.options.length)}
-        </Button>
+          className={cx('mt-2 -ml-2', rank === 'main' && '-mb-3')}
+          onToggle={() => setAll(!all)}
+          onAll={onAll}
+        />
       )}
     </section>
   )

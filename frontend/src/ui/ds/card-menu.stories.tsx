@@ -7,7 +7,15 @@ export default {
   title: 'Design system/Card menu',
   component: CardMenu,
   parameters: { axe: true, tapTargets: true },
-  decorators: [dark],
+  // The card it stands over.
+  decorators: [
+    (Story) => (
+      <div className="relative m-4 h-64 w-36">
+        <Story />
+      </div>
+    ),
+    dark,
+  ],
 } satisfies Meta<typeof CardMenu>
 
 export const Options: StoryObj<typeof CardMenu> = {

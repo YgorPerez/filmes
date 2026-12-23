@@ -78,7 +78,7 @@ export function ContinueRow({
   )
 }
 
-/** One card of the row: its page, and the ⋯ over its corner. */
+/** One card of the row: its page, and the ⋯ beside its title. */
 function ContinueCard({
   film,
   href,
@@ -99,7 +99,7 @@ function ContinueCard({
         aria-label={cardLabel(film) + ', continuar assistindo'}
         className="block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard film={film} priority={priority} />
+        <FinderCard menu film={film} priority={priority} />
       </AppLink>
       <CardMenu
         label={labels.options(film.title)}

@@ -1,3 +1,4 @@
+import { MAIN_GROUPS } from '@filmes/finder/filter-fields'
 import { stateWord } from '@filmes/finder/filter-cycle'
 import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
@@ -5,7 +6,9 @@ import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
   chipWords,
+  chosenOf,
   filtersOn,
+  moreOn,
   otherChips,
   shelfChoices,
   ratingChoices,
@@ -14,6 +17,7 @@ import {
   listChoices,
   sortChoices,
   withAny,
+  unfiltered,
   type ExploreChoice,
 } from '@filmes/finder/explore-chrome'
 import {
@@ -232,7 +236,7 @@ export function QuickMenu<S = GallerySearch>({
   dense = false,
   onPhone,
 }: QuickMenuProps<S>) {
-  const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
+  const on = chosenOf(choices, single)
   if (choices.length === 0) return null
   const size = dense ? 'seat-dense' : 'seat'
   const text = shortWords ?? words ?? chipWords(name, on, single)
@@ -371,6 +375,7 @@ function GalleryQuickFilters({
   hrefOf,
   marks = true,
   openFacet,
+  everyFacet = false,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -381,42 +386,46 @@ function GalleryQuickFilters({
   marks?: boolean
   /** On a phone, the filters' screen of a facet (#2717). */
   openFacet: (facet: string) => void
+  /** Every list chip opens its screen there, not Gênero's alone: Filtros'
+   * Rápidos (#2969). */
+  everyFacet?: boolean
 }) {
+  const place = { go, hrefOf }
+  const screenOf = (facet: string) =>
+    everyFacet ? () => openFacet(facet) : undefined
   return (
     <>
       <QuickMenu
+        {...place}
         name={GALLERY.genre}
         choices={listOf(options, search, 'genres')}
         single={false}
-        go={go}
-        hrefOf={hrefOf}
         onPhone={() => openFacet('genres')}
       />
       <QuickMenu
+        {...place}
         name={GALLERY.decade}
         choices={listOf(options, search, 'decades')}
         single={false}
-        go={go}
-        hrefOf={hrefOf}
+        onPhone={screenOf('decades')}
       />
       <QuickMenu
+        {...place}
         name={GALLERY.quickRating}
         choices={ratingChoices(search)}
         single
-        go={go}
-        hrefOf={hrefOf}
       />
       {marks && (
         <QuickMenu
+          {...place}
           name={GALLERY.services}
           choices={serviceChoices(options, search)}
           single={false}
-          go={go}
           foot={GALLERY.justWatch}
-          hrefOf={hrefOf}
+          onPhone={screenOf('services')}
         />
       )}
-      {marks && <SeenToggle search={search} go={go} hrefOf={hrefOf} />}
+      {marks && <SeenToggle search={search} {...place} />}
     </>
   )
 }
@@ -589,16 +598,13 @@ function Extras({
   )
 }
 
-/** The list groups Explorar's quick chips hold (#1478). */
-const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
-
-/** Explorar's sheet: what the quick chips do not hold, centered. */
-const QUICK_SHEET = {
+/** Explorar's sheet, centered. */
+const EXPLORE_SHEET = {
   title: EXPLORE_WORDS.filters,
   size: 'center',
-  upTo: (draft: GallerySearch) =>
-    Object.keys(galleryListState(draft).services ?? {}).length > 0,
 } as const
+
+const isMain = (group: string) => MAIN_GROUPS.some((main) => main === group)
 
 function useGalleryFilters(
   options: GalleryView['options'],
@@ -610,14 +616,12 @@ function useGalleryFilters(
   const visitor = useVisitorSignIn() !== null
   const marks = !visitor
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
-  const namedOf = (state: ListState) =>
-    listGroups(options, state, learned, only).map((group) =>
-      group.id === 'services'
-        ? { ...group, hint: GALLERY.servicesHint }
-        : group,
-    )
   const groupsOf = (state: ListState) =>
-    namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
+    listGroups(options, state, learned, only).map((group) => ({
+      ...group,
+      main: isMain(group.id),
+      ...(group.id === 'services' && { hint: GALLERY.servicesHint }),
+    }))
   const flags = { marks, topRated: options.topRated.size }
   const count = useCallback(
     (draft: GallerySearch) =>
@@ -626,7 +630,7 @@ function useGalleryFilters(
       }),
     [person],
   )
-  return { flags, groupsOf, namedOf, learn, count }
+  return { flags, groupsOf, learn, count }
 }
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
@@ -677,7 +681,7 @@ function NominateRows({
 
 // A poster of the Galeria (#556, #562, redrawn in #992): the one title
 // card (`FinderCard`, #2718) that opens the film's page (`/filme/<id>`),
-// with the "Já vi" seal and her Nota, and Início's ⋯ menu over its corner
+// with the "Já vi" seal and her Nota, and Início's ⋯ menu beside its title
 // (`CardMenu`) in place of the row of icons it had under it. The menu
 // holds "Já vi", which opens the 1–10 strip (`Sheet`, at the foot of the
 // screen), "Desfazer" for what she has just said, "Quero ver" (#566) and
@@ -868,6 +872,7 @@ function GalleryPosterLink({
       className={CARD_LINK}
     >
       <FinderCard
+        menu
         film={card}
         priority={n === 1}
         sizes={GALLERY_SIZES}
@@ -1505,7 +1510,7 @@ export function CatalogFilters({
   const apply = onSearch ?? (() => undefined)
   const field = useTitleSearch(search, (next) => apply(next, true))
   const { options } = gallery
-  const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(
+  const { flags, groupsOf, learn, count } = useGalleryFilters(
     options,
     search,
     rating?.person,
@@ -1516,7 +1521,6 @@ export function CatalogFilters({
       <ListFilterControls
         applied={search}
         groups={groupsOf}
-        named={namedOf}
         inline
         opener={(open, _on, band) => (
           <ExploreHeader
@@ -1541,7 +1545,7 @@ export function CatalogFilters({
             })}
           />
         )}
-        sheet={QUICK_SHEET}
+        sheet={EXPLORE_SHEET}
         pages
         listOf={galleryListState}
         withList={withListState}
@@ -1553,6 +1557,23 @@ export function CatalogFilters({
         others={(applied) =>
           otherChips(applied, options.topRated.size, !rating)
         }
+        more={moreOn}
+        // Dar notas lists what she has not seen, whatever she clears.
+        clear={(draft) => ({
+          ...unfiltered(draft),
+          ...(rating && draft.visto && { visto: draft.visto }),
+        })}
+        quick={(draft, set, openFacet) => (
+          <GalleryQuickFilters
+            options={options}
+            search={draft}
+            go={set}
+            hrefOf={rating?.hrefOf}
+            marks={flags.marks}
+            openFacet={openFacet}
+            everyFacet
+          />
+        )}
         extra={(draft, set) => (
           <>
             <Extras search={draft} set={set} marks={flags} />

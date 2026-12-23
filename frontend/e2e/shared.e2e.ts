@@ -648,7 +648,7 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   ).toBeVisible()
   const filters = await openFilters(page)
   await filters.getByLabel('Votos no IMDb').selectOption('1000')
-  await filters.getByRole('button', { name: /^Ver / }).click()
+  await filters.getByRole('button', { name: /^Ver (até )?\d/ }).click()
   await expect(
     page.getByRole('button', { name: 'Assistir com: Bruno' }),
   ).toBeVisible()

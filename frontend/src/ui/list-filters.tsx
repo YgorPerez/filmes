@@ -27,6 +27,7 @@ import { cx } from './ds/cx'
 import {
   back,
   CLOSED_FILTERS,
+  openFacet,
   openFilters,
   type FilterNavigation,
 } from '@filmes/finder/filter-navigation'
@@ -167,7 +168,7 @@ type OtherFilterChip<T> = OtherChip & { readonly without: T }
 
 type ListFilterProps<T> = {
   applied: T
-  /** The groups of the state the sheet shows: the draft's while open. */
+  /** The groups of a state: the draft's while the sheet is open. */
   groups: (state: ListState) => readonly FilterGroup[]
   listOf: (value: T) => ListState
   withList: (value: T, state: ListState) => T
@@ -175,6 +176,18 @@ type ListFilterProps<T> = {
   onApply: (next: T) => void
   onFound: (group: string, option: FilterOption) => void
   noun?: { one: string; many: string; none?: string }
+  /** Rápidos, the row's quick filters over the draft (#2969); on the phone,
+   * `openFacet` opens a facet's screen over it. */
+  quick?: (
+    draft: T,
+    set: (next: T) => void,
+    openFacet: (facet: string) => void,
+  ) => ReactNode
+  /** How many filters are on under Mais filtros. */
+  more?: (value: T) => number
+  /** Limpar: the state with every filter off; the lists' alone when
+   * absent. */
+  clear?: (draft: T) => T
   /** The sheet's other controls, over the draft. */
   extra?: (draft: T, set: (next: T) => void) => ReactNode
   /** How many filters the band's button says; the list's own when absent. */
@@ -183,7 +196,7 @@ type ListFilterProps<T> = {
    * band, and the state without it. */
   others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
   /** The screen's own way to open the sheet, over the band (Explorar's
-   * quick chips and Mais filtros, #1478): the band then has no Filtros
+   * search row, #2715): the band then has no Filtros
    * button. `open` opens the sheet, or on a phone with `pages` straight
    * into a facet; `on`, how many filters are on. */
   opener?: (
@@ -192,20 +205,15 @@ type ListFilterProps<T> = {
     band?: ReactNode,
   ) => ReactNode
   /** On a phone, the two full screens of `FilterPages` (spec #2709 D7,
-   * #2717) over every group of `named`, in place of the sheet. */
+   * #2717), in place of the sheet. */
   pages?: boolean
   /** The chips of what is on go to the opener, at the end of its row
    * (Explorar's chip row, #2715), and not in a band of their own. */
   inline?: boolean
-  /** The groups the band names values by, when the sheet shows fewer
-   * (Explorar's quick chips hold the rest, #1478); `groups` when absent. */
-  named?: (state: ListState) => readonly FilterGroup[]
   /** The sheet's title and size: Explorar's sits in the middle. */
   sheet?: {
     title: string
     size: 'full' | 'center'
-    /** An uncounted filter of the draft is on outside the sheet. */
-    upTo?: (draft: T) => boolean
   }
 }
 
@@ -241,7 +249,7 @@ function Band<T>({
 }) {
   const { applied, listOf, withList, onApply } = controls
   const list = listOf(applied)
-  const label = labelIn((controls.named ?? controls.groups)(list))
+  const label = labelIn(controls.groups(list))
   const otherChips = controls.others?.(applied) ?? []
   return (
     <FilterBand
@@ -300,11 +308,24 @@ function useFilterLevels<T>(
   }
 }
 
+/** Limpar over the draft, or none when it would take nothing off. */
+function clearOf<T>(
+  { listOf, withList, on, clear }: ListFilterProps<T>,
+  sheet: ReturnType<typeof useFilterSheet<T>>,
+) {
+  const { draft, setDraft } = sheet
+  const count = on ?? ((value: T) => activeCount(listOf(value)))
+  const cleared = clear ? clear(draft) : withList(draft, {})
+  if (count(cleared) === count(draft)) return undefined
+  return () => setDraft(cleared)
+}
+
 /** What the sheet and the phone's screens both take, over the draft. */
 function sharedProps<T>(
   props: ListFilterProps<T>,
   sheet: ReturnType<typeof useFilterSheet<T>>,
   onApply: () => void,
+  openFacet: (facet: string) => void,
 ) {
   return {
     filters: props.listOf(sheet.draft) as FilterState,
@@ -315,7 +336,9 @@ function sharedProps<T>(
     onApply,
     onFound: props.onFound,
     title: props.sheet?.title,
-    upTo: props.sheet?.upTo?.(sheet.draft),
+    more: props.more?.(sheet.draft),
+    onClear: clearOf(props, sheet),
+    quick: props.quick?.(sheet.draft, sheet.setDraft, openFacet),
   }
 }
 
@@ -344,10 +367,15 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
       onRemoved={(label) => setRemoved({ label, before: applied })}
     />
   )
-  const shared = sharedProps(props, sheet, () => {
-    setRemoved(null)
-    levels.apply()
-  })
+  const shared = sharedProps(
+    props,
+    sheet,
+    () => {
+      setRemoved(null)
+      levels.apply()
+    },
+    (facet) => levels.navigate(openFacet(levels.navigation, facet)),
+  )
   return (
     <>
       {props.opener?.(
@@ -362,7 +390,7 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
             {...shared}
             navigation={levels.navigation}
             onNavigate={levels.navigate}
-            groups={(props.named ?? groups)(draftList)}
+            groups={groups(draftList)}
             extra={extra?.(sheet.draft, sheet.setDraft)}
           />
         </Suspense>

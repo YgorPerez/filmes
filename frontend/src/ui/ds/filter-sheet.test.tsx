@@ -3,7 +3,8 @@ import { describe, afterEach, beforeAll, expect, it, vi } from 'vite-plus/test'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { GROUP_PREVIEW, type FilterGroup } from './filter-sheet'
+import { OPEN_VALUES } from '@filmes/finder/filter-navigation'
+import type { FilterGroup } from './filter-sheet'
 import { FilterSheet } from './filter-sheet-panel'
 import { preloadSheet } from './sheet'
 import {
@@ -29,7 +30,7 @@ describe('filter-sheet', () => {
   const LONG: FilterGroup = {
     id: 'country',
     title: 'País',
-    options: Array.from({ length: GROUP_PREVIEW + 3 }, (_, i) => ({
+    options: Array.from({ length: OPEN_VALUES + 3 }, (_, i) => ({
       value: `p${i}`,
       label: `País ${i}`,
     })),
@@ -74,6 +75,9 @@ describe('filter-sheet', () => {
         groups={[GENRES, SERVICES, LONG]}
         filters={filters}
         onChange={setFilters}
+        onClear={
+          activeCount(filters) > 0 ? () => setFilters(EMPTY_FILTERS) : undefined
+        }
         resultCount={count(filters)}
         onApply={onApply}
         use={use}
@@ -132,10 +136,10 @@ describe('filter-sheet', () => {
 
   describe('FilterSheet, second part', () => {
     it('folds a long group, keeps a hidden value that is on, and opens it', async () => {
-      const last = `País ${GROUP_PREVIEW + 2}`
+      const last = `País ${OPEN_VALUES + 2}`
       render(
         <Harness
-          initial={{ country: { [`p${GROUP_PREVIEW + 2}`]: 'include' } }}
+          initial={{ country: { [`p${OPEN_VALUES + 2}`]: 'include' } }}
         />,
       )
       expect(
@@ -143,7 +147,7 @@ describe('filter-sheet', () => {
       ).toBeTruthy()
       expect(sheet().queryByRole('button', { name: /^País 13/ })).toBeNull()
       const more = sheet().getByRole('button', {
-        name: `Ver todos os ${GROUP_PREVIEW + 3}`,
+        name: `Ver todos os ${OPEN_VALUES + 3}`,
       })
       await userEvent.click(more)
       expect(sheet().getByRole('button', { name: /^País 13/ })).toBeTruthy()
