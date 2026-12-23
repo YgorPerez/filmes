@@ -3940,6 +3940,10 @@ export function usePlayer(
         setUnheard({ file: fileId, language, track }),
     }
   }, [position, profile, original, fileId])
+  /** Only the converter keeps her language from playing here (#3004). */
+  const converterOut = Boolean(
+    inFile && !languageInApp && !shown?.preferredAudio,
+  )
   /** Abrir no Finder for the profile's language while another stands in for
    * it in this browser (#2578), on an Android phone: the app gets her place
    * with that language, never the one playing here. */
@@ -3949,6 +3953,7 @@ export function usePlayer(
     if (!playing || !wanted || !app) return undefined
     return {
       language: wanted,
+      converter: converterOut,
       href: app.href,
       label: app.label,
       continueInApp: (plain: string) =>
@@ -3986,6 +3991,7 @@ export function usePlayer(
       wantedElsewhere && !elsewhereClosed
         ? {
             language: wantedElsewhere,
+            converter: converterOut,
             motor:
               shown?.motorless || (inFile && !shown?.local)
                 ? motorInstallers()[0]?.href

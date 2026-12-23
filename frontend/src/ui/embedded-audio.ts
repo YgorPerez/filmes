@@ -28,6 +28,8 @@ const FAILURES: Record<SwitchFailure, string> = {
   format: 'O navegador não reproduz esta faixa. O áudio anterior continua.',
   connection:
     'A troca de áudio não carregou a tempo. O áudio anterior continua.',
+  converter:
+    'Esta faixa depende do conversor do Real-Debrid, que não respondeu. O áudio anterior continua. Tente de novo em alguns minutos.',
   memory:
     'O navegador ficou sem memória para trocar o áudio. O áudio anterior continua.',
   video:
