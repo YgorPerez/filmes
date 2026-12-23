@@ -27,7 +27,6 @@ import { cx } from './ds/cx'
 import {
   back,
   CLOSED_FILTERS,
-  openFacet,
   openFilters,
   type FilterNavigation,
 } from '@filmes/finder/filter-navigation'
@@ -176,13 +175,9 @@ type ListFilterProps<T> = {
   onApply: (next: T) => void
   onFound: (group: string, option: FilterOption) => void
   noun?: { one: string; many: string; none?: string }
-  /** Rápidos, the row's quick filters over the draft (#2969); on the phone,
-   * `openFacet` opens a facet's screen over it. */
-  quick?: (
-    draft: T,
-    set: (next: T) => void,
-    openFacet: (facet: string) => void,
-  ) => ReactNode
+  /** Rápidos, over the draft (#2969): the row's quick filters that have no
+   * facet open under them (#3131). */
+  quick?: (draft: T, set: (next: T) => void) => ReactNode
   /** How many filters are on under Mais filtros. */
   more?: (value: T) => number
   /** Limpar: the state with every filter off; the lists' alone when
@@ -325,7 +320,6 @@ function sharedProps<T>(
   props: ListFilterProps<T>,
   sheet: ReturnType<typeof useFilterSheet<T>>,
   onApply: () => void,
-  openFacet: (facet: string) => void,
 ) {
   return {
     filters: props.listOf(sheet.draft) as FilterState,
@@ -338,7 +332,7 @@ function sharedProps<T>(
     title: props.sheet?.title,
     more: props.more?.(sheet.draft),
     onClear: clearOf(props, sheet),
-    quick: props.quick?.(sheet.draft, sheet.setDraft, openFacet),
+    quick: props.quick?.(sheet.draft, sheet.setDraft),
   }
 }
 
@@ -367,15 +361,10 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
       onRemoved={(label) => setRemoved({ label, before: applied })}
     />
   )
-  const shared = sharedProps(
-    props,
-    sheet,
-    () => {
-      setRemoved(null)
-      levels.apply()
-    },
-    (facet) => levels.navigate(openFacet(levels.navigation, facet)),
-  )
+  const shared = sharedProps(props, sheet, () => {
+    setRemoved(null)
+    levels.apply()
+  })
   return (
     <>
       {props.opener?.(
