@@ -16,7 +16,8 @@ import {
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
-// filmes) and the trailer's frame (`film-view.tsx`). A change to what is kept, for how long or with whom is a
+// filmes), the trailer's frame (`film-view.tsx`) and the Relatórios de falha (`packages/engine/src/failures/`, spec
+// #2923, whose site, app and button the text covers whole). A change to what is kept, for how long or with whom is a
 // new version: bump `PRIVACY_POLICY`.
 
 function Controller() {
@@ -93,7 +94,64 @@ function DataWeKeep() {
         endereço completo. Para limitar quantas contas novas um mesmo IP cria,
         guardamos por uma hora um resumo (hash) do IP de quem se cadastrou.
       </p>
+      <FailureReports />
     </Section>
+  )
+}
+
+/** The Relatórios de falha (#2925): what goes, what never does, and how to
+ * turn them off. */
+function FailureReports() {
+  return (
+    <>
+      <p>
+        <strong>Dos relatórios de falha.</strong> Quando algo falha no site ou
+        no app do celular e da TV (um filme que não abre, trava ou fica sem som,
+        um erro numa página, uma ação que o servidor recusa ou não consegue
+        fazer), o Finder manda um relatório ao nosso servidor, para a gente
+        repetir a falha e consertar. O relatório tem:
+      </p>
+      <List>
+        <li>a sua conta;</li>
+        <li>
+          o título ou episódio, em que ponto estava, e o áudio e a legenda
+          escolhidos;
+        </li>
+        <li>
+          o arquivo: nome, tamanho, formato, faixas de áudio e de legenda, de
+          que serviço veio, se veio por torrent e qual torrent;
+        </li>
+        <li>
+          a versão do site ou do app, o navegador ou o modelo do aparelho, o
+          sistema e o tipo de rede (Wi-Fi, celular ou cabo);
+        </li>
+        <li>
+          o erro, em que parte do programa ele aconteceu, os últimos passos
+          antes dele e se o arquivo respondeu a um teste.
+        </li>
+      </List>
+      <p>
+        O botão &quot;Relatar problema&quot; manda a mesma coisa quando você
+        toca nele. Nele você pode escrever um texto e juntar uma imagem, que no
+        app pode ser a tela do momento. Os dois são opcionais, e você vê tudo
+        antes de enviar.
+      </p>
+      <p>
+        Um relatório nunca leva senha, chave, cookie, link do vídeo nem o seu
+        IP. De um arquivo ou link seu (&quot;Usar arquivo ou link próprio&quot;)
+        não sai nada. Num perfil infantil, vão só a parte técnica, o título e o
+        arquivo, sem conta, sem dizer que era uma criança e sem texto nem
+        imagem. O de quem não tem conta vai sem nome.
+      </p>
+      <p>
+        Para desligar os relatórios automáticos em todos os seus aparelhos, use
+        a chave &quot;Relatórios de falha&quot; em Você, na página{' '}
+        <AppLink href={ACCOUNT_PAGE} className={LINK}>
+          Conta
+        </AppLink>
+        . O botão continua funcionando, e só envia quando você pede.
+      </p>
+    </>
   )
 }
 
@@ -147,12 +205,15 @@ function Purposes() {
           <strong>Com o seu consentimento</strong> (art. 7º, I): o Perfil
           público, que você escolhe ao criar a conta e pode fechar quando
           quiser; a conexão com o Trakt; a importação do diário de outra Pessoa;
-          e o ano de nascimento de uma criança.
+          o ano de nascimento de uma criança; e o texto e a imagem que você
+          juntar no &quot;Relatar problema&quot;.
         </li>
         <li>
           <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
           acesso e de erros, o limite de cadastros por IP e as cópias de
-          segurança, para manter o Finder seguro e recuperá-lo de uma falha.
+          segurança, para manter o Finder seguro e recuperá-lo de uma falha; e
+          os relatórios de falha, para consertar o que quebra. Destes você pode
+          discordar: é só desligar.
         </li>
       </List>
       <p>Não vendemos dados e não mostramos anúncios.</p>
@@ -216,7 +277,10 @@ function Sharing() {
         </li>
         <li>
           <strong>GitHub</strong> (Estados Unidos): guarda, num repositório
-          privado, a cópia de segurança da noite dos dados de usuário.
+          privado, a cópia de segurança da noite dos dados de usuário. O código
+          do Finder também fica nele, aberto a todos: quando consertamos uma
+          falha, vai para lá só a parte técnica dela, nunca quem você é nem o
+          que assistia.
         </li>
         <li>
           <strong>Trakt</strong> (Estados Unidos): se você conectar a sua conta,
@@ -239,8 +303,10 @@ function Sharing() {
           se conectam ao Finder pelo conector MCP. O administrador consulta o
           banco de dados por um deles, para manter e corrigir o serviço, e o
           resultado da consulta, que pode ter nomes e notas, passa pelo
-          assistente. Se você conectar o seu próprio assistente à sua conta, ele
-          recebe os seus dados que você pedir a ele.
+          assistente. O Claude também lê os relatórios de falha, com o texto e a
+          imagem, para repetir e consertar cada uma. Se você conectar o seu
+          próprio assistente à sua conta, ele recebe os seus dados que você
+          pedir a ele.
         </li>
       </List>
       <OutsideServices />
@@ -278,6 +344,13 @@ function Retention() {
           <strong>O registro de erros:</strong> 3 dias.
         </li>
         <li>
+          <strong>Os relatórios de falha:</strong> 30 dias, com a imagem.
+          &quot;Excluir minha conta&quot; apaga os seus antes disso. Eles não
+          entram nas cópias de segurança. De cada falha guardamos, sem prazo, um
+          registro técnico (o erro, a parte do programa, as versões e quantas
+          vezes aconteceu), sem dado de ninguém.
+        </li>
+        <li>
           <strong>O resumo do IP de um cadastro:</strong> 1 hora. O servidor o
           apaga em até 10 minutos depois disso, e ele não entra nas cópias de
           segurança.
@@ -308,7 +381,8 @@ function Cookies() {
       </List>
       <p>
         O navegador também guarda no aparelho as suas preferências e as páginas
-        para abrir sem internet. Não usamos cookies de anúncio nem de
+        para abrir sem internet. Um relatório de falha feito sem conexão espera
+        no aparelho e sai quando ela volta. Não usamos cookies de anúncio nem de
         estatística.
       </p>
     </Section>
@@ -328,6 +402,10 @@ function Rights() {
         <li>levar os seus dados para outro serviço;</li>
         <li>saber com quem os compartilhamos;</li>
         <li>retirar um consentimento, como fechar o Perfil;</li>
+        <li>
+          opor-se a um uso que não depende do seu consentimento, como desligar
+          os relatórios de falha;
+        </li>
         <li>reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</li>
       </List>
       <p>
@@ -335,7 +413,7 @@ function Rights() {
         <AppLink href={MY_DATA_PAGE} className={LINK}>
           Baixar meus dados
         </AppLink>{' '}
-        entrega tudo num arquivo ZIP, e{' '}
+        entrega tudo num arquivo ZIP, com os seus relatórios de falha, e{' '}
         <AppLink href={ACCOUNT_PAGE} className={LINK}>
           Excluir minha conta
         </AppLink>{' '}
@@ -367,6 +445,11 @@ function Changes() {
       <p>
         Uma mudança no que guardamos, para quê ou com quem compartilhamos vira
         uma versão nova, com número e data no alto desta página.
+      </p>
+      <p>
+        <strong>Versão 2:</strong> o Finder passou a guardar relatórios de
+        falha. Quem já tinha conta vê um aviso na visita seguinte, e nenhum
+        relatório automático sai antes dele.
       </p>
     </Section>
   )

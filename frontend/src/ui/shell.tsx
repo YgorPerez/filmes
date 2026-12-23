@@ -1,3 +1,4 @@
+import { FailureNoticeStrip } from './failure-report-choice'
 import { PendingEdits } from './pending-edits'
 import { AppLink } from './ds/button'
 import { useEffect, type ReactNode } from 'react'
@@ -89,6 +90,8 @@ export type ShellOwner = {
   person: string
   admin: boolean
   email: string
+  /** The strip about the Relatórios de falha she still has (#2925). */
+  failureNotice?: 'new' | 'shown' | undefined
 }
 
 /** The tab the bar marks: a landing's own; any other page keeps the tab
@@ -132,6 +135,9 @@ export function AppShell({
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
+      {owner.failureNotice && (
+        <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
+      )}
       <div
         data-app-frame=""
         className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"

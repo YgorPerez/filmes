@@ -21,7 +21,7 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
-import { approveOwnProfile } from './households'
+import { approveOwnProfile, failureReportSettings } from './households'
 import { personalShowProgress } from './title-page'
 import { reply } from './app-reply'
 import {
@@ -217,6 +217,7 @@ function isWrite(action: string) {
       'marcar',
       'aparencia',
       'autorizar-perfil',
+      'relatorios',
       SITE,
     ].includes(action)
   )
@@ -288,6 +289,12 @@ export async function personalRequest(
       )
     if (action === 'marcar')
       return changeProgress(request, as, signed, cursorKey)
+    if (action === 'relatorios') {
+      const body: unknown = await request.json().catch(() => null)
+      return record(body)
+        ? failureReportSettings(as, signed.owner.person, body)
+        : reply({ error: 'invalid_request' }, 400)
+    }
     if (action === 'aparencia')
       return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')

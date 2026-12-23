@@ -22,7 +22,10 @@ const enabledOn = (db: DatabaseSync, household: string) => {
 }
 
 /** The Contas that answer for a Pessoa: her own, else the ones that keep her (a profile with no Conta of its own). */
-const responsibleAccounts = (db: DatabaseSync, person: string): string[] => {
+export const responsibleAccounts = (
+  db: DatabaseSync,
+  person: string,
+): string[] => {
   const own = db.prepare('SELECT id FROM accounts WHERE person = ?').get(person)
   if (own !== undefined) return [String(own['id'])]
   return db

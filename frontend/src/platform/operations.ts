@@ -17,6 +17,9 @@ import { fromThisSite, serverEnv } from './server-env'
 import {
   failureReport,
   failureReports,
+  failureReportChoice,
+  failureReportsLeave,
+  setFailureReportChoice,
   keepFailureReport,
   playbackHouseholds,
   setHouseholdPlayback,
@@ -1165,9 +1168,68 @@ export async function servePlaybackToggle(
 /** A report is small: 40 steps and a file's name. */
 const MAX_BYTES = 32_768
 
-/** Whether a client may send on its own what failed. Asked again as each
- * report arrives. */
-const reportsLeave = () => serverEnv().FILMES_FAILURE_REPORTS === 'on'
+/** Who sends a report: the login, or the profiles a Casa's browser names,
+ * once checked. A name from anyone else is only a claim. */
+async function senderOf(request: Request, owner: Owner | null, said: unknown) {
+  const watchers = Array.isArray(said)
+    ? said
+        .slice(0, 20)
+        .filter(
+          (w): w is string =>
+            typeof w === 'string' && /^[a-z\d-]{1,100}$/.test(w),
+        )
+    : []
+  return owner
+    ? // On her own login, whoever else she names only matters if a child.
+      {
+        watchers: [owner.person, ...watchers],
+        as: { owner: owner.person },
+      }
+    : { watchers: await casaWatchers(request, watchers), as: undefined }
+}
+
+/** Whether a client may send on its own what failed: the server takes
+ * reports, and the Conta saw the strip and left the switch on (#2925). Asked
+ * again as each report arrives. */
+async function reportsLeave({
+  watchers,
+  as,
+}: Awaited<ReturnType<typeof senderOf>>) {
+  if (serverEnv().FILMES_FAILURE_REPORTS !== 'on') return false
+  const leave = await appEngine().run(failureReportsLeave(watchers), as)
+  if (leave.exitCode === 0) return leave.output
+  logEngineError(leave)
+  return false
+}
+
+/** How her Conta's switch and strip stand; null when the engine could not
+ * say. */
+export async function appFailureReportChoice(owner: Owner) {
+  const read = await appEngine().run(failureReportChoice(owner.person), {
+    owner: owner.person,
+  })
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return null
+}
+
+/** Her strip shown or closed, or her switch turned, from a page of this
+ * site. Fails when it was not saved. */
+export async function serveFailureReportChoice(
+  owner: Owner,
+  request: Request,
+  change: { automatic?: boolean; notice?: 'shown' | 'closed' },
+) {
+  if (!fromThisSite(request, serverEnv().APP_ORIGIN))
+    throw new Error('Forbidden')
+  const saved = await appEngine().run(
+    setFailureReportChoice({ person: owner.person, ...change }),
+    { owner: owner.person },
+  )
+  if (saved.exitCode === 0) return saved.output
+  logEngineError(saved)
+  throw new Error('Not saved')
+}
 
 async function bodyOf(request: Request) {
   if (Number(request.headers.get('content-length')) > MAX_BYTES) return null
@@ -1189,36 +1251,32 @@ function withTorrent(report: unknown) {
   return torrent ? { ...report, file: { ...report.file, ...torrent } } : report
 }
 
-/** `GET`: whether an automatic report may leave. `POST`: one report, with
+/** `GET`: whether an automatic report may leave, with who was watching in
+ * the query (`quem`, one each). `POST`: one report, with
  * who was watching (`watchers`) beside it (`report`). */
 export async function serveFailureReports(request: Request) {
-  if (request.method === 'GET') return reply({ automatic: reportsLeave() })
   const { owner, origin } = await identity(request)
+  if (request.method === 'GET') {
+    const said = new URL(request.url).searchParams.getAll('quem')
+    return reply({
+      automatic: await reportsLeave(await senderOf(request, owner, said)),
+    })
+  }
   // A device's token has no reader here yet (#2930): without one, its
   // report would be kept as a stranger's.
   if (request.headers.has('authorization'))
     return reply({ error: 'unauthorized' }, 401)
   if (!fromThisSite(request, origin)) return reply({}, 403)
-  if (!reportsLeave()) return reply({ error: 'reports_off' }, 403)
   const body = await bodyOf(request)
   if (!body) return invalid()
-  const said = Array.isArray(body.watchers)
-    ? body.watchers
-        .slice(0, 20)
-        .filter(
-          (w): w is string =>
-            typeof w === 'string' && /^[a-z\d-]{1,100}$/.test(w),
-        )
-    : []
+  const sender = await senderOf(request, owner, body.watchers)
+  if (!(await reportsLeave(sender))) return reply({ error: 'reports_off' }, 403)
   const kept = await appEngine().run(
     keepFailureReport({
-      // On her own login, whoever else she names only matters if a child.
-      watchers: owner
-        ? [owner.person, ...said]
-        : await casaWatchers(request, said),
+      watchers: sender.watchers,
       report: withTorrent(body.report),
     }),
-    owner ? { owner: owner.person } : undefined,
+    sender.as,
   )
   if (kept.exitCode === 0) return new Response(null, { status: 204 })
   if (kept.output.error.code === 'invalid_usage') return invalid()

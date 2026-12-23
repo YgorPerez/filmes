@@ -56,8 +56,10 @@ export function browserOf(agent: string, brave = false) {
   }
 }
 
-async function send(report: object) {
-  const asked = await fetch(ADDRESS)
+async function send(report: { watchers: readonly string[]; report: object }) {
+  // On a Casa's browser, whose switch counts is who was watching.
+  const who = new URLSearchParams(report.watchers.map((w) => ['quem', w]))
+  const asked = await fetch(`${ADDRESS}?${who}`)
   const { automatic } = (await asked.json()) as { automatic?: unknown }
   if (automatic !== true) return
   await fetch(ADDRESS, {

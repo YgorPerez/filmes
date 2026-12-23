@@ -102,6 +102,7 @@ export const ownerView = (
     admin: boolean
     email: string
     theme?: ThemePreference
+    failureNotice?: 'new' | 'shown'
   } | null,
 ) =>
   owner
@@ -111,6 +112,8 @@ export const ownerView = (
         admin: owner.admin,
         email: owner.email,
         ...(owner.theme && { theme: owner.theme }),
+        // The strip about the Relatórios de falha (#2925).
+        ...(owner.failureNotice && { failureNotice: owner.failureNotice }),
       }
     : null
 

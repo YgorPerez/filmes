@@ -59,6 +59,31 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   }))
 })
 
+/** The reports of a Conta, oldest first, as "Baixar meus dados" gives
+ * them (#2925): everything kept about each. */
+export const reportsOf = Effect.fnUntraced(function* (account: string) {
+  const { today } = yield* Run
+  const rows = yield* withReports(today, (db) =>
+    db
+      .prepare('SELECT * FROM reports WHERE account = ? ORDER BY id')
+      .all(account),
+  )
+  return rows.map((row) => ({
+    id: Number(row['id']),
+    at: text(row, 'at'),
+    report: JSON.parse(text(row, 'report')) as FailureReport,
+  }))
+})
+
+/** Deletes the reports of a Conta that is going, bytes and all (#2925). */
+export const forgetReports = Effect.fnUntraced(function* (account: string) {
+  const { today } = yield* Run
+  yield* withReports(today, (db) => {
+    db.prepare('DELETE FROM reports WHERE account = ?').run(account)
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  })
+})
+
 /** A Relatório de falha as an admin reads it. */
 export interface KeptReport {
   /** Its number, never used again. */
