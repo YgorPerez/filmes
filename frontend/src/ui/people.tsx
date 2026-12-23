@@ -92,7 +92,9 @@ import { FavoritesEditor } from './favorites-editor'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import { Breakable } from './ds/avatar'
 import { RowArrow } from './ds/row-arrow'
-import { Screen } from './ds/page-head'
+import { cx } from './ds/cx'
+import { Halves, Screen } from './ds/page-head'
+import { BESIDE } from './ds/page-title'
 import { Panel } from './ds/panel'
 import { VirtualGrid } from './ds/virtual-grid'
 import { useSearchCovers } from './film-search'
@@ -235,6 +237,7 @@ export function PeopleList({
 }) {
   return (
     <Screen
+      beside
       title={PEOPLE.title}
       lead={PEOPLE.lead}
       back={{ href: '/amigos', label: TAB_LANDINGS.friends.title }}
@@ -862,10 +865,8 @@ export function PersonScreen({
   const own = page !== null && page.person === page.viewer.person
   const shown = page === null ? null : askable(page)
   return (
-    // Meu gosto is one column at every width (#926): two columns of
-    // fichas of different heights never ended together.
     <main
-      className={`ds-bridge mx-auto flex max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:pt-6 ${own ? 'gap-section' : 'gap-6 min-[900px]:max-w-wide'}`}
+      className={`ds-bridge mx-auto flex max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6 ${own ? 'gap-section' : 'gap-6'}`}
     >
       {banner}
       {shown === null ? (
@@ -879,32 +880,38 @@ export function PersonScreen({
         >
           <ActionForms name={shown.name}>
             <EditingItem saved={saved}>
-              <PersonHeader slug={slug} page={shown} own={own} part={tab} />
-              <PersonColumns
-                slug={slug}
-                page={shown}
-                own={own}
-                tab={tab}
-                start={start}
-                pending={pending}
-                shows={
-                  shows && (
-                    <ShowProgress
-                      shows={shows}
-                      where="pessoa"
-                      done={showDone}
-                      finished
-                      slip={own}
-                    />
-                  )
+              <div
+                className={
+                  own && BESIDE_PARTS.has(tab) ? BESIDE_TITLE : 'contents'
                 }
-                programs={programs}
-                profile={profile}
-                myData={myData}
-                push={push}
               >
-                {own && children}
-              </PersonColumns>
+                <PersonHeader slug={slug} page={shown} own={own} part={tab} />
+                <PersonColumns
+                  slug={slug}
+                  page={shown}
+                  own={own}
+                  tab={tab}
+                  start={start}
+                  pending={pending}
+                  shows={
+                    shows && (
+                      <ShowProgress
+                        shows={shows}
+                        where="pessoa"
+                        done={showDone}
+                        finished
+                        slip={own}
+                      />
+                    )
+                  }
+                  programs={programs}
+                  profile={profile}
+                  myData={myData}
+                  push={push}
+                >
+                  {own && children}
+                </PersonColumns>
+              </div>
             </EditingItem>
           </ActionForms>
         </PostedAt.Provider>
@@ -913,6 +920,15 @@ export function PersonScreen({
     </main>
   )
 }
+
+/** Her parts that are one narrow list or a few forms: from 900px they stand
+ * beside their title (#2962). */
+const BESIDE_PARTS: ReadonlySet<MyTastePart> = new Set<MyTastePart>([
+  'programas',
+  'dados',
+])
+/** `BESIDE`, with the part level with the title, under the way back. */
+const BESIDE_TITLE = `${BESIDE} min-[900px]:*:last:pt-12`
 
 /** Each part of her own page: its title, and the way back: Ajustes from her
  * Dados and her Conta (#2972), Você from Meu gosto, and Meu gosto from the
@@ -1099,25 +1115,33 @@ function OwnPart(props: OwnPartProps) {
  * Favoritos are on her Perfil and what she saw in her Diário. */
 function OwnTaste({ slug, page, pending }: Part & { pending: number }) {
   return (
-    <>
-      {pending > 0 && <Pending pending={pending} />}
-      <Likes slug={slug} page={page} />
-      <Questions slug={slug} page={page} />
-      <Vetoes slug={slug} page={page} />
-      <Said slug={slug} page={page} />
-      <Compatible page={page} />
-      <LinkList
-        items={[
-          {
-            href: myTastePath('notas'),
-            label: TASTE_WORDS.ratings,
-            aside: notesCount(page),
-          },
-          { href: CHOICE_PATH, label: CHOICE.title },
-          { href: myTastePath('programas'), label: TASTE_WORDS.programs },
-        ]}
-      />
-    </>
+    <Halves
+      left={
+        <>
+          {pending > 0 && <Pending pending={pending} />}
+          <Likes slug={slug} page={page} />
+          <Questions slug={slug} page={page} />
+          <Vetoes slug={slug} page={page} />
+        </>
+      }
+      right={
+        <>
+          <Said slug={slug} page={page} />
+          <Compatible page={page} />
+          <LinkList
+            items={[
+              {
+                href: myTastePath('notas'),
+                label: TASTE_WORDS.ratings,
+                aside: notesCount(page),
+              },
+              { href: CHOICE_PATH, label: CHOICE.title },
+              { href: myTastePath('programas'), label: TASTE_WORDS.programs },
+            ]}
+          />
+        </>
+      }
+    />
   )
 }
 
@@ -1208,19 +1232,28 @@ function AccountTab({
 }: OwnPartProps & { name: string }) {
   const problem = useRefusedField('nome')
   return (
-    <div className={column}>
-      <NameSlip
-        slug={slug}
-        name={name}
-        status={<SpotStatus id="nome" />}
-        problem={problem}
-      />
-      {profile}
-      {push !== undefined && <PushSettings initial={push} />}
-      {keepers}
-      {children}
-      <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
-    </div>
+    <Halves
+      className="gap-2xl"
+      left={
+        <>
+          <NameSlip
+            slug={slug}
+            name={name}
+            status={<SpotStatus id="nome" />}
+            problem={problem}
+          />
+          {profile}
+        </>
+      }
+      right={
+        <>
+          {push !== undefined && <PushSettings initial={push} />}
+          {keepers}
+          {children}
+          <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
+        </>
+      }
+    />
   )
 }
 
@@ -1611,7 +1644,7 @@ function NotesList({
           removable={inFile.has(r.factId)}
         />
       )}
-      columns={NOTES_COLUMNS}
+      columns={own ? NOTES_COLUMNS : ONE_COLUMN}
       estimateRow={88}
       onEnd={
         shown < ratings.length
@@ -1619,15 +1652,27 @@ function NotesList({
           : undefined
       }
       label={TASTE_WORDS.ratings}
-      className="flex flex-col"
-      itemClassName="flex items-center gap-3 border-line py-2 not-first:border-t"
+      className={own ? NOTES_GRID : 'flex flex-col'}
+      itemClassName={cx(
+        'flex items-center gap-3 border-line py-2 not-first:border-t',
+        own && 'min-[900px]:border-t',
+      )}
     />
   )
 }
 
 /** How many Notas the list draws, and asks posters for, at a time. */
 const NOTES_STEP = 60
-const NOTES_COLUMNS = [{ from: 0, count: 1 }]
+const ONE_COLUMN = [{ from: 0, count: 1 }]
+/** Her own list, across the desktop (#2962): what changes a Nota stays by
+ * its title. The classes and the virtual rows say the same columns. */
+const NOTES_COLUMNS = [
+  { from: 0, count: 1 },
+  { from: 900, count: 2 },
+  { from: 1360, count: 3 },
+]
+const NOTES_GRID =
+  'grid gap-x-8 min-[900px]:grid-cols-2 min-[1360px]:grid-cols-3'
 
 type RatingLine = NonNullable<PersonPage['ratings']>[number]
 
@@ -2956,6 +3001,7 @@ export function PersonImportsScreen({
   return (
     <PostAnswers onAnswer={onAnswer}>
       <Screen
+        beside
         title={COPY.title(name, own)}
         lead={
           typeof page === 'object' && page !== null

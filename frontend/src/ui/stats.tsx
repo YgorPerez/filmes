@@ -71,7 +71,7 @@ import { Stars } from './ds/stars'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { SegmentedLinks } from './ds/segmented-links'
-import { Screen } from './ds/page-head'
+import { Halves, Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { Columns, type ColumnItem, StatTile } from './ds/stat-tile'
 import { personColors } from '@filmes/engine/person-colors'
@@ -684,34 +684,45 @@ function CompareBody({
   return (
     <>
       <Tiles page={page} />
-      <Sides sides={[a, b]} />
-      <Ratings sides={[a, b]} />
-      <Films
-        id="adorados-em-comum"
-        copy={COMPARE.bothLoved}
-        films={page.bothLoved}
-        names={[a.name, b.name]}
-        none={COMPARE.bothLoved.none}
+      <Halves
+        left={
+          <>
+            <Sides sides={[a, b]} />
+            <Ratings sides={[a, b]} />
+            <Films
+              id="adorados-em-comum"
+              copy={COMPARE.bothLoved}
+              films={page.bothLoved}
+              names={[a.name, b.name]}
+              none={COMPARE.bothLoved.none}
+            />
+            <Films
+              id="discordam"
+              copy={COMPARE.disagreements}
+              films={page.disagreements}
+              names={[a.name, b.name]}
+              none={COMPARE.disagreements.none(page.minShared)}
+            />
+          </>
+        }
+        right={
+          <>
+            {' '}
+            {COMPARE.sections.map((section) => {
+              const rows = rowsOf([a.side, b.side], section.part)
+              return standsOut(rows) ? (
+                <Paired
+                  key={section.id}
+                  id={section.id}
+                  title={section.title}
+                  sides={[a, b]}
+                  rows={rows}
+                />
+              ) : null
+            })}
+          </>
+        }
       />
-      <Films
-        id="discordam"
-        copy={COMPARE.disagreements}
-        films={page.disagreements}
-        names={[a.name, b.name]}
-        none={COMPARE.disagreements.none(page.minShared)}
-      />
-      {COMPARE.sections.map((section) => {
-        const rows = rowsOf([a.side, b.side], section.part)
-        return standsOut(rows) ? (
-          <Paired
-            key={section.id}
-            id={section.id}
-            title={section.title}
-            sides={[a, b]}
-            rows={rows}
-          />
-        ) : null
-      })}
     </>
   )
 }
@@ -2414,6 +2425,11 @@ function ReviewBody({
   )
 }
 
+/** The story's chapters: one under the other, and two to a line from 900px
+ * (#2962), under the numbers, which take the whole line. */
+const STORY =
+  'flex w-full flex-col gap-2xl min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:*:first:col-span-2 min-[900px]:*:last:even:col-span-2'
+
 /** The story, read top to bottom. */
 function YearStoryView({
   review,
@@ -2452,7 +2468,7 @@ function FilmsStory({
 }) {
   const copy = YEAR_IN_REVIEW
   return (
-    <div className="flex w-full flex-col gap-2xl">
+    <div className={STORY}>
       <YearInReviewTiles totals={review.totals} />
       {review.first && (
         <Chapter id="primeiro" title={copy.first}>
@@ -3658,7 +3674,7 @@ type StoryProps = {
 function Story({ review, covers, members }: StoryProps) {
   const name = nameIn(members)
   return (
-    <div className="flex w-full flex-col gap-2xl">
+    <div className={STORY}>
       <GroupYearInReviewTiles review={review} />
       {review.mostLiked && (
         <Panel id="mais-querido" title={GROUP_YEAR_IN_REVIEW.liked.title}>

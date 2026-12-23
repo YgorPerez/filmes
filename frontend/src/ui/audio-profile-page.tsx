@@ -8,6 +8,7 @@ import {
   myProfilePathOf,
 } from '@filmes/finder/settings'
 import { FoldRow } from './ds/fold-row'
+import { Halves } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { BrowserQuality, BrowserStorage } from './finder-settings'
 import { PreferenceSelect, PreferencesForm } from './preferences-form'
@@ -50,15 +51,27 @@ export function PlaybackSettings({
         <>
           <PreferencesForm key={person} person={person} label={title}>
             {(changed) => (
-              <>
-                <AudioSection values={values} />
-                <SubtitleSection values={values} changed={changed} />
-                <Panel id="aparencia-da-legenda" title="Aparência da legenda">
-                  <SubtitleAppearanceFields initial={values} />
-                </Panel>
-                <VideoSection values={values} other={other} />
-                <EpisodeSection values={values} />
-              </>
+              <Halves
+                className="gap-xl"
+                left={
+                  <>
+                    <AudioSection values={values} />
+                    <SubtitleSection values={values} changed={changed} />
+                  </>
+                }
+                right={
+                  <>
+                    <Panel
+                      id="aparencia-da-legenda"
+                      title="Aparência da legenda"
+                    >
+                      <SubtitleAppearanceFields initial={values} />
+                    </Panel>
+                    <VideoSection values={values} other={other} />
+                    <EpisodeSection values={values} />
+                  </>
+                }
+              />
             )}
           </PreferencesForm>
           {!other && (

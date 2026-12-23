@@ -38,6 +38,7 @@ import { formatNumber } from './ds/nota'
 import { Screen } from './ds/page-head'
 import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
+import { cx } from './ds/cx'
 import { Section, SelectField, Submit } from './person-parts'
 import { usePreviewedWeight } from './link-weight-preview'
 
@@ -112,13 +113,17 @@ const changedCount = (values: ChoiceValues, defaults: ChoiceValues) => {
   return pairs.filter(([a, b]) => stepValue(a) !== stepValue(b)).length
 }
 
+/** The fields of a section, two to a line from 900px (#2962). */
+const FIELDS =
+  'flex flex-col gap-lg min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start'
+
 function Minimums({ settings }: { settings: ChoiceSettingsJson }) {
   const { values, defaults } = settings
   const { minimums } = CHOICE
   return (
     <Section id="minimos" title={minimums.title} lead={minimums.lead}>
       {(['film', 'show'] as const).map((kind) => (
-        <fieldset key={kind} className="flex flex-col gap-lg">
+        <fieldset key={kind} className={FIELDS}>
           <legend className="mb-md font-display text-body font-bold">
             {minimums[kind]}
           </legend>
@@ -198,9 +203,11 @@ function Weights({
 }) {
   return (
     <Section id={id} title={title} lead={lead}>
-      {entries.map((entry) => (
-        <WeightField key={entry.name} entry={entry} />
-      ))}
+      <div className={cx(FIELDS, 'gap-xl')}>
+        {entries.map((entry) => (
+          <WeightField key={entry.name} entry={entry} />
+        ))}
+      </div>
     </Section>
   )
 }
@@ -280,14 +287,14 @@ export function ChoiceSettingsScreen({
   const { person, back, title } = choiceHead(settings, other)
   if (settings === null)
     return (
-      <Screen title={title} lead={CHOICE.lead} back={back}>
+      <Screen beside title={title} lead={CHOICE.lead} back={back}>
         <Alert>{CHOICE.unavailable}</Alert>
       </Screen>
     )
   const { values, defaults } = settings
   const changed = changedCount(values, defaults)
   return (
-    <Screen title={title} lead={CHOICE.lead} back={back}>
+    <Screen beside title={title} lead={CHOICE.lead} back={back}>
       {done && <PlainNotice>{CHOICE_DONE[done]}</PlainNotice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>

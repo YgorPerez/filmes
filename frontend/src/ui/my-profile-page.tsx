@@ -4,6 +4,7 @@ import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
 import { Button } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 import { Alert, PlainNotice } from './ds/notice'
+import { Halves } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { PreferenceSelect, PreferencesForm } from './preferences-form'
 import { SettingsScreen } from './settings-head'
@@ -30,11 +31,15 @@ export function MyProfile({
       other={other}
     >
       {(read) => (
-        <>
-          <AvatarSection profile={read} />
-          <PinSection profile={read} done={done} refusal={refusal} />
-          <ThemeSection profile={read} />
-        </>
+        <Halves
+          left={<AvatarSection profile={read} />}
+          right={
+            <>
+              <PinSection profile={read} done={done} refusal={refusal} />
+              <ThemeSection profile={read} />
+            </>
+          }
+        />
       )}
     </SettingsScreen>
   )

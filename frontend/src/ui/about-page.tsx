@@ -13,8 +13,8 @@ import { LinkList } from './ds/link-list'
 import { Icon } from './ds/icons'
 import { Logo } from './ds/logo'
 import { PageHeader } from './ds/page-head'
+import { BESIDE, COLUMN, LEVEL } from './ds/page-title'
 import { InstallSection } from './install-sheet'
-import { BESIDE } from './landing'
 import { useUpdate } from './updates'
 
 // Sobre o Finder (#2945, map #2937 D19): the version and its update, the news
@@ -130,11 +130,11 @@ export function AboutView(update: Update) {
           BESIDE,
         )}
       >
-        <div className="flex flex-col gap-section">
+        <div className={COLUMN}>
           <PageHeader title={ABOUT.title} back={YOU_BACK} />
           <VersionCard {...update} />
         </div>
-        <div className="flex flex-col gap-section">
+        <div className={cx(COLUMN, LEVEL)}>
           <News />
           <InstallSection />
           <section aria-labelledby="legal" className="flex flex-col gap-group">

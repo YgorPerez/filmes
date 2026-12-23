@@ -285,9 +285,21 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa e Meu gosto.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa, Meu gosto e toda tela do `Screen`.
 
-A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
+A partir de 900px, as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
+
+### A largura do computador
+
+Abaixo de 900px a página é uma coluna de 720px. A partir daí, a página e a barra dividem uma coluna só, `max-w-wide`: 84% da janela, entre 1040 e 1440px. O título começa na borda esquerda da marca, em toda página. O que enche essa coluna é escolhido uma vez, em `ds/page-title.ts`:
+
+- **`BESIDE`** (`<Screen beside>`): do que a página trata num terço à esquerda, e o conteúdo ao lado. Serve para o menu, o formulário, a lista de linhas e a página de texto. O lado esquerdo fica à vista (`STAYS`), e o conteúdo começa na altura do título (`LEVEL`).
+- **`COLUMNS`** (`<Halves>`): duas metades de seções inteiras. Lê-se uma e depois a outra, e a seção que abre não empurra a do lado.
+- **`CARDS`, `POSTERS` e `poster-grid`**: a grade ganha colunas e o pôster mantém o tamanho.
+- **O texto corrido** para em 65ch, ou em `max-w-page` numa seção inteira, mesmo com espaço à direita.
+
+- **The Useful Half Rule.** A segunda coluna recebe algo que a página já tinha embaixo, atrás de um menu ou fora de vista. `e2e/desktop-width.e2e.ts` mede cada página a 1440 e a 1920px: página nova com aba entra na lista dele.
+- Ficam em 720px a página perdida, o Trakt e as que o convidado abre por um link: cada uma é um painel só.
 
 ## Elevation & Depth
 
@@ -370,7 +382,7 @@ Seções direto na página, com o título e, à direita, a conta. O que só se l
 
 ### Tela: `page-head.tsx`
 
-Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). No topo à esquerda fica a volta para a página da aba ou para a tela de cima ("‹ Você", "‹ Meu gosto"), com 44px, e ela continua lá mesmo quando a tela tem barra de ação própria. Embaixo vêm o título em display estreito, uma linha do que a tela guarda e, à direita do título, a ação da tela quando ela tem uma ("Ver a Lista"). A coluna é a do app (`max-w-page`, ou `max-w-wide` em Operações), com a margem de 16px. `ScreenBackLink` (`screen-back-link.tsx`) é a única volta do site (#2828): 44px de altura, a seta de 20px com o traço na margem do texto e 4px até o título. `PageHeader`, `Screen`, `SessionFrame` e `ImportsFrame` já a trazem; a tela que desenha o próprio cabeçalho (Meu gosto) a usa sozinha, e a volta que é um passo da mesma tela passa `onClick` no lugar do endereço. A tela leva a classe `ds-bridge` (`bridge.css`), que liga os nomes de cor e de fonte antigos aos da sala. Assim, uma peça antiga dividida com outras abas, como as seções da Pessoa ou a busca de filme, já se lê como a sala até mudar também. Os botões não passam pela ponte: a tela que mudou desenha os seus com `button.tsx`.
+Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). No topo à esquerda fica a volta para a página da aba ou para a tela de cima ("‹ Você", "‹ Meu gosto"), com 44px, e ela continua lá mesmo quando a tela tem barra de ação própria. Embaixo vêm o título em display estreito, uma linha do que a tela guarda e, à direita do título, a ação da tela quando ela tem uma ("Ver a Lista"). A coluna é a de "A largura do computador", com a margem de 16px e o `section` entre as partes; `beside` põe o conteúdo ao lado do título. `ScreenBackLink` (`screen-back-link.tsx`) é a única volta do site (#2828): 44px de altura, a seta de 20px com o traço na margem do texto e 4px até o título. `PageHeader`, `Screen`, `SessionFrame` e `ImportsFrame` já a trazem; a tela que desenha o próprio cabeçalho (Meu gosto) a usa sozinha, e a volta que é um passo da mesma tela passa `onClick` no lugar do endereço. A tela leva a classe `ds-bridge` (`bridge.css`), que liga os nomes de cor e de fonte antigos aos da sala. Assim, uma peça antiga dividida com outras abas, como as seções da Pessoa ou a busca de filme, já se lê como a sala até mudar também. Os botões não passam pela ponte: a tela que mudou desenha os seus com `button.tsx`.
 
 ### Painel: `panel.tsx`
 
@@ -405,7 +417,7 @@ Abaixo dele, a pergunta e "Pedir filme" ficam numa linha só, também a 360px: s
 
 ### Lista de Sessões: `session-list.tsx`
 
-Um cartão em `raised` por Sessão, inteiro um toque, sem botão dentro (#2981): pôsteres de 56px à esquerda, um quando há filme e três quando ainda não há, e ao lado o título (o filme, ou quem estava), o dia em caption e as estrelas de cada um. Uma coluna no celular, duas a partir de 900px e na TV. O aviso das que faltam contar é uma linha de 44px em `brand-tint` no site e um `ListRow` no app, entre o título e a lista; sem nenhuma, não existe. As três telas desenham a mesma linha (`SessionRow`, `packages/finder/session-list.ts`; no app, `session-rows.tsx`).
+Um cartão em `raised` por Sessão, inteiro um toque, sem botão dentro (#2981): pôsteres de 56px à esquerda, um quando há filme e três quando ainda não há, e ao lado o título (o filme, ou quem estava), o dia em caption e as estrelas de cada um. Uma coluna no celular, duas a partir de 900px e na TV, três no site a partir de 1360px. O aviso das que faltam contar é uma linha de 44px em `brand-tint` no site e um `ListRow` no app, entre o título e a lista; sem nenhuma, não existe. As três telas desenham a mesma linha (`SessionRow`, `packages/finder/session-list.ts`; no app, `session-rows.tsx`).
 
 ### Cartão de Lista: `list-card.tsx`
 

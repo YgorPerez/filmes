@@ -6,7 +6,7 @@ import {
   LEGAL_LINK as LINK,
   LegalList as List,
   LegalPage,
-  LegalSection as Section,
+  type LegalSections,
   PrivacyMail as Mail,
 } from './legal-page'
 
@@ -21,7 +21,7 @@ import {
 
 function Controller() {
   return (
-    <Section title="1. Quem cuida dos seus dados">
+    <>
       <p>
         O controlador, quem decide o que é feito com os dados, é a Escala as
         Dores, CNPJ 60.431.991/0001-99, microempresa de São Paulo/SP. Nesta
@@ -37,13 +37,13 @@ function Controller() {
         Para qualquer assunto de dados pessoais, escreva para <Mail />. É o
         nosso canal com o titular dos dados (LGPD, arts. 18 e 41).
       </p>
-    </Section>
+    </>
   )
 }
 
 function DataWeKeep() {
   return (
-    <Section title="2. Que dados guardamos">
+    <>
       <p>
         <strong>Da sua conta Google.</strong> Você entra só com o Google, e só
         com um e-mail que o Google confirmou. Guardamos o e-mail, o
@@ -93,13 +93,13 @@ function DataWeKeep() {
         endereço completo. Para limitar quantas contas novas um mesmo IP cria,
         guardamos por uma hora um resumo (hash) do IP de quem se cadastrou.
       </p>
-    </Section>
+    </>
   )
 }
 
 function OthersData() {
   return (
-    <Section title="3. Dados de outras pessoas que você nos passa">
+    <>
       <p>
         O Finder escolhe filmes para um grupo, e por isso guarda o gosto de quem
         assiste com você, mesmo sem conta. Ao cadastrar alguém, você responde
@@ -130,13 +130,13 @@ function OthersData() {
           concordou.
         </li>
       </List>
-    </Section>
+    </>
   )
 }
 
 function Purposes() {
   return (
-    <Section title="4. Para que usamos, e com que base na lei">
+    <>
       <List>
         <li>
           <strong>Para o Finder funcionar</strong> (entrar, recomendar, montar a
@@ -156,7 +156,7 @@ function Purposes() {
         </li>
       </List>
       <p>Não vendemos dados e não mostramos anúncios.</p>
-    </Section>
+    </>
   )
 }
 
@@ -197,7 +197,7 @@ function OutsideServices() {
 
 function Sharing() {
   return (
-    <Section title="5. Com quem compartilhamos">
+    <>
       <p>
         Estes serviços trabalham para o Finder e recebem os dados que o trabalho
         deles pede. Os marcados como fora do Brasil recebem os dados lá; essa
@@ -251,13 +251,13 @@ function Sharing() {
         Também entregamos dados a uma autoridade quando a lei obriga, como numa
         ordem judicial.
       </p>
-    </Section>
+    </>
   )
 }
 
 function Retention() {
   return (
-    <Section title="6. Por quanto tempo guardamos">
+    <>
       <List>
         <li>
           <strong>A conta e o seu gosto:</strong> enquanto a conta existir.
@@ -293,13 +293,13 @@ function Retention() {
           <strong>A Pessoa sem conta:</strong> enquanto quem a cuida a mantiver.
         </li>
       </List>
-    </Section>
+    </>
   )
 }
 
 function Cookies() {
   return (
-    <Section title="7. Cookies">
+    <>
       <p>
         O Finder usa só cookies necessários, e por isso não pede permissão para
         eles:
@@ -314,13 +314,13 @@ function Cookies() {
         para abrir sem internet. Não usamos cookies de anúncio nem de
         estatística.
       </p>
-    </Section>
+    </>
   )
 }
 
 function Rights() {
   return (
-    <Section title="8. Os seus direitos">
+    <>
       <p>A LGPD (art. 18) garante, sem custo, que você pode:</p>
       <List>
         <li>saber se tratamos dados seus e ter acesso a eles;</li>
@@ -347,33 +347,46 @@ function Rights() {
         Respondemos em até 15 dias; como agente de tratamento de pequeno porte,
         a lei nos permite contar esse prazo em dobro.
       </p>
-    </Section>
+    </>
   )
 }
 
 function Security() {
   return (
-    <Section title="9. Segurança e incidentes">
+    <>
       <p>
         Todo acesso é por HTTPS. As credenciais de outros serviços e as do Trakt
         ficam cifradas, e dos links e tokens de acesso guardamos só um resumo.
         Se acontecer um incidente de segurança que possa causar risco ou dano
         relevante a você, avisamos você e a ANPD (LGPD, art. 48).
       </p>
-    </Section>
+    </>
   )
 }
 
 function Changes() {
   return (
-    <Section title="10. Mudanças nesta Política">
+    <>
       <p>
         Uma mudança no que guardamos, para quê ou com quem compartilhamos vira
         uma versão nova, com número e data no alto desta página.
       </p>
-    </Section>
+    </>
   )
 }
+
+const SECTIONS: LegalSections = [
+  ['Quem cuida dos seus dados', Controller],
+  ['Que dados guardamos', DataWeKeep],
+  ['Dados de outras pessoas que você nos passa', OthersData],
+  ['Para que usamos, e com que base na lei', Purposes],
+  ['Com quem compartilhamos', Sharing],
+  ['Por quanto tempo guardamos', Retention],
+  ['Cookies', Cookies],
+  ['Os seus direitos', Rights],
+  ['Segurança e incidentes', Security],
+  ['Mudanças nesta Política', Changes],
+]
 
 /** The page: the title, the version and the sections. */
 /** `back`: the way back to Você, for a Dono (#2837). */
@@ -384,17 +397,7 @@ export function PrivacyPolicy({ back }: { back?: ScreenBack | undefined }) {
       lead="O que o Finder guarda sobre você e sobre as pessoas com quem você assiste, por quanto tempo, com quem compartilha e como pedir uma cópia ou a exclusão."
       version={PRIVACY_POLICY}
       back={back}
-    >
-      <Controller />
-      <DataWeKeep />
-      <OthersData />
-      <Purposes />
-      <Sharing />
-      <Retention />
-      <Cookies />
-      <Rights />
-      <Security />
-      <Changes />
-    </LegalPage>
+      sections={SECTIONS}
+    />
   )
 }

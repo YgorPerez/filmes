@@ -460,7 +460,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
 test("every tab's page starts on the bar's edge, wide page or narrow", async ({
   page,
 }, info) => {
-  // #1360: the 720px pages sat centred under the 1040px bar, so the left
+  // #1360: the 720px pages sat centred under the wide bar, so the left
   // edge of the content jumped between Hoje and Explorar. Each page's title
   // starts where the Finder mark does, and no button of these pages is wider than
   // 400px.
@@ -491,7 +491,8 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
           ? page.locator('main header > *').first()
           : page.getByRole('heading', { level: 1 })
     ).boundingBox()
-    expect(title?.x, path).toBe(brand?.x)
+    // The column is a share of the window: the edges round apart by 1/64px.
+    expect(title?.x, path).toBeCloseTo(brand!.x, 1)
   }
   // A film Bruno hasn't rated: a rated one has no primary (#1592).
   for (const path of ['/', '/filme/tt9000601']) {

@@ -38,7 +38,9 @@ import type { OnlyOursChoice, ServiceChoice } from '#/platform/people'
 import { PostAnswers, ValidatedForm } from './post-form'
 import { TextArea, TextField, Choices } from './ds/field'
 import { Notice, EmptyState } from './ds/notice'
+import { cx } from './ds/cx'
 import { Screen } from './ds/page-head'
+import { CARDS, COLUMN, POSTERS } from './ds/page-title'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import {
@@ -401,68 +403,76 @@ function Editor({
           {text.save}
         </button>
 
-        <Panel id="sobre-titulo" title={text.about}>
-          <Details list={list} ranked={ranked} onRanked={setRanked} />
-        </Panel>
-        {/* Above the rows (#1458): with 50 films, a search after them was a
+        <div className={EDITOR}>
+          <div className={cx(COLUMN, 'gap-6')}>
+            <Panel id="sobre-titulo" title={text.about}>
+              <Details list={list} ranked={ranked} onRanked={setRanked} />
+            </Panel>
+            {/* Above the rows (#1458): with 50 films, a search after them was a
             long scroll away. A film put in goes to the end, as before. */}
-        <div id="adicionar" className="scroll-mt-4">
-          <Panel id="adicionar-titulo" title={text.add.title}>
-            <SessionFilmLookup
-              name={SEARCH_FIELD}
-              label={text.add.label}
-              answer={null}
-              onPick={add}
-            />
-          </Panel>
-        </div>
-        <div id="filmes" className="scroll-mt-4">
-          <Panel
-            id="filmes-titulo"
-            title={text.films.title}
-            aside={items.length > 0 ? FILM_LIST.films(items.length) : undefined}
-            lead={items.length > 1 ? text.films.lead : undefined}
-          >
-            {items.length === 0 ? (
-              <p className="text-body-m text-fg-2">{text.films.empty}</p>
-            ) : (
-              <VirtualGrid
-                ordered
-                items={items}
-                keyOf={(item) => item.film}
-                label={text.films.title}
-                columns={ONE_COLUMN}
-                estimateRow={ROW_HEIGHT}
-                className="flex flex-col"
-                renderItem={(item, index) => (
-                  <Row
-                    item={item}
-                    fraction={fractions[item.film]}
-                    poster={covers[item.film] ?? null}
-                    index={index}
-                    count={items.length}
-                    ranked={ranked}
-                    dragging={dragged === item.film}
-                    onNote={(note) =>
-                      change(
-                        items.map((i, n) => (n === index ? { ...i, note } : i)),
-                      )
-                    }
-                    onMove={(by) => move(index, by)}
-                    onRemove={() => remove(index)}
-                    onDragStart={() => {
-                      dragFrom.current = index
-                      setDragged(item.film)
-                    }}
-                  />
-                )}
-              />
-            )}
+            <div id="adicionar" className="scroll-mt-4">
+              <Panel id="adicionar-titulo" title={text.add.title}>
+                <SessionFilmLookup
+                  name={SEARCH_FIELD}
+                  label={text.add.label}
+                  answer={null}
+                  onPick={add}
+                />
+              </Panel>
+            </div>
+          </div>
+          <div id="filmes" className="scroll-mt-4">
+            <Panel
+              id="filmes-titulo"
+              title={text.films.title}
+              aside={
+                items.length > 0 ? FILM_LIST.films(items.length) : undefined
+              }
+              lead={items.length > 1 ? text.films.lead : undefined}
+            >
+              {items.length === 0 ? (
+                <p className="text-body-m text-fg-2">{text.films.empty}</p>
+              ) : (
+                <VirtualGrid
+                  ordered
+                  items={items}
+                  keyOf={(item) => item.film}
+                  label={text.films.title}
+                  columns={ONE_COLUMN}
+                  estimateRow={ROW_HEIGHT}
+                  className="flex flex-col"
+                  renderItem={(item, index) => (
+                    <Row
+                      item={item}
+                      fraction={fractions[item.film]}
+                      poster={covers[item.film] ?? null}
+                      index={index}
+                      count={items.length}
+                      ranked={ranked}
+                      dragging={dragged === item.film}
+                      onNote={(note) =>
+                        change(
+                          items.map((i, n) =>
+                            n === index ? { ...i, note } : i,
+                          ),
+                        )
+                      }
+                      onMove={(by) => move(index, by)}
+                      onRemove={() => remove(index)}
+                      onDragStart={() => {
+                        dragFrom.current = index
+                        setDragged(item.film)
+                      }}
+                    />
+                  )}
+                />
+              )}
 
-            <p aria-live="polite" className="sr-only">
-              {said}
-            </p>
-          </Panel>
+              <p aria-live="polite" className="sr-only">
+                {said}
+              </p>
+            </Panel>
+          </div>
         </div>
         <SaveBar dirty={dirty} />
       </MutationForm>
@@ -505,6 +515,10 @@ function Editor({
     </Screen>
   )
 }
+
+/** What the Lista is and the search beside its films, from 900px (#2962). */
+const EDITOR =
+  'flex flex-col gap-6 min-[900px]:grid min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-[900px]:items-start'
 
 /** Salvar: while there are changes not saved, a bar at the bottom of the
  * screen with the warning (#925); once saved, a plain button at the end. */
@@ -768,6 +782,7 @@ export function FilmListScreen({
   })
   return (
     <SocialPage
+      wide
       title={list.title}
       lead={list.description ?? undefined}
       back={back}
@@ -782,7 +797,12 @@ export function FilmListScreen({
         </EmptyState>
       ) : (
         // The Galeria's scale (#924): 3 posters on a phone, 4 from 560px.
-        <ol className="grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4">
+        <ol
+          className={cx(
+            'grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4',
+            POSTERS,
+          )}
+        >
           {list.items.map((item, index) => (
             <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
               <div className="relative">
@@ -829,7 +849,7 @@ export function FilmListScreen({
           ))}
         </ol>
       )}
-      {reactions}
+      {reactions && <div className="max-w-page">{reactions}</div>}
     </SocialPage>
   )
 }
@@ -929,9 +949,14 @@ function ListActions({
 /** A Lista while it loads: the title, its line and six posters. */
 export function FilmListSkeleton() {
   return (
-    <SocialPage title={<SkeletonText width="60%" />} busy>
+    <SocialPage wide title={<SkeletonText width="60%" />} busy>
       <SkeletonText width="35%" className="text-caption" />
-      <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
+      <div
+        className={cx(
+          'grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4',
+          POSTERS,
+        )}
+      >
         {[0, 1, 2, 3, 4, 5].map((film) => (
           <div key={film} className="flex flex-col gap-1.5">
             <Skeleton shape="md" className="aspect-[2/3] w-full" />
@@ -987,7 +1012,7 @@ export function MyListsScreen({
           {NO_LISTS.hint}
         </EmptyState>
       ) : (
-        <ul className="grid gap-3 min-[560px]:grid-cols-2">
+        <ul className={cx('grid gap-3 min-[560px]:grid-cols-2', CARDS)}>
           {read.lists.map((list, index) => (
             <li key={list.id} className="min-w-0">
               <ListCard
@@ -1388,6 +1413,7 @@ export function QueueScreen({
     <FromContext value={fromName === undefined ? undefined : from}>
       <PostAnswers onAnswer={onAnswer}>
         <Screen
+          beside
           title={QUEUE.title}
           lead={QUEUE.lead}
           back={{ href: backTo, label: back }}

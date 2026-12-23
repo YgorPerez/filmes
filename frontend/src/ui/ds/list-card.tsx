@@ -36,7 +36,7 @@ export function ListCard({
               key={place}
               src={covers[film.film]}
               title={film.title}
-              sizes="(min-width: 720px) 86px, (min-width: 560px) 12vw, 24vw"
+              sizes="(min-width: 900px) 100px, (min-width: 720px) 86px, (min-width: 560px) 12vw, 24vw"
               priority={priority}
               className="rounded-none"
             />
