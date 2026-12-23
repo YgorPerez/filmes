@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowAlertDialog
 
 /** Conectar celular over the player, laid out at a TV's size with the fonts measured for real. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConnectPhoneLayoutTest {
     @Test fun theLinkStartsFocusedAndShowsTheWholeCode() = theCodeIsSeen(1f)
@@ -56,12 +56,14 @@ class ConnectPhoneLayoutTest {
             assertTrue("The link is out of view $moment", link.shows(0) && link.shows(link.text.length - 1))
         }
         linkWaits("at first")
+        val help = texts().single { "Leia o QR" in it.text }
+        assertEquals("The text is not as wide as on a TV", decor.dp(176), help.width)
         link.performClick()
         linkWaits("with the code open")
 
         val shown = texts().single { it.visibility == View.VISIBLE && code in it.text }
         val start = shown.text.indexOf(code)
-        assertTrue("The code is out of view", shown.shows(start) && shown.shows(start + code.length - 1))
+        assertTrue("The code is out of view, under ${help.lineCount} lines of help", shown.shows(start) && shown.shows(start + code.length - 1))
         assertEquals("The code wraps", 1, shown.layout.lineCount)
         assertTrue("The code is cut", shown.layout.getLineWidth(0) <= shown.width)
 
@@ -80,9 +82,9 @@ class ConnectPhoneLayoutTest {
         controller.pause().stop().destroy()
     }
 
-    /** As Android sizes a dialog on a TV: 65% of the width, and no taller than the screen. */
+    /** As Android sizes a dialog on a TV: 55% of the width, and no taller than the screen. */
     private fun layOut(decor: View) {
-        val width = decor.dp(960) * 65 / 100
+        val width = decor.dp(960) * 55 / 100
         decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(decor.dp(540), MeasureSpec.AT_MOST))
         decor.layout(0, 0, width, decor.measuredHeight)
     }

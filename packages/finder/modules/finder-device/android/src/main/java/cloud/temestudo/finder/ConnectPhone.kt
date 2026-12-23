@@ -42,8 +42,16 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
             "escolha Controlar TV. Digite este código.",
     ).apply { visibility = View.GONE }
     private val reveal = Button(activity).apply {
+        cinemaStyle()
         text = "Não consigo ler o QR"
-        isAllCaps = false
+        // It wraps beside the QR, and grows with the font.
+        setSingleLine(false)
+        minHeight = dp(48)
+        setPadding(dp(15), dp(8), dp(15), dp(8))
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        }
         setOnClickListener { showCode(code.visibility == View.GONE) }
     }
     private val words = LinearLayout(activity).apply {
@@ -78,8 +86,8 @@ internal class ConnectPhone(private val activity: Activity, private val ask: () 
             .setNegativeButton("Fechar", null)
             .setOnDismissListener { main.removeCallbacks(expired) }
             .show().cinemaDialog()
-        // Before its first layout the ScrollView keeps the focus for itself.
-        reveal.requestFocus()
+        // Once the window is up: before its first layout the ScrollView keeps the focus for itself.
+        reveal.post { reveal.requestFocus() }
         ask()
     }
 
