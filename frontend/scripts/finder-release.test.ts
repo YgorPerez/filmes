@@ -311,12 +311,14 @@ exit 0
       join(finder, 'package.json'),
       JSON.stringify({ scripts: { prebuild: 'true' } }),
     )
-    write(
-      join(finder, 'node_modules/.bin/expo-updates'),
-      `#!/bin/bash\necho '{"runtimeVersion":"abc"}'\n`,
-      0o755,
-    )
+    const updates = (last: string) =>
+      write(
+        join(finder, 'node_modules/.bin/expo-updates'),
+        `#!/bin/bash\n${last}\necho '{"runtimeVersion":"abc"}'\n`,
+        0o755,
+      )
     gradlew('')
+    updates('')
     await buildApk(folder)
     const left = (name: string) =>
       readFileSync(join(folder, 'unsigned', name), 'utf8')
@@ -327,7 +329,8 @@ exit 0
     ])
     expect(left('runtime')).toBe('abc')
 
-    gradlew(`ln -s ${secret} /out/runtime; ln -s ${secret} /out/Finder.apk`)
+    // The last of the commit's code to run puts a link where the APK was.
+    updates(`ln -sf ${secret} /out/Finder.apk`)
     await expect(buildApk(folder)).rejects.toThrow(/no plain/)
     expect(readFileSync(secret, 'utf8')).toBe('a-password')
   },
