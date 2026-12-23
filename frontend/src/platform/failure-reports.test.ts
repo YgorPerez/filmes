@@ -3,8 +3,10 @@ import {
   addHouseholdMember,
   childBirthYearSet,
   failureReports,
+  failures,
   makeEngine,
   pushSubscriptions,
+  setFailureReportChoice,
   setHouseholdLogin,
   subscribePush,
 } from '@filmes/engine'
@@ -16,7 +18,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { playbackFile } from '../../server/playback-file'
-import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import * as engines from './engine'
 import {
   appFailure,
@@ -171,6 +173,59 @@ test('off, the server says so and keeps nothing', async () => {
   expect(await asked.json()).toEqual({ automatic: false })
   expect((await send({ watchers: [], report: REPORT })).status).toBe(403)
   expect(await kept()).toEqual([])
+})
+
+test('the switch off on her Conta stops her login and her profile on a Casa’s browser, and leaves the others', async () => {
+  const fixture = useFixture()
+  const { send, logIn, kept, casa, admin } = await site(fixture)
+  await fixture.ok(
+    setFailureReportChoice({ person: 'bruno', automatic: false }),
+  )
+  const asks = async (who: string[], headers: Record<string, string> = {}) => {
+    const query = new URLSearchParams(who.map((w) => ['quem', w]))
+    const asked = await serveFailureReports(
+      new Request(`${tvOrigin}/api/falhas?${query}`, { headers }),
+    )
+    return ((await asked.json()) as { automatic: boolean }).automatic
+  }
+  const shared = await casa()
+  expect(await asks(['bruno'], shared)).toBe(false)
+  expect(
+    (await send({ watchers: ['bruno'], report: REPORT }, shared)).status,
+  ).toBe(403)
+  // A stranger who says her name asks for nobody.
+  expect(await asks(['bruno'])).toBe(true)
+  logIn()
+  expect(await asks([])).toBe(false)
+  expect((await send({ watchers: [], report: REPORT })).status).toBe(403)
+  expect(await kept()).toEqual([])
+  // Nor does it count in a Falha.
+  expect(await fixture.ok(failures, {}, admin)).toEqual([])
+})
+
+test('a paired device reads and changes the strip and the switch of the profile in use, past her PIN', async () => {
+  const fixture = useFixture()
+  const { api, partial } = await protectedPair(fixture)
+  const device = partial.split('.').slice(0, 2).join('.')
+  const on = { reports: { automatic: true, notice: null } }
+  const answer = async (token: string, body: object) => {
+    const given = await api('relatorios', token, body)
+    return { status: given.status, body: await given.json() }
+  }
+  expect(await answer(partial, { person: 'bruno' })).toEqual({
+    status: 200,
+    body: on,
+  })
+  expect(
+    await answer(partial, { person: 'bruno', automatic: false }),
+  ).toMatchObject({ body: { reports: { automatic: false } } })
+  // Without her PIN, someone outside the Casa, and one without a Conta.
+  expect((await answer(device, { person: 'bruno' })).status).toBe(403)
+  expect((await answer(partial, { person: 'vera' })).status).toBe(400)
+  expect(await answer(partial, { person: 'teo' })).toEqual({
+    status: 200,
+    body: { reports: null },
+  })
 })
 
 test('only a page of this site sends one, in a form the engine takes and not too long', async () => {

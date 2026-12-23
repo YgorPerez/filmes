@@ -1269,7 +1269,7 @@ class FinderRequestsTest {
     @Test fun onTvVelocidadeIsInOpcoesOnlyAndSetsTheSpeed() = episodeTv {
         val bar = window.decorView.allViews.filterIsInstance<android.widget.Button>().filter { it.isShown }
             .mapNotNull { it.contentDescription?.toString() }.toList()
-        assertTrue(bar.containsAll(listOf("Voltar 10 segundos", "Avançar 10 segundos", "Áudio e legendas", "Opções", "Detalhes")))
+        assertTrue(bar.containsAll(listOf("Voltar 10 segundos", "Avançar 10 segundos", "Voz", "Legenda", "Opções", "Detalhes")))
         // One place for it, as on a touch screen on the web (#2098).
         assertFalse("Velocidade" in bar)
         window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Opções" }.performClick()

@@ -42,6 +42,8 @@ O código 75 de `--publish` indica que o primeiro comando esgotou as tentativas
 por timeout antes da autenticação. Só nesse caso o Actions tenta publicar
 a mesma imagem uma vez em outro runner. Confira o provedor e a região no
 resumo de `runner-report`. O rollback nunca é repetido automaticamente.
+O `publish` do `app-update.ts` sai com o mesmo 75, e o `app-update.yml` também
+tenta uma vez em outro runner (#2953).
 
 ## Diagnóstico da reprodução (#2432)
 

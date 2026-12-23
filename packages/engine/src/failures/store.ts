@@ -65,9 +65,13 @@ const expire = (db: DatabaseSync, today: string) =>
     .prepare('DELETE FROM reports WHERE day <= date(?, ?)')
     .run(today, `-${KEPT_DAYS} days`)
 
-/** `run` on the reports kept today and the Falhas, in one write transaction.
- * All synchronous. */
-export const withReports = <A>(today: string, run: (db: DatabaseSync) => A) =>
+/** `run` on the reports kept today and the Falhas, in one write transaction,
+ * and `after` once it is committed. All synchronous. */
+export const withReports = <A>(
+  today: string,
+  run: (db: DatabaseSync) => A,
+  after?: (db: DatabaseSync) => void,
+) =>
   Effect.gen(function* () {
     const { usersPool, path } = yield* Environment
     const file = yield* path('reports')
@@ -79,6 +83,7 @@ export const withReports = <A>(today: string, run: (db: DatabaseSync) => A) =>
           expire(db, today)
           const done = run(db)
           db.exec('COMMIT')
+          after?.(db)
           return done
         } catch (error) {
           if (db.isTransaction) db.exec('ROLLBACK')

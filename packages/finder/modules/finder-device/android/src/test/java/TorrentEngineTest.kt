@@ -33,6 +33,8 @@ class FakeEngine : EngineServer {
     var endless = false
     /** How many more reads of a video go unanswered. */
     var late = 0
+    /** Nobody is connected until the torrent is removed and opened again. */
+    var lost = false
     var stats = """{"peers":12,"downloadSpeed":812345.6,"unique":30}"""
 
     init {
@@ -45,8 +47,8 @@ class FakeEngine : EngineServer {
                         JSONObject().put("files", JSONArray(List(files) { JSONObject().put("name", "f$it.mkv") }))
                             .put("guessedFileIdx", 1).toString()
                     )
-                    path.endsWith("/remove") -> MockResponse()
-                    path.endsWith("/stats.json") -> MockResponse().setBody(stats)
+                    path.endsWith("/remove") -> MockResponse().also { lost = false }
+                    path.endsWith("/stats.json") -> MockResponse().setBody(if (lost) """{"peers":0,"downloadSpeed":0}""" else stats)
                     path.endsWith("/known.json") -> MockResponse().setBody("""{"metaInfo":"6465","peers":["203.0.113.7:6881"]}""")
                     path.startsWith("/proxy/stream") -> relay(request)
                     path.matches(Regex("/[0-9a-f]{40}/\\d+")) ->
@@ -186,6 +188,47 @@ class TorrentEngineTest {
         assertEquals(listOf('a'), removed())
         waiting.dropWaiting(keepPlayed = false)
         assertEquals(listOf('a', 'b'), removed())
+        assertEquals(1, fake.stops)
+    }
+
+    /** #2709: Home closes the player after the app left the screen, and a search may still be under way. */
+    @Test fun nothingStartsToWaitWhileTheAppIsOffTheScreen() {
+        waiting.open(torrent())
+        waiting.open(other('b'))
+        waiting.rest("b".repeat(40))
+        waiting.onScreen(false)
+        assertEquals(listOf('b'), removed())
+        waiting.rest(hash)
+        assertEquals(listOf('b', 'a'), removed())
+        assertEquals(1, fake.stops)
+        assertNull(waiting.warm(other('c')))
+        assertEquals(1, fake.starts)
+        waiting.onScreen(true)
+        assertNotNull(waiting.warm(other('c')))
+        assertEquals(2, fake.starts)
+    }
+
+    @Test fun aTorrentThatLostItsPeersWhileItWaitedStartsOver() {
+        waiting.open(torrent())
+        waiting.remember(hash, 2)
+        waiting.rest(hash)
+        synchronized(fake.requests) { fake.requests.clear() }
+        waiting.open(torrent())
+        assertTrue(removed().isEmpty())
+        waiting.rest(hash)
+        synchronized(fake.requests) { fake.requests.clear() }
+        fake.lost = true
+        assertEquals(fake.url("/$hash/2").toString(), waiting.open(torrent()))
+        assertEquals(listOf('a'), removed())
+        assertEquals(2, fake.paths().count { it == "POST /$hash/create" })
+        assertEquals(0, fake.stops)
+        // The title's page finds them again too, and it goes on waiting.
+        waiting.rest(hash)
+        fake.lost = true
+        assertNotNull(waiting.warm(torrent()))
+        assertEquals(listOf('a', 'a'), removed())
+        assertEquals(0, fake.stops)
+        waiting.dropWaiting(keepPlayed = false)
         assertEquals(1, fake.stops)
     }
 

@@ -660,6 +660,13 @@ export {
   type FailureChange,
 } from './failures/failures.ts'
 export { type FailureNews, type FailureState } from './failures/join.ts'
+export {
+  failureReportChoice,
+  failureReportsLeave,
+  setFailureReportChoice,
+  type FailureNotice,
+  type FailureReportChoice,
+} from './failures/choice.ts'
 export * from './households/history.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'

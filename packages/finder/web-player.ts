@@ -3226,27 +3226,28 @@ function conversion(
   { next, audio, sourceDetails }: KeptSource,
 ): Conversion {
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
-  let asked: ReturnType<Conversion['ask']> | undefined
+  let asked: ReturnType<Conversion['about']> | undefined
+  const about = () => {
+    asked ??= post(props, 'conversao', { download })
+      .then(
+        (answer) => answer.json() as Promise<Omit<ConvertedFile, 'download'>>,
+      )
+      .then((file) => ({
+        ...file,
+        download,
+        quality: convertedQuality(resolution),
+      }))
+      .catch(() => {
+        asked = undefined
+        return undefined
+      })
+    return asked
+  }
   return {
     download,
     oneLanguage: audio?.length === 1,
-    ask: async () => {
-      if (converterRests(download)) return undefined
-      asked ??= post(props, 'conversao', { download })
-        .then(
-          (answer) => answer.json() as Promise<Omit<ConvertedFile, 'download'>>,
-        )
-        .then((file) => ({
-          ...file,
-          download,
-          quality: convertedQuality(resolution),
-        }))
-        .catch(() => {
-          asked = undefined
-          return undefined
-        })
-      return asked
-    },
+    about,
+    ask: async () => (converterRests(download) ? undefined : about()),
   }
 }
 
@@ -4004,7 +4005,12 @@ export function usePlayer(
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:
    * Real-Debrid's converter is down (#2904). */
-  const [unheard, setUnheard] = useState<{ file?: string; language: string }>()
+  const [unheard, setUnheard] = useState<{
+    file?: string
+    language: string
+    /** The file's track in it, once the converter is back (#2936). */
+    track?: number
+  }>()
   const inFile =
     shown && unheard?.file === fileId ? unheard?.language : undefined
   /** Where a file the page reads itself starts, and in which languages
@@ -4014,7 +4020,8 @@ export function usePlayer(
     return {
       time: position.current,
       languages: audio === 'original' ? (original?.split(',') ?? []) : [audio],
-      unheard: (language: string) => setUnheard({ file: fileId, language }),
+      unheard: (language: string, track?: number) =>
+        setUnheard({ file: fileId, language, track }),
     }
   }, [position, profile, original, fileId])
   /** Abrir no Finder for the profile's language while another stands in for
@@ -4050,6 +4057,13 @@ export function usePlayer(
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */
     preferredInApp: preferredInApp(shown),
+    /** The language wanted that the file has and another plays for, with its
+     * track once Real-Debrid's converter plays it (#2936). */
+    inFile: inFile && {
+      language: inFile,
+      track: unheard?.track,
+      close: () => setUnheard(undefined),
+    },
     /** The notice over the picture for that language (#2765): the app on a
      * phone, the Motor on a computer without it, until she closes it. */
     languageElsewhere:

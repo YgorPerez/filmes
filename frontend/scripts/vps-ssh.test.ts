@@ -4,11 +4,12 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
   InitialSshTimeout,
   followThePlan,
   overSsh,
+  publication,
   type SshCommandResult,
   type SshCommandRunner,
   type Target,
@@ -370,6 +371,57 @@ describe('overSsh retry limits, pre-connect logs, and cleanup (#1835)', () => {
     expect(() => vps.run('exit 1')).toThrow('ssh failed (exited with 1).')
     expect(seenPaths).toHaveLength(2)
     for (const path of seenPaths) expect(existsSync(path)).toBe(false)
+  })
+})
+
+describe('what a publication tells the workflow (#2953)', () => {
+  const timeout = {
+    status: 255,
+    sshLog:
+      'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\r\n',
+  }
+  const timeouts = [timeout, timeout, timeout, timeout]
+
+  /** The exit code a publication leaves, without touching the test run's. */
+  function exitCodeOf(publish: () => void) {
+    const before = process.exitCode
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => {
+      process.exitCode = before
+      error.mockRestore()
+    })
+    process.exitCode = undefined
+    publication(publish)
+    return process.exitCode
+  }
+
+  it('leaves 75 when the first connection timed out on every attempt', () => {
+    const { vps, calls } = scriptedVps(timeouts)
+
+    expect(exitCodeOf(() => vps.run('first'))).toBe(75)
+    expect(calls).toHaveLength(4)
+  })
+
+  it('leaves no code when it went well', () => {
+    const { vps } = scriptedVps([{ status: 0 }])
+
+    expect(exitCodeOf(() => vps.run('first'))).toBeUndefined()
+  })
+
+  it('throws any other failure, and a timeout after a step that ran', () => {
+    const refused = scriptedVps([{ status: 1 }])
+    expect(() => exitCodeOf(() => refused.vps.run('first'))).toThrow(
+      'ssh failed (exited with 1).',
+    )
+
+    const { vps } = scriptedVps([{ status: 0 }, ...timeouts])
+    expect(() =>
+      exitCodeOf(() => {
+        vps.run('first')
+        vps.run('next')
+      }),
+    ).toThrow('ssh failed after 4 attempts')
+    expect(process.exitCode).toBeUndefined()
   })
 })
 

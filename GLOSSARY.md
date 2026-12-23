@@ -157,6 +157,10 @@ Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida
 O que o servidor guarda de uma Falha para que se possa repeti-la: a Conta, o título, o arquivo, a versão, o navegador ou aparelho e os Últimos passos. Só tem os campos de uma lista fixa, nunca chave, senha, cookie, link de vídeo nem endereço IP. O de um Perfil infantil e o de quem não tem Conta saem sem nome, e nada distingue um do outro. Só um admin o lê, em Operações, e ele some depois de 30 dias (#2923).
 _Evitar_: Relato (é o que a Pessoa disse de um filme), Denúncia, log
 
+**Faixa da Política** [failure notice, `FailureNotice`]:
+A faixa que conta, uma vez, a uma Conta de antes da versão 2 da Política de privacidade que o Finder passou a mandar Relatórios de falha. Nenhum relatório automático sai pela Conta antes de a faixa aparecer na tela dela; fechar a faixa não é aceite (#2925).
+_Evitar_: aviso (é o push), aceite
+
 **Últimos passos** [failure steps, `FailureStep`]:
 O que o player ou a página fez logo antes da Falha, do mais antigo ao mais novo, cada um com o tempo que faltava para ela.
 

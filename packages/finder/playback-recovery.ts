@@ -62,6 +62,16 @@ export const languageOfferLabels = (code: string) => {
   >
 }
 
+/** The file that plays has the wanted language, and it did not open at first
+ * (#2936). Only a browser asks a converter for it: the app has no such text. */
+export const languageBackLabels = (code: string) => {
+  const name = inSentence(code)
+  return {
+    note: `O áudio em ${name} já abre aqui.`,
+    action: `Trocar para ${name}`,
+  }
+}
+
 /** While another language plays for the wanted one, whose files this browser
  * does not open or reach (#2765): where it plays. */
 export const languageElsewhereLabels = (code: string, way: 'app' | 'motor') => {

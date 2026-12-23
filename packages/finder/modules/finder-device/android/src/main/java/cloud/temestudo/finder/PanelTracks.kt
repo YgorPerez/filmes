@@ -56,7 +56,7 @@ internal fun trackSections(
 
 /**
  * Detalhes › Em reprodução (#2055, #2057), as the web's `playingFacts`: the source [playing], the
- * audio and the subtitle [media] plays, named as Áudio e legendas names them; the audio is the
+ * audio and the subtitle [media] plays, named as Voz and Legenda name them; the audio is the
  * source's when Media3 lists none, and the delay shows when it is not zero.
  */
 internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: TitlePlayback?): List<PanelFact> {
@@ -69,7 +69,7 @@ internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: Tit
     val delay = playback?.subtitleDelayMs ?: 0L
     return listOf(
         PanelFact(playing.picture, "Fonte", listOfNotNull(playing.provider, playing.release)),
-        PanelFact(audio ?: playing.audio ?: audioTrackLabel(1), "Áudio"),
+        PanelFact(audio ?: playing.audio ?: audioTrackLabel(1), "Voz"),
         PanelFact(subtitle?.label ?: "Sem legendas", "Legenda",
             listOfNotNull(subtitle?.note, if (subtitle?.note != null && delay != 0L) "Atraso de " + delayLabel(delay) else null))
     )
@@ -83,10 +83,10 @@ internal fun delayLabel(ms: Long): String {
 }
 
 /**
- * Áudio, always above Legendas, as the web's (#2098): the file's tracks, or, when Media3 lists none
+ * Voz, as the web's (#2098): the file's tracks, or, when Media3 lists none
  * it can play, the one the source plays, so a source without subtitles still shows its audio.
  */
-internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) = PanelSection("audio", "Áudio",
+internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) = PanelSection("audio", "Voz",
     if (audio.isEmpty()) listOf(PanelChoice("Áudio desta fonte", true) {})
     else audio.mapIndexed { i, track ->
         val name = audioName(track.format, i + 1)
@@ -94,7 +94,7 @@ internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) =
     })
 
 /**
- * Legendas as the web lists them (#2056): Sem legendas, then by language, her languages first and
+ * Legenda as the web lists them (#2056): Sem legendas, then by language, her languages first and
  * the rest folded, each entry numbered with what it is ([ExternalSubtitle.label], or "embutida").
  */
 private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose: (Track?, String?) -> Unit): PanelSection {
@@ -120,7 +120,7 @@ private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose:
     }.sortedBy { it.folded }
     val image = text.any { fixed(it) && it.group.isTrackSelected(it.index) }
     val off = text.none { it.group.isTrackSelected(it.index) }
-    return PanelSection("subtitles", "Legendas",
+    return PanelSection("subtitles", "Legenda",
         if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null, null) }) + choices,
         note = when {
             text.isEmpty() -> "Nenhuma legenda disponível nesta fonte."

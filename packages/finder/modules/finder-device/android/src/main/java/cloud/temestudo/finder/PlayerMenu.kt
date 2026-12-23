@@ -57,7 +57,7 @@ internal object PlayerOptions {
         "settings" to "Você › Reprodução"
     )
     /** The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. */
-    val bar = listOf("Próximo episódio", "Episódios", "Áudio e legendas", "Opções")
+    val bar = listOf("Próximo episódio", "Episódios", "Voz", "Legenda", "Opções")
 
     fun label(key: String) = rows.first { it.first == key }.second
 }

@@ -110,7 +110,7 @@ internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: In
         }
     }
     if (rows.size == 1 && current == null) return null
-    return PanelSection("audio", "Áudio", rows)
+    return PanelSection("audio", "Voz", rows)
 }
 
 /** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
