@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
+import { CUT_HINT_MS, cutIdle } from '@filmes/finder/cut-game'
 import FinderPlayer from './finder-player'
+import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
 import {
   FilmFacts,
   PlayingFacts,
@@ -123,17 +125,49 @@ export const Searching: StoryObj<typeof meta> = {
   args: { source: undefined },
 }
 
-/** The source answered and its first seconds are arriving. */
+const inFrame = (Story: () => React.ReactNode) => (
+  <div className="@container relative aspect-video w-full overflow-hidden rounded-md">
+    <Story />
+  </div>
+)
+
+/** The source answered and its first seconds are arriving: the wide image,
+ * the title, a thin bar and one short line (#3181). */
 export const Loading: StoryObj<typeof meta> = {
-  decorators: [
-    dark,
-    (Story: () => React.ReactNode) => (
-      <div className="relative aspect-video w-full overflow-hidden rounded-md">
-        <Story />
-      </div>
-    ),
-  ],
-  render: () => <LoadingScreen title="Vila Serena" step="Carregando 42%" />,
+  decorators: [inFrame, dark],
+  render: () => (
+    <LoadingScreen
+      title="O Farol de Areia"
+      backdrop={farolBackdrop}
+      step="Carregando 42%"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      /^Preparando vídeo$/,
+    )
+    await expect(canvas.queryByText(/Acertar o corte/)).toBeNull()
+  },
+}
+
+/** An episode with no wide image: the plain screen, and the game's hint. */
+export const LoadingEpisode: StoryObj<typeof meta> = {
+  decorators: [inFrame, dark],
+  render: () => (
+    <LoadingScreen
+      title="T1E2 · O Trem das Onze"
+      step="Procurando fonte"
+      cut={cutIdle(-CUT_HINT_MS, 0)}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByRole('button', {
+        name: 'Toque para jogar',
+      }),
+    ).toBeVisible()
+  },
 }
 
 const STEPS = [
@@ -164,6 +198,12 @@ export const LoadingSteps: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('progressbar')
+    // The game takes its own room when it starts: the lines stay.
+    const title = canvas.getByText('Vila Serena')
+    const titleTop = title.getBoundingClientRect().top
+    await userEvent.click(title)
+    await expect(title.getBoundingClientRect().top).toBeCloseTo(titleTop, 0)
+    await expect(canvas.queryByText(/Sequência/)).toBeNull()
     const ruler = canvasElement.querySelector('[data-cut-marker]')!
     const top = ruler.getBoundingClientRect().top
     for (const step of STEPS.slice(1)) {
@@ -171,7 +211,7 @@ export const LoadingSteps: StoryObj<typeof meta> = {
       await expect(canvas.getByText(step, { exact: false })).toBeVisible()
       await expect(ruler.getBoundingClientRect().top).toBeCloseTo(top, 0)
     }
-    await userEvent.click(canvas.getByText('Vila Serena'))
+    await userEvent.click(title)
     await expect(canvas.getByText(/Sequência/)).toBeVisible()
     await expect(ruler.getBoundingClientRect().top).toBeCloseTo(top, 0)
   },
