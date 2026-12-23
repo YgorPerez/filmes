@@ -53,7 +53,8 @@ import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
 import { EXPLORE_WORDS } from './explore-words'
 import { TITLE_PAGE } from './title-page'
-import { seenRating, seenStamp } from './title-card'
+import { seenStamp } from './title-card'
+import { Stars } from './star-scale'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
@@ -346,8 +347,8 @@ function ProgressBar({ percent }: { percent: number }) {
 type ReleaseCaption = { date: string; originalTitle?: string | null }
 
 /** The facts under a card's title, as the web's FinderCard sets them
- * (#2771): the year and length, the previsto in amber with its
- * confidence, the IMDb rating. A larger font drops them in the order the
+ * (#2771): the year and length, the Nota prevista in amber stars with
+ * its confidence, the IMDb rating. A larger font drops them in the order the
  * web's narrower card does. */
 function CardFacts({
   film,
@@ -359,17 +360,35 @@ function CardFacts({
   fontScale: number
 }) {
   const { when, prediction, confidence, imdb } = cardInfo(film)
+  const sure = fontScale < 1.2
   const first = release ? release.date : fontScale < 1.2 && when
-  const shown = (prediction || first || imdb) && (
+  const shown = (prediction !== undefined || first || imdb) && (
     <View className="flex-row flex-wrap gap-x-1.5">
       {!!first && <Text className={facts}>{first}</Text>}
-      {!!prediction && (
-        <Text className={`${facts} font-strong text-mark-ink`}>
-          {prediction}
-          {fontScale < 1.4 && ' · ' + confidence}
-        </Text>
+      {prediction !== undefined && (
+        // One line: the confidence shows only where it fits beside the Nota.
+        <View
+          className={
+            'shrink flex-row flex-wrap items-center gap-x-1 ' +
+            (sure ? 'overflow-hidden' : '')
+          }
+          style={sure && { maxHeight: 17 * fontScale }}
+        >
+          <Stars
+            rating={prediction}
+            predicted
+            forYou
+            className="text-caption leading-[17px] font-strong tabular-nums"
+            size={13}
+          />
+          {sure && (
+            <Text className={`${facts} font-strong text-mark-ink`}>
+              · {confidence}
+            </Text>
+          )}
+        </View>
       )}
-      {!!imdb && (!prediction || fontScale < 1.75) && (
+      {!!imdb && (prediction === undefined || fontScale < 1.75) && (
         <Text className={facts}>{imdb}</Text>
       )}
     </View>
@@ -426,11 +445,18 @@ export function TitleCard({
             </Text>
           )}
           {film.seen != null && (
-            <Badge variant="seen" className="rounded-xs px-1.5">
-              <Words maxFontSizeMultiplier={1.2}>
-                {film.seen === 'seen' ? '✓' : '✓ ' + seenRating(film.seen)}
-              </Words>
-            </Badge>
+            <View className="min-h-7 justify-center rounded-sm bg-canvas px-2">
+              {film.seen === 'seen' ? (
+                <Text
+                  maxFontSizeMultiplier={1.2}
+                  className="text-title-s text-fg"
+                >
+                  ✓
+                </Text>
+              ) : (
+                <Stars rating={film.seen} maxScale={1.2} />
+              )}
+            </View>
           )}
         </View>
       </Artwork>

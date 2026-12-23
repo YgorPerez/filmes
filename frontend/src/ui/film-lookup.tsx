@@ -15,6 +15,7 @@ import {
   type CatalogScope,
   type SearchAnswer,
 } from './film-search'
+import { starsLabel } from '@filmes/finder/stars'
 import { PERSON } from './account-labels'
 import { CHOSEN_PRESSED } from './ds/button-class'
 import { ValidatedForm, PostAnswers } from './post-form'
@@ -32,7 +33,7 @@ import type {
 } from '#/content/gallery-search'
 import { cx } from './ds/cx'
 import { Sheet } from './ds/sheet'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './ds/star-scale'
 import { SessionCover } from './session-frame'
 import { TextField } from './ds/field'
 
@@ -581,7 +582,7 @@ const SAGA_SHEET = {
     }.`,
   /** A film of the summary: its Nota, or none. */
   summaryRating: (rating: number | undefined) =>
-    rating === undefined ? 'sem nota' : `nota ${rating}`,
+    rating === undefined ? 'sem nota' : starsLabel(rating),
   back: 'Voltar aos filmes',
   saveBare: 'Gravar sem notas',
   save: 'Gravar',
@@ -816,7 +817,7 @@ function RateStep({
           {yearOf(film)}
         </p>
         <div className="w-full">
-          <RatingScale
+          <StarScale
             label={SAGA_SHEET.rating(yearOf(film))}
             showLabel={false}
             value={marks.ratings[film.id] ?? null}

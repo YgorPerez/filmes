@@ -309,11 +309,11 @@ function RowBody({
         )}
       </div>
       {predicted != null && (
-        <span className="inline-flex shrink-0 items-center gap-0.5 self-center text-control-s text-mark-ink tabular-nums">
-          <Icon name="star" size={14} filled />
-          {formatNota(predicted)}
-          <span className="sr-only"> previsto para você</span>
-        </span>
+        <Stars
+          rating={predicted}
+          predicted
+          className="shrink-0 self-center text-control-s"
+        />
       )}
     </>
   )
