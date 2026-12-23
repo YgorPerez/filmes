@@ -113,7 +113,11 @@ function FinderRow({
                   HERO_FOCUS,
                 )}
               >
-                <FinderCard film={film} priority={index < 2 && column < 6} />
+                <FinderCard
+                  menu
+                  film={film}
+                  priority={index < 2 && column < 6}
+                />
               </a>
               <CardMenu
                 href={details}

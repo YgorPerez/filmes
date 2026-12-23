@@ -426,7 +426,7 @@ export function FilmCard({
         aria-label={cardLabel(card)}
         className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard film={card} priority={priority} heading={heading} />
+        <FinderCard menu film={card} priority={priority} heading={heading} />
       </a>
       <CardMenu
         film={card}

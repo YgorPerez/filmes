@@ -1,13 +1,14 @@
 import { View } from 'react-native'
 import { useCardMarks } from './card-marks'
 import { CardMenu, TitleCard } from './cinema'
-import { FILMS } from './story-films'
+import { Choice } from './access'
+import { evenCards } from './story-cards'
+import { FILMS, FULL_SHELF } from './story-films'
 import { framed, phone, tv } from './story-rooms'
 import { ANA, FILM_PAGE, titleClient } from './story-titles'
 import type { TitlePage } from './title-page'
 
-// The ⋯ of a title card (#1973): on the phone it sits on the poster, on
-// the TV under it; open, it offers what plays, the details, her Já vi and
+// The ⋯ of a title card (#1973), beside its title (#2940); open, it offers what plays, the details, her Já vi and
 // Quero ver (#2806) and Fechar.
 
 export default { title: 'Screens/CardMenu', decorators: [framed] }
@@ -49,28 +50,18 @@ function Card({
   return (
     <View className="p-4" style={{ width: onTv ? 212 : 176 }}>
       <View>
-        <TitleCard film={card} />
-        {!onTv && (
-          <CardMenu
-            film={card}
-            marks={marks}
-            row="para-voce"
-            tv={false}
-            select={press}
-            resume={press}
-          />
-        )}
-      </View>
-      {onTv && (
+        <View className="p-1.5">
+          <TitleCard film={card} menu />
+        </View>
         <CardMenu
           film={card}
           marks={marks}
           row="para-voce"
-          tv
+          tv={onTv}
           select={press}
           resume={press}
         />
-      )}
+      </View>
       {marks?.scale}
     </View>
   )
@@ -208,4 +199,41 @@ export const PhoneSeenWithoutRating = {
   ...phone,
   render: () => <Card onTv={false} />,
   play: ratesNothing,
+}
+
+/** Explorar's grid at three to a line, the narrowest a card gets (#2940). */
+function Grid({ width, onTv = false }: { width: number; onTv?: boolean }) {
+  return (
+    <View className="flex-row flex-wrap gap-3">
+      {FULL_SHELF.map((item) => (
+        <View key={item.id} className="pb-1">
+          <Choice card width={width} testID="card" onPress={press}>
+            <TitleCard film={item} menu />
+          </Choice>
+          <CardMenu
+            film={item}
+            row="explore"
+            tv={onTv}
+            select={press}
+            resume={press}
+          />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+const gridIsEven = ({ canvasElement }: { canvasElement: HTMLElement }) =>
+  evenCards(canvasElement, '[data-testid="card"]')
+
+export const PhoneGrid = {
+  ...phone,
+  render: () => <Grid width={114} />,
+  play: gridIsEven,
+}
+
+export const TVGrid = {
+  ...tv,
+  render: () => <Grid width={144} onTv />,
+  play: gridIsEven,
 }

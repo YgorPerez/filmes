@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { FILMS } from '../../../packages/finder/story-films'
+import { evenCards } from '../../../packages/finder/story-cards'
+import { FILMS, FULL_SHELF } from '../../../packages/finder/story-films'
 import { shelfCardWidth } from '../../../packages/finder/viewport'
 import { FinderCard } from './ds/finder-card'
+import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { dark } from './ds/theme-decorators'
+import { FilmCard } from './home'
 
 // The web's FinderCard as the Web story of the TitleCard entry (#2771): the
 // same titles as the phone's and the TV's stories in
@@ -29,4 +32,38 @@ export const Web: StoryObj<typeof FinderCard> = {
       ))}
     </ul>
   ),
+}
+
+const HELD = FULL_SHELF.map((film) => ({ ...film, kind: film.kind ?? 'film' }))
+
+/** Two shelves of every kind of card, with the ⋯ (#2940). */
+export const WebShelf: StoryObj<typeof FinderCard> = {
+  render: () => (
+    <div className="flex flex-col gap-section px-gutter py-4">
+      {[HELD, HELD.toReversed()].map((films, i) => (
+        <ShelfRow key={i} title={i ? 'Para uma noite leve' : 'Para você'}>
+          {films.map((film) => (
+            <ShelfItem key={film.id}>
+              <FilmCard film={film} priority={false} heading="h3" />
+            </ShelfItem>
+          ))}
+        </ShelfRow>
+      ))}
+    </div>
+  ),
+  play: ({ canvasElement }) => evenCards(canvasElement, 'a[href^="/filme/"]'),
+}
+
+/** Three to a line on a phone, the narrowest a card gets (D14). */
+export const WebGridOfThree: StoryObj<typeof FinderCard> = {
+  render: () => (
+    <ul className="grid max-w-[412px] grid-cols-3 gap-x-3 gap-y-5 p-4">
+      {HELD.map((film) => (
+        <li key={film.id}>
+          <FilmCard film={film} priority={false} heading="h3" />
+        </li>
+      ))}
+    </ul>
+  ),
+  play: ({ canvasElement }) => evenCards(canvasElement, 'a[href^="/filme/"]'),
 }

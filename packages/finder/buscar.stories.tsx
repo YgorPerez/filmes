@@ -45,6 +45,7 @@ function Buscar() {
                 film={film}
                 row="explore"
                 tv
+                inline
                 select={press}
                 resume={press}
               />
