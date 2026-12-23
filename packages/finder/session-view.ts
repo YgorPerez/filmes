@@ -611,6 +611,8 @@ export type RequestChange = {
   session: string
   version: number
   guide: Record<string, string[]>
+  /** `guide` is the whole request: what it leaves out is taken off (#2980). */
+  whole?: true
   request?: string
   preset?: string
 }

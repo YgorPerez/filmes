@@ -948,7 +948,14 @@ export function finderClient(request: Request) {
       person: string,
       change: BillboardChange | RequestChange,
     ) {
-      await request('sessao-editar', { ...change, person })
+      const done = (await request('sessao-editar', { ...change, person })) as
+        | { error?: string }
+        | undefined
+      if (done?.error) throw new Error(done.error)
+    },
+    /** The current request of the Sessão (#2980), as the server gives it. */
+    askedRequest(person: string, session: string) {
+      return request('sessao-editar', { session, person, form: true })
     },
     /** A Voto for `person`, a Presente, the moment she taps it (#2172). */
     async vote(

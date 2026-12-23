@@ -4,7 +4,9 @@ import { ASK_GROUPS } from './ask-words.ts'
 import {
   askGroups,
   groupLine,
+  guideFields,
   moreCount,
+  picksOf,
   requestGroups,
   type RequestGuide,
 } from './request-guide.ts'
@@ -54,10 +56,40 @@ void test('Mais ajustes holds every field the screen does not ask, each once, in
   assert.equal(held('painel-ritmo'), 'painel')
 })
 
-void test('Editar o pedido keeps the Clima and the time, and leaves out what an open Sessão cannot change', () => {
-  const editing = keys(askGroups(GUIDE, [], true))
-  assert.ok(editing.includes('climas') && editing.includes('duracao'))
-  assert.ok(!editing.includes('tipo') && !editing.includes('regra'))
+void test('Editar o pedido leaves out the Regra, which an open Sessão keeps', () => {
+  const editing = keys(askGroups(GUIDE, PEOPLE, true))
+  const asking = keys(askGroups(GUIDE, PEOPLE))
+  assert.deepEqual(
+    asking.filter((key) => !editing.includes(key)),
+    ['regra'],
+  )
+})
+
+void test('the current request fills the screen by name, and goes back as it came (#2980)', () => {
+  const fields = {
+    climas: ['leve'],
+    'sem-climas': ['tenso'],
+    duracao: ['155'],
+    'sem-genero': ['Comedy'],
+    com: ['Q36970'],
+    parecido: ['tt0140888', 'tt0317248'],
+    servico: ['8'],
+    'nota-minima': ['7'],
+    'painel-ritmo': ['1'],
+  }
+  const picks = picksOf(GUIDE, {
+    version: 2,
+    fields,
+    labels: { Q36970: 'Fernanda Montenegro', tt0140888: 'Central do Brasil' },
+  })
+  assert.equal(picks['sem-genero']?.[0]?.label, 'Comédia')
+  assert.equal(picks.com?.[0]?.label, 'Fernanda Montenegro')
+  assert.equal(picks.parecido?.[0]?.label, 'Central do Brasil')
+  assert.deepEqual(guideFields(picks), {
+    ...fields,
+    parecido: ['tt0140888,tt0317248'],
+    'so-o-que-temos': ['sim'],
+  })
 })
 
 void test('Mais ajustes counts what is set in it, never what the screen shows', () => {
