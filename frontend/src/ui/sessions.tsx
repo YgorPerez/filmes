@@ -84,7 +84,7 @@ import {
 import { PairwiseAnswers } from './session-frame'
 import { PredictionBreakdownLoader } from './film-declared'
 import { useSearchCovers } from './film-search'
-import { Poster } from './ds/poster'
+import { RowCover } from './row-cover'
 import { NOMINATE } from './gallery-query'
 import { openVoting, useVotingKept } from './vote-sides'
 import { FilmTitle } from './ds/film-cover'
@@ -1188,7 +1188,7 @@ function Tape({ page }: TapeProps) {
   const known = card?.poster
   const film = s.chosen?.id
   const covers = useSearchCovers(film && !known ? [film] : [])
-  const poster = known ?? (film && covers[film]) ?? undefined
+  const poster = known ?? (film && covers[film]) ?? null
   const again = `/sessoes/nova?${new URLSearchParams({
     presentes: s.attendees.map((a) => a.person).join(','),
   }).toString()}`
@@ -1202,12 +1202,7 @@ function Tape({ page }: TapeProps) {
       </h2>
       {title ? (
         <div className="flex items-center gap-lg">
-          <Poster
-            src={poster}
-            title={title}
-            sizes="72px"
-            className="w-18 shrink-0"
-          />
+          <RowCover src={poster} large />
           <FilmTitle
             as="p"
             title={title}
