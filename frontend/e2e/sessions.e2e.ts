@@ -838,13 +838,11 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  // The toggle's radio is under its label: the tap is on the word.
   await toStep(page, 'tipo')
   await page
     .getByRole('radiogroup', { name: 'Filme ou série?' })
-    .getByText('Série', { exact: true })
-    .click()
-  await expect(page.getByRole('radio', { name: 'Série' })).toBeChecked()
+    .getByRole('radio', { name: 'Série' })
+    .check()
   await toStep(page, 'parecido')
   // The grid asks for its tiles once it comes near the screen (#888).
   await page

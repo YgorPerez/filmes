@@ -63,7 +63,7 @@ export const Long: StoryObj<typeof SessionScreen> = {
   },
 }
 
-/** While she still has Votos to give, Votar stands beside the ⋯. */
+/** While she still has Votos to give, Votar has a row of its own (#2428). */
 export const Voting: StoryObj<typeof SessionScreen> = {
   args: {
     page: {

@@ -526,7 +526,7 @@ type SessionHeadProps = {
   confirms: boolean
 }
 
-/** The date with Votar and the ⋯ at its right, then the Presentes. */
+/** Keep the date and menu together, then the Presentes and the optional vote. */
 function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
@@ -535,29 +535,23 @@ function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const close = () => setLayer(null)
   return (
     <header className="flex flex-col gap-2xs">
-      <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+      <div className="flex items-start justify-between gap-md">
         <h1 className={PAGE_TITLE}>
           <SessionDate date={s.date} />
         </h1>
-        <div className="ml-auto flex items-center gap-sm">
-          {page.voteLink && voting(page) && (
-            <VoteButton
-              session={s.id}
-              href={page.voteLink}
-              outline={confirms}
-            />
-          )}
-          <SessionMenu
-            page={page}
-            open={layer === 'menu'}
-            onOpen={() => setLayer('menu')}
-            onClose={close}
-            onCall={() => setLayer('call')}
-            onNominate={() => setLayer('nominate')}
-          />
-        </div>
+        <SessionMenu
+          page={page}
+          open={layer === 'menu'}
+          onOpen={() => setLayer('menu')}
+          onClose={close}
+          onCall={() => setLayer('call')}
+          onNominate={() => setLayer('nominate')}
+        />
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
+      {page.voteLink && voting(page) && (
+        <VoteButton session={s.id} href={page.voteLink} outline={confirms} />
+      )}
       {layer === 'call' && page.sessionLink && (
         <QrLayer
           url={page.sessionLink}
@@ -606,6 +600,7 @@ function VoteButton({
       }}
       className={buttonVariants({
         variant: kept || outline ? 'option' : 'primary',
+        className: 'mt-xs self-start',
       })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
