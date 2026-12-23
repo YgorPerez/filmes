@@ -8,6 +8,7 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import type { RequestGuide } from './request-guide'
+import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
@@ -158,6 +159,8 @@ export type Episode = {
   playable?: boolean
   still?: string
   synopsis?: string
+  /** In minutes; a page kept from before it came has none. */
+  runtime?: number | null
   episode: string
   season: number
   number: number
@@ -1056,6 +1059,16 @@ export function finderClient(request: Request) {
       const page = (await request('titulo', { person, film })) as TitlePage
       if (page.id !== film) throw new Error('Invalid title response')
       return page
+    },
+    /** The titles most like it (#2978), the site's Parecidos: under
+     * `titulo`, an action every APK out there may send. A server from before
+     * them answers with the page, which has none. */
+    async similarTitles(person: string, film: string) {
+      const body = { person, film, part: 'similar' }
+      const { titles = [] } = (await request('titulo', body)) as {
+        titles?: TitleCard[]
+      }
+      return titles
     },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(

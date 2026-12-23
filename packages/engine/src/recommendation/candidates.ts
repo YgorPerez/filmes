@@ -1119,7 +1119,6 @@ const similarRanking = (
         similar,
         model_tags,
         pool.eligible,
-        { forOrder: true },
       )
       const ranking = [...pairs]
         .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)

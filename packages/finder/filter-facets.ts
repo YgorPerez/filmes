@@ -158,7 +158,7 @@ const MAIN_KEYS: readonly string[] = MAIN_GROUPS.map(
   (group) => GALLERY_PARAMS[group].include,
 )
 
-/** Filtros' first screen (#2969): the row's quick chips over the draft, the
+/** Filtros' first screen (#2969): Nota mínima and Já vi over the draft, the
  * facets open as chips, and the others, a row each, with how many filters
  * are on there. A facet Rápidos has is no row, nor is the order. */
 export function firstScreen(
@@ -169,15 +169,10 @@ export function firstScreen(
 ) {
   const { grupo, ...own } = filters
   const search = gallerySearch(own)
-  const labelOf = (group: QuickChipId, value: string) =>
-    groups
-      .find((g) => g.key === QUICK_FACETS[group])
-      ?.options.find((option) => option.value === value)?.label ?? value
   // In a group, Já vi is the switch "Só o que ninguém viu".
   const quick = quickOver(
     chips.filter((chip) => !(grupo && chip.id === 'seen')),
     search,
-    labelOf,
   )
   const above = new Set([
     ...MAIN_KEYS,

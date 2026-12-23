@@ -201,7 +201,6 @@ function SheetContent({
       view={state.data.view}
       heading="h2"
       visitor={visitor}
-      coverSheet
       {...after}
     />
   )

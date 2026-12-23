@@ -722,6 +722,8 @@ export type FilmPlayerProps = {
     viewers: readonly { person: string; name: string }[]
   }
   episode?: { episodeId: string; season: number; episode: number; code: string }
+  /** An episode waits for her: its sheet offers her own file (#2977). */
+  idle?: boolean
   household: string
   person: string
   film: string
@@ -4131,11 +4133,13 @@ export function usePlayer(
     }
   }, [shown, video, initialTracks])
   const startEpisode = useEffectEvent(() => {
-    if (props.episode) void controls.play(0)
+    // Her own file may be what took it out of `idle`: it plays already.
+    if (props.episode && !controls.source) void controls.play(0)
   })
+  const { idle = false } = props
   useEffect(() => {
-    startEpisode()
-  }, [])
+    if (!idle) startEpisode()
+  }, [idle])
   function pause(video: HTMLVideoElement) {
     if (!video.readyState || video.error) return
     resume.current = !video.paused

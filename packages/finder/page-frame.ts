@@ -49,16 +49,17 @@ export function pageFrame() {
         watchers.delete(watcher)
       }
     },
-    /** Brings a part of the page just under its top. */
-    reveal: (target: Measured) => {
+    /** Brings a part of the page just under its top, clear of `over`, what
+     * stays there. */
+    reveal: (target: Measured, over = 0) => {
       const view = node
       if (!view) return
       target.measureInWindow((_, top) =>
-        view
-          .getNativeScrollRef()
-          ?.measureInWindow((_, origin) =>
-            view.scrollTo({ y: Math.max(0, offset + top - origin - 12) }),
-          ),
+        view.getNativeScrollRef()?.measureInWindow((_, origin) =>
+          view.scrollTo({
+            y: Math.max(0, offset + top - origin - over - 12),
+          }),
+        ),
       )
     },
     /** Scrolls to what `next` says of the offset and of where a part of the
@@ -72,6 +73,12 @@ export function pageFrame() {
           if (to !== offset) view.scrollTo({ y: to, animated: false })
         }),
       )
+    },
+    /** Goes back up to `y` when the page is past it, and says so. */
+    upTo: (y: number) => {
+      if (offset < y) return false
+      node?.scrollTo({ y, animated: false })
+      return true
     },
     top: () => {
       node?.scrollTo({ y: 0 })

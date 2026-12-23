@@ -16,7 +16,7 @@ import { LinkList } from './ds/link-list'
 import { ListCard } from './ds/list-card'
 import { Icon } from './ds/icons'
 import { Notice } from './ds/notice'
-import { PAGE_TITLE } from './ds/page-title'
+import { BESIDE, CARDS, COLUMN, PAGE_TITLE, STAYS } from './ds/page-title'
 import type { ScreenBack } from './ds/screen-back'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { Skeleton, SkeletonText } from './ds/skeleton'
@@ -70,32 +70,43 @@ export function ProfileScreen({
 }) {
   const { counts } = profile
   return (
-    <ProfileFrame>
-      {banner}
-      <div className="flex flex-col gap-group">
-        {back && (
-          <div className="-mb-2 flex">
-            <ScreenBackLink back={back} />
+    <ProfileFrame
+      about={
+        <>
+          {banner}
+          <div className="flex flex-col gap-group">
+            {back && (
+              <div className="-mb-2 flex">
+                <ScreenBackLink back={back} />
+              </div>
+            )}
+            <header className="flex items-center gap-4">
+              <Face profile={profile} avatar={avatar} />
+              <div className="min-w-0 flex-1">
+                <h1 className={cx(PAGE_TITLE, 'wrap-anywhere')}>
+                  {profile.name}
+                </h1>
+                <p className="mt-1 text-caption text-fg-2">
+                  {PROFILE_WORDS.since(profile.memberSince)}
+                </p>
+              </div>
+              {menu && <div className="-mr-2.5">{menu}</div>}
+            </header>
+            <div className="flex flex-col gap-2 empty:hidden">
+              {!profile.public && <Notice>{PROFILE_WORDS.closed}</Notice>}
+              {notice}
+            </div>
+            {follow && <div className="flex flex-col gap-2">{follow}</div>}
           </div>
-        )}
-        <header className="flex items-center gap-4">
-          <Face profile={profile} avatar={avatar} />
-          <div className="min-w-0 flex-1">
-            <h1 className={cx(PAGE_TITLE, 'wrap-anywhere')}>{profile.name}</h1>
-            <p className="mt-1 text-caption text-fg-2">
-              {PROFILE_WORDS.since(profile.memberSince)}
-            </p>
-          </div>
-          {menu && <div className="-mr-2.5">{menu}</div>}
-        </header>
-        <div className="flex flex-col gap-2 empty:hidden">
-          {!profile.public && <Notice>{PROFILE_WORDS.closed}</Notice>}
-          {notice}
-        </div>
-        {follow && <div className="flex flex-col gap-2">{follow}</div>}
-      </div>
-      {favorites}
-      <Counts profile={profile} own={own} asFollower={banner !== undefined} />
+          {favorites}
+          <Counts
+            profile={profile}
+            own={own}
+            asFollower={banner !== undefined}
+          />
+        </>
+      }
+    >
       {latest}
       {lists}
       {lists === undefined && !counts.history && !counts.shows && (
@@ -129,18 +140,25 @@ export function ProfileScreen({
 /** The page's column. */
 function ProfileFrame({
   busy = false,
+  about,
   children,
 }: {
   busy?: boolean
+  /** Who she is, beside the rest from 900px (#2962). */
+  about: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="min-h-full bg-canvas font-ui text-fg">
       <main
         aria-busy={busy || undefined}
-        className="mx-auto flex max-w-page flex-col gap-section px-gutter pt-3 min-[900px]:pt-8"
+        className={cx(
+          'mx-auto max-w-page px-gutter pt-3 min-[900px]:max-w-wide min-[900px]:pt-8',
+          BESIDE,
+        )}
       >
-        {children}
+        <div className={cx(COLUMN, STAYS)}>{about}</div>
+        <div className={COLUMN}>{children}</div>
       </main>
     </div>
   )
@@ -370,7 +388,7 @@ export function ProfileLists({
       className="flex scroll-mt-4 flex-col gap-group"
     >
       <h2 className="text-title-m">{shelf.title}</h2>
-      <ul className="grid gap-group min-[560px]:grid-cols-2">
+      <ul className={cx('grid gap-group min-[560px]:grid-cols-2', CARDS)}>
         {lists.slice(0, all ? undefined : LISTS_OPEN).map((list) => (
           <li key={list.id} className="min-w-0">
             <ListCard href={href(list)} list={list} covers={covers} />
@@ -392,30 +410,36 @@ export function ProfileLists({
 /** The Perfil while it loads, each piece in its own shape. */
 export function ProfileSkeleton({ back }: { back?: ScreenBack }) {
   return (
-    <ProfileFrame busy>
-      <div className="flex flex-col gap-1">
-        {back && <ScreenBackLink back={back} />}
-        <div className="flex items-center gap-4">
-          <Skeleton shape="full" className="size-20 shrink-0" />
-          <div className="flex-1">
-            <h1 className={PAGE_TITLE}>
-              <SkeletonText width="70%" />
-            </h1>
-            <SkeletonText width="80%" className="mt-1 text-body-m" />
-            <p className="sr-only">Carregando…</p>
+    <ProfileFrame
+      busy
+      about={
+        <>
+          <div className="flex flex-col gap-1">
+            {back && <ScreenBackLink back={back} />}
+            <div className="flex items-center gap-4">
+              <Skeleton shape="full" className="size-20 shrink-0" />
+              <div className="flex-1">
+                <h1 className={PAGE_TITLE}>
+                  <SkeletonText width="70%" />
+                </h1>
+                <SkeletonText width="80%" className="mt-1 text-body-m" />
+                <p className="sr-only">Carregando…</p>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      <div className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
-        {[0, 1, 2, 3].map((poster) => (
-          <Skeleton shape="md" key={poster} className="aspect-2/3" />
-        ))}
-      </div>
-      <div className="grid grid-cols-4 gap-2">
-        {[0, 1, 2, 3].map((tile) => (
-          <Skeleton shape="md" key={tile} className="h-16" />
-        ))}
-      </div>
+          <div className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
+            {[0, 1, 2, 3].map((poster) => (
+              <Skeleton shape="md" key={poster} className="aspect-2/3" />
+            ))}
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {[0, 1, 2, 3].map((tile) => (
+              <Skeleton shape="md" key={tile} className="h-16" />
+            ))}
+          </div>
+        </>
+      }
+    >
       <div className={LATEST_GRID}>
         {[0, 1, 2, 3, 4, 5].map((poster) => (
           <Skeleton shape="md" key={poster} className="aspect-2/3" />

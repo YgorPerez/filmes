@@ -431,6 +431,7 @@ export function RatingScreen({
   const { feedback, onAnswer } = usePostedFeedback()
   return (
     <Screen
+      beside
       title={RATINGS.title}
       lead={RATINGS.lead}
       back={{ href: MY_TASTE, label: RATINGS.back }}

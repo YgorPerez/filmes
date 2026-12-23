@@ -146,6 +146,7 @@ import {
 import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
 import { sessionView } from './session-view'
+import { similarCards } from './similar-titles'
 import { withMarks } from './title-cards'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
@@ -469,6 +470,14 @@ export async function appTitleBundle(
     log: logEngineError,
   })
   return { page, view }
+}
+
+/** The Parecidos of title `id` (#2978) for the page on the site; none when
+ * they cannot be read, and then the page has no such tab. */
+export async function appSimilarTitles(id: string, viewer: string | null) {
+  const log = logEngineError
+  const cards = await similarCards(appEngine(), id, viewer, { log })
+  return cards === 'unknown' || cards === null ? [] : cards
 }
 
 /** A page of every public Lista with film `id` that `viewer` may see

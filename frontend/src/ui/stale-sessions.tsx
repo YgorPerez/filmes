@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { type ShowFormTarget, personTarget } from './show-form'
 import { type ShowFormWhere, type ShowDone } from '#/content/person-action'
 import { SHOW_PROGRESS } from './import-status'
@@ -195,6 +196,34 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
   )
 }
 
+/** The form that takes back what the last marking did: in the notice, and
+ * in the sheet of the episode she marked up to (#2977). */
+export function UndoMarked({
+  done,
+  target,
+  children,
+}: {
+  done: Extract<ShowDone, { kind: 'marked' }>
+  target: ShowFormTarget
+  children: (busy: boolean) => ReactNode
+}) {
+  return (
+    <ValidatedForm
+      submit={target.household ? householdShowsSubmit : showActionSubmit}
+      values={{
+        ...target.fields,
+        serie: done.show,
+        acao: 'desfazer',
+        episodio: done.episodes,
+        ...(done.receipt && { operacao: done.receipt }),
+      }}
+      action={target.action}
+    >
+      {children}
+    </ValidatedForm>
+  )
+}
+
 /** What the last form did, with the undo of a marking. The title page
  * (#529) says it too. */
 export function ShowDoneStatus({
@@ -218,31 +247,19 @@ export function ShowDoneStatus({
             : SHOW_PROGRESS.marked(title, done.episodes.length)}
         </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
-          <ValidatedForm
-            submit={target.household ? householdShowsSubmit : showActionSubmit}
-            values={{
-              ...target.fields,
-              serie: done.show,
-              acao: 'desfazer',
-              episodio: done.episodes,
-              ...(done.receipt && { operacao: done.receipt }),
-            }}
-            action={target.action}
-          >
+          <UndoMarked done={done} target={target}>
             {(busy) => (
-              <>
-                <SessionButton
-                  type="submit"
-                  disabled={busy}
-                  aria-label={SHOW_PROGRESS.undoLabel(title)}
-                  variant="link"
-                  className="-ml-2"
-                >
-                  {SHOW_PROGRESS.undo}
-                </SessionButton>
-              </>
+              <SessionButton
+                type="submit"
+                disabled={busy}
+                aria-label={SHOW_PROGRESS.undoLabel(title)}
+                variant="link"
+                className="-ml-2"
+              >
+                {SHOW_PROGRESS.undo}
+              </SessionButton>
             )}
-          </ValidatedForm>
+          </UndoMarked>
         )}
       </div>
     </Notice>

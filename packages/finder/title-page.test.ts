@@ -4,11 +4,15 @@ import { finderClient } from './client.ts'
 import {
   TITLE_PAGE,
   actionKeys,
-  titleShortcuts,
+  titleTabs,
   showAction,
   seasonFor,
+  seasonStart,
+  earlierEpisodes,
   breakdownLines,
   offerGroups,
+  firstNames,
+  moreNames,
   type WatchOffers,
 } from './title-page.ts'
 
@@ -108,21 +112,48 @@ await test('the app reads the title page and runs its actions for the profile', 
   await assert.rejects(client.title('bruno', 'tt0000001'))
 })
 
-await test('shortcuts keep the unavailable offer and omit absent facts and cast', () => {
-  const about = { imdbUrl: 'https://imdb' }
-  assert.deepEqual(titleShortcuts({ id: 'tt9050703', about }), ['watch'])
-  assert.deepEqual(
-    titleShortcuts({
-      id: 'tt9050703',
-      about: {
-        ...about,
-        cast: [{ name: 'Ana' }],
-        ficha: [{ label: 'Ano', value: '2015' }],
-      },
-      you: { whyTitle: 'Por que', why: [], actions: [] },
-    }),
-    ['watch', 'why', 'cast', 'ficha'],
-  )
+await test('Parecidos are read under titulo, and a server from before them has none', async () => {
+  const card = { id: 'tt9006716', title: 'Tinta e Papel' }
+  const asked: unknown[] = []
+  let answer: unknown = { titles: [card] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [card])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'similar' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
+})
+
+await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
+    'about',
+    'cast',
+  ])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 3, similar: 24 }), [
+    'episodes',
+    'about',
+    'cast',
+    'similar',
+  ])
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 0, similar: 0 }), ['about'])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 0, similar: 0 }), [
+    'episodes',
+    'about',
+  ])
+})
+
+await test('a row of the Ficha shows three names and says how many wait', () => {
+  const names = ['Ana', 'Bia', 'Caio', 'Davi', 'Eva']
+  assert.deepEqual(firstNames(names), { shown: names.slice(0, 3), more: 2 })
+  assert.deepEqual(firstNames(names.slice(0, 3)), {
+    shown: names.slice(0, 3),
+    more: 0,
+  })
+  assert.equal(moreNames(2), 'mais 2')
 })
 
 await test('show playback identifies the available episode without assuming completion', () => {
@@ -162,6 +193,21 @@ await test('browse a long series from the interruption, next episode or first se
     8,
   )
   assert.equal(seasonFor(seasons)?.number, 1)
+})
+
+await test('a season opens on the episode she stopped in, else on her next one', () => {
+  const episodes = [1, 2, 3, 4].map((n) => ({
+    episode: String(n),
+    code: 'T1E' + n,
+  }))
+  assert.equal(seasonStart(episodes, { next: 'T1E3' }), 2)
+  assert.equal(seasonStart(episodes, { interrupted: '2', next: 'T1E3' }), 1)
+  // Another season, a show she finished, and nobody watching.
+  assert.equal(seasonStart(episodes, { interrupted: '9', next: 'T2E1' }), 0)
+  assert.equal(seasonStart(episodes, { next: null }), 0)
+  assert.equal(seasonStart(episodes), 0)
+  assert.equal(earlierEpisodes(1), 'Ver o episódio anterior')
+  assert.equal(earlierEpisodes(3), 'Ver os 3 episódios anteriores')
 })
 
 await test('an action and its undo are one button, so the focus stays on it (#2884)', () => {

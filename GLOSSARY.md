@@ -638,7 +638,7 @@ _Evitar_: tile, card do app
 O que uma página mostra, montado uma vez no servidor para quem olha e lido igual pela rota do site e pela API do app; cada tela o desenha do seu jeito (ADR 0017). O Cartão do título é o primeiro. No código, o de uma página leva o nome do termo dela com `View`: `SessionView` é o da Sessão, `FeedView` o do Feed, `ProfileView` o do Perfil.
 
 **Página do título** [title page, `TitlePage`]:
-O Modelo da página de um filme ou de uma série, além do cabeçalho: classificação, Onde assistir, Por que com a Nota prevista e "Como chegamos nisso", Amigos que viram, elenco e Ficha técnica, os filmes da série ou coleção como Cartões do título, Listas e Favoritos, prêmios e crítica, e as ações Quero ver e Nunca mais. O `/filme` e o `/serie` do site e o `titulo` do app a leem; no app, as ações vão por `acao`, como a Pessoa escolhida no perfil (#2153).
+O Modelo da página de um filme ou de uma série, além do cabeçalho: classificação, Onde assistir, Por que com a Nota prevista e "Como chegamos nisso", Amigos que viram, elenco e Ficha técnica, os filmes da série ou coleção como Cartões do título, Listas e Favoritos, prêmios e crítica, e as ações Minha lista, Já vi, as estrelas e Nunca mais. O `/filme` e o `/serie` do site e o `titulo` do app a leem; no app, as ações vão por `acao`, como a Pessoa escolhida no perfil (#2153).
 
 **Regerar** [regenerate, `regenerate`]:
 Fazer a próxima versão da Sessão a partir do Cartaz colado, trocando só o que caiu (Já visto, Trocar, Restrição ou Veto novos). O resto fica como Mantido; os que entram levam o selo "novo" (#380).

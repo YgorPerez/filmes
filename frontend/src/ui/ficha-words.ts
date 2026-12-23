@@ -43,15 +43,15 @@ export const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
   'music',
 ]
 
-/** Whether the Ficha técnica has anything to show. */
-export const hasDetails = (details: FilmDetails) =>
-  Boolean(details.runtime || details.ageRating) ||
+/** Whether the Ficha técnica has anything to show; the Elenco has a tab of
+ * its own. */
+export const hasFicha = (details: FilmDetails) =>
+  Boolean(details.runtime || details.ageRating || details.convertedRating) ||
   [
     details.countries,
     details.originalLanguages,
     details.studios,
     details.distributors,
-    details.cast,
     details.tags,
     ...CREW_ROLES.map((role) => details.crew[role]),
   ].some((list) => list.length > 0)

@@ -144,7 +144,7 @@ async function verifySignPlacement(
 }
 
 async function openAppearance(page: Page) {
-  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
   const menu = page.getByRole('dialog', { name: 'Opções' })
   await menu
     .getByRole('button', { name: /Aparência da legenda\s*Padrão/ })
