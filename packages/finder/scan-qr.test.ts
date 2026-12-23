@@ -44,18 +44,27 @@ void test('any other QR is refused, one of another site above all', () => {
 })
 
 void test('the reading ends in a place, in words, or in nothing when she leaves it', () => {
-  const read = (answer: object) => scanOutcome(JSON.stringify(answer), origin)
+  let settings = 0
+  const read = (answer: object) =>
+    scanOutcome(JSON.stringify(answer), origin, () => settings++)
   assert.deepEqual(
     read({ status: 'read', text: origin + '/tv?codigo=ABCDEFGH' }),
     { place: { opens: 'site', path: '/tv?codigo=ABCDEFGH' } },
   )
   assert.deepEqual(read({ status: 'canceled' }), {})
   const refused = read({ status: 'read', text: 'https://example.org/' })
-  assert.match(refused.notice!.title, /não é do Finder/)
+  assert.match(refused.question!.title, /não é do Finder/)
   // What the QR says is never repeated on the screen.
   assert.doesNotMatch(JSON.stringify(refused), /example/)
-  // Without Play services, and while they still fetch the scanner, the
-  // phone's camera reads the same QR.
-  for (const status of ['unavailable', 'loading'])
-    assert.match(read({ status }).notice!.text, /câmera do celular/)
+  // With no camera in Finder, the phone's own reads the same QR.
+  for (const status of ['denied', 'unavailable']) {
+    const { question } = read({ status })
+    assert.match(question!.text!, /câmera do celular/)
+    assert.deepEqual(question!.answers, [])
+  }
+  const blocked = read({ status: 'blocked' }).question!
+  assert.match(blocked.text!, /câmera do celular/)
+  assert.equal(blocked.answers.length, 1)
+  blocked.answers[0]!.onPress()
+  assert.equal(settings, 1)
 })

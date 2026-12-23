@@ -31,11 +31,7 @@ class FinderDeviceModule : Module() {
         AsyncFunction("prepare") { body: String? -> bridge.prepare(body) }
         AsyncFunction("view") { body: String -> bridge.view(body) }
         AsyncFunction("control") { action: String, body: String -> bridge.control(action, body) }
-        AsyncFunction("scanQr") { promise: ExpoPromise ->
-            val activity = (appContext.reactContext as? ReactApplicationContext)?.currentActivity
-            if (activity == null) promise.resolve("{\"status\":\"canceled\"}")
-            else activity.runOnUiThread { QrScanner().read(activity) { promise.resolve(it) } }
-        }
+        AsyncFunction("scanQr") { promise: ExpoPromise -> bridge.scanQr(promise.react()) }
         AsyncFunction("finishPractice") { bridge.finishPractice() }
         AsyncFunction("accountZip") { json: String, paired: Boolean, promise: ExpoPromise ->
             bridge.accountZip(json, paired, promise.react())

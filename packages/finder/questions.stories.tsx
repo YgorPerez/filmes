@@ -42,13 +42,15 @@ const NAMED: Question = {
 }
 
 /** What Ler QR says when it opens nothing (#3038). */
-const scanned = (reading: object): Question => ({
-  title: '',
-  ...scanOutcome(JSON.stringify(reading), 'https://finder.temestudo.cloud')
-    .notice,
-  cancel: 'Entendi',
-  answers: [],
-})
+function scanned(reading: object) {
+  const { question } = scanOutcome(
+    JSON.stringify(reading),
+    'https://finder.temestudo.cloud',
+    say('Abrir os ajustes'),
+  )
+  if (!question) throw new Error('Ler QR says nothing')
+  return question
+}
 
 function Asks({ question }: { question: Question }) {
   return (
@@ -101,7 +103,15 @@ export const PhoneConfirm = { ...phone, ...asks(CONFIRM) }
 export const PhoneDanger = { ...phone, ...asks(DANGER) }
 export const PhoneThree = { ...phone, ...asks(THREE) }
 export const PhoneNamed = { ...phone, ...asks(NAMED) }
-export const PhoneNoScanner = {
+export const PhoneCameraDenied = {
+  ...phone,
+  ...asks(scanned({ status: 'denied' })),
+}
+export const PhoneCameraBlocked = {
+  ...phone,
+  ...asks(scanned({ status: 'blocked' })),
+}
+export const PhoneNoCamera = {
   ...phone,
   ...asks(scanned({ status: 'unavailable' })),
 }

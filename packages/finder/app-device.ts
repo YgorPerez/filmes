@@ -20,7 +20,7 @@ export const device: {
   /** Looks for the sources [body] would play, ahead of the tap (#2803); null when its page was left. */
   prepare(body: string | null): void
   control(action: string, body: string): void
-  /** Google's scanner on the phone (#3038): the answer `scanOutcome` reads. */
+  /** The phone's scanner (#3038): the answer `scanOutcome` reads. */
   scanQr(): Promise<string>
   call(action: string, body: string | null): Promise<string>
 } = FinderDevice

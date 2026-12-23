@@ -1,53 +1,193 @@
 package cloud.temestudo.finder
 
+import cloud.temestudo.finder.device.R
+
+import android.Manifest
 import android.app.Activity
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
-import com.google.android.gms.common.moduleinstall.ModuleInstall
-import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
-import com.google.android.gms.tasks.Task
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.common.MlKitException
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.util.Size
+import android.view.Gravity
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.facebook.react.bridge.BaseActivityEventListener
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 /**
- * Ler QR (#3038): Google's code scanner, which Play services draw and run, so the app asks for no camera permission.
- * It answers what `scan-qr.ts` reads: `read` with the text, `canceled`, `loading` while Play services still fetch the
- * scanner, or `unavailable`. The text may hold a code: it goes to no log and no error.
+ * The text of the QR in a camera frame, from its brightness plane [y], or null when it shows none. A row takes
+ * [rowStride] bytes, of which the first [width] are the picture.
  */
-internal class QrScanner(
-    private val available: (Activity) -> Boolean = { activity ->
-        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(activity) == ConnectionResult.SUCCESS
-    },
-    private val scan: (Activity) -> Task<String> = ::googleScan,
-) {
-    fun read(activity: Activity, answer: (String) -> Unit) {
-        fun end(status: String, text: String? = null) =
-            answer(JSONObject().put("status", status).put("text", text).toString())
-        if (!available(activity)) return end("unavailable")
-        scan(activity)
-            .addOnSuccessListener { end("read", it) }
-            .addOnCanceledListener { end("canceled") }
-            .addOnFailureListener { error ->
-                end(
-                    when ((error as? MlKitException)?.errorCode) {
-                        MlKitException.CODE_SCANNER_CANCELLED, MlKitException.CODE_SCANNER_TASK_IN_PROGRESS -> "canceled"
-                        MlKitException.CODE_SCANNER_UNAVAILABLE, MlKitException.UNAVAILABLE -> "loading"
-                        else -> "unavailable"
-                    },
-                )
-            }
+internal fun readQrFrame(y: ByteArray, rowStride: Int, width: Int, height: Int): String? = try {
+    val source = PlanarYUVLuminanceSource(y, rowStride, height, 0, 0, width, height, false)
+    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)).text
+} catch (_: ReaderException) {
+    null
+}
+
+/** What `scan-qr.ts` reads: how the reading ended and, for `read`, the QR's text. */
+private fun ending(status: String, text: String? = null) =
+    JSONObject().put("status", status).put("text", text).toString()
+
+/** Opens [QrActivity] and answers how it ended, one at a time and never on the TV. */
+internal class QrLauncher : BaseActivityEventListener() {
+    private var pending: ((String) -> Unit)? = null
+
+    fun open(activity: Activity, done: (String) -> Unit) = activity.runOnUiThread {
+        if (pending != null || activity.isFinishing || activity.isDestroyed || activity.isTelevision())
+            return@runOnUiThread done(CANCELED)
+        pending = done
+        activity.startActivityForResult(Intent(activity, QrActivity::class.java), SCAN)
+    }
+
+    override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != SCAN) return
+        val done = pending ?: return
+        pending = null
+        done(data?.getStringExtra(QrActivity.ENDING) ?: CANCELED)
+    }
+
+    companion object {
+        const val SCAN = 3038
+        val CANCELED = ending("canceled")
     }
 }
 
-private fun googleScan(activity: Activity): Task<String> {
-    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-    val scanner = GmsBarcodeScanning.getClient(activity, options)
-    // The APK does not come from the Play Store, which would fetch the scanner at install. An answer about the
-    // download is not waited for: the scan itself says when the scanner is not here yet.
-    ModuleInstall.getClient(activity).installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build())
-    return scanner.startScan().onSuccessTask { Tasks.forResult(it.rawValue.orEmpty()) }
+/**
+ * Ler QR (#3038): the camera's preview, read by ZXing on the phone. It asks for the camera here, so only after she
+ * tapped Ler QR. A frame is read in memory and dropped, and the text, which may hold a code, goes to no log.
+ */
+open class QrActivity : ComponentActivity() {
+    private val reader = Executors.newSingleThreadExecutor()
+    private lateinit var preview: PreviewView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return end("unavailable")
+        draw()
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) watch()
+        // A screen drawn again still has its question open.
+        else if (savedInstanceState == null) requestPermissions(arrayOf(Manifest.permission.CAMERA), ASK)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK) return
+        when {
+            // The question was interrupted: she answered nothing.
+            grantResults.isEmpty() -> end("canceled")
+            grantResults[0] == PackageManager.PERMISSION_GRANTED -> watch()
+            shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) -> end("denied")
+            // Android will not ask again: only the app's settings allow it.
+            else -> end("blocked")
+        }
+    }
+
+    private fun draw() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        val room = FrameLayout(this).apply { setBackgroundColor(token(R.color.finder_canvas)) }
+        preview = PreviewView(this)
+        room.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        val band = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = shade(bottom = true)
+        }
+        band.addView(TextView(this).apply {
+            text = "Aponte para o QR que o Finder mostra."
+            gravity = Gravity.CENTER
+            setTextColor(token(R.color.finder_fg))
+            typeface = cinemaFont("archivo-regular")
+            textToken(R.dimen.finder_text_body_l)
+        })
+        band.addView(Button(this).apply {
+            text = "Fechar"
+            cinemaStyle()
+            layoutParams = LinearLayout.LayoutParams(-2, dp(48)).apply { topMargin = dp(16) }
+            setOnClickListener { finish() }
+        })
+        room.addView(band, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        ViewCompat.setOnApplyWindowInsetsListener(band) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(view.dp(16) + bars.left, view.dp(64), view.dp(16) + bars.right, view.dp(24) + bars.bottom)
+            insets
+        }
+        setContentView(room)
+    }
+
+    /** Shows the camera and reads its frames until one holds a QR. */
+    internal open fun watch() {
+        val coming = ProcessCameraProvider.getInstance(this)
+        coming.addListener({
+            if (!isFinishing && !isDestroyed) try {
+                bind(coming.get())
+            } catch (_: Exception) {
+                end("unavailable")
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun bind(cameras: ProcessCameraProvider) {
+        val lens = listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA)
+            .firstOrNull(cameras::hasCamera) ?: return end("unavailable")
+        val shown = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
+        // The default 640×480 leaves a QR across the room with too few pixels.
+        val size = ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+        val frames = ImageAnalysis.Builder()
+            .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(size).build())
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        frames.setAnalyzer(reader) { frame ->
+            val text = frame.use {
+                val plane = it.planes[0]
+                val y = ByteArray(plane.buffer.remaining()).also { bytes -> plane.buffer.get(bytes) }
+                readQrFrame(y, plane.rowStride, it.width, it.height)
+            }
+            if (text != null) runOnUiThread { end("read", text) }
+        }
+        cameras.bindToLifecycle(this, lens, shown, frames).cameraInfo.cameraState.observe(this) { state ->
+            // The others, such as a camera another app holds, pass on their own.
+            if (state.error?.type == CameraState.ErrorType.CRITICAL) end("unavailable")
+        }
+    }
+
+    /** The first ending counts: a second frame may be read before the screen closes. */
+    internal fun end(status: String, text: String? = null) {
+        if (isFinishing) return
+        setResult(RESULT_OK, Intent().putExtra(ENDING, ending(status, text)))
+        finish()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        reader.shutdown()
+    }
+
+    companion object {
+        const val ENDING = "ending"
+        private const val ASK = 3039
+    }
 }

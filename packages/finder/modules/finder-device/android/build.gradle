@@ -58,8 +58,10 @@ dependencies {
     // FFmpeg audio decoders (AC3, E-AC3, DTS, TrueHD) for Media3, built by Jellyfin (GPLv3).
     implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1'
     implementation 'com.google.zxing:core:3.5.3'
-    // Ler QR (#3038): Google's scanner, which Play services run, with no camera permission.
-    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    // Ler QR (#3038): the camera's preview and frames (Apache-2.0), which ZXing reads.
+    implementation 'androidx.camera:camera-camera2:1.5.1'
+    implementation 'androidx.camera:camera-lifecycle:1.5.1'
+    implementation 'androidx.camera:camera-view:1.5.1'
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.2'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.16'

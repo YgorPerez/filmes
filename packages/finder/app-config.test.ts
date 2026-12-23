@@ -362,3 +362,22 @@ await test('Expo registers the package that runs with the app (#2709)', async ()
     /"packages":\["cloud\.temestudo\.finder\.FinderPackage"\]/,
   )
 })
+
+await test('a TV without a camera installs the app: no camera feature is required (#3038)', () => {
+  const manifest = readFileSync(
+    new URL(
+      'modules/finder-device/android/src/main/AndroidManifest.xml',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  assert.match(manifest, /uses-permission [^>]*"android\.permission\.CAMERA"/)
+  // The permission alone implies the first and the last as required.
+  for (const feature of ['camera', 'camera.any', 'camera.autofocus'])
+    assert.ok(
+      manifest.includes(
+        `<uses-feature android:name="android.hardware.${feature}" android:required="false" />`,
+      ),
+      feature,
+    )
+})
