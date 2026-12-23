@@ -167,7 +167,7 @@ class PersonalAccountTest {
         assertEquals("done", account.poll())
         assertEquals("expired", account.poll())
         assertTrue(account.signedIn())
-        assertFalse(records.read(PERSONAL_SLOT)!!.isEmpty())
+        assertFalse(records.read(DeviceRecord.PERSONAL)!!.isEmpty())
 
         site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))

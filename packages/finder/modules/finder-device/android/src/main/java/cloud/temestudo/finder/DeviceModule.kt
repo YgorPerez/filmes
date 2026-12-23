@@ -215,6 +215,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             remote.close()
             VolumeKeys.open = null
         }
+        wholeTv?.shutdown()
         downloads.close()
         worker.shutdownNow()
         shelfWorker.shutdownNow()
@@ -270,6 +271,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
         }
     }
+
+    /** The remote of the whole TV (#3145). None on a TV. */
+    private val wholeTv = if (context.isTelevision()) null else
+        WholeTv(store.wholeTvs, AndroidTvKeys, AndroidTvSearch(context), { context.onWifi() }) { frame ->
+            reactApplicationContext.emitDeviceEvent("FinderWholeTv", frame.toString())
+        }
+
+    fun wholeTv(action: String, body: String) { wholeTv?.act(action, JSONObject(body)) }
 
     private val practice by lazy { reactApplicationContext.getSharedPreferences("finder_voting", 0) }
 

@@ -410,14 +410,14 @@ class EpisodeDownloadTest {
 
     // Share the same offline flags between the queue and the activity without AndroidKeyStore.
     @org.robolectric.annotation.Implements(DeviceRecords::class)
-    class OfflinePreferences {
-        companion object { val slots = mutableMapOf<Int, String?>() }
+    internal class OfflinePreferences {
+        companion object { val slots = mutableMapOf<DeviceRecord, String?>() }
 
         @org.robolectric.annotation.Implementation
-        fun read(slot: Int): String? = slots[slot]
+        fun read(record: DeviceRecord): String? = slots[record]
 
         @org.robolectric.annotation.Implementation
-        fun write(slot: Int, value: String?) { slots[slot] = value }
+        fun write(record: DeviceRecord, value: String?) { slots[record] = value }
     }
 
     @Config(shadows = [OfflinePreferences::class, PausedTitle::class, PlayerEnd::class])
@@ -562,7 +562,7 @@ class EpisodeDownloadTest {
         events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
         player().seekTo(13000)
         events.pause(player())
-        if (lockDuringPlayback) OfflinePreferences.slots[2] = """{"bruno":true}"""
+        if (lockDuringPlayback) OfflinePreferences.slots[DeviceRecord.LOCKS] = """{"bruno":true}"""
         events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
         if (lockDuringPlayback) {
             assertTrue(activity.isFinishing)
