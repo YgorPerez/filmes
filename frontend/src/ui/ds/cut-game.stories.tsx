@@ -22,12 +22,12 @@ const meta = {
   },
   parameters: { axe: true },
   decorators: [
-    dark,
     (Story) => (
-      <div data-cut-area className="grid place-items-center p-6">
+      <div data-cut-area className="grid w-80 place-items-center p-6">
         <Story />
       </div>
     ),
+    dark,
   ],
   beforeEach: () => {
     clock = 0
