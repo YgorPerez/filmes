@@ -58,8 +58,10 @@ test('a Presente opens her signed link and gives her Nota in one tap', async ({
       }),
     ).toBeVisible()
     await snap(her, info, 'como-foi')
-    await her.getByRole('button', { name: 'Nota 8', exact: true }).click()
-    await expect(her.getByRole('status')).toHaveText('Anotado: 8 de 10')
+    await her
+      .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+      .click()
+    await expect(her.getByRole('status')).toHaveText('Anotado: 4 de 5 estrelas')
     await snap(her, info, 'como-foi-anotado')
     const told = await engineRun((engine) =>
       engine.run(recordedFeedback(session)),
@@ -124,16 +126,20 @@ test('Contar como foi left open merges with the Nota she gave meanwhile (#1074)'
   try {
     const her = await guest.newPage()
     await her.goto(link)
-    await her.getByRole('button', { name: 'Nota 7', exact: true }).click()
-    await expect(her.getByRole('status')).toHaveText('Anotado: 7 de 10')
+    await her
+      .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+      .click()
+    await expect(her.getByRole('status')).toHaveText(
+      'Anotado: 3,5 de 5 estrelas',
+    )
     // Mudar marks the Nota she gave.
     await her.getByRole('link', { name: 'Mudar' }).click()
     await expect(
-      her.getByRole('button', { name: 'Nota 1', exact: true }),
+      her.getByRole('button', { name: '0,5 de 5 estrelas', exact: true }),
     ).toBeVisible()
     await snap(her, info, 'como-foi-mudar')
     await expect(
-      her.getByRole('button', { name: 'Nota 7', exact: true }),
+      her.getByRole('button', { name: '3,5 de 5 estrelas', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   } finally {
     await guest.close()
@@ -142,7 +148,7 @@ test('Contar como foi left open merges with the Nota she gave meanwhile (#1074)'
   // Bruno's form, still open, records and keeps her Nota.
   await page
     .getByRole('group', { name: /^Você(?:\s|$)/u })
-    .getByRole('radio', { name: 'Nota 9', exact: true })
+    .getByRole('radio', { name: '4,5 de 5 estrelas', exact: true })
     .check()
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
   await page
@@ -193,12 +199,12 @@ test('Contar como foi opened after her Como foi is the plain form, her Nota show
     page.getByRole('heading', { level: 1, name: 'Contar como foi' }),
   ).toBeVisible()
   await expect(
-    page.getByText(`${name} deu 7 de 10 pelo Como foi.`),
+    page.getByText(`${name} deu 3,5 de 5 estrelas pelo Como foi.`),
   ).toBeVisible()
   await snap(page, info, 'contar-parcial')
   await page
     .getByRole('group', { name: /^Você(?:\s|$)/u })
-    .getByRole('radio', { name: 'Nota 9', exact: true })
+    .getByRole('radio', { name: '4,5 de 5 estrelas', exact: true })
     .check()
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
   await page

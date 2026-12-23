@@ -15,6 +15,7 @@ import { VOTES } from './vote-sides'
 import { GROW, type useSwipe, type Cue } from './vote-sides'
 import { SwipeStamp } from './session-frame'
 import { FilmTitle } from './ds/film-cover'
+import { Stars } from './ds/star-scale'
 import { useHydrated } from './post-form'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of 2026-11-28: Tinder's card): the whole poster at the
@@ -35,11 +36,9 @@ function cardFacts(film: Film): string[] {
   ]
 }
 
-/** "previsto pra você 8,3": her own Nota prevista, if the engine has one. */
-function ownPrediction(film: Film, viewer: string | null): string | null {
-  const own = film.sheet?.predictedRatings.find((p) => p.person === viewer)
-  return own ? VOTES.predicted(own.text) : null
-}
+/** Her own Nota prevista, 1 to 10, if the engine has one. */
+const ownPrediction = (film: Film, viewer: string | null) =>
+  film.sheet?.predictedRatings.find((p) => p.person === viewer)?.value ?? null
 
 /** Her first reason to like the film (#939): the strongest line of her
  * own Evidence that does not weigh against it. */
@@ -181,7 +180,7 @@ type CardTextProps = {
   titleId: string
   /** The top card's title, which takes the focus. */
   heading: RefObject<HTMLHeadingElement | null> | undefined
-  prediction: string | null
+  prediction: number | null
   synopsis: string | null
   reason: string | null
 }
@@ -233,8 +232,10 @@ function CardText({
           ))}
         </p>
       </div>
-      {prediction && (
-        <p className="text-caption text-fg tabular-nums">{prediction}</p>
+      {prediction !== null && (
+        <p className="text-caption">
+          <Stars rating={prediction} predicted forYou />
+        </p>
       )}
       {synopsis && (
         <p

@@ -335,6 +335,7 @@ export function Stars({
   rating,
   predicted = false,
   confidence,
+  who,
   forYou = false,
   mean = false,
   className,
@@ -346,6 +347,8 @@ export function Stars({
   predicted?: boolean
   /** How sure a Nota prevista is, 0 to 1, to the screen reader. */
   confidence?: number | null
+  /** Whose Nota prevista it is, to the screen reader; hers by default. */
+  who?: string
   forYou?: boolean
   className?: string
 }) {
@@ -369,7 +372,7 @@ export function Stars({
       </span>
       <span className="sr-only">
         {predicted
-          ? predictedLabel({ value: rating, confidence })
+          ? predictedLabel({ value: rating, confidence, who })
           : mean
             ? meanStarsLabel(rating)
             : starsLabel(rating)}

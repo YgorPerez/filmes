@@ -53,11 +53,10 @@ export function hasPendingEdits(person?: string) {
 const editEvent = 'finder-edits'
 const notify = () => window.dispatchEvent(new Event(editEvent))
 
-export function subscribeEdits(refresh: () => void, extraKey?: string) {
+export function subscribeEdits(refresh: () => void) {
   window.addEventListener(editEvent, refresh)
   const changed = (event: StorageEvent) => {
-    if (!event.key || event.key === extraKey || event.key.startsWith(key + '.'))
-      refresh()
+    if (!event.key || event.key.startsWith(key + '.')) refresh()
   }
   window.addEventListener('storage', changed)
   return () => {

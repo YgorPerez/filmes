@@ -786,7 +786,8 @@ function SagaFilmRating({
         className="w-40"
       />
       <p className="text-center text-row-title text-balance">{yearOf(film)}</p>
-      <div className="w-full">
+      {/* The digits' room on the left too: the stars stand centred. */}
+      <div className="w-full max-w-94 pl-12">
         <StarScale
           label={SAGA_SHEET.rating(yearOf(film))}
           showLabel={false}

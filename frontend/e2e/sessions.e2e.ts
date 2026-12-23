@@ -1419,7 +1419,9 @@ async function firstTutorial(participant: Page, info: TestInfo) {
     await participant.getByRole('button', { name, exact: true }).click()
   }
   await expect(tutorial('O que achou?')).toBeVisible()
-  await participant.getByRole('button', { name: 'Gostei muito · 9' }).click()
+  await participant
+    .getByRole('button', { name: 'Gostei muito · 4,5 estrelas' })
+    .click()
   await expect(tutorial('Veria de novo hoje?')).toBeVisible()
   await participant.getByRole('button', { name: 'Topo' }).click()
   await expect(participant.getByRole('article').first()).toBeVisible()
@@ -1935,10 +1937,10 @@ async function swipeTwoSeen(
     participant.getByRole('button', { name, exact: true })
   await expect(button('Já vi')).toBeEnabled()
   await dragCard(participant, 200)
-  await expect(button('Gostei muito · 9')).toBeVisible()
+  await expect(button('Gostei muito · 4,5 estrelas')).toBeVisible()
   await snap(participant, info, 'link-reactions', phoneSwipe(participant))
   await expect(participant.getByRole('article')).toHaveCount(0)
-  await button('Gostei muito · 9').click()
+  await button('Gostei muito · 4,5 estrelas').click()
   await expect(button('Voltar')).toBeVisible()
   await snap(participant, info, 'link-rewatch', phoneSwipe(participant))
   await button('Voltar').click()
@@ -1956,10 +1958,10 @@ async function swipeTwoSeen(
   await button('Desfazer').click()
   await expect(card(first)).toBeVisible()
   await participant.keyboard.press('ArrowDown')
-  await button('Gostei · 7').click()
+  await button('Gostei · 3,5 estrelas').click()
   await expect(card(second)).toBeVisible()
   await dragCard(participant, 200)
-  await button('Não gostei · 4').click()
+  await button('Não gostei · 2 estrelas').click()
   await expect(card(third)).toBeVisible()
   await dragCard(participant, -200)
   await expect(
@@ -2750,12 +2752,18 @@ async function reopenReactions(
   b: string,
 ) {
   await participant.goto(origin + a)
-  await expect(participant.getByRole('status')).toHaveText('Anotado: 8 de 10')
+  await expect(participant.getByRole('status')).toHaveText(
+    'Anotado: 4 de 5 estrelas',
+  )
   await snap(participant, info, 'guest-response')
   await participant.goto(origin + b)
   await snap(participant, info, 'guest-tell')
-  await participant.getByRole('button', { name: 'Nota 7', exact: true }).click()
-  await expect(participant.getByRole('status')).toHaveText('Anotado: 7 de 10')
+  await participant
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
+  await expect(participant.getByRole('status')).toHaveText(
+    'Anotado: 3,5 de 5 estrelas',
+  )
   expect((await nativeGuest(participant, { path: b })).view?.rating).toBe(7)
   expect((await nativeGuest(participant, { path: a })).view?.rating).toBe(8)
 }

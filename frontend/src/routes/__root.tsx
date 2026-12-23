@@ -18,7 +18,7 @@ import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useServiceWorker, titleOf } from '#/ui/page-pending'
+import { useAppInvite, useServiceWorker, titleOf } from '#/ui/page-pending'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -29,6 +29,8 @@ import { siteOrigin } from '#/content/site-origin'
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
+
+const AppInvite = lazy(() => import('#/ui/app-invite'))
 
 /** What every route reads from the router's context. */
 interface RouterContext {
@@ -120,6 +122,7 @@ function Root() {
     pathname.startsWith('/serie/')
   useServiceWorker()
   useTrackCameFrom()
+  const invite = useAppInvite()
   return (
     // The intro's script marks <html> before hydration (`ui/intro.tsx`).
     <html
@@ -132,6 +135,11 @@ function Root() {
         <Intro />
         <Outlet />
         <NavigationRecovery />
+        {invite && (
+          <Suspense fallback={null}>
+            <AppInvite path={invite} />
+          </Suspense>
+        )}
         {staticLogin ? (
           <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (

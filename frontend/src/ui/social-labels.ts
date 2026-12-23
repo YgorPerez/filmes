@@ -1,6 +1,6 @@
 import { FEED_ITEM } from '@filmes/finder/feed-words'
 import type { ReactionAnswer } from '#/content/person-action'
-import { ratingText } from './ds/nota'
+import { starsLabel } from '@filmes/finder/stars'
 import { FOLLOWER_VIEW } from './came-from'
 
 /** "1 entrada", "3 entradas". */
@@ -32,9 +32,9 @@ export const SPOILER = {
 
 export const QUICK_REACTION = {
   ask: (film: string, name: string) => `Como foi ${film}, ${name}?`,
-  lead: 'Toque na sua nota, de 1 a 10.',
+  lead: 'Toque nas estrelas para dar a sua nota.',
   notSeen: 'Não vi',
-  rated: (n: number) => `Anotado: ${ratingText(n)}`,
+  rated: (n: number) => `Anotado: ${starsLabel(n)}`,
   notSeenDone: 'Anotado: você não viu.',
   change: 'Mudar',
   session: 'Ver a Sessão',

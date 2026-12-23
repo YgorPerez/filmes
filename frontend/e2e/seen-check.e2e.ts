@@ -47,7 +47,7 @@ async function markAndSend(
   for (const film of films)
     await grid
       .getByRole('group', { name: `Nota para ${label(film)}` })
-      .getByRole('radio', { name: 'Nota 9' })
+      .getByRole('radio', { name: '4,5 de 5 estrelas', exact: true })
       .check({ force: true })
   await expect(grid.getByText('3 marcados')).toBeVisible()
   await grid.getByRole('button', { name: 'Pronto' }).click()

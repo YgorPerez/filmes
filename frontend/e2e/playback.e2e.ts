@@ -2041,6 +2041,10 @@ async function failBothSources(page: Page) {
 
 /** The stable APK, there to download while `ready`. */
 async function serveStableApk(context: BrowserContext) {
+  // A phone already invited to install: the sheet (#2946) is `pwa.e2e.ts`'s.
+  await context.addInitScript(() =>
+    localStorage.setItem('filmes:instalar-agora-nao', '1'),
+  )
   const apk = { ready: true }
   await context.route('**/android/estavel/Finder.apk', (route) =>
     apk.ready

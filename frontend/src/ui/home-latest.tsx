@@ -3,7 +3,8 @@ import { feedbackPath, sessionPath } from '#/content/paths'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
-import { HOME, reactionLine } from './session-actions'
+import { HOME } from './session-actions'
+import { ReactionLine } from './reaction-line'
 import { RowCover } from './row-cover'
 
 /** The fields shown in the latest session card. */
@@ -156,7 +157,7 @@ function OpenSession({
 
 /** A counted Sessão in the card of tonight's (#1417, #1459): the day and
  * who, the film they saw with its cover, each Presente's line ("Você:
- * previsto 8,3 · deu 6 de 10", as the Cartaz says it) and the way to the
+ * previsto ★ 4 · deu ★ 3", as the Cartaz says it) and the way to the
  * Sessão, an outline: the screen's velvet is "Pedir filme". */
 function ToldSession({
   who,
@@ -229,12 +230,14 @@ function ReactionLines({
     >
       {reactions.map((r) => (
         <li key={r.person}>
-          {reactionLine(
-            r.person === person
-              ? HOME.latest.you
-              : (names.get(r.person) ?? r.person),
-            r,
-          )}
+          <ReactionLine
+            name={
+              r.person === person
+                ? HOME.latest.you
+                : (names.get(r.person) ?? r.person)
+            }
+            reaction={r}
+          />
         </li>
       ))}
     </ul>

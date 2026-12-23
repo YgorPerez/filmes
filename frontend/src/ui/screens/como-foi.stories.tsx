@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect } from 'storybook/test'
 import { SiteFooter } from '../feed'
 import { QuickReaction } from '../operations'
 import { onScreen } from './screen.fixture'
@@ -36,4 +37,30 @@ export default {
   ),
 } satisfies Meta<typeof QuickReaction>
 
-export const Web: StoryObj<typeof QuickReaction> = {}
+/** One tap gives it: each half is a submit button (#2965). */
+export const Web: StoryObj<typeof QuickReaction> = {
+  play: async ({ canvas }) => {
+    const half = canvas.getByRole('button', { name: '4,5 de 5 estrelas' })
+    await expect(half).toHaveAttribute('type', 'submit')
+    await expect(half).toHaveAttribute('name', 'nota')
+    await expect(half).toHaveValue('9')
+  },
+}
+
+export const Answered: StoryObj<typeof QuickReaction> = {
+  args: {
+    view: {
+      state: 'film',
+      name: 'Iara',
+      film: { id: 'tt0140888', title: 'Central do Brasil', poster: null },
+      rating: 9,
+      session: SESSION,
+      taste: null,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      'Anotado: 4,5 de 5 estrelas',
+    )
+  },
+}
