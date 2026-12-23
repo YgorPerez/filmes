@@ -1,10 +1,11 @@
 import { finderQrUrl } from '@filmes/finder/finder-qr'
-import { LIVE_CLOSE } from '@filmes/finder/live'
+import { LIVE_CLOSE, type TvScreen } from '@filmes/finder/live'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
+import { choiceNames, isInput, remoteInput, tvScreen } from './remote-frames'
 
 // Two kinds of TV share this socket (ADR 0014, "Live controls"). An app from
 // before #3035 connects with `host` for one viewing and approves each sender.
@@ -32,6 +33,8 @@ type Viewing = {
     remotes: readonly SavedRemote[]
     /** The last list the TV was told. */
     told?: string
+    /** Where it said it is, for the phones that connect later. */
+    screen?: TvScreen
     /** Its reads and writes run one at a time: a late read must not undo a
      * claim. */
     work: Promise<unknown>
@@ -258,6 +261,9 @@ function playbackOptions(m: Frame) {
     sources: options(m.sources),
     audio: options(m.audio),
     subtitles: options(m.subtitles),
+    sourceNames: choiceNames(m.sourceNames),
+    audioNames: choiceNames(m.audioNames),
+    subtitleNames: choiceNames(m.subtitleNames),
     selectedAudio: sourceNumber(m.selectedAudio),
     selectedSubtitles: integer(m.selectedSubtitles)
       ? m.selectedSubtitles
@@ -323,16 +329,25 @@ async function publish(tv: Viewing, m: Frame) {
   }
   const { controllers } = tv
   // Spend the previous sample before yielding for the fresh membership checks.
+  for (const c of controllers.values()) c.nonce = undefined
+  await tellControllers(tv, show)
+}
+/** Says something to each controller of the TV that still may hear it. */
+async function tellControllers(tv: Viewing, tell: (c: Controller) => unknown) {
   await Promise.all(
-    [...controllers.values()].map(async (c) => {
-      c.nonce = undefined
+    [...tv.controllers.values()].map(async (c) => {
       // One phone that cannot be checked now does not close the TV.
       const allowed = await current(c).catch(() =>
         reject(c.peer, LIVE_CLOSE.again),
       )
-      if (allowed && c.approved) show(c)
+      if (allowed && c.approved) tell(c)
     }),
   )
+}
+function showScreen(tv: Viewing, screen?: TvScreen) {
+  if (!tv.app || !screen) return
+  tv.app.screen = screen
+  return tellControllers(tv, (c) => send(c.peer, screen))
 }
 function show(c: Controller) {
   if (c.tv.state) report(c)
@@ -400,6 +415,17 @@ function apply(c: Controller, m: Frame, basis: Frame) {
     generation: basis.generation,
     sample: basis.sample,
   })
+}
+
+/** A key, a volume step or a text (#3036). It has no sample: the last one
+ * wins. The phone and the TV are checked again for each. */
+async function press(c: Controller, m: Frame) {
+  const { tv } = c
+  const input = remoteInput(m)
+  if (!input) return
+  const [open, allowed] = await Promise.all([active(tv), current(c)])
+  if (!open) return reject(tv.peer)
+  if (allowed) send(tv.peer, input)
 }
 
 const matches = (c: Controller, m: Frame) =>
@@ -560,6 +586,7 @@ function receiveApp(tv: Viewing, m: Frame) {
   if (m.type === 'forget' && typeof m.remote === 'string')
     return changeRemotes(tv, { forget: m.remote })
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
+  if (m.type === 'screen') return showScreen(tv, tvScreen(m))
   if (m.type === 'idle' || (tv.attendees.length > 0 && playback(m)))
     return publish(tv, m)
 }
@@ -666,6 +693,7 @@ function attach(phone: Phone, tv: Viewing) {
   tv.controllers.set(peer.id, c)
   controls.set(peer.id, c)
   send(peer, { type: 'connected', tv: tv.id, name: tv.app?.name })
+  if (tv.app?.screen) send(peer, tv.app.screen)
   show(c)
   tellRemotes(tv)
 }
@@ -681,7 +709,8 @@ function actAs(phone: Phone, person: unknown) {
 function receivePhone(phone: Phone, m: Frame) {
   if (aboutPhone.has(m.type)) return changePhone(phone, m)
   const c = controls.get(phone.peer.id)
-  return c && command(c, m)
+  if (!c) return
+  return isInput(m) ? press(c, m) : command(c, m)
 }
 async function changePhone(phone: Phone, m: Frame) {
   actAs(phone, m.person)

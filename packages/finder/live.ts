@@ -17,6 +17,10 @@ export type Playback = {
   audio?: number[]
   subtitles?: number[]
   sources?: number[]
+  /** Beside `audio`, `subtitles` and `sources`, one name for each (#3036). */
+  audioNames?: string[]
+  subtitleNames?: string[]
+  sourceNames?: string[]
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean
@@ -58,11 +62,14 @@ export type RemoteKey =
 
 /** What the remote does to the TV, relayed as sent. A key goes `down` and
  * `up`, and the TV repeats it in between; it has no nonce, so the last one
- * wins. A text is the field's whole value: never log it, it can be a PIN. */
+ * wins. A held key is said `down` again every second, or the TV lets it go.
+ * A text is the field's whole value: never log it, it can be a PIN. */
 export type RemoteInput =
   | { type: 'key'; key: RemoteKey; action: 'down' | 'up' }
   | { type: 'volume'; do: 'up' | 'down' | 'mute' }
   | { type: 'text'; value: string }
+  /** The keyboard's Enter, on the focused field. */
+  | { type: 'submit' }
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */
@@ -70,7 +77,16 @@ export type TvScreen = {
   type: 'screen'
   at: 'app' | 'player'
   field?: { secret: boolean; numeric: boolean; label: string }
-  volume?: { fixed: boolean; level: number; max: number; muted: boolean }
+  volume?: {
+    /** The TV lets no app change it. */
+    fixed: boolean
+    level: number
+    max: number
+    muted: boolean
+    /** The last step left the level where it was: a TV that leaves it to
+     * another device can look the same. */
+    unconfirmed?: boolean
+  }
 }
 
 /** Why the server closed a connection. `revoked`: the device lost its access,
