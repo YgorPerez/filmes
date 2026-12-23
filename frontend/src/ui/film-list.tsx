@@ -965,7 +965,7 @@ export function MyListsScreen({
       size={icon ? 'square' : 'md'}
       aria-label={NEW_LIST.title}
       // The 44px square centres on the title's line.
-      className={icon ? '-mt-2' : undefined}
+      className={icon ? '-mt-2 min-[900px]:mt-0' : undefined}
       onClick={() => setCreating(true)}
     >
       {!icon && NEW_LIST.title}

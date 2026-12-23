@@ -113,7 +113,7 @@ function ListCard({
       focusable
       accessibilityLabel={`${list.title}, ${details}`}
       // The ring's 3px go back to the margin, as a row's do.
-      className="m-[-3px] flex-1 justify-start p-0"
+      className="m-[-3px] max-w-none flex-1 justify-start p-0"
       onPress={open}
     >
       <View className="flex-1 overflow-hidden rounded-[9px] border border-line bg-raised">

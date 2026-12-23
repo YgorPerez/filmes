@@ -166,6 +166,7 @@ const PROFILE: ProfileView = {
     counts: { lists: 2, followers: 3, following: 5, history: 42 },
   },
   lists: LISTS,
+  listCovers: { tt9000601: milagres, tt9000301: null, tt9000101: farol },
   favorites: [
     {
       film: 'tt9000101',
