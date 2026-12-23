@@ -1477,35 +1477,36 @@ const tmdbRecommendations = (
     return rows.length > 0
   })
 
-/** How many of `actors` each film has among its first 3. The table has no index on the actor, so the cast of each film is
- * read once and kept by actor. */
+/** Reads the cast of those of `films` not read yet. The table has no index on the actor, so `facts` keeps it by actor. */
+const readCast = (db: Connection, facts: FilmFacts, films: Iterable<string>) =>
+  Effect.gen(function* () {
+    const unknown = [...films].filter((id) => !facts.castRead.has(id))
+    if (unknown.length === 0) return
+    const rows = yield* db.all(
+      'SELECT filme_id, ator_imdb FROM elenco_principal_imdb WHERE filme_id IN (SELECT value FROM json_each(?))',
+      jsonList(unknown),
+    )
+    for (const id of unknown) facts.castRead.add(id)
+    for (const row of rows) {
+      const actor = text(row, 'ator_imdb')
+      const ofActor = facts.filmsOfActor.get(actor) ?? []
+      ofActor.push(text(row, 'filme_id'))
+      facts.filmsOfActor.set(actor, ofActor)
+    }
+  })
+
+/** How many of `actors` each film has among its first 3. */
 const sharedCast = (
-  db: Connection,
   facts: FilmFacts,
   actors: ReadonlySet<string>,
   limit: Among,
-) =>
-  Effect.gen(function* () {
-    const unknown = [...limit.ids].filter((id) => !facts.castRead.has(id))
-    if (unknown.length > 0) {
-      const rows = yield* db.all(
-        'SELECT filme_id, ator_imdb FROM elenco_principal_imdb WHERE filme_id IN (SELECT value FROM json_each(?))',
-        jsonList(unknown),
-      )
-      for (const id of unknown) facts.castRead.add(id)
-      for (const row of rows) {
-        const actor = text(row, 'ator_imdb')
-        const films = facts.filmsOfActor.get(actor)
-        if (films) films.push(text(row, 'filme_id'))
-        else facts.filmsOfActor.set(actor, [text(row, 'filme_id')])
-      }
-    }
-    const shared = new Map<string, number>()
-    for (const actor of actors)
-      for (const id of facts.filmsOfActor.get(actor) ?? [])
-        if (limit.has(id)) shared.set(id, (shared.get(id) ?? 0) + 1)
-    return shared
-  })
+): ReadonlyMap<string, number> => {
+  const shared = new Map<string, number>()
+  for (const actor of actors)
+    for (const id of facts.filmsOfActor.get(actor) ?? [])
+      if (limit.has(id)) shared.set(id, (shared.get(id) ?? 0) + 1)
+  return shared
+}
 
 const people = (
   db: Connection,
@@ -1535,9 +1536,9 @@ const people = (
         pair.sources.set('people', 1)
         pair.director ??= cited(row)
       }
-    if (actors.length > 0)
-      for (const [filmId, shared] of yield* sharedCast(
-        db,
+    if (actors.length > 0) {
+      yield* readCast(db, facts, limit.ids)
+      for (const [filmId, shared] of sharedCast(
         facts,
         new Set(actors),
         limit,
@@ -1548,6 +1549,7 @@ const people = (
           Math.max(pair.sources.get('people') ?? 0, Math.min(shared / 3, 1)),
         )
       }
+    }
     return directors.length > 0 || actors.length > 0
   })
 

@@ -22,19 +22,18 @@ export const similarQuery = (id: string, person: string | undefined) =>
 const CRAWLER = /bot[/-]|crawler|spider|slurp|Google-InspectionTool/i
 
 /** Whether who opened the page may have use for the tab. */
-export const wantsSimilar = (
-  viewer: FilmPage['viewer'],
-  userAgent: string,
-): boolean => Boolean(viewer) || !CRAWLER.test(userAgent)
+export const wantsSimilar = (loggedIn: boolean, userAgent: string): boolean =>
+  loggedIn || !CRAWLER.test(userAgent)
 
 /** How long a page that never rests makes her wait for the tab. */
 const LONGEST_WAIT_MS = 2000
 
-/** Whether the browser has rested since the component came. */
-function useRested() {
-  const [rested, setRested] = useState(false)
+/** Whether to ask now: once the browser rests, and never for a crawler. */
+function useAsks(loggedIn: boolean) {
+  const [asks, setAsks] = useState(false)
   useEffect(() => {
-    const rest = () => setRested(true)
+    if (!wantsSimilar(loggedIn, navigator.userAgent)) return
+    const rest = () => setAsks(true)
     // Safari has no `requestIdleCallback`.
     if (!('requestIdleCallback' in window)) {
       const timer = setTimeout(rest, 200)
@@ -42,22 +41,16 @@ function useRested() {
     }
     const idle = requestIdleCallback(rest, { timeout: LONGEST_WAIT_MS })
     return () => cancelIdleCallback(idle)
-  }, [])
-  return rested
+  }, [loggedIn])
+  return asks
 }
 
 /** They, once read, and what marking one of them posts. */
 export function useSimilarTitles({ id, viewer }: FilmPage) {
   const client = usePageClient()
   const query = similarQuery(id, viewer?.person)
-  const rested = useRested()
-  const { data } = useQuery(
-    {
-      ...query,
-      enabled: rested && wantsSimilar(viewer, navigator.userAgent),
-    },
-    client,
-  )
+  const enabled = useAsks(Boolean(viewer))
+  const { data } = useQuery({ ...query, enabled }, client)
   const { queryKey } = query
   return {
     titles: data ?? [],
