@@ -5,7 +5,6 @@ import {
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native'
-import { Choice } from './access'
 import { muted } from './cinema'
 import {
   EXPLORE_ROW,
@@ -309,19 +308,18 @@ export function ownOrder(destaque?: string) {
 export function RateChip({
   name,
   rating,
-  television,
   onPress,
 }: {
   /** Whose Notas. */
   name: string
   rating: boolean
-  television: boolean
   onPress: () => void
 }) {
   const words = rating ? EXPLORE_WORDS.backToExplore : EXPLORE_WORDS.rate
   return (
-    <Choice
-      compact={!television}
+    <Button
+      size="seat"
+      focusable
       accessibilityLabel={words + ', ' + name}
       onPress={onPress}
     >
@@ -329,7 +327,7 @@ export function RateChip({
         {rating ? '' : '★ '}
         {words}
       </Text>
-    </Choice>
+    </Button>
   )
 }
 

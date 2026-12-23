@@ -368,7 +368,6 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                   <RateChip
                     name={rater.name}
                     rating={!!rating}
-                    television={device.television}
                     onPress={() => (rating ? back() : rate())}
                   />
                 )

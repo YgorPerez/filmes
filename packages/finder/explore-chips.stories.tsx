@@ -128,14 +128,7 @@ function Explore({
         open={press}
         facet={openFacet}
         television={television}
-        lead={
-          <RateChip
-            name="Iara"
-            rating={rating}
-            television={television}
-            onPress={press}
-          />
-        }
+        lead={<RateChip name="Iara" rating={rating} onPress={press} />}
       />
       <View className="flex-row flex-wrap gap-3">
         {FILMS.map((film) => (
