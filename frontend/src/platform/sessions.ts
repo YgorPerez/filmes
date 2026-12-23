@@ -2205,9 +2205,11 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 
 /** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
 export type ShelfFilm = TitleCard & {
-  /** Only the film the home opens on carries these two (#2830). */
+  /** Only the film the home opens on carries these three (#2830). */
   readonly synopsis?: string
   readonly backdrop?: string
+  /** Its trailer on YouTube, which only a wide hero plays (#2971). */
+  readonly trailer?: string
 }
 
 /** One row of the home. */
@@ -2246,9 +2248,11 @@ const NONE: HomeShelves = { failed: true, shelves: [] }
 const heroFacts = (film: {
   synopsis: string | null
   backdrop?: string | null
+  trailer?: string
 }) => ({
   ...(film.synopsis && { synopsis: film.synopsis }),
   ...(film.backdrop && { backdrop: film.backdrop }),
+  ...(film.trailer && { trailer: film.trailer }),
 })
 
 /** Her shelves; none when the engine refused them (the log says why). */

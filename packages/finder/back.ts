@@ -50,7 +50,8 @@ export type BackStep<S> =
   | { step: 'leave' }
   /** The phone's launch again, which opens on her profile. */
   | { step: 'launch' }
-  | { step: 'downloads' }
+  /** The profiles with downloads, with the way back to Você. */
+  | { step: 'downloads'; menu?: unknown }
   /** A shelf screen again, opening it if it was still on its way. */
   | { step: 'shelf'; to: S }
   | { step: 'show'; to: S; clearSelection?: true }
@@ -81,10 +82,13 @@ function nextStep<S extends BackScreen>(
     case 'error':
       return { step: 'leave' }
     case 'downloads':
-      return { step: 'return-home' }
+      return screen.menu ? show(screen.menu) : { step: 'return-home' }
     case 'library':
     case 'unlock':
-      return { step: 'downloads' }
+      return {
+        step: 'downloads',
+        ...(screen.menu !== undefined && { menu: screen.menu }),
+      }
     case 'menu':
       if (screen.settings)
         return show({ ...screen, settings: undefined, focus: 'settings' })

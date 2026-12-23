@@ -5,7 +5,8 @@ import type { CardMarks } from './card-marks'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { Catalog } from './cinema'
-import type { ShelfData } from './client'
+import type { Download, ShelfData } from './client'
+import { HomeDownloads } from './home-downloads'
 import { deviceDestinations } from './navigation'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { PageSkeleton } from './page-skeleton'
@@ -73,7 +74,7 @@ function Inicio({
   sessions?: Partial<HomeSessions>
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'saved'
+  'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'notice' | 'saved'
 >) {
   const [listed, list] = useState(false)
   const [answer] = useState(() => {
@@ -163,6 +164,63 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** Início with Downloads over it (#2955): a title on its way, or no
+ * connection. */
+const Downloading = ({
+  offline = false,
+  progress,
+}: {
+  offline?: boolean
+  progress?: string
+}) => {
+  const [films] = useState<Download[]>([
+    {
+      id: 'tt1',
+      title: 'Um filme',
+      quality: 720,
+      ...(progress && { progress }),
+    },
+  ])
+  const [library] = useState(() => async () => films)
+  return (
+    <Inicio
+      television={false}
+      notice={
+        <HomeDownloads
+          person={ANA.person}
+          offline={offline}
+          library={library}
+          open={press}
+        />
+      }
+    />
+  )
+}
+
+const says =
+  (aside: string | null) =>
+  async ({ canvasElement }: Room) => {
+    const row = () =>
+      canvasElement
+        .querySelector('[aria-label^="Downloads"]')
+        ?.getAttribute('aria-label') ?? null
+    const wanted = aside && 'Downloads, ' + aside
+    for (let tries = 0; tries < 50 && row() !== wanted; tries++)
+      await new Promise(requestAnimationFrame)
+    if (row() !== wanted) throw new Error('Downloads says ' + row())
+  }
+
+export const PhoneDownloading = {
+  ...phone,
+  render: () => <Downloading progress="queued" />,
+  play: says('Baixando'),
+}
+export const PhoneOffline = {
+  ...phone,
+  render: () => <Downloading offline />,
+  play: says('Sem conexão'),
+}
 
 /** Shelves kept on the TV, with newer ones to load: beside the title, so the
  * first row's heading stays on the page (#2918). */
@@ -456,4 +514,49 @@ export const TVOpening = {
   ...tv,
   render: () => <Opening television />,
   play: sameBox,
+}
+
+const TRAILED = heroOf({ trailer: 'https://www.youtube.com/watch?v=abcDEF123' })
+
+const until = async (what: string, found: () => boolean) => {
+  for (const start = performance.now(); !found();) {
+    if (performance.now() - start > 15_000) throw new Error('No ' + what)
+    await new Promise(requestAnimationFrame)
+  }
+}
+
+/** After a still moment the trailer plays over the picture, muted, and the
+ * remote stays on Assistir; the sound is the button after Minha lista
+ * (#2971). */
+export const TVTrailer = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const trailer = () =>
+      canvasElement.querySelector<HTMLElement>('[data-testid="trailer"]')
+    const watch = buttonOf(canvasElement, 'Assistir')
+    watch.focus()
+    if (trailer()) throw new Error('The trailer plays with no still moment')
+    await until(
+      'trailer',
+      () => !!trailer()?.checkVisibility({ opacityProperty: true }),
+    )
+    if (document.activeElement !== watch) throw new Error('The focus moved')
+    const says = (text: string) =>
+      [...canvasElement.querySelectorAll('[role="button"]')].find(
+        (button) => button.textContent === text,
+      ) as HTMLElement | undefined
+    const sound = says('Ligar o som')
+    if (!sound || trailer()!.ariaLabel !== 'sem som')
+      throw new Error('The trailer is not muted, or the sound has no button')
+    sound.click()
+    await until('sound', () => trailer()?.ariaLabel === 'com som')
+    if (!says('Desligar o som')) throw new Error('The sound does not turn off')
+  },
+}
+
+/** The phone keeps the still, whatever the title has. */
+export const PhoneTrailer = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={TRAILED} />,
 }

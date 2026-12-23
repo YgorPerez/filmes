@@ -208,6 +208,7 @@ const SCREENS = [
   'error-screen.tsx',
   'explore-screen.tsx',
   'filter-route.tsx',
+  'home-downloads.tsx',
   'home-hero.tsx',
   'home-screen.tsx',
   'login-screen.tsx',

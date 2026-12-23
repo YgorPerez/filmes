@@ -44,6 +44,12 @@ class FinderDeviceModule : Module() {
         AsyncFunction("call") { action: String, body: String?, promise: ExpoPromise ->
             bridge.call(action, body, promise.react())
         }
+        View(TrailerView::class) {
+            Events("onSaid")
+            Prop("page") { view: TrailerView, page: String -> view.show(page) }
+            Prop("sound") { view: TrailerView, on: Boolean -> view.sound(on) }
+            OnViewDestroys { view: TrailerView -> view.close() }
+        }
         OnDestroy {
             device?.invalidate()
             if (FinderHost.device?.get() === device) FinderHost.device = null

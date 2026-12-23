@@ -6,6 +6,9 @@ import { Home, type GuideSetup } from '../home'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
+// `home.tsx` loads this piece on its own; here it comes with the story, so no
+// check waits for a file.
+import '../last-session'
 
 // `/`, Início as a Dono reads it (#987): the recommendation, Pedir filme,
 // her Prateleiras and what lives under Hoje. Bruno is past the guide and
@@ -300,7 +303,9 @@ export const NoPicture: Story = {
 /** No shelf came: with nothing to watch, Pedir filme takes the velvet. */
 export const NoShelves: Story = {
   args: {
-    unfinished: [], shelves: Promise.resolve({ failed: true, shelves: [] }) },
+    unfinished: [],
+    shelves: Promise.resolve({ failed: true, shelves: [] }),
+  },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(velvets(canvasElement)).toEqual(['Pedir filme']))
   },

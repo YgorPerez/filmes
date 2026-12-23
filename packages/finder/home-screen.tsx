@@ -2,11 +2,12 @@
 import { Text } from 'react-native'
 import { label } from './access'
 import { button } from './app-buttons'
-import { device, network, receiver, homeSessions } from './app-device'
+import { client, device, network, receiver, homeSessions } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess, shelfFor } from './app-shelves'
 import { shelfPlay } from './app-viewing'
 import { Catalog } from './cinema'
+import { HomeDownloads } from './home-downloads'
 import { shelfRecovery, pageOpening } from './loading'
 import { savedOn, pageKey } from './page-cache'
 import { type PageFrame } from './page-frame'
@@ -18,11 +19,13 @@ import { ViewingChoices } from './viewing-choices'
 export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const {
     clearShelves,
+    downloads,
     homeResume,
     household,
     library,
     marks,
     navigation,
+    offline,
     open,
     saveOffset,
     selected,
@@ -30,10 +33,12 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
     setScreen,
     setSelected,
     setSelectedRow,
+    setUnanswered,
     shelfOffset,
     shelves,
     skip,
     skipped,
+    unanswered,
     verifiedPerson,
   } = app
   const { shelf } = screen
@@ -70,6 +75,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
           person={primary.person}
           name={primary.name}
           open={() => library(primary.person, primary.name)}
+          unanswered={setUnanswered}
         />
       )}
       <Catalog
@@ -93,13 +99,23 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
           )
         }
         notice={
-          screen.viewers.length === 1 && (
-            <ViewingChoices
-              key={primary.person}
-              person={primary.person}
-              request={network}
-            />
-          )
+          <>
+            {!device.television && (
+              <HomeDownloads
+                person={screen.chooser.person}
+                offline={!!offline || unanswered || !!screen.failedShelves}
+                library={client.library}
+                open={downloads}
+              />
+            )}
+            {screen.viewers.length === 1 && (
+              <ViewingChoices
+                key={primary.person}
+                person={primary.person}
+                request={network}
+              />
+            )}
+          </>
         }
         sessions={
           screen.viewers.length === 1
