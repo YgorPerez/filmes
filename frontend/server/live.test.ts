@@ -56,7 +56,7 @@ type Hooks = {
   close: (peer: Peer) => void
 }
 const { default: handler } = await import('./live')
-const { crossws: live } = (await handler({} as never)) as unknown as {
+const { crossws: live } = handler({} as never) as unknown as {
   crossws: Hooks
 }
 
