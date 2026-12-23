@@ -439,11 +439,11 @@ export function appEnv(
   }
 }
 
-/** The app's build and the fake Google, until Ctrl+C. */
-function serve(
-  out: string,
+/** The app's build with `env` and the fake Google on the next port, until
+ * Ctrl+C or `stop`. */
+export function startApp(
   port: number,
-  counts: CopyCounts,
+  env: NodeJS.ProcessEnv,
   say: (line: string) => void,
 ) {
   const server = join(REPO, 'frontend', '.output', 'server', 'index.mjs')
@@ -451,13 +451,14 @@ function serve(
     say('No build of the app yet: building it.')
     const built = spawnSync('pnpm', ['--filter', 'frontend', 'build'], {
       cwd: REPO,
-      stdio: 'inherit',
+      // Standard output is the caller's.
+      stdio: ['inherit', 2, 'inherit'],
       shell: process.platform === 'win32',
     })
     if (built.status !== 0) throw new Error('pnpm build failed.')
   }
   // Each ends with this script, even one that is killed (#2886).
-  const start = (script: string, env: NodeJS.ProcessEnv) =>
+  const start = (script: string, own: NodeJS.ProcessEnv) =>
     spawn(
       process.execPath,
       [
@@ -465,14 +466,14 @@ function serve(
         pathToFileURL(join(REPO, 'frontend', 'e2e', 'end-with-parent.ts')).href,
         script,
       ],
-      { env, stdio: ['pipe', 'inherit', 'inherit'] },
+      { env: own, stdio: ['pipe', 2, 'inherit'] },
     )
   const children: ChildProcess[] = [
     start(join(REPO, 'frontend', 'e2e', 'fake-google.ts'), {
       ...process.env,
       PORT: String(port + 1),
     }),
-    start(server, appEnv(process.env, out, port)),
+    start(server, env),
   ]
   const stop = () => {
     for (const child of children) child.kill()
@@ -480,6 +481,17 @@ function serve(
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   for (const child of children) child.once('exit', stop)
+  return stop
+}
+
+/** The app on the copy. */
+function serve(
+  out: string,
+  port: number,
+  counts: CopyCounts,
+  say: (line: string) => void,
+) {
+  startApp(port, appEnv(process.env, out, port), say)
   const logins = [
     counts.owners > 0 &&
       `dono-1@example.test … dono-${counts.owners}@example.test (Donos)`,

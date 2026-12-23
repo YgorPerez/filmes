@@ -24,7 +24,7 @@ const record = (v: unknown): v is Record<string, unknown> =>
 type FileRow = { id: number; path: string; selected: number }
 type Link = Stream
 class Failure extends Error {}
-class ProviderFailure extends Failure {
+export class ProviderFailure extends Failure {
   constructor(
     message: string,
     readonly diagnostic: string,
@@ -80,13 +80,14 @@ function rejectionReason(
 async function providerReply(reply: Response) {
   if (reply.status === 204 || reply.status === 202) return {}
   const data: unknown = await reply.json()
+  if (Array.isArray(data)) return { rows: data as unknown[] }
   if (!record(data)) throw new SyntaxError()
   return data
 }
-async function call(
+export async function call(
   key: string,
   signal: AbortSignal,
-  operation: 'account' | 'add' | 'select' | 'info' | 'link',
+  operation: 'account' | 'add' | 'select' | 'info' | 'link' | 'remove',
   path: string,
   fields?: Record<string, string>,
 ) {
@@ -96,7 +97,7 @@ async function call(
       signal,
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key },
-      method: fields ? 'POST' : 'GET',
+      method: fields ? 'POST' : operation === 'remove' ? 'DELETE' : 'GET',
       body: fields ? new URLSearchParams(fields) : undefined,
     })
     status = reply.status
@@ -185,12 +186,15 @@ export async function validateAccount(key: string) {
     return reason(error)
   }
 }
-function reason(error: unknown) {
+export function reason(error: unknown) {
   return error instanceof Failure || error instanceof AddonFailure
     ? error.message
     : 'provider_unavailable'
 }
-function chooseFile(files: FileRow[], source: Link) {
+function chooseFile(
+  files: FileRow[],
+  source: Pick<Link, 'filename' | 'index'>,
+) {
   const videos = files.filter((f) =>
     /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path),
   )
@@ -253,7 +257,7 @@ function rememberRefusal(ref: string, error: unknown) {
     refusals.set(ref, { expires: now + REFUSAL_MS, error })
 }
 
-async function add(key: string, signal: AbortSignal, hash: string) {
+export async function add(key: string, signal: AbortSignal, hash: string) {
   const { data: result, status } = await addMagnet(key, signal, hash)
   if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
     throw new ProviderFailure('provider_unavailable', 'add/malformed', status)
@@ -337,7 +341,22 @@ async function readLink(
   signal: AbortSignal,
   attempted: Set<string>,
 ) {
-  const id = await job(key, source, signal)
+  return torrentLink(
+    await job(key, source, signal),
+    source,
+    key,
+    signal,
+    attempted,
+  )
+}
+/** The link of a file in a torrent the account has, by the torrent's id. */
+export async function torrentLink(
+  id: string,
+  source: Pick<Link, 'filename' | 'index'>,
+  key: string,
+  signal: AbortSignal,
+  attempted = new Set<string>(),
+) {
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
     const { data } = await call(key, signal, 'info', 'torrents/info/' + id)

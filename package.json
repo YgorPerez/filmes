@@ -15,6 +15,7 @@
     "db:publish": "node frontend/scripts/db-publish.ts",
     "db:pull": "node frontend/scripts/db-pull.ts",
     "anon:copy": "node frontend/scripts/anon-copy.ts",
+    "failures": "node frontend/scripts/failures.ts",
     "cloudflare": "node frontend/scripts/cloudflare.ts",
     "check": "pnpm check:app && pnpm check:engine",
     "check:app": "vp check && node frontend/lint/folders.ts && node frontend/lint/stories.ts && vp run --filter frontend --filter @filmes/mcp-server --cache test:durations && vp test run --reporter=default --reporter=json --outputFile.json=coverage/test-durations.json && node .github/scripts/test-ceiling.ts coverage/test-durations.json frontend/coverage/test-durations.json packages/mcp-server/coverage/test-durations.json && vp run --filter frontend fallow && vp run --filter frontend doctor",
