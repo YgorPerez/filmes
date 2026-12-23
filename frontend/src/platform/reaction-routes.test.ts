@@ -29,10 +29,14 @@ const { Route: List } = await import('#/routes/u/$handle/lista/$id')
 
 const REACTIONS = { target: 'x', comments: [] }
 
-type Loader = (args: { params: Record<string, string> }) => Promise<unknown>
+type Loader = (args: {
+  params: Record<string, string>
+  deps: object
+}) => Promise<unknown>
 const load = (route: typeof Entry | typeof List, params: object) =>
   (route.options.loader as unknown as Loader)({
     params: { handle: 'ana', id: '2026-11-20-1', ...params },
+    deps: {},
   })
 
 beforeEach(() => {

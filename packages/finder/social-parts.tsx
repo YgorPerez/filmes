@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Platform, Pressable, Text, View } from 'react-native'
+import { Image, Platform, Pressable, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
-import type { PersonalClient } from './personal'
+import { FEED_ITEM } from './feed-words'
+import { useColors } from './palette'
+import { appendPage, countsText, type PersonalClient } from './personal'
 import {
   FLAG_REASON_LABELS,
+  type BlockHeadView,
   type FlagReasonView,
   type SocialAction,
   type SocialActions,
+  type SocialCounts,
+  type SocialPerson,
 } from './social-views'
 import { Stars } from './star-scale'
 import { TextField } from './text-field'
@@ -23,6 +28,7 @@ import { toast } from './toast'
 export type SocialRoute =
   | { kind: 'profile'; handle: string; asFollower?: boolean }
   | { kind: 'list'; id: string; owner: string }
+  | { kind: 'block'; person: SocialPerson; block: BlockHeadView }
   | { kind: 'reactions'; target: string; title: string }
   | {
       kind: 'follows'
@@ -267,19 +273,146 @@ export function useRead<T>(read: () => Promise<T>) {
   return { value, reload, set: setValue }
 }
 
-/** Curtir on an item, and its comments: a heart she gives or takes back, and the way to read and write them. */
-export function ReactLine({
+export type Page<T> = { items: readonly T[]; next: string | null }
+
+/** The pages of a list, read through her Conta: the first on open, the next on "Carregar mais". */
+export function usePages<T>(
+  read: (before?: string | null) => Promise<Page<T>>,
+) {
+  const [pages, setPages] = useState<Page<T> | null>(null)
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('busy')
+  const fetchPage = useCallback(
+    (shown: Page<T> | null) =>
+      read(shown?.next).then(
+        (page) => {
+          setPages(appendPage(shown, page))
+          setStatus('idle')
+        },
+        () => setStatus('failed'),
+      ),
+    [read],
+  )
+  useEffect(() => {
+    void fetchPage(null)
+  }, [fetchPage])
+  const more = () => {
+    setStatus('busy')
+    void fetchPage(pages)
+  }
+  return { pages, status, more }
+}
+
+/** The foot of a list read by pages: what it waits for, why it stopped, and the way to the next. */
+export function PagesFoot({
+  list: { pages, status, more },
+}: {
+  list: ReturnType<typeof usePages>
+}) {
+  return (
+    <>
+      {status === 'busy' && <Busy />}
+      {status === 'failed' && <Failed>Não deu para trazer mais.</Failed>}
+      {status !== 'busy' && (pages === null || pages.next) && (
+        <Choice onPress={more}>
+          <Text className={label}>
+            {status === 'failed' ? 'Tentar de novo' : 'Carregar mais'}
+          </Text>
+        </Choice>
+      )}
+    </>
+  )
+}
+
+const HEART = { uri: 'asset:/heart.png' }
+const HEART_FULL = { uri: 'asset:/heart-full.png' }
+const COMMENT = { uri: 'asset:/comment.png' }
+
+/** The heart, given here, and the balloon, which opens the comments (#2960), each with its count. A paired TV reads
+ * the counts: only her own Conta hearts and comments. */
+export function HeartLine({
   nav,
   target,
   title,
-  hearts,
-  comments,
+  counts,
 }: {
   nav: SocialNav
   target: string
   title: string
-  hearts: number
-  comments: number
+  counts: SocialCounts | undefined
+}) {
+  const colors = useColors()
+  const act = useAct(nav.account)
+  const [given, setGiven] = useState<boolean | null>(null)
+  if (!counts) return null
+  if (nav.paired) {
+    const said = countsText(counts)
+    return said ? <Text className={body}>{said}</Text> : null
+  }
+  const before = counts.hearted ?? false
+  const hearted = given ?? before
+  const hearts = counts.hearts + Number(hearted) - Number(before)
+  const open = () => nav.go({ kind: 'reactions', target, title })
+  const heart = async () => {
+    setGiven(!hearted)
+    if (!(await act.run('curtir', { target, on: !hearted }))) setGiven(hearted)
+  }
+  return (
+    <>
+      <View className="flex-row gap-2">
+        <Choice
+          quiet
+          checked={hearted}
+          accessibilityLabel={`${FEED_ITEM.heart}, ${FEED_ITEM.hearts(hearts)}`}
+          onPress={counts.hearted === undefined ? open : () => void heart()}
+        >
+          <Count
+            source={hearted ? HEART_FULL : HEART}
+            tint={hearted ? colors.brandInk : colors.fg2}
+            n={hearts}
+          />
+        </Choice>
+        <Choice
+          quiet
+          accessibilityLabel={`${FEED_ITEM.comment}, ${FEED_ITEM.comments(counts.comments)}`}
+          onPress={open}
+        >
+          <Count source={COMMENT} tint={colors.fg2} n={counts.comments} />
+        </Choice>
+      </View>
+      {act.failed && <Failed>{act.failed}</Failed>}
+    </>
+  )
+}
+
+/** An icon and how many, nothing for none. */
+const Count = ({
+  source,
+  tint,
+  n,
+}: {
+  source: { uri: string }
+  tint: string
+  n: number
+}) => (
+  <View className="flex-row items-center gap-1.5">
+    <Image source={source} tintColor={tint} className="size-6" />
+    {n > 0 && (
+      <Text className="text-title-s text-fg-2 tabular-nums">
+        {n.toLocaleString('pt-BR')}
+      </Text>
+    )}
+  </View>
+)
+
+/** The way to hearts and comments where no count was read: a Lista's page, a Perfil's Histórico. */
+export function ReactLine({
+  nav,
+  target,
+  title,
+}: {
+  nav: SocialNav
+  target: string
+  title: string
 }) {
   if (nav.paired) return null
   return (
@@ -288,11 +421,7 @@ export function ReactLine({
         quiet
         onPress={() => nav.go({ kind: 'reactions', target, title })}
       >
-        <Text className={label}>
-          {hearts > 0 || comments > 0
-            ? `Curtir e comentar (${hearts} · ${comments})`
-            : 'Curtir e comentar'}
-        </Text>
+        <Text className={label}>Curtir e comentar</Text>
       </Choice>
     </View>
   )

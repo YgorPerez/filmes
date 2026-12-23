@@ -18,9 +18,12 @@ import {
   runFollow,
   runListCreate,
   runListSave,
+  watchesPage,
   writeupsPage,
+  type FeedCard,
 } from './lists'
 import {
+  BLOCK_ID,
   listClone,
   searchCatalog,
   listDelete,
@@ -31,6 +34,7 @@ import {
 } from '@filmes/engine'
 import {
   FLAG_REASON_LABELS,
+  type BlockView,
   type FeedView,
   type FollowListView,
   type HistoryView,
@@ -144,11 +148,87 @@ async function readFeed(url: URL, engine: Engine, caller: SocialCaller) {
   if (before === null) return invalid()
   const page = await feedPage(engine, caller.owner.person, before)
   if (page === null) return unavailable()
-  const view: FeedView = {
-    ...page,
-    next: caller.sealCursor('feed', page.next),
-  }
+  const next = caller.sealCursor('feed', page.next)
+  if (url.searchParams.get('blocos') !== '1')
+    return reply({
+      items: await itemsWithoutBlocks(engine, caller.owner.person, page.items),
+      next,
+    })
+  const view: FeedView = { ...page, next }
   return reply(view)
+}
+
+/** The most films a Finder from before the blocks gets of one. */
+const OLDER_FILMS = 100
+
+/** The items as a Finder from before the blocks (#2960) draws them: it fails on a kind it does not know. The films of an
+ * import are its import day, any other block its films one by one. */
+async function itemsWithoutBlocks(
+  engine: Engine,
+  viewer: string,
+  items: readonly FeedCard[],
+) {
+  const older = await Promise.all(
+    items.map(async (item) => {
+      if (item.kind !== 'block') return [item]
+      const { at, person, target, source, counts } = item
+      const page = await watchesPage(
+        engine,
+        person.handle,
+        item.id,
+        viewer,
+        undefined,
+        OLDER_FILMS,
+      )
+      const watches =
+        page === null || page === 'unknown' ? item.watches : page.block.watches
+      if (source !== null)
+        return [
+          {
+            kind: 'imports',
+            at,
+            person,
+            target,
+            source: { kind: source },
+            day: item.to,
+            watches,
+            poster: item.poster,
+            counts,
+          },
+        ]
+      return watches.map(({ with: company, poster, ...watch }) => ({
+        kind: company === null ? 'watch' : 'session',
+        at,
+        person,
+        watch,
+        poster,
+        ...(company !== null && { with: company }),
+      }))
+    }),
+  )
+  return older.flat()
+}
+
+/** A page of one block of the Feed (`de`, `id`). */
+async function readBlock(url: URL, engine: Engine, caller: SocialCaller) {
+  const handle = handleOf(url, caller)
+  const id = url.searchParams.get('id') ?? ''
+  const before = url.searchParams.get('antes')
+  if (
+    handle === null ||
+    !BLOCK_ID.test(id) ||
+    (before !== null && (before === '' || before.length > CURSOR_MAX))
+  )
+    return invalid()
+  return answer<BlockView>(
+    await watchesPage(
+      engine,
+      handle,
+      id,
+      caller.owner.person,
+      before ?? undefined,
+    ),
+  )
 }
 
 async function readWriteups(url: URL, engine: Engine, caller: SocialCaller) {
@@ -229,6 +309,7 @@ export const SOCIAL_READERS = {
     })
   },
   feed: readFeed,
+  bloco: readBlock,
   resenhas: readWriteups,
   seguidores: followReader('followers'),
   seguindo: followReader('following'),

@@ -20,10 +20,12 @@ import type {
   HistoryScreenPage,
 } from '#/platform/lists'
 import {
+  type InfiniteData,
   type QueryClient,
   infiniteQueryOptions,
   keepPreviousData,
   useInfiniteQuery,
+  useQueryClient,
   useSuspenseInfiniteQuery,
   type QueryKey,
 } from '@tanstack/react-query'
@@ -229,6 +231,39 @@ export function useWriteupsPages() {
     next: read.at(-1)?.next ?? null,
   }
   return { page, list }
+}
+
+/** Says her heart on `target` in the pages of the Feed and of Resenhas already read (#2960). */
+export function useHearted() {
+  const client = useQueryClient()
+  return (target: string, hearted: boolean) => {
+    for (const { queryKey } of [feedQuery(), writeupsQuery()])
+      client.setQueryData<InfiniteData<FeedScreenPage | null>>(
+        queryKey,
+        (list) =>
+          list && {
+            ...list,
+            pages: list.pages.map(
+              (page) =>
+                page && {
+                  ...page,
+                  items: page.items.map((item) =>
+                    item.counts && item.target === target
+                      ? {
+                          ...item,
+                          counts: {
+                            ...item.counts,
+                            hearted,
+                            hearts: item.counts.hearts + (hearted ? 1 : -1),
+                          },
+                        }
+                      : item,
+                  ),
+                },
+            ),
+          },
+      )
+  }
 }
 
 /** What arrived on the Serviços of the logged-in Dono's Casas (#1176). */

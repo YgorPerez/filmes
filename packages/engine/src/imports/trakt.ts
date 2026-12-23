@@ -50,7 +50,12 @@ import {
   type Attribution,
 } from '../recommendation/attributions.ts'
 import type { Run } from '../runtime/Run.ts'
-import { isMapping, pyStrValue } from '../data/yaml.ts'
+import {
+  isMapping,
+  pyStrValue,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
 import {
   readTraktLists,
   TRAKT_REVOKED,
@@ -1152,6 +1157,14 @@ const tokenOf = (connection: TraktConnection, person: string) =>
     catch: () => null,
   }).pipe(Effect.orElseSucceed((): Token => null))
 
+/** The snapshot with the day of her first one (`since`), which goes with the older files: the Feed tells what the first
+ * read brought from what came later (#2960). */
+const keepingSince = (record: YamlValue, first: YamlMapping | undefined) => {
+  if (!isMapping(record) || record.get('kind') !== TRAKT_API_KIND) return record
+  const since = first?.get('since') ?? first?.get('date')
+  return since === undefined ? record : new Map(record).set('since', since)
+}
+
 /** The Pessoa without her snapshots older than `kept`, their files gone. */
 const dropOlderSnapshots = (person: Person, kept: string) =>
   Effect.gen(function* () {
@@ -1166,9 +1179,9 @@ const dropOlderSnapshots = (person: Person, kept: string) =>
     if (old.length === 0) return person
     const updated: Person = {
       ...person,
-      imports: person.imports.filter(
-        (record) => !old.includes(record as never),
-      ),
+      imports: person.imports
+        .filter((record) => !old.includes(record as never))
+        .map((record) => keepingSince(record, old[0])),
     }
     yield* savePerson(updated)
     for (const record of old)

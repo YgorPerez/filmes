@@ -18,6 +18,8 @@ import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
   FeedItemView,
+  BlockView,
+  CompanyView,
   FeedView,
   FollowListView,
   HistoryView,
@@ -341,9 +343,18 @@ export function personalClient(request: Request, origin = '') {
     },
     async feed(this: void, before?: string | null) {
       return shaped<FeedView>(
-        await read('feed', { antes: before }),
+        // Finders from before the blocks (#2960) do not ask for them.
+        await read('feed', { antes: before, blocos: '1' }),
         'feed',
         isPage,
+      )
+    },
+    /** A page of a block's films, at its Perfil. */
+    async block(this: void, of: string, id: string, before?: string | null) {
+      return shaped<BlockView>(
+        await read('bloco', { de: of, id, antes: before }),
+        'block',
+        (view) => Array.isArray(view.block?.watches),
       )
     },
     async writeups(this: void, before?: string | null) {
@@ -576,11 +587,7 @@ export function appendPage<
 }
 
 /** "com você, Caio e mais 2 pessoas", as the site's Feed says who watched with her; `null` for nobody. */
-export function companyText({
-  named,
-  you,
-  others,
-}: Extract<FeedItemView, { kind: 'session' }>['with']) {
+export function companyText({ named, you, others }: CompanyView) {
   return FEED_ITEM.with(
     named.map((person) => person.name),
     you,
@@ -593,8 +600,8 @@ export function companyText({
 export function feedHeadline(item: FeedItemView) {
   const name = item.person.name
   switch (item.kind) {
-    case 'imports':
-      return FEED_ITEM.watchedMany(name, item.watches.length)
+    case 'block':
+      return FEED_ITEM.watchedMany(name, item.films)
     case 'list':
       return FEED_ITEM.list(name, item.list.created)
     default:
@@ -603,16 +610,10 @@ export function feedHeadline(item: FeedItemView) {
 }
 
 /** The line under a Feed item's headline: the day, where from, with whom, or what the Lista has. */
-export function feedDetails(item: FeedItemView) {
+export function feedDetails(item: Exclude<FeedItemView, { kind: 'block' }>) {
   switch (item.kind) {
-    case 'imports':
-      return [
-        item.day ? dayText(item.day) : 'Não lembra quando',
-        FEED_ITEM.via(item.source.kind),
-      ].join(' · ')
     case 'list':
       return [
-        item.list.title,
         FEED_ITEM.films(item.list.films),
         item.list.ranked && FEED_ITEM.ranked,
       ]
@@ -632,12 +633,12 @@ export function feedDetails(item: FeedItemView) {
   }
 }
 
-/** What a Curtida or a comment on a Feed item names: the watch's, the import day's, or the Lista's. */
+/** What a Curtida or a comment on a Feed item names: the watch's, the block's, or the Lista's. */
 export function feedTarget(item: FeedItemView) {
   switch (item.kind) {
     case 'list':
       return `list:${item.list.id}`
-    case 'imports':
+    case 'block':
       return item.target
     default:
       return item.watch.target
@@ -657,14 +658,13 @@ export function countsText(
     .join(' · ')
 }
 
-/** The line under a Resenha's title: who, the day, Reprise and the Curtidas and comments. */
+/** The line under a Resenha's title: who, the day and Reprise. */
 export function writeupDetails(writeup: WriteupView) {
   const { watch } = writeup
   return [
     writeup.person.name,
     watch.day ? dayText(watch.day) : 'Não lembra quando',
     watch.rewatch && 'Reprise',
-    countsText(writeup.counts),
   ]
     .filter(Boolean)
     .join(' · ')

@@ -434,6 +434,10 @@ O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à 
 
 As classes de um menu pequeno (o "…" de uma capa): linhas de 44px no tom elevado, com fio de 1px.
 
+### Bloco do Feed: `feed.tsx`
+
+O que uma Pessoa viu perto (#2960): o nome e a conta em title-s, os dias numa linha caption e cinco lugares em 2:3 numa fileira que não rola, com a nota dela embaixo de cada pôster. Quando não cabem todos, o quinto lugar é "+8", no tom sunken, e abre a página com o resto. Embaixo, o coração e o balão, cada um com 44px e a conta só quando há; o leitor de tela ouve "Curtir, 2 curtidas". O coração dado enche em brand-ink. Um filme sozinho mantém o pôster ao lado do texto. O app usa `feed-block.tsx`.
+
 ### Linha do filme: `film-header.tsx`
 
 Para listas: capa pequena, título, fatos e a primeira razão; à direita, a nota prevista ou uma ação.
