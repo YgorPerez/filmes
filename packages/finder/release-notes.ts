@@ -13,20 +13,16 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
-    date: '2026-12-24',
-    title: 'Pedir filme e as Sessões redesenhados',
+    date: '2026-12-23',
+    title: 'O Finder redesenhado',
     notes: [
       'Pedir filme cabe numa tela: quem vai ver, o clima e o tempo. Editar o pedido usa a mesma.',
       'No Cartaz, cada filme é uma linha com um motivo. Abra a linha para ver o resto.',
-      'Sessões e Contar como foi mostram os pôsteres.',
-      'O Diário separa por mês o que você viu, e o número de filmes vistos é o mesmo em toda tela.',
-      'No site e no celular, Amigos junta num bloco o que cada pessoa viu.',
-    ],
-  },
-  {
-    date: '2026-12-23',
-    title: 'Início e Explorar redesenhados',
-    notes: [
+      'O Diário mostra o que você viu em pôsteres, mês a mês. Toque num para editar ou apagar.',
+      'Seu rosto em Você abre o seu Perfil, com seus Favoritos no alto, e Meu gosto ficou numa página só.',
+      'Em Amigos, os filmes que alguém viu na mesma semana vêm juntos, e dá para curtir ali mesmo.',
+      'As Listas têm capas, e dá para começar uma pelo card de um filme.',
+      'A Casa abre em quem está nela, nos serviços e nos filmes. Avatar e PIN ficam em Meu perfil, em Ajustes.',
       'No computador e na TV, o destaque do Início toca o trailer, com um botão para parar.',
       'Dar notas vem primeiro no Explorar, e Ordenar fica sempre à vista.',
       'No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',

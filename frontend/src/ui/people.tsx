@@ -94,6 +94,8 @@ import { Breakable } from './ds/avatar'
 import { RowArrow } from './ds/row-arrow'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
+import { VirtualGrid } from './ds/virtual-grid'
+import { useSearchCovers } from './film-search'
 import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
@@ -128,7 +130,7 @@ import { StarScale } from './ds/star-scale'
 import { ClaimLinkRow } from './login'
 import { MyDataDownload, DeleteAccountLink, PushSettings } from './my-data'
 import { StrengthMark } from './ds/film-header'
-import { FilmTitle } from './ds/film-cover'
+import { FilmCover, FilmTitle } from './ds/film-cover'
 import { importActionSubmit } from '#/content/operations'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
@@ -1588,54 +1590,137 @@ function NotesList({
   page: PersonPage
   ratings: NonNullable<PersonPage['ratings']>
 }) {
-  const { notes } = PERSON
+  const [shown, setShown] = useState(NOTES_STEP)
+  const rows = ratings.slice(0, shown)
+  // A page of posters at a time: hers may be hundreds of films.
+  const covers = useSearchCovers(rows.map((r) => r.filmId))
   const items = new Map(page.items?.map((item) => [item.target, item]))
   const inFile = new Set(page.seen.map((s) => s.factId))
   return (
-    <ul className="flex flex-col">
-      {ratings.map((r) => {
-        const item = items.get(r.filmId)
-        const title = item?.title ?? r.title ?? r.filmId
-        return (
-          <Item
-            key={r.factId}
-            actions={
-              <span className="flex shrink-0 items-center gap-xs">
-                {own && (
-                  <AppLink
-                    href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
-                    aria-label={notes.changeLabel(title)}
-                    className={buttonClass({ variant: 'quiet' })}
-                  >
-                    {notes.change}
-                  </AppLink>
-                )}
-                {inFile.has(r.factId) && (
-                  <RemoveForm
-                    slug={slug}
-                    what="seen"
-                    id={r.factId}
-                    label={notes.removeWhat(title)}
-                    quiet
-                  />
-                )}
-              </span>
-            }
-          >
-            <FilmTitle title={title} />
-            <Meta
-              parts={[
-                <Rated key="nota" rating={r.rating} />,
-                shortDate(r.date),
-                (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
-                  ? 'Nota calculada pelos episódios'
-                  : PERSON.ratingSource(r.source, page.name),
-              ]}
-            />
-          </Item>
-        )
-      })}
-    </ul>
+    <VirtualGrid
+      items={rows}
+      keyOf={(r) => r.factId}
+      renderItem={(r) => (
+        <NoteRow
+          slug={slug}
+          rating={r}
+          item={items.get(r.filmId)}
+          poster={covers[r.filmId]}
+          name={page.name}
+          own={own}
+          removable={inFile.has(r.factId)}
+        />
+      )}
+      columns={NOTES_COLUMNS}
+      estimateRow={88}
+      onEnd={
+        shown < ratings.length
+          ? () => setShown((count) => count + NOTES_STEP)
+          : undefined
+      }
+      label={TASTE_WORDS.ratings}
+      className="flex flex-col"
+      itemClassName="flex items-center gap-3 border-line py-2 not-first:border-t"
+    />
+  )
+}
+
+/** How many Notas the list draws, and asks posters for, at a time. */
+const NOTES_STEP = 60
+const NOTES_COLUMNS = [{ from: 0, count: 1 }]
+
+type RatingLine = NonNullable<PersonPage['ratings']>[number]
+
+function NoteRow({
+  slug,
+  rating: r,
+  item,
+  poster,
+  name,
+  own,
+  removable,
+}: {
+  slug: string
+  rating: RatingLine
+  item: NonNullable<PersonPage['items']>[number] | undefined
+  poster: string | null | undefined
+  name: string
+  own: boolean
+  removable: boolean
+}) {
+  const title = item?.title ?? r.title ?? r.filmId
+  return (
+    <>
+      <FilmCover
+        small
+        poster={poster ?? null}
+        title={title}
+        sizes="48px"
+        className="w-12 shrink-0"
+      />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-sm">
+        {/* Both actions together go under the words on a phone. */}
+        <div className="flex min-w-0 flex-1 basis-[150px] flex-col gap-0.5">
+          <FilmTitle title={title} />
+          <Meta
+            parts={[
+              <Rated key="nota" rating={r.rating} />,
+              shortDate(r.date),
+              (item?.derived ?? r.factId.startsWith('notas_de_episodios:'))
+                ? 'Nota calculada pelos episódios'
+                : PERSON.ratingSource(r.source, name),
+            ]}
+          />
+        </div>
+        <NoteActions
+          slug={slug}
+          rating={r}
+          title={title}
+          own={own}
+          removable={removable}
+        />
+      </div>
+    </>
+  )
+}
+
+/** What she may do with a Nota: change hers, or take out one the site keeps.
+ * The words, not their 44px, stand on the margin. */
+function NoteActions({
+  slug,
+  rating,
+  title,
+  own,
+  removable,
+}: {
+  slug: string
+  rating: RatingLine
+  title: string
+  own: boolean
+  removable: boolean
+}) {
+  const { notes } = PERSON
+  return (
+    <span className="-mx-2 flex shrink-0 items-center gap-xs">
+      {own && (
+        <AppLink
+          href={`${RATINGS_PATH}?filme=${encodeURIComponent(rating.filmId)}`}
+          aria-label={notes.changeLabel(title)}
+          className={buttonClass({ variant: 'quiet' })}
+        >
+          {notes.change}
+        </AppLink>
+      )}
+      {removable && (
+        <RemoveForm
+          slug={slug}
+          what="seen"
+          id={rating.factId}
+          label={notes.removeWhat(title)}
+          quiet
+        />
+      )}
+    </span>
   )
 }
 
@@ -2551,7 +2636,7 @@ function EditableItem({
     <Item
       id={itemAnchor(id)}
       actions={
-        <span className="flex shrink-0 flex-wrap items-center gap-xs">
+        <span className="-mr-2 flex shrink-0 flex-wrap items-center gap-xs">
           {editing.saved === id && (
             <span
               role="status"

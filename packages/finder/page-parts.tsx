@@ -8,6 +8,8 @@ import type { ViewNode } from './native-refs'
 import { cn } from './cn'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
+import { Stars } from './star-scale'
+import { starsLabel } from './stars'
 import { useLanding } from './use-landing'
 
 /** The way back, first on the page, above its title: "‹ Você". `label` names
@@ -83,6 +85,7 @@ export function ListRow({
   ref,
   title,
   detail,
+  rating,
   aside,
   leading,
   onPress,
@@ -96,6 +99,8 @@ export function ListRow({
   ref?: Ref<ViewNode>
   title: string
   detail?: string | null
+  /** Her Nota, 1 to 10, in stars under the name. */
+  rating?: number
   /** A short value at the right, before the arrow: a version. */
   aside?: string
   /** A picture before the words: an Avatar, a small cover. */
@@ -121,7 +126,10 @@ export function ListRow({
       selected={selected}
       hasTVPreferredFocus={preferred}
       accessibilityLabel={
-        accessibilityLabel ?? [title, detail, aside].filter(Boolean).join(', ')
+        accessibilityLabel ??
+        [title, rating !== undefined && starsLabel(rating), detail, aside]
+          .filter(Boolean)
+          .join(', ')
       }
       accessibilityState={{ selected, expanded }}
       onPress={onPress}
@@ -131,6 +139,7 @@ export function ListRow({
         {leading}
         <View className="flex-1 gap-0.5">
           <Text>{title}</Text>
+          {rating !== undefined && <Stars rating={rating} />}
           {!!detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
         {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}

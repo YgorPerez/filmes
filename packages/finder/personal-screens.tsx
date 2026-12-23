@@ -528,12 +528,8 @@ function SignedIn({
       />
     )
   if (friendsOnly)
-    return (
-      <>
-        {backButton}
-        <FriendsSection nav={nav} />
-      </>
-    )
+    // A tab of its own: nothing is above it.
+    return <FriendsSection nav={nav} />
   return (
     <>
       {backButton}

@@ -168,7 +168,7 @@ function OpenProfile({
         )
       }
       lists={ownedLists(page, owner?.person)}
-      follow={other && <ProfileFollow name={other.name} profile={profile} />}
+      follow={other && <ProfileFollow profile={profile} />}
       notice={
         <ProfileNotices
           search={search}
@@ -181,27 +181,18 @@ function OpenProfile({
   )
 }
 
-function ProfileFollow({
-  name,
-  profile,
-}: {
-  name: string
-  profile: ProfileView['profile']
-}) {
+function ProfileFollow({ profile }: { profile: ProfileView['profile'] }) {
   const { follow } = Route.useLoaderData()
   const search = Route.useSearch()
   return (
-    <>
-      <p className="text-body-m text-fg-2">Agindo como {name}</p>
-      {follow && (
-        <FollowButton
-          handle={profile.handle}
-          name={profile.name}
-          following={follow.following}
-          notice={search.seguir}
-        />
-      )}
-    </>
+    follow && (
+      <FollowButton
+        handle={profile.handle}
+        name={profile.name}
+        following={follow.following}
+        notice={search.seguir}
+      />
+    )
   )
 }
 
@@ -212,6 +203,7 @@ function ownedLists(page: ProfileView, viewer: string | undefined) {
   return (
     <ProfileLists
       lists={page.lists}
+      covers={page.covers}
       href={(list) => publicListPath(profile.handle, list.id)}
       {...(viewer === profile.handle && { mine: MY_LISTS })}
     />
@@ -246,6 +238,7 @@ function FollowerProfile({ page }: { page: ProfileView }) {
         page.lists.length === 0 ? undefined : (
           <ProfileLists
             lists={page.lists}
+            covers={page.covers}
             href={(list) => publicListPath(profile.handle, list.id)}
           />
         )

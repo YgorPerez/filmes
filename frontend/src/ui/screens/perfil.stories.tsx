@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect } from 'storybook/test'
 import { YOU_BACK } from '../dates'
 import { LatestEntries, ProfileDiaryMonths } from '../diary-grid'
 import { Screen } from '../ds/page-head'
@@ -17,6 +18,7 @@ import {
   FAVORITES,
   HISTORY,
   LIST,
+  POSTERS,
   SAMPLE_PROFILE,
 } from './social-samples.fixture'
 
@@ -48,18 +50,16 @@ export default {
     lists: (
       <ProfileLists
         lists={[LIST]}
+        covers={POSTERS}
         href={(list) => `/u/${SAMPLE_PROFILE.handle}/lista/${list.id}`}
       />
     ),
     follow: (
-      <>
-        <p className="text-body-m text-fg-2">Agindo como {STORY_OWNER.name}</p>
-        <FollowButton
-          handle={SAMPLE_PROFILE.handle}
-          name={SAMPLE_PROFILE.name}
-          following={false}
-        />
-      </>
+      <FollowButton
+        handle={SAMPLE_PROFILE.handle}
+        name={SAMPLE_PROFILE.name}
+        following={false}
+      />
     ),
   },
 } satisfies Meta<typeof ProfileScreen>
@@ -111,6 +111,26 @@ export const Empty: StoryObj<typeof ProfileScreen> = {
     favorites: <ProfileFavorites favorites={[]} />,
     latest: undefined,
     lists: undefined,
+  },
+}
+
+const MANY = [1, 2, 3, 4, 5, 6].map((n) => ({
+  ...LIST,
+  id: `lista-${n}`,
+  title: `Lista ${n}`,
+}))
+
+/** More Listas than the first cards: the rest come once asked. */
+export const ManyLists: StoryObj<typeof ProfileScreen> = {
+  args: {
+    lists: <ProfileLists lists={MANY} covers={POSTERS} href={(l) => l.id} />,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByText('Lista 5')).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Ver as 6 Listas' }),
+    )
+    await expect(canvas.getByText('Lista 6')).toBeVisible()
   },
 }
 

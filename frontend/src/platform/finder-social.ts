@@ -9,7 +9,6 @@ import {
   followListPage,
   followState,
   historyPage,
-  listCovers,
   listsView,
   moderationFromEngine,
   profilePage,
@@ -106,11 +105,7 @@ async function readProfile(url: URL, engine: Engine, caller: SocialCaller) {
     followState(engine, handle, caller.owner),
   ])
   if (page === 'unknown' || page === null) return answer(page)
-  const view: ProfileView = {
-    ...page,
-    follow,
-    listCovers: await listCovers(engine, page.lists),
-  }
+  const view: ProfileView = { ...page, follow }
   return reply(view)
 }
 

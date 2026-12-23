@@ -3,6 +3,7 @@
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
 import { editQueue, type Edit, type Answer } from './edits.ts'
+import { shortDate } from './dates.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   reviewOf,
@@ -10,7 +11,6 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
-import { NO_LISTS } from './list-card.ts'
 import { plural } from './personal-words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -23,7 +23,6 @@ import type {
   FeedView,
   FollowListView,
   HistoryView,
-  HistoryWatchView,
   ListJsonView,
   ListView,
   ListsView,
@@ -33,7 +32,6 @@ import type {
   SocialAction,
   SocialActionResult,
   SocialActions,
-  WatchView,
   WriteupView,
   WriteupsView,
 } from './social-views.ts'
@@ -463,31 +461,10 @@ export function personalClient(request: Request, origin = '') {
 
 export type PersonalClient = ReturnType<typeof personalClient>
 
-const SOURCES: Readonly<Record<string, string>> = {
-  app: 'Finder',
-  session: 'Sessão',
-  ...FEED_ITEM.sources,
-}
-
-/** "20/11/2026", as the site writes a day. */
+/** "20/11/2026", as a field takes a day. */
 export const dayText = (day: string) => {
   const [year, month, date] = day.split('-')
   return `${date}/${month}/${year}`
-}
-
-/** The line under a watch's title, whose Nota the card draws: the day, Reprise, where from
- * and "só você", in the site's words. */
-export function watchDetails(
-  watch: WatchView & Partial<Pick<HistoryWatchView, 'visibility'>>,
-) {
-  return [
-    watch.day ? dayText(watch.day) : 'Não lembro o dia',
-    watch.rewatch && 'Reprise',
-    SOURCES[watch.source.kind],
-    watch.visibility === 'private' && 'Só você',
-  ]
-    .filter(Boolean)
-    .join(' · ')
 }
 
 /** The follow button of a Perfil, in the site's words: "Seguir", or "Você segue Ana." with "Deixar de seguir". */
@@ -495,21 +472,6 @@ export function followWords(name: string, following: boolean) {
   return following
     ? { state: `Você segue ${name}.`, action: 'Deixar de seguir' }
     : { state: null, action: 'Seguir' }
-}
-
-/** The line under a Lista's title, in the site's words: how many films,
- * "numerada", "privada" and "oculta". */
-/** The heading and the empty line of Listas: hers (`null`), or the ones she sees of another Perfil. */
-export function listsWords(owner: string | null) {
-  return owner === null
-    ? {
-        heading: 'Listas',
-        empty: NO_LISTS.title + '.',
-      }
-    : {
-        heading: `Listas de ${owner}`,
-        empty: `${owner} não tem nenhuma Lista que você possa ver.`,
-      }
 }
 
 /** What the phone saves of a Lista: the whole of it, as the site's editor does. */
@@ -586,14 +548,21 @@ export function feedDetails(item: Exclude<FeedItemView, { kind: 'block' }>) {
     case 'session':
       return [
         item.watch.day
-          ? `Numa Sessão em ${dayText(item.watch.day)}`
-          : 'Numa Sessão',
+          ? `numa Sessão em ${shortDate(item.watch.day)}`
+          : 'numa Sessão',
         companyText(item.with),
       ]
         .filter(Boolean)
         .join(' · ')
-    case 'watch':
-      return watchDetails(item.watch)
+    case 'watch': {
+      const { day, source } = item.watch
+      const on = day && shortDate(day)
+      return FEED_ITEM.when(
+        on,
+        on,
+        source.kind in FEED_ITEM.sources ? source.kind : null,
+      )
+    }
   }
 }
 
@@ -627,7 +596,7 @@ export function writeupDetails(writeup: WriteupView) {
   const { watch } = writeup
   return [
     writeup.person.name,
-    watch.day ? dayText(watch.day) : 'Não lembra quando',
+    watch.day ? shortDate(watch.day) : FEED_ITEM.forgot,
     watch.rewatch && 'Reprise',
   ]
     .filter(Boolean)

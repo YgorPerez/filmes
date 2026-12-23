@@ -4,7 +4,8 @@ import { Poster } from './poster'
 
 /** A Lista as a card (#2986): the posters of its first films side by side,
  * then its name and how many it has. The place of a film it does not have
- * yet stays empty, so every card is as tall as the next. */
+ * yet is bare card, which no one takes for a film without a poster, and
+ * every card is as tall as the next. */
 export function ListCard({
   href,
   list,
@@ -40,7 +41,7 @@ export function ListCard({
               className="rounded-none"
             />
           ) : (
-            <span key={place} className="aspect-[2/3] bg-sunken" />
+            <span key={place} className="aspect-[2/3]" />
           )
         })}
       </div>
