@@ -614,10 +614,14 @@ open class ViewingActivity : Activity() {
         }
         if (offline) return playDownload(session.getString("person"), session.getString("film"))
         if (session.has("film")) play(session.getString("film"))
-        else loading.message("Escolha o filme no celular conectado a esta TV.")
+        else loading.message(if (sent == null) "Escolha o filme no celular conectado a esta TV." else "Abrindo o título do celular…")
         val host = host ?: return
         remotes = host.remotes
         host.attach(controlled)
+        sent?.let {
+            cast(it)
+            leaveUnlessCast()
+        }
         main.post(object : Runnable {
             override fun run() {
                 report()
@@ -1050,8 +1054,17 @@ open class ViewingActivity : Activity() {
             it.cancel()
             incoming = null
             report()
+            leaveUnlessCast()
         }
         if (handoff?.let { !here(it.controller) } == true) finish()
+    }
+
+    /** The title a phone sent with nothing playing (#3037): this player opened only for it. */
+    private val sent by lazy { original.optJSONObject("cast") }
+
+    /** Refused, or its phone left: there is nothing to go back to here. */
+    private fun leaveUnlessCast() {
+        if (sent != null && media == null && incoming == null) finish()
     }
 
     private fun cast(frame: JSONObject) {
@@ -1067,7 +1080,7 @@ open class ViewingActivity : Activity() {
         incoming = offer
         val version = generation
         if (nextEpisode.counting) nextEpisode.cancelCountdown()
-        offer.ask(chooser, decline = { incoming = null; report() }) {
+        offer.ask(chooser, decline = { incoming = null; report(); leaveUnlessCast() }) {
             if (generation != version || replacing) {
                 incoming = null
                 report()

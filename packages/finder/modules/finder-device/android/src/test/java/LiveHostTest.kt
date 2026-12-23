@@ -163,6 +163,24 @@ class LiveHostTest {
         assertEquals("opened", told.last().getString("type"))
     }
 
+    @Test fun aTitleGoesToThePagesAndNeverOverAnOpenPlayer() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val title = """{"type":"title","film":"tt9000101","chooser":"iara","controller":"p1"}"""
+        server(title)
+        assertEquals(title, told.last().toString())
+        assertTrue(host.busy())
+        host.page("send", """{"type":"title","controller":"p1","answer":"opening","more":"no"}""")
+        assertEquals("""{"type":"title","controller":"p1","answer":"opening"}""", connections.last().sent.last().toString())
+        val player = Player()
+        host.attach(player)
+        val heard = told.size
+        server(title)
+        assertEquals(heard, told.size)
+        assertTrue(player.received.isEmpty())
+        assertEquals("busy", connections.last().sent.last().getString("answer"))
+    }
+
     @Test fun onlyARecentCommandHoldsAnUpdate() {
         host.onScreen(true)
         server("""{"type":"opened","id":"tv",${phones(true)}}""")

@@ -127,7 +127,11 @@ internal class LiveHost(
 
     private fun send(message: JSONObject) = socket.send(message.toString())
 
-    /** The pages of the app ask through the bridge: `open` for what is known now, `send` for these two only. */
+    /** Says what this TV did with a phone's title (#3037). */
+    private fun answer(controller: String, answer: String) =
+        send(JSONObject().put("type", "title").put("controller", controller).put("answer", answer))
+
+    /** The pages of the app ask through the bridge: `open` for what is known now, `send` for these three only. */
     fun page(action: String, body: String) {
         if (action == "open") return tell(if (open) phones().put("type", "opened") else JSONObject().put("type", "closed"))
         if (action != "send") return
@@ -135,6 +139,7 @@ internal class LiveHost(
         when (message.getString("type")) {
             "invite" -> invite()
             "forget" -> forget(message.getString("remote"))
+            "title" -> answer(message.getString("controller"), message.getString("answer"))
         }
     }
 
@@ -179,6 +184,11 @@ internal class LiveHost(
             "key", "volume", "text", "submit" -> {
                 commanded = clock()
                 remote.receive(frame)
+            }
+            // The page knows who is chosen here, and opens the player. One already open is not replaced unasked.
+            "title" -> {
+                commanded = clock()
+                if (viewing == null) tell(frame) else answer(frame.getString("controller"), "busy")
             }
             else -> {
                 commanded = clock()

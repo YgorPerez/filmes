@@ -22,7 +22,7 @@ import {
   liveAccount,
   home,
 } from './app-device'
-import { claimRemote } from './app-remote'
+import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   pageOf,
   type ProfilesHome,
@@ -688,6 +688,9 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [])
+  useTitlesFromPhones(shelfShell, (body, own) =>
+    (own ? watch : openPlayer)(body),
+  )
   /** The TV's remote (#3036), over the page she is on. */
   function openRemote() {
     interrupt()
@@ -932,7 +935,9 @@ export function useApp() {
       case 'title':
         return openTitle(shell, place.id)
       case 'control':
-        return claimRemote(place.code)
+        // The remote says how it went.
+        claimRemote(place.code)
+        return openRemote()
       case 'session':
         return void open(
           async () => ({

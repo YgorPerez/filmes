@@ -49,7 +49,7 @@ function Voce({
           lists: press,
           stats: press,
           household: press,
-          ...(!television && { scan: press }),
+          ...(!television && { scan: press, remote: press }),
           downloads: press,
           settings: press,
           about: press,

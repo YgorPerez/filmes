@@ -147,6 +147,20 @@ export type PhoneReply =
   | { type: 'title'; answer: TitleAnswer }
   | TvScreen
 
+/** A title of the Casa's list as the TV takes it. */
+export const castTarget = ({
+  film,
+  item,
+}: Pick<CastTitle, 'film' | 'item'>): TvTitle =>
+  item
+    ? {
+        film,
+        season: item.season,
+        episode: item.number,
+        episodeId: item.episode,
+      }
+    : { film }
+
 export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: RemoteFrame | undefined
   let received = 0
@@ -162,9 +176,10 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       current.episodeId !== basis.episodeId ||
       (type !== 'replace' && current.countdown !== basis.countdown)
     )
-      return
+      return false
     last = undefined
     send({ type, nonce: current.nonce, ...fields })
+    return true
   }
   return {
     state,
@@ -172,15 +187,10 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       last = frame
       received = now()
     },
-    cast({ film, item }: Pick<CastTitle, 'film' | 'item'>) {
-      const target = item
-        ? {
-            film,
-            season: item.season,
-            episode: item.number,
-            episodeId: item.episode,
-          }
-        : { film }
+    /** Starts the title on a TV that waits for one. Over what is on, it
+     * gives back what to run once she confirms: false when the TV plays
+     * something else by then. */
+    cast(target: TvTitle) {
       if (last?.type === 'ready' && fresh()) {
         const { nonce } = last
         last = undefined

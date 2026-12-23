@@ -1,4 +1,4 @@
-import { Text } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice, label, Ratings } from './access'
 import { DownloadAction } from './downloads'
 import { BackLink } from './page-parts'
@@ -18,6 +18,8 @@ import {
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import { ActionCell, TitleHeader, TitleSections } from './title-sections'
+import { TvAction } from './tv-action'
+import { TvBar } from './tv-bar'
 import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -53,14 +55,30 @@ const sendToPhone = phoneDestination(
   async () => ({ name: ANA.name, phones: [], items: [] }),
 )
 
-function Filme({ television }: { television: boolean }) {
+/** `tvOpen`: Finder is open on a TV that remembers this phone (#3037). */
+function Filme({
+  television,
+  tvOpen = false,
+}: {
+  television: boolean
+  tvOpen?: boolean
+}) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
     television,
   )
   return (
-    <ScreenFrame television={television} tab="today" layout="film">
+    <ScreenFrame
+      television={television}
+      tab="today"
+      layout="film"
+      bar={
+        tvOpen && (
+          <TvBar title="Controlar a TV" detail="TV da sala" open={press} />
+        )
+      }
+    >
       {!television && <BackLink label="Catálogo" onPress={press} />}
       <TitleSections
         title={FILM.title}
@@ -105,11 +123,14 @@ function Filme({ television }: { television: boolean }) {
               posterWidth={posterWidth}
               television={television}
               play={
-                <Choice primary preferred onPress={press}>
-                  <PlayLabel>
-                    {television ? 'Assistir nesta TV' : 'Assistir'}
-                  </PlayLabel>
-                </Choice>
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <Choice primary preferred onPress={press}>
+                    <PlayLabel>
+                      {television ? 'Assistir nesta TV' : 'Assistir'}
+                    </PlayLabel>
+                  </Choice>
+                  {tvOpen && <TvAction play={press} />}
+                </View>
               }
             />
             {actions}
@@ -140,6 +161,13 @@ const sections = async ({ canvas }: Play) => {
 export const Phone = {
   ...phone,
   render: () => <Filme television={false} />,
+  play: sections,
+}
+
+/** Finder is open on a TV that remembers this phone (#3037). */
+export const PhoneTvOpen = {
+  ...phone,
+  render: () => <Filme television={false} tvOpen />,
   play: sections,
 }
 
