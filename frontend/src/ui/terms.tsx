@@ -1,6 +1,6 @@
 import { PRIVACY_PATH, TERMS } from '#/content/terms'
 import { AppLink } from './ds/button'
-import type { ScreenBack } from './ds/screen-back-link'
+import type { ScreenBack } from './ds/screen-back'
 import {
   LEGAL_LINK as LINK,
   LegalList as List,

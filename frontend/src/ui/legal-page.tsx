@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
 import { PRIVACY_EMAIL } from '#/content/terms'
 import { cx } from './ds/cx'
-import { PageHeader } from './ds/page-head'
+import { PageHeader } from './ds/page-header'
 import { BESIDE, COLUMN, FRAME, LEVEL, STAYS } from './ds/page-title'
-import type { ScreenBack } from './ds/screen-back-link'
+import type { ScreenBack } from './ds/screen-back'
 import { OutsideShell } from './outside-shell'
 import { longDate } from './dates'
 

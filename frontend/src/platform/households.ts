@@ -156,6 +156,8 @@ import {
   playbackCredential,
   playCredential,
   acceptPlaybackTerms,
+  setFailureReportChoice,
+  failureReportChoice,
   playbackGate,
   castTitles,
   filmTileMeta,
@@ -1740,6 +1742,9 @@ export const serveHouseholdAction = async (
 // they watched (`/api/tv/<action>`).
 
 const invalid = () => response({ error: 'invalid_request' }, 400)
+/** A client's report of how a source played: kept, or no report at all. */
+const outcomeAnswer = (body: unknown) =>
+  recordOutcome(body) ? new Response(null, { status: 204 }) : invalid()
 const expired = () => response({ error: 'expired' }, 410)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 const lifetime = 600
@@ -3789,11 +3794,51 @@ async function acceptTerms(
   )
 }
 
+/** `POST relatorios` (#2925): whether the failures of `person`'s Conta are
+ * reported on their own, and the strip about it she still has. With
+ * `automatic` or `notice` in the body it changes them first. `reports` is
+ * null for a profile without a Conta. The caller checked who she is. */
+export async function failureReportSettings(
+  engine: Engine,
+  person: string,
+  { automatic, notice }: Record<string, unknown>,
+) {
+  if (automatic !== undefined && typeof automatic !== 'boolean')
+    return invalid()
+  if (notice !== undefined && notice !== 'shown' && notice !== 'closed')
+    return invalid()
+  const stands = await engine.run(
+    automatic === undefined && notice === undefined
+      ? failureReportChoice(person)
+      : setFailureReportChoice({ person, automatic, notice }),
+  )
+  return stands.exitCode === 0
+    ? response({ reports: stands.output })
+    : result(stands)
+}
+
+/** The same on a paired device, for the profile in use: one of its Casa's,
+ * with the PIN given when it has one. */
+async function deviceReports(
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const roster = await engine.run(tvProfiles(token))
+  if (roster.exitCode !== 0) return result(roster)
+  const profile = roster.output.profiles.find((p) => p.person === body.person)
+  if (!profile) return invalid()
+  return profile.locked
+    ? response({ error: 'profile_locked' }, 403)
+    : failureReportSettings(engine, profile.person, body)
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   ...TV_SOCIAL,
   resolver: resolvePlayback,
   'termos-reproducao': acceptTerms,
+  relatorios: deviceReports,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   baixar: pairedDownload,
   transmitir: casting,
@@ -4343,7 +4388,7 @@ const PERSONAL_OWN = new Map<
 >([
   ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
   ['continuar', ownHandoff],
-  ['desfecho', async (_, body) => recordOutcome(body)],
+  ['desfecho', async (_, body) => outcomeAnswer(body)],
 ])
 
 async function personalPlayback(
@@ -4537,7 +4582,7 @@ const DEVICE_ANSWERS = new Map<
     async (request, engine, __, token) => {
       const paired = await engine.run(tvProfiles(token))
       if (paired.exitCode !== 0) return result(paired)
-      return recordOutcome(await request.json().catch(() => null))
+      return outcomeAnswer(await request.json().catch(() => null))
     },
   ],
 ])
@@ -4891,6 +4936,58 @@ function selectedProfiles<T extends { person: string }>(
 
 function browserProfiles({ access }: SharedSession) {
   return appEngine().run(sharedProfiles(access, [...access.proofs.values()]))
+}
+
+/** Who was watching on a Casa's browser or device, for a Relatório de falha. */
+export type ReportViewers = {
+  /** The ones the report may name: none unless every one is of this Casa and
+   * unlocked here. */
+  watchers: string[]
+  /** Whose switches must all be on (#2923): hers though she is locked, and
+   * everyone's when nobody is named, since any of them may be there. None can
+   * say for someone who is not of this Casa. */
+  asked: string[] | null
+}
+
+function reportViewers(
+  people: string[],
+  roster: readonly { person: string; locked?: boolean }[],
+): ReportViewers {
+  const known = selectedProfiles(people, roster)
+  const asked = people.length > 0 ? known : roster
+  return {
+    watchers: known?.some((p) => p.locked === true) === false ? people : [],
+    asked: asked && asked.map((p) => p.person),
+  }
+}
+
+/** Who was watching on a Casa's browser (#2924), among the slugs it says:
+ * null for a browser with no Casa, `unknown` when its session is gone or the
+ * engine cannot say. */
+export async function householdViewers(
+  request: Request,
+  people: string[],
+): Promise<ReportViewers | 'unknown' | null> {
+  if (!readCookie(request, cookie)) return null
+  const entry = sharedSession(request)
+  const roster = entry && (await browserProfiles(entry))
+  return roster?.exitCode === 0
+    ? reportViewers(people, roster.output.profiles)
+    : 'unknown'
+}
+
+/** The device a Casa's token is of, for a Relatório de falha of the app
+ * (#2930), and who was watching among the slugs it says. The refusal is never
+ * a 401 or a 410: either would unpair the device. */
+export async function reportingDevice(token: string) {
+  if (!deviceBearer('', token)) return forbidden()
+  const paired = await appEngine().run(tvProfiles(token))
+  if (paired.exitCode !== 0)
+    return result(paired).status === 503
+      ? response({ error: 'unavailable' }, 503)
+      : forbidden()
+  const { id, profiles } = paired.output
+  return { id, viewers: (people: string[]) => reportViewers(people, profiles) }
 }
 
 function selectProfiles(entry: SharedSession, primary: string) {
@@ -5485,7 +5582,7 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
-  ['desfecho', (_, body) => recordOutcome(body)],
+  ['desfecho', (_, body) => outcomeAnswer(body)],
   ['conversao', sharedConversion],
   [
     'legendas',

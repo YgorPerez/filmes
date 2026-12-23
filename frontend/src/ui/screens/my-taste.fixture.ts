@@ -122,6 +122,7 @@ const NONE = {
   restore: null,
   push: undefined,
   connections: null,
+  reports: undefined,
 } as const
 
 const BASE = {
@@ -150,6 +151,7 @@ export const ACCOUNT: MyTasteData = {
   profile: { handle: 'bruno', public: true, showHistory: true },
   push: null,
   connections: [],
+  reports: { automatic: true, notice: null },
 }
 
 // Someone with a life in the app (#2985): 67 Notas, four Vetos, seven things

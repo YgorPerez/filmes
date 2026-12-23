@@ -275,6 +275,35 @@ const finders: Readonly<
     ),
 }
 
+/** The watches among `targets` that were Diário entries, and whose each is:
+ * one read of a Histórico per Pessoa. */
+const diaryItemsOf = (targets: readonly string[]) =>
+  Effect.gen(function* () {
+    const entries = targets.flatMap((t) => {
+      const name = parseTarget(t)
+      return name?.kind === 'diary' ? [name.id] : []
+    })
+    const owners: ReadonlyMap<string, string> =
+      entries.length === 0 ? new Map() : yield* diaryOwners(entries)
+    const diaries = new Map<string, SocialItem>()
+    for (const owner of new Set(owners.values()))
+      for (const [target, item] of yield* diaryWatchItems(owner))
+        diaries.set(target, item)
+    return { owners, diaries }
+  })
+
+/** The blocks of the Pessoas `targets` name: a Feed names many of one
+ * Pessoa, so one read of a Histórico each too. */
+const blockItemsOf = (targets: readonly string[]) =>
+  Effect.gen(function* () {
+    const blocks = new Map<string, SocialItem>()
+    const authors = targets.flatMap((t) => blockTargetParts(t)?.handle ?? [])
+    for (const author of new Set(authors))
+      for (const [id, item] of yield* blockItems(author))
+        blocks.set(blockTarget(author, id), item)
+    return blocks
+  })
+
 /** Finds the items at `targets` and the like: the watched marks among
  * them read her "Já viu" once per Pessoa, so a Feed's posters cost one
  * read each. */
@@ -289,23 +318,8 @@ const targetFinder = (
     const marks = targets.flatMap((t) => watchedTargetParts(t) ?? [])
     const films = yield* watchedFilms(marks.map((mark) => mark.handle))
     const people = new Set(marks.map((mark) => mark.handle))
-    // A watch that was a Diário entry: one read of her Histórico each.
-    const entries = targets.flatMap((t) => {
-      const name = parseTarget(t)
-      return name?.kind === 'diary' ? [name.id] : []
-    })
-    const owners: ReadonlyMap<string, string> =
-      entries.length === 0 ? new Map() : yield* diaryOwners(entries)
-    const diaries = new Map<string, SocialItem>()
-    for (const owner of new Set(owners.values()))
-      for (const [target, item] of yield* diaryWatchItems(owner))
-        diaries.set(target, item)
-    // A Feed names many blocks of one Pessoa: one read of her Histórico too.
-    const blocks = new Map<string, SocialItem>()
-    const authors = targets.flatMap((t) => blockTargetParts(t)?.handle ?? [])
-    for (const author of new Set(authors))
-      for (const [id, item] of yield* blockItems(author))
-        blocks.set(blockTarget(author, id), item)
+    const { owners, diaries } = yield* diaryItemsOf(targets)
+    const blocks = yield* blockItemsOf(targets)
     const seen = (
       target: string,
     ): Effect.Effect<SocialItem | null, FindError, Services> => {

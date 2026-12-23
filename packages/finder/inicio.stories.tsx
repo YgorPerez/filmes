@@ -6,6 +6,7 @@ import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
+import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
 import { deviceDestinations } from './navigation'
 import type { HomeSession, HomeSessions } from './home-sessions'
@@ -168,6 +169,25 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** The policy changed (#2930): the strip above the rows, until she closes it. */
+const policyChanged = (
+  <FailureNotice
+    person={ANA.person}
+    request={async () => ({ reports: { automatic: true, notice: 'shown' } })}
+    see={press}
+  />
+)
+
+export const PhonePolicy = {
+  ...phone,
+  render: () => <Inicio television={false} notice={policyChanged} />,
+}
+
+export const TVPolicy = {
+  ...tv,
+  render: () => <Inicio television notice={policyChanged} />,
+}
 
 /** Início with Downloads over it (#2955): a title on its way, or no
  * connection. */

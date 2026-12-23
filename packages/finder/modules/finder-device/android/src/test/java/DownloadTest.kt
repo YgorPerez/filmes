@@ -163,6 +163,7 @@ class DownloadTest {
     }
 
     class OfflinePhone : ViewingActivity() {
+        override val requests by lazy { offline(store) }
         override fun requestSource(body: org.json.JSONObject, done: (org.json.JSONObject?) -> Unit) {
             fail("Local playback must never resolve a remote source")
         }

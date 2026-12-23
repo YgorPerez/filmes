@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readTraktPage } from '#/content/operations'
 import { isTraktError } from '#/content/gallery-search'
 import { TraktScreen } from '#/ui/login'
 import { AppShell } from '#/ui/shell'
@@ -11,7 +10,10 @@ export const Route = createFileRoute('/trakt')({
   validateSearch: (search) => ({
     erro: isTraktError(search.erro) ? search.erro : undefined,
   }),
-  loader: () => readTraktPage(),
+  loader: async () => {
+    const { readTraktPage } = await import('#/content/import-actions')
+    return readTraktPage()
+  },
   component: TraktRoute,
 })
 

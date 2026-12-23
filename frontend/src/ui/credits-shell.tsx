@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { CREDITS_PATH } from '#/content/paths'
+import { REPORT_SPOT } from '#/content/terms'
 import { OutsideShell } from './outside-shell'
 import { FRAME } from './ds/page-title'
 import { AppShell, type ShellOwner } from './shell'
@@ -14,6 +15,10 @@ export function CreditsShell({
   owner: ShellOwner | null | undefined
   children: ReactNode
 }) {
+  useEffect(() => {
+    if (location.hash === REPORT_SPOT)
+      document.querySelector<HTMLElement>('[data-report]')?.click()
+  }, [])
   if (!owner) return <OutsideShell column={FRAME}>{children}</OutsideShell>
   return (
     <AppShell owner={owner} path={CREDITS_PATH} alert={null}>

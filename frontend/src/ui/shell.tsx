@@ -1,13 +1,21 @@
 import { PendingEdits } from './pending-edits'
 import { AppLink } from './ds/button'
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
 import { FRAME } from './ds/page-title'
-import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
+import {
+  OutsideShell,
+  SkipLink,
+  SkipTarget,
+  VisitorNotFound,
+} from './outside-shell'
+import { NotFound } from './not-found'
+import { ReportProblem } from './report-button'
 import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
+import { reportFailure } from '@filmes/finder/failure-report'
 
 // The signed-in shell uses the same destinations on wide and narrow screens,
 // fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. There is no other
@@ -17,6 +25,35 @@ import { useCameFrom } from './came-from'
 // the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
 // push that keeps failing. No footer under the page: the sources' credits are a row of Você (#1537). The screens
 // inside keep their own look until their tickets (#991–#994) move them.
+
+// Once per Conta: every other page goes without it (`perf-budget.e2e.ts`).
+const FailureNoticeStrip = lazy(async () => ({
+  default: (await import('./failure-report-choice')).FailureNoticeStrip,
+}))
+
+/** Reports each request of this page that the server says failed (#2929), the
+ * page's own too: most answers hide it behind what the page shows. One heard
+ * twice is sent once (`web-failure-report.ts`). */
+function useFailedRequests() {
+  useEffect(() => {
+    if (!('PerformanceObserver' in window)) return
+    const requests = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        // A report that failed is no failure to report.
+        for (const { name, description } of (entry as PerformanceResourceTiming)
+          .serverTiming ?? [])
+          if (name === 'failure' && !entry.name.includes('/api/falhas'))
+            reportFailure({
+              operation: 'page',
+              code: 'server_error',
+              request: description,
+            })
+    })
+    for (const type of ['navigation', 'resource'])
+      requests.observe({ type, buffered: true })
+    return () => requests.disconnect()
+  }, [])
+}
 
 /** The room a screen's action bar takes at the bottom of the window, in
  * `--action-bar-room` on the page, so what is scrolled into view or
@@ -87,6 +124,8 @@ export type ShellOwner = {
   person: string
   admin: boolean
   email: string
+  /** The strip about the Relatórios de falha she still has (#2925). */
+  failureNotice?: 'new' | 'shown' | undefined
 }
 
 /** The tab the bar marks: a landing's own; any other page keeps the tab
@@ -117,6 +156,7 @@ export function AppShell({
   children: ReactNode
 }) {
   useActionBarRoom()
+  useFailedRequests()
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col min-[900px]:[--page-top:4rem]">
@@ -130,11 +170,17 @@ export function AppShell({
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
+      {owner.failureNotice && (
+        <Suspense fallback={null}>
+          <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
+        </Suspense>
+      )}
       <div
         data-app-frame=""
         className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-section group-has-[[data-action-bar]]/shell:pb-0"
       >
         <SkipTarget>{children}</SkipTarget>
+        <ReportProblem />
       </div>
     </div>
   )
@@ -195,7 +241,7 @@ export function PublicNotFound({ owner }: { owner: ShellOwner | null }) {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (

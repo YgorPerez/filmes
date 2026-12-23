@@ -15,6 +15,8 @@ const val ORIGIN = BuildConfig.ORIGIN
 
 class FinderStore(context: Context, private val now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) {
     private val preferences = DeviceRecords(context, key)
+    /** The Relatórios de falha that wait to leave (#2935). */
+    internal val waiting = WaitingFailures(preferences)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
     private var activeViewer: String? = null

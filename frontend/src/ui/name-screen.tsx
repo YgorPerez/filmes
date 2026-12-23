@@ -9,7 +9,7 @@ import type {
 import { EmptyState } from './ds/notice'
 import { NAME_PAGE } from './name-words'
 import { useTitleBack } from './title-back'
-import { PageHeader } from './ds/page-head'
+import { PageHeader } from './ds/page-header'
 import { AppLink } from './ds/button'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { Icon } from './ds/icons'

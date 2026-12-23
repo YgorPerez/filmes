@@ -16,7 +16,7 @@ import {
   VersionCard,
 } from './about-parts'
 import { ABOUT, type UpdateState } from './about-words'
-import { device } from './app-device'
+import { device, openWeb } from './app-device'
 import { type Screen } from './app-screens'
 import {
   applyUpdate,
@@ -27,7 +27,6 @@ import {
 import { Brand } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import { YouMenuPage } from './settings-screens'
-import { toast } from './toast'
 import { type App } from './use-app'
 
 function useApply() {
@@ -114,14 +113,7 @@ export function aboutPage(
         <News />
         <Legal
           origin={device.origin}
-          open={
-            device.television
-              ? undefined
-              : (path) =>
-                  void device
-                    .call('navegador', JSON.stringify({ path }))
-                    .catch(() => toast('Não foi possível abrir o navegador.'))
-          }
+          open={device.television ? undefined : openWeb}
         />
       </View>
     </>
