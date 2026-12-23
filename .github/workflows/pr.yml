@@ -15,7 +15,7 @@
 #
 # Each suite runs through `.github/scripts/run-tests.ts`, which runs a failing
 # test again alone: a flaky one, or one the base branch fails too, gets an
-# issue (the `flaky-issues` job) and does not hold the run (#2999).
+# issue (the `report` job) and does not hold the run (#2999).
 #
 # Every job has `timeout-minutes`: without it, a stuck job holds the PR for
 # GitHub's default six hours.
@@ -38,20 +38,32 @@ name: PR
       complete:
         type: boolean
         default: false
+  # `auto-fix-push` starts it on the commit it pushed: GitHub runs no
+  # `pull_request` workflow for a push made with the workflow's own token.
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The branch the PR goes into
+        type: string
+        required: true
+      pull:
+        description: The PR's number
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 env:
   # What a failing test is compared with; empty outside a PR.
-  TEST_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+  TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
   FILMES_TEST_STORES: ${{ inputs.complete && 'all' || '' }}
   E2E_ALL_MOBILE: ${{ inputs.complete && '1' || '' }}
 
 # A new push to the same PR cancels the previous run: the result that counts
 # is the one for the last commit.
 concurrency:
-  group: pr-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.ref }}
+  group: pr-${{ github.event.pull_request.number || inputs.pull || github.run_id }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -83,12 +95,11 @@ jobs:
       - name: Plan
         id: plan
         env:
-          AFFECTED: ${{ github.event_name == 'pull_request' && startsWith(github.base_ref, 'spec/') }}
-          BASE: origin/${{ github.base_ref }}
+          AFFECTED: ${{ startsWith(github.base_ref || inputs.base, 'spec/') }}
         run: |
           if [ "$AFFECTED" = true ]; then
             echo mode=affected >> "$GITHUB_OUTPUT"
-            node scripts/affected.ts "$BASE" | tee "$RUNNER_TEMP/plan"
+            node scripts/affected.ts "$TEST_BASE" | tee "$RUNNER_TEMP/plan"
             cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
           else
             echo mode=full >> "$GITHUB_OUTPUT"
@@ -99,6 +110,98 @@ jobs:
           else
             echo 'shards=[1,2,3]' >> "$GITHUB_OUTPUT"
           fi
+
+  # Fixes format and lint, and hands the fix to `auto-fix-push`. What has no
+  # fix fails in `check-app`. From b2c-next.
+  auto-fix:
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.fix.outputs.changed }}
+    steps:
+      - name: Checkout the PR's tip
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fix
+        id: fix
+        run: |
+          pnpm exec vp check --fix || true
+          git diff --binary > "$RUNNER_TEMP/auto-fix.patch"
+          if [ -s "$RUNNER_TEMP/auto-fix.patch" ]; then
+            git diff --stat
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the fix
+        if: steps.fix.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-fix
+          path: ${{ runner.temp }}/auto-fix.patch
+          retention-days: 1
+
+  # The write token stays on a runner that runs none of the PR's code. Then
+  # it starts the checks on the new commit, which cancels this run.
+  auto-fix-push:
+    needs: auto-fix
+    if: needs.auto-fix.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout the PR's tip
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Download the fix
+        uses: actions/download-artifact@v4
+        with:
+          name: auto-fix
+          path: ${{ runner.temp }}/auto-fix
+
+      # A push that came in meanwhile refuses this one, and its own run
+      # fixes it.
+      - name: Commit, push and check the new commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+          PULL: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git apply --index "$RUNNER_TEMP/auto-fix/auto-fix.patch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Fix format and lint'
+          git push origin "HEAD:refs/heads/$BRANCH"
+          finder=$(gh run list --workflow finder.yml --commit "$SHA" --json databaseId --jq length)
+          if [ "$finder" != 0 ]; then
+            gh workflow run finder.yml --ref "$BRANCH" -f base="$BASE"
+          fi
+          gh workflow run pr.yml --ref "$BRANCH" -f base="$BASE" -f pull="$PULL"
 
   # The app's half of `pnpm check` (`check:app`): format, lint and types
   # (`vp check`), the tests of the frontend, the MCP server and the root
@@ -132,38 +235,33 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The suppression ceiling and the reason on each new directive
-      # (`.github/scripts/suppressions.ts`). A `pull_request` checkout is the
-      # PR merged with the base; the target is the PR tip.
+      # Each new directive has its reason (`.github/scripts/suppressions.ts`).
+      # A `pull_request` checkout is the PR merged with the base; the target
+      # is the PR's tip.
       - name: Suppressions
-        if: github.event_name == 'pull_request'
+        if: env.TEST_BASE != ''
         env:
-          BASE: origin/${{ github.base_ref }}
-          TARGET: ${{ github.event.pull_request.head.sha }}
-        run: node .github/scripts/suppressions.ts --base "$BASE" --target "$TARGET"
+          TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node .github/scripts/suppressions.ts --base "$TEST_BASE" --target "$TARGET"
 
-      # The LOC ratchet over the shipped code (`.github/code-budget.json`).
-      # A PR into a `spec/*` (and the nightly run of one) skips it; the PR of
-      # the spec into `master` runs it.
-      - name: Code budget
-        if: needs.plan.outputs.mode == 'full' && !startsWith(inputs.ref, 'spec/') && !startsWith(github.base_ref, 'spec/')
-        run: node scripts/code-budget.ts
+      # How much the shipped code grew: a notice, for the PR's comment.
+      - name: Code size
+        if: env.TEST_BASE != ''
+        run: |
+          mkdir -p report
+          node scripts/code-size.ts "$TEST_BASE" --report report/2-size.md
 
-      # Diff-based fallow + React Doctor gate on `spec/*` PRs: fails only when
-      # HEAD is worse than the merge base.
+      # fallow and React Doctor at the merge base and at HEAD: fails only
+      # when HEAD is worse (#3000).
       - name: Code health
-        if: needs.plan.outputs.mode == 'affected' && github.event_name == 'pull_request'
-        env:
-          BASE: origin/${{ github.base_ref }}
-        run: node scripts/check-code-health.ts "$BASE"
+        if: env.TEST_BASE != ''
+        run: node scripts/check-code-health.ts "$TEST_BASE" --report report/1-health.md
 
       # Proves any derived-database schema migration from the base branch
       # against a fresh fixture rebuild at HEAD, table by table (#1834).
       - name: Schema migrations
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: origin/${{ github.base_ref }}
-        run: node scripts/verify-migrations.ts "$BASE"
+        if: env.TEST_BASE != ''
+        run: node scripts/verify-migrations.ts "$TEST_BASE"
 
       # Each package's `tsc`, with the Effect diagnostics.
       - name: Types
@@ -196,8 +294,10 @@ jobs:
             packages/mcp-server/coverage/test-durations.json || failed=1
           test -z "$failed"
 
+      # The whole tree, outside a PR: a PR answers only for what it made
+      # worse (`Code health`).
       - name: Fallow and React Doctor
-        if: ${{ !cancelled() && needs.plan.outputs.mode == 'full' }}
+        if: ${{ !cancelled() && env.TEST_BASE == '' }}
         run: |
           pnpm --filter frontend fallow
           pnpm --filter frontend run doctor
@@ -229,6 +329,15 @@ jobs:
         with:
           name: settled-app
           path: settled/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the PR's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-app
+          path: report/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -274,7 +383,7 @@ jobs:
             packages/engine/coverage/test-durations.json
 
       - name: Fallow
-        if: ${{ !cancelled() && needs.plan.outputs.mode == 'full' }}
+        if: ${{ !cancelled() && env.TEST_BASE == '' }}
         run: pnpm --filter @filmes/engine fallow
 
       - name: Affected tests
@@ -468,8 +577,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The issue of each test that did not hold the run (#2999).
-  flaky-issues:
+  # The issue of each test that did not hold the run (#2999), and the PR's
+  # one comment (#3000).
+  report:
     needs: [check-app, check-engine, stories, e2e]
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request'
@@ -479,6 +589,10 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -494,9 +608,19 @@ jobs:
           pattern: settled-*
           path: settled
 
-      - name: Open or comment
+      - name: Download the report
+        uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: report
+
+      - name: Issues of the settled tests
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/scripts/flaky-issues.ts settled
+
+      - name: The PR's comment
+        if: ${{ !cancelled() && (github.event.pull_request.number || inputs.pull) != '' }}
+        env:
+          PULL: ${{ github.event.pull_request.number || inputs.pull }}
+        run: node .github/scripts/pr-comment.ts report settled
