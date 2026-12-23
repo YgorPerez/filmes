@@ -523,12 +523,15 @@ const homeReleases = releases({}).pipe(
   ),
 )
 
-/** Each card with the TMDB still the Catálogo keeps, for the hero and the
- * Continuar assistindo row. */
+/** Each card with the TMDB still the Catálogo keeps, or the one a series'
+ * page brought (#3178), for the hero and the Continuar assistindo row. */
 const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
   const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
+  const shows = yield* (yield* Tmdb).cachedShowBackdrops(
+    ids.filter((id) => !images.has(id)),
+  )
   return <T extends { id: string }>(item: T) => {
-    const backdrop = images.get(item.id)?.backdrop
+    const backdrop = images.get(item.id)?.backdrop ?? shows.get(item.id)
     return backdrop ? { ...item, backdrop } : item
   }
 })
