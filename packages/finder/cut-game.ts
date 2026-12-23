@@ -1,6 +1,6 @@
 // Acertar o corte (#2257) as a streak game (#2721): every hit makes the
 // marker faster and the target narrower, down to their floors, and a miss
-// starts over. The Android CutGame keeps the same rules, checked against
+// starts over. It waits, idle, until a press starts it (#3181). The Android CutGame keeps the same rules, checked against
 // cut-game-golden.json.
 
 /** The game's numbers: the marker's period (a trip across and back) and the
@@ -71,6 +71,49 @@ export function cutAttempt(round: CutRound, nowMs: number): CutResult {
       anchorCycle: cycle(round, nowMs),
     },
   }
+}
+
+/** How long the loading screen waits before it says the game is there. */
+export const CUT_HINT_MS = 5000
+
+/** What the game says before the first attempt: `hint` while it waits, and
+ * `prompt` once it started. `tv` is the remote's. */
+export const CUT_WORDS = {
+  hint: { touch: 'Toque para jogar', tv: 'OK para jogar' },
+  prompt: {
+    touch: 'Acertar o corte · Toque na hora certa',
+    web: 'Acertar o corte · Toque ou Espaço na hora certa',
+    tv: 'Acertar o corte · OK na hora certa',
+  },
+} as const
+
+/** The game on the loading screen: idle until `round`, which the first press
+ * gives it. `last` is the last attempt. */
+export type CutPlay = {
+  sinceMs: number
+  record: number
+  round?: CutRound
+  last?: CutResult
+}
+
+/** The game waiting for a press since `nowMs`, with the device's record. */
+export function cutIdle(nowMs: number, record: number): CutPlay {
+  return { sinceMs: nowMs, record }
+}
+
+/** A press at `nowMs`: the first one starts the game and is not scored, each
+ * one after it is an attempt. */
+export function cutPress(play: CutPlay, nowMs: number) {
+  if (!play.round) return { ...play, round: cutStart(nowMs, play.record) }
+  const last = cutAttempt(play.round, nowMs)
+  return { ...play, record: last.round.record, round: last.round, last }
+}
+
+/** How long until the hint shows, 0 when it is due; undefined once the game
+ * started, which needs none. */
+export function cutHintIn(play: CutPlay, nowMs: number) {
+  if (play.round) return undefined
+  return Math.max(0, play.sinceMs + CUT_HINT_MS - nowMs)
 }
 
 /** What the game says after an attempt. */

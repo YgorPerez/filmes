@@ -1,5 +1,7 @@
 import { EstimateBar } from './estimate-bar'
 import type { SyncState } from '@filmes/finder/web-player'
+import type { CutPlay } from '@filmes/finder/cut-game'
+import { loadingLine, loadingPhase } from '@filmes/finder/loading-screen'
 import { useEstimate } from '@filmes/finder/progress'
 import {
   useCallback,
@@ -601,16 +603,15 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
 }
 
 /** The record of Acertar o corte, kept on this device. */
-const CUT_RECORD: CutRecord = {
+export const CUT_RECORD: CutRecord = {
   read: () => Number(openStorage()?.getItem('finder.cut-game.record')) || 0,
   write: (record) =>
     openStorage()?.setItem('finder.cut-game.record', String(record)),
 }
 
-/** What the loading screen says above the game: the title, the bar and the
- * step. The bar keeps its row before there is an estimate, and on a small
- * frame, with no room to spare, the step is smaller and always has its two
- * lines (#2892). */
+/** What the loading screen says above the game: the title, a thin bar and one
+ * short line. The bar keeps its row before there is an estimate, and on a
+ * small frame, with no room to spare, the line always has its two (#2892). */
 function LoadingLines({
   title,
   step,
@@ -627,30 +628,32 @@ function LoadingLines({
           {title}
         </p>
       )}
-      <div className="flex h-2 w-full shrink-0 justify-center">
-        {estimate && <EstimateBar estimate={estimate} />}
+      <div className="flex h-1 w-full shrink-0 justify-center">
+        {estimate && <EstimateBar thin estimate={estimate} />}
       </div>
       <p
         role="status"
-        className="min-h-[2lh] text-caption text-fg-2 tabular-nums @lg:text-body-m"
+        className="min-h-[2lh] text-caption text-fg-2 tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
       >
-        {step.replace(/Carregando \d+%/, 'Preparando vídeo')}
-        <span className="hidden @lg:block">{estimate}</span>
+        {loadingLine(step)}
       </p>
     </div>
   )
 }
 
-/** While a source starts (#1972): the film's backdrop, dimmed, its title, the
- * estimate and the real step, "Procurando fonte", "Conectando"
- * or "Carregando 42%", and Acertar o corte under the step (#2721). The game
- * holds the middle row and the lines above keep their room, so it stays put
- * while they change (#2892). */
+/** While a source starts (#1972): the title's wide image, dimmed, its name, a
+ * thin bar and the real step in one short line (#3181). A tap on an empty
+ * part of it starts Acertar o corte, under the line. The game holds the
+ * middle row and the lines above keep their room, so nothing moves while
+ * they change or when it starts (#2892). Without a wide image the screen
+ * stays plain: a poster would be cropped to a strip. */
 export function LoadingScreen({
   local = false,
   title,
   backdrop,
   step,
+  cut,
+  onCut,
   children,
 }: {
   children?: ReactNode
@@ -658,15 +661,14 @@ export function LoadingScreen({
   backdrop?: string | null
   step: string
   local?: boolean
+  /** The game, kept by who outlives this screen. */
+  cut?: CutPlay
+  onCut?: (play: CutPlay) => void
 }) {
   const [failedBackdrop, setFailedBackdrop] = useState<string>()
   const estimate = useEstimate(
     local ? 'play.motor' : 'play.direct',
-    children || step.includes('Procurando fonte')
-      ? 0
-      : step.includes('Conectando')
-        ? 1
-        : 2,
+    children ? 0 : loadingPhase(step),
   )
   return (
     <div
@@ -683,7 +685,7 @@ export function LoadingScreen({
       )}
       <div className="relative grid size-full grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3">
         <LoadingLines title={title} step={step} estimate={estimate} />
-        <CutGame record={CUT_RECORD} />
+        <CutGame record={CUT_RECORD} kept={cut} onPlay={onCut} />
         <div className="row-start-3">{children}</div>
       </div>
     </div>

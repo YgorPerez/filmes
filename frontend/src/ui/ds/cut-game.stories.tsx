@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { CUT_HINT_MS, cutIdle } from '@filmes/finder/cut-game'
 import { CutGame } from './cut-game'
 import { dark } from './theme-decorators'
 
@@ -38,21 +39,36 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** Before the first cut: the prompt, the ruler and the target. */
-export const Waiting: Story = {
+/** Before the hint is due: nothing but its room. */
+export const Idle: Story = {
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText('Toque para jogar')).toBeNull()
+    await expect(canvas.queryByText(/Acertar o corte/)).toBeNull()
+  },
+}
+
+/** Five seconds into the wait, the hint. It is a button of its own, so a
+ * keyboard or a screen reader finds it; its press starts the game. */
+export const Hint: Story = {
+  args: { kept: cutIdle(-CUT_HINT_MS, 0) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     await expect(
-      await within(canvasElement).findByText(/Toque ou Espaço/),
+      await canvas.findByRole('button', { name: 'Toque para jogar' }),
     ).toBeVisible()
   },
 }
 
-/** Two hits in the middle raise the streak and the record; a miss at the
- * edge starts over and the record stays. */
+/** The press that starts the game is not scored; two hits in the middle
+ * raise the streak and the record; a miss at the edge starts over and the
+ * record stays. */
 export const Streak: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByText(/Toque ou Espaço/)
+    await userEvent.keyboard(' ')
+    const prompt = await canvas.findByText(/Toque ou Espaço/)
+    await expect(prompt).toBeVisible()
     clock = 750
     await userEvent.keyboard(' ')
     await expect(
