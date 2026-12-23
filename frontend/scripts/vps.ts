@@ -698,6 +698,8 @@ if (import.meta.main) {
           updates:
             process.env.FILMES_UPDATES_KEY?.replaceAll('\r\n', '\n') ||
             undefined,
+          // What sealed the source maps of the image (#2929).
+          sourceMaps: process.env.FILMES_SOURCE_MAPS_KEY || undefined,
           vps,
           say,
         })

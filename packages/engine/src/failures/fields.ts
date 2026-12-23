@@ -128,15 +128,54 @@ const step = shape({
   position: upTo(1_000_000),
 })
 
+/** A line of ours, or of a package or a built file with no source map. The
+ * edge writes it from the build's own maps, never from what a client says. */
+const frame = shape({
+  file: matching(/^(?=.{1,200}$)(?:[\w@$.~+-]+\/)*[\w$.~-]+\.[cm]?[jt]sx?$/),
+  line: upTo(10_000_000),
+  /** Only of a built file. */
+  column: upTo(10_000_000),
+  /** The function it is in. */
+  name: matching(/^[\w$]{1,60}$/),
+})
+
+/** What an error that is no playback may be: anything else is `error`, so a
+ * name made up by a client never reaches the Falha (#2929). */
+const ERRORS =
+  /^(?:(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error|react_\d{1,4}|refused(?:_\d{3})?|chunk_missing)$/
+
 const report = shape({
-  /** Who sends it. */
-  client: oneOf(['site', 'phone', 'tv']),
-  /** What was being done. */
-  operation: oneOf(['playback']),
+  /** Who sends it; `server` is only the server itself. */
+  client: oneOf(['site', 'phone', 'tv', 'server']),
+  /** What was being done: a play, a page on screen, an action of hers, or a
+   * request the server was answering. */
+  operation: oneOf(['playback', 'page', 'action', 'request']),
   /** Why it failed, as the client's own code. */
   code,
+  /** What the error said, as one of the messages every engine has. */
+  reason: oneOf([
+    'empty_value',
+    'not_a_function',
+    'not_defined',
+    'not_iterable',
+    'recursion',
+    'storage_full',
+    'database_busy',
+    'database_schema',
+  ]),
   /** The HTTP status that came with it. */
   status,
+  /** The number the server gave the request that failed: the page's report and
+   * the server's say the same one. */
+  request: matching(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/),
+  /** The page's route, with its parameters' names. */
+  route: matching(/^\/[\w$/.-]{0,100}$/),
+  /** Where it failed, the innermost first. */
+  stack: listOf(frame, 12),
+  /** How long it waited on the device before it left, in milliseconds. */
+  waited: upTo(31 * DAY_MS),
+  /** How many times it failed before it left. */
+  times: upTo(100),
   /** The client's version; a newer one of the same client sorts after it. */
   version,
   film: title,
@@ -196,7 +235,8 @@ export type FailureReport = Reported &
  * reports, what was being done and why it failed. */
 export const failureReportOf = (value: unknown): FailureReport | undefined => {
   const kept = report(value)
-  return kept?.client && kept.operation && kept.code
-    ? (kept as FailureReport)
-    : undefined
+  if (!kept?.client || !kept.operation || !kept.code) return undefined
+  if (kept.operation !== 'playback' && !ERRORS.test(kept.code))
+    return { ...kept, code: 'error' } as FailureReport
+  return kept as FailureReport
 }

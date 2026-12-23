@@ -46,6 +46,17 @@ void test('a failure of a screen leaves only when who was there lets it', async 
   })
 })
 
+void test('an error of a screen says its kind, never its message', async () => {
+  const { asked, call } = native(true)
+  const { sendNow } = appFailures(call, () => false)
+  const error = new TypeError('Duna de Ana is not a function')
+  await sendNow({ operation: 'page', error }, [])
+  const [{ report }] = asked as [{ report: Record<string, unknown> }]
+  assert.equal(report['code'], 'type_error')
+  assert.equal(report['reason'], 'not_a_function')
+  assert.doesNotMatch(JSON.stringify(asked), /Duna|Ana/)
+})
+
 void test('what she asks to send does not wait for her switch', async () => {
   const off = native(false, 'later')
   const { sendNow } = appFailures(off.call, () => false)

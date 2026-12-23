@@ -5,6 +5,11 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
 import { observer } from '@filmes/engine/sqlite-observer'
+import {
+  failedRequestId,
+  serverFailed,
+  withFailureScope,
+} from './server-failures'
 
 // The log of each request on the server, modeled on pesquisa-relacionamentos
 // (`frontend/src/platform/request-log.ts`): one stdout line per request, `GET /sessoes 200 12ms`, which `docker logs`
@@ -76,9 +81,18 @@ type Scope = {
 const scope = new AsyncLocalStorage<Scope>()
 
 /** Runs one request in a scope of its own, with no Conta yet. `label` names
- * the request in the slow-call log line. */
-export const withRequestScope = <A>(run: () => A, label = ''): A =>
-  scope.run({ account: null, timings: [], label, memo: new Map() }, run)
+ * the request in the slow-call log line; `signal` aborts once nobody waits
+ * for the answer. */
+export const withRequestScope = <A>(
+  run: () => A,
+  label = '',
+  signal?: AbortSignal,
+): A =>
+  withFailureScope(
+    () =>
+      scope.run({ account: null, timings: [], label, memo: new Map() }, run),
+    { signal, reports: label.endsWith(' /api/falhas') },
+  )
 
 /** The request's Conta, found by the login. */
 export function setRequestAccount(account: string): void {
@@ -157,6 +171,11 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   /** `on`: the clients send Relatórios de falha (#2924). Off by default, and
    * in production until the release (#2934). */
   FILMES_FAILURE_REPORTS: optional(env.FILMES_FAILURE_REPORTS),
+  /** What seals the build's source maps (#2929), the same in the build and
+   * here. Without it a report has the built files' lines. */
+  FILMES_SOURCE_MAPS_KEY: optional(env.FILMES_SOURCE_MAPS_KEY),
+  /** Where the maps of the last week's builds stay (`keepMaps`). */
+  FILMES_SOURCE_MAPS: optional(env.FILMES_SOURCE_MAPS),
   /** The e2e's stand-in for Google; ignored unless APP_ORIGIN is local. */
   GOOGLE_STUB_ORIGIN: optional(env.GOOGLE_STUB_ORIGIN),
 })
@@ -218,7 +237,11 @@ export function timedEngine(
     }
     const start = now()
     try {
-      return await base.run(effect, { ...options, onTiming })
+      return await base.run(effect, {
+        ...options,
+        onTiming,
+        onInternal: (error) => void serverFailed(error, site),
+      })
     } finally {
       const ms = now() - start
       recordEngineTiming({ name, ms })
@@ -241,11 +264,16 @@ export function timedEngine(
 export function serverTimingHeader(
   timings: readonly EngineTiming[],
 ): string | undefined {
-  if (timings.length === 0) return undefined
+  // A failed request says its number (#2929): the page reads it there
+  // (`useFailedRequests`), whatever the answer says.
+  const failure = failedRequestId()
+  const failed = failure ? [`failure;desc="${failure}"`] : []
+  if (timings.length === 0) return failed[0]
   const dur = (ms: number) => Math.round(ms * 10) / 10
   const calls = timings.filter((t) => t.part !== true)
   const total = calls.reduce((sum, t) => sum + t.ms, 0)
   return [
+    ...failed,
     `engine;desc="${calls.length} engine calls";dur=${dur(total)}`,
     ...timings
       .slice(0, MAX_ENTRIES)
