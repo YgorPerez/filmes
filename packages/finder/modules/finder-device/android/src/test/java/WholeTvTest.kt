@@ -51,6 +51,7 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
     /** What ended each connection on the TV's side, for the message of a test that fails. */
     val ends = CopyOnWriteArrayList<String>()
     private val open = CopyOnWriteArrayList<SSLSocket>()
+    private val listeners = CopyOnWriteArrayList<Thread>()
     private val password = "tv".toCharArray()
 
     class Connection(private val socket: SSLSocket) : Closeable {
@@ -89,7 +90,7 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
         val server = ServerSocket()
         server.reuseAddress = true
         server.bind(InetSocketAddress(InetAddress.getByName(host), port))
-        thread(isDaemon = true) {
+        listeners += thread(isDaemon = true) {
             while (!server.isClosed) {
                 val plain = runCatching { server.accept() }.getOrNull() ?: break
                 val socket = tls.createSocket(plain, "phone", plain.port, true) as SSLSocket
@@ -148,9 +149,15 @@ private class FakeTv(host: String = "127.0.0.1", keys: Int = 0, setup: Int = 0, 
 
     val ports = WholeTv.Ports(remotes.localPort, setups.localPort)
 
+    /**
+     * A thread inside accept can still take one connection after its server closed, and the phone would wait on it for
+     * as long as a silent TV: close only what is open once both have ended.
+     */
     override fun close() {
         setups.close()
         remotes.close()
+        listeners.forEach { it.join(20_000) }
+        assertTrue("The TV still listens", listeners.none(Thread::isAlive))
         open.forEach { it.close() }
     }
 
