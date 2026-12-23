@@ -211,6 +211,7 @@ export function Login({
   television,
   signIn,
   refused,
+  noQr,
   pair,
   returned,
 }: {
@@ -218,6 +219,8 @@ export function Login({
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
+  /** The TV opens on its QR (#3039); here, it could not get one. */
+  noQr?: boolean
   pair: () => void
   /** Where she came back from: the TV's focus is on the way there. */
   returned?: 'pair' | 'downloads'
@@ -233,9 +236,15 @@ export function Login({
       <PageTitle>Acesso da Casa</PageTitle>
       <Text className={body}>
         {television
-          ? 'Use a senha da Casa ou leia o QR com o celular.'
+          ? 'Digite o identificador e a senha da Casa.'
           : 'Use a senha da Casa ou entre pelo navegador.'}
       </Text>
+      {noQr && (
+        <Text accessibilityRole="alert" className={alert}>
+          Não foi possível mostrar o QR. Confira a conexão e tente de novo em
+          “Entrar com QR”.
+        </Text>
+      )}
       {refused && (
         <Text accessibilityRole="alert" className={alert}>
           Confira o identificador e a senha da Casa.

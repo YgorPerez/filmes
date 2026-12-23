@@ -1413,6 +1413,40 @@ export const householdSearch = (search: Record<string, unknown>) => ({
   erro: isHouseholdRefusal(search.erro) ? search.erro : undefined,
 })
 
+/** The approval a device's QR opens on the Casa's page (#3039): the device,
+ * its code, and the Pessoa when it asks for a Conta. */
+export type ApprovalRequest = {
+  readonly device: string
+  readonly code: string
+  readonly person?: string
+}
+
+/** The router reads a value of digits alone as a number. */
+const matching = (value: unknown, pattern: RegExp) => {
+  const text =
+    typeof value === 'string' || typeof value === 'number' ? `${value}` : ''
+  return pattern.test(text) ? text : undefined
+}
+
+export const approvalSearch = (search: Record<string, unknown>) => ({
+  aparelho: matching(search.aparelho, /^[0-9a-f]{16}$/),
+  aprovar: matching(search.aprovar, /^(?:ADM|EU)-[0-9A-F]{10}$/),
+  perfil: matching(search.perfil, /^[a-z0-9-]{1,120}$/),
+})
+
+/** What the query asks to approve; nothing for half of one. */
+export function approvalRequest({
+  aparelho,
+  aprovar,
+  perfil,
+}: ReturnType<typeof approvalSearch>): ApprovalRequest | undefined {
+  if (!aparelho || !aprovar) return undefined
+  if (aprovar.startsWith('ADM-')) return { device: aparelho, code: aprovar }
+  return (
+    (perfil && { device: aparelho, code: aprovar, person: perfil }) || undefined
+  )
+}
+
 // The Lista da Casa's forms (#502) and what they hear back. A Dono posts to `POST /casas/<slug>/lista` from the
 // Casa's page or a Cartaz card; a Presente posts to `POST /participar/lista` from the Link da Sessão's film sheet.
 // Each form says `acao` (`por` or `tirar`) and `filme`, and the Dono's may say `volta`, the page of this site to go

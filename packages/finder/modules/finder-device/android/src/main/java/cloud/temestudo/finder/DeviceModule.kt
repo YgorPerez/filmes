@@ -529,6 +529,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(siteQr(JSONObject(requireNotNull(body)).getString("path"), reactApplicationContext).toString())
                     return@execute
                 }
+                if (action == "qr") {
+                    val url = JSONObject(requireNotNull(body)).getString("url")
+                    promise.resolve(finderQr(url, reactApplicationContext).toString())
+                    return@execute
+                }
                 if (action == "catalogo-local") {
                     val data = JSONObject(requireNotNull(body))
                     val key = data.getString("key")
@@ -627,7 +632,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 when (action) {
                     "sessao-ler" -> {
-                        val view = sessionScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
+                        val view = sessionScreen(result, reactApplicationContext)
                         promise.resolve(view.toString())
                         return@execute
                     }

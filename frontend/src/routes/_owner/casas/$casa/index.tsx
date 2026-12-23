@@ -17,7 +17,12 @@ import {
   readDefaultsChoices,
   readHouseholdPage,
 } from '#/content/household-collection'
-import { householdSearch } from '#/content/session-request'
+import {
+  approvalRequest,
+  approvalSearch,
+  householdSearch,
+} from '#/content/session-request'
+import { sessionLinkHeaders } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/outside-shell'
@@ -33,6 +38,7 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     ...householdCollectionSearch(search),
     ...householdListSearch(search),
     ...showSearch(search),
+    ...approvalSearch(search),
   }),
   loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
   loader: async ({ params, deps }) => {
@@ -52,6 +58,9 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     if (household === 'unknown') throw notFound()
     return { household, choices, collection, list, stats, shows }
   },
+  // The address of an approval holds its code.
+  headers: ({ match }): Record<string, string> =>
+    match.search.aprovar ? sessionLinkHeaders : {},
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
   pendingComponent: pendingShape('person'),
@@ -85,6 +94,7 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
+      approval={approvalRequest(search)}
       defaults={{
         choices,
         saved: padroes === 'salvos',

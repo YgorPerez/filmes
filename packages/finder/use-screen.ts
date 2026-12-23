@@ -1,12 +1,13 @@
 // The screen she is on, and how the next one opens.
 import { type SetStateAction, useCallback, useRef, useState } from 'react'
 import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
-import { screenNavigation } from './client'
+import { type LoginPage, screenNavigation } from './client'
 import { opening, screenTab, shellAfter, freshScreen } from './loading'
 
 /** The screen and the shelf screen whose header and tabs stay on her other
- * pages (#2148). */
-export function useScreen() {
+ * pages (#2148). `entrance`: where a device without a Casa starts, when it
+ * is not the login itself. */
+export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
   const [{ screen, shell }, setState] = useState<{
     screen: Screen
     shell?: Screen
@@ -32,16 +33,22 @@ export function useScreen() {
       const { shelves = false } = options
       const isCurrent = navigation.begin()
       shown.current = { load, isCurrent }
+      const enter = async (result: Screen) => {
+        const next =
+          entrance && result.kind === 'login' && isCurrent()
+            ? await entrance(result)
+            : result
+        if (isCurrent()) setScreen(next)
+      }
       setScreen((current) => opening(current, options))
       try {
-        const result = await load(isCurrent)
-        if (isCurrent()) setScreen(result)
+        await enter(await load(isCurrent))
       } catch (error) {
         if (!isCurrent()) return
         const code =
           error instanceof Object && 'code' in error ? error.code : undefined
         if (shelves && code === 'pair') {
-          setScreen({ kind: 'login' })
+          await enter({ kind: 'login' })
           return
         }
         setScreen((current) => ({
@@ -53,7 +60,7 @@ export function useScreen() {
         }))
       }
     },
-    [navigation, setScreen],
+    [navigation, setScreen, entrance],
   )
   /** Leaves the page on its way for one she tapped in the shell; what she
    * sees now stays current until she goes elsewhere. */

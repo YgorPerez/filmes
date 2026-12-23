@@ -43,26 +43,35 @@ class PairingTest {
         val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")
         val screen = pairingScreen(response, television = true, RuntimeEnvironment.getApplication())
         assertFalse(screen.toString().contains("secret"))
+        assertEquals(url, scanned(screen))
+    }
+
+    @Test fun aSessionInviteScansToItsLinkAndNeverToAnotherSite() {
+        val url = "$ORIGIN/participar?sessao=2026-11-20-iara-teo&chave=abc"
+        val view = { link: String -> JSONObject().put("invite", JSONObject().put("url", link).put("code", "QH63Z6")) }
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(url, scanned(sessionScreen(view(url), app).getJSONObject("invite")))
+        assertFalse(sessionScreen(view("https://elsewhere.example/participar?x"), app).has("invite"))
+    }
+
+    @Test fun anApprovalScansToItsPageAndNoOtherAddressGetsAQr() {
+        val app = RuntimeEnvironment.getApplication()
+        val casa = "$ORIGIN/casas/casa-do-bruno?aparelho=3f2a9c0d1e4b5a68&aprovar="
+        for (url in listOf("${casa}ADM-0123ABCDEF#tvs", "${casa}EU-0123ABCDEF&perfil=iara#tvs"))
+            assertEquals(url, scanned(finderQr(url, app)))
+        for (url in listOf(
+            "https://elsewhere.example/casas/casa-do-bruno?aparelho=3f2a9c0d1e4b5a68&aprovar=ADM-0123ABCDEF#tvs",
+            "$ORIGIN.elsewhere.example/casas/casa-do-bruno?aparelho=3f2a9c0d1e4b5a68&aprovar=ADM-0123ABCDEF#tvs",
+            "${casa}ADM-0123ABCDEF", "${casa}EU-0123ABCDEF#tvs", "${casa}ADM-0123ABCDEF&voltar=/conta#tvs", "$ORIGIN/casas",
+        )) assertThrows(IllegalArgumentException::class.java) { finderQr(url, app) }
+    }
+
+    private fun scanned(screen: JSONObject): String {
         val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
         val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         val pixels = IntArray(image.width * image.height)
         image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
         val source = RGBLuminanceSource(image.width, image.height, pixels)
-        assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
-    }
-
-    @Test fun aSessionInviteScansToItsLinkOnTheTvAndNeverToAnotherSite() {
-        val url = "$ORIGIN/participar?sessao=2026-11-20-iara-teo&chave=abc"
-        val view = { link: String -> JSONObject().put("invite", JSONObject().put("url", link).put("code", "QH63Z6")) }
-        val app = RuntimeEnvironment.getApplication()
-        val tv = sessionScreen(view(url), television = true, app).getJSONObject("invite")
-        val bytes = Base64.decode(tv.getString("qr").substringAfter(','), Base64.DEFAULT)
-        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        val pixels = IntArray(image.width * image.height)
-        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
-        val source = RGBLuminanceSource(image.width, image.height, pixels)
-        assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
-        assertFalse(sessionScreen(view(url), television = false, app).getJSONObject("invite").has("qr"))
-        assertFalse(sessionScreen(view("https://elsewhere.example/participar?x"), true, app).has("invite"))
+        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
     }
 }
