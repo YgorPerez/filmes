@@ -58,6 +58,8 @@ const GROUPS: Group[] = [
   {
     key: 'nota',
     title: 'Nota mínima no IMDb',
+    exclude: 'sem-nota',
+    single: true,
     options: ['6', '7', '8'].map((n) => ({ value: n, label: `${n} ou mais` })),
   },
   {

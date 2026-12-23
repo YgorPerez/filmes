@@ -107,8 +107,12 @@ export function preferredHighlight(
   key: string | undefined,
   television: boolean,
 ) {
-  const chips = [...(chrome?.kinds ?? []), ...(chrome?.shelves ?? [])]
-  return television && chips.some((item) => item.key === key) ? key : undefined
+  const keys = [
+    ...[...(chrome?.kinds ?? []), ...(chrome?.shelves ?? [])].map((c) => c.key),
+    // A quick chip that goes around in place: Já vi (#3173).
+    ...(chrome?.quick ?? []).filter((c) => c.next).map((c) => c.id),
+  ]
+  return television && keys.some((each) => each === key) ? key : undefined
 }
 
 /** Explorar opens on its cards, without the keyboard (#2885); Buscar opens on

@@ -994,6 +994,9 @@ export function browseRequestOf(
         : ('won' as const),
     }),
     ...(search.nota !== undefined && { minRating: search.nota }),
+    ...(search['sem-nota'] !== undefined && {
+      belowRating: search['sem-nota'],
+    }),
     ...(search.votos !== undefined && { minVotes: search.votos }),
     ...(search.classificacao !== undefined && {
       maxAgeRating: badgeOf(search.classificacao),
@@ -1015,6 +1018,7 @@ export function browseRequestOf(
     ...(search.lista !== undefined && { onWatchlist: true }),
     ...(search.lista_id !== undefined && { filmList: search.lista_id }),
     ...(search.maior_nota !== undefined && { topRated: true }),
+    ...(search['sem-maior_nota'] !== undefined && { notTopRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
 }

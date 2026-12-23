@@ -6,6 +6,7 @@ import {
   moreOn,
   otherChips,
   quickOver,
+  topRatedChoice,
   unfiltered,
   type ExploreChoice,
   type ExploreChrome,
@@ -56,7 +57,7 @@ import {
   RateToggle,
   ShelfChips,
 } from './explore-header'
-import { QuickMenu } from './gallery'
+import { QuickMenu, SeenLink } from './gallery'
 import { GALLERY, nounOf } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 import { GridRating } from './shared-household-viewer'
@@ -206,24 +207,31 @@ function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
       )
     )
   }
-  const toggle = (key: 'lista' | 'maior_nota', label?: string) =>
-    label && (
-      <TriChip
-        label={label}
-        state={draft[key] === 'sim' ? 'include' : 'none'}
-        onCycle={() =>
-          change({ [key]: draft[key] === 'sim' ? undefined : 'sim' })
-        }
-      />
-    )
+  const watchlist = alone ? groupOf('lista')?.title : undefined
+  const topLabel = groupOf('maior_nota')?.options[0]?.label
+  const top = topRatedChoice(draft, 0)
   const year = alone ? groupOf('ano') : undefined
   return (
     <>
       {select('votos')}
       {select('classificacao')}
       <div className="flex flex-wrap gap-2">
-        {alone && toggle('lista', groupOf('lista')?.title)}
-        {toggle('maior_nota', groupOf('maior_nota')?.options[0]?.label)}
+        {watchlist && (
+          <TriChip
+            label={watchlist}
+            state={draft.lista === 'sim' ? 'include' : 'none'}
+            onCycle={() =>
+              change({ lista: draft.lista === 'sim' ? undefined : 'sim' })
+            }
+          />
+        )}
+        {topLabel && (
+          <TriChip
+            label={topLabel}
+            state={top.state}
+            onCycle={() => set(top.next)}
+          />
+        )}
       </div>
       {year && (
         <Segmented
@@ -316,7 +324,8 @@ function GroupChips({
   )
 }
 
-/** The quick filters: Já vi is the toggle of three states, the rest a menu
+/** The quick filters: Já vi goes around in place in the row (`next`,
+ * #3173) and is written out in Filtros, the rest a menu
  * each; Gênero opens its own screen on the phone. */
 function QuickChips({
   quick,
@@ -329,7 +338,16 @@ function QuickChips({
   openFacet?: (facet: string) => void
 }) {
   return quick.map((chip) =>
-    chip.id === 'seen' ? (
+    chip.next ? (
+      <SeenLink
+        key={chip.id}
+        text={chip.text}
+        on={chip.on}
+        next={chip.next}
+        hrefOf={hrefOf}
+        go={go}
+      />
+    ) : chip.id === 'seen' ? (
       <TriToggle
         key={chip.id}
         label={chip.name}
@@ -512,7 +530,8 @@ function casaChips(
   const topRated = groups.find((group) => group.key === 'maior_nota')
     ?.options[0]?.label
   return otherChips(applied, 0, alone).map((chip) =>
-    chip.key === 'maior_nota' && topRated !== undefined
+    ['maior_nota', 'sem-maior_nota'].includes(chip.key) &&
+    topRated !== undefined
       ? { ...chip, label: topRated }
       : chip,
   )

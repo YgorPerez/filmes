@@ -41,6 +41,7 @@ import {
   resolveTags,
   tagText,
 } from '../recommendation/preferences.ts'
+import { ratingText } from '../evidence/wording.ts'
 import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
 import {
   AGE_RATING_SQL,
@@ -987,6 +988,10 @@ export interface ListFilters {
   /** Only the `[stats] top_rated_size` films of the highest IMDb rating,
    * the Galeria's "Os 250 de maior nota" (#658, #1531). */
   readonly topRated?: boolean
+  /** Without the ones of `topRated` (#3173): every other title. */
+  readonly notTopRated?: boolean
+  /** Only the titles with a Nota do IMDb under this one (#3173). */
+  readonly belowRating?: number
   /** Only the films rated up to this ClassInd badge by the stored chain,
    * the Galeria's "Classificação até" (#1102, #1531). */
   readonly maxAgeRating?: ClassIndRating
@@ -1013,11 +1018,13 @@ const listFiltersInvalid = (message: string) =>
 const valuesOf = (filter: ListFilter | undefined, field: ListFilterField) =>
   (filter?.[field] ?? []) as ReadonlyArray<string | number>
 
-/** Whether neither side names a value, and neither the top 250 nor an
- * age rating is asked. */
+/** Whether neither side names a value, and neither the top 250, a Nota nor
+ * an age rating is asked. */
 export const isEmptyListFilters = (filters: ListFilters | undefined) =>
   filters === undefined ||
   (filters.topRated !== true &&
+    filters.notTopRated !== true &&
+    filters.belowRating === undefined &&
     filters.maxAgeRating === undefined &&
     LIST_FILTER_FIELDS.every(
       (field) =>
@@ -1050,6 +1057,10 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
     ...(exclude !== undefined && { exclude }),
     ...(offers.length > 0 && servicesAsked(filters) && { offerTypes: offers }),
     ...(filters.topRated === true && { topRated: true }),
+    ...(filters.notTopRated === true && { notTopRated: true }),
+    ...(filters.belowRating !== undefined && {
+      belowRating: filters.belowRating,
+    }),
     ...(filters.maxAgeRating !== undefined && {
       maxAgeRating: filters.maxAgeRating,
     }),
@@ -1113,6 +1124,11 @@ export const checkListFilters = (
       return yield* listFiltersInvalid(
         `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
       )
+    if (
+      filters.belowRating !== undefined &&
+      !(filters.belowRating >= 0 && filters.belowRating <= 10)
+    )
+      return yield* listFiltersInvalid('a nota do IMDb vai de 0 a 10')
     for (const side of [filters.include, filters.exclude]) {
       if (side === undefined) continue
       for (const field of LIST_FILTER_FIELDS) {
@@ -1309,10 +1325,15 @@ export const listFilterClauses = (
         clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
       }
     }
-    if (filters.topRated === true) {
-      const { weights } = yield* Environment
-      clauses.push(topRatedClause(weights))
+    if (filters.topRated === true || filters.notTopRated === true) {
+      const top = topRatedClause((yield* Environment).weights)
+      if (filters.topRated === true) clauses.push(top)
+      if (filters.notTopRated === true)
+        clauses.push({ sql: `NOT (${top.sql})`, params: top.params })
     }
+    if (filters.belowRating !== undefined)
+      // A title with no Nota is not below any.
+      clauses.push({ sql: 'f.nota_imdb < ?', params: [filters.belowRating] })
     if (filters.maxAgeRating !== undefined)
       clauses.push({
         sql: AGE_RATING_SQL,
@@ -1438,11 +1459,17 @@ export const listFiltersLabel = (
   const include = [
     ...side(filters.include, true),
     ...(filters.topRated === true ? [TOP_RATED_LABEL] : []),
+    ...(filters.belowRating !== undefined
+      ? [`nota abaixo de ${ratingText(filters.belowRating)} no IMDb`]
+      : []),
     ...(filters.maxAgeRating !== undefined
       ? [`classificação até ${filters.maxAgeRating}`]
       : []),
   ]
-  const exclude = side(filters.exclude, false)
+  const exclude = [
+    ...side(filters.exclude, false),
+    ...(filters.notTopRated === true ? [TOP_RATED_LABEL] : []),
+  ]
   const offers = (filters.offerTypes ?? []).map((type) => OFFER_LABELS[type])
   return [
     ...(include.length > 0 ? [`só ${include.join(', ')}`] : []),

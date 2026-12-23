@@ -693,6 +693,7 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
   const exclude = storedSide(stored['exclude'])
   const offers = stored['offerTypes']
   const age = stored['maxAgeRating']
+  const below = stored['belowRating']
   return {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
@@ -700,6 +701,8 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
       offerTypes: offers as ListFilters['offerTypes'],
     }),
     ...(stored['topRated'] === true && { topRated: true }),
+    ...(stored['notTopRated'] === true && { notTopRated: true }),
+    ...(typeof below === 'number' && { belowRating: below }),
     ...(typeof age === 'string' && {
       maxAgeRating: age as ListFilters['maxAgeRating'],
     }),

@@ -250,6 +250,12 @@ describe('the preview’s description', () => {
     ).toBe(
       '1.234 títulos no Catálogo do Finder, classificação livre, do ano passado, em ordem alfabética.',
     )
+    // What a second tap takes out (#3173).
+    expect(
+      words({ 'sem-nota': 7.5, 'sem-maior_nota': 'sim' }).description,
+    ).toBe(
+      '1.234 títulos no Catálogo do Finder, nota abaixo de 7,5 no IMDb, fora dos 250 de maior nota, dos mais votados.',
+    )
     // A filter the title does not name keeps the page's title.
     expect(words({ com: 'Q42' }).title).toBe('Explorar o Catálogo')
   })

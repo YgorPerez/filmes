@@ -1,6 +1,8 @@
 import {
   GALLERY_PARAMS,
   KIND_PARAM,
+  RATING_PARAM,
+  TOP_RATED_PARAM,
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
 } from './filter-fields.ts'
@@ -175,9 +177,11 @@ export function discoveryGroups(
     key: string,
     title: string,
     labels: Record<string, string>,
+    exclude?: string,
   ) => ({
     key,
     title,
+    ...(exclude !== undefined && { exclude, single: true }),
     options: Object.entries(labels).map(([value, label]) => ({ value, label })),
   })
   const numbers = (values: readonly (number | string)[]) =>
@@ -208,15 +212,19 @@ export function discoveryGroups(
       'nota',
       'Nota mínima no IMDb',
       numbers([...GALLERY_RATINGS, 9, 9.5]),
+      RATING_PARAM.exclude,
     ),
     single('votos', 'Votos no IMDb', numbers([...GALLERY_VOTES, 50_000])),
     single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
     single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
     single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
     single('lista', 'Na minha lista', { sim: 'Sim' }),
-    single('maior_nota', 'Maior nota', {
-      sim: 'Os ' + options.topRated.size + ' de maior nota',
-    }),
+    single(
+      'maior_nota',
+      'Maior nota',
+      { sim: 'Os ' + options.topRated.size + ' de maior nota' },
+      TOP_RATED_PARAM.exclude,
+    ),
     single('oferta', 'Tipo de oferta', {
       assinatura: 'Assinatura',
       gratis: 'Grátis ou com anúncios',

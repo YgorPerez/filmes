@@ -418,6 +418,9 @@ describe('paths', () => {
           onWatchlist: true,
           sort: 'year',
         })
+        expect(
+          browseRequestOf({ 'sem-nota': 7, 'sem-maior_nota': 'sim' }, null),
+        ).toMatchObject({ belowRating: 7, notTopRated: true })
         expect(browseRequestOf({}, 'bruno')).toEqual({
           kind: 'all',
           sort: 'votes',

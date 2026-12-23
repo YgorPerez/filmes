@@ -170,6 +170,11 @@ export interface BrowseRequest extends ShelfRequest {
   /** An original language's Wikidata item. */
   readonly language?: string
   readonly minRating?: number
+  /** Only the titles with a Nota do IMDb under this one (#3173), never
+   * with `minRating`. */
+  readonly belowRating?: number
+  /** Without "Os 250 de maior nota" (#3173): every other title. */
+  readonly notTopRated?: boolean
   readonly minVotes?: number
   /** "Classificação até" (#1102): only the films whose age rating, by the
    * stored part of the `child` chain, is at most this ClassInd badge:
@@ -477,6 +482,10 @@ const checked = (
     )
       return yield* invalid(
         'os anos e os votos são inteiros, e a nota mínima vai de 0 a 10',
+      )
+    if (request.minRating !== undefined && request.belowRating !== undefined)
+      return yield* invalid(
+        'a nota é a partir de um valor (minRating) ou abaixo dele (belowRating), nunca os dois',
       )
     if (
       request.maxAgeRating !== undefined &&
@@ -891,6 +900,10 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
       curatedLists: join(include.curatedLists, one(request.curatedList)),
     },
     ...(request.exclude !== undefined && { exclude: request.exclude }),
+    ...(request.notTopRated === true && { notTopRated: true }),
+    ...(request.belowRating !== undefined && {
+      belowRating: request.belowRating,
+    }),
   }
 }
 
