@@ -497,6 +497,14 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
 export const phoneSwipe = (page: Page) =>
   page.getByRole('dialog', { name: /^(Escolher no celular|Sim ou não\?)$/u })
 
+/** Presses Votar on the Session's page, once it opens the same-phone swipe
+ * in place: before it hydrates, it is a link to her own deck. */
+export async function pressVote(page: Page) {
+  const vote = page.getByRole('link', { name: 'Votar', exact: true })
+  await reactHydrated(vote)
+  await vote.click()
+}
+
 /** Leaves the same-phone swipe that Recomendar opens over the new Cartaz
  * (#1482) for the Cartaz, in place (the address stays): past the
  * first-time tutorial, then Sair, or "Ver o Cartaz" while it reads the
