@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useState, type FormEvent, type RefObject } from 'react'
 import { LIST_TITLE_MAX, NEW_LIST } from '@filmes/finder/list-card'
 import { Button } from './button'
 import { TextField } from './field'
@@ -22,18 +22,19 @@ export function NewListForm({
   send: (form: HTMLFormElement, title: string) => void
 }) {
   const [missing, setMissing] = useState(false)
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const title = field.current?.value.trim() ?? ''
+    setMissing(title === '')
+    if (title === '') field.current?.focus()
+    else if (!busy) send(event.currentTarget, title)
+  }
   return (
     <form
       method="post"
       noValidate
       className="flex flex-col gap-4 font-ui"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const title = field.current?.value.trim() ?? ''
-        setMissing(title === '')
-        if (title === '') field.current?.focus()
-        else if (!busy) send(event.currentTarget, title)
-      }}
+      onSubmit={submit}
     >
       {failed && <Alert>{NEW_LIST.failed}</Alert>}
       <TextField
