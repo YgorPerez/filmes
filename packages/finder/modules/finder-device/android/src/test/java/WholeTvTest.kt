@@ -189,9 +189,12 @@ class WholeTvTest {
         store.pair("home.secret")
         tv = FakeTv()
         nearby += NearbyTv("Sala", "127.0.0.1")
-        whole = WholeTv(store.wholeTvs, keys, { found -> nearby.forEach(found); Closeable {} }, { wifi },
-            WholeTv.Times(retry = 20, slowest = 20, search = 20), tv.ports) { told.put(it); everything += it.toString() }
+        whole = remote()
     }
+
+    private fun remote(silence: Int = 16_000) =
+        WholeTv(store.wholeTvs, keys, { found -> nearby.forEach(found); Closeable {} }, { wifi },
+            WholeTv.Times(retry = 20, slowest = 20, search = 20, silence = silence), tv.ports) { told.put(it); everything += it.toString() }
 
     @After fun close() {
         whole.shutdown()
@@ -306,6 +309,39 @@ class WholeTvTest {
             if (code < 128) "520408%02x1003".format(code) else "520508a4011003", tv.received.next())
         connection.send("42 04 0808 1001")
         assertEquals("4a020808", tv.received.next())
+    }
+
+    /** A TV that is receiving keys does not ping (#3145, seen on a TCL). */
+    @Test fun staysConnectedWhileTheTvTakesKeysAndSaysNothing() {
+        whole.shutdown()
+        whole = remote(silence = 1_000)
+        setUp()
+        act("open", "tv" to "tv-1")
+        val connection = connected()
+        // The JDK's clock: Robolectric's stands still.
+        val clock = java.time.Clock.systemUTC()
+        val end = clock.millis() + 3_000
+        while (clock.millis() < end) {
+            act("key", "key" to "right")
+            assertEquals("520408161003", tv.received.next())
+        }
+        connection.send("42 04 0807 1001")
+        assertEquals("4a020807", tv.received.next())
+        assertTrue(tv.connections.isEmpty())
+        assertTrue(told.isEmpty())
+    }
+
+    @Test fun letsGoOfATvThatSaysNothingAfterAKey() {
+        whole.shutdown()
+        whole = remote(silence = 1_000)
+        setUp()
+        act("open", "tv" to "tv-1")
+        connected()
+        act("key", "key" to "right")
+        assertEquals("520408161003", tv.received.next())
+        // It took the key, and never pings: it closes nothing itself.
+        hear("state", "state", "connecting")
+        tv.connections.next()
     }
 
     @Test fun neverTurnsOnATvThatIsOff() {

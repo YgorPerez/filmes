@@ -23,7 +23,8 @@ internal class NoKeys : IOException("The TV takes no keys")
  * asking for the text makes some TVs offer the phone's keyboard over what is on.
  */
 internal class WholeTvSocket(
-    private val identity: TvIdentity, private val pin: String, private val address: InetSocketAddress, private val told: Told,
+    private val identity: TvIdentity, private val pin: String, private val address: InetSocketAddress, private val silence: Int,
+    private val told: Told,
 ) : Closeable {
     /** What the TV says, on [run]'s thread. */
     internal interface Told {
@@ -43,7 +44,7 @@ internal class WholeTvSocket(
         private set
 
     fun run() {
-        val wire = TvWire.open(identity, address, SILENCE_MS, pin) {
+        val wire = TvWire.open(identity, address, silence, pin) {
             opening = it
             if (closed) it.close()
         }
@@ -88,8 +89,6 @@ internal class WholeTvSocket(
     }
 
     private companion object {
-        /** The TV pings every 5 seconds: three in a row missing is a TV that left. */
-        const val SILENCE_MS = 16_000
         const val PING = 1
         const val KEY = 2
         const val POWER = 32

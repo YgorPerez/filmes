@@ -638,14 +638,14 @@ class FinderRequestsTest {
     @Test fun logoutDuringDeliveryCannotRestoreOldGroupActivity() {
         store.pair(token)
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
-        queue.write(1, """{"pairing":"$pairing","entries":[{"viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        queue.write(DeviceRecord.OLD_DELIVERIES, """{"pairing":"$pairing","entries":[{"viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
         store.drain(token) {
             store.logout { }
-            assertNull(queue.read(1))
+            assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
             store.pair("other")
             200
         }
-        assertNull(queue.read(1))
+        assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         store.signOut()
     }
 
@@ -728,7 +728,7 @@ class FinderRequestsTest {
             it.publish()
         }
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
-        queue.write(1, """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        queue.write(DeviceRecord.OLD_DELIVERIES, """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
         store.beginDownload(token, film).use { pending ->
             pending.copy("new".byteInputStream(), 3) {}
             roster.getJSONArray("profiles").remove(0)
@@ -862,7 +862,7 @@ class FinderRequestsTest {
     @Test fun mixedDeliveryKeepsOnlyBlockedViewersAndRetriesRatingsInOrder() {
         store.pair(token)
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
-        queue.write(1, """{"pairing":"$pairing","entries":[
+        queue.write(DeviceRecord.OLD_DELIVERIES, """{"pairing":"$pairing","entries":[
             {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara"},{"person":"bruno"}]},
             {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara","rating":9}]},
             {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"teo"}]}]}""")
@@ -889,10 +889,10 @@ class FinderRequestsTest {
         api.drain(token)
         assertEquals(listOf("bruno0", "teo0"), delivered)
         api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
-        assertNull(queue.read(1))
+        assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         api.drain(token)
         assertEquals(listOf("bruno0", "teo0", "iara0", "iara9"), delivered)
-        assertNull(queue.read(1))
+        assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         store.signOut()
     }
 
@@ -942,7 +942,7 @@ class FinderRequestsTest {
             }
         }
         assertEquals("old", DownloadStore(app).file(film.person, film.id)!!.readText())
-        if (saved != null) assertEquals(saved, queue.read(1))
+        if (saved != null) assertEquals(saved, queue.read(DeviceRecord.OLD_DELIVERIES))
         store.signOut()
     }
 
@@ -1565,9 +1565,9 @@ class FinderRequestsTest {
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
         val saved = """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"}]}]}"""
         for (status in listOf(401, 410)) {
-            queue.write(1, saved)
+            queue.write(DeviceRecord.OLD_DELIVERIES, saved)
             duringTransfer("assistida", status, saved) { it.drain(token) }
-            assertNull(queue.read(1))
+            assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         }
     }
 

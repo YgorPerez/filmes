@@ -1,5 +1,9 @@
 package cloud.temestudo.finder
 
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.EOFException
@@ -7,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.Principal
 import java.security.PrivateKey
@@ -120,13 +125,39 @@ internal fun X509Certificate.pin() =
  * is trusted, and any other fails before a byte of the protocol leaves. Without one, in the setup, the code on the
  * TV's screen proves it: the secret both sides compare covers both certificates.
  */
-internal class TvWire private constructor(private val plain: Socket, private val socket: SSLSocket, val certificate: X509Certificate) : Closeable {
+internal class TvWire private constructor(
+    private val plain: Socket, private val socket: SSLSocket, private val silence: Int, val certificate: X509Certificate,
+) : Closeable {
     private val input = socket.inputStream.buffered()
     private val output = socket.outputStream
+    @Volatile private var sent = false
 
-    fun read() = TvFields.read(input.exactly(input.length()))
+    /**
+     * The next message. Gives up after [silence] in which neither side said a thing: the TV pings only while nothing
+     * is sent to it, and answers no key. What was sent is no sign of life by itself; [dropWithoutAcks] watches that
+     * the TV receives it.
+     */
+    fun read(): TvFields {
+        input.mark(1)
+        var quiet = 0
+        socket.soTimeout = silence / TURNS
+        while (true) {
+            try {
+                if (input.read() < 0) throw EOFException()
+                break
+            } catch (error: SocketTimeoutException) {
+                quiet = if (sent) 0 else quiet + 1
+                sent = false
+                if (quiet >= TURNS) throw error
+            }
+        }
+        input.reset()
+        socket.soTimeout = silence
+        return TvFields.read(input.exactly(input.length()))
+    }
 
     fun send(message: TvMessage) = synchronized(output) {
+        sent = true
         val bytes = message.encoded()
         var rest = bytes.size
         val frame = ByteArrayOutputStream()
@@ -149,6 +180,22 @@ internal class TvWire private constructor(private val plain: Socket, private val
 
     companion object {
         private const val CONNECT_MS = 4_000
+        /** The silence is counted in this many turns, so that one ends at most a turn late. */
+        private const val TURNS = 4
+
+        /**
+         * Ends the connection when what was sent stays [silence] with no acknowledgement from the TV's side: a write
+         * alone succeeds for many minutes after the TV left. Android gives a safe way to the socket from 10 on; before
+         * it, a TV that left is noticed once she stops pressing.
+         */
+        private fun dropWithoutAcks(socket: Socket, silence: Int) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+            runCatching {
+                ParcelFileDescriptor.fromSocket(socket).use {
+                    Os.setsockoptInt(it.fileDescriptor, OsConstants.IPPROTO_TCP, OsConstants.TCP_USER_TIMEOUT, silence)
+                }
+            }
+        }
 
         /** [opened] gets the plain socket before it connects, so that another thread can end the wait. */
         fun open(
@@ -163,9 +210,10 @@ internal class TvWire private constructor(private val plain: Socket, private val
                 plain.connect(address, CONNECT_MS)
                 plain.soTimeout = silence
                 plain.tcpNoDelay = true
+                dropWithoutAcks(plain, silence)
                 val socket = context.socketFactory.createSocket(plain, address.hostString, address.port, true) as SSLSocket
                 socket.startHandshake()
-                return TvWire(plain, socket, socket.session.peerCertificates.first() as X509Certificate)
+                return TvWire(plain, socket, silence, socket.session.peerCertificates.first() as X509Certificate)
             } catch (error: Exception) {
                 runCatching { plain.close() }
                 if (trust.other) throw OtherTv()

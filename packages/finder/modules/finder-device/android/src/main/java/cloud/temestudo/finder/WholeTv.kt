@@ -39,7 +39,8 @@ internal class WholeTv(
     private val tell: (JSONObject) -> Unit,
 ) {
     internal class Ports(val keys: Int = 6466, val setup: Int = 6467)
-    internal class Times(val retry: Long = 3_000, val slowest: Long = 30_000, val search: Long = 5_000)
+    /** [silence]: with nothing sent to it the TV pings every 5 seconds, so three in a row missing is a TV that left. */
+    internal class Times(val retry: Long = 3_000, val slowest: Long = 30_000, val search: Long = 5_000, val silence: Int = 16_000)
 
     // The setup and the keys apart: a TV that does not answer the one never holds the other.
     private val worker = Executors.newSingleThreadExecutor()
@@ -295,7 +296,7 @@ internal class WholeTv(
         }
 
         private fun connect(setup: JSONObject, identity: TvIdentity, host: String): Outcome {
-            val socket = WholeTvSocket(identity, setup.getString("pin"), InetSocketAddress(host, ports.keys),
+            val socket = WholeTvSocket(identity, setup.getString("pin"), InetSocketAddress(host, ports.keys), times.silence,
                 object : WholeTvSocket.Told {
                     override fun ready(on: Boolean) {
                         refusals = 0
