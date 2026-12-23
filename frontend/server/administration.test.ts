@@ -191,7 +191,10 @@ test('another approved device reopens the same Casa after changes, even after a 
       code: string
       proof: string
     }
-    expect(start).toMatchObject({ path: '/casas/casa-do-bruno' })
+    expect(start).toMatchObject({
+      path: '/casas/casa-do-bruno',
+      household: 'casa-do-bruno',
+    })
     expect((await approve(start.code, device.id, outsider)).status).toBe(403)
     expect(
       (await send({ action: 'tirar', person: 'iara', proof: start.proof }))

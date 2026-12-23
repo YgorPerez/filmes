@@ -47,6 +47,7 @@ import {
   NEW_HOUSEHOLD_POST,
   householdPath,
 } from '#/content/session-request'
+import type { ApprovalRequest } from './approval-request'
 import { WATCH } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {
@@ -1641,6 +1642,8 @@ type HouseholdScreenProps = {
   self: string
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
+  /** What the QR of a device asks to approve (#3039). */
+  approval?: ApprovalRequest
   /** The Padrões' Climas and what their form heard back (#489). */
   defaults?: Omit<
     ComponentProps<typeof HouseholdDefaultsSection>,
@@ -1825,9 +1828,10 @@ function SubtitleServices({
 function HouseholdAdministration({
   household,
   self,
+  approval,
   defaults,
   answered,
-}: Pick<HouseholdScreenProps, 'self' | 'defaults'> & {
+}: Pick<HouseholdScreenProps, 'self' | 'approval' | 'defaults'> & {
   household: HouseholdPage
   answered: string | undefined
 }) {
@@ -1835,7 +1839,7 @@ function HouseholdAdministration({
     <>
       <Members household={household} self={self} />
       <SharedAccess household={household} answered={answered} />
-      <HouseholdTvs household={household} self={self} />
+      <HouseholdTvs household={household} self={self} approval={approval} />
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -1862,6 +1866,7 @@ function HouseholdSections({
   self,
   notice,
   refusal,
+  approval,
   defaults,
   collection,
   list,
@@ -1875,6 +1880,7 @@ function HouseholdSections({
       <HouseholdAdministration
         household={household}
         self={self}
+        approval={approval}
         defaults={defaults}
         answered={refusal ?? notice}
       />
@@ -2331,7 +2337,36 @@ const approvalButton = (title: string) => (
   </Button>
 )
 
-function deviceApprovals(household: HouseholdPage, self: string, id: string) {
+/** Whose approvals the page gives: a member without a Conta of a Dono's,
+ * whose keeper confirms only the PIN. */
+const kept = (household: HouseholdPage, self: string) =>
+  household.members.filter((member) => !member.owner && member.person !== self)
+
+/** Why the approval a QR asked for has no form here (#3039). */
+function approvalProblem(
+  household: HouseholdPage,
+  self: string,
+  { device, person }: ApprovalRequest,
+) {
+  if (!household.tvs) return undefined
+  if (!household.tvs.some(({ id }) => id === device))
+    return 'O aparelho deste QR não está nesta Casa. Peça outro QR no aparelho.'
+  return person === undefined ||
+    person === self ||
+    kept(household, self).some((member) => member.person === person)
+    ? undefined
+    : `Este QR pede a Conta de @${person}. Entre com ela para autorizar.`
+}
+
+function deviceApprovals(
+  household: HouseholdPage,
+  self: string,
+  id: string,
+  asked?: ApprovalRequest,
+) {
+  const mine = asked?.device === id ? asked : undefined
+  const codeOf = (person?: string) =>
+    mine?.person === person ? mine?.code : undefined
   const approval = {
     slug: household.household,
     holder: self,
@@ -2340,19 +2375,18 @@ function deviceApprovals(household: HouseholdPage, self: string, id: string) {
   }
   return (
     <>
-      <ApprovalForm {...approval} id={id} />
-      <ApprovalForm {...approval} id={id} personal={self} />
-      {household.members
-        .filter((member) => !member.owner && member.person !== self)
-        .map((member) => (
-          <ApprovalForm
-            key={member.person}
-            {...approval}
-            id={id}
-            personal={member.person}
-            keeper
-          />
-        ))}
+      <ApprovalForm {...approval} id={id} code={codeOf()} />
+      <ApprovalForm {...approval} id={id} personal={self} code={codeOf(self)} />
+      {kept(household, self).map((member) => (
+        <ApprovalForm
+          key={member.person}
+          {...approval}
+          id={id}
+          personal={member.person}
+          code={codeOf(member.person)}
+          keeper
+        />
+      ))}
     </>
   )
 }
@@ -2361,14 +2395,19 @@ function deviceApprovals(household: HouseholdPage, self: string, id: string) {
 function HouseholdTvs({
   household,
   self,
+  approval,
 }: {
   household: HouseholdPage
   self: string
+  approval?: ApprovalRequest
 }) {
   const slug = household.household
-  if (household.tvs?.length === 0) return null
+  const problem = approval && approvalProblem(household, self, approval)
+  if (household.tvs?.length === 0)
+    return problem ? <Alert>{problem}</Alert> : null
   return (
     <Panel id="tvs" title="Finder TV">
+      {problem && <Alert>{problem}</Alert>}
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
@@ -2408,7 +2447,7 @@ function HouseholdTvs({
                   </>
                 )}
               </ValidatedForm>
-              {deviceApprovals(household, self, id)}
+              {deviceApprovals(household, self, id, approval)}
             </div>
           )}
         />
@@ -2438,9 +2477,13 @@ export function TvPairingScreen({
     <Screen
       title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
       lead={
-        phone
-          ? 'Confira o código no app Finder e escolha a Casa de quem vai assistir.'
-          : 'Confira o código na tela da sua TV e escolha a Casa de quem vai assistir.'
+        code
+          ? phone
+            ? 'Se foi você quem abriu esta página pelo app Finder, escolha a Casa de quem vai assistir.'
+            : 'Se você leu este QR na sua TV, escolha a Casa de quem vai assistir.'
+          : phone
+            ? 'Digite o código do app Finder (toque em “Mostrar o código”) e escolha a Casa de quem vai assistir.'
+            : 'Digite o código da TV (escolha nela “Não consigo ler o QR”) e escolha a Casa de quem vai assistir.'
       }
       back={{ href: '/casas', label: 'Casas' }}
     >

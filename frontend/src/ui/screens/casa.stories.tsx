@@ -111,3 +111,34 @@ export const RefusedAccess: StoryObj<typeof HouseholdScreen> = {
     await expect(isOpen(canvasElement, 'Acesso compartilhado')).toBe(true)
   },
 }
+
+const [PAIRED] = CONFIGURED_HOUSEHOLD.tvs ?? []
+
+/** The QR of a device's administration opens its form with the code filled
+ * in, and waits for the Dono (#3039). */
+export const Approval: StoryObj<typeof HouseholdScreen> = {
+  args: {
+    household: CONFIGURED_HOUSEHOLD,
+    approval: { device: PAIRED!.id, code: 'ADM-0123ABCDEF' },
+  },
+  play: async ({ canvas }) => {
+    const code = canvas.getByLabelText('Código de administração')
+    await expect(code).toBeVisible()
+    await expect(code).toHaveValue('ADM-0123ABCDEF')
+    await expect(canvas.getAllByLabelText('Código da Conta')[0]).toHaveValue('')
+    await expect(
+      canvas.getByRole('button', { name: 'Autorizar administração' }),
+    ).toBeVisible()
+  },
+}
+
+/** A QR for the Conta of someone else says whose. */
+export const OtherConta: StoryObj<typeof HouseholdScreen> = {
+  args: {
+    household: CONFIGURED_HOUSEHOLD,
+    approval: { device: PAIRED!.id, code: 'EU-0123ABCDEF', person: 'ana' },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Conta de @ana')
+  },
+}

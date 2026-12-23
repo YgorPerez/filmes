@@ -51,6 +51,7 @@ export function administrationPage(
       account={account}
       id={screen.id}
       code={screen.code}
+      approval={screen.approval}
       personal={screen.personal}
       path={screen.path}
       television={device.television}
