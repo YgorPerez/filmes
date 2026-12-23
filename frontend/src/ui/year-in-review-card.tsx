@@ -7,7 +7,7 @@ import {
   YEAR_IN_REVIEW_CARD,
   cardFilms,
   type CardFormat,
-} from './film-declared'
+} from './year-in-review-words'
 
 // The Retrospectiva's share image (#628, map #586): her year as one SVG the server turns into a PNG
 // (`platform/card-image.ts`) and the stories draw as it is. Two formats: `story` (1080×1920, a phone's
